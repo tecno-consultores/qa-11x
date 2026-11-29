@@ -15,8 +15,8 @@ This reference provides the foundational execution matrix for the 13 layers of t
 | **03** | **Isolated Unit Tests with Network Mocks** | `pytest-cov`, `vitest` (`@vitest/coverage-v8`), `kcov` (BATS), `pest` / `phpunit` (`pcov`) | **`>= 95.0%` coverage (lines, branches, statements), 100% offline isolation (zero network leaks)** | `make qa-unit` |
 | **04** | **Database Schema Parity & Migrations** | `alembic`, `verify_alembic_orm_parity.py`, `doctrine:schema:validate`, ephemeral PostgreSQL 17 | **0 schema drifts, Alembic revision ID `<= 32` chars** | `make qa-migration` (`qa-parity` PHP) |
 | **05** | **Front-Back Integration Contracts & Cross-Module State Propagation** | Real ephemeral API + KeyDB + PostgreSQL, Schemathesis, Pact V4, Read-After-Write E2E | **0 payload/schema mismatches, Read-After-Write propagation from Module A (`POST/PUT/PATCH`) to Consumer Module B (`GET`) with 0 intermediate mocks** | `make qa-integration` / `make qa-contracts` |
-| **06** | **Black-Box REST API BDD** | `sinfallas/karatelabs:1.5.1` (Gherkin HTTP; JVM-free native contracts on lightweight/CLI modules) | **100% scenarios PASSED** in `api_test.feature` (incl. cross-module & audit payload checks) | `make qa-bdd` |
-| **07** | **UI Acceptance BDD & Dual Refresh** | `sinfallas/karatelabs:1.5.1` (HTTP/Edge/OSHP Contract) + Playwright `ui-e2e` (Chromium) | **100% scenarios PASSED** in `ui_business_flow.feature` + Dual Auto/Manual Refresh (`[ 🔄 Refrescar ]`) | `make qa-bdd` |
+| **06** | **Black-Box REST API BDD** | `sinfallas/karatelabs:2.1.4` (Gherkin HTTP; JVM-free native contracts on lightweight/CLI modules) | **100% scenarios PASSED** in `api_test.feature` (incl. cross-module & audit payload checks) | `make qa-bdd` |
+| **07** | **UI Acceptance BDD & Dual Refresh** | `sinfallas/karatelabs:2.1.4` (HTTP/Edge/OSHP Contract) + Playwright `ui-e2e` (Chromium) | **100% scenarios PASSED** in `ui_business_flow.feature` + Dual Auto/Manual Refresh (`[ 🔄 Refrescar ]`) | `make qa-bdd` |
 | **08** | **Mutation Testing (Test of Tests)** | `mutmut` (Python), `stryker` (JS/TS), `infection` (PHP) | **Mutation Score Indicator (`MSI >= 80%`), 0 surviving critical mutants** | `make qa-mutation` |
 | **09** | **Web Accessibility & Visual Geometry** | `@axe-core/playwright`, `lhci autorun`, Anti-JSDOM checks | **0 WCAG 2.1 AA violations, Lighthouse A11y `>= 0.95`** | `make qa-e2e` / `make qa-perf` |
 | **10** | **Concurrency & Stress / Load** | `k6`, `locust` (headless), `artillery` | **0% error rate, P95 latency `< 200 ms` under target load** | `make qa-chaos` / `make qa-stress` |
@@ -87,7 +87,7 @@ JSDOM does not calculate CSS layouts, viewports, or bounding boxes. Every elemen
   ```
 - **Mandatory Dual Refresh in Operational Views & Live Maps:** Every monitoring console, NOC dashboard, or real-time map MUST combine reactive auto-refresh (`setInterval` cleaned up in `onUnmounted` + WebSocket events) with an explicit **`[ 🔄 Refrescar ]`** button triggering immediate live reload (`?refresh=true`) without requiring `F5`.
 - **Prohibition of Catch-All Domain `else` Badges:** UI event mappers MUST explicitly classify each category (`CAÍDA`, `MANTENIMIENTO`, `RESPALDO`, `SEGURIDAD`, `OPERACIÓN`) and never use a generic `else return 'MAINTENANCE'` that mislabels backups or session renewals.
-- **Real Browser Verification:** Run Playwright (`ui-e2e`) in real headless Chromium to assert bounding box coordinates and verify that no element obscures interactive components (reserving `sinfallas/karatelabs:1.5.1` strictly for HTTP/Nginx/OSHP/SSG contract verification without Chromium).
+- **Real Browser Verification:** Run Playwright (`ui-e2e`) in real headless Chromium to assert bounding box coordinates and verify that no element obscures interactive components (reserving `sinfallas/karatelabs:2.1.4` strictly for HTTP/Nginx/OSHP/SSG contract verification without Chromium).
 
 ---
 

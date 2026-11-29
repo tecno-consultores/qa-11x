@@ -314,7 +314,7 @@ describe('ephemeral-runner', () => {
         '  qa-php:',
         '    image: sinfallas/basephpcomposer:8.5',
         '  karatelabs:',
-        '    image: sinfallas/karatelabs:1.5.1',
+        '    image: sinfallas/karatelabs:2.1.4',
         'volumes:',
         '  composer-cache:',
       ].join('\n')

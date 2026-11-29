@@ -9,12 +9,12 @@ This document contains the non-negotiable Level-11X corporate instructions you M
 ## 1. Strict Execution Rules (Ephemeral Docker & Cache)
 **NEVER** instruct local image builds (`docker build`) or manual `docker compose run` commands. Everything runs ephemerally and securely through the provided `Makefile`, leveraging persistent cache volumes:
 *   For the API, logic tests, contracts, profiling, and stress: `sinfallas/base-python-uv:3.15@sha256:b5323179c6278cef2775d870fdfb4628f19ec2567430de8774889867961018c4` (available tags: `3.11`, `3.12`, `3.13`, `3.14`, `3.15`, and `latest`).
-*   For black-box BDD tests: `sinfallas/karatelabs:1.5.1@sha256:a9a52ca9c5491ab39b64f0b4fdc3dea879c2213c9bc995be58d6cd4b9a80cc89`.
+*   For black-box BDD tests: `sinfallas/karatelabs:2.1.4@sha256:81acf71cbd419df09540dadb6b083999045d8971ccc633be8f97f42ac76e58a0`.
 *   For Dynamic Security (DAST): `zaproxy/zap-stable:2.15.0`.
 *   For Real Persistence & Schema Validation (Anti-Mock Blindness): `postgres:17-alpine@sha256:d3244e8ce3f165ee3c93d9c4a4b1d0fe48b3a89e2287b717fdcbbde92d405065`.
 *   For High-Performance Caching & Sessions: `eqalpha/keydb:6.3.4`.
 *   For Chaos Engineering & Observability: `gaiaadm/pumba:0.10.1` and `prom/prometheus:v2.55.1`.
-*   For Ephemeral AST Graph Extraction (Graphify CLI): `sinfallas/remote-graphify@sha256:08aa6a6fc5e72f25bb6a37da632932fe295ba0d72fd971ae5b365eeea3f778b0`.
+*   For Ephemeral AST Graph Extraction (Graphify CLI): `sinfallas/remote-graphify@sha256:4723361a0f67ba8fe788b6860b539cdb740473a4dc8872da9a40b0dfffeb4aeb`.
 
 **Mandatory:** Use clean execution targets (e.g., `make qa-unit`) to leverage the `uv-cache` configuration and avoid massively re-downloading dependencies.
 

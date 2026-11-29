@@ -28,7 +28,7 @@ export const COMPOSE_QA_FILE = 'docker-compose.qa.yml';
 export const DOCKER_BINARY = 'docker';
 export const MAKE_BINARY = 'make';
 export const BASH_QA_IMAGE_PINNED =
-  'sinfallas/base-bash-qa@sha256:2d1f579e20ef384e85da839304dbae2d28231fcdc893c21cbe79861b44d675a7';
+  'sinfallas/base-bash-qa@sha256:ddc1e977fdfecfebd8d55b2cb0abeff1597cd18b12b5ac442131f9f7efc889e2';
 export const STATUS_FAILED = 'FAILED' as const;
 export const BREAKER_REMEDIATION =
   'BREAKER-42 ACTIVADO: Detén ediciones a ciegas, consulta inspect_ast_blast_radius(changed_since_ref) y aplica las 4 fases de qa-11x-systematic-debugging (--reset-state requiere intervención humana).';

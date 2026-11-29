@@ -9,10 +9,10 @@
 ## 1. Strict Execution Rules (Ephemeral Containers & Cache)
 **NEVER** instruct the user to run `npm install` on their local machine, use `docker build`, or construct manual `docker compose run` commands. All execution runs ephemerally through the provided `Makefile`, leveraging persistent cache volumes:
 *   For the API, logic tests, SAST, profiling, and stress: `sinfallas/base-node-ionic:26@sha256:275f3d8bbfef87f4e836e4f77d92c0d199821154079b050eaef53ce33ae6de60`.
-*   For black-box BDD tests: `sinfallas/karatelabs:1.5.1@sha256:a9a52ca9c5491ab39b64f0b4fdc3dea879c2213c9bc995be58d6cd4b9a80cc89`.
+*   For black-box BDD tests: `sinfallas/karatelabs:2.1.4@sha256:81acf71cbd419df09540dadb6b083999045d8971ccc633be8f97f42ac76e58a0`.
 *   For Dynamic Security (DAST): `zaproxy/zap-stable:2.15.0`.
 *   For Chaos Engineering & Observability: `gaiaadm/pumba:0.10.1` and `prom/prometheus:v2.55.1`.
-*   For Ephemeral AST Graph Extraction (Graphify CLI): `sinfallas/remote-graphify@sha256:08aa6a6fc5e72f25bb6a37da632932fe295ba0d72fd971ae5b365eeea3f778b0`.
+*   For Ephemeral AST Graph Extraction (Graphify CLI): `sinfallas/remote-graphify@sha256:4723361a0f67ba8fe788b6860b539cdb740473a4dc8872da9a40b0dfffeb4aeb`.
 
 **Package Manager and Zero-Trust:** Our base image replaces `npm` with `pnpm` v12 (`ignore-scripts=true` in `.npmrc` and allowlisted build trust via `pnpm-workspace.yaml#allowBuilds`).
 **Mandatory:** Use clean execution targets (e.g., `make qa-unit`) to isolate infrastructure, run non-root with `no-new-privileges:true`, and reuse the dependency cache (`pnpm-store`).

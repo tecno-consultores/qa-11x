@@ -144,9 +144,8 @@ services:
       retries: 10
     command: sh -c '([ -f vendor/autoload.php ] || php -d allow_url_fopen=1 "$$(command -v composer)" install --no-interaction --prefer-dist -q) && if [ -d public ]; then php -d expose_php=0 -S 0.0.0.0:8000 -t public; else php -d expose_php=0 -S 0.0.0.0:8000; fi'
 
-  # Nota: sinfallas/karatelabs:1.5.1 almacena caché Maven offline en /root/.m2 (0700) y /app/target (root:root); montajes host son estrictamente :ro
   karatelabs:
-    image: sinfallas/karatelabs:1.5.1@sha256:a9a52ca9c5491ab39b64f0b4fdc3dea879c2213c9bc995be58d6cd4b9a80cc89
+    image: sinfallas/karatelabs:2.1.4@sha256:81acf71cbd419df09540dadb6b083999045d8971ccc633be8f97f42ac76e58a0
     pull_policy: if_not_present
     mem_limit: 2g
     restart: "no"
@@ -154,6 +153,7 @@ services:
     pids_limit: 512
     profiles:
       - integration
+    user: "${QA_UID:-1000}:${QA_GID:-1000}"
     security_opt:
       - no-new-privileges:true
     cap_drop:
@@ -161,6 +161,7 @@ services:
     volumes:
       - ./test:/app/src/test/java/examples/test:ro
     environment:
+      HOME: /tmp
       API_BASE_URL: http://php-api:8000
     depends_on:
       php-api:

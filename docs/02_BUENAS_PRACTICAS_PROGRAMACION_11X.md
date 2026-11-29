@@ -116,7 +116,7 @@ Virtual DOM test environments like **JSDOM** or **HappyDOM** simulate HTML nodes
    - Forbid fixed floating footers (`position: fixed`) in dense operational interfaces (`UI-11X-01`).
    - The root app shell must use `display: flex; flex-direction: column; min-height: 100vh;` with `<main style="flex: 1">` and a sibling `<footer>` outside `<main>` using `margin-top: auto` in natural document flow (preserving the top-level HTML5/ARIA `contentinfo` landmark and guaranteeing it never overlaps content).
 2. **Real Browser Validation (`ui-e2e` vs. HTTP BDD):**
-   - Use **Playwright** (`ui-e2e`) with real headless Chromium to verify DOM geometry, `[ 🔄 Refrescar ]`, and interactive visibility (`waitFor`, `click`), ensuring elements are geometrically clickable in the viewport; reserve `sinfallas/karatelabs:1.5.1` (`--network` HTTP BDD, no browser) for HTTP/Nginx/OSHP/SSG delivery contracts.
+   - Use **Playwright** (`ui-e2e`) with real headless Chromium to verify DOM geometry, `[ 🔄 Refrescar ]`, and interactive visibility (`waitFor`, `click`), ensuring elements are geometrically clickable in the viewport; reserve `sinfallas/karatelabs:2.1.4` (`--network` HTTP BDD, no browser) for HTTP/Nginx/OSHP/SSG delivery contracts.
 
 ---
 
@@ -326,7 +326,7 @@ Preserving prior state ensures operational continuity in monitoring centers and 
 
 ## 7. Toolchain Alignment: Node 26, pnpm 12, ESLint 9, and Karate 1.5.1 (Vue 3 / React / SSG)
 
-When certifying frontend and Node.js projects inside the official `sinfallas/base-node-ionic:26` (`Node v26.13+`, `pnpm 12.18+`) and `sinfallas/karatelabs:1.5.1` images, nine environment contracts must be honored to avoid false pipeline failures and maintain Zero-Trust security (`SEC-09`):
+When certifying frontend and Node.js projects inside the official `sinfallas/base-node-ionic:26` (`Node v26.13+`, `pnpm 12.18+`) and `sinfallas/karatelabs:2.1.4` images, nine environment contracts must be honored to avoid false pipeline failures and maintain Zero-Trust security (`SEC-09`):
 
 1. **`pnpm-workspace.yaml` with `allowBuilds` boolean map (`SEC-09`):**
    - In `pnpm@12+`, the legacy `package.json#pnpm.onlyBuiltDependencies` key is ignored with a warning and native binaries (`esbuild`, `playwright`, `@playwright/test`) abort with `ERR_PNPM_IGNORED_BUILDS`.
@@ -344,8 +344,8 @@ When certifying frontend and Node.js projects inside the official `sinfallas/bas
    - Standardize on **ESLint 9 Flat Config (`eslint.config.mjs`)** combining `eslint-plugin-security@^3.0.0` (`security.configs.recommended`), `eslint-plugin-sonarjs@^3.0.7` (`sonarjs.configs.recommended`), and `typescript-eslint@^8.x` type-aware checks (`@typescript-eslint/no-floating-promises`, `@typescript-eslint/no-misused-promises` via `projectService` / `tsconfig.typecheck.json`), ignoring `["dist/", "dist-ssr/", "coverage/", "playwright-report/", "lhci-reports/", "target/", "graphify-out/"]`. For legacy consumer repositories still on ESLint `8.57.x` `.eslintrc.json`, `SEC-09` in `audit_security_stig_owasp` requires extending `"plugin:security/recommended-legacy"` (since v3 `recommended` exports Flat Config) and preserving `"ignorePatterns"`.
 4. **In-Memory `localStorage` Polyfill for Vitest + `jsdom` on Node v26:**
    - Node v26 exposes an experimental `globalThis.localStorage` descriptor that without `--localstorage-file` lacks the `.clear()` method inside `jsdom` sessions. Register an in-memory `Storage` inside `vitest.setup.ts` (wired via `test.setupFiles` in `vitest.config.ts`) whenever `typeof globalThis.localStorage?.clear !== 'function'`.
-5. **Real Boundary of `sinfallas/karatelabs:1.5.1` (HTTP/OSHP/SSG/XML) vs Playwright (`ui-e2e`):**
-   - The `sinfallas/karatelabs:1.5.1` / `:latest` images do not include Chrome/Chromium binaries. Delegate all real DOM interaction, `[ 🔄 Refrescar ]` button checks, Anti-JSDOM geometry, and WCAG 2.1 AA to Playwright (`ui-e2e`), and focus `test/ui_business_flow.feature` on HTTP contracts against `http://ui-prod:8080`: `200` status codes, SPA/SSG routes, OWASP OSHP headers aligned with `nginx/default.conf` (`Content-Security-Policy`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`), and safe string reading of XML/SEO (`* string xmlText = response` on `/sitemap.xml` to avoid namespace parser failures).
+5. **Real Boundary of `sinfallas/karatelabs:2.1.4` (HTTP/OSHP/SSG/XML) vs Playwright (`ui-e2e`):**
+   - The `sinfallas/karatelabs:2.1.4` / `:latest` images do not include Chrome/Chromium binaries. Delegate all real DOM interaction, `[ 🔄 Refrescar ]` button checks, Anti-JSDOM geometry, and WCAG 2.1 AA to Playwright (`ui-e2e`), and focus `test/ui_business_flow.feature` on HTTP contracts against `http://ui-prod:8080`: `200` status codes, SPA/SSG routes, OWASP OSHP headers aligned with `nginx/default.conf` (`Content-Security-Policy`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`), and safe string reading of XML/SEO (`* string xmlText = response` on `/sitemap.xml` to avoid namespace parser failures).
 6. **Non-Root `ui-e2e` Hardening and Exact Playwright Parity (`QA-PLAYWRIGHT-PIN-01`):**
    - Run the `ui-e2e` service (`mcr.microsoft.com/playwright:v1.52.0-noble`) under the user's UID/GID (`-u "$(QA_UID):$(QA_GID)" -e HOME=/tmp`), enable Corepack without global write privileges into `/tmp/.corepack-bin` (`COREPACK_HOME=/tmp/.corepack`), prefer local `./node_modules/.bin/playwright` and `./node_modules/.bin/lhci` binaries before falling back to `pnpm`/`corepack`, and pin an exact version (`"1.52.0"`, no `^` or `~`) synchronized between `package.json` and the Docker tag (`QA-PLAYWRIGHT-PIN-01`).
 7. **SSR/SSG Hydration Parity Under Dual Color Scheme (`QA-SSR-HYDRATION-01`):**

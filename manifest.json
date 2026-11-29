@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0.0",
   "blueprint_version": "3.12.0",
-  "generated_at_utc": "2026-11-29T03:32:20Z",
+  "generated_at_utc": "2026-11-29T13:26:47Z",
   "repository": "tecno-consultores/qa-11x",
   "default_branch": "main",
   "raw_base_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main",
@@ -95,9 +95,9 @@
     "bash-scripts": {
       "description": "POSIX / Bash DevOps Automation Scripts (ShellCheck, shfmt, BATS-core, kcov >= 95%)",
       "readme": "bash-scripts/README.md",
-      "readme_sha256": "6846b6d4a526eabc78eeb1f634780830d37a26cc7dcb73aaafd1722fdff14f94",
+      "readme_sha256": "d922867a5554676ff0d3ae6f46a990b282282c3562520f77afdd02cfe162f3a8",
       "readme_es": "bash-scripts/README.es.md",
-      "readme_es_sha256": "0e00fe788187eac4b944a8845d564810fff890174a809b22d865cb5a6aed3ffb",
+      "readme_es_sha256": "82066da599a5c5ea37f5d4f97cd835953fa4c4dac07903be666c5d70db778508",
       "files": [
         {
           "path": "bash-scripts/Makefile.example",
@@ -117,7 +117,7 @@
           "path": "bash-scripts/docker-compose.qa.yml",
           "target_name": "docker-compose.qa.yml",
           "merge_strategy": "copy_if_missing_or_update_qa",
-          "sha256": "8cf576bef47cfe2d75d8acace57129dc69df6aa2f75471123f20fec55f8fd368",
+          "sha256": "a9087cbe444454185ac90951168621581380f510bd61e697bc4712441531b7ae",
           "size_bytes": 2307
         },
         {
@@ -146,9 +146,9 @@
     "fastapi": {
       "description": "Async Python REST APIs (FastAPI + PostgreSQL 17 RLS + KeyDB + Alembic + Pact/k6)",
       "readme": "fastapi/README.md",
-      "readme_sha256": "08f7304d0aa030ea2557701160503a5abbc6187dd08c4d4add4833b75d11cb44",
+      "readme_sha256": "57d1ffe577feea6732420d2176ecf56b46cee3db5f1be8a426379a655252e1f8",
       "readme_es": "fastapi/README.es.md",
-      "readme_es_sha256": "d9034420b87016bce20bdd1805e78eefdc1f372fe99b8aa0f1cc284cefdfa987",
+      "readme_es_sha256": "61c192aff5ecda06cd413f22e7af774cecf4206135815ad38ac6bf09a84644b6",
       "files": [
         {
           "path": "fastapi/Makefile.example",
@@ -161,8 +161,8 @@
           "path": "fastapi/docker-compose.qa.yml",
           "target_name": "docker-compose.qa.yml",
           "merge_strategy": "copy_if_missing_or_update_qa",
-          "sha256": "f7de33fe7c315f74bb9dbae28e2a58fb257afac8f9f8ecd1067f7d4226aff604",
-          "size_bytes": 11536
+          "sha256": "f7ac3b9bc0b3ff48007e5762cf57df62426f254bdfd4cfaa3c7c87ec17b30c25",
+          "size_bytes": 11447
         },
         {
           "path": "fastapi/gitignore.example",
@@ -353,9 +353,9 @@
     "node-backend": {
       "description": "Node.js / TypeScript Backend Microservices (Express / Fastify + Vitest >= 95% + Pact/k6)",
       "readme": "node-backend/README.md",
-      "readme_sha256": "7f1ff134e652b52ee859aa4f93e97d564f1f09ca00a9462834b6fe41d4c3a9d4",
+      "readme_sha256": "77440ddb01e71ba5cc6027cf284cf415487e8743b3b8a6fa832a7069fd244ee4",
       "readme_es": "node-backend/README.es.md",
-      "readme_es_sha256": "3f664553aa8089d74a14827dfa118fd7fbc76a48b8ca5365f9398703b04e5129",
+      "readme_es_sha256": "9e0e1276e89746015bd28a3d0b5dc769076abe97a7c85327ecd93a39eda489f4",
       "files": [
         {
           "path": "node-backend/.prettierrc.example",
@@ -382,8 +382,8 @@
           "path": "node-backend/docker-compose.qa.yml",
           "target_name": "docker-compose.qa.yml",
           "merge_strategy": "copy_if_missing_or_update_qa",
-          "sha256": "8f2e22de6874fae97275f2c6553db1aaffc89f0b158cff47acb086eb8c06ecbd",
-          "size_bytes": 6980
+          "sha256": "5b21a52af02a075640a114f1e77be1143b93359c91c61107bff78d4c6918e6cb",
+          "size_bytes": 6892
         },
         {
           "path": "node-backend/eslint.config.mjs.example",
@@ -488,9 +488,9 @@
     "php": {
       "description": "PHP 8.2-8.5 Backend APIs and Services (PHP-CS-Fixer, PHPStan Level Max, Psalm, PCOV >= 95%, Infection, Karate BDD)",
       "readme": "php/README.md",
-      "readme_sha256": "c2bc6c3cea85a3d895a3e82c0e1746b1857235cf6fbb1a5c541d53ff5dd5057c",
+      "readme_sha256": "9b937920a74dffa6d88a77ab3b2aafe6d5923acff4f6369ce2820b76f12d78c7",
       "readme_es": "php/README.es.md",
-      "readme_es_sha256": "b90a02cb6ca2c4a0d76748b016770bd55037732efeeb80a2ff337dd7aa2c3a9b",
+      "readme_es_sha256": "a0d9e9529a561d883db6bcb05b8c63270452013d4fa6ed7d280311f80f200b59",
       "files": [
         {
           "path": "php/.php-cs-fixer.dist.php.example",
@@ -517,8 +517,8 @@
           "path": "php/docker-compose.qa.yml",
           "target_name": "docker-compose.qa.yml",
           "merge_strategy": "copy_if_missing_or_update_qa",
-          "sha256": "f2c8d12af590bc23b660c0a36ba2f5d243a3bac0c3f9bfcbd87a8b6cbe72a1fe",
-          "size_bytes": 9351
+          "sha256": "c0cf213dd14ab86f8c505adc7010a7244ed2a6be17acaf9347bba084ed2e28e6",
+          "size_bytes": 9262
         },
         {
           "path": "php/gitignore.example",
@@ -602,9 +602,9 @@
     "python": {
       "description": "Standalone Python Libraries and CLIs (uv, Ruff CC <= 5, Mypy strict, Pytest >= 95%, Mutmut)",
       "readme": "python/README.md",
-      "readme_sha256": "7327d67a8b8d75669fa642c24f96350eb6eb1f4e6fd9160844173d76cd28e75d",
+      "readme_sha256": "e661f40acfac4530b516aae0ca0eae9c275cd83adccbae36068c5d3c7f2b6fc7",
       "readme_es": "python/README.es.md",
-      "readme_es_sha256": "f147a2584dc06632d62cbc9ec214fb0eeddf292f64625012d05508443362709d",
+      "readme_es_sha256": "ac0021067868f65f71f5a62dffe30874c5aeedbd8c601610d6bd66f143d47c86",
       "files": [
         {
           "path": "python/Makefile.example",
@@ -667,9 +667,9 @@
     "react-frontend": {
       "description": "React + TypeScript + Vite Frontend (Screenplay, RTL, Playwright, Axe-core, Lighthouse)",
       "readme": "react-frontend/README.md",
-      "readme_sha256": "4af4ed6981c6bef95236bd461c32e19f69287aa26cd0fb383fb33f45cd369365",
+      "readme_sha256": "c9dd6061a92a383c0de511871c4a4f203c42071db27c74747d8e17c2ae7073fe",
       "readme_es": "react-frontend/README.es.md",
-      "readme_es_sha256": "f2ff9f2816ea02303958dfd21bfdba8bf9383c62b668bfe73ee1fc8e34fdf6ea",
+      "readme_es_sha256": "e1f551824b30d748f340a5054e8c73ba9296f277d46202db73d3d5938db46aad",
       "files": [
         {
           "path": "react-frontend/.browserslistrc.example",
@@ -696,8 +696,8 @@
           "path": "react-frontend/docker-compose.qa.yml",
           "target_name": "docker-compose.qa.yml",
           "merge_strategy": "copy_if_missing_or_update_qa",
-          "sha256": "906bd68f15ae12161d52b56ba0ab663f3cfda1b808ce44928332b68094570c21",
-          "size_bytes": 5822
+          "sha256": "df7c5e23d986346924ac669e703b4dbadb32140f9cf2887aafc3296afc6ce084",
+          "size_bytes": 5734
         },
         {
           "path": "react-frontend/e2e/accessibility.e2e.ts",
@@ -780,7 +780,7 @@
           "path": "react-frontend/test/ui_business_flow.feature",
           "target_name": "test/ui_business_flow.feature",
           "merge_strategy": "copy_if_missing",
-          "sha256": "f91f3c9513a7ea25137a8a4e5e2f0aabb402a7303951d3d818c063b90d111921",
+          "sha256": "b9fb3f2eb4f6f997eaf4d3161510630b2083942c3a01ad60308bd4a5facd9b98",
           "size_bytes": 5627
         },
         {
@@ -895,9 +895,9 @@
     "vue3": {
       "description": "Vue 3 + TypeScript + Vite Frontend (Screenplay, Vitest >= 95%, Playwright, Axe-core, Lighthouse)",
       "readme": "vue3/README.md",
-      "readme_sha256": "52a0f7dd0770b8587785e7d30acc0757ce72704f70e264360ccbf1fa8cb2a7c6",
+      "readme_sha256": "9c6aad89a67514956efcf4fdff01e882bc889008387b5476e333e866d3d2d31a",
       "readme_es": "vue3/README.es.md",
-      "readme_es_sha256": "cc9357020e3a050f2dd4cd9df6c81dfd9c994c1a8bc3278dbfb2236920bdea40",
+      "readme_es_sha256": "95ae9195b16223b30f63aa66b31d29c889eeda8934f194ee5e548ecd9a3efe2d",
       "files": [
         {
           "path": "vue3/.browserslistrc.example",
@@ -924,8 +924,8 @@
           "path": "vue3/docker-compose.qa.yml",
           "target_name": "docker-compose.qa.yml",
           "merge_strategy": "copy_if_missing_or_update_qa",
-          "sha256": "08b3eca9cb00216a18b6b5bfa1e28bd82c91487689f9276a487700bf4a36ac7a",
-          "size_bytes": 5796
+          "sha256": "1304d7de92a5e45144f4370065a32722e5afc8aadeed6fc749e3172d7dc2bfc1",
+          "size_bytes": 5708
         },
         {
           "path": "vue3/e2e/accessibility.e2e.ts",
@@ -1008,7 +1008,7 @@
           "path": "vue3/test/ui_business_flow.feature",
           "target_name": "test/ui_business_flow.feature",
           "merge_strategy": "copy_if_missing",
-          "sha256": "fa9e94ba59ac74acadc05150ac096811d952ccd2c3f2910820ef9eaefe51b5d1",
+          "sha256": "2f12b9235f3c277ff16520fac1f2bca642110b07aa64c361e20a294b4c20abe6",
           "size_bytes": 5549
         },
         {
@@ -1068,21 +1068,21 @@
       "path": "instalar-hooks.sh",
       "target_name": "instalar-hooks.sh",
       "merge_strategy": "copy_if_missing",
-      "sha256": "2176053bdee2c35b95f1674356a38c4600c35b9f01a024430746fd26117e8e39",
-      "size_bytes": 19937
+      "sha256": "dbd02df7ef136eebca48b59bba9558419517ea842d56d4afee255506235eae16",
+      "size_bytes": 19988
     },
     {
       "path": "lefthook.yml",
       "target_name": "lefthook.yml",
       "merge_strategy": "copy_if_missing",
-      "sha256": "eaa697f0ff3f345e72a3fe8ba8e45c8fc48bd820f71701128ed9b30f53f3d8a3",
-      "size_bytes": 24628
+      "sha256": "e1c7dc15cee667ab8bf6f4e7411dc1ab4c4ae2c0bf8ebfb308a311c019c53247",
+      "size_bytes": 24679
     },
     {
       "path": "scripts/actualizar-grafos-graphify.sh",
       "target_name": "scripts/actualizar-grafos-graphify.sh",
       "merge_strategy": "overwrite_executable",
-      "sha256": "7794c57776d6b388fe835785afc8e3a6bc9b9c30fb8172028a889c57108b0ebb",
+      "sha256": "a58b1799f3a11a37e0b65c7becf7e04614a050ce041a0ca73c8590b21dee2121",
       "size_bytes": 6779
     },
     {
@@ -1124,7 +1124,7 @@
       "path": "scripts/verificar-secretos.sh",
       "target_name": "scripts/verificar-secretos.sh",
       "merge_strategy": "overwrite_executable",
-      "sha256": "e0f68b26a90dddb39e43ab6833922802b493089158ab2c0ee3347ad02a21acfe",
+      "sha256": "18124db80c501a9bdb76d0a47e5203f9917009653101d01fca366d11324f0fce",
       "size_bytes": 9159
     }
   ],
@@ -1189,7 +1189,7 @@
       "path": ".agents/rules/mandatory_qa_pyramid_and_doc_sync.md",
       "target_name": ".agents/rules/mandatory_qa_pyramid_and_doc_sync.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "3cd3df725b23dfaf31ffd1a5af4971b8397cdcc02b8b4e13ae68d3bdcc304666",
+      "sha256": "b395d27dcc12c74331c9e4a19fa81c7ea91b90311ae163a746587762ade47d9f",
       "size_bytes": 7490
     },
     {
@@ -1266,7 +1266,7 @@
       "path": ".agents/scripts/certify_task_completion.sh",
       "target_name": ".agents/scripts/certify_task_completion.sh",
       "merge_strategy": "overwrite_executable",
-      "sha256": "a9244813af4661b9622abbf6ea3324456ccd01fd72d309c35a145238a3e97f07",
+      "sha256": "c405d3f9c9668c3040b7965ecec62abf5137d7db69ae921ed58ab966468c954d",
       "size_bytes": 39145
     },
     {
@@ -1427,7 +1427,7 @@
       "path": ".agents/skills/graphify-ast-navigator/SKILL.md",
       "target_name": ".agents/skills/graphify-ast-navigator/SKILL.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "9da76dbc2a78790e5700fb1ccfb98d1d5e31daaddf1562c5ccff0cbd5091caf9",
+      "sha256": "41f8bef3c68643c6b36041aeab060d1906ac82755c39fad074ce6781e75f9946",
       "size_bytes": 9712
     },
     {
@@ -1441,7 +1441,7 @@
       "path": ".agents/skills/qa-11x-architect/references/01-core-13-layers.md",
       "target_name": ".agents/skills/qa-11x-architect/references/01-core-13-layers.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "48ea5c4464b4100f6ba2a7500973aeb2cb8150db3c35280e1e34f2a38f8d11b8",
+      "sha256": "aa4431ad6b2c04d3335a9e7b8bd9fe8120e3860bc4ebc14b7a133065eb81b47a",
       "size_bytes": 18722
     },
     {
@@ -1455,28 +1455,28 @@
       "path": ".agents/skills/qa-11x-architect/references/03-stack-python-fastapi.md",
       "target_name": ".agents/skills/qa-11x-architect/references/03-stack-python-fastapi.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "065be9b62010b8a6bf4b3548f4c74d33d9ddbd6e8e767e9aec64672efe7442d8",
+      "sha256": "54fc4a7407dffb990849b38aa588f81e29ec9ea45172e59fc2a1c32f5f1feb9a",
       "size_bytes": 20059
     },
     {
       "path": ".agents/skills/qa-11x-architect/references/04-stack-node-vue-react.md",
       "target_name": ".agents/skills/qa-11x-architect/references/04-stack-node-vue-react.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "84af8d499fe21c20ebc730c49cbd9caf8a8130c6ac475b61c9d72dae736d2d38",
+      "sha256": "771bfb2f5cbf8876cb99bb686230b68102840ea35681844817d130f382835cdd",
       "size_bytes": 20971
     },
     {
       "path": ".agents/skills/qa-11x-architect/references/05-stack-bash-devops.md",
       "target_name": ".agents/skills/qa-11x-architect/references/05-stack-bash-devops.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "200a7f6ed80fb04433cf1dbdf2a536c21e0f61d8aca5fa974f0a0b7767bd8fc3",
+      "sha256": "150ff1d094c92dd8fc6ec3a185517ba2aa5cf8095cc66638bcc385139bc305d7",
       "size_bytes": 10327
     },
     {
       "path": ".agents/skills/qa-11x-architect/references/06-stack-php.md",
       "target_name": ".agents/skills/qa-11x-architect/references/06-stack-php.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "daca114b5df871d2aeb4908020b4bc88fff9164a1f35d4659e2397309ecf64ee",
+      "sha256": "fc5899acdc2998a4f84389eacbcc8d0bbb85b1e30fed6b1ae15d9b8aea3c0c16",
       "size_bytes": 11929
     },
     {
@@ -1658,29 +1658,29 @@
       "path": "AI_MASTER_PROMPT.es.md",
       "target_name": "AI_MASTER_PROMPT.es.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "fbe30d0d16f3983e71e7efa8d3b392b45d3fe4c220e71ab79b9914559ef2e874",
+      "sha256": "ded0710b83c84d7fb13f9d3a0859bcc3326714533cd0e386a5dfdc244cd1ec56",
       "size_bytes": 18618
     },
     {
       "path": "AI_MASTER_PROMPT.md",
       "target_name": "AI_MASTER_PROMPT.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "a3c1ff2ddcf518263491f02a88fa4d4396184566641723955e51aeed7d76ae29",
+      "sha256": "0ab9f4b4ab7a2d781ee5a739c6668ccc65a23bfa652ab32549d0289e3ecc87b8",
       "size_bytes": 17412
     },
     {
       "path": "SECURITY.es.md",
       "target_name": "SECURITY.es.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "d7f63ca183d887053fe66d60c76eeee0d6b0a66db1ba8acb873e115d120e19ec",
-      "size_bytes": 42181
+      "sha256": "f79678e8c759f141d378877b9d2879de7cf30fad7c1bd531e7b6e21209e4839b",
+      "size_bytes": 42197
     },
     {
       "path": "SECURITY.md",
       "target_name": "SECURITY.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "8aaed441116f5e341f69aeedab118443e33f44ca092114e820c5d247e17d9b52",
-      "size_bytes": 38442
+      "sha256": "58c76ce3e3b2309b027680114f801736cf1aa9bb6262d6e1bce9f009b409435f",
+      "size_bytes": 38458
     },
     {
       "path": "catalogs/agenticskills-submission.md",
@@ -1700,7 +1700,7 @@
       "path": "catalogs/skillsllm-manifest.json",
       "target_name": "catalogs/skillsllm-manifest.json",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "787884653539e8211f5ad55cc8a1d87beb64894b28a155b1b428c490f312d0ea",
+      "sha256": "79fb26678f97b997d1deefd23fb5488079260230e4e85d4e8a37f2f20c0ef4bd",
       "size_bytes": 11725
     },
     {

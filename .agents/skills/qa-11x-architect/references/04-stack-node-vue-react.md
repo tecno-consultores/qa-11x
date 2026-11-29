@@ -39,7 +39,7 @@ Flow: `ESLint + SonarJS + vue-tsc/tsc` -> `Vitest (.unit.ts >= 95%)` -> `Stryker
 
 - **Unit Tests:** `src/**/*.unit.{ts,tsx}` (Vitest + `@vitest/coverage-v8`, `--max-warnings 0`, hermetic `globalThis.fetch` mocks, zero Playwright/network).
 - **E2E / A11y:** `e2e/**/*.e2e.ts` in Playwright (`mcr.microsoft.com/playwright:v1.52.0-noble`) + `@axe-core/playwright` (DOM, Anti-JSDOM geometry, WCAG 2.1 AA).
-- **UI BDD:** `test/ui_business_flow.feature` in `sinfallas/karatelabs:1.5.1` (no Chromium) certifying `http://ui-prod:8080`, SPA/SSG routes, OSHP headers, and XML/SEO (`* string xmlText = response`).
+- **UI BDD:** `test/ui_business_flow.feature` in `sinfallas/karatelabs:2.1.4` (no Chromium) certifying `http://ui-prod:8080`, SPA/SSG routes, OSHP headers, and XML/SEO (`* string xmlText = response`).
 - **Zero-Orphan & Anti-Silo UI Invariants (`Rule Zero`):**
   1. Every `.vue`/`.tsx` needs a `.unit.ts`/`.unit.tsx` (`docker run --rm --network none -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$(pwd):/app:ro" -w /app sinfallas/base-python-uv:3.15 python3 .agents/scripts/verify_zero_orphan_vue_components.py`); verify routes via `verify_no_orphan_api_endpoints.py`.
   2. **3-Phase Temporal UI:** Test `starts_at`/`ends_at` across `Programada` ($t < t_0$), `En Curso`/`Activa` ($t_0 \le t \le t_1$), and `Cancelada`/`Expirada` ($t > t_1$).
@@ -174,10 +174,10 @@ qa-clean: clean
 
 ## 5. UI Acceptance BDD: Karate Labs (`test/ui_business_flow.feature`)
 
-Because `sinfallas/karatelabs:1.5.1` ships without Chrome/Chromium, Karate focuses on HTTP/Nginx delivery, OWASP OSHP headers, SPA/SSG routes, and XML/SEO safety, while Playwright (`ui-e2e`) certifies DOM/WCAG 2.1 AA:
+Because `sinfallas/karatelabs:2.1.4` ships without Chrome/Chromium, Karate focuses on HTTP/Nginx delivery, OWASP OSHP headers, SPA/SSG routes, and XML/SEO safety, while Playwright (`ui-e2e`) certifies DOM/WCAG 2.1 AA:
 
 ```gherkin
-Feature: HTTP Edge, OWASP OSHP Headers & SSG/SEO Contract (Karate 1.5.1)
+Feature: HTTP Edge, OWASP OSHP Headers & SSG/SEO Contract (Karate 1.5.2)
 
   Background:
     * def envBaseUrl = java.lang.System.getenv('UI_BASE_URL')

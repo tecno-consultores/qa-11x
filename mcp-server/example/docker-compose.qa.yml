@@ -88,18 +88,20 @@ services:
       - example-pnpm-store:/pnpm
 
   karate-ui:
-    image: sinfallas/karatelabs:1.5.1@sha256:a9a52ca9c5491ab39b64f0b4fdc3dea879c2213c9bc995be58d6cd4b9a80cc89
+    image: sinfallas/karatelabs:2.1.4@sha256:81acf71cbd419df09540dadb6b083999045d8971ccc633be8f97f42ac76e58a0
     profiles:
       - e2e
     mem_limit: 2g
     restart: "no"
     cpus: "${QA_CPU_LIMIT:-2.0}"
     pids_limit: 512
+    user: "${QA_UID:-1000}:${QA_GID:-1000}"
     security_opt:
       - no-new-privileges:true
     cap_drop:
       - ALL
     environment:
+      HOME: /tmp
       UI_BASE_URL: ${UI_BASE_URL:-http://qa-frontend:5173}
     volumes:
       - ./frontend/test:/app/src/test/java/examples/test:ro

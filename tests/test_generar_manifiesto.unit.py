@@ -506,7 +506,7 @@ class TestGenerarManifiesto(unittest.TestCase):
             "sinfallas/basephpcomposer",
             "`8.5`",
             "sinfallas/karatelabs",
-            "`1.5.1`",
+            "`2.1.4`",
         )
         for token in docker_tokens:
             self.assertIn(token, readme_en, f"Falta '{token}' en README.md")

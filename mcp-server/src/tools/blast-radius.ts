@@ -19,7 +19,7 @@ import { CANONICAL_IGNORED_DIRS } from '../utils/ignoredDirs.js';
 import { acquireDockerSlotLock } from './ephemeral-runner/dockerGuardrails.js';
 
 export const GRAPHIFY_DOCKER_IMAGE =
-  'sinfallas/remote-graphify@sha256:08aa6a6fc5e72f25bb6a37da632932fe295ba0d72fd971ae5b365eeea3f778b0';
+  'sinfallas/remote-graphify@sha256:4723361a0f67ba8fe788b6860b539cdb740473a4dc8872da9a40b0dfffeb4aeb';
 
 export interface GraphifyBuilderOptions {
   execFileFn?: typeof execFile;

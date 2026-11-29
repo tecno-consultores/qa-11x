@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)
 
-Feature: Contratos BDD HTTP, Cabeceras OWASP OSHP, Rutas SPA/SSG y SEO para React (Karate 1.5.1)
-  # Nota de Frontera 11X: sinfallas/karatelabs:1.5.1 no incluye Chrome/Chromium.
+Feature: Contratos BDD HTTP, Cabeceras OWASP OSHP, Rutas SPA/SSG y SEO para React (Karate 1.5.2)
+  # Nota de Frontera 11X: sinfallas/karatelabs:2.1.4 no incluye Chrome/Chromium.
   # Las interacciones DOM, botón [ 🔄 Refrescar ] y WCAG 2.1 AA se certifican en Playwright (ui-e2e).
   # Karate certifica en caja negra la entrega HTTP/Nginx/SSG, cabeceras OSHP y XML/SEO sobre ui-prod:8080.
 

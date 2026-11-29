@@ -192,7 +192,7 @@
       "path": ".agents/skills/graphify-ast-navigator/SKILL.md",
       "upstream_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/.agents/skills/graphify-ast-navigator/SKILL.md",
       "size_bytes": 9712,
-      "sha256": "9da76dbc2a78790e5700fb1ccfb98d1d5e31daaddf1562c5ccff0cbd5091caf9",
+      "sha256": "41f8bef3c68643c6b36041aeab060d1906ac82755c39fad074ce6781e75f9946",
       "description": "AST knowledge graph navigation and topological boundary skill. Use whenever answering questions about project code or architecture (Code Q&A), tracing symbol callers/callees, computing pre-edit blast radius, or checking layer boundaries."
     },
     {

@@ -53,7 +53,7 @@ If working in a consumer repository where `./scripts/actualizar-grafos-graphify.
 ```bash
 docker run --rm --network none --security-opt=no-new-privileges:true \
   -u "$(id -u):$(id -g)" -e HOME=/tmp -e OLLAMA_BASE_URL="" -v "$(pwd):/app" -w /app \
-  sinfallas/remote-graphify@sha256:08aa6a6fc5e72f25bb6a37da632932fe295ba0d72fd971ae5b365eeea3f778b0 \
+  sinfallas/remote-graphify@sha256:4723361a0f67ba8fe788b6860b539cdb740473a4dc8872da9a40b0dfffeb4aeb \
   sh -c "graphify extract . --code-only --allow-dedup-shrink && graphify cluster-only . && rm -rf graphify-out/cache graphify-out/20* graphify-out/.graphify_* graphify-out/.cloud-cta-shown"
 ```
 

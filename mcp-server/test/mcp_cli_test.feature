@@ -1000,7 +1000,7 @@ Feature: Validación BDD de Contratos y Comportamiento del MCP Server y CLI (@si
     * assert agenticskills.contains('sync_enterprise_tms')
     * assert agenticskills.contains('blueprint://vibe-rescue/readme')
 
-  Scenario: 30. Alineación Node 26 / pnpm 12 allowBuilds, ESLint recommended-legacy, Vitest localStorage y Karate 1.5.1 HTTP en manifest.json
+  Scenario: 30. Alineación Node 26 / pnpm 12 allowBuilds, ESLint recommended-legacy, Vitest localStorage y Karate 2.1.4 HTTP en manifest.json
     * def findEntry = function(list, pathStr) { return karate.filter(list, function(x) { return x.path == pathStr })[0] }
     * def vuePnpmWs = findEntry(manifest.stacks.vue3.files, 'vue3/pnpm-workspace.yaml.example')
     * match vuePnpmWs.merge_strategy == 'surgical_merge'

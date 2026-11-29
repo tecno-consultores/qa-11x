@@ -66,7 +66,7 @@ docker compose -f docker-compose.qa.yml --profile chaos down
 ## 4. Salida Abrupta: "Exit Code 137" (OOM Killer)
 
 **Síntoma:**
-El contenedor muere arrojando `Exit Code 137`. Suele ocurrir con Playwright o Karate Labs (`sinfallas/karatelabs:1.5.1`), y especialmente al inyectar concurrencia masiva con Artillery, Locust o k6.
+El contenedor muere arrojando `Exit Code 137`. Suele ocurrir con Playwright o Karate Labs (`sinfallas/karatelabs:2.1.4`), y especialmente al inyectar concurrencia masiva con Artillery, Locust o k6.
 
 **¿Por qué sucede?**
 El *OOM Killer* de Linux asesinó al proceso por consumir toda la memoria RAM.
@@ -194,7 +194,7 @@ docker volume rm -f qa11x_trivy_cache 2>/dev/null || true
 ## 12. Fallos Silenciosos de Geometría Visual en JSDOM vs. Playwright
 
 **Síntoma:**
-Las pruebas unitarias de Vitest con `jsdom` pasan al 100%, pero en una sesión real Chromium con **Playwright** (`mcr.microsoft.com/playwright:v1.52.0-noble`), los botones de acción no pueden ser clickeados (`element is intercepted by other element`); ten en cuenta que `sinfallas/karatelabs:1.5.1` ejecuta contratos HTTP/API y HTML estático sin motor de navegador.
+Las pruebas unitarias de Vitest con `jsdom` pasan al 100%, pero en una sesión real Chromium con **Playwright** (`mcr.microsoft.com/playwright:v1.52.0-noble`), los botones de acción no pueden ser clickeados (`element is intercepted by other element`); ten en cuenta que `sinfallas/karatelabs:2.1.4` ejecuta contratos HTTP/API y HTML estático sin motor de navegador.
 
 **¿Por qué sucede?**
 JSDOM es un simulador lógico del árbol DOM, pero **NO computa CSS Layout, coordenadas ni z-index**. Elementos flotantes fijos (`position: fixed`) o footers desalineados cubren los botones en navegadores reales sin que JSDOM lo advierta.
@@ -214,7 +214,7 @@ footer {
   margin-top: auto;
 }
 ```
-2. Valida siempre la geometría visual y la interactividad profunda en navegadores Chromium reales mediante `make qa-e2e` (**Playwright** `mcr.microsoft.com/playwright:v1.52.0-noble`; ten en cuenta que `sinfallas/karatelabs:1.5.1` valida contratos HTTP/API y HTML estático sin motor de navegador).
+2. Valida siempre la geometría visual y la interactividad profunda en navegadores Chromium reales mediante `make qa-e2e` (**Playwright** `mcr.microsoft.com/playwright:v1.52.0-noble`; ten en cuenta que `sinfallas/karatelabs:2.1.4` valida contratos HTTP/API y HTML estático sin motor de navegador).
 
 ---
 

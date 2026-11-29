@@ -3,7 +3,7 @@
 
 services:
   qa-bash:
-    image: sinfallas/base-bash-qa@sha256:2d1f579e20ef384e85da839304dbae2d28231fcdc893c21cbe79861b44d675a7
+    image: sinfallas/base-bash-qa@sha256:ddc1e977fdfecfebd8d55b2cb0abeff1597cd18b12b5ac442131f9f7efc889e2
     hostname: bash_qa_env
     pull_policy: if_not_present
     mem_limit: 1g

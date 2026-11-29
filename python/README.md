@@ -11,7 +11,7 @@ This document contains the non-negotiable Level-11X corporate instructions you M
 *   For logic tests, Pact contracts, linting, strict typing, and profiling: `sinfallas/base-python-uv:3.15@sha256:b5323179c6278cef2775d870fdfb4628f19ec2567430de8774889867961018c4` (available tags: `3.11`, `3.12`, `3.13`, `3.14`, `3.15`, and `latest`).
 *   For declarative load tests (`smoke|load|stress`) and SLOs: `grafana/k6:2.4.0@sha256:d41bb79cd8de5a7ad619b53570e3712633e8bff0937010a5c6c57a4747e7a276`.
 *   For Metrics Collection: `prom/prometheus:v2.55.1` (and Pushgateway if applicable).
-*   For Graphify Semantic AST: `sinfallas/remote-graphify@sha256:08aa6a6fc5e72f25bb6a37da632932fe295ba0d72fd971ae5b365eeea3f778b0` (via `./scripts/actualizar-grafos-graphify.sh`).
+*   For Graphify Semantic AST: `sinfallas/remote-graphify@sha256:4723361a0f67ba8fe788b6860b539cdb740473a4dc8872da9a40b0dfffeb4aeb` (via `./scripts/actualizar-grafos-graphify.sh`).
 
 **Package Manager:** Dependency synchronization uses `uv` backed by `/tmp/uv-cache` and preinstalled libraries in the v2 image (`pact` 4.2.0, `ruff`, `mypy`, `pytest`, `pip-audit`).
 **Mandatory:** Use clean `Makefile` targets (`make qa-lint`, `make qa-unit`, and from the catalog root `make test-backend-blueprints`) to preserve full isolation and zero `root`-owned files.

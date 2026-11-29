@@ -338,7 +338,8 @@ class TestStacksHydrationSmoke(unittest.TestCase):
         self, stack_name: str, compose_text: str
     ) -> None:
         if "sinfallas/karatelabs:" in compose_text:
-            self.assertIn("sinfallas/karatelabs:1.5.1", compose_text)
+            self.assertIn("sinfallas/karatelabs:2.1.4", compose_text)
+            self.assertNotIn("/root/.m2", compose_text)
         for line in compose_text.splitlines():
             stripped = line.strip()
             if stripped.startswith("image:"):
@@ -372,7 +373,7 @@ class TestStacksHydrationSmoke(unittest.TestCase):
     def test_docker_compose_files_have_no_graphify_daemon_or_broken_karate_tag(
         self,
     ) -> None:
-        """Certifica cero graphify:8080, karatelabs:1.5.1, @sha256 y mem_limit."""
+        """Certifica cero graphify:8080, karatelabs:2.1.4, @sha256 y mem_limit."""
         compose_targets: list[tuple[str, Path]] = [
             ("root", REPO_ROOT / "docker-compose.qa.yml"),
             ("mcp-server", REPO_ROOT / "mcp-server" / "docker-compose.qa.yml"),
@@ -833,10 +834,10 @@ class TestStacksHydrationSmoke(unittest.TestCase):
             ln for ln in hooks_sh.splitlines() if not ln.lstrip().startswith("#")
         )
         required_parity_tokens = (
-            "sinfallas/karatelabs:1.5.1",
+            "sinfallas/karatelabs:2.1.4",
             (
                 "sinfallas/base-bash-qa@sha256:"
-                "2d1f579e20ef384e85da839304dbae2d28231fcdc893c21cbe79861b44d675a7"
+                "ddc1e977fdfecfebd8d55b2cb0abeff1597cd18b12b5ac442131f9f7efc889e2"
             ),
             "tests/*.unit.py",
             "tests/meta_qa/test_*.py",

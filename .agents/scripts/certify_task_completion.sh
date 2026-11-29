@@ -684,7 +684,7 @@ gate_06_ast_topology() {
           return 1
         }
       else
-        local graphify_img="${QA_GRAPHIFY_IMAGE:-sinfallas/remote-graphify@sha256:08aa6a6fc5e72f25bb6a37da632932fe295ba0d72fd971ae5b365eeea3f778b0}"
+        local graphify_img="${QA_GRAPHIFY_IMAGE:-sinfallas/remote-graphify@sha256:4723361a0f67ba8fe788b6860b539cdb740473a4dc8872da9a40b0dfffeb4aeb}"
         mkdir -p "${REPO_ROOT}/graphify-out"
         docker run --rm --network none --restart=no --security-opt=no-new-privileges:true --cap-drop=ALL \
           -u "$(id -u):$(id -g)" -e HOME=/tmp -e OLLAMA_BASE_URL="" \

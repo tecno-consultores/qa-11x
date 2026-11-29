@@ -136,7 +136,7 @@
 ## 6. Pruebas BDD de Caja Negra con Karate Labs para API REST
 
 * **Propósito:** Validar el comportamiento de la API REST desde la perspectiva de un cliente externo, sin conocer el código interno. Valida códigos de estado HTTP, cabeceras de seguridad, respuestas JSON y esquemas dinámicos.
-* **Herramientas:** Contenedor oficial `sinfallas/karatelabs:1.5.1` (`:latest`) ejecutando archivos `.feature` de Cucumber/Gherkin.
+* **Herramientas:** Contenedor oficial `sinfallas/karatelabs:2.1.4` (`:latest`) ejecutando archivos `.feature` de Cucumber/Gherkin.
 * **Estructura:** Ubicado en `fastapi/test/api_test.feature`.
 * **Ejemplo Real de Escenario Karate Labs API:**
   ```gherkin
@@ -176,11 +176,11 @@
 
 ## 7. Contratos BDD HTTP/OSHP/SSG Frontend con Karate Labs (sin navegador Headless)
 
-* **Propósito:** La imagen oficial `sinfallas/karatelabs:1.5.1` (al igual que `:latest`) **no incluye binario Chrome ni Chromium**. Por ello, Karate 1.5.1 certifica en caja negra la entrega HTTP/Nginx sobre `http://ui-prod:8080`: códigos `200`, rutas SPA/SSG, cabeceras OWASP OSHP (`Content-Security-Policy`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`) e integridad XML/SEO como cadena (`* string xmlText = response` en `/sitemap.xml`). Toda interacción DOM real, validación del botón `[ 🔄 Refrescar ]`, geometría Anti-JSDOM y accesibilidad WCAG 2.1 AA se delega a Playwright (`ui-e2e`).
+* **Propósito:** La imagen oficial `sinfallas/karatelabs:2.1.4` (al igual que `:latest`) **no incluye binario Chrome ni Chromium**. Por ello, Karate 1.5.2 certifica en caja negra la entrega HTTP/Nginx sobre `http://ui-prod:8080`: códigos `200`, rutas SPA/SSG, cabeceras OWASP OSHP (`Content-Security-Policy`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`) e integridad XML/SEO como cadena (`* string xmlText = response` en `/sitemap.xml`). Toda interacción DOM real, validación del botón `[ 🔄 Refrescar ]`, geometría Anti-JSDOM y accesibilidad WCAG 2.1 AA se delega a Playwright (`ui-e2e`).
 * **Estructura:** Ubicado en `vue3/test/ui_business_flow.feature` y `react-frontend/test/ui_business_flow.feature`.
 * **Ejemplo Real de Escenario Karate Labs HTTP/OSHP/SSG:**
   ```gherkin
-  Feature: Contratos BDD HTTP, Cabeceras OWASP OSHP, Rutas SPA/SSG y SEO (Karate 1.5.1)
+  Feature: Contratos BDD HTTP, Cabeceras OWASP OSHP, Rutas SPA/SSG y SEO (Karate 1.5.2)
 
     Background:
       * def baseUrl = karate.properties['UI_BASE_URL'] || 'http://ui-prod:8080'

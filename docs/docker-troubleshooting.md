@@ -66,7 +66,7 @@ docker compose -f docker-compose.qa.yml --profile chaos down
 ## 4. Abrupt Exit: "Exit Code 137" (OOM Killer)
 
 **Symptom:**
-The container terminates with `Exit Code 137`. This commonly occurs with Playwright or Karate Labs (`sinfallas/karatelabs:1.5.1`), and especially when injecting massive concurrency via Artillery, Locust, or k6.
+The container terminates with `Exit Code 137`. This commonly occurs with Playwright or Karate Labs (`sinfallas/karatelabs:2.1.4`), and especially when injecting massive concurrency via Artillery, Locust, or k6.
 
 **Why does this happen?**
 The Linux *OOM Killer* terminated the process because it exhausted available RAM.
@@ -194,7 +194,7 @@ docker volume rm -f qa11x_trivy_cache 2>/dev/null || true
 ## 12. Silent Visual Geometry Failures in JSDOM vs. Playwright
 
 **Symptom:**
-Vitest unit tests with `jsdom` pass at 100%, yet in a real **Playwright** (`mcr.microsoft.com/playwright:v1.52.0-noble`) Chromium session, action buttons cannot be clicked (`element is intercepted by other element`)—note that `sinfallas/karatelabs:1.5.1` runs HTTP/API and static HTML contracts without a browser engine.
+Vitest unit tests with `jsdom` pass at 100%, yet in a real **Playwright** (`mcr.microsoft.com/playwright:v1.52.0-noble`) Chromium session, action buttons cannot be clicked (`element is intercepted by other element`)—note that `sinfallas/karatelabs:2.1.4` runs HTTP/API and static HTML contracts without a browser engine.
 
 **Why does this happen?**
 JSDOM is a logical DOM tree simulator, but it **DOES NOT compute CSS Layout, coordinates, or z-index**. Fixed floating elements (`position: fixed`) or misaligned footers cover buttons in real browsers without JSDOM noticing.
@@ -214,7 +214,7 @@ footer {
   margin-top: auto;
 }
 ```
-2. Always validate visual geometry and deep interactivity in real headless Chromium browsers via `make qa-e2e` (**Playwright** `mcr.microsoft.com/playwright:v1.52.0-noble`; note `sinfallas/karatelabs:1.5.1` validates HTTP/API and static HTML contracts without a browser engine).
+2. Always validate visual geometry and deep interactivity in real headless Chromium browsers via `make qa-e2e` (**Playwright** `mcr.microsoft.com/playwright:v1.52.0-noble`; note `sinfallas/karatelabs:2.1.4` validates HTTP/API and static HTML contracts without a browser engine).
 
 ---
 
