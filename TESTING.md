@@ -256,12 +256,12 @@ The script sequentially and strictly evaluates 10 mandatory gates:
 
 * **Universal QA 11X Skills Installer (`scripts/install-skill.sh`):**
   * **Test Suites:**
-    * **Python Unit & Meta-QA:** `tests/*.unit.py` + `tests/meta_qa/` + `vibe-rescue/tests/` (**352 tests collected**, **99.18%** branch+line coverage with `ruff CC <= 5` and `mypy --strict`).
+    * **Python Unit & Meta-QA:** `tests/*.unit.py` + `tests/meta_qa/` + `vibe-rescue/tests/` (**353 tests collected**, **99.18%** branch+line coverage with `ruff CC <= 5` and `mypy --strict`).
     * **BATS-core & ShellCheck (`sinfallas/base-bash-qa`, rootless `--cap-drop=ALL --security-opt=no-new-privileges:true`):** `bash-scripts/test/ejemplo_mock.bats`, `tests/bats/{test_audit_edge,test_ci_make_escape,test_graphify_and_calm,test_install_skill,test_limpieza,test_pagespeed,test_repo_scripts}.bats` (**128 BATS tests**, normalized kcov, and ShellCheck with 0 warnings).
   * **Ephemeral Execution:**
     * `docker run --rm --restart=no --network none --security-opt=no-new-privileges:true -u "$(id -u):$(id -g)" -e HOME=/tmp -e COVERAGE_FILE=/tmp/.coverage -e UV_CACHE_DIR=/tmp/uv-cache -e PYTHONDONTWRITEBYTECODE=1 -e PYTHONPATH=.agents/scripts:vibe-rescue:. -v "${PWD}:/app:ro" -w /app sinfallas/base-python-uv:3.15 pytest -q --import-mode=importlib --cov=.agents/scripts --cov-fail-under=95 tests/*.unit.py tests/meta_qa/test_*.py`
     * `docker run --rm --restart=no --network none --cap-drop=ALL --security-opt=no-new-privileges:true -u "$(id -u):$(id -g)" -e HOME=/tmp -e _USER=qa -v "${PWD}:/repo:ro" -w /repo/bash-scripts sinfallas/base-bash-qa bash -c "shellcheck -x ../scripts/*.sh ../.agents/scripts/*.sh ../*/limpieza.sh ../mcp-server/example/verify-v2.sh ../instalar-hooks.sh ./*.sh && bats test/*.bats ../tests/bats/*.bats"`
-  * **Coverage & Metrics:** **100% assertions passed** (**128** BATS tests, **352** Python unit + Meta-QA + Vibe-Rescue tests at **99.18%**) and **0 errors / 0 warnings** in ShellCheck.
+  * **Coverage & Metrics:** **100% assertions passed** (**128** BATS tests, **353** Python unit + Meta-QA + Vibe-Rescue tests at **99.18%**) and **0 errors / 0 warnings** in ShellCheck.
   * **Validated Assertions:** Smart auto-detection without polluting `$HOME/.agents`, target resolution (`auto`, `workspace`, `antigravity`, `gemini-cli`, `claude`, `cursor`, `windsurf`, `codex`, `hermes`, `opencode`, `copilot`, `agents`, `all`), full catalog installation of all 12 modular skills (`qa-11x-architect`, `refactoring-ui`, `docker-trivy-keydb-hardening`, `graphify-ast-navigator`, `qa-11x-docker-certifier`, `qa-11x-devsecops-hardener`, `qa-11x-systematic-debugging`, `qa-11x-screenplay-builder`, `qa-11x-llm-evaluator`, `qa-11x-vibe-rescue`, `tactical-patterns-11x`, `qa-11x-reverse-specs`) plus `.agents/schemas/`, SHA-256 verification against `manifest.json`, strict tampering detection (aborting with exit code 1 under DISA STIG `V-222513`), and `--help` flag check.
 
 * **Node.js / TypeScript MCP Server & Skills Installer (`mcp-server/`):**
@@ -296,7 +296,7 @@ The script sequentially and strictly evaluates 10 mandatory gates:
     * `make -C mcp-server build`
     * `make -C mcp-server qa-example && make -C mcp-server qa-e2e` (or `./scripts/probar-mcp-example.sh`)
   * **Coverage & Metrics Achieved:**
-    * **100% assertions passed** (**827** Vitest tests across **51 Vitest suites** + **59** Karate BDD scenarios including **Scenarios 50–59** CLI, `git-signals`, `.claude-plugin/`, IDE config, `QA-DOCKER-LOOP-01`, Companion MCPs, SARIF 2.1.0, `expect_red`, `--toolset`, `server.json`, 28-agent / `SEC-10` contracts, Milestone 33 tiers/governance, `analyze_ecosystem_specs` v2.0.0 / `qa-11x-reverse-specs`, and Milestone 35 remediations + **331** Python unit & Meta-QA tests + **29** Offline AI (4 live skipped) + **128** BATS + **21** Vibe-Rescue + live E2E over `stdio`).
+    * **100% assertions passed** (**827** Vitest tests across **51 Vitest suites** + **59** Karate BDD scenarios including **Scenarios 50–59** CLI, `git-signals`, `.claude-plugin/`, IDE config, `QA-DOCKER-LOOP-01`, Companion MCPs, SARIF 2.1.0, `expect_red`, `--toolset`, `server.json`, 28-agent / `SEC-10` contracts, Milestone 33 tiers/governance, `analyze_ecosystem_specs` v2.0.0 / `qa-11x-reverse-specs`, and Milestone 35 remediations + **332** Python unit & Meta-QA tests + **29** Offline AI (4 live skipped) + **128** BATS + **21** Vibe-Rescue + live E2E over `stdio`).
     * **99.89% line/statement coverage and 96.27% branch coverage** (exceeding the `>= 95%` threshold).
     * **99.92% function coverage**.
     * **0 errors from ESLint (`--max-warnings 0`, `complexity <= 15`), SonarJS (Cognitive `<= 15`), and TypeScript (`strict: true`)**.

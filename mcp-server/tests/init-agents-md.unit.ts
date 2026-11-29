@@ -106,6 +106,15 @@ describe('init-agents-md (Non-destructive AGENTS.md connector injection)', () =>
       expect(enBlock).toContain('QA-TEST-SYNC-01');
       expect(enBlock).toContain('propose_skill_evolution_pr');
 
+      for (const blk of [defaultBlock, esBlock, enBlock]) {
+        expect(blk).toContain('inspect_project_config');
+        expect(blk).toContain('!tierConfirmedByUser');
+        expect(blk).toContain('governance_onboarding_needed');
+        expect(blk).toContain('init_or_append_agents_md');
+        expect(blk).not.toContain('missing_unprompted');
+        expect(blk).not.toContain('present_legacy');
+      }
+
       const fakeHome = path.join(tmpDir, 'multi-home');
       fs.mkdirSync(path.join(fakeHome, '.gemini'), { recursive: true });
       fs.mkdirSync(path.join(fakeHome, '.claude'), { recursive: true });

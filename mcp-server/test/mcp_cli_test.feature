@@ -559,6 +559,9 @@ Feature: Validación BDD de Contratos y Comportamiento del MCP Server y CLI (@si
     * assert agentsConnectorSource.contains('Rule Zero Supreme & Graphify AST-First')
     * assert agentsConnectorSource.contains('GLOBAL_CONNECTOR_MAX_BYTES = 1_536')
     * assert agentsConnectorSource.contains('QA-TEST-SYNC-01')
+    * assert agentsConnectorSource.contains('inspect_project_config')
+    * assert agentsConnectorSource.contains('governance_onboarding_needed')
+    * assert agentsConnectorSource.contains('init_or_append_agents_md')
 
     * def graphifySkillSource = karate.readAsString(repoRoot + '/.agents/skills/graphify-ast-navigator/SKILL.md')
     * assert graphifySkillSource.contains('Code Q&A')

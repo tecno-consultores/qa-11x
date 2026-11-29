@@ -582,7 +582,7 @@ write_global_connector_block() {
 <!-- QA_11X_MCP_CONNECTOR_START -->
 ## 🤖 Conector Global Thin-Client QA 11X (`@sinfallas/mcp-qa-11x`)
 
-- **Idioma, Tier y Economía Cognitiva:** Responder/documentar/comitear en **Español** (`AGENTS.md`/`.agents/**` inglés). Mostrar `[QA-11X | Tier: <tier> | Path: <ruta>]` (`.qa-11x.json` v3, default `standard`; preguntar 1 vez si `!tierConfirmedByUser`). Usar 3-Layer Disclosure, lecturas `40–80L`, lotes paralelos y resúmenes `<=20L`.
+- **Idioma, Tier, Gobernanza y Economía Cognitiva:** Responder/documentar/comitear en **Español** (`AGENTS.md`/`.agents/**` inglés). Mostrar `[QA-11X | Tier: <tier> | Path: <ruta>]` (`.qa-11x.json` v3, default `standard`; en 1.ª tarea mutante correr `inspect_project_config` y preguntar 1 vez si `!tierConfirmedByUser`/`governance_onboarding_needed`, persistiendo vía `init_or_append_agents_md`). Usar 3-Layer Disclosure, lecturas `40–80L`, lotes paralelos y resúmenes `<=20L`.
 - **Crítica Técnica Objetiva (Sin Adulación):** Omitir elogios; verificar propuestas no triviales vs AST/archivos/budgets; señalar fallos o alternativas simples, o aprobar directo; no debatir órdenes rutinarias.
 - **Rule Zero Supremo y Graphify AST-First:** Ejecutar tests/linters/migraciones/installs en Docker efímero sin root (`run_ephemeral_qa`/`make`, en serie 1 contenedor a la vez; sin `docker run` paralelo en subagentes; `--rm --restart=no --network none` offline). Consultar `inspect_ast_blast_radius` ANTES de `grep`/`read_file`.
 - **Skills Globales, `QA-TEST-SYNC-01` y `QA-GIT-GATE-01`:** Enrutar vía `qa-11x-architect` sin duplicación local (`reconcile_agents_governance`); co-evolucionar tests (`QA-TEST-SYNC-01`), cerrar en `git commit` local (NUNCA auto-`git push`) y reportar brechas (`propose_skill_evolution_pr`).
@@ -594,7 +594,7 @@ EOF
 <!-- QA_11X_MCP_CONNECTOR_START -->
 ## 🤖 Global Thin-Client QA 11X Connector (`@sinfallas/mcp-qa-11x`)
 
-- **Language, Tier & Token Economy:** Interact, write commits & docs strictly in **English**. Show `[QA-11X | Tier: <tier> | Path: <path>]` (`.qa-11x.json` v3, default `standard`; ask once if `!tierConfirmedByUser`). Use 3-Layer Disclosure, `40–80L` reads, parallel batching & `<=20L` summaries.
+- **Language, Tier, Governance & Token Economy:** Interact, write commits & docs strictly in **English**. Show `[QA-11X | Tier: <tier> | Path: <path>]` (`.qa-11x.json` v3, default `standard`; on 1st mutating task run `inspect_project_config` & ask once if `!tierConfirmedByUser`/`governance_onboarding_needed`, persisting via `init_or_append_agents_md`). Use 3-Layer Disclosure, `40–80L` reads, parallel batching & `<=20L` summaries.
 - **Objective Technical Critique (No Sycophancy):** Skip praise openers. Verify non-trivial proposals vs AST/files/budgets; cite flaws/duplication/simpler options (incl. doing nothing), or approve directly; never debate routine commands.
 - **Rule Zero Supreme & Graphify AST-First:** Run ALL tests/linters/migrations/installs in non-root ephemeral Docker (`run_ephemeral_qa`/`make`, serialized 1 container at a time; zero parallel subagent `docker run`; `--rm --restart=no --network none` offline). Query `inspect_ast_blast_radius` (`graphify-out/graph.json`) BEFORE `grep`/`read_file`.
 - **Global Skills, `QA-TEST-SYNC-01` & `QA-GIT-GATE-01`:** Route via `qa-11x-architect` without local duplication (`reconcile_agents_governance`); co-evolve tests (`QA-TEST-SYNC-01`), stop at local `git commit` (NEVER auto-`git push`) & log gaps (`propose_skill_evolution_pr`).
@@ -606,7 +606,7 @@ EOF
 <!-- QA_11X_MCP_CONNECTOR_START -->
 ## 🤖 Global Thin-Client QA 11X Connector (`@sinfallas/mcp-qa-11x`)
 
-- **Language, Tier & Token Economy:** Interact in user's prompt language; commits/human docs match README.md/CHANGELOG.md (AGENTS.md/.agents/** EN). Show `[QA-11X | Tier: <tier> | Path: <path>]` (`.qa-11x.json` v3, default `standard`; ask once if `!tierConfirmedByUser`). Use 3-Layer Disclosure, `40–80L` reads, parallel batching & `<=20L` summaries.
+- **Language, Tier, Governance & Token Economy:** Interact in user's prompt language; commits/human docs match README.md/CHANGELOG.md (AGENTS.md/.agents/** EN). Show `[QA-11X | Tier: <tier> | Path: <path>]` (`.qa-11x.json` v3, default `standard`; on 1st mutating task run `inspect_project_config` & ask once if `!tierConfirmedByUser`/`governance_onboarding_needed`, persisting via `init_or_append_agents_md`). Use 3-Layer Disclosure, `40–80L` reads, parallel batching & `<=20L` summaries.
 - **Objective Technical Critique (No Sycophancy):** Skip praise openers. Verify non-trivial proposals vs AST/files/budgets; cite flaws/duplication/simpler options (incl. doing nothing), or approve directly; never debate routine commands.
 - **Rule Zero Supreme & Graphify AST-First:** Run ALL tests/linters/migrations/installs in non-root ephemeral Docker (`run_ephemeral_qa`/`make`, serialized 1 container at a time; zero parallel subagent `docker run`; `--rm --restart=no --network none` offline). Query `inspect_ast_blast_radius` (`graphify-out/graph.json`) BEFORE `grep`/`read_file`.
 - **Global Skills, `QA-TEST-SYNC-01` & `QA-GIT-GATE-01`:** Route via `qa-11x-architect` without local duplication (`reconcile_agents_governance`); co-evolve tests (`QA-TEST-SYNC-01`), stop at local `git commit` (NEVER auto-`git push`) & log gaps (`propose_skill_evolution_pr`).

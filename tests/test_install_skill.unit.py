@@ -591,6 +591,28 @@ class TestInstallSkill(unittest.TestCase):
             self.assertIn(clause, connector_ts)
             self.assertIn(clause, installer_sh)
 
+    def test_global_connector_governance_onboarding_parity(self) -> None:
+        """Verifica paridad de onboarding de gobernanza y <=1536B entre TS y SH."""
+        connector_ts = (
+            (REPO_ROOT / "mcp-server" / "src" / "services" / "agents-connector.ts")
+            .read_text(encoding="utf-8")
+            .replace("\\`", "`")
+        )
+        installer_sh = INSTALL_SCRIPT.read_text(encoding="utf-8")
+        clauses = (
+            "en 1.ª tarea mutante correr `inspect_project_config` y preguntar "
+            "1 vez si `!tierConfirmedByUser`/`governance_onboarding_needed`, "
+            "persistiendo vía `init_or_append_agents_md`",
+            "on 1st mutating task run `inspect_project_config` & ask once if "
+            "`!tierConfirmedByUser`/`governance_onboarding_needed`, "
+            "persisting via `init_or_append_agents_md`",
+        )
+        for clause in clauses:
+            self.assertIn(clause, connector_ts)
+            self.assertIn(clause, installer_sh)
+        self.assertNotIn("missing_unprompted", installer_sh)
+        self.assertNotIn("present_legacy", installer_sh)
+
 
 if __name__ == "__main__":
     unittest.main()

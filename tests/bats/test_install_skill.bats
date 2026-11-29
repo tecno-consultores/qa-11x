@@ -1195,9 +1195,17 @@ PY
   assert_success
   run grep -F "serialized 1 container at a time" "${p_home}/.gemini/GEMINI.md"
   assert_success
+  run grep -F "inspect_project_config" "${p_home}/.gemini/GEMINI.md"
+  assert_success
+  run grep -F "governance_onboarding_needed" "${p_home}/.gemini/GEMINI.md"
+  assert_success
   run grep -F "Conector Global Thin-Client QA 11X" "${p_home}/.claude/CLAUDE.md"
   assert_success
   run grep -F "en serie 1 contenedor a la vez" "${p_home}/.claude/CLAUDE.md"
+  assert_success
+  run grep -F "inspect_project_config" "${p_home}/.claude/CLAUDE.md"
+  assert_success
+  run grep -F "governance_onboarding_needed" "${p_home}/.claude/CLAUDE.md"
   assert_success
 
   run env QA_BLUEPRINTS_LOCAL_PATH="${p_repo}" HOME="${p_home}" LC_ALL=C bash "${INSTALL_SCRIPT}" --target workspace --init-agents --lang=es
