@@ -102,6 +102,17 @@ export interface DelimitedSectionSpec {
   readonly appendSeparator: string;
 }
 
+export interface DelimitedRemovalSpec {
+  readonly startMarker: string;
+  readonly endMarker: string;
+}
+
+export interface DelimitedRemovalResult {
+  readonly content: string;
+  readonly removed: boolean;
+  readonly remainingEmpty: boolean;
+}
+
 export interface AgentsMdMergeOptions {
   readonly lang?: OutputLanguageMode;
   readonly spdxLicense?: string;
@@ -278,6 +289,72 @@ export function replaceDelimitedSection(
   }
   const trimmed = existingContent.trimEnd();
   return { finalContent: `${trimmed}${appendSeparator}${block}\n`, action: 'appended' };
+}
+
+function isClosingFrontmatterFence(trimmedWithTrailingFence: string): boolean {
+  if (!trimmedWithTrailingFence.startsWith('---\n')) {
+    return false;
+  }
+  const fenceCount = trimmedWithTrailingFence.split('\n').filter((line) => line === '---').length;
+  return fenceCount === 2;
+}
+
+function stripOrphanedPrecedingDivider(before: string): string {
+  const trimmed = trimTrailingNewlines(before);
+  if (trimmed === '---') {
+    return '';
+  }
+  if (trimmed.endsWith('\n---') && !isClosingFrontmatterFence(trimmed)) {
+    return trimTrailingNewlines(trimmed.slice(0, -4));
+  }
+  return trimmed;
+}
+
+function spliceSingleDelimitedRemoval(
+  source: string,
+  startIdx: number,
+  endIdx: number,
+  endMarkerLen: number
+): string {
+  const head = stripOrphanedPrecedingDivider(source.slice(0, startIdx));
+  const rest = trimLeadingNewlines(source.slice(endIdx + endMarkerLen));
+  const sep = head && rest ? '\n\n' : '';
+  return `${head}${sep}${rest}`;
+}
+
+/** Removes all balanced delimited blocks from `content` while preserving user text. */
+export function removeDelimitedSection(
+  content: string,
+  spec: DelimitedRemovalSpec
+): DelimitedRemovalResult {
+  let remaining = content;
+  let removed = false;
+  let startIdx = remaining.indexOf(spec.startMarker);
+  while (startIdx !== -1) {
+    const endIdx = remaining.indexOf(spec.endMarker, startIdx + spec.startMarker.length);
+    if (endIdx === -1) {
+      break;
+    }
+    remaining = spliceSingleDelimitedRemoval(
+      remaining,
+      startIdx,
+      endIdx,
+      spec.endMarker.length
+    );
+    removed = true;
+    startIdx = remaining.indexOf(spec.startMarker);
+  }
+  if (!removed) {
+    return { content, removed: false, remainingEmpty: content.trim().length === 0 };
+  }
+  if (remaining.trim().length === 0) {
+    return { content: '', removed: true, remainingEmpty: true };
+  }
+  return {
+    content: `${trimTrailingNewlines(remaining)}\n`,
+    removed: true,
+    remainingEmpty: false,
+  };
 }
 
 const BRIDGE_LANG_SUMMARIES: Readonly<Record<OutputLanguageMode, string>> = Object.freeze({

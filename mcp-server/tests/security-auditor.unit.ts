@@ -6,6 +6,10 @@ import * as os from 'os';
 import * as path from 'path';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { auditSecurityStigOwasp, groupFindingsByRule } from '../src/tools/security-auditor.js';
+import {
+  isValidIsoCalendarDate,
+  parseSuppressionMetadata,
+} from '../src/tools/security-auditor/suppressionDebt.js';
 
 describe('security-auditor', () => {
   let tempDir: string;
@@ -1584,6 +1588,80 @@ docker exec -e APP_ADMIN_PASSWORD="\${LOCAL_ADMIN_PASS}" api pytest tests/contra
       expect(sec07Files).toContain('src/bad_if_true.py');
       expect(sec07Files).toContain('src/bad_none_if_false.py');
       expect(sec07Files).toContain('src/bad_else_swagger.py');
+    });
+
+    it('tracks qa-11x-ignore suppression debt (VALID / NO_TRIGGER / EXPIRED) with strict backward compatibility', async () => {
+      const debtDir = path.join(tempDir, 'suppression-debt');
+      fs.mkdirSync(path.join(debtDir, 'src'), { recursive: true });
+      fs.writeFileSync(
+        path.join(debtDir, 'src', 'suppressions.py'),
+        [
+          'import subprocess',
+          'subprocess.run("echo 1", shell=True, check=False)  # qa-11x-ignore SEC-03: intentional fixture validating audit suppression',
+          'subprocess.run("echo 2", shell=True, check=False)  # qa-11x-ignore SEC-03: legacy SEC-03 wrapper with CWE-78 UTF-8 note only',
+          'subprocess.run("echo 3", shell=True, check=False)  # qa-11x-ignore SEC-03: temporary migration expires=2026-01-01',
+          'subprocess.run("echo 4", shell=True, check=False)  # qa-11x-ignore SEC-03: tracked migration JIRA-42 expires=2026-12-31',
+          'subprocess.run("echo 5", shell=True, check=False)  # qa-11x-ignore SEC-03: tracked under ADR-007 until fix lands',
+          'subprocess.run("echo 6", shell=True, check=False)  # qa-11x-ignore SEC-03: tracked via #123 issue',
+          'subprocess.run("echo 7", shell=True, check=False)  # qa-11x-ignore SEC-03: trigger=migrate-to-execFile',
+          'subprocess.run("echo 8", shell=True, check=False)  # qa-11x-ignore SEC-03: bad calendar expires=2026-02-31 no ticket',
+          'subprocess.run("echo 9", shell=True, check=False)  # qa-11x-ignore SEC-03: tracked via ticket=OPS-99',
+        ].join('\n'),
+        'utf8'
+      );
+
+      const refDate = new Date('2026-06-01T00:00:00Z');
+      // Default strictIgnoreTriggers=false: legacy & untriggered remain suppressed with NO_TRIGGER; only expired reactivates
+      const defaultRes = await auditSecurityStigOwasp(debtDir, {
+        referenceDate: refDate,
+      });
+      expect(defaultRes.expired_suppressions_count).toBe(1);
+      expect(defaultRes.suppressed_without_trigger_count).toBe(3);
+      expect(defaultRes.suppressed_findings_count).toBe(8);
+
+      const expiredFindings = defaultRes.findings.filter((f) => f.rule_id === 'QA-IGNORE-EXPIRED');
+      expect(expiredFindings).toHaveLength(1);
+      expect(expiredFindings[0]?.severity).toBe('MEDIUM');
+      expect(expiredFindings[0]?.confidence).toBe('HIGH');
+      expect(expiredFindings[0]?.line).toBe(4);
+
+      const reactivatedSec03 = defaultRes.findings.filter((f) => f.rule_id === 'SEC-03');
+      expect(reactivatedSec03).toHaveLength(1);
+      expect(reactivatedSec03[0]?.line).toBe(4);
+      expect(defaultRes.findings.some((f) => f.rule_id === 'QA-IGNORE-NO-TRIGGER')).toBe(false);
+
+      const suppressedStatuses = new Map(
+        (defaultRes.suppressed_findings ?? []).map((s) => [s.line, s])
+      );
+      expect(suppressedStatuses.get(2)?.trigger_status).toBe('NO_TRIGGER');
+      expect(suppressedStatuses.get(3)?.trigger_status).toBe('NO_TRIGGER');
+      expect(suppressedStatuses.get(5)?.trigger_status).toBe('VALID');
+      expect(suppressedStatuses.get(5)?.trigger_ref).toBe('JIRA-42');
+      expect(suppressedStatuses.get(5)?.expires_at).toBe('2026-12-31');
+      expect(suppressedStatuses.get(6)?.trigger_ref).toBe('ADR-007');
+      expect(suppressedStatuses.get(7)?.trigger_ref).toBe('#123');
+      expect(suppressedStatuses.get(8)?.trigger_ref).toBe('trigger=migrate-to-execFile');
+      expect(suppressedStatuses.get(9)?.trigger_status).toBe('NO_TRIGGER');
+      expect(suppressedStatuses.get(10)?.trigger_ref).toBe('OPS-99');
+
+      // Strict mode: emits LOW QA-IGNORE-NO-TRIGGER for the 3 untriggered suppressions
+      const strictRes = await auditSecurityStigOwasp(debtDir, {
+        referenceDate: refDate,
+        strictIgnoreTriggers: true,
+      });
+      const noTriggerFindings = strictRes.findings.filter(
+        (f) => f.rule_id === 'QA-IGNORE-NO-TRIGGER'
+      );
+      expect(noTriggerFindings).toHaveLength(3);
+      expect(noTriggerFindings[0]?.severity).toBe('LOW');
+      expect(noTriggerFindings[0]?.confidence).toBe('HIGH');
+
+      expect(isValidIsoCalendarDate('bad')).toBe(false);
+      expect(isValidIsoCalendarDate('2026-xx-01')).toBe(false);
+      expect(isValidIsoCalendarDate('2026-13-01')).toBe(false);
+      expect(isValidIsoCalendarDate('2026-02-31')).toBe(false);
+      expect(isValidIsoCalendarDate('2026-06-15')).toBe(true);
+      expect(parseSuppressionMetadata('plain reason without triggers').triggerStatus).toBe('NO_TRIGGER');
     });
   });
 });

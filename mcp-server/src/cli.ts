@@ -86,6 +86,7 @@ const CMD_AUDIT = 'audit' as const;
 const CMD_BLAST_RADIUS = 'blast-radius' as const;
 const CMD_MCP_CONFIG = 'mcp-config' as const;
 const CMD_COMPLETION = 'completion' as const;
+const CMD_UNINSTALL = 'uninstall' as const;
 const CMD_HELP = 'help' as const;
 const CMD_VERSION = 'version' as const;
 const CMD_STDIO = 'stdio' as const;
@@ -103,6 +104,7 @@ export type CliCommandName =
   | typeof CMD_BLAST_RADIUS
   | typeof CMD_MCP_CONFIG
   | typeof CMD_COMPLETION
+  | typeof CMD_UNINSTALL
   | typeof CMD_HELP
   | typeof CMD_VERSION
   | typeof CMD_STDIO;
@@ -354,6 +356,7 @@ const CLI_BOOLEAN_FLAGS_BY_CMD: Readonly<Record<CliCommandName, ReadonlySet<stri
   [CMD_BLAST_RADIUS]: new Set<string>(),
   [CMD_MCP_CONFIG]: new Set<string>(),
   [CMD_COMPLETION]: new Set<string>(),
+  [CMD_UNINSTALL]: new Set<string>(),
   [CMD_HELP]: new Set<string>(),
   [CMD_VERSION]: new Set<string>(),
   [CMD_STDIO]: new Set<string>(),
@@ -400,6 +403,7 @@ const CLI_VALUE_FLAGS_BY_CMD: Readonly<Record<CliCommandName, ReadonlySet<string
   [CMD_BLAST_RADIUS]: new Set<string>(),
   [CMD_MCP_CONFIG]: new Set<string>(),
   [CMD_COMPLETION]: new Set<string>(),
+  [CMD_UNINSTALL]: new Set<string>(),
   [CMD_HELP]: new Set<string>(),
   [CMD_VERSION]: new Set<string>(),
   [CMD_STDIO]: new Set<string>(),
@@ -1118,7 +1122,8 @@ type LazySubcommand =
   | typeof CMD_AUDIT
   | typeof CMD_BLAST_RADIUS
   | typeof CMD_MCP_CONFIG
-  | typeof CMD_COMPLETION;
+  | typeof CMD_COMPLETION
+  | typeof CMD_UNINSTALL;
 
 type LazyCliHandler = (tail: readonly string[], deps: CliDeps) => Promise<CliCommandOutput>;
 
@@ -1167,6 +1172,13 @@ const LAZY_CLI_HANDLERS: Readonly<Record<LazySubcommand, LazyCliHandler>> = Obje
   [CMD_COMPLETION]: async (tail) => {
     const { runCompletionCli } = await import('./cli/completion.js');
     return runCompletionCli(tail);
+  },
+  [CMD_UNINSTALL]: async (tail, deps) => {
+    const { runUninstallCli } = await import('./cli/uninstall.js');
+    return runUninstallCli(tail, {
+      cwd: deps.cwd,
+      homeDir: deps.homeDir,
+    });
   },
 });
 

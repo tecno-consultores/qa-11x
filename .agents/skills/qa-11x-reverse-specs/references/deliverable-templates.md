@@ -53,4 +53,5 @@ Required sections:
    - `PAYLOAD_SCHEMA_DRIFT` (`MISSING_REQUIRED_FIELD`, `CASING_MISMATCH`, `UNDECLARED_CONSUMER_FIELD`)
    - `UNHANDLED_PAGINATION_OR_ERROR_CONTRACT`
    Report both shown count and `findings_total_counts` whenever a category was truncated.
-3. **Prioritized Engineering Improvement Roadmap (`P1` / `P2` / `P3`):** `IMP-01..IMP-08` with concrete impacted projects, root causes, and actionable contract/refactoring recommendations.
+3. **Prioritized Engineering Improvement Roadmap (`P1` / `P2` / `P3`):** `IMP-01..IMP-08` using 4 elements per item (concrete `file:line` evidence, concrete contractual/AST problem, minimal fix, and **`If Skipped (Functional Impact)`**).
+4. **Mandatory Closure (`## Not Checked / Scope Exclusions`):** Preserve truncated category totals, projects with skipped/missing AST graphs, and the strict documentation/integration-only scope boundary (zero vulnerability/security audit terms).

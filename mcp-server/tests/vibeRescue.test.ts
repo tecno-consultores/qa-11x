@@ -233,8 +233,13 @@ describe('auditVibePrototype MCP tool (T4.5)', () => {
     expect(result.summary).not.toContain(rawToken);
     expect(result.summary).toContain(REDACTION_MARKER);
     expect(result.summary).toContain(RLS_TEMPLATE_REL_PATH);
+    expect(result.summary).toContain('Not checked:');
+    expect(result.notChecked.some((n) => n.includes('dryRun=true'))).toBe(true);
+    expect(result.notChecked.some((n) => n.includes('symbolic link(s) skipped'))).toBe(true);
     for (const finding of result.findings) {
       expect(finding.message).not.toContain(rawToken);
+      expect(finding.minimalFix).toBeTruthy();
+      expect(finding.skipImpact).toBeTruthy();
     }
 
     const enforced = handleAuditVibePrototype(
@@ -279,6 +284,11 @@ describe('auditVibePrototype MCP tool (T4.5)', () => {
     expect(envContent).not.toContain(rawToken);
     const planContent = fs.readFileSync(planPath, 'utf8');
     expect(planContent).toContain('RESCUE_REQUIRED');
+    expect(planContent).toContain('**Ubicación:**');
+    expect(planContent).toContain('**Problema concreto:**');
+    expect(planContent).toContain('**Fix mínimo:**');
+    expect(planContent).toContain('**Si se omite:**');
+    expect(planContent).toContain('## Not checked:');
     expect(planContent).not.toContain(rawToken);
 
     fs.writeFileSync(planPath, 'CUSTOM_PRESERVED_PLAN\n', 'utf8');
@@ -354,6 +364,18 @@ describe('auditVibePrototype MCP tool (T4.5)', () => {
     expect(fs.readFileSync(path.join(minimalWs, 'rescue-out', 'RESCUE_PLAN.md'), 'utf8')).toContain(
       'Sin hallazgos críticos ni altos',
     );
+    expect(fallbackOut.notChecked.some((n) => n.includes('no .sql migration files'))).toBe(true);
+
+    // Verifica conteo determinístico de directorios ignorados y archivos no escaneables en notChecked
+    const covStatsWs = makeTempDir('qa11x-vibe-notchecked-');
+    fs.mkdirSync(path.join(covStatsWs, 'node_modules', 'pkg'), { recursive: true });
+    fs.writeFileSync(path.join(covStatsWs, 'node_modules', 'pkg', 'index.js'), 'export {};\n', 'utf8');
+    fs.writeFileSync(path.join(covStatsWs, 'logo.png'), 'binary-png', 'utf8');
+    fs.mkdirSync(path.join(covStatsWs, 'tests'), { recursive: true });
+    fs.writeFileSync(path.join(covStatsWs, 'tests', 'app.test.ts'), 'export const a = 1;\n', 'utf8');
+    const covStatsRes = auditVibePrototype({ targetDir: '.', dryRun: true }, { workspaceRoot: covStatsWs });
+    expect(covStatsRes.notChecked.some((n) => n.includes('ignored directory subtree'))).toBe(true);
+    expect(covStatsRes.notChecked.some((n) => n.includes('non-code/binary file(s)'))).toBe(true);
   });
 
   it('rechaza Path Traversal, symlinks externos, subdirectorios invalidos y maxLines invalido', () => {

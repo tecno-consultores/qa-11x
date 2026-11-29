@@ -367,7 +367,7 @@ class TestVerifyDocsInvariants(unittest.TestCase):
         self.assertEqual(counts.blueprints, 10)
         self.assertEqual(counts.calm_controls, 7)
         self.assertEqual(counts.ref_controls, 22)
-        self.assertEqual(counts.scanner_rules, 37)
+        self.assertEqual(counts.scanner_rules, 39)
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -420,7 +420,7 @@ class TestVerifyDocsInvariants(unittest.TestCase):
                 "Loads 10 specialized sub-skills and 9 sub-skills with "
                 "SHA-256 skills.\n"
                 "Enforces 22 reference controls, 22 controls, "
-                "32+5=37 scanner rules.\n"
+                "32+7=39 scanner rules.\n"
                 "Covers 12 environments, 7 controls (CALM), 10 stacks, "
                 "Top 5 blueprints.\n"
                 "Historical: `18` MCP tools and `12` MCP resources, "
@@ -1665,6 +1665,97 @@ class TestVerifyDocsInvariants(unittest.TestCase):
                 json.dumps({"version": "3.5.0", "skills": "./.agents/skills"}),
                 encoding="utf-8",
             )
+            (cp_dir / "marketplace.json").write_text(
+                json.dumps({"plugins": [{"version": "3.5.0"}]}),
+                encoding="utf-8",
+            )
+            self.assertEqual(verify_docs._check_claude_plugin_manifests(root), [])
+
+            # Invalid hooks / valid hooks & gemini-extension.json branches
+            (cp_dir / "plugin.json").write_text(
+                json.dumps(
+                    {
+                        "version": "3.5.0",
+                        "skills": "./.agents/skills",
+                        "hooks": 123,
+                    }
+                ),
+                encoding="utf-8",
+            )
+            self.assertEqual(len(verify_docs._check_claude_plugin_manifests(root)), 1)
+
+            (cp_dir / "plugin.json").write_text(
+                json.dumps(
+                    {
+                        "version": "3.5.0",
+                        "skills": "./.agents/skills",
+                        "hooks": "./hooks/missing.json",
+                    }
+                ),
+                encoding="utf-8",
+            )
+            self.assertEqual(len(verify_docs._check_claude_plugin_manifests(root)), 1)
+
+            (root / "hooks").mkdir(parents=True, exist_ok=True)
+            (root / "hooks" / "h.json").write_text("{bad", encoding="utf-8")
+            (cp_dir / "plugin.json").write_text(
+                json.dumps(
+                    {
+                        "version": "3.5.0",
+                        "skills": "./.agents/skills",
+                        "hooks": "./hooks/h.json",
+                    }
+                ),
+                encoding="utf-8",
+            )
+            self.assertEqual(len(verify_docs._check_claude_plugin_manifests(root)), 1)
+
+            (root / "hooks" / "h.json").write_text(
+                json.dumps({"hooks": {"SubagentStart": []}}), encoding="utf-8"
+            )
+            self.assertEqual(len(verify_docs._check_claude_plugin_manifests(root)), 1)
+
+            (root / "hooks" / "h.json").write_text(
+                json.dumps({"hooks": {"SubagentStart": [{"hooks": []}]}}),
+                encoding="utf-8",
+            )
+            self.assertEqual(len(verify_docs._check_claude_plugin_manifests(root)), 1)
+
+            (root / "hooks" / "qa-11x-subagent-guard.cjs").write_text(
+                "// ok\n", encoding="utf-8"
+            )
+            self.assertEqual(verify_docs._check_claude_plugin_manifests(root), [])
+
+            (root / "gemini-extension.json").write_text("{bad", encoding="utf-8")
+            self.assertEqual(len(verify_docs._check_claude_plugin_manifests(root)), 1)
+
+            (root / "gemini-extension.json").write_text(
+                json.dumps({"version": "3.4.0", "contextFileName": "WRONG.md"}),
+                encoding="utf-8",
+            )
+            self.assertEqual(len(verify_docs._check_claude_plugin_manifests(root)), 3)
+
+            (root / "gemini-extension.json").write_text(
+                json.dumps(
+                    {
+                        "version": "3.5.0",
+                        "contextFileName": "GEMINI_EXTENSION.md",
+                        "mcpServers": {"qa-11x": {"command": "npx", "args": []}},
+                    }
+                ),
+                encoding="utf-8",
+            )
+            self.assertEqual(len(verify_docs._check_claude_plugin_manifests(root)), 1)
+
+            (root / "GEMINI_EXTENSION.md").write_text(
+                "x" * 1600, encoding="utf-8"
+            )
+            self.assertEqual(len(verify_docs._check_claude_plugin_manifests(root)), 1)
+
+            (root / "GEMINI_EXTENSION.md").write_text(
+                "# OK\n", encoding="utf-8"
+            )
+            self.assertEqual(verify_docs._check_claude_plugin_manifests(root), [])
             (cp_dir / "marketplace.json").write_text(
                 json.dumps({"plugins": [{"name": "qa-11x", "version": "3.4.0"}]}),
                 encoding="utf-8",

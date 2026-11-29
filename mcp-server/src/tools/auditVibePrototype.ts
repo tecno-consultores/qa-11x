@@ -7,6 +7,14 @@ import * as path from 'node:path';
 import type { CallToolResult, Tool } from '@modelcontextprotocol/sdk/types.js';
 import { pickAt } from '../utils/diagnosticFormatter.js';
 import { CANONICAL_IGNORED_DIRS } from '../utils/ignoredDirs.js';
+import {
+  MINIMAL_FIX_BY_RULE,
+  SKIP_IMPACT_BY_RULE,
+  type ScanCoverageStats,
+  buildNotCheckedItems,
+  buildRescuePlanMarkdown,
+  formatVibeSummary,
+} from './vibeRescueReport.js';
 
 export const VIBE_RULE_SEC = 'VIBE-SEC-001' as const;
 export const VIBE_RULE_RLS = 'VIBE-RLS-002' as const;
@@ -137,6 +145,8 @@ export interface VibeFinding {
   readonly file: string;
   readonly line: number;
   readonly message: string;
+  readonly minimalFix?: string;
+  readonly skipImpact?: string;
 }
 
 export interface AuditVibeCounts {
@@ -169,6 +179,7 @@ export interface AuditVibePrototypeResult {
   readonly findings: readonly VibeFinding[];
   readonly writtenFiles: readonly string[];
   readonly skippedExistingFiles: readonly string[];
+  readonly notChecked: readonly string[];
   readonly hasSecurityOrInputError: boolean;
   readonly summary: string;
 }
@@ -264,6 +275,8 @@ interface VibeFindingSpec {
   readonly file: string;
   readonly line: number;
   readonly message: string;
+  readonly minimalFix?: string;
+  readonly skipImpact?: string;
 }
 
 function addFinding(findings: VibeFinding[], spec: VibeFindingSpec): void {
@@ -274,6 +287,8 @@ function addFinding(findings: VibeFinding[], spec: VibeFindingSpec): void {
     file: spec.file,
     line: spec.line,
     message: redactVibeSecrets(spec.message),
+    minimalFix: spec.minimalFix ?? MINIMAL_FIX_BY_RULE[spec.ruleId],
+    skipImpact: spec.skipImpact ?? SKIP_IMPACT_BY_RULE[spec.ruleId],
   });
 }
 
@@ -301,31 +316,60 @@ function isTestPath(relPosix: string): boolean {
   return hasTestDir || TEST_FILE_RE.test(baseName);
 }
 
+interface CollectedPrototypeFiles {
+  readonly files: string[];
+  readonly stats: ScanCoverageStats;
+}
+
+interface DirectoryEntryInput {
+  readonly fullPath: string;
+  readonly name: string;
+  readonly excludedResolvedDir: string | undefined;
+  readonly stats: ScanCoverageStats;
+  readonly walk: (dir: string) => void;
+}
+
+function handleDirectoryEntry(input: DirectoryEntryInput): void {
+  const { fullPath, name, excludedResolvedDir, stats, walk } = input;
+  if (IGNORED_DIRS.has(name)) {
+    stats.ignoredDirCount += 1;
+    return;
+  }
+  if (path.resolve(fullPath) !== excludedResolvedDir) {
+    walk(fullPath);
+  }
+}
+
 function collectFiles(
   rootDir: string,
   excludedResolvedDir: string | undefined,
-): string[] {
+): CollectedPrototypeFiles {
   const out: string[] = [];
+  const stats: ScanCoverageStats = {
+    ignoredDirCount: 0,
+    skippedNonScannableCount: 0,
+    symlinkSkippedCount: 0,
+    sqlFileCount: 0,
+  };
   const walk = (currentDir: string): void => {
     const entries = fs.readdirSync(currentDir, { withFileTypes: true }).sort((a, b) =>
       a.name.localeCompare(b.name),
     );
     for (const entry of entries) {
       if (entry.isSymbolicLink()) {
+        stats.symlinkSkippedCount += 1;
         continue;
       }
       const fullPath = path.join(currentDir, entry.name);
       if (entry.isDirectory()) {
-        if (!IGNORED_DIRS.has(entry.name) && path.resolve(fullPath) !== excludedResolvedDir) {
-          walk(fullPath);
-        }
+        handleDirectoryEntry({ fullPath, name: entry.name, excludedResolvedDir, stats, walk });
       } else if (entry.isFile()) {
         out.push(fullPath);
       }
     }
   };
   walk(rootDir);
-  return out;
+  return { files: out, stats };
 }
 
 function readGitignorePatterns(targetDir: string): readonly string[] {
@@ -685,6 +729,7 @@ interface ProcessSingleFileInput {
   readonly maxLines: number;
   readonly findings: VibeFinding[];
   readonly envKeys: Set<string>;
+  readonly stats: ScanCoverageStats;
 }
 
 function isScannableVibeFile(baseName: string, ext: string): boolean {
@@ -741,12 +786,17 @@ function scanDecodedVibeFile(
 }
 
 function processSingleFile(input: ProcessSingleFileInput): boolean {
-  const { filePath, targetReal } = input;
+  const { filePath, targetReal, stats } = input;
   const relPosix = path.relative(targetReal, filePath).split(path.sep).join('/');
   const baseName = path.basename(filePath);
   const ext = path.extname(filePath);
+  if (ext === '.sql') {
+    stats.sqlFileCount += 1;
+  }
   if (isScannableVibeFile(baseName, ext)) {
     scanDecodedVibeFile(input, relPosix, baseName, ext);
+  } else {
+    stats.skippedNonScannableCount += 1;
   }
   return isTestPath(relPosix);
 }
@@ -787,33 +837,6 @@ function writeIfAbsent(
   written.push(destPath);
 }
 
-function buildRescuePlanMarkdown(
-  targetReal: string,
-  score: number,
-  verdict: VibeVerdict,
-  findings: readonly VibeFinding[],
-): string {
-  const lines = [
-    '# Plan de Rescate Vibe-to-Enterprise (QA-11X)',
-    '',
-    `- **Objetivo:** \`${path.basename(targetReal)}\``,
-    `- **Puntaje:** \`${score}/100\` (\`${verdict}\`)`,
-    `- **Plantilla RLS:** \`${RLS_TEMPLATE_REL_PATH}\``,
-    '',
-    '## Hallazgos Priorizados',
-  ];
-  if (findings.length === 0) {
-    lines.push('- Sin hallazgos críticos ni altos.');
-    return `${lines.join('\n')}\n`;
-  }
-  for (const item of findings) {
-    lines.push(
-      `- [${item.severity}] \`${item.ruleId}\` (${item.stage}) \`${item.file}:${item.line}\` — ${item.message}`,
-    );
-  }
-  return `${lines.join('\n')}\n`;
-}
-
 interface RemediationBundleInput {
   readonly outDir: string;
   readonly targetReal: string;
@@ -822,13 +845,15 @@ interface RemediationBundleInput {
   readonly score: number;
   readonly verdict: VibeVerdict;
   readonly findings: readonly VibeFinding[];
+  readonly notChecked: readonly string[];
   readonly templatePath?: string;
 }
 
 function emitRemediationBundle(
   input: RemediationBundleInput,
 ): { readonly writtenFiles: string[]; readonly skippedExistingFiles: string[] } {
-  const { outDir, targetReal, workspaceRoot, envKeys, score, verdict, findings, templatePath } = input;
+  const { outDir, targetReal, workspaceRoot, envKeys, score, verdict, findings, notChecked, templatePath } =
+    input;
   fs.mkdirSync(outDir, { recursive: true });
   const writtenFiles: string[] = [];
   const skippedExistingFiles: string[] = [];
@@ -847,7 +872,14 @@ function emitRemediationBundle(
   writeIfAbsent(path.join(outDir, '.env.example'), envExample, writtenFiles, skippedExistingFiles);
   writeIfAbsent(
     path.join(outDir, 'RESCUE_PLAN.md'),
-    buildRescuePlanMarkdown(targetReal, score, verdict, findings),
+    buildRescuePlanMarkdown({
+      targetReal,
+      score,
+      verdict,
+      rlsTemplateRelPath: RLS_TEMPLATE_REL_PATH,
+      findings,
+      notChecked,
+    }),
     writtenFiles,
     skippedExistingFiles,
   );
@@ -878,39 +910,6 @@ function computeSummary(findings: readonly VibeFinding[]): {
   return { counts: { critical, high, medium }, score, verdict };
 }
 
-interface FormatVibeSummaryInput {
-  readonly verdict: VibeVerdict;
-  readonly score: number;
-  readonly dryRun: boolean;
-  readonly counts: AuditVibeCounts;
-  readonly findings: readonly VibeFinding[];
-  readonly writtenFiles: readonly string[];
-  readonly skippedExistingFiles: readonly string[];
-}
-
-function formatSummary(input: FormatVibeSummaryInput): string {
-  const { verdict, score, dryRun, counts, findings, writtenFiles, skippedExistingFiles } = input;
-  if (verdict === VIBE_VERDICT_READY) {
-    return `✅ [VIBE-RESCUE] ${VIBE_VERDICT_READY} (score=${score}/100, critical=0, high=0, dryRun=${dryRun})`;
-  }
-  const lines = [
-    `❌ [VIBE-RESCUE] ${VIBE_VERDICT_RESCUE} (score=${score}/100, critical=${counts.critical}, high=${counts.high}, medium=${counts.medium}, dryRun=${dryRun})`,
-    `   Plantilla RLS: ${RLS_TEMPLATE_REL_PATH}`,
-  ];
-  for (const item of findings) {
-    lines.push(
-      `   - [${item.severity}] ${item.ruleId} (${item.stage}) ${item.file}:${item.line} -> ${item.message}`,
-    );
-  }
-  if (writtenFiles.length > 0) {
-    lines.push(`   Artefactos emitidos: ${writtenFiles.join(', ')}`);
-  }
-  if (skippedExistingFiles.length > 0) {
-    lines.push(`   Preservados sin sobrescribir: ${skippedExistingFiles.join(', ')}`);
-  }
-  return lines.join('\n');
-}
-
 function buildSecurityErrorResult(
   rawTarget: string,
   dryRun: boolean,
@@ -927,6 +926,7 @@ function buildSecurityErrorResult(
     findings: [],
     writtenFiles: [],
     skippedExistingFiles: [],
+    notChecked: ['Static prototype scan aborted due to path/input security validation error'],
     hasSecurityOrInputError: true,
     summary: `❌ [VIBE-RESCUE] ERROR_DE_SEGURIDAD: ${detail}`,
   };
@@ -936,11 +936,15 @@ function scanPrototypeFiles(
   targetReal: string,
   emitDir: string | undefined,
   maxLines: number
-): { readonly findings: VibeFinding[]; readonly envKeys: Set<string> } {
+): {
+  readonly findings: VibeFinding[];
+  readonly envKeys: Set<string>;
+  readonly stats: ScanCoverageStats;
+} {
   const findings: VibeFinding[] = [];
   const envKeys = new Set<string>();
   const gitignorePatterns = readGitignorePatterns(targetReal);
-  const files = collectFiles(targetReal, emitDir);
+  const { files, stats } = collectFiles(targetReal, emitDir);
   let hasAnyTest = false;
   for (const fpath of files) {
     if (
@@ -951,6 +955,7 @@ function scanPrototypeFiles(
         maxLines,
         findings,
         envKeys,
+        stats,
       })
     ) {
       hasAnyTest = true;
@@ -965,7 +970,7 @@ function scanPrototypeFiles(
       message: 'Cero archivos de prueba detectados; exigir >= 95% cobertura en Docker no-root',
     });
   }
-  return { findings, envKeys };
+  return { findings, envKeys, stats };
 }
 
 export function auditVibePrototype(
@@ -996,7 +1001,8 @@ export function auditVibePrototype(
     return buildSecurityErrorResult(rawTarget, dryRun, err);
   }
 
-  const { findings, envKeys } = scanPrototypeFiles(targetReal, emitDir, maxLines);
+  const { findings, envKeys, stats } = scanPrototypeFiles(targetReal, emitDir, maxLines);
+  const notChecked = buildNotCheckedItems(stats, dryRun);
 
   const { counts, score, verdict } = computeSummary(findings);
   const emitted =
@@ -1009,6 +1015,7 @@ export function auditVibePrototype(
           score,
           verdict,
           findings,
+          notChecked,
           templatePath: options.templatePath,
         })
       : { writtenFiles: [], skippedExistingFiles: [] };
@@ -1023,15 +1030,18 @@ export function auditVibePrototype(
     findings,
     writtenFiles: emitted.writtenFiles,
     skippedExistingFiles: emitted.skippedExistingFiles,
+    notChecked,
     hasSecurityOrInputError: false,
-    summary: formatSummary({
+    summary: formatVibeSummary({
       verdict,
       score,
       dryRun,
+      rlsTemplateRelPath: RLS_TEMPLATE_REL_PATH,
       counts,
       findings,
       writtenFiles: emitted.writtenFiles,
       skippedExistingFiles: emitted.skippedExistingFiles,
+      notChecked,
     }),
   };
 }

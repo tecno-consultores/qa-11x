@@ -68,6 +68,7 @@ const FLAG_JSON = '--json';
 const FLAG_SARIF = '--sarif';
 const FLAG_FAIL_ON = '--fail-on';
 const FLAG_INCLUDE_EXAMPLES = '--include-examples';
+const FLAG_STRICT_IGNORE_TRIGGERS = '--strict-ignore-triggers';
 const FLAG_MAX_FINDINGS = '--max-findings';
 const FLAG_ARCH_PATH = '--architecture-path';
 const FLAG_PROFILE = '--profile';
@@ -99,6 +100,7 @@ interface ParsedAuditArgs {
   format: AuditFormat;
   failOn: FailOnLevel;
   includeExamples: boolean;
+  strictIgnoreTriggers: boolean;
   maxFindings: number | undefined;
   architecturePath: string | undefined;
   calmProfile: CalmValidationProfile | undefined;
@@ -196,6 +198,9 @@ const AUDIT_BOOL_FLAGS: Readonly<Record<string, (state: ParsedAuditArgs) => void
   [FLAG_INCLUDE_EXAMPLES]: (state) => {
     state.includeExamples = true;
   },
+  [FLAG_STRICT_IGNORE_TRIGGERS]: (state) => {
+    state.strictIgnoreTriggers = true;
+  },
 };
 const AUDIT_KNOWN_FLAGS: readonly string[] = [
   ...AUDIT_VALUE_FLAG_KEYS,
@@ -253,6 +258,7 @@ function parseAuditArgs(args: readonly string[]): ParsedAuditArgs {
     format: FORMAT_TEXT,
     failOn: FAIL_HIGH,
     includeExamples: false,
+    strictIgnoreTriggers: false,
     maxFindings: undefined,
     architecturePath: undefined,
     calmProfile: undefined,
@@ -530,6 +536,7 @@ async function applySecurityAuditIfRequested(
   out.security = await auditSecurityStigOwasp(projectPath, {
     maxFindings: parsed.maxFindings,
     includeExamples: parsed.includeExamples,
+    strictIgnoreTriggers: parsed.strictIgnoreTriggers,
   });
 }
 

@@ -576,6 +576,19 @@ describe('SARIF Formatter, Certify & Audit CLI Subcommands (QA-11X)', () => {
       const extraPosAuditEn = await runAuditCli([projDir, tmpRoot, '--lang', 'en'], { cwd: projDir });
       expect(extraPosAuditEn.exitCode).toBe(1);
       expect(extraPosAuditEn.output).toContain('Unexpected positional argument');
+
+      // --strict-ignore-triggers emits QA-IGNORE-NO-TRIGGER in CLI security audit
+      const strictDir = path.join(tmpRoot, 'strict-ignore-ws');
+      writeFile(
+        path.join(strictDir, 'src', 'cmd.py'),
+        'import subprocess\nsubprocess.run("ls", shell=True, check=False)  # qa-11x-ignore SEC-03: legacy script without ticket ref\n'
+      );
+      const strictCli = await runAuditCli(
+        [strictDir, '--mode', 'security', '--strict-ignore-triggers', '--fail-on', 'none', '--json'],
+        { cwd: tmpRoot }
+      );
+      expect(strictCli.exitCode).toBe(0);
+      expect(strictCli.output).toContain('QA-IGNORE-NO-TRIGGER');
     });
   });
 });

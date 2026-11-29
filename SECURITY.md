@@ -279,6 +279,13 @@ Integrating SPAs (Vue 3, React) with REST/WebSocket APIs (FastAPI, Node.js) crea
   - Statically enforce in `audit_security_stig_owasp` (`UI-11X-03`): (1) `_redirects` catch-all `/* ... 200` MUST declare an earlier `/assets/*` exclusion (e.g., `/assets/* /404.html 404` or `/assets/* /assets/:splat 200` + `public/assets/404.html`), and (2) `_headers` HTML entrypoints (`/`, `/index.html`, `/*.html`) MUST NOT set positive `max-age` without `no-cache`/`no-store`.
   - Certify HTTP `404` on nonexistent `/assets/nonexistent-bundle-probe.js` in Karate `ui_business_flow.feature` (`vue3`/`react-frontend`) and run the reusable post-deploy probe [`scripts/audit-edge.sh.example`](scripts/audit-edge.sh.example) inside ephemeral Docker (`Rule Zero`, optional `--purge-cloudflare-cache` via env-only `CLOUDFLARE_ZONE_ID`/`CLOUDFLARE_API_TOKEN`) verifying live `Cache-Control`, `<script type="module">` JS MIME, `/assets/*` `404`, and OSHP/HSTS headers.
 
+### 4.35. Traceable Suppression Debt & Expiry Governance (`QA-IGNORE-EXPIRED` / `QA-IGNORE-NO-TRIGGER` — `DISA APSC-DV-001350`)
+- **Risk:** Inline security/QA suppressions (`qa-11x-ignore <RULE>: <reason>`) without an expiration date, ticket/ADR reference, or explicit review trigger quietly rot into permanent security blind spots after temporary migrations finish.
+- **Mitigation:**
+  - `audit_security_stig_owasp` parses `expires=YYYY-MM-DD` / `until=YYYY-MM-DD`, `ticket=...`, `ADR-N`, `#N`, `JIRA-N`, and `trigger=...` metadata from `qa-11x-ignore` justifications:
+    - **`EXPIRED` (`QA-IGNORE-EXPIRED`, `MEDIUM`):** When `expires`/`until` is earlier than the UTC reference date, the suppression no longer hides the original finding (it returns to `findings[]`) and `QA-IGNORE-EXPIRED` is emitted alongside `expired_suppressions_count`.
+    - **`NO_TRIGGER` (`QA-IGNORE-NO-TRIGGER`, `LOW`):** By default (`strictIgnoreTriggers: false`), legacy suppressions stay suppressed while incrementing `suppressed_without_trigger_count`; under `strict_ignore_triggers: true` (`--strict-ignore-triggers`), `QA-IGNORE-NO-TRIGGER` is emitted so teams close untracked exceptions.
+
 ---
 
 ## 5. Preventive Vulnerability Auditing and Shift-Left Security

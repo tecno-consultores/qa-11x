@@ -1079,7 +1079,7 @@ Feature: Validación BDD de Contratos y Comportamiento del MCP Server y CLI (@si
     * assert secAuditor.contains('extractPythonTestBlocks')
     * assert secAuditor.contains('isUncheckedSupervisorWindow')
     * def serverTs = readModule(repoRoot + '/mcp-server/src/server.ts')
-    * assert serverTs.contains('22 DISA ASD STIG V6R5 / OWASP v4.2 reference controls + 37 static scanner rules')
+    * assert serverTs.contains('22 DISA ASD STIG V6R5 / OWASP v4.2 reference controls + 39 static scanner rules')
     * assert serverTs.contains('QA-SSR-HYDRATION-01')
     * assert serverTs.contains('QA-STRYKER-CFG-01')
     * assert serverTs.contains('SEC-WS-PUBSUB-01')
@@ -1429,20 +1429,20 @@ Feature: Validación BDD de Contratos y Comportamiento del MCP Server y CLI (@si
 
     * def serverTs43 = readModule(mcpRoot + '/src/server.ts')
     * assert serverTs43.contains('getRegisteredServerSurface')
-    * assert serverTs43.contains('22 DISA ASD STIG V6R5 / OWASP v4.2 reference controls + 37 static scanner rules')
+    * assert serverTs43.contains('22 DISA ASD STIG V6R5 / OWASP v4.2 reference controls + 39 static scanner rules')
 
     * def agentCardTs43 = karate.readAsString(mcpRoot + '/src/a2a/agentCard.ts')
     * assert agentCardTs43.contains('deriveStandardVersion')
     * assert !agentCardTs43.contains("DEFAULT_STANDARD_VERSION = 'QA-11X v3.0'")
 
     * def mcpReadmeEn43 = karate.readAsString(mcpRoot + '/README.md')
-    * assert mcpReadmeEn43.contains('22 DISA ASD STIG V6R5 / OWASP v4.2 reference controls + 37 static scanner rules')
+    * assert mcpReadmeEn43.contains('22 DISA ASD STIG V6R5 / OWASP v4.2 reference controls + 39 static scanner rules')
     * assert mcpReadmeEn43.contains('16 QA stages')
     * assert mcpReadmeEn43.contains('mutation`, `dast`, `e2e`, `perf`, `chaos`, `profile`, `all`')
     * assert mcpReadmeEn43.contains('`mobile-appium`, `ai-evals`, and `vibe-rescue`')
 
     * def mcpReadmeEs43 = karate.readAsString(mcpRoot + '/README.es.md')
-    * assert mcpReadmeEs43.contains('22 controles de referencia DISA ASD STIG V6R5 / OWASP v4.2 + 37 reglas del escáner estático')
+    * assert mcpReadmeEs43.contains('22 controles de referencia DISA ASD STIG V6R5 / OWASP v4.2 + 39 reglas del escáner estático')
     * assert mcpReadmeEs43.contains('16 etapas QA')
     * assert mcpReadmeEs43.contains('mutation`, `dast`, `e2e`, `perf`, `chaos`, `profile`, `all`')
     * assert mcpReadmeEs43.contains('`mobile-appium`, `ai-evals` y `vibe-rescue`')
@@ -1820,9 +1820,9 @@ Feature: Validación BDD de Contratos y Comportamiento del MCP Server y CLI (@si
     * assert exCompose51.contains('sinfallas/base-node-ionic:26@sha256:')
 
     * def exReadmeEn51 = karate.readAsString(mcpRoot + '/example/README.md')
-    * assert exReadmeEn51.contains('12 CLI Subcommands')
+    * assert exReadmeEn51.contains('13 CLI Subcommands')
     * def exReadmeEs51 = karate.readAsString(mcpRoot + '/example/README.es.md')
-    * assert exReadmeEs51.contains('12 Subcomandos CLI')
+    * assert exReadmeEs51.contains('13 Subcomandos CLI')
     * def verifyV251 = karate.readAsString(mcpRoot + '/example/verify-v2.sh')
     * assert verifyV251.contains('--version --json')
     * assert verifyV251.contains('certify ')
@@ -2071,6 +2071,34 @@ Feature: Validación BDD de Contratos y Comportamiento del MCP Server y CLI (@si
     * def docs05Es59 = karate.readAsString(repoRoot + '/docs/05_ARQUITECTURA_Y_GOBERNANZA_AGENTES_IA.es.md')
     * assert docs05Es59.contains('analyze_ecosystem_specs')
     * assert docs05Es59.contains('02-modelo-de-datos-y-estados.md')
+
+  Scenario: 60. Contratos Wave 1-5 — Hook SubagentStart, gemini-extension.json, CLI #13 uninstall, Deuda qa-11x-ignore (39 reglas) y Evidencia Not checked
+    * def pluginJson60 = read(repoRoot + '/.claude-plugin/plugin.json')
+    * match pluginJson60.hooks == './hooks/qa-11x-hooks.json'
+    * def hooksJson60 = read(repoRoot + '/hooks/qa-11x-hooks.json')
+    * assert hooksJson60.hooks.SubagentStart.length > 0
+    * def hookJs60 = karate.readAsString(repoRoot + '/hooks/qa-11x-subagent-guard.cjs')
+    * assert hookJs60.contains('SubagentStart')
+    * assert !hookJs60.contains('node:vm')
+    * def geminiExt60 = read(repoRoot + '/gemini-extension.json')
+    * match geminiExt60.version == pkg.version
+    * match geminiExt60.contextFileName == 'GEMINI_EXTENSION.md'
+    * assert geminiExt60.mcpServers['qa-11x'] != null
+    * def geminiCtx60 = karate.readAsString(repoRoot + '/GEMINI_EXTENSION.md')
+    * assert geminiCtx60.contains('QA_11X_MCP_CONNECTOR_START')
+    * def catalogSrc60 = karate.readAsString(mcpRoot + '/src/cli/commandCatalog.ts')
+    * assert catalogSrc60.contains("'uninstall'")
+    * assert catalogSrc60.contains('--strict-ignore-triggers')
+    * def uninstallSrc60 = karate.readAsString(mcpRoot + '/src/cli/uninstall.ts')
+    * assert uninstallSrc60.contains('runUninstallCli')
+    * def debtSrc60 = karate.readAsString(mcpRoot + '/src/tools/security-auditor/suppressionDebt.ts')
+    * assert debtSrc60.contains('QA-IGNORE-EXPIRED')
+    * assert debtSrc60.contains('QA-IGNORE-NO-TRIGGER')
+    * def vibeReport60 = karate.readAsString(mcpRoot + '/src/tools/vibeRescueReport.ts')
+    * assert vibeReport60.contains('## Not checked:')
+    * def skelSrc60 = karate.readAsString(mcpRoot + '/src/tools/ecosystem-specs/skeletonRenderer.ts')
+    * assert skelSrc60.contains('## 3. Not Checked & Scope Exclusions')
+    * assert skelSrc60.contains('If Skipped (Functional Impact)')
 
 
 

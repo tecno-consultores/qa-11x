@@ -11,6 +11,8 @@ export interface AuditSecurityOptions {
   maxFindings?: number;
   includeExamples?: boolean;
   ingestExternalSarif?: boolean;
+  strictIgnoreTriggers?: boolean;
+  referenceDate?: Date;
 }
 
 export const IGNORED_DIRS = CANONICAL_IGNORED_DIRS;

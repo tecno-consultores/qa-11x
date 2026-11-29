@@ -38,6 +38,7 @@ import {
   runZeroFootprintGraphifyDocker,
 } from '../src/tools/ecosystem-specs/graphBuilder.js';
 import { extractAsyncAndExternalArtifacts } from '../src/tools/ecosystem-specs/asyncAndExternalExtractor.js';
+import { renderEcosystemSkeletons } from '../src/tools/ecosystem-specs/skeletonRenderer.js';
 import {
   extractOpenApiOpMeta,
   extractPathParams,
@@ -1755,6 +1756,12 @@ describe('Tool #20 analyze_ecosystem_specs & Zero-Footprint Multi-Project Revers
     expect(skel02).toContain('stateDiagram-v2');
     expect(skel03).toContain('sequenceDiagram');
     expect(skel05).toContain('SPEC_VS_CODE_DRIFT');
+    expect(skel05).toContain('If Skipped (Functional Impact)');
+    expect(skel05).toContain('## 3. Not Checked & Scope Exclusions');
+    const sec3Idx = skel05.indexOf('## 3. Not Checked & Scope Exclusions');
+    const sec3Body = skel05.slice(sec3Idx);
+    expect(sec3Body).toContain('AST graph coverage: graphs available for all discovered projects.');
+    expect(sec3Body).not.toMatch(/\b(?:STIG|OWASP|SAST|CVE)\b/);
     expect(invDeep.improvement_opportunities.some((o) => o.id === 'IMP-06')).toBe(true);
     expect(invDeep.improvement_opportunities.some((o) => o.id === 'IMP-07')).toBe(true);
     expect(invDeep.improvement_opportunities.some((o) => o.id === 'IMP-08')).toBe(true);
@@ -1771,6 +1778,65 @@ describe('Tool #20 analyze_ecosystem_specs & Zero-Footprint Multi-Project Revers
     expect(resStd.skeleton_files).toEqual([]);
     expect(resStd.findings_total_counts.SPEC_VS_CODE_DRIFT).toBe(0);
     expect(fs.existsSync(path.join(deepWs, 'analisis-std/.skeletons'))).toBe(false);
+
+    // Truncated categories & skipped graph coverage branch in skeletonRenderer
+    const truncWs = fs.mkdtempSync(path.join(os.tmpdir(), 'qa11x-skel-trunc-'));
+    try {
+      const apiDir = path.join(truncWs, 'mini-api');
+      const webDir = path.join(truncWs, 'mini-web');
+      writeFile(
+        apiDir,
+        'package.json',
+        JSON.stringify({ name: 'mini-api', dependencies: { express: '^4.0.0' } })
+      );
+      writeFile(
+        webDir,
+        'package.json',
+        JSON.stringify({ name: 'mini-web', dependencies: { vue: '^3.5.0' } })
+      );
+      writeFile(webDir, 'src/client.ts', "export const getPing = () => fetch('/api/v1/items/0');\n");
+      const routes = Array.from({ length: 6 }, (_, i) => `app.get('/api/v1/items/${i}', (_q, r) => r.json({}));`).join('\n');
+      writeFile(apiDir, 'src/routes.ts', `import express from 'express';\nconst app = express();\n${routes}\n`);
+      const resTrunc = await runAnalyzeEcosystemSpecs({
+        workspaceRoot: truncWs,
+        outputDir: 'analisis-trunc',
+        buildGraphs: false,
+        detailLevel: 'deep',
+        maxFindingsPerCategory: 2,
+        generateSkeletons: true,
+      });
+      expect(resTrunc.truncated_categories).toContain('ORPHAN_PROVIDER_ENDPOINT');
+      const truncSkel05 = fs.readFileSync(
+        path.join(truncWs, 'analisis-trunc/.skeletons/05-inconsistencias-y-mejoras.skeleton.md'),
+        'utf8'
+      );
+      expect(truncSkel05).toContain('Truncated category `ORPHAN_PROVIDER_ENDPOINT`');
+      expect(truncSkel05).toContain('AST graph skipped or missing:');
+
+      // Non-truncated document + empty impacted_projects renders 100% of skeletonRenderer branches
+      const minDoc: EcosystemInventoryDocument = {
+        ...invDeep,
+        projects: [],
+        truncated_categories: [],
+        improvement_opportunities: [
+          {
+            id: 'IMP-EMPTY',
+            priority: 'P3',
+            title: 'Verify shared contract coverage',
+            rationale: 'Keep docs synced',
+            impacted_projects: [],
+          },
+        ],
+      };
+      const emptySkelOut = path.join(truncWs, 'analisis-min');
+      fs.mkdirSync(emptySkelOut, { recursive: true });
+      renderEcosystemSkeletons(truncWs, emptySkelOut, minDoc);
+      const minSkel05 = fs.readFileSync(path.join(emptySkelOut, '.skeletons/05-inconsistencias-y-mejoras.skeleton.md'), 'utf8');
+      expect(minSkel05).toContain('Truncated categories: none.');
+      expect(minSkel05).toContain('| `IMP-EMPTY` | **P3** | Verify shared contract coverage | — |');
+    } finally {
+      fs.rmSync(truncWs, { recursive: true, force: true });
+    }
 
     // Symlinked skeleton leaf inside .skeletons is rejected (SEC-PATH-01)
     const outsideSkel = fs.mkdtempSync(path.join(os.tmpdir(), 'qa11x-skel-out-'));
@@ -2174,5 +2240,25 @@ describe('Tool #20 analyze_ecosystem_specs & Zero-Footprint Multi-Project Revers
       )
     ).toBe(true);
     expect(mobProj?.ui_views.some((v) => v.name === 'index')).toBe(false);
+
+    renderEcosystemSkeletons(mobWs, path.join(mobWs, 'analisis-skel-edge'), {
+      ...invMob,
+      truncated_categories: [],
+      improvement_opportunities: [
+        {
+          id: 'IMP-EMPTY',
+          priority: 'P3',
+          title: 'Empty',
+          rationale: 'R',
+          impacted_projects: [],
+        },
+      ],
+    });
+    const edgeSkel05 = fs.readFileSync(
+      path.join(mobWs, 'analisis-skel-edge/.skeletons/05-inconsistencias-y-mejoras.skeleton.md'),
+      'utf8'
+    );
+    expect(edgeSkel05).toContain('Truncated categories: none.');
+    expect(edgeSkel05).toContain('| `IMP-EMPTY` | **P3** | Empty | — |');
   });
 });

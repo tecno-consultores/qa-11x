@@ -182,7 +182,7 @@ fi
 MCP_CHANGED=false
 if ! git rev-parse --verify origin/main >/dev/null 2>&1; then
 	MCP_CHANGED=true
-elif git -c core.quotePath=false diff --name-only origin/main...HEAD | grep -Eq '^(mcp-server/|manifest\.json$|mobile-appium/|vibe-rescue/|\.github/)'; then
+elif git -c core.quotePath=false diff --name-only origin/main...HEAD | grep -Eq '^(mcp-server/|manifest\.json$|mobile-appium/|vibe-rescue/|\.github/|hooks/|\.claude-plugin/|gemini-extension\.json$|GEMINI_EXTENSION\.md$)'; then
 	MCP_CHANGED=true
 fi
 if [ "${MCP_CHANGED}" = true ] && [ -f "./mcp-server/package.json" ]; then
@@ -191,14 +191,20 @@ if [ "${MCP_CHANGED}" = true ] && [ -f "./mcp-server/package.json" ]; then
 	if [ -f "./lefthook.yml" ]; then
 		MCP_EXTRA_VOLS+=(-v "$(pwd)/lefthook.yml:/lefthook.yml:ro")
 	fi
-	for dir in mobile-appium vibe-rescue .github architecture .agents fastapi python node-backend vue3 react-frontend php bash-scripts ai-evals; do
+	if [ -f "./gemini-extension.json" ]; then
+		MCP_EXTRA_VOLS+=(-v "$(pwd)/gemini-extension.json:/gemini-extension.json:ro")
+	fi
+	if [ -f "./GEMINI_EXTENSION.md" ]; then
+		MCP_EXTRA_VOLS+=(-v "$(pwd)/GEMINI_EXTENSION.md:/GEMINI_EXTENSION.md:ro")
+	fi
+	for dir in mobile-appium vibe-rescue .github architecture .agents hooks .claude-plugin fastapi python node-backend vue3 react-frontend php bash-scripts ai-evals; do
 		if [ -d "./${dir}" ]; then
 			MCP_EXTRA_VOLS+=(-v "$(pwd)/${dir}:/${dir}:ro")
 		fi
 	done
 	docker run --rm --restart=no --security-opt=no-new-privileges:true -u "$(id -u):$(id -g)" -e HOME=/tmp -e PNPM_HOME=/tmp/pnpm -e pnpm_config_store_dir=/tmp/.pnpm-store -e pnpm_config_manage_package_manager_versions=false -e QA_OFFLINE="${QA_OFFLINE:-0}" \
 		-v "$(pwd)/mcp-server:/app" -v "$(pwd)/.agents/.cache/coverage:/cov-out" ${MCP_EXTRA_VOLS[@]+"${MCP_EXTRA_VOLS[@]}"} -w /app sinfallas/base-node-ionic:26@sha256:275f3d8bbfef87f4e836e4f77d92c0d199821154079b050eaef53ce33ae6de60 \
-		bash -c "PNPM_FLAGS=(--frozen-lockfile --prefer-offline --trust-lockfile --silent); [ \"\${QA_OFFLINE:-0}\" = \"1\" ] && PNPM_FLAGS+=(--offline); pnpm install \"\${PNPM_FLAGS[@]}\" && pnpm --silent run lint && pnpm --silent run typecheck && pnpm --silent run test:unit && if [ -f coverage/lcov.info ]; then sed -E 's|^SF:/app/|SF:mcp-server/|; s|^SF:(src/)|SF:mcp-server/\1|' coverage/lcov.info > /cov-out/mcp-server.info; fi && rm -rf coverage .eslintcache"
+		bash -c "PNPM_FLAGS=(--frozen-lockfile --prefer-offline --trust-lockfile --silent); [ \"\${QA_OFFLINE:-0}\" = \"1\" ] && PNPM_FLAGS+=(--offline); pnpm install \"\${PNPM_FLAGS[@]}\" && pnpm --silent run lint && pnpm --silent run typecheck && pnpm --silent run test:unit && if [ -f coverage/lcov.info ]; then sed -E 's|^SF:/app/|SF:mcp-server/|; s|^SF:(src/)|SF:mcp-server/\1|' coverage/lcov.info > /cov-out/mcp-server.info; fi && if [ -f /hooks/qa-11x-subagent-guard.test.cjs ]; then node --test --experimental-test-coverage --test-coverage-include='/hooks/qa-11x-subagent-guard.cjs' --test-reporter=lcov --test-reporter-destination=/cov-out/hooks.raw.info /hooks/qa-11x-subagent-guard.test.cjs && sed -E 's|^SF:(\.\./)?/?hooks/|SF:hooks/|' /cov-out/hooks.raw.info > /cov-out/hooks.info && rm -f /cov-out/hooks.raw.info; fi && rm -rf coverage .eslintcache"
 	if [ -x "./scripts/probar-mcp-example.sh" ]; then
 		./scripts/probar-mcp-example.sh --in-place
 	fi

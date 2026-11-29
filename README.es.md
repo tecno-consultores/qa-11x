@@ -124,7 +124,7 @@ La matriz abarca **10 stacks hidratables** (`python`, `fastapi`, `node-backend`,
 | **[`ai-evals/`](ai-evals/README.es.md)** | QA de IA y Multimodal | Fidelidad RAG, Promptfoo OWASP LLM Top 10, latencia voz WebRTC ([`test_voice_websocket_latency.py`](ai-evals/voice-realtime/test_voice_websocket_latency.py)), fidelidad PDF/OCR `Decimal` ([`test_pdf_table_fidelity.py`](ai-evals/multimodal-ocr/test_pdf_table_fidelity.py)), [`golden_from_traces.py`](ai-evals/golden_from_traces.py) |
 | **[`vibe-rescue/`](vibe-rescue/README.es.md)** | Rescate *Vibe-to-Enterprise* | [`audit_vibe_prototype.py`](vibe-rescue/audit_vibe_prototype.py) (`VIBE-SEC-001..QA-005`), plantilla PostgreSQL 17 RLS/WORM ([`rls_hardening.sql`](vibe-rescue/templates/rls_hardening.sql)) |
 | **[`architecture/`](architecture/README.es.md)** | Arquitectura como Código | Topología FINOS CALM bloqueante ([`qa-11x.calm.json`](architecture/qa-11x.calm.json)) y 7 controles obligatorios 11X (`make validate-calm`) |
-| **[`mcp-server/`](mcp-server/README.es.md)** | `@sinfallas/mcp-qa-11x` | Servidor MCP Node.js (`stdio`), 12 subcomandos CLI (`quickstart`, `install-skill`, `init-agents`, `reconcile-agents`, `tms-sync`, `doctor`, `upgrade`, `certify`, `audit`, `blast-radius`, `mcp-config`, `completion`) y *Agent Card* A2A `v1.0` |
+| **[`mcp-server/`](mcp-server/README.es.md)** | `@sinfallas/mcp-qa-11x` | Servidor MCP Node.js (`stdio`), 13 subcomandos CLI (`quickstart`, `install-skill`, `init-agents`, `reconcile-agents`, `tms-sync`, `doctor`, `upgrade`, `certify`, `audit`, `blast-radius`, `mcp-config`, `completion`, `uninstall`) y *Agent Card* A2A `v1.0` |
 
 ---
 

@@ -22,6 +22,7 @@ from _docs_invariants_config import (
     CANONICAL_MCP_TOOLS,
     DOC_TARGETS,
     EXPECTED_SKILLS_COUNT,
+    GLOBAL_CONNECTOR_MAX_BYTES,
     REQUIRED_CATALOG_FILES,
     RepoExpectedCounts,
     _load_json_strict,
@@ -512,7 +513,12 @@ _PLUGIN_SKILLS_COUNT_RE = re.compile(r"\b(\d+)\s+Modular\s+Skills\b")
 
 def _check_plugin_manifest_skills(root: Path, expected_skills: int) -> list[str]:
     errors: list[str] = []
-    for rel in (".claude-plugin/plugin.json", ".claude-plugin/marketplace.json"):
+    targets = (
+        ".claude-plugin/plugin.json",
+        ".claude-plugin/marketplace.json",
+        "gemini-extension.json",
+    )
+    for rel in targets:
         doc = root / rel
         if not doc.is_file():
             continue
@@ -1082,6 +1088,46 @@ def _check_skill_backtick_references(root: Path) -> list[str]:
     return errors
 
 
+def _validate_subagent_hooks_structure(
+    hooks_rel: str, hooks_data: dict[str, Any]
+) -> list[str]:
+    hooks_obj = hooks_data.get("hooks")
+    subagent_start = (
+        hooks_obj.get("SubagentStart") if isinstance(hooks_obj, dict) else None
+    )
+    if not isinstance(subagent_start, list) or not subagent_start:
+        return [f"{hooks_rel}: 'hooks.SubagentStart' debe ser una lista no vacía."]
+    return []
+
+
+def _validate_hooks_json_file(root: Path, hooks_rel: str) -> list[str]:
+    hooks_path = (root / hooks_rel).resolve()
+    if not hooks_path.is_file():
+        return [
+            f".claude-plugin/plugin.json: archivo de hooks inexistente '{hooks_rel}'."
+        ]
+    hooks_data, hooks_err = _load_json_strict(hooks_path)
+    if hooks_err or hooks_data is None:
+        return [f"{hooks_rel}: JSON inválido ({hooks_err})."]
+    errs = _validate_subagent_hooks_structure(hooks_rel, hooks_data)
+    if errs:
+        return errs
+    if not (root / "hooks" / "qa-11x-subagent-guard.cjs").is_file():
+        return [f"{hooks_rel}: falta script 'hooks/qa-11x-subagent-guard.cjs'."]
+    return []
+
+
+def _validate_plugin_hooks_field(
+    root: Path, rel: str, data: dict[str, Any]
+) -> list[str]:
+    hooks_rel = data.get("hooks")
+    if hooks_rel is None:
+        return []
+    if not isinstance(hooks_rel, str) or not hooks_rel.strip():
+        return [f"{rel}: 'hooks' debe ser una ruta relativa válida."]
+    return _validate_hooks_json_file(root, hooks_rel)
+
+
 def _validate_claude_plugin_json(
     root: Path, expected_ver: str | None
 ) -> list[str]:
@@ -1100,6 +1146,7 @@ def _validate_claude_plugin_json(
         errors.append(
             f"{rel}: 'skills' debe apuntar a './.agents/skills' existente en disco."
         )
+    errors.extend(_validate_plugin_hooks_field(root, rel, data))
     return errors
 
 
@@ -1156,11 +1203,53 @@ def _check_markdown_fence_balance(root: Path) -> list[str]:
     return errors
 
 
-def _check_claude_plugin_manifests(root: Path) -> list[str]:
-    if not (root / ".claude-plugin").is_dir():
+def _validate_gemini_context_file(
+    root: Path, rel: str, data: dict[str, Any]
+) -> list[str]:
+    ctx_name = data.get("contextFileName")
+    if ctx_name != "GEMINI_EXTENSION.md":
+        return [f"{rel}: 'contextFileName' debe ser 'GEMINI_EXTENSION.md'."]
+    ctx_path = root / ctx_name
+    if not ctx_path.is_file():
+        return [f"{rel}: falta archivo de contexto '{ctx_name}'."]
+    size = ctx_path.stat().st_size
+    if size > GLOBAL_CONNECTOR_MAX_BYTES:
+        return [f"{ctx_name}: excede {GLOBAL_CONNECTOR_MAX_BYTES} bytes ({size})."]
+    return []
+
+
+def _validate_gemini_mcp_server(rel: str, data: dict[str, Any]) -> list[str]:
+    servers = data.get("mcpServers")
+    if not isinstance(servers, dict) or not isinstance(servers.get("qa-11x"), dict):
+        return [f"{rel}: debe declarar mcpServers['qa-11x']."]
+    return []
+
+
+def _validate_gemini_extension_json(
+    root: Path, expected_ver: str | None
+) -> list[str]:
+    rel = "gemini-extension.json"
+    path = root / rel
+    if not path.is_file():
         return []
+    data, err = _load_json_strict(path)
+    if err or data is None:
+        return [f"{rel}: JSON inválido ({err})."]
+    errors: list[str] = []
+    if expected_ver and data.get("version") != expected_ver:
+        errors.append(f"{rel}: version '{data.get('version')}' != '{expected_ver}'.")
+    errors.extend(_validate_gemini_mcp_server(rel, data))
+    errors.extend(_validate_gemini_context_file(root, rel, data))
+    return errors
+
+
+def _check_claude_plugin_manifests(root: Path) -> list[str]:
     expected_ver = _expected_pkg_version(root)
+    errors = _validate_gemini_extension_json(root, expected_ver)
+    if not (root / ".claude-plugin").is_dir():
+        return errors
     return [
+        *errors,
         *_validate_claude_plugin_json(root, expected_ver),
         *_validate_claude_marketplace_json(root, expected_ver),
     ]

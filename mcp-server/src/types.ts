@@ -175,6 +175,13 @@ export const AuditSecurityInputSchema = z.object({
     .describe(
       'If true (default), ingests external SARIF 2.1.0 reports from .agents/.cache/sarif/*.sarif generated in ephemeral Docker.'
     ),
+  strict_ignore_triggers: z
+    .boolean()
+    .optional()
+    .default(false)
+    .describe(
+      'If true, emits a LOW QA-IGNORE-NO-TRIGGER finding for qa-11x-ignore suppressions lacking a ticket/ADR/trigger/expiry reference (default false).'
+    ),
 }).strict();
 
 export const RunEphemeralQaInputSchema = z.object({
@@ -573,11 +580,16 @@ export interface SecurityFinding {
   remediation: string;
 }
 
+export type SuppressionTriggerStatus = 'VALID' | 'NO_TRIGGER' | 'EXPIRED';
+
 export interface SuppressedSecurityFinding {
   rule_id: string;
   file: string;
   line: number;
   justification: string;
+  trigger_status?: SuppressionTriggerStatus;
+  trigger_ref?: string;
+  expires_at?: string;
 }
 
 export interface GroupedSecurityFinding {
@@ -606,6 +618,8 @@ export interface SecurityAuditResult {
   truncated_findings_count?: number;
   suppressed_findings_count?: number;
   suppressed_findings?: SuppressedSecurityFinding[];
+  suppressed_without_trigger_count?: number;
+  expired_suppressions_count?: number;
   external_sarif_files?: string[];
 }
 

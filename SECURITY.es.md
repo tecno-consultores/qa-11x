@@ -279,6 +279,13 @@ La integración entre aplicaciones SPA (Vue 3, React) y APIs REST/WebSockets (Fa
   - Exigir estáticamente en `audit_security_stig_owasp` (`UI-11X-03`): (1) todo catch-all `/* ... 200` en `_redirects` DEBE declarar antes una exclusión para `/assets/*` (p. ej. `/assets/* /404.html 404` o `/assets/* /assets/:splat 200` + `public/assets/404.html`), y (2) los entrypoints HTML en `_headers` (`/`, `/index.html`, `/*.html`) NO deben fijar `max-age` positivo sin `no-cache`/`no-store`.
   - Certificar HTTP `404` sobre `/assets/nonexistent-bundle-probe.js` en Karate `ui_business_flow.feature` (`vue3`/`react-frontend`) y ejecutar la plantilla post-despliegue [`scripts/audit-edge.sh.example`](scripts/audit-edge.sh.example) dentro de Docker efímero (`Rule Zero`, con `--purge-cloudflare-cache` opcional vía `CLOUDFLARE_ZONE_ID`/`CLOUDFLARE_API_TOKEN` solo por entorno) verificando `Cache-Control` en vivo, MIME `javascript` en `<script type="module">`, sonda `404` en `/assets/*` y cabeceras OSHP/HSTS.
 
+### 4.35. Deuda Trazable y Caducidad en Supresiones (`QA-IGNORE-EXPIRED` / `QA-IGNORE-NO-TRIGGER` — `DISA APSC-DV-001350`)
+- **Riesgo:** Las supresiones en línea (`qa-11x-ignore <REGLA>: <motivo>`) sin fecha de expiración, ticket/ADR ni disparador explícito se convierten silenciosamente en puntos ciegos permanentes tras finalizar migraciones temporales.
+- **Mitigación:**
+  - `audit_security_stig_owasp` extrae metadatos `expires=YYYY-MM-DD` / `until=YYYY-MM-DD`, `ticket=...`, `ADR-N`, `#N`, `JIRA-N` y `trigger=...` en las justificaciones `qa-11x-ignore`:
+    - **`EXPIRED` (`QA-IGNORE-EXPIRED`, `MEDIUM`):** Cuando `expires`/`until` es anterior a la fecha UTC de referencia, la supresión deja de ocultar el hallazgo original (vuelve a `findings[]`) y emite `QA-IGNORE-EXPIRED` junto con `expired_suppressions_count`.
+    - **`NO_TRIGGER` (`QA-IGNORE-NO-TRIGGER`, `LOW`):** Por defecto (`strictIgnoreTriggers: false`), las supresiones heredadas permanecen suprimidas contabilizando `suppressed_without_trigger_count`; con `strict_ignore_triggers: true` (`--strict-ignore-triggers`), emite `QA-IGNORE-NO-TRIGGER` para cerrar excepciones sin trazabilidad.
+
 ---
 
 ## 5. Auditoría Preventiva de Vulnerabilidades y Seguridad Shift-Left

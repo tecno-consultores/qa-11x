@@ -525,17 +525,45 @@ def test_claude_plugin_manifests_version_and_edition_sync(tmp_path: Path) -> Non
         ),
         encoding="utf-8",
     )
-    targets = {".claude-plugin/plugin.json", ".claude-plugin/marketplace.json"}
+    targets = {
+        ".claude-plugin/plugin.json",
+        ".claude-plugin/marketplace.json",
+        "gemini-extension.json",
+    }
+    (tmp_path / "gemini-extension.json").write_text(
+        json.dumps(
+            {
+                "name": "qa-11x",
+                "version": "3.3.0",
+                "description": (
+                    "Enterprise QA & DevSecOps Standard (QA-11X v3.3): "
+                    "12 Modular Skills"
+                ),
+                "contextFileName": "GEMINI_EXTENSION.md",
+                "mcpServers": {
+                    "qa-11x": {
+                        "command": "npx",
+                        "args": ["-y", "@sinfallas/mcp-qa-11x@3.3.0", "--stdio"],
+                    }
+                },
+            },
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
     ver_rules = tuple(r for r in mod.VERSION_RULES if r.rel_path in targets)
     ed_rules = tuple(r for r in mod.EDITION_RULES if r.rel_path in targets)
-    assert len(ver_rules) == 2 and len(ed_rules) == 2
-    assert mod.run_rules(tmp_path, ver_rules, "3.5.0", True) == ([], 2)
-    assert mod.run_rules(tmp_path, ed_rules, "QA-11X v3.5", True) == ([], 2)
+    assert len(ver_rules) == 3 and len(ed_rules) == 3
+    assert mod.run_rules(tmp_path, ver_rules, "3.5.0", True) == ([], 3)
+    assert mod.run_rules(tmp_path, ed_rules, "QA-11X v3.5", True) == ([], 3)
     assert mod.run_rules(tmp_path, ver_rules, "3.5.0", False) == ([], 0)
     assert mod.run_rules(tmp_path, ed_rules, "QA-11X v3.5", False) == ([], 0)
     assert "@sinfallas/mcp-qa-11x@3.5.0" in (plugin_dir / "plugin.json").read_text(
         encoding="utf-8"
     )
+    assert "@sinfallas/mcp-qa-11x@3.5.0" in (
+        tmp_path / "gemini-extension.json"
+    ).read_text(encoding="utf-8")
 
 
 def test_atomic_write_cleans_tmp_on_replace_error(

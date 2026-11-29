@@ -5,7 +5,7 @@
 // Arnés End-to-End (E2E) sobre stdio real para @sinfallas/mcp-qa-11x v3.12.0.
 // Conecta un cliente MCP oficial (@modelcontextprotocol/sdk) contra el binario
 // compilado dist/index.js y certifica empíricamente los 13 recursos, las 20 tools
-// (en escenarios negativos y limpios) y los 12 subcomandos CLI sobre una copia
+// (en escenarios negativos y limpios) y los 13 subcomandos CLI sobre una copia
 // temporal aislada del proyecto híbrido Full-Stack mcp-server/example/.
 
 import assert from 'node:assert/strict';
@@ -934,6 +934,21 @@ async function verifyCliAndBackgroundAutoSync(ctx) {
   });
   assert.ok(completionOut.includes('shift words'));
 
+  const uninstallOut = execFileSync(
+    process.execPath,
+    [DIST_INDEX_JS, 'uninstall', '--scope', 'project', '--project-path', cliProjectDir, '--dry-run', '--json'],
+    {
+      cwd: cliProjectDir,
+      env: baseEnv,
+      encoding: 'utf8',
+      timeout: 5000,
+    }
+  );
+  const uninstallJson = JSON.parse(uninstallOut);
+  assert.equal(uninstallJson.dry_run, true);
+  assert.equal(uninstallJson.scope, 'project');
+  assert.ok(Array.isArray(uninstallJson.items));
+
   // 4. Auto-sync silencioso por SHA-256 al arrancar el servidor MCP en modo stdio
   const targetSkillMd = path.join(globalSkillsDir, 'graphify-ast-navigator', 'SKILL.md');
   const officialSha = crypto.createHash('sha256').update(fs.readFileSync(targetSkillMd)).digest('hex');
@@ -970,7 +985,7 @@ async function verifyCliAndBackgroundAutoSync(ctx) {
   }
 
   logStep(
-    `12 Subcomandos CLI (quickstart/-T, install-skill, init-agents, reconcile-agents, tms-sync, doctor, upgrade, certify, audit, blast-radius, mcp-config, completion) + Auto-Sync global SHA-256 certificados`
+    `13 Subcomandos CLI (quickstart/-T, install-skill, init-agents, reconcile-agents, tms-sync, doctor, upgrade, certify, audit, blast-radius, mcp-config, completion, uninstall) + Auto-Sync global SHA-256 certificados`
   );
 }
 
@@ -1066,7 +1081,7 @@ async function main() {
     });
 
     console.log('══════════════════════════════════════════════════════════════════════');
-    console.log(`  🎉 E2E CERTIFICADO: 13 Recursos + 20 Tools + 12 CLI operativos (v${expectedVersion})`);
+    console.log(`  🎉 E2E CERTIFICADO: 13 Recursos + 20 Tools + 13 CLI operativos (v${expectedVersion})`);
     console.log('══════════════════════════════════════════════════════════════════════');
   } finally {
     if (client) {

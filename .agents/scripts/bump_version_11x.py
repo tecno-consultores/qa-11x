@@ -295,6 +295,14 @@ VERSION_RULES: tuple[VersionRule, ...] = (
         optional=True,
     ),
     VersionRule(
+        "gemini-extension.json",
+        (
+            re.compile(r'^(\s*"version"\s*:\s*")([^"]+)(")', re.MULTILINE),
+            re.compile(rf"(@sinfallas/mcp-qa-11x@)({_VER_CORE})([\"'])"),
+        ),
+        optional=True,
+    ),
+    VersionRule(
         "server.json",
         (re.compile(r'^(\s*"version"\s*:\s*")([^"]+)(")', re.MULTILINE),),
         optional=True,
@@ -501,6 +509,16 @@ EDITION_RULES: tuple[VersionRule, ...] = (
     ),
     VersionRule(
         ".claude-plugin/marketplace.json",
+        (
+            re.compile(
+                r'("description"\s*:\s*"Enterprise QA & DevSecOps Standard \()'
+                r'(QA-11X v\d+\.\d+)(\):)'
+            ),
+        ),
+        optional=True,
+    ),
+    VersionRule(
+        "gemini-extension.json",
         (
             re.compile(
                 r'("description"\s*:\s*"Enterprise QA & DevSecOps Standard \()'

@@ -306,6 +306,16 @@ function resolveAllGlobalAgentDirs(homeDir: string): string[] {
   ];
 }
 
+/** Returns all canonical global skill directories under `homeDir` validated against symlinks. */
+export function resolveKnownGlobalSkillDirs(homeDir: string): string[] {
+  const relDirs = new Set<string>([
+    path.join(GEMINI_DIR_NAME, 'config', SKILLS_DIR_NAME),
+    path.join(GEMINI_DIR_NAME, GEMINI_ANTIGRAVITY_DIR, SKILLS_DIR_NAME),
+    ...GLOBAL_AGENT_DETECTION_SPECS.map((spec) => spec.skillsRel),
+  ]);
+  return Array.from(relDirs, (relDir) => resolveSafeGlobalSkillDir(homeDir, relDir));
+}
+
 const VALID_SKILL_TARGETS = new Set<string>([
   'workspace',
   'local',

@@ -306,12 +306,46 @@ function renderFindingsSkeleton(doc: EcosystemInventoryDocument): string {
     lines.push('');
   }
 
-  lines.push('## 2. Prioritized Engineering Improvements', '', '| ID | Priority | Title | Impacted Projects |', '| :--- | :---: | :--- | :--- |');
+  lines.push(
+    '## 2. Prioritized Engineering Improvements',
+    '',
+    '| ID | Priority | Title | Impacted Projects | If Skipped (Functional Impact) |',
+    '| :--- | :---: | :--- | :--- | :--- |'
+  );
   for (const opp of doc.improvement_opportunities) {
-    lines.push(`| \`${opp.id}\` | **${opp.priority}** | ${escapePipe(opp.title)} | ${opp.impacted_projects.join(', ') || NONE_CELL} |`);
+    lines.push(
+      `| \`${opp.id}\` | **${opp.priority}** | ${escapePipe(opp.title)} | ${opp.impacted_projects.join(', ') || NONE_CELL} | Document functional/integration impact of deferring ${opp.id} |`
+    );
   }
+  lines.push('', '## 3. Not Checked & Scope Exclusions', '');
+  appendNotCheckedAndScopeSection(lines, doc);
   lines.push('');
   return lines.join('\n');
+}
+
+function appendNotCheckedAndScopeSection(
+  lines: string[],
+  doc: EcosystemInventoryDocument
+): void {
+  if (doc.truncated_categories.length === 0) {
+    lines.push('- Truncated categories: none.');
+  } else {
+    for (const cat of doc.truncated_categories) {
+      const total = doc.findings_total_counts[cat];
+      lines.push(`- Truncated category \`${cat}\`: total=${total} (capped at ${doc.findings[cat].length} in preview).`);
+    }
+  }
+  const ungraphed = doc.projects
+    .filter((proj) => !proj.graph.graph_exists)
+    .map((proj) => `${proj.slug} (${proj.graph.status})`);
+  lines.push(
+    ungraphed.length === 0
+      ? '- AST graph coverage: graphs available for all discovered projects.'
+      : `- AST graph skipped or missing: ${ungraphed.join(', ')}.`
+  );
+  lines.push(
+    '- Scope policy exclusion: Non-functional compliance domains are intentionally omitted (strictly documentation, data contracts, and cross-project integration scope).'
+  );
 }
 
 export function renderEcosystemSkeletons(

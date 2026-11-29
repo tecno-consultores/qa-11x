@@ -20,6 +20,7 @@ import {
   syncGlobalAgentConnectors,
 } from '../src/cli/init-agents-md.js';
 import {
+  CANONICAL_GLOBAL_SKILL_DIRS,
   GLOBAL_CONNECTOR_MAX_BYTES,
   PROJECT_CONNECTOR_MAX_BYTES,
   detectConnectorLang,
@@ -482,6 +483,19 @@ Regla Final`;
       } finally {
         logSpy.mockRestore();
       }
+    });
+
+    it('keeps CANONICAL_GLOBAL_SKILL_DIRS 1:1 synchronized with .agents/skills/ on disk', () => {
+      const skillsRoot = [
+        path.resolve(import.meta.dirname, '../../.agents/skills'),
+        '/.agents/skills',
+      ].find((candidate) => fs.existsSync(candidate));
+      expect(skillsRoot).toBeDefined();
+      const diskSkills = fs
+        .readdirSync(skillsRoot!, { withFileTypes: true })
+        .filter((entry) => entry.isDirectory() && fs.existsSync(path.join(skillsRoot!, entry.name, 'SKILL.md')))
+        .map((entry) => entry.name);
+      expect(new Set(diskSkills)).toEqual(CANONICAL_GLOBAL_SKILL_DIRS);
     });
   });
 });

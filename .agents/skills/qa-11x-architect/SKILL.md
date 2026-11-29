@@ -28,7 +28,7 @@ Read `.qa-11x.json` v3 (`tier: starter|standard|enterprise`; default `standard` 
 3. `audit_test_pyramid_gaps` — 13-layer audit + `meta_gates_audit` (AST, Thin-Repo, CI, CALM).
 4. `fetch_blueprint_bundle` — SHA-256 index (`include_content:false`).
 5. `bootstrap_or_merge_11x` — surgical `.example` merge.
-6. `audit_security_stig_owasp` — 37 static rules (`SEC-01..16`, `SEC-CI-ACTION-REF`, `SEC-WS-PUBSUB-01`, `QA-*`, `UI-11X-01..03`).
+6. `audit_security_stig_owasp` — 39 static rules (`SEC-01..16`, `SEC-CI-ACTION-REF`, `SEC-WS-PUBSUB-01`, `QA-*`, `UI-11X-01..03`).
 7. `run_ephemeral_qa` — `lint|unit|migration|integration|ci|parity|orphans|contracts|bdd|mutation|dast|e2e|perf|chaos|profile|all` (`.qa-evidence.json`).
 8. `clean_workspace_11x` — rootless purge (keeps `dist`, `graphify-out/`, `certify_state.json`, cov in normal mode).
 9. `certify_11x_gate` — 10/10 gate by tier (AST, lint+unit evidence, orphans, manifest, security).
@@ -59,7 +59,7 @@ Read `.qa-11x.json` v3 (`tier: starter|standard|enterprise`; default `standard` 
   4. **Anti-JSDOM & Dual Refresh:** Ban `position: fixed` footers (`UI-11X-01`); pair WebSocket/timers (`clearInterval`) with **`[ 🔄 Refrescar ]`** (`?refresh=true`).
   5. **Surgical Merge & Thin-Repo:** Merge `.example` safely; zero local copies of global skills/rules (`reconcile-agents` prunes local duplicates).
   6. **Proportional BDD, Zero Orphans & `QA-TEST-SYNC-01`:** Dynamic `Idempotency-Key` UUIDs (`QA-KARATE-IDEMP`); JVM-free libs/CLIs/`<=3`-endpoint stacks may use JVM-free runners; `0` orphan UI/API; co-evolve unit/integration/BATS/Karate suites.
-  7. **22 STIG V6R5 & OWASP v4.2 Controls (37 Scanner Rules):** RLS `NOBYPASSRLS`+`after_begin` (`QA-PG17-RLS`), WORM `seq_num`+`pg_advisory_xact_lock`, Service RBAC+`ApprovalRequest`, AES-256-GCM, anti-SSRF, `NFKC`, anti-XXE, OSHP, Argon2id, CycloneDX SBOM, SHA-40 Actions (`SEC-CI-ACTION-REF`).
+  7. **22 STIG V6R5 & OWASP v4.2 Controls (39 Scanner Rules):** RLS `NOBYPASSRLS`+`after_begin` (`QA-PG17-RLS`), WORM `seq_num`+`pg_advisory_xact_lock`, Service RBAC+`ApprovalRequest`, AES-256-GCM, anti-SSRF, `NFKC`, anti-XXE, OSHP, Argon2id, CycloneDX SBOM, SHA-40 Actions (`SEC-CI-ACTION-REF`).
   8. **RED Pre-Chaos:** Expose `/metrics` (`trace_id`) prior to load/chaos profiles.
   9. **Trimodal & 3-Phase Clock:** Test Virgin/Nominal/Degraded across 3 clock phases; `inspect_ast_blast_radius` pre-edit + AST refresh post-edit.
   10. **Closure, Audit & `QA-GIT-GATE-01`:** Audits run `inspect_project_config` + `audit_test_pyramid_gaps` + `audit_security_stig_owasp` + `certify_11x_gate`. Keep `ACTIVE_TASK.md <=40L`, run `make sync-governance` + `make certify`, commit locally (no `git push`), invoke `propose_skill_evolution_pr` (`soporte@tecnoconsultores.net`) on QA escapes.
@@ -104,7 +104,7 @@ Hydrate specialized sub-skills **strictly on demand** (zero eager loading):
 ## 4. On-Demand References (`references/01..10.md`)
 
 - [`references/01-core-13-layers.md`](references/01-core-13-layers.md) — 13 QA layers, Anti-Mock, Anti-JSDOM, Trimodal.
-- [`references/02-security-disa-owasp-22.md`](references/02-security-disa-owasp-22.md) — 22 DISA/OWASP ref controls (vs 37 scanner rules) & `SEC-16`.
+- [`references/02-security-disa-owasp-22.md`](references/02-security-disa-owasp-22.md) — 22 DISA/OWASP ref controls (vs 39 scanner rules) & `SEC-16`.
 - [`references/03-stack-python-fastapi.md`](references/03-stack-python-fastapi.md) — Python 3.15 / FastAPI (`uv`, PG17, KeyDB).
 - [`references/04-stack-node-vue-react.md`](references/04-stack-node-vue-react.md) — Node, Vue 3, React, Vitest, Playwright `v1.52.0-noble`.
 - [`references/05-stack-bash-devops.md`](references/05-stack-bash-devops.md) — Bash, ShellCheck, shfmt, BATS, `kcov >=95%`.

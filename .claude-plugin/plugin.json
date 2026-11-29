@@ -10,6 +10,7 @@
   "license": "MIT",
   "repository": "https://github.com/tecno-consultores/qa-11x",
   "skills": "./.agents/skills",
+  "hooks": "./hooks/qa-11x-hooks.json",
   "mcpServers": {
     "qa-11x": {
       "command": "npx",

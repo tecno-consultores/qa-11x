@@ -42,6 +42,13 @@ import {
 } from './security-auditor/rbacRlsWormRules.js';
 import { collectFiles, normalizeExampleRelPath, type AuditSecurityOptions } from './security-auditor/shared.js';
 import {
+  QA_IGNORE_EXPIRED_RULE,
+  QA_IGNORE_NO_TRIGGER_RULE,
+  buildExpiredSuppressionFinding,
+  buildNoTriggerSuppressionFinding,
+  parseSuppressionMetadata,
+} from './security-auditor/suppressionDebt.js';
+import {
   checkQaCliTty01InteractiveHangGuard, checkQaDockerTty01NonInteractiveAndReadOnly,
   checkQaHealth01SupervisorTaskExit,
 } from './security-auditor/ttyAndDockerRules.js';
@@ -92,6 +99,8 @@ const HIGH_CONFIDENCE_RULES = new Set([
   'QA-CI-ESCAPE-01',
   'QA-STRYKER-CFG-01',
   'UI-11X-03',
+  QA_IGNORE_EXPIRED_RULE,
+  QA_IGNORE_NO_TRIGGER_RULE,
 ]);
 
 const QA_11X_IGNORE_MARKER = 'qa-11x-ignore';
@@ -139,41 +148,84 @@ function matchInlineSuppressionReason(lineText: string, ruleId: string): string 
   return declaredRules.includes(ruleId.toUpperCase()) ? reason : null;
 }
 
+interface PartitionedSuppressions {
+  readonly active: SecurityFinding[];
+  readonly suppressed: SuppressedSecurityFinding[];
+  readonly expiredCount: number;
+  readonly withoutTriggerCount: number;
+}
+
+interface MutablePartitionState {
+  readonly active: SecurityFinding[];
+  readonly suppressed: SuppressedSecurityFinding[];
+  expiredCount: number;
+  withoutTriggerCount: number;
+}
+
+function recordMatchedSuppression(
+  item: SecurityFinding,
+  justification: string,
+  options: AuditSecurityOptions | undefined,
+  state: MutablePartitionState
+): void {
+  const meta = parseSuppressionMetadata(justification, options?.referenceDate);
+  if (meta.triggerStatus === 'EXPIRED') {
+    state.active.push(item, buildExpiredSuppressionFinding(item, meta.expiresAt!));
+    state.expiredCount += 1;
+    return;
+  }
+  state.suppressed.push({
+    rule_id: item.rule_id,
+    file: item.file,
+    line: item.line,
+    justification,
+    trigger_status: meta.triggerStatus,
+    ...(meta.triggerRef ? { trigger_ref: meta.triggerRef } : {}),
+    ...(meta.expiresAt ? { expires_at: meta.expiresAt } : {}),
+  });
+  if (meta.triggerStatus === 'NO_TRIGGER') {
+    state.withoutTriggerCount += 1;
+    if (options?.strictIgnoreTriggers) {
+      state.active.push(buildNoTriggerSuppressionFinding(item));
+    }
+  }
+}
+
 function partitionInlineSuppressions(
   findings: readonly SecurityFinding[],
-  lines: readonly string[]
-): { active: SecurityFinding[]; suppressed: SuppressedSecurityFinding[] } {
-  const active: SecurityFinding[] = [];
-  const suppressed: SuppressedSecurityFinding[] = [];
+  lines: readonly string[],
+  options?: AuditSecurityOptions
+): PartitionedSuppressions {
+  const state: MutablePartitionState = {
+    active: [],
+    suppressed: [],
+    expiredCount: 0,
+    withoutTriggerCount: 0,
+  };
   for (const item of findings) {
     const lineText = item.line >= 1 && item.line <= lines.length ? (lines[item.line - 1] ?? '') : '';
     const justification = matchInlineSuppressionReason(lineText, item.rule_id);
     if (justification !== null) {
-      suppressed.push({
-        rule_id: item.rule_id,
-        file: item.file,
-        line: item.line,
-        justification,
-      });
+      recordMatchedSuppression(item, justification, options, state);
     } else {
-      active.push(item);
+      state.active.push(item);
     }
   }
-  return { active, suppressed };
+  return state;
 }
 
 function scanSingleFile(
   absPath: string,
   relPath: string,
   options?: AuditSecurityOptions
-): { active: SecurityFinding[]; suppressed: SuppressedSecurityFinding[] } {
+): PartitionedSuppressions {
   let content: string;
   try {
     content = fs.readFileSync(absPath, 'utf8');
   } catch (err: unknown) {
     // Archivo inaccesible o enlace simbólico roto durante recorrido del proyecto; omitir solo ese archivo
     reportDebugCatchError('security-auditor.scanSingleFile', err);
-    return { active: [], suppressed: [] };
+    return { active: [], suppressed: [], expiredCount: 0, withoutTriggerCount: 0 };
   }
 
   const lines = content.split(/\r?\n/);
@@ -215,7 +267,7 @@ function scanSingleFile(
       : rawFindings.map((finding) =>
           finding.file === effectiveRel ? { ...finding, file: relPath } : finding
         );
-  return partitionInlineSuppressions(normalized, lines);
+  return partitionInlineSuppressions(normalized, lines, options);
 }
 
 function countSeverities(findings: SecurityFinding[]): {
@@ -279,12 +331,23 @@ function sortFindingsBySeverity(findings: SecurityFinding[]): SecurityFinding[] 
 function resolveAuditSecurityFlags(
   maxFindingsOrOptions?: number | AuditSecurityOptions,
   extraOptions?: Omit<AuditSecurityOptions, 'maxFindings'>
-): { maxFindings?: number; includeExamples: boolean; ingestExternalSarif: boolean } {
-  const objOpts = typeof maxFindingsOrOptions === 'object' ? maxFindingsOrOptions : undefined;
+): {
+  maxFindings?: number;
+  includeExamples: boolean;
+  ingestExternalSarif: boolean;
+  strictIgnoreTriggers: boolean;
+  referenceDate?: Date;
+} {
+  const merged: AuditSecurityOptions =
+    typeof maxFindingsOrOptions === 'object'
+      ? { ...extraOptions, ...maxFindingsOrOptions }
+      : { ...extraOptions, maxFindings: maxFindingsOrOptions };
   return {
-    maxFindings: typeof maxFindingsOrOptions === 'number' ? maxFindingsOrOptions : objOpts?.maxFindings,
-    includeExamples: objOpts?.includeExamples ?? extraOptions?.includeExamples ?? false,
-    ingestExternalSarif: objOpts?.ingestExternalSarif ?? extraOptions?.ingestExternalSarif ?? true,
+    maxFindings: merged.maxFindings,
+    includeExamples: merged.includeExamples ?? false,
+    ingestExternalSarif: merged.ingestExternalSarif ?? true,
+    strictIgnoreTriggers: merged.strictIgnoreTriggers ?? false,
+    referenceDate: merged.referenceDate,
   };
 }
 
@@ -297,26 +360,38 @@ export async function auditSecurityStigOwasp(
   maxFindingsOrOptions?: number | AuditSecurityOptions,
   extraOptions?: Omit<AuditSecurityOptions, 'maxFindings'>
 ): Promise<SecurityAuditResult> {
-  const { maxFindings, includeExamples, ingestExternalSarif } = resolveAuditSecurityFlags(
-    maxFindingsOrOptions,
-    extraOptions
-  );
+  const {
+    maxFindings,
+    includeExamples,
+    ingestExternalSarif,
+    strictIgnoreTriggers,
+    referenceDate,
+  } = resolveAuditSecurityFlags(maxFindingsOrOptions, extraOptions);
 
   return Promise.resolve().then(() => {
     const resolvedPath = resolveSafeProjectPath(projectPath);
     if (!fs.existsSync(resolvedPath) || !fs.statSync(resolvedPath).isDirectory()) {
       throw new Error(`La ruta del proyecto no existe o no es un directorio: ${resolvedPath}`);
     }
-    const auditOptions: AuditSecurityOptions = { includeExamples, ingestExternalSarif };
+    const auditOptions: AuditSecurityOptions = {
+      includeExamples,
+      ingestExternalSarif,
+      strictIgnoreTriggers,
+      ...(referenceDate ? { referenceDate } : {}),
+    };
     const allAbsoluteFiles = collectFiles(resolvedPath, auditOptions);
     const allRelFiles = allAbsoluteFiles.map((abs) => path.relative(resolvedPath, abs));
     const rawFindings: SecurityFinding[] = [];
     const suppressedFindings: SuppressedSecurityFinding[] = [];
+    let withoutTriggerCount = 0;
+    let expiredCount = 0;
 
     for (const [i, absPath] of allAbsoluteFiles.entries()) {
       const scanned = scanSingleFile(absPath, pickAt(allRelFiles, i), auditOptions);
       rawFindings.push(...scanned.active);
       suppressedFindings.push(...scanned.suppressed);
+      withoutTriggerCount += scanned.withoutTriggerCount;
+      expiredCount += scanned.expiredCount;
     }
 
     rawFindings.push(...checkProjectLevelRules(resolvedPath, allRelFiles, auditOptions));
@@ -353,6 +428,10 @@ export async function auditSecurityStigOwasp(
             suppressed_findings: suppressedFindings,
           }
         : {}),
+      ...(withoutTriggerCount > 0
+        ? { suppressed_without_trigger_count: withoutTriggerCount }
+        : {}),
+      ...(expiredCount > 0 ? { expired_suppressions_count: expiredCount } : {}),
       ...(sarifSummary.files_ingested.length > 0
         ? { external_sarif_files: sarifSummary.files_ingested }
         : {}),

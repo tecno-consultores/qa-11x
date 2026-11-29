@@ -18,7 +18,8 @@ export type CanonicalSubcommandName =
   | 'audit'
   | 'blast-radius'
   | 'mcp-config'
-  | 'completion';
+  | 'completion'
+  | 'uninstall';
 
 export type MetaCommandName = 'help' | 'version' | 'stdio';
 export type CatalogCommandName = CanonicalSubcommandName | MetaCommandName;
@@ -590,8 +591,8 @@ export const CLI_COMMAND_CATALOG: readonly CliSubcommandSpec[] = [
     aliases: [],
     usageArgs: USAGE_DIR_OPTIONS,
     summary: {
-      en: 'Static Zero-LLM audit (security 37 rules incl. QA-DOCKER-LOOP-01 | pyramid | vibe | calm | all) with text/json/sarif output',
-      es: 'Auditoría estática Zero-LLM (security 37 reglas incl. QA-DOCKER-LOOP-01 | pyramid | vibe | calm | all) en formato text/json/sarif',
+      en: 'Static Zero-LLM audit (security 39 rules incl. QA-DOCKER-LOOP-01 | pyramid | vibe | calm | all) with text/json/sarif output',
+      es: 'Auditoría estática Zero-LLM (security 39 reglas incl. QA-DOCKER-LOOP-01 | pyramid | vibe | calm | all) en formato text/json/sarif',
     },
     flags: [
       COMMON_PROJECT_FLAG,
@@ -640,6 +641,13 @@ export const CLI_COMMAND_CATALOG: readonly CliSubcommandSpec[] = [
         desc: {
           en: 'Include .example template files in security audit',
           es: 'Incluye plantillas .example en la auditoría de seguridad',
+        },
+      },
+      {
+        long: '--strict-ignore-triggers',
+        desc: {
+          en: 'Emit LOW QA-IGNORE-NO-TRIGGER for qa-11x-ignore without ticket/ADR/expiry',
+          es: 'Emite LOW QA-IGNORE-NO-TRIGGER para qa-11x-ignore sin ticket/ADR/expiración',
         },
       },
       {
@@ -855,6 +863,49 @@ export const CLI_COMMAND_CATALOG: readonly CliSubcommandSpec[] = [
           es: 'Shell objetivo para el script de autocompletado',
         },
       },
+      COMMON_HELP_FLAG,
+    ],
+  },
+  {
+    name: 'uninstall',
+    aliases: [],
+    usageArgs: USAGE_OPTIONS,
+    summary: {
+      en: 'Surgically remove QA-11X connectors, global skills, and MCP client entries',
+      es: 'Remueve quirúrgicamente conectores QA-11X, skills globales y entradas MCP',
+    },
+    flags: [
+      {
+        long: '--scope',
+        argLabel: '<project|global|all>',
+        values: ['project', 'global', 'all'],
+        zshMeta: 'scope',
+        desc: {
+          en: 'Removal scope: project | global | all (default: project)',
+          es: 'Alcance de limpieza: project | global | all (por defecto: project)',
+        },
+      },
+      COMMON_PROJECT_FLAG,
+      AGENTS_FLAG,
+      {
+        long: '--clients',
+        short: '-c',
+        argLabel: '<auto|all|csv>',
+        desc: {
+          en: 'MCP clients to unregister in global/all scope (default: auto)',
+          es: 'Clientes MCP a desregistrar en alcance global/all (por defecto: auto)',
+        },
+      },
+      COMMON_DRY_RUN_FLAG,
+      {
+        long: '--no-backup',
+        desc: {
+          en: 'Skip creating .11x-uninstall-backup before editing MCP configs',
+          es: 'Omite crear .11x-uninstall-backup al editar configuraciones MCP',
+        },
+      },
+      COMMON_JSON_FLAG,
+      LANG_FLAG,
       COMMON_HELP_FLAG,
     ],
   },

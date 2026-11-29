@@ -70,6 +70,7 @@ AI-generated prototypes frequently deliver strong visual layouts alongside sever
    - Write unit suites achieving **`>= 95%` branch/line coverage** (enforcing strict `json.dumps()` without `default=str` over `Decimal` fixtures in `MockDbSession`), real-DB cross-module propagation tests (Anti-Silo), 3-phase temporal assertions ($t < t_0$, $t_0 \le t \le t_1$, $t > t_1$), real-browser Playwright geometry/a11y checks (`375x667`, `768x1024`, `1440x900`, `@axe-core`), and proportional Karate Labs BDD scenarios.
    - **Historical Regression Lock:** Every recurring historical `fix` commit surfaced by `--git-signals` MUST produce a dedicated `P1` regression test traced explicitly to `[COMMITS: <sha>]`.
    - **Audit Evidence Invariant:** Every `P1` finding requires verifiable `[METRIC: ...]` or `[COMMITS: ...]` evidence; cap `[INFERRED]` findings at `<= 20%` of the rescue report and document false-positive rejections in a `"Dismissed findings"` section.
+   - **4-Field Actionable Reports & `Not checked:` Closure:** Follow *"No concrete `file:line` case, no finding"* — format every executive finding with **Location (`file:line`)**, **Concrete Problem**, **Minimal Fix**, and **If Skipped (Impact)**, and always close with a deterministic **`Not checked:`** list of excluded paths/runtime checks.
 
 ---
 

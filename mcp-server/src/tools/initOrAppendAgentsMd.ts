@@ -403,13 +403,29 @@ export const SUPPORTED_AGENT_IDS: readonly SupportedAiAgentId[] = Object.freeze(
   Object.keys(SUPPORTED_AI_AGENTS) as SupportedAiAgentId[]
 );
 
-const CURSOR_MDC_HEADER = [
+export const CURSOR_MDC_HEADER = [
   '---',
   'description: QA 11X Standard Thin-Repo Bridge pointing to AGENTS.md',
   'globs: "**/*"',
   'alwaysApply: true',
   '---',
 ].join('\n');
+
+const DEDICATED_BRIDGE_REL_PATHS = new Set<string>([
+  '.cursor/rules/qa-11x.mdc',
+  '.roo/rules/qa-11x.md',
+  '.continue/rules/qa-11x.md',
+  '.sourcegraph/qa-11x.rule.md',
+  '.amazonq/rules/qa-11x.md',
+  '.augment/rules/qa-11x.md',
+  '.trae/rules/qa-11x.md',
+  '.kilocode/rules/qa-11x.md',
+]);
+
+/** Returns true only for dedicated QA-11X bridge files safe to delete when empty. */
+export function isDedicatedQa11xBridgeFile(relPath: string): boolean {
+  return DEDICATED_BRIDGE_REL_PATHS.has(relPath.replaceAll('\\', '/'));
+}
 
 export function validateSupportedLang(rawLang?: string): SupportedLang {
   if (rawLang === undefined) {

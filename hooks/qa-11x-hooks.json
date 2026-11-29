@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/qa-11x-subagent-guard.cjs\"",
+            "timeout": 5,
+            "statusMessage": "Applying QA-11X subagent guardrails..."
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -120,7 +120,7 @@
       "path": ".agents/skills/qa-11x-architect/SKILL.md",
       "upstream_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/.agents/skills/qa-11x-architect/SKILL.md",
       "size_bytes": 12126,
-      "sha256": "bfe4ccc9320b4d981fe2a0d489f156321c33bb20c1b4333170b00766a42cc193",
+      "sha256": "1164fa441c4fd86566304d215577744b45c3f5800c7771c9d6b0812dc98948bd",
       "description": "Master QA 11X & DevSecOps orchestrator (@sinfallas/mcp-qa-11x). Use whenever initializing or auditing QA in a repository, merging .example blueprints, writing or updating unit/BDD/mutation/E2E tests, enforcing STIG/OWASP controls, running ephemeral Docker QA, or certifying tasks before local commit."
     },
     {
@@ -164,8 +164,8 @@
       "name": "qa-11x-vibe-rescue",
       "path": ".agents/skills/qa-11x-vibe-rescue/SKILL.md",
       "upstream_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/.agents/skills/qa-11x-vibe-rescue/SKILL.md",
-      "size_bytes": 9432,
-      "sha256": "7afe2629b5a0cccde0a41c225b4a6b05d290e51dea7f9c1aeb49b71ada6755b6",
+      "size_bytes": 9778,
+      "sha256": "59283c9dd7417dec85c8b7c8d922fb148af406b9a1d7aa74b6f10186d01c07ef",
       "description": "Prototype-to-enterprise hardening sub-skill for Standard 11X. Use whenever rescuing, auditing, or productionizing AI-generated scaffolds (Bolt.new, Lovable, v0, Replit Agent, or rapid vibe-coded prototypes) without breaking their UX."
     },
     {
@@ -218,8 +218,8 @@
       "name": "qa-11x-reverse-specs",
       "path": ".agents/skills/qa-11x-reverse-specs/SKILL.md",
       "upstream_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/.agents/skills/qa-11x-reverse-specs/SKILL.md",
-      "size_bytes": 9312,
-      "sha256": "30a255cad4dd8fddff6f6c0c501df57fe064418c205e4342c5561f6e89e2b07f",
+      "size_bytes": 9442,
+      "sha256": "d25bbd1a4a550a93cc0a7039546b203636337eb2d73a684172c813947e6d8926",
       "description": "Multi-project reverse specifications, cross-project integration mapping, and functional/AST inconsistency reporting skill (@sinfallas/mcp-qa-11x). Use whenever documenting sibling client repositories (API, web, mobile) inside a container workspace into an isolated analysis folder without writing to source repos or running vulnerability audits."
     }
   ]
