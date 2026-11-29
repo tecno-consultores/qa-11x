@@ -877,4 +877,176 @@ describe('validateCalmArchitecture (FINOS CALM 11X Gate)', () => {
     expect(shBadProf.ok).toBe(false);
     expect(shBadProf.out).toContain('Perfil no soportado');
   });
+
+  it('does not false-trigger qa-11x-self on external consumer controls or shareable node IDs in auto profile', () => {
+    const consumerDoc: CalmDoc = {
+      $schema: 'https://calm.finos.org/release/1.2/meta/calm.json',
+      nodes: [
+        {
+          'unique-id': 'ledger-api',
+          'node-type': 'service',
+          name: 'Ledger API',
+          description: 'External enterprise ledger service',
+        },
+        {
+          'unique-id': 'postgres17-rls-store',
+          'node-type': 'database',
+          name: 'PostgreSQL 17 RLS Store',
+          description: 'Consumer PG17 database',
+        },
+        {
+          'unique-id': 'keydb-state-cache',
+          'node-type': 'database',
+          name: 'KeyDB State Cache',
+          description: 'Consumer KeyDB cache',
+        },
+      ],
+      relationships: [
+        {
+          'unique-id': 'rel-ledger-pg',
+          description: 'Ledger API connects to PostgreSQL 17 over TLS',
+          'relationship-type': {
+            connects: {
+              source: { node: 'ledger-api' },
+              destination: { node: 'postgres17-rls-store' },
+            },
+          },
+        },
+        {
+          'unique-id': 'rel-ledger-keydb',
+          description: 'Ledger API connects to KeyDB over TLS',
+          'relationship-type': {
+            connects: {
+              source: { node: 'ledger-api' },
+              destination: { node: 'keydb-state-cache' },
+            },
+          },
+        },
+      ],
+      controls: {
+        'postgres-rls-isolation': {
+          description: 'Tenant RLS isolation on consumer PG17 database',
+          nodes: ['postgres17-rls-store'],
+          requirements: [
+            {
+              'requirement-url': 'https://calm.finos.org/release/1.2/meta/control-requirement.json',
+              config: { 'control-id': 'QA-PG17-RLS', name: 'RLS Isolation' },
+            },
+          ],
+        },
+        'worm-hmac-audit-chain': {
+          description: 'Append-only WORM audit trail',
+          nodes: ['postgres17-rls-store'],
+          requirements: [
+            {
+              'requirement-url': 'https://calm.finos.org/release/1.2/meta/control-requirement.json',
+              config: { 'control-id': 'SEC-14', name: 'WORM Audit' },
+            },
+          ],
+        },
+        'vault-aes-256-gcm': {
+          description: 'AES-256-GCM secrets encryption',
+          nodes: ['ledger-api'],
+          requirements: [
+            {
+              'requirement-url': 'https://calm.finos.org/release/1.2/meta/control-requirement.json',
+              config: { 'control-id': 'QA-VAULT', name: 'Vault Encryption' },
+            },
+          ],
+        },
+      },
+    };
+
+    const consumerWs = createWorkspaceWithModel(consumerDoc, 'architecture/app.calm.json');
+    const autoRes = validateCalmArchitecture({
+      workspaceRoot: consumerWs,
+      architecturePath: 'architecture/app.calm.json',
+      profile: 'auto',
+    });
+    expect(autoRes.valid).toBe(true);
+    expect(autoRes.violations).toHaveLength(0);
+
+    const defaultRes = validateCalmArchitecture({
+      workspaceRoot: consumerWs,
+      architecturePath: 'architecture/app.calm.json',
+    });
+    expect(defaultRes.valid).toBe(true);
+
+    const explicitSelfRes = validateCalmArchitecture({
+      workspaceRoot: consumerWs,
+      architecturePath: 'architecture/app.calm.json',
+      profile: 'qa-11x-self',
+    });
+    expect(explicitSelfRes.valid).toBe(false);
+    expect(
+      explicitSelfRes.violations.some(
+        (v) => v.code === 'MISSING_REQUIRED_NODE' && v.subject === 'qa-11x-ai-ide-host'
+      )
+    ).toBe(true);
+    expect(
+      explicitSelfRes.violations.some(
+        (v) => v.code === 'MISSING_REQUIRED_NODE' && v.subject === 'mcp-qa-11x-server'
+      )
+    ).toBe(true);
+    expect(
+      explicitSelfRes.violations.some(
+        (v) => v.code === 'MISSING_REQUIRED_CONTROL' && v.subject === 'prompt-injection-guard'
+      )
+    ).toBe(true);
+
+    const serverOnlyDoc: CalmDoc = {
+      nodes: [
+        {
+          'unique-id': 'mcp-qa-11x-server',
+          'node-type': 'service',
+          name: 'MCP Server',
+          description: 'Exclusive MCP server node',
+        },
+        {
+          'unique-id': 'downstream-svc',
+          'node-type': 'service',
+          name: 'Downstream',
+          description: 'Helper service',
+        },
+      ],
+      relationships: [
+        {
+          'unique-id': 'rel-mcp-down',
+          'relationship-type': {
+            connects: { source: { node: 'mcp-qa-11x-server' }, destination: { node: 'downstream-svc' } },
+          },
+        },
+      ],
+      controls: {},
+    };
+    const serverOnlyWs = createWorkspaceWithModel(serverOnlyDoc, 'architecture/self-only.calm.json');
+    const serverOnlyRes = validateCalmArchitecture({
+      workspaceRoot: serverOnlyWs,
+      architecturePath: 'architecture/self-only.calm.json',
+      profile: 'auto',
+    });
+    expect(serverOnlyRes.valid).toBe(false);
+    expect(
+      serverOnlyRes.violations.some(
+        (v) => v.code === 'MISSING_REQUIRED_NODE' && v.subject === 'qa-11x-ai-ide-host'
+      )
+    ).toBe(true);
+
+    const upstreamWs = createWorkspaceWithModel(consumerDoc, 'architecture/app.calm.json');
+    fs.mkdirSync(path.join(upstreamWs, 'scripts'), { recursive: true });
+    fs.writeFileSync(path.join(upstreamWs, 'scripts', 'generar-manifiesto.py'), '# upstream\n', 'utf8');
+    const upstreamAutoRes = validateCalmArchitecture({
+      workspaceRoot: upstreamWs,
+      architecturePath: 'architecture/app.calm.json',
+      profile: 'auto',
+    });
+    expect(upstreamAutoRes.valid).toBe(false);
+    expect(upstreamAutoRes.violations.some((v) => v.code === 'MISSING_REQUIRED_NODE')).toBe(true);
+    const upstreamGenericRes = validateCalmArchitecture({
+      workspaceRoot: upstreamWs,
+      architecturePath: 'architecture/app.calm.json',
+      profile: 'generic',
+    });
+    expect(upstreamGenericRes.valid).toBe(true);
+  });
 });

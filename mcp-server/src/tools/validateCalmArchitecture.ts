@@ -24,6 +24,11 @@ export const REQUIRED_CALM_NODE_IDS = [
   NODE_ID_GOVERNANCE_GATE,
 ] as const;
 
+const EXCLUSIVE_SELF_CALM_NODE_IDS = [
+  NODE_ID_IDE_HOST,
+  NODE_ID_MCP_SERVER,
+] as const;
+
 export const REQUIRED_CALM_RELATIONSHIP_EDGES = [
   [NODE_ID_IDE_HOST, NODE_ID_MCP_SERVER],
   [NODE_ID_MCP_SERVER, NODE_ID_EPHEMERAL_RUNNERS],
@@ -526,25 +531,20 @@ function validateControlEntry(
   return true;
 }
 
-function hasQa11xSelfMarkers(doc: JsonRecord, nodeIds: ReadonlySet<string>): boolean {
-  if (REQUIRED_CALM_NODE_IDS.some((id) => nodeIds.has(id))) {
-    return true;
-  }
-  const controls = isPlainRecord(doc.controls) ? doc.controls : null;
-  return controls !== null && REQUIRED_CALM_CONTROL_IDS.some((ctrl) => ctrl in controls);
+function hasQa11xSelfMarkers(nodeIds: ReadonlySet<string>): boolean {
+  return EXCLUSIVE_SELF_CALM_NODE_IDS.some((id) => nodeIds.has(id));
 }
 
 function isQa11xSelfProfile(
   profile: CalmValidationProfile | undefined,
   workspaceRoot: string,
-  doc: JsonRecord,
   nodeIds: ReadonlySet<string>
 ): boolean {
   if (profile === 'qa-11x-self') return true;
   if (profile === 'generic') return false;
   return (
     fs.existsSync(path.join(workspaceRoot, 'scripts', 'generar-manifiesto.py')) ||
-    hasQa11xSelfMarkers(doc, nodeIds)
+    hasQa11xSelfMarkers(nodeIds)
   );
 }
 
@@ -712,7 +712,7 @@ export function validateCalmArchitecture(
 
   const nodesResult = parseAndValidateNodes(doc, violations);
   const relResult = parseAndValidateRelationships(doc, nodesResult.nodeIds, violations);
-  const enforceQa11xSelf = isQa11xSelfProfile(args.profile, workspaceRoot, doc, nodesResult.nodeIds);
+  const enforceQa11xSelf = isQa11xSelfProfile(args.profile, workspaceRoot, nodesResult.nodeIds);
   const controlCount = validateRequiredGovernance(doc, {
     nodeIds: nodesResult.nodeIds,
     relState: relResult,

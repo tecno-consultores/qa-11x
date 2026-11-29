@@ -722,4 +722,73 @@ describe('Milestone 33 Wave 1 — Config v3, Hygiene, Gate Parity & Tier Enforce
     });
     expect(validCalmRes.blockers.some((b) => b.includes('CALM'))).toBe(false);
   });
+
+  it('approves external enterprise repo via certify11xGate when CALM declares shared 11X control/node IDs', async () => {
+    const extEntProj = path.join(tmpDir, 'ext-ent-calm-controls');
+    writeFile(
+      extEntProj,
+      '.qa-11x.json',
+      JSON.stringify({ schemaVersion: 3, tier: 'enterprise', tierConfirmedByUser: true })
+    );
+    writeFile(extEntProj, 'TESTING.md', '# Testing\n');
+    writeFile(extEntProj, 'CHANGELOG.md', '## [Unreleased]\n');
+    writeFile(extEntProj, 'SECURITY.md', '# Security\n');
+    writeFile(extEntProj, 'graphify-out/graph.json', '{"nodes":[],"links":[]}');
+    writeFile(
+      extEntProj,
+      'architecture/app.calm.json',
+      JSON.stringify({
+        nodes: [
+          { 'unique-id': 'ledger-api', 'node-type': 'service', name: 'Ledger API', description: 'API' },
+          {
+            'unique-id': 'postgres17-rls-store',
+            'node-type': 'database',
+            name: 'PostgreSQL 17 RLS',
+            description: 'DB',
+          },
+        ],
+        relationships: [
+          {
+            'unique-id': 'rel-ledger-pg',
+            description: 'TLS connection',
+            'relationship-type': {
+              connects: { source: { node: 'ledger-api' }, destination: { node: 'postgres17-rls-store' } },
+            },
+          },
+        ],
+        controls: {
+          'postgres-rls-isolation': {
+            enabled: true,
+            description: 'Forced RLS isolation',
+            nodes: ['postgres17-rls-store'],
+            requirements: [
+              {
+                'requirement-url': 'https://calm.finos.org/release/1.2/meta/control-requirement.json',
+                config: { 'control-id': 'QA-PG17-RLS' },
+              },
+            ],
+          },
+          'worm-hmac-audit-chain': {
+            enabled: true,
+            description: 'Immutable WORM audit chain',
+            nodes: ['postgres17-rls-store'],
+            requirements: [
+              {
+                'requirement-url': 'https://calm.finos.org/release/1.2/meta/control-requirement.json',
+                config: { 'control-id': 'SEC-14' },
+              },
+            ],
+          },
+        },
+      })
+    );
+
+    const res = await certify11xGate(extEntProj, {
+      requireLintEvidence: false,
+      requireUnitEvidence: false,
+      updateOptions: { allowNetworkCheck: false },
+    });
+    expect(res.blockers.some((b) => b.includes('CALM'))).toBe(false);
+    expect(res.gate_passed).toBe(true);
+  });
 });
