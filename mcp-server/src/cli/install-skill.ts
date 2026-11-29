@@ -19,9 +19,11 @@ import { pickAt, reportDebugCatchError } from '../utils/diagnosticFormatter.js';
 import { resolveSafeProjectPath } from '../security/workspacePathValidator.js';
 import {
   type ResolvedCliLang,
+  extractValidatedLangFlag,
   hasHelpFlag,
   isSameResolvedDir,
   matchFlagValue,
+  normalizeFlagSuggestionToken,
   resolveCliProjectPath,
   resolveComparablePath,
   suggestClosestToken,
@@ -93,11 +95,41 @@ const INSTALL_SKILL_BOOL_FLAGS = new Set([
   '-h',
 ]);
 
+const INSTALL_SKILL_KNOWN_FLAGS: readonly string[] = [
+  ...INSTALL_SKILL_VALUE_FLAGS,
+  ...INSTALL_SKILL_BOOL_FLAGS,
+];
+
+function resolveInstallErrorLang(args: readonly string[]): ResolvedCliLang {
+  try {
+    return extractValidatedLangFlag(args, { defaultLang: 'es' }).resolvedLang;
+  } catch {
+    return 'es';
+  }
+}
+
 function formatMissingInstallOption(flag: string): string {
   return `Falta el valor requerido para la opción '${flag}'.`;
 }
 
-function validateSingleInstallToken(args: string[], index: number): number {
+function formatInstallUnknownOption(arg: string, lang: ResolvedCliLang): string {
+  const suggestion = suggestClosestToken(
+    normalizeFlagSuggestionToken(arg),
+    INSTALL_SKILL_KNOWN_FLAGS
+  );
+  if (lang === 'en') {
+    const hint = suggestion ? ` Did you mean '${suggestion}'?` : '';
+    return `Unknown CLI option in install-skill: '${arg}'.${hint} Run with --help to view valid options.`;
+  }
+  const hint = suggestion ? ` ¿Quisiste decir '${suggestion}'?` : '';
+  return `Opción CLI desconocida en install-skill: '${arg}'.${hint} Ejecuta con --help para ver las opciones válidas.`;
+}
+
+function validateSingleInstallToken(
+  args: string[],
+  index: number,
+  lang: ResolvedCliLang
+): number {
   const arg = pickAt(args, index);
   if (INSTALL_SKILL_BOOL_FLAGS.has(arg)) {
     return 0;
@@ -107,14 +139,19 @@ function validateSingleInstallToken(args: string[], index: number): number {
     return valFlag.consumed;
   }
   if (arg.startsWith('-')) {
-    throw new Error(`Opción CLI desconocida en install-skill: '${arg}'. Ejecuta con --help para ver las opciones válidas.`);
+    throw new Error(formatInstallUnknownOption(arg, lang));
   }
-  throw new Error(`Argumento posicional inesperado en install-skill: '${arg}'.`);
+  throw new Error(
+    lang === 'en'
+      ? `Unexpected positional argument in install-skill: '${arg}'.`
+      : `Argumento posicional inesperado en install-skill: '${arg}'.`
+  );
 }
 
 function validateAndParseInstallSkillArgs(args: string[]): InstallSkillCliOptions {
+  const errorLang = resolveInstallErrorLang(args);
   for (let i = 0; i < args.length; i++) {
-    i += validateSingleInstallToken(args, i);
+    i += validateSingleInstallToken(args, i, errorLang);
   }
   const explicitLang = parseExplicitLangArg(args);
   return {
@@ -321,8 +358,13 @@ const SINGLE_GLOBAL_SKILL_TARGET_RELS: Readonly<Record<string, string>> = {
   agents: path.join(AGENTS_DIR_NAME, SKILLS_DIR_NAME),
 };
 
-function resolveDestinationDirs(targetArg: string, homeDir: string, cwd: string): string[] {
-  assertValidSkillTarget(targetArg);
+function resolveDestinationDirs(
+  targetArg: string,
+  homeDir: string,
+  cwd: string,
+  lang: ResolvedCliLang
+): string[] {
+  assertValidSkillTarget(targetArg, lang);
   if (Object.hasOwn(SINGLE_GLOBAL_SKILL_TARGET_RELS, targetArg)) {
     return [resolveSafeGlobalSkillDir(homeDir, SINGLE_GLOBAL_SKILL_TARGET_RELS[targetArg]!)];
   }
@@ -727,14 +769,15 @@ export async function runInstallSkillCli(
   }
 
   const opts = validateAndParseInstallSkillArgs(args);
-  assertValidSkillTarget(opts.targetArg);
+  const errorLang = resolveInstallErrorLang(args);
+  assertValidSkillTarget(opts.targetArg, errorLang);
   const resolvedFetcher = fetcher || new GitHubFetcher();
   const homeDir = resolveSafeHomeDir(runtimeOptions?.homeDir);
   const baseCwd = runtimeOptions?.cwd ?? process.cwd();
   const cwd = resolveInstallWorkspaceDir(opts.projectPathArg, homeDir, baseCwd);
   const inHomeDir = isHomeDirectory(homeDir, cwd);
 
-  const destDirs = resolveDestinationDirs(opts.targetArg, homeDir, cwd);
+  const destDirs = resolveDestinationDirs(opts.targetArg, homeDir, cwd, errorLang);
   const { manifest, skillEntries } = await loadManifestSkillEntries(resolvedFetcher);
   await runPreReconcileIfEnabled(opts, cwd, inHomeDir, log);
 

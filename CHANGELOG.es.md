@@ -9,6 +9,7 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 ## [Unreleased]
 
 ### Corregido
+* **Endurecimiento de Paridad de Idioma y Flags UX (`index.ts`, `cli.ts`, `install-skill.ts`):** Añadido `resolveExplicitStdioLang` para que `SessionUpdateNotifier` en `main()` solo fuerce overrides explícitos `--lang en|es` (preservando la resolución `QA_OUTPUT_LANG`/`LC_ALL`/`LANG` y la reutilización de `agent_notice` embebido), actualizado `handleVersionCommandDispatch` para reenviar `--verbose` y `--lang` a `doctor` offline, propagados `--lang` y sugerencias `didYouMean` en la validación de destino/opciones de `install-skill` y alineadas a `2 h` las menciones residuales de TTL de `24 h` en `docs/ai-integration.{md,es.md}`, `docs/agent-setup.{md,es.md}` y `TESTING.{md,es.md}`.
 * **Precisión de Extractores en Especificaciones de Ecosistema (`analyze_ecosystem_specs`):** Corregido el sangrado de `handler_name` entre rutas PHP adyacentes en `endpointMetadataExtractor.ts` (`extractPhpEndpointMeta` acota ahora la extracción a la sentencia actual y sus atributos PHP previos), añadido soporte para constantes `status.HTTP_*` de FastAPI (`status.HTTP_201_CREATED`, `status.HTTP_204_NO_CONTENT`, `HTTP_202_ACCEPTED`) en `PY_STATUS_CODE_RE`, habilitado el escaneo de modelos TS/JS para proyectos `mobile-appium` en `providerExtractor.ts` y habilitado el descubrimiento de pantallas/vistas `.ts` (excluyendo barriles/utilidades) en `consumerExtractor.ts`.
 
 ### Añadido

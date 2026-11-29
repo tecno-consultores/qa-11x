@@ -992,16 +992,34 @@ async function handleHelpCommandDispatch(
   return { exitCode: 1, command: CMD_HELP, errorMessage };
 }
 
+function buildVersionDoctorArgs(rawForwardArgs: readonly string[]): string[] {
+  const { explicitLang } = extractValidatedLangFlag(rawForwardArgs, { defaultLang: 'en' });
+  const args = ['--offline'];
+  if (rawForwardArgs.includes(FLAG_JSON)) {
+    args.push(FLAG_JSON);
+  }
+  if (rawForwardArgs.includes(FLAG_VERBOSE)) {
+    args.push(FLAG_VERBOSE);
+  }
+  if (explicitLang) {
+    args.push(FLAG_LANG, explicitLang);
+  }
+  return args;
+}
+
 async function handleVersionCommandDispatch(
   parsed: ParsedCliArgs,
   deps: CliDeps,
   log: (message: string) => void
 ): Promise<CliRunResult> {
-  const hasJson = parsed.rawForwardArgs.includes(FLAG_JSON);
-  const hasVerbose = parsed.rawForwardArgs.includes(FLAG_VERBOSE);
-  if (hasJson || hasVerbose) {
-    const doctorArgs = ['--offline', ...(hasJson ? [FLAG_JSON] : [])];
-    const outcome = await handleLazySubcommand(CMD_DOCTOR, doctorArgs, deps);
+  const isDoctorMode =
+    parsed.rawForwardArgs.includes(FLAG_JSON) || parsed.rawForwardArgs.includes(FLAG_VERBOSE);
+  if (isDoctorMode) {
+    const outcome = await handleLazySubcommand(
+      CMD_DOCTOR,
+      buildVersionDoctorArgs(parsed.rawForwardArgs),
+      deps
+    );
     const resolved = outcome ?? { exitCode: 1, command: CMD_VERSION, errorMessage: 'Doctor handler unavailable.' };
     return resolved.errorMessage ? resolved : { ...resolved, exitCode: 0 };
   }

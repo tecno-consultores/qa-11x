@@ -50,6 +50,7 @@ import {
   type DoctorReport,
   runDoctorCli,
 } from '../src/cli/doctor.js';
+import { runInstallSkillCli } from '../src/cli/install-skill.js';
 import {
   UPGRADE_HELP_TEXT,
   type UpgradeReport,
@@ -609,7 +610,7 @@ describe('CLI Arg Helpers, Doctor & Upgrade Subcommands (QA-11X)', () => {
       expect(parsedHome.project_inspection.missing_11x_files).toEqual([]);
       expect(parsedHome.project_inspection.update_available).toBeDefined();
 
-      // --version --verbose invoked from $HOME delegates cleanly into global $HOME mode
+      // --version --verbose invoked from $HOME delegates cleanly into verbose global $HOME mode
       const versionLogs: string[] = [];
       const versionErrs: string[] = [];
       const versionHomeRes = await runCli(['--version', '--verbose'], {
@@ -621,7 +622,35 @@ describe('CLI Arg Helpers, Doctor & Upgrade Subcommands (QA-11X)', () => {
       });
       expect(versionHomeRes.exitCode).toBe(0);
       expect(versionLogs[0]).toContain('modo global $HOME; stacks: ninguno');
+      expect(versionLogs[0]).toContain('no encontrado');
+      expect(versionLogs[0]).not.toContain('usa --verbose');
       expect(versionErrs).toEqual([]);
+
+      // --version --verbose --lang en forwards both --verbose and --lang to doctor
+      const versionEnLogs: string[] = [];
+      const versionEnRes = await runCli(['--version', '--verbose', '--lang', 'en'], {
+        cwd: homeDir,
+        homeDir,
+        dockerProbeFn: () => '27.4.0',
+        log: (m) => versionEnLogs.push(m),
+        errorLog: () => undefined,
+      });
+      expect(versionEnRes.exitCode).toBe(0);
+      expect(versionEnLogs[0]).toContain('global $HOME mode; stacks: none');
+      expect(versionEnLogs[0]).toContain('not found');
+      expect(versionEnLogs[0]).not.toContain('use --verbose');
+
+      // --version --json --lang es forwards both --json and --lang to doctor
+      const versionJsonLogs: string[] = [];
+      const versionJsonRes = await runCli(['--version', '--json', '--lang', 'es'], {
+        cwd: homeDir,
+        homeDir,
+        dockerProbeFn: () => '27.4.0',
+        log: (m) => versionJsonLogs.push(m),
+        errorLog: () => undefined,
+      });
+      expect(versionJsonRes.exitCode).toBe(0);
+      expect((JSON.parse(versionJsonLogs[0] ?? '{}') as DoctorReport).mcp_version).toBe(MCP_SERVER_VERSION);
 
       // Explicit -p ~ or --dir ~ remains fail-closed under SEC-PATH-01
       const origHome = process.env.HOME;
@@ -1123,6 +1152,26 @@ describe('CLI Arg Helpers, Doctor & Upgrade Subcommands (QA-11X)', () => {
       await expect(dispatchCliArgs(['--lang', 'fr'], fetcher)).rejects.toThrow(/Invalid value for --lang/);
       await expect(dispatchCliArgs(['--lang=eng'], fetcher)).rejects.toThrow(/Did you mean 'en'/);
       expect(await dispatchCliArgs(['--lang'], fetcher)).toBe(1);
+
+      // runInstallSkillCli honors --lang en|es and provides didYouMean hints for targets and options
+      await expect(
+        runInstallSkillCli(['--target', 'cursro', '--lang', 'en'], fetcher, { cwd: projDir, homeDir })
+      ).rejects.toThrow(/Invalid --target destination: 'cursro'\. Did you mean 'cursor'\?/);
+      await expect(
+        runInstallSkillCli(['--includ-scripts', '--lang', 'en'], fetcher, { cwd: projDir, homeDir })
+      ).rejects.toThrow(/Unknown CLI option in install-skill: '--includ-scripts'\. Did you mean '--include-scripts'\?/);
+      await expect(
+        runInstallSkillCli(['--zzzz', '--lang', 'en'], fetcher, { cwd: projDir, homeDir })
+      ).rejects.toThrow(/Unknown CLI option in install-skill: '--zzzz'\. Run with --help/);
+      await expect(
+        runInstallSkillCli(['--includ-scripts'], fetcher, { cwd: projDir, homeDir })
+      ).rejects.toThrow(/Opción CLI desconocida en install-skill: '--includ-scripts'\. ¿Quisiste decir '--include-scripts'\?/);
+      await expect(
+        runInstallSkillCli(['extra-pos', '--lang', 'en'], fetcher, { cwd: projDir, homeDir })
+      ).rejects.toThrow(/Unexpected positional argument in install-skill: 'extra-pos'/);
+      await expect(
+        runInstallSkillCli(['--lang', 'bad-lang', '--unknown'], fetcher, { cwd: projDir, homeDir })
+      ).rejects.toThrow(/Opción CLI desconocida en install-skill/);
     });
   });
 });

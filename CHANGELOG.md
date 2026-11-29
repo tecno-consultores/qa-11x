@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 ## [Unreleased]
 
 ### Fixed
+* **UX Language & Flag Parity Hardening (`index.ts`, `cli.ts`, `install-skill.ts`):** Added `resolveExplicitStdioLang` so `SessionUpdateNotifier` in `main()` only forces explicit `--lang en|es` overrides (preserving `QA_OUTPUT_LANG`/`LC_ALL`/`LANG` locale fallback and embedded `agent_notice` reuse), updated `handleVersionCommandDispatch` to forward `--verbose` and `--lang` to offline `doctor`, propagated `--lang` and `didYouMean` suggestions to `install-skill` target/option validation, and aligned residual `24h` TTL mentions in `docs/ai-integration.{md,es.md}`, `docs/agent-setup.{md,es.md}`, and `TESTING.{md,es.md}` to `2 h`.
 * **Ecosystem Specs Extractor Precision (`analyze_ecosystem_specs`):** Fixed PHP adjacent route handler bleed in `endpointMetadataExtractor.ts` (`extractPhpEndpointMeta` now bounds extraction to the current route statement + preceding PHP attributes), added support for FastAPI `status.HTTP_*` constants (`status.HTTP_201_CREATED`, `status.HTTP_204_NO_CONTENT`, `HTTP_202_ACCEPTED`) in `PY_STATUS_CODE_RE`, enabled TS/JS model scanning for `mobile-appium` projects in `providerExtractor.ts`, and enabled `.ts` UI screen/view/page discovery (excluding barrel/utility stems) in `consumerExtractor.ts`.
 
 ### Added

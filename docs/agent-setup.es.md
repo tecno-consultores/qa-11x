@@ -377,7 +377,7 @@ Los seis clientes MCP locales están soportados directamente por `mcp-config --c
 ## 🔄 Paso 3: Auto-Sync, Aviso `update_available` y Limpieza de Caché
 
 > [!TIP]
-> A partir de `v2.20.0`, en cada arranque `stdio` el servidor MCP sincroniza silenciosamente en segundo plano las skills globales preinstaladas mediante verificación `SHA-256`, expone metadatos estructurados `update_available` en `inspect_project_config` y `certify_11x_gate` (respaldados por marcas `.qa-11x-version` y caché TTL fail-open de 24h) y soporta ejecución efímera móvil (`qa-mobile` / `sinfallas/base-mobile-appium:26`) más entrega bilingüe de recursos (`?lang=es|en`).
+> A partir de `v2.20.0`, en cada arranque `stdio` el servidor MCP sincroniza silenciosamente en segundo plano las skills globales preinstaladas mediante verificación `SHA-256`, expone metadatos estructurados `update_available` en `inspect_project_config` y `certify_11x_gate` (respaldados por marcas `.qa-11x-version` y caché TTL *fail-open* de 2 h, más avisos *Once-Per-Session* vía `SessionUpdateNotifier`) y soporta ejecución efímera móvil (`qa-mobile` / `sinfallas/base-mobile-appium:26`) más entrega bilingüe de recursos (`?lang=es|en`).
 
 Para ejecutar una actualización quirúrgica que elimine únicamente las entradas obsoletas de `@sinfallas/mcp-qa-11x` en `~/.npm/_npx` y `~/.cache/qa-11x-blueprints` (sin borrar cachés `npx` de otras herramientas), reconcilie la gobernanza `.agents/` (`--reconcile`) y resincronice las skills globales:
 

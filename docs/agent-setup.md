@@ -377,7 +377,7 @@ All six local MCP clients are directly supported by `mcp-config --client <id> --
 ## 🔄 Step 3: Auto-Sync, `update_available` Notice & Clean Cache Refresh
 
 > [!TIP]
-> Starting in `v2.20.0`, on every `stdio` startup the MCP server silently auto-syncs pre-installed global skills via `SHA-256` verification in the background, exposes structured `update_available` metadata in `inspect_project_config` and `certify_11x_gate` (backed by `.qa-11x-version` stamps and a 24h fail-open TTL cache), and supports ephemeral mobile execution (`qa-mobile` / `sinfallas/base-mobile-appium:26`) plus bilingual resource delivery (`?lang=es|en`).
+> Starting in `v2.20.0`, on every `stdio` startup the MCP server silently auto-syncs pre-installed global skills via `SHA-256` verification in the background, exposes structured `update_available` metadata in `inspect_project_config` and `certify_11x_gate` (backed by `.qa-11x-version` stamps and a 2 h fail-open TTL cache, plus *Once-Per-Session* `SessionUpdateNotifier` banners), and supports ephemeral mobile execution (`qa-mobile` / `sinfallas/base-mobile-appium:26`) plus bilingual resource delivery (`?lang=es|en`).
 
 To perform a surgical upgrade that clears only stale `@sinfallas/mcp-qa-11x` entries inside `~/.npm/_npx` and `~/.cache/qa-11x-blueprints` (without wiping unrelated `npx` caches for other tools), reconciles `.agents/` governance (`--reconcile`), and re-syncs global skills:
 

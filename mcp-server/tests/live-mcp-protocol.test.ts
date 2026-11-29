@@ -20,6 +20,7 @@ import {
   getInteractiveTtyNotice,
   getRegisteredSurfaceCounts,
   main,
+  resolveExplicitStdioLang,
 } from '../src/index.js';
 import { createMcpServer, getServerDispatcherRegistry } from '../src/server.js';
 import { GitHubFetcher, MCP_SERVER_VERSION, MCP_STANDARD_EDITION } from '../src/services/github-fetcher.js';
@@ -978,6 +979,29 @@ describe('Live MCP Protocol & CLI Parity Integration (InMemoryTransport + StdioC
       });
       const secondContent = Array.isArray(secondCall.content) ? secondCall.content : [];
       expect(secondContent).toHaveLength(1);
+
+      // resolveExplicitStdioLang only overrides notifier lang when explicit --lang en|es is supplied
+      expect(resolveExplicitStdioLang([])).toBeUndefined();
+      expect(resolveExplicitStdioLang(['--stdio'])).toBeUndefined();
+      expect(resolveExplicitStdioLang(['--stdio', '--lang', 'auto'])).toBeUndefined();
+      expect(resolveExplicitStdioLang(['--stdio', '--lang', 'es'])).toBe('es');
+      expect(resolveExplicitStdioLang(['--stdio', '--lang=en'])).toBe('en');
+
+      const localeNotifier = new SessionUpdateNotifier({
+        fetcher,
+        homeDir,
+        runningMcpVersion: '2.0.0',
+        enabled: true,
+        lang: resolveExplicitStdioLang([]),
+        env: { LANG: 'es_ES.UTF-8', QA_OFFLINE: '1' },
+      });
+      const decoratedLocale = localeNotifier.decorateToolResult(
+        'audit_security_stig_owasp',
+        { project_path: wsDir },
+        { content: [{ type: 'text', text: '{}' }] }
+      );
+      expect(decoratedLocale.content).toHaveLength(2);
+      expect((decoratedLocale.content[1] as { text: string }).text).toContain('Hay una nueva versión');
     } finally {
       await client.close();
       await mcpServer.close();

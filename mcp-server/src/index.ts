@@ -636,6 +636,11 @@ async function runBoundedInteractiveAutoSync(
   }
 }
 
+export function resolveExplicitStdioLang(argv: readonly string[]): HelpLang | undefined {
+  const { explicitLang } = extractValidatedLangFlag(argv, { defaultLang: 'en' });
+  return explicitLang === 'en' || explicitLang === 'es' ? explicitLang : undefined;
+}
+
 export async function main(
   argv: string[] = process.argv.slice(2),
   startStdio?: () => Promise<void>,
@@ -681,7 +686,7 @@ export async function main(
   const fetcher = new GitHubFetcher();
   const sessionNotifier = new SessionUpdateNotifier({
     fetcher,
-    lang: resolveCliHelpLang(argv),
+    lang: resolveExplicitStdioLang(argv),
   });
   const { server } = createConfiguredMcpServer({
     fetcher,
