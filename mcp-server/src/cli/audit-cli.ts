@@ -39,6 +39,12 @@ import {
   resolveCliProjectPath,
 } from './cliArgHelpers.js';
 import { renderSubcommandHelpText, resolveCliHelpLang } from './commandCatalog.js';
+import {
+  computeAuditHealthScore,
+  formatScorecardOutput,
+  readPrVerdictShortSha,
+  shouldUseAnsiColor,
+} from './scorecardFormatter.js';
 
 const PREFIX_ERROR = '❌ [audit]';
 const MODE_SECURITY = 'security' as const;
@@ -72,6 +78,8 @@ const FLAG_STRICT_IGNORE_TRIGGERS = '--strict-ignore-triggers';
 const FLAG_MAX_FINDINGS = '--max-findings';
 const FLAG_ARCH_PATH = '--architecture-path';
 const FLAG_PROFILE = '--profile';
+const FLAG_SHARE = '--share';
+const FLAG_BADGE = '--badge';
 const VALID_CALM_PROFILES = new Set<string>(['auto', 'generic', 'qa-11x-self']);
 
 export type AuditMode =
@@ -104,6 +112,8 @@ interface ParsedAuditArgs {
   maxFindings: number | undefined;
   architecturePath: string | undefined;
   calmProfile: CalmValidationProfile | undefined;
+  share: boolean;
+  badge: boolean;
   lang: ResolvedCliLang;
 }
 
@@ -201,6 +211,12 @@ const AUDIT_BOOL_FLAGS: Readonly<Record<string, (state: ParsedAuditArgs) => void
   [FLAG_STRICT_IGNORE_TRIGGERS]: (state) => {
     state.strictIgnoreTriggers = true;
   },
+  [FLAG_SHARE]: (state) => {
+    state.share = true;
+  },
+  [FLAG_BADGE]: (state) => {
+    state.badge = true;
+  },
 };
 const AUDIT_KNOWN_FLAGS: readonly string[] = [
   ...AUDIT_VALUE_FLAG_KEYS,
@@ -262,10 +278,19 @@ function parseAuditArgs(args: readonly string[]): ParsedAuditArgs {
     maxFindings: undefined,
     architecturePath: undefined,
     calmProfile: undefined,
+    share: false,
+    badge: false,
     lang: resolvedLang,
   };
   for (let i = 0; i < cleanArgs.length; i++) {
     i += applyAuditToken(cleanArgs, i, state);
+  }
+  if ((state.share || state.badge) && state.format !== FORMAT_TEXT) {
+    throw new Error(
+      resolvedLang === 'en'
+        ? 'Cannot combine --share or --badge with --json or --sarif.'
+        : 'No se puede combinar --share o --badge con --json o --sarif.'
+    );
   }
   return state;
 }
@@ -590,9 +615,40 @@ async function executeRequestedAudits(
   return out;
 }
 
+function buildAuditMetricLines(audits: ExecutedAudits): string[] {
+  const lines: string[] = [];
+  if (audits.security) {
+    const c = audits.security.findings_count;
+    lines.push(
+      `Security: scanned=${audits.security.total_files_scanned} | CRITICAL=${c.CRITICAL} HIGH=${c.HIGH} MEDIUM=${c.MEDIUM}`
+    );
+  }
+  if (audits.pyramid) {
+    lines.push(
+      `Pyramid: ${audits.pyramid.pyramid_score_pct}% | covered=${audits.pyramid.summary_counts.covered} missing=${audits.pyramid.summary_counts.missing}`
+    );
+  }
+  if (audits.vibe) {
+    lines.push(
+      `Vibe: ${audits.vibe.verdict} (${audits.vibe.score}/100) | crit=${audits.vibe.counts.critical} high=${audits.vibe.counts.high}`
+    );
+  }
+  if (audits.calm_status) {
+    const violationsCount = audits.calm ? audits.calm.violations.length : 0;
+    lines.push(`CALM: ${audits.calm_status} | violations=${violationsCount}`);
+  }
+  return lines;
+}
+
+export interface AuditCliDeps {
+  readonly cwd?: string;
+  readonly isStdoutTty?: boolean;
+  readonly noColor?: boolean;
+}
+
 export async function runAuditCli(
   args: readonly string[],
-  deps: { readonly cwd?: string } = {}
+  deps: AuditCliDeps = {}
 ): Promise<CliCommandOutput> {
   if (hasHelpFlag(args)) {
     return {
@@ -623,6 +679,19 @@ export async function runAuditCli(
         fail_on: parsed.failOn,
         exit_code: exitCode,
         ...audits,
+      });
+    } else if (parsed.share || parsed.badge) {
+      output = formatScorecardOutput({
+        command: 'audit',
+        tier: effectiveTier,
+        score: computeAuditHealthScore(audits),
+        passed: exitCode === 0,
+        exitCode,
+        metricsLines: buildAuditMetricLines(audits),
+        verdictSha: readPrVerdictShortSha(projectPath),
+        lang: parsed.lang,
+        useColor: shouldUseAnsiColor(deps),
+        mode: parsed.share ? 'share' : 'badge',
       });
     } else {
       output = formatAuditText({

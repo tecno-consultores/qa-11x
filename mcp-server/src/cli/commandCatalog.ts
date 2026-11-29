@@ -583,6 +583,20 @@ export const CLI_COMMAND_CATALOG: readonly CliSubcommandSpec[] = [
       },
       COMMON_OFFLINE_FLAG,
       COMMON_JSON_FLAG,
+      {
+        long: '--share',
+        desc: {
+          en: 'Print visual Agentic Health Scorecard and shareable Markdown badge',
+          es: 'Imprime tarjeta visual de Salud Agéntica y badge Markdown compartible',
+        },
+      },
+      {
+        long: '--badge',
+        desc: {
+          en: 'Print only the copy-ready shields.io Markdown badge snippet',
+          es: 'Imprime únicamente el snippet Markdown de badge shields.io listo para copiar',
+        },
+      },
       COMMON_HELP_FLAG,
     ],
   },
@@ -674,6 +688,20 @@ export const CLI_COMMAND_CATALOG: readonly CliSubcommandSpec[] = [
         desc: {
           en: 'FINOS CALM validation profile: auto | generic | qa-11x-self',
           es: 'Perfil de validación FINOS CALM: auto | generic | qa-11x-self',
+        },
+      },
+      {
+        long: '--share',
+        desc: {
+          en: 'Print visual Agentic Health Scorecard and shareable Markdown badge',
+          es: 'Imprime tarjeta visual de Salud Agéntica y badge Markdown compartible',
+        },
+      },
+      {
+        long: '--badge',
+        desc: {
+          en: 'Print only the copy-ready shields.io Markdown badge snippet',
+          es: 'Imprime únicamente el snippet Markdown de badge shields.io listo para copiar',
         },
       },
       COMMON_HELP_FLAG,

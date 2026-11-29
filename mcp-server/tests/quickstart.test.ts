@@ -820,6 +820,7 @@ function extractYamlRunBlocks(rawYaml: string): string[] {
         'working-directory:',
         'python-image:',
         'node-image:',
+        'comment-on-pr:',
       ]) {
         expect(raw).toContain(requiredInput);
       }
@@ -837,7 +838,7 @@ function extractYamlRunBlocks(rawYaml: string): string[] {
 
       // Extract every `run: |` block and verify ZERO `${{ inputs.` or `${{ github.` interpolations
       const runBlocks = extractYamlRunBlocks(raw);
-      expect(runBlocks.length).toBe(3);
+      expect(runBlocks.length).toBe(4);
       for (const block of runBlocks) {
         expect(block).not.toContain('${{ inputs.');
         expect(block).not.toContain('${{ github.');

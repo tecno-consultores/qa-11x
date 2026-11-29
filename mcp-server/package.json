@@ -1,8 +1,8 @@
 {
   "name": "@sinfallas/mcp-qa-11x",
-  "version": "3.12.0",
+  "version": "3.13.0",
   "mcpName": "io.github.tecno-consultores/mcp-qa-11x",
-  "description": "Official MCP Server & Thin-Repo Skill Installer for qa-11x (QA-11X v3.12: 20 Tools, 13 Resources, AI Evals, FINOS CALM, Screenplay & DevSecOps)",
+  "description": "Official MCP Server & Thin-Repo Skill Installer for qa-11x (QA-11X v3.13: 20 Tools, 13 Resources, AI Evals, FINOS CALM, Screenplay & DevSecOps)",
   "keywords": [
     "mcp",
     "model-context-protocol",
@@ -33,7 +33,14 @@
     "jetbrains",
     "cline",
     "roo-code",
-    "gemini-cli"
+    "gemini-cli",
+    "mcp-server",
+    "ai-agents",
+    "claude-code",
+    "agent-skills",
+    "ast-blast-radius",
+    "ephemeral-docker",
+    "ai-slop"
   ],
   "homepage": "https://www.tecnoconsultores.net/qa-11x/",
   "repository": {

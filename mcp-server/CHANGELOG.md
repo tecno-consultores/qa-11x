@@ -6,12 +6,14 @@
 
 All notable changes to the `@sinfallas/mcp-qa-11x` npm package and MCP server are documented in this file.
 
-## [Unreleased]
+## [3.13.0] - 2026-11-29
 
 ### Changed
+- **npm Showcase, Read-Only Quickstart & SEO Keywords (`package.json`, `README.{md,es.md}`):** Added high-intent discovery keywords (`mcp-server`, `ai-agents`, `claude-code`, `agent-skills`, `ast-blast-radius`, `ephemeral-docker`, `ai-slop`), added Phase 0 read-only preview examples (`audit --mode all --fail-on none --share`, `blast-radius --git-signals`, `quickstart --dry-run`), reframed `Rule Zero` positively, highlighted standalone fast-entry skills (`qa-11x-vibe-rescue`, `qa-11x-reverse-specs`), and rotated atomically to `3.13.0` (`QA-11X v3.13`).
 - **Upstream Repository Rename to `qa-11x` (`tecno-consultores/qa-11x`):** Updated package metadata (`package.json`), CLI help banners (`commandCatalog.ts`), default raw fetcher URL (`github-fetcher.ts`), `propose_skill_evolution_pr` (`UPSTREAM_REPO`), `quickstart` PR check reference, SARIF `DEFAULT_INFO_URI`, and MCP documentation (`README.{md,es.md}`, `CHANGELOG.{md,es.md}`) from `qa-testing-blueprints` / `QA Testing Blueprints` to `qa-11x`, while preserving `@sinfallas/mcp-qa-11x`, `mcp-qa-11x`, `io.github.tecno-consultores/mcp-qa-11x`, and backward-compatible legacy monorepo/remote detection.
 
 ### Added
+- **Opt-In Agentic Health Scorecard & Shields Badge (`src/cli/scorecardFormatter.ts`, `audit-cli.ts`, `certify-cli.ts`, `commandCatalog.ts`, `cli.ts`):** Added `--share` (deterministic `0–100` Scorecard box + copy-ready `shields.io` Markdown badge) and `--badge` (1-line Markdown snippet) to `audit` and `certify`, preserving *Pass-Quiet* defaults, honoring `NO_COLOR`/TTY, rejecting `--json`/`--sarif` combinations, and surfacing real `pr_verdict_attestation.json` SHA-256 digests when present (`tests/scorecard-formatter.unit.ts`, `tests/cli-certify-audit.unit.ts`).
 - **CLI Subcommand #13 `uninstall` (`src/cli/uninstall.ts`, `uninstall/*.ts`, `agents-connector.ts`):** Scoped cleanup (`--scope project|global|mcp|all`, `--dry-run`, `--json`, `--lang`) across all 28 agents (incl. Cursor `.mdc` / Windsurf `.windsurfrules`), all 11 global skill directories + `.qa-11x-version` stamps, and all 21 MCP clients via `ideConfigPaths.ts` and `removeDelimitedSection`.
 - **Traceable `qa-11x-ignore` Suppression Debt (`src/tools/security-auditor/suppressionDebt.ts`, 39 Static Rules):** Added `QA-IGNORE-EXPIRED` (`MEDIUM`, `HIGH` confidence) and opt-in `QA-IGNORE-NO-TRIGGER` (`LOW`, `HIGH` confidence via `--strict-ignore-triggers` / `strict_ignore_triggers`), plus `suppression_debt` metrics in `audit_security_stig_owasp`.
 - **4-Field Actionable Rescue & Ecosystem Reports (`src/tools/vibeRescueReport.ts`, `auditVibePrototype.ts`, `skeletonRenderer.ts`):** Added `minimalFix`, `skipImpact`, `notChecked[]`, 4-field `RESCUE_PLAN.md` + `## Not checked:` (preserving 1-line `formatVibeSummary` Pass-Quiet contract), and `If Skipped (Functional Impact)` + `## 3. Not Checked & Scope Exclusions` in `skeletonRenderer.ts`.

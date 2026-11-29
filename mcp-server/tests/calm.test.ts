@@ -146,8 +146,8 @@ const CANONICAL_CALM_FIXTURE: CalmDoc = {
   metadata: [
     {
       'qa-11x': {
-        standard: 'QA-11X v3.12',
-        version: '3.12.0',
+        standard: 'QA-11X v3.13',
+        version: '3.13.0',
         topology: 'zero-infra',
         owner: 'Tecno Consultores',
       },

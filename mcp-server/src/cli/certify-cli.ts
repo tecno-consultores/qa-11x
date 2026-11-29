@@ -23,6 +23,12 @@ import {
   resolveCliProjectPath,
 } from './cliArgHelpers.js';
 import { renderSubcommandHelpText, resolveCliHelpLang } from './commandCatalog.js';
+import {
+  computeCertifyHealthScore,
+  formatScorecardOutput,
+  readPrVerdictShortSha,
+  shouldUseAnsiColor,
+} from './scorecardFormatter.js';
 
 const PREFIX_ERROR = '❌ [certify]';
 const STRICT_SKIPPED_PREFIX = 'STRICT_SKIPPED_CHECK:';
@@ -38,6 +44,8 @@ const FLAG_RELEASE_GATE = '--release-gate';
 const FLAG_JUNIT_XML = '--junit-xml';
 const FLAG_OFFLINE = '--offline';
 const FLAG_JSON = '--json';
+const FLAG_SHARE = '--share';
+const FLAG_BADGE = '--badge';
 
 export const CERTIFY_HELP_TEXT = renderSubcommandHelpText('certify', 'en');
 
@@ -46,6 +54,8 @@ export interface CertifyCliDeps {
   readonly homeDir?: string;
   readonly fetcher?: GitHubFetcher;
   readonly fetchFn?: typeof fetch;
+  readonly isStdoutTty?: boolean;
+  readonly noColor?: boolean;
 }
 
 interface ParsedCertifyArgs {
@@ -58,6 +68,8 @@ interface ParsedCertifyArgs {
   junitXmlPath: string | undefined;
   offline: boolean;
   json: boolean;
+  share: boolean;
+  badge: boolean;
   lang: ResolvedCliLang;
 }
 
@@ -75,6 +87,8 @@ const CERTIFY_KNOWN_FLAGS: readonly string[] = [
   FLAG_JUNIT_XML,
   FLAG_OFFLINE,
   FLAG_JSON,
+  FLAG_SHARE,
+  FLAG_BADGE,
   '--lang',
   '-l',
   '--help',
@@ -108,6 +122,12 @@ const CERTIFY_BOOL_FLAGS: Readonly<Record<string, (state: ParsedCertifyArgs) => 
   },
   [FLAG_JSON]: (state) => {
     state.json = true;
+  },
+  [FLAG_SHARE]: (state) => {
+    state.share = true;
+  },
+  [FLAG_BADGE]: (state) => {
+    state.badge = true;
   },
 };
 
@@ -177,10 +197,19 @@ function parseCertifyArgs(args: readonly string[]): ParsedCertifyArgs {
     junitXmlPath: undefined,
     offline: false,
     json: false,
+    share: false,
+    badge: false,
     lang: resolvedLang,
   };
   for (let i = 0; i < cleanArgs.length; i++) {
     i += applyCertifyArg(cleanArgs, i, state);
+  }
+  if ((state.share || state.badge) && state.json) {
+    throw new Error(
+      resolvedLang === 'en'
+        ? 'Cannot combine --share or --badge with --json.'
+        : 'No se puede combinar --share o --badge con --json.'
+    );
   }
   return state;
 }
@@ -282,6 +311,56 @@ function formatCertifyText(
   return lines.join('\n');
 }
 
+function buildCertifyMetricLines(
+  certifyResult: CertifyGateResult,
+  releaseGateResult: ReleaseGateEvaluationResult | undefined
+): string[] {
+  const countsNote = summarizeCheckCounts(certifyResult.check_statuses).replace(/^\s*\|\s*/, '');
+  const lines = [
+    `Checks: ${countsNote} | blockers=${certifyResult.blockers.length}`,
+  ];
+  if (releaseGateResult) {
+    lines.push(`Release Gate: ${releaseGateResult.decision}`);
+  }
+  return lines;
+}
+
+function renderCertifyCliOutput(input: {
+  readonly parsed: ParsedCertifyArgs;
+  readonly deps: CertifyCliDeps;
+  readonly exitCode: number;
+  readonly certifyResult: CertifyGateResult;
+  readonly releaseGateResult: ReleaseGateEvaluationResult | undefined;
+}): string {
+  const { parsed, deps, exitCode, certifyResult, releaseGateResult } = input;
+  if (parsed.json) {
+    return formatCliJson({
+      exit_code: exitCode,
+      certify: certifyResult,
+      ...(releaseGateResult ? { release_gate: releaseGateResult } : {}),
+    });
+  }
+  if (parsed.share || parsed.badge) {
+    return formatScorecardOutput({
+      command: 'certify',
+      tier: certifyResult.effective_tier ?? 'standard',
+      score: computeCertifyHealthScore({
+        checkStatuses: certifyResult.check_statuses,
+        exitCode,
+        strict: parsed.strict,
+      }),
+      passed: exitCode === 0,
+      exitCode,
+      metricsLines: buildCertifyMetricLines(certifyResult, releaseGateResult),
+      verdictSha: readPrVerdictShortSha(certifyResult.project_path),
+      lang: parsed.lang,
+      useColor: shouldUseAnsiColor(deps),
+      mode: parsed.share ? 'share' : 'badge',
+    });
+  }
+  return formatCertifyText(exitCode, certifyResult, releaseGateResult, parsed.lang);
+}
+
 export async function runCertifyCli(
   args: readonly string[],
   deps: CertifyCliDeps = {}
@@ -319,17 +398,15 @@ export async function runCertifyCli(
       : undefined;
 
     const exitCode = computeCertifyExitCode(certifyResult, parsed.strict, releaseGateResult);
-    const payload = {
-      exit_code: exitCode,
-      certify: certifyResult,
-      ...(releaseGateResult ? { release_gate: releaseGateResult } : {}),
-    };
-
     return {
       exitCode,
-      output: parsed.json
-        ? formatCliJson(payload)
-        : formatCertifyText(exitCode, certifyResult, releaseGateResult, parsed.lang),
+      output: renderCertifyCliOutput({
+        parsed,
+        deps,
+        exitCode,
+        certifyResult,
+        releaseGateResult,
+      }),
     };
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);

@@ -590,5 +590,128 @@ describe('SARIF Formatter, Certify & Audit CLI Subcommands (QA-11X)', () => {
       expect(strictCli.exitCode).toBe(0);
       expect(strictCli.output).toContain('QA-IGNORE-NO-TRIGGER');
     });
+
+    it('supports --share and --badge on audit and certify while preserving Pass-Quiet by default', async () => {
+      seedCleanCertifyProject(projDir);
+      writeFile(
+        path.join(projDir, '.agents', 'artifacts', 'pr_verdict_attestation.json'),
+        JSON.stringify({ attestation_sha256: 'deadbeefcafe1234567890abcdef' })
+      );
+
+      // Default Pass-Quiet remains untouched even when stdout is TTY
+      const defaultAuditTty = await runAuditCli([projDir, '--mode', 'security', '--lang', 'en'], {
+        cwd: tmpRoot,
+        isStdoutTty: true,
+        noColor: false,
+      });
+      expect(defaultAuditTty.exitCode).toBe(0);
+      expect(defaultAuditTty.output).toContain('✔ [audit] PASSED');
+      expect(defaultAuditTty.output).not.toContain('Agentic Health Scorecard');
+
+      const auditShareColored = await runAuditCli(
+        [projDir, '--mode', 'all', '--fail-on', 'none', '--share', '--lang', 'en'],
+        { cwd: tmpRoot, isStdoutTty: true, noColor: false }
+      );
+      expect(auditShareColored.exitCode).toBe(0);
+      expect(auditShareColored.output).toContain('QA-11X Agentic Health Scorecard');
+      expect(auditShareColored.output).toContain('PR Verdict SHA-256: deadbeefcafe');
+      expect(auditShareColored.output).toContain('img.shields.io/badge/QA--11X-');
+      expect(auditShareColored.output).toContain('\u001b[');
+
+      const auditBadge = await runAuditCli(
+        [projDir, '--mode', 'security', '--badge', '--lang', 'es'],
+        { cwd: tmpRoot, isStdoutTty: false }
+      );
+      expect(auditBadge.exitCode).toBe(0);
+      expect(auditBadge.output.startsWith('[![QA-11X](')).toBe(true);
+      expect(auditBadge.output).not.toContain('\n');
+
+      const auditShareJsonErr = await runAuditCli([projDir, '--share', '--json', '--lang', 'en'], {
+        cwd: tmpRoot,
+      });
+      expect(auditShareJsonErr.exitCode).toBe(1);
+      expect(auditShareJsonErr.output).toContain('Cannot combine --share or --badge with --json or --sarif.');
+
+      const auditBadgeSarifErrEs = await runAuditCli([projDir, '--badge', '--sarif', '--lang', 'es'], {
+        cwd: tmpRoot,
+      });
+      expect(auditBadgeSarifErrEs.exitCode).toBe(1);
+      expect(auditBadgeSarifErrEs.output).toContain('No se puede combinar --share o --badge con --json o --sarif.');
+
+      const certShareLogs: string[] = [];
+      const certShareCli = await runCli(
+        [
+          'certify',
+          projDir,
+          '--no-require-lint-evidence',
+          '--no-require-unit-evidence',
+          '--share',
+          '--lang',
+          'en',
+        ],
+        {
+          cwd: tmpRoot,
+          homeDir,
+          isStdoutTty: false,
+          noColor: true,
+          log: (m) => certShareLogs.push(m),
+        }
+      );
+      expect(certShareCli.exitCode).toBe(0);
+      expect(certShareLogs[0]).toContain('QA-11X Agentic Health Scorecard');
+      expect(certShareLogs[0]).toContain('PR Verdict SHA-256: deadbeefcafe');
+      expect(certShareLogs[0]).not.toContain('\u001b[');
+
+      const certBadgeCli = await runCertifyCli(
+        [projDir, '--no-require-lint-evidence', '--no-require-unit-evidence', '--badge', '--lang', 'es'],
+        { cwd: tmpRoot, homeDir }
+      );
+      expect(certBadgeCli.exitCode).toBe(0);
+      expect(certBadgeCli.output).toContain('img.shields.io/badge/QA--11X-');
+
+      const certConflictEn = await runCertifyCli([projDir, '--share', '--json', '--lang', 'en'], {
+        cwd: tmpRoot,
+        homeDir,
+      });
+      expect(certConflictEn.exitCode).toBe(1);
+      expect(certConflictEn.output).toContain('Cannot combine --share or --badge with --json.');
+
+      const certConflictEs = await runCertifyCli([projDir, '--badge', '--json', '--lang', 'es'], {
+        cwd: tmpRoot,
+        homeDir,
+      });
+      expect(certConflictEs.exitCode).toBe(1);
+      expect(certConflictEs.output).toContain('No se puede combinar --share o --badge con --json.');
+
+      // Ensure --release-gate metrics and audit cli forwarding via runCli also render cleanly
+      const auditRunCliLogs: string[] = [];
+      const auditRunCli = await runCli(
+        ['audit', projDir, '--mode', 'security', '--badge', '--lang', 'en'],
+        { cwd: tmpRoot, isStdoutTty: false, log: (m) => auditRunCliLogs.push(m) }
+      );
+      expect(auditRunCli.exitCode).toBe(0);
+      expect(auditRunCliLogs[0]).toContain('img.shields.io/badge/QA--11X-');
+
+      writeFile(
+        path.join(projDir, 'reports', 'junit.xml'),
+        '<testsuite tests="2" failures="0" errors="0"></testsuite>'
+      );
+      const certReleaseShare = await runCertifyCli(
+        [
+          projDir,
+          '--no-require-lint-evidence',
+          '--no-require-unit-evidence',
+          '--release-gate',
+          '--junit-xml',
+          'reports/junit.xml',
+          '--share',
+          '--lang',
+          'en',
+        ],
+        { cwd: tmpRoot, homeDir, isStdoutTty: false }
+      );
+      expect(certReleaseShare.exitCode).toBe(0);
+      expect(certReleaseShare.output).toContain('Release Gate: GO');
+    });
   });
 });

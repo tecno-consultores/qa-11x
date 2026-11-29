@@ -1,9 +1,9 @@
 {
   "schema_version": "1.0.0",
   "pack_id": "qa-11x-enterprise-pack",
-  "name": "qa-11x (QA-11X v3.12)",
-  "version": "3.12.0",
-  "standard_edition": "QA-11X v3.12",
+  "name": "qa-11x (QA-11X v3.13)",
+  "version": "3.13.0",
+  "standard_edition": "QA-11X v3.13",
   "license": "MIT",
   "author": "Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)",
   "repository": "https://github.com/tecno-consultores/qa-11x",
@@ -100,7 +100,9 @@
         "security",
         "postgres-rls",
         "refactoring",
-        "hardening"
+        "hardening",
+        "ai-slop",
+        "prototype-hardening"
       ],
       "description": "Prototype-to-enterprise hardening sub-skill for Standard 11X. Use whenever rescuing, auditing, or productionizing AI-generated scaffolds (Bolt.new, Lovable, v0, Replit Agent, or rapid vibe-coded prototypes) without breaking their UX."
     },
@@ -184,7 +186,9 @@
         "reverse-specs",
         "contracts",
         "integration",
-        "graphify"
+        "graphify",
+        "multi-repo",
+        "zero-footprint"
       ],
       "description": "Multi-project reverse specifications, cross-project integration mapping, and functional/AST inconsistency reporting skill (@sinfallas/mcp-qa-11x). Use whenever documenting sibling client repositories (API, web, mobile) inside a container workspace into an isolated analysis folder without writing to source repos or running vulnerability audits."
     }

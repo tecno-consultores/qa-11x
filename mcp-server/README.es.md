@@ -9,15 +9,22 @@
 [![Node.js >=24](https://img.shields.io/badge/node-%3E%3D24.0.0-brightgreen)](https://nodejs.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/tecno-consultores/qa-11x/blob/main/mcp-server/LICENSE)
 
-Servidor oficial **Model Context Protocol (MCP)** e instalador CLI de fricción cero para [**qa-11x (QA-11X v3.12 — v3.12.0)**](https://github.com/tecno-consultores/qa-11x).
+**Elimina el AI Slop, los Mocks Rotos y la Contaminación del Host — QA en Docker Efímero, AST Blast-Radius y Escudo DevSecOps para 28 Agentes de IA.**
 
-Diseñado para que agentes de programación IA (**Google Antigravity**, **Claude Code / Desktop**, **Cursor**, **Windsurf**, **OpenAI Codex CLI**, **VS Code Copilot**, **Hermes Agent** y **28 agentes**) adopten QA-11X en **< 30 segundos**, ejecuten **20 herramientas MCP**, consulten **13 recursos criptográficos `blueprint://*`** (11 URIs estáticas + 2 plantillas URI) y apliquen **Regla Cero Docker**, **DISA ASD STIG V6R5**, **OWASP v4.2**, **FINOS CALM** y **AI Evals Dual-Mode** sin clonar el repositorio completo.
+Servidor oficial **Model Context Protocol (MCP)** e instalador CLI de fricción cero para [**qa-11x (QA-11X v3.13 — v3.13.0)**](https://github.com/tecno-consultores/qa-11x).
 
-**Prerrequisitos:** **Node.js >= 24.0.0** y **Docker Engine** activo (**prerrequisito físico obligatorio e innegociable** bajo `Rule Zero`: `qa-11x doctor` falla con `exit 1` si el demonio Docker falta o está apagado, y cualquier escáner CLI externo delegado como `Semgrep`/`Trivy` se ejecuta exclusivamente dentro de contenedores efímeros no-root `--rm --restart=no --network none` serializados bajo `QA_MAX_CONCURRENT_CONTAINERS=1`).
+Diseñado para que agentes de programación IA (**Google Antigravity**, **Claude Code / Desktop**, **Cursor**, **Windsurf**, **OpenAI Codex CLI**, **VS Code Copilot**, **Hermes Agent**, **OpenCode** y **28 agentes**) adopten QA-11X en **< 30 segundos**, ejecuten **20 herramientas MCP**, consulten **13 recursos criptográficos `blueprint://*`** (11 URIs estáticas + 2 plantillas URI) y apliquen **Regla Cero** (cero contaminación del host mediante contenedores Docker efímeros no-root prehorneados serializados bajo `QA_MAX_CONCURRENT_CONTAINERS=1`), **DISA ASD STIG V6R5**, **OWASP v4.2**, **FINOS CALM** y **AI Evals Dual-Mode** sin clonar el repositorio completo.
 
 ---
 
 ## ⚡ Quickstart en 30 Segundos y Subcomandos CLI
+
+### 0. Vista Previa Read-Only Instantánea (Cero Archivos Escritos)
+```bash
+npx -y @sinfallas/mcp-qa-11x@latest audit --mode all --fail-on none --share
+npx -y @sinfallas/mcp-qa-11x@latest blast-radius --git-signals
+npx -y @sinfallas/mcp-qa-11x@latest quickstart --dry-run
+```
 
 ### 1. Adopción Instantánea (`quickstart`)
 ```bash
@@ -32,6 +39,8 @@ npx -y @sinfallas/mcp-qa-11x@latest quickstart --tier standard --lang es --agent
 npx -y @sinfallas/mcp-qa-11x@latest install-skill --init-agents --include-scripts --reconcile
 ```
 
+> **Prerrequisitos:** **Node.js `>= 24.0.0`** y un demonio **Docker Engine** activo (**prerrequisito físico obligatorio** bajo `Rule Zero`: `qa-11x doctor` falla con `exit 1` si el demonio Docker falta o está apagado, y cualquier escáner CLI externo delegado como `Semgrep`, `Trivy` o `CodeQL` se ejecuta exclusivamente dentro de contenedores efímeros no-root `--rm --restart=no --network none` serializados bajo `QA_MAX_CONCURRENT_CONTAINERS=1`).
+
 Subcomandos y flags disponibles (**13 subcomandos CLI**):
 - `quickstart [dir] [-T|--tier starter|standard|enterprise] [--lang|-l auto|en|es] [--agents|-a auto|all|<csv>] [--ci github|none] [--governance-docs <csv|all|core>] [--decline-governance-docs <csv>] [--bilingual-mirrors] [--force|-f] [--dry-run] [--json] [--help|-h]` — Detecta el stack automáticamente (FastAPI, Python, Node, Vue 3, React, PHP, Bash, Mobile, AI Evals, Vibe), solicita el tier en TTY interactivo (por defecto `standard` en modo no interactivo), escribe `.qa-11x.json` v3, genera el andamiaje QA-11X y opcionalmente crea plantillas contextuales de gobernanza sin sobrescribir archivos existentes.
 - `install-skill` (alias: `install`) `[--target|-t auto|workspace|antigravity|gemini-cli|claude|cursor|windsurf|codex|hermes|opencode|copilot|agents|all] [--lang|-l auto|en|es] [--agents|-a auto|all|<csv>] [--project-path|--dir|-p <dir>] [--init-agents] [--include-scripts] [--reconcile] [--dry-run] [--help|-h]` — Usa `--target auto` y `--lang auto` por defecto al activar `--init-agents`; se ejecuta en modo global seguro `$HOME` cuando se invoca desde `$HOME` sin `--project-path`/`--dir`/`-p` explícito (instalando solo skills globales sin escribir archivos de proyecto, mientras `-p ~`/`--dir ~` explícito sigue bloqueado por `SEC-PATH-01`).
@@ -40,8 +49,8 @@ Subcomandos y flags disponibles (**13 subcomandos CLI**):
 - `tms-sync --mode <inventory|push-results|pull-stories> --provider <jira|zephyr|xray|github-issues> [--target-dir <dir>] [--junit-xml <path>] [--base-url <https://...>] [--project-key <key>] [--issue-key <key>] [--test-execution-key <key>] [--repo <owner/repo>] [--required-keys <k1,k2>] [--timeout-ms <ms>] [--dry-run|--live] [--json] [--help|-h]` — Normaliza resultados JUnit XML para sincronización bidireccional o reportes de trazabilidad TMS.
 - `doctor` (alias: `status`) `[dir] [--project-path|--dir|-p <dir>] [--offline] [--verbose] [--json] [--lang|-l en|es] [--help|-h]` — Inspecciona el origen del binario activo, cachés `~/.npm/_npx`, sellos de skills globales, configuraciones MCP en los 21 clientes MCP locales (el modo compacto resume conectores/IDEs ausentes e imprime `Siguientes pasos:` accionables; pasa `--verbose` para el listado exhaustivo), Antigravity (`~/.gemini/antigravity/mcp_config.json` + fallback `~/.gemini/config/mcp_config.json`), VS Code `mcp.json`, Gemini CLI `~/.gemini/settings.json`, Claude Desktop multi-OS `claude_desktop_config.json`, Claude Code `~/.claude.json`, Cursor, Windsurf, Codex `~/.codex/config.toml` TOML, Hermes `~/.hermes/mcp.json` / `~/.hermes/config.yaml` YAML, OpenCode `~/.config/opencode/opencode.json`, Zed `~/.config/zed/settings.json`, Cline, Roo Code, Kilo Code, Amazon Q, JetBrains Junie, Devin, Augment, Trae, Continue.dev y Block Goose, estado del proyecto (o ámbito global `$HOME` cuando `cwd == $HOME` sin directorio explícito, manteniendo `-p ~`/`--dir ~` bloqueado) y demonio Docker.
 - `upgrade` (alias: `cache-clean`) `[--cache-only] [--reconcile] [--include-scripts] [--init-agents] [--project-path|--dir|-p <dir>] [--target|-t <env>] [--offline] [--dry-run] [--json] [--lang|-l en|es] [--help|-h]` — Limpia quirúrgicamente solo entradas de `@sinfallas/mcp-qa-11x` en `~/.npm/_npx` más `~/.cache/qa-11x-blueprints`, reconcilia la gobernanza `.agents/` (`--reconcile`), actualiza opcionalmente los scripts locales `.agents/scripts/` (`--include-scripts`) y `AGENTS.md` (`--init-agents`), y resincroniza skills globales (`cache-clean` aplica `--cache-only`).
-- `certify [dir] [--project-path|-p <dir>] [--strict] [--require-lint-evidence|--no-require-lint-evidence] [--require-unit-evidence|--no-require-unit-evidence] [--allow-unmerged-examples] [--release-gate] [--junit-xml <path>] [--offline] [--json] [--lang|-l en|es] [--help|-h]` — Ejecuta la compuerta headless 11X exigiendo por defecto evidencia fresca tanto de `lint` como de `unit` sobre cambios sucios de código (`verification-before-completion`; pase `--no-require-lint-evidence` / `--no-require-unit-evidence` para desactivar, `exit 20` si `--strict` detecta controles `SKIPPED` con remediaciones en línea y conteo `passed | failed | skipped`), más ingestión federada de `.agents/.cache/sarif/*.sarif` y compuerta opcional Release Readiness (`exit 30` en `NO_GO`).
-- `audit [dir] [--project-path|-p <dir>] [--mode|-m security|pyramid|vibe|calm|all] [--format|-f text|json|sarif] [--json] [--sarif] [--fail-on critical|high|medium|any|none] [--include-examples] [--strict-ignore-triggers] [--max-findings <n>] [--architecture-path <rel>] [--profile auto|generic|qa-11x-self] [--lang|-l en|es] [--help|-h]` — Ejecuta auditorías estáticas deterministas Zero-LLM (incluyendo niveles `confidence`, supresiones auditables `qa-11x-ignore <REGLA>: <motivo>` con control de expiración/ticket e ingestión SARIF externa) con salida texto, JSON o SARIF v2.1.0 para CI/CD.
+- `certify [dir] [--project-path|-p <dir>] [--strict] [--require-lint-evidence|--no-require-lint-evidence] [--require-unit-evidence|--no-require-unit-evidence] [--allow-unmerged-examples] [--release-gate] [--junit-xml <path>] [--offline] [--json] [--share] [--badge] [--lang|-l en|es] [--help|-h]` — Ejecuta la compuerta headless 11X exigiendo por defecto evidencia fresca tanto de `lint` como de `unit` sobre cambios sucios de código (`verification-before-completion`; pase `--no-require-lint-evidence` / `--no-require-unit-evidence` para desactivar, `exit 20` si `--strict` detecta controles `SKIPPED` con remediaciones en línea y conteo `passed | failed | skipped`), más ingestión federada de `.agents/.cache/sarif/*.sarif`, compuerta opcional Release Readiness (`exit 30` en `NO_GO`) y salida opt-in `--share` (Scorecard de Salud Agéntica) o `--badge` (snippet Markdown shields.io), preservando Pass-Quiet por defecto.
+- `audit [dir] [--project-path|-p <dir>] [--mode|-m security|pyramid|vibe|calm|all] [--format|-f text|json|sarif] [--json] [--sarif] [--fail-on critical|high|medium|any|none] [--include-examples] [--strict-ignore-triggers] [--max-findings <n>] [--architecture-path <rel>] [--profile auto|generic|qa-11x-self] [--share] [--badge] [--lang|-l en|es] [--help|-h]` — Ejecuta auditorías estáticas deterministas Zero-LLM (incluyendo niveles `confidence`, supresiones auditables `qa-11x-ignore <REGLA>: <motivo>` con control de expiración/ticket e ingestión SARIF externa) con salida texto Pass-Quiet, JSON, SARIF v2.1.0 o `--share` Scorecard / `--badge` shields.io bajo demanda.
 - `blast-radius [symbol] [--symbol|-s <symbol>] [--project-path|-p <dir>] [--changed-since <ref>] [--auto-build] [--refresh] [--git-signals] [--max-tokens <n>] [--max-items <n>] [--json] [--lang|-l en|es] [--help|-h]` — Inspecciona impacto bidireccional AST, señales git de churn/acoplamiento (`--git-signals`) y enrutamiento diferencial de PR (`DOCS_ONLY` | `MICRO_CHANGE` | `FULL_11X`).
 - `mcp-config [--client|-c auto|antigravity|claude-code|claude-desktop|cursor|vscode|windsurf|codex|gemini-cli|hermes|opencode|zed|cline|roo-code|kilo-code|amazon-q|jetbrains-ai|devin|augment|trae|continue|goose|all] [--toolset core|auto|full] [--print] [--install] [--pin-version|--latest] [--dry-run] [--json] [--lang|-l en|es] [--help|-h]` — Imprime o fusiona de forma segura configuraciones `mcpServers`/`context_servers`/`mcp` JSON/TOML/YAML fijadas por defecto a la versión activa (`@sinfallas/mcp-qa-11x@<version>`, usa `--client auto` para detectar IDEs instalados localmente, `--latest` para etiqueta flotante y `--toolset core|auto` para reducir esquemas MCP expuestos) en los 21 clientes MCP locales con respaldo `.11x-backup` (`0600`) o comandos nativos de CLI para IDEs.
 - `completion <fish|bash|zsh>` (o `--shell <fish|bash|zsh>`) `[--lang|-l en|es] [--help|-h]` — Emite scripts nativos de autocompletado de shell para `mcp-qa-11x` generados desde el catálogo declarativo único (`commandCatalog.ts`).
@@ -86,24 +95,24 @@ Consulta la matriz completa de 28 clientes en [`docs/agent-setup.es.md`](https:/
 
 ---
 
-## 🛡️ Escudo de Seguridad y Resiliencia Operativa (v3.12.0)
+## 🛡️ Escudo de Seguridad y Resiliencia Operativa (v3.13.0)
 
 * **Interceptor `promptGuard` *Fail-Closed*:** Protege `tools/call` en las 20 herramientas con canonicalización `NFKC`, purga zero-width / Trojan Source, bloqueo de inyección de prompts y evasiones `QA-GIT-GATE-01` (`git push` / `npm publish`), y redacción PII/secretos antes de despachar cualquier handler.
 * **Confinamiento de Rutas `SEC-PATH-01` (`QA11X_WORKSPACE_ROOTS`):** Valida `project_path`, `workspaceRoot`, `targetDir`, `outputDir` y `projects` mediante `resolveSafeProjectPath`, bloqueando traversal (`..`), bytes NUL, symlinks fuera de raíces permitidas, rutas críticas del sistema (`/`, `/etc`, `/usr`, ...), `$HOME` y `os.tmpdir()` raíz. Configure `QA11X_WORKSPACE_ROOTS` (rutas separadas por delimitador de PATH) para autorizar workspaces adicionales fuera de `process.cwd()`.
 * **Guardrails Anti-Saturación Docker y CrashLoop (`QA-DOCKER-LOOP-01`):** `run_ephemeral_qa` impone un semáforo FIFO atómico entre procesos (`QA_MAX_CONCURRENT_CONTAINERS=1`, `COMPOSE_PARALLEL_LIMIT=1`), guardias pasivas Linux de RAM (`< 12%`) y temperatura ACPI (`>= 85°C`) con `exit_code = 75` (exento de `BREAKER-42`), detección pre-flight de CrashLoops (detiene automáticamente contenedores `restarting` del workspace; falla rápido en proyectos ajenos) y desmontaje Compose garantizado ante timeout/aborto. `qa-11x doctor` reporta `docker_health` (CrashLoops, redes bridge personalizadas, regla `veth*` de NetworkManager, temp/RAM).
 * **`TaskStateGuard` y Reportes `Fail-Verbose`:** Limita concurrencia de tareas MCP, aísla timeouts (`60s` estándar / `>= 180s` transferencias pesadas), limpia artefactos truncados de `0 bytes`, acota el auto-sync TTY (`< 5s` fail-open hacia `stderr`) y formatea trazas `Fail-Verbose` sanitizadas compatibles con Allure (`diagnosticFormatter.ts`).
-* **LLMs Locales y A2A Agent Card (`@sinfallas/mcp-qa-11x/agent-card`):** Compatible con evaluadores air-gapped **Ollama / vLLM** y expone el subpath export ESM público `@sinfallas/mcp-qa-11x/agent-card` (`package.json#exports` -> `dist/a2a/agentCard.js`, implementado en [`src/a2a/agentCard.ts`](https://github.com/tecno-consultores/qa-11x/blob/main/mcp-server/src/a2a/agentCard.ts), `v3.12.0`) como **módulo de librería programático** (no expuesto como herramienta ni recurso MCP público sobre `stdio`).
+* **LLMs Locales y A2A Agent Card (`@sinfallas/mcp-qa-11x/agent-card`):** Compatible con evaluadores air-gapped **Ollama / vLLM** y expone el subpath export ESM público `@sinfallas/mcp-qa-11x/agent-card` (`package.json#exports` -> `dist/a2a/agentCard.js`, implementado en [`src/a2a/agentCard.ts`](https://github.com/tecno-consultores/qa-11x/blob/main/mcp-server/src/a2a/agentCard.ts), `v3.13.0`) como **módulo de librería programático** (no expuesto como herramienta ni recurso MCP público sobre `stdio`).
 
 ---
 
 ## 🤖 12 Skills Modulares (Presupuesto Cognitivo `< 20 KB`)
 
-Lideradas por `qa-11x-architect` (`< 12 KB`), cargando 11 sub-skills especializadas bajo demanda:
+Lideradas por `qa-11x-architect` (`< 12 KB`), cargando 11 sub-skills especializadas bajo demanda (puertas de entrada rápidas: **`qa-11x-vibe-rescue`** para endurecer prototipos IA y **`qa-11x-reverse-specs`** para especificaciones inversas multiproyecto con huella cero):
 `qa-11x-architect`, `qa-11x-docker-certifier`, `qa-11x-devsecops-hardener`, `qa-11x-systematic-debugging`, `qa-11x-screenplay-builder`, `qa-11x-llm-evaluator`, `qa-11x-vibe-rescue`, `docker-trivy-keydb-hardening`, `graphify-ast-navigator`, `refactoring-ui`, `tactical-patterns-11x` (`<= 2.5 KB` JIT) y `qa-11x-reverse-specs` (especificaciones inversas multiproyecto y mapeo de contratos con huella cero).
 
 ---
 
-## 🛠️ Herramientas Expuestas en el Servidor MCP (20 herramientas — QA-11X v3.12)
+## 🛠️ Herramientas Expuestas en el Servidor MCP (20 herramientas — QA-11X v3.13)
 
 1. **`inspect_project_config`:** Inspecciona señales de stack (`pyproject.toml`, `package.json`, `composer.json`), el tier activo y `tierConfirmedByUser` en `.qa-11x.json` v3, `docker-compose.qa.yml`, `docker_daemon_required`, descubrimiento `companion_mcps` en IDE, estado de la pirámide, grafos Graphify AST y el estado no destructivo `standard_11x_readiness.governance_files` (8 archivos core/contextuales de gobernanza + `governance_onboarding_needed`).
 2. **`fetch_blueprint_bundle`:** Descarga plantillas solicitadas desde GitHub/espejo local validando su suma SHA-256 contra `manifest.json`.
@@ -128,7 +137,7 @@ Lideradas por `qa-11x-architect` (`< 12 KB`), cargando 11 sub-skills especializa
 
 ---
 
-## 📚 Recursos Expuestos en el Servidor MCP (13 recursos: 11 URIs estáticas + 2 plantillas URI — QA-11X v3.12)
+## 📚 Recursos Expuestos en el Servidor MCP (13 recursos: 11 URIs estáticas + 2 plantillas URI — QA-11X v3.13)
 
 > **Desglose de Superficie:** **11 URIs estáticas** devueltas por `resources/list` + **2 plantillas URI** (`blueprint://{stack}/readme`, `blueprint://ui/refactoring-ui/{topic}`) devueltas por `resources/templates/list`.
 

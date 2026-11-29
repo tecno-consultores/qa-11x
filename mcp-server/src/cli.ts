@@ -154,6 +154,8 @@ export interface CliDeps {
   readonly homeDir?: string;
   readonly baseBoundaryDir?: string;
   readonly isStdinTty?: boolean;
+  readonly isStdoutTty?: boolean;
+  readonly noColor?: boolean;
   readonly promptTierFn?: QuickstartPromptFn;
   readonly fetcher?: GitHubFetcher;
   readonly fetchFn?: typeof fetch;
@@ -1152,11 +1154,17 @@ const LAZY_CLI_HANDLERS: Readonly<Record<LazySubcommand, LazyCliHandler>> = Obje
       cwd: deps.cwd,
       homeDir: deps.homeDir,
       fetchFn: deps.fetchFn,
+      isStdoutTty: deps.isStdoutTty,
+      noColor: deps.noColor,
     });
   },
   [CMD_AUDIT]: async (tail, deps) => {
     const { runAuditCli } = await import('./cli/audit-cli.js');
-    return await runAuditCli(tail, { cwd: deps.cwd });
+    return await runAuditCli(tail, {
+      cwd: deps.cwd,
+      isStdoutTty: deps.isStdoutTty,
+      noColor: deps.noColor,
+    });
   },
   [CMD_BLAST_RADIUS]: async (tail, deps) => {
     const { runBlastRadiusCli } = await import('./cli/blast-radius-cli.js');

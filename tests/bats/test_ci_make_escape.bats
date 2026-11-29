@@ -443,6 +443,99 @@ EOF
   assert_output --partial "verdict=PASS"
   run cat "${sum_docs_ent2}"
   assert_output --partial "**PASS**"
+  assert_output --partial "https://github.com/tecno-consultores/qa-11x"
+}
+
+@test "qa-11x-pr-check action.yml (WS3.2): valida comment-on-pr y publica/actualiza comentario sticky fail-open" {
+  local action_yml="${REPO_ROOT}/.github/actions/qa-11x-pr-check/action.yml"
+  local diff_script="${BATS_TEST_TMPDIR}/compute_diff.sh"
+  local comment_script="${BATS_TEST_TMPDIR}/post_comment.sh"
+
+  python3 - "${action_yml}" "${diff_script}" "${comment_script}" <<'PY'
+import sys
+from pathlib import Path
+
+lines = Path(sys.argv[1]).read_text(encoding="utf-8").splitlines()
+def extract(step_id: str) -> str:
+    in_step = False
+    in_run = False
+    body = []
+    for line in lines:
+        if f"id: {step_id}" in line:
+            in_step = True
+            continue
+        if in_step and not in_run and line.strip() == "run: |":
+            in_run = True
+            continue
+        if in_run:
+            if line == "" or line.startswith("        "):
+                body.append(line[8:] if len(line) >= 8 else "")
+            else:
+                break
+    assert body, f"Missing run block for {step_id}"
+    return "\n".join(body) + "\n"
+
+Path(sys.argv[2]).write_text(extract("compute-pr-diff"), encoding="utf-8")
+Path(sys.argv[3]).write_text(extract("post-pr-comment"), encoding="utf-8")
+PY
+
+  # 1. Invalid comment-on-pr is rejected cleanly in compute-pr-diff
+  run env INPUT_TIER=standard INPUT_LANG=en INPUT_BASE_REF=main INPUT_WORKDIR=. \
+    INPUT_PYTHON_IMAGE="py:test" INPUT_NODE_IMAGE="node:test" \
+    INPUT_COMMENT_ON_PR=maybe EVENT_NAME=pull_request \
+    bash "${diff_script}"
+  assert_failure 1
+  assert_output --partial "Unsupported comment-on-pr 'maybe'"
+
+  # 2. Fake gh handles GET/POST and GET/PATCH sticky comment + fail-open 403
+  local gh_log="${BATS_TEST_TMPDIR}/gh_calls.log"
+  cat >"${FAKE_BIN}/gh" <<EOF
+#!/usr/bin/env bash
+printf '%s\n' "\$*" >> "${gh_log}"
+if [[ "\$*" == *"/comments --jq"* ]]; then
+  printf '%s' "\${MOCK_EXISTING_COMMENT_ID:-}"
+  exit 0
+fi
+if [ "\${MOCK_GH_FAIL:-0}" = "1" ]; then
+  echo "HTTP 403: Resource not accessible by integration" >&2
+  exit 1
+fi
+exit 0
+EOF
+  chmod +x "${FAKE_BIN}/gh"
+
+  # POST new sticky comment
+  run env PATH="${FAKE_BIN}:${PATH}" RUNNER_TEMP="${BATS_TEST_TMPDIR}" \
+    GH_TOKEN=dummy GH_REPO="tecno-consultores/qa-11x" PR_NUMBER=42 \
+    EFFECTIVE_TIER=standard EFFECTIVE_LANG=en BLAST_PLAN_TIER=pr-targeted \
+    SAVINGS_PCT=50 GRAPH_STATUS=PASS FINAL_VERDICT=PASS SARIF_PATH=none \
+    VERDICT_SHA=abcdef123456 \
+    bash "${comment_script}"
+  assert_success
+  run cat "${gh_log}"
+  assert_output --partial "-X POST repos/tecno-consultores/qa-11x/issues/42/comments"
+
+  # PATCH existing sticky comment
+  : >"${gh_log}"
+  run env PATH="${FAKE_BIN}:${PATH}" RUNNER_TEMP="${BATS_TEST_TMPDIR}" \
+    MOCK_EXISTING_COMMENT_ID="4242" \
+    GH_TOKEN=dummy GH_REPO="tecno-consultores/qa-11x" PR_NUMBER=42 \
+    EFFECTIVE_TIER=standard EFFECTIVE_LANG=en BLAST_PLAN_TIER=pr-targeted \
+    SAVINGS_PCT=50 GRAPH_STATUS=PASS FINAL_VERDICT=PASS SARIF_PATH=none \
+    bash "${comment_script}"
+  assert_success
+  run cat "${gh_log}"
+  assert_output --partial "-X PATCH repos/tecno-consultores/qa-11x/issues/comments/4242"
+
+  # Fail-open warning when fork PR lacks pull-requests: write
+  run env PATH="${FAKE_BIN}:${PATH}" RUNNER_TEMP="${BATS_TEST_TMPDIR}" \
+    MOCK_GH_FAIL=1 \
+    GH_TOKEN=dummy GH_REPO="tecno-consultores/qa-11x" PR_NUMBER=42 \
+    EFFECTIVE_TIER=standard EFFECTIVE_LANG=en BLAST_PLAN_TIER=pr-targeted \
+    SAVINGS_PCT=50 GRAPH_STATUS=PASS FINAL_VERDICT=PASS SARIF_PATH=none \
+    bash "${comment_script}"
+  assert_success
+  assert_output --partial "::warning::Unable to create sticky QA-11X PR comment"
 }
 
 @test "auditar-infra.sh: propaga fallo exit 1 si Trivy config o Trivy fs detectan HIGH/CRITICAL" {

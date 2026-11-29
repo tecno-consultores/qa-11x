@@ -41,6 +41,10 @@ inputs:
     description: 'Ephemeral non-root Node container image for Rule Zero checks'
     required: false
     default: 'sinfallas/base-node-ionic:26@sha256:275f3d8bbfef87f4e836e4f77d92c0d199821154079b050eaef53ce33ae6de60'
+  comment-on-pr:
+    description: 'Create or update a sticky PR comment with the QA-11X gate summary (requires pull-requests: write). Defaults to false to preserve contents: read.'
+    required: false
+    default: 'false'
 
 outputs:
   tier:
@@ -75,6 +79,7 @@ runs:
         INPUT_WORKDIR: ${{ inputs.working-directory }}
         INPUT_PYTHON_IMAGE: ${{ inputs.python-image }}
         INPUT_NODE_IMAGE: ${{ inputs.node-image }}
+        INPUT_COMMENT_ON_PR: ${{ inputs.comment-on-pr }}
         EVENT_NAME: ${{ github.event_name }}
         PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
@@ -93,6 +98,14 @@ runs:
           auto|en|es) ;;
           *)
             echo "::error::Unsupported lang '${INPUT_LANG}'. Allowed: auto | en | es." >&2
+            exit 1
+            ;;
+        esac
+
+        case "${INPUT_COMMENT_ON_PR}" in
+          true|false) ;;
+          *)
+            echo "::error::Unsupported comment-on-pr '${INPUT_COMMENT_ON_PR}'. Allowed: true | false." >&2
             exit 1
             ;;
         esac
@@ -384,6 +397,10 @@ runs:
               verdict="PASS"
             fi
           fi
+          local verdict_sha=""
+          if [ -f ".agents/artifacts/pr_verdict_attestation.json" ] && [ ! -L ".agents/artifacts/pr_verdict_attestation.json" ]; then
+            verdict_sha="$(sed -nE 's/.*"attestation_sha256"[[:space:]]*:[[:space:]]*"([0-9a-fA-F]{12,64})".*/\1/p' .agents/artifacts/pr_verdict_attestation.json | head -n 1 | cut -c1-12 || true)"
+          fi
           {
             echo "### QA-11X PR-Aware Check (${INPUT_TIER})"
             echo ""
@@ -396,11 +413,17 @@ runs:
             echo "| AST Graph | \`${GRAPH_STATUS:-SKIPPED}\` |"
             echo "| Skipped Gates | \`${SKIPPED_GATES}\` |"
             echo "| SARIF | \`${SARIF_PATH:-none}\` |"
+            if [ -n "${verdict_sha}" ]; then
+              echo "| PR Verdict SHA-256 | \`${verdict_sha}\` |"
+            fi
             echo "| Verdict | **${verdict}** |"
+            echo ""
+            echo "_⚡ Protected by [QA-11X](https://github.com/tecno-consultores/qa-11x) (Rule Zero non-root ephemeral Docker)_"
           } >> "${SUMMARY_FILE}"
           if [ -n "${GITHUB_OUTPUT:-}" ]; then
             printf 'verdict=%s\n' "${verdict}" >> "${GITHUB_OUTPUT}"
             printf 'sarif-path=%s\n' "${SARIF_PATH}" >> "${GITHUB_OUTPUT}"
+            printf 'verdict-sha=%s\n' "${verdict_sha}" >> "${GITHUB_OUTPUT}"
           fi
           if [ -n "${CERTIFY_LOG}" ]; then
             rm -f "${CERTIFY_LOG}" 2>/dev/null || true
@@ -498,10 +521,10 @@ runs:
               if [ "${AUDIT_RC}" -ne 0 ]; then
                 exit "${AUDIT_RC}"
               fi
-            elif command -v docker >/dev/null 2>&1 && docker run --rm --restart=no --security-opt=no-new-privileges:true -u "$(id -u):$(id -g)" -e HOME=/tmp -e npm_config_cache=/tmp/.npm -v "${NPM_CACHE_DIR}:/tmp/.npm" -v "$(pwd):/app:ro" -w /app "${INPUT_NODE_IMAGE}" npx -y @sinfallas/mcp-qa-11x@3.12.0 audit --help >/dev/null 2>&1; then
+            elif command -v docker >/dev/null 2>&1 && docker run --rm --restart=no --security-opt=no-new-privileges:true -u "$(id -u):$(id -g)" -e HOME=/tmp -e npm_config_cache=/tmp/.npm -v "${NPM_CACHE_DIR}:/tmp/.npm" -v "$(pwd):/app:ro" -w /app "${INPUT_NODE_IMAGE}" npx -y @sinfallas/mcp-qa-11x@3.13.0 audit --help >/dev/null 2>&1; then
               mkdir -p .agents/artifacts
               AUDIT_RC=0
-              docker run --rm --restart=no --security-opt=no-new-privileges:true -u "$(id -u):$(id -g)" -e HOME=/tmp -e npm_config_cache=/tmp/.npm -e QA_OUTPUT_LANG="${INPUT_LANG}" -v "${NPM_CACHE_DIR}:/tmp/.npm" -v "$(pwd):/app:ro" -w /app "${INPUT_NODE_IMAGE}" npx -y @sinfallas/mcp-qa-11x@3.12.0 audit --mode security --sarif > .agents/artifacts/qa-11x-audit.sarif || AUDIT_RC=$?
+              docker run --rm --restart=no --security-opt=no-new-privileges:true -u "$(id -u):$(id -g)" -e HOME=/tmp -e npm_config_cache=/tmp/.npm -e QA_OUTPUT_LANG="${INPUT_LANG}" -v "${NPM_CACHE_DIR}:/tmp/.npm" -v "$(pwd):/app:ro" -w /app "${INPUT_NODE_IMAGE}" npx -y @sinfallas/mcp-qa-11x@3.13.0 audit --mode security --sarif > .agents/artifacts/qa-11x-audit.sarif || AUDIT_RC=$?
               if [ -s ".agents/artifacts/qa-11x-audit.sarif" ]; then
                 SARIF_PATH=".agents/artifacts/qa-11x-audit.sarif"
               fi
@@ -585,8 +608,8 @@ runs:
               -w /app \
               "${INPUT_NODE_IMAGE}" \
               node mcp-server/dist/index.js certify --offline 2>&1 | tee "${CERTIFY_LOG}"
-          elif command -v docker >/dev/null 2>&1 && docker run --rm --restart=no --security-opt=no-new-privileges:true -u "$(id -u):$(id -g)" -e HOME=/tmp -e npm_config_cache=/tmp/.npm -v "${NPM_CACHE_DIR}:/tmp/.npm" -v "$(pwd):/app:ro" -w /app "${INPUT_NODE_IMAGE}" npx -y @sinfallas/mcp-qa-11x@3.12.0 certify --help >/dev/null 2>&1; then
-            docker run --rm --restart=no --security-opt=no-new-privileges:true -u "$(id -u):$(id -g)" -e HOME=/tmp -e npm_config_cache=/tmp/.npm -e QA_OUTPUT_LANG="${INPUT_LANG}" -v "${NPM_CACHE_DIR}:/tmp/.npm" -v "$(pwd):/app:ro" -w /app "${INPUT_NODE_IMAGE}" npx -y @sinfallas/mcp-qa-11x@3.12.0 certify --offline 2>&1 | tee "${CERTIFY_LOG}"
+          elif command -v docker >/dev/null 2>&1 && docker run --rm --restart=no --security-opt=no-new-privileges:true -u "$(id -u):$(id -g)" -e HOME=/tmp -e npm_config_cache=/tmp/.npm -v "${NPM_CACHE_DIR}:/tmp/.npm" -v "$(pwd):/app:ro" -w /app "${INPUT_NODE_IMAGE}" npx -y @sinfallas/mcp-qa-11x@3.13.0 certify --help >/dev/null 2>&1; then
+            docker run --rm --restart=no --security-opt=no-new-privileges:true -u "$(id -u):$(id -g)" -e HOME=/tmp -e npm_config_cache=/tmp/.npm -e QA_OUTPUT_LANG="${INPUT_LANG}" -v "${NPM_CACHE_DIR}:/tmp/.npm" -v "$(pwd):/app:ro" -w /app "${INPUT_NODE_IMAGE}" npx -y @sinfallas/mcp-qa-11x@3.13.0 certify --offline 2>&1 | tee "${CERTIFY_LOG}"
           else
             echo "⚠️ [SKIPPED] certify_11x_gate unavailable in workspace" | tee "${CERTIFY_LOG}"
             SKIPPED_GATES=$((SKIPPED_GATES + 1))
@@ -600,4 +623,60 @@ runs:
           FINAL_VERDICT="SKIPPED"
         else
           FINAL_VERDICT="PASS"
+        fi
+
+    - name: Post sticky PR summary comment
+      id: post-pr-comment
+      if: ${{ always() && inputs.comment-on-pr == 'true' && github.event_name == 'pull_request' }}
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        GH_REPO: ${{ github.repository }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+        EFFECTIVE_TIER: ${{ steps.compute-pr-diff.outputs.tier || inputs.tier }}
+        EFFECTIVE_LANG: ${{ steps.compute-pr-diff.outputs.lang || inputs.lang }}
+        BLAST_PLAN_TIER: ${{ steps.blast-radius-plan.outputs.blast-plan-tier || 'pr-targeted' }}
+        SAVINGS_PCT: ${{ steps.blast-radius-plan.outputs.estimated-savings-pct || '50' }}
+        GRAPH_STATUS: ${{ steps.blast-radius-plan.outputs.graph || 'SKIPPED' }}
+        FINAL_VERDICT: ${{ steps.run-proportional-gates.outputs.verdict || 'FAIL' }}
+        SARIF_PATH: ${{ steps.run-proportional-gates.outputs.sarif-path || 'none' }}
+        VERDICT_SHA: ${{ steps.run-proportional-gates.outputs.verdict-sha || '' }}
+      run: |
+        set -euo pipefail
+        if [ -z "${PR_NUMBER:-}" ] || [ -z "${GH_REPO:-}" ] || ! command -v gh >/dev/null 2>&1; then
+          echo "::warning::Skipping sticky QA-11X PR comment (PR context or gh CLI unavailable)."
+          exit 0
+        fi
+        COMMENT_FILE="$(mktemp "${RUNNER_TEMP:-/tmp}/qa-11x-pr-comment.XXXXXX.md")"
+        chmod 0600 "${COMMENT_FILE}"
+        trap 'rm -f "${COMMENT_FILE}" 2>/dev/null || true' EXIT
+        {
+          echo "<!-- qa-11x-pr-verdict -->"
+          echo "### QA-11X PR-Aware Check (${EFFECTIVE_TIER:-standard})"
+          echo ""
+          echo "| Metric | Value |"
+          echo "| :--- | :--- |"
+          echo "| Tier | \`${EFFECTIVE_TIER:-standard}\` |"
+          echo "| Lang | \`${EFFECTIVE_LANG:-auto}\` |"
+          echo "| Blast Plan | \`${BLAST_PLAN_TIER:-pr-targeted}\` |"
+          echo "| Est. Savings | \`${SAVINGS_PCT:-50}%\` |"
+          echo "| AST Graph | \`${GRAPH_STATUS:-SKIPPED}\` |"
+          echo "| SARIF | \`${SARIF_PATH:-none}\` |"
+          if [ -n "${VERDICT_SHA:-}" ]; then
+            echo "| PR Verdict SHA-256 | \`${VERDICT_SHA}\` |"
+          fi
+          echo "| Verdict | **${FINAL_VERDICT:-FAIL}** |"
+          echo ""
+          echo "_⚡ Protected by [QA-11X](https://github.com/tecno-consultores/qa-11x) (Rule Zero non-root ephemeral Docker)_"
+        } > "${COMMENT_FILE}"
+
+        EXISTING_ID="$(gh api --paginate "repos/${GH_REPO}/issues/${PR_NUMBER}/comments" --jq '.[] | select(.body | contains("<!-- qa-11x-pr-verdict -->")) | .id' 2>/dev/null | head -n 1 || true)"
+        if [[ "${EXISTING_ID}" =~ ^[0-9]+$ ]]; then
+          if ! gh api -X PATCH "repos/${GH_REPO}/issues/comments/${EXISTING_ID}" -F "body=@${COMMENT_FILE}" >/dev/null 2>&1; then
+            echo "::warning::Unable to update sticky QA-11X PR comment (missing pull-requests: write or fork PR restriction). Continuing without failing gate."
+          fi
+        else
+          if ! gh api -X POST "repos/${GH_REPO}/issues/${PR_NUMBER}/comments" -F "body=@${COMMENT_FILE}" >/dev/null 2>&1; then
+            echo "::warning::Unable to create sticky QA-11X PR comment (missing pull-requests: write or fork PR restriction). Continuing without failing gate."
+          fi
         fi

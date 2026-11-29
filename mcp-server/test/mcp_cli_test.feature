@@ -2100,6 +2100,24 @@ Feature: Validación BDD de Contratos y Comportamiento del MCP Server y CLI (@si
     * assert skelSrc60.contains('## 3. Not Checked & Scope Exclusions')
     * assert skelSrc60.contains('If Skipped (Functional Impact)')
 
+  Scenario: 61. Hito 36 (v3.13.0) — Scorecard CLI (--share/--badge), Visibilidad PR Sticky (comment-on-pr), Demo VHS y SEO/GEO
+    * def scorecardSrc61 = karate.readAsString(mcpRoot + '/src/cli/scorecardFormatter.ts')
+    * assert scorecardSrc61.contains('formatScorecardOutput')
+    * assert scorecardSrc61.contains('buildShieldsBadgeMarkdown')
+    * assert scorecardSrc61.contains('readPrVerdictShortSha')
+    * def catalogSrc61 = karate.readAsString(mcpRoot + '/src/cli/commandCatalog.ts')
+    * assert catalogSrc61.contains('--share')
+    * assert catalogSrc61.contains('--badge')
+    * def actionYml61 = karate.readAsString(repoRoot + '/.github/actions/qa-11x-pr-check/action.yml')
+    * assert actionYml61.contains('comment-on-pr:')
+    * assert actionYml61.contains("default: 'false'")
+    * assert actionYml61.contains('<!-- qa-11x-pr-verdict -->')
+    * assert !actionYml61.contains('Trivy HIGH/CRITICAL = 0')
+    * def demoTape61 = karate.readAsString(repoRoot + '/docs/demos/hero-audit.tape')
+    * assert demoTape61.contains('audit --mode all --fail-on none --share')
+    * assert demoTape61.contains('blast-radius --git-signals')
+    * match pkg.keywords contains ['mcp-server', 'ai-agents', 'claude-code', 'agent-skills', 'ast-blast-radius', 'ephemeral-docker', 'ai-slop']
+
 
 
 
