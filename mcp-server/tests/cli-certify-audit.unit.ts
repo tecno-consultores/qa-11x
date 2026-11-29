@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AUDIT_HELP_TEXT, runAuditCli } from '../src/cli/audit-cli.js';
 import { CERTIFY_HELP_TEXT, runCertifyCli } from '../src/cli/certify-cli.js';
 import { runCli } from '../src/cli.js';
-import { MCP_SERVER_VERSION } from '../src/services/github-fetcher.js';
+import { GitHubFetcher, MCP_SERVER_VERSION } from '../src/services/github-fetcher.js';
 import { buildSarifLog, severityToSarifLevel } from '../src/utils/sarifFormatter.js';
 
 function writeFile(targetPath: string, content: string): void {
@@ -191,26 +191,53 @@ describe('SARIF Formatter, Certify & Audit CLI Subcommands (QA-11X)', () => {
       expect(extraPos.exitCode).toBe(1);
       expect(extraPos.isError).toBe(true);
 
+      const extraPosEn = await runCertifyCli([projDir, tmpRoot, '--lang', 'en'], { cwd: projDir, homeDir });
+      expect(extraPosEn.exitCode).toBe(1);
+      expect(extraPosEn.output).toContain('Unexpected positional argument');
+
       const missingJunit = await runCertifyCli(['--junit-xml'], { cwd: projDir, homeDir });
       expect(missingJunit.exitCode).toBe(1);
       expect(missingJunit.isError).toBe(true);
     });
 
     it('returns exitCode=1 on hard blockers, exitCode=20 on --strict skipped checks, and exitCode=0 when clean', async () => {
-      // Missing TESTING.md & CHANGELOG.md -> hard blocker exitCode=1
-      const hardFail = await runCertifyCli(['-p', projDir, '--offline'], { cwd: tmpRoot, homeDir });
+      // Missing TESTING.md & CHANGELOG.md -> hard blocker exitCode=1 (isolated cache -> no update notice)
+      const cleanFetcher = new GitHubFetcher({ cacheDir: path.join(tmpRoot, 'cert-clean-cache') });
+      const hardFail = await runCertifyCli(['-p', projDir, '--offline'], {
+        cwd: tmpRoot,
+        homeDir,
+        fetcher: cleanFetcher,
+      });
       expect(hardFail.exitCode).toBe(1);
       expect(hardFail.output).toContain('❌ [Fail-Verbose]');
       expect(hardFail.output).toContain('- blocker:');
+      expect(hardFail.output).not.toContain('Actualización:');
 
-      // Seed docs WITHOUT graphify-out -> ast_topology_clean is SKIPPED -> --strict exits 20
+      // Seed docs WITHOUT graphify-out -> ast_topology_clean is SKIPPED -> --strict exits 20 with remediations & counts
       seedCleanCertifyProject(projDir, false);
+      const onlineFetcher = new GitHubFetcher({ cacheDir: path.join(tmpRoot, 'cert-online-cache') });
+      const failFetchSpy = vi.fn<typeof fetch>().mockResolvedValue(
+        new Response(JSON.stringify({ version: '99.0.0' }), { status: 200 })
+      );
       const strictFail = await runCertifyCli(
-        [projDir, '--strict', '--allow-unmerged-examples', '--offline'],
-        { cwd: projDir, homeDir }
+        [projDir, '--strict', '--allow-unmerged-examples'],
+        { cwd: projDir, homeDir, fetcher: onlineFetcher, fetchFn: failFetchSpy }
       );
       expect(strictFail.exitCode).toBe(20);
       expect(strictFail.output).toContain('STRICT_SKIPPED_CHECK:');
+      expect(strictFail.output).toContain('passed=');
+      expect(strictFail.output).toContain('failed=');
+      expect(strictFail.output).toContain('skipped=');
+      expect(strictFail.output).toContain('↳ remediación:');
+      expect(strictFail.output).toContain('Actualización:');
+
+      const strictFailEn = await runCertifyCli(
+        [projDir, '--strict', '--allow-unmerged-examples', '--lang', 'en'],
+        { cwd: projDir, homeDir, fetcher: onlineFetcher, fetchFn: failFetchSpy }
+      );
+      expect(strictFailEn.exitCode).toBe(20);
+      expect(strictFailEn.output).toContain('↳ remediation:');
+      expect(strictFailEn.output).toContain('Update:');
 
       // Seed graphify-out -> clean pass exitCode=0 + update notice when online mock returns 99.0.0
       seedCleanCertifyProject(projDir, true);
@@ -219,10 +246,11 @@ describe('SARIF Formatter, Certify & Audit CLI Subcommands (QA-11X)', () => {
       );
       const cleanPass = await runCertifyCli(
         [projDir, '--require-lint-evidence', '--allow-unmerged-examples'],
-        { cwd: projDir, homeDir, fetchFn: fetchSpy }
+        { cwd: projDir, homeDir, fetcher: onlineFetcher, fetchFn: fetchSpy }
       );
       expect(cleanPass.exitCode).toBe(0);
       expect(cleanPass.output).toContain('✔ [Pass-Quiet]');
+      expect(cleanPass.output).toContain('passed=');
       expect(cleanPass.output).toContain('Actualización:');
 
       const jsonPass = await runCertifyCli(
@@ -504,6 +532,50 @@ describe('SARIF Formatter, Certify & Audit CLI Subcommands (QA-11X)', () => {
         { cwd: tmpRoot }
       );
       expect(dirProjMediumRes.exitCode).toBe(1);
+
+      // didYouMean suggestions and --lang en|es coherence in audit
+      const modeTypoEs = await runAuditCli(['--mode', 'sec'], { cwd: projDir });
+      expect(modeTypoEs.exitCode).toBe(1);
+      expect(modeTypoEs.output).toContain("¿Quisiste decir 'security'?");
+      expect(modeTypoEs.output).toContain('security, pyramid, vibe, calm, all');
+
+      const modeTypoEn = await runAuditCli(['--mode', 'sec', '--lang', 'en'], { cwd: projDir });
+      expect(modeTypoEn.exitCode).toBe(1);
+      expect(modeTypoEn.output).toContain("Did you mean 'security'?");
+      expect(modeTypoEn.output).toContain('Valid values:');
+
+      const flagTypoAudit = await runAuditCli(['--formt', 'json', '--lang', 'en'], { cwd: projDir });
+      expect(flagTypoAudit.exitCode).toBe(1);
+      expect(flagTypoAudit.output).toContain("Did you mean '--format'?");
+
+      const eqFlagTypoAudit = await runAuditCli(['--mod=security', '--lang', 'en'], { cwd: projDir });
+      expect(eqFlagTypoAudit.exitCode).toBe(1);
+      expect(eqFlagTypoAudit.output).toContain("Did you mean '--mode'?");
+
+      const missingJunitEn = await runCertifyCli(['--junit-xml', '--lang', 'en'], {
+        cwd: projDir,
+        homeDir,
+      });
+      expect(missingJunitEn.exitCode).toBe(1);
+      expect(missingJunitEn.output).toContain('Flag --junit-xml requires a valid value.');
+
+      const badLangCert = await runCertifyCli(['--lang', 'eng'], { cwd: projDir, homeDir });
+      expect(badLangCert.exitCode).toBe(1);
+      expect(badLangCert.output).toContain("¿Quisiste decir 'en'?");
+
+      const enPassAudit = await runAuditCli(['--dir', emptyWs, '--mode', 'security', '--lang', 'en'], {
+        cwd: tmpRoot,
+      });
+      expect(enPassAudit.exitCode).toBe(0);
+      expect(enPassAudit.output).toContain('PASSED');
+
+      const badMaxEn = await runAuditCli(['--max-findings', '0', '--lang', 'en'], { cwd: projDir });
+      expect(badMaxEn.exitCode).toBe(1);
+      expect(badMaxEn.output).toContain('must be a positive integer');
+
+      const extraPosAuditEn = await runAuditCli([projDir, tmpRoot, '--lang', 'en'], { cwd: projDir });
+      expect(extraPosAuditEn.exitCode).toBe(1);
+      expect(extraPosAuditEn.output).toContain('Unexpected positional argument');
     });
   });
 });

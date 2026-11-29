@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { PassThrough } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -11,6 +12,7 @@ import {
   detectProjectStackProfile,
   formatQuickstartOutput,
   resolveQuickstartTargetDir,
+  runInteractiveTierSession,
   runQuickstart,
   validateQuickstartCi,
   validateQuickstartTier,
@@ -223,6 +225,9 @@ describe('T5.1: Quickstart CLI & PR-Aware Composite GitHub Action', () => {
       expect(textSummary).toContain('✔ [quickstart:dry-run]');
       expect(textSummary).toContain('schema=v3');
       expect(textSummary).toContain('tier=standard');
+      expect(textSummary).toContain('- planned: .qa-11x.json');
+      expect(textSummary).toContain('- planned: AGENTS.md');
+      expect(textSummary).toContain('@sinfallas/mcp-qa-11x@latest install-skill --include-scripts --reconcile');
     });
 
     it('creates starter (3 gates), standard (7 gates), and enterprise (13 gates) v3 setups and stays idempotent', async () => {
@@ -280,18 +285,30 @@ describe('T5.1: Quickstart CLI & PR-Aware Composite GitHub Action', () => {
       expect(preservedRun.lang).toBe('es');
       expect(preservedRun.files.find((f) => f.relativePath === '.qa-11x.json')?.action).toBe('preserved');
 
-      // Run with --force and enterprise tier: refreshes managed workflow & removes custom keys
+      // Run with --force and enterprise tier without Makefile -> recommends install-skill @latest
+      const enterpriseNoMake = await runQuickstart({
+        dir: tmpDir,
+        tier: 'enterprise',
+        force: true,
+        ci: 'github',
+      });
+      expect(enterpriseNoMake.activeGates).toHaveLength(QUICKSTART_TIER_PROFILES.enterprise.length);
+      expect(enterpriseNoMake.nextCommand).toBe(
+        'npx -y @sinfallas/mcp-qa-11x@latest install-skill --include-scripts --reconcile'
+      );
+      expect(enterpriseNoMake.files.find((f) => f.relativePath === '.github/workflows/qa-11x-pr.yml')?.action).toBe(
+        'updated'
+      );
+
+      // With Makefile present, enterprise tier recommends make validate-calm && make certify
+      writeProjectFile(tmpDir, 'Makefile', 'certify:\n\t@echo ok\n');
       const enterprise = await runQuickstart({
         dir: tmpDir,
         tier: 'enterprise',
         force: true,
         ci: 'github',
       });
-      expect(enterprise.activeGates).toHaveLength(QUICKSTART_TIER_PROFILES.enterprise.length);
       expect(enterprise.nextCommand).toBe('make validate-calm && make certify');
-      expect(enterprise.files.find((f) => f.relativePath === '.github/workflows/qa-11x-pr.yml')?.action).toBe(
-        'updated'
-      );
       const forcedCfg = JSON.parse(
         fs.readFileSync(path.join(tmpDir, '.qa-11x.json'), 'utf8')
       ) as { customTeamOwner?: string };
@@ -350,6 +367,143 @@ describe('T5.1: Quickstart CLI & PR-Aware Composite GitHub Action', () => {
             promptTierFn: () => Promise.resolve('platinum'),
           })
         ).rejects.toThrow('Invalid tier selection');
+
+        // Friendly TTY retry in Spanish: 1st invalid -> retries with hint -> 2nd valid succeeds
+        const retryPrompts: string[] = [];
+        let callIdx = 0;
+        const retryRes = await runQuickstart({
+          dir: defaultDir,
+          force: true,
+          ci: 'none',
+          lang: 'es',
+          isStdinTty: true,
+          homeDir: path.join(defaultDir, 'empty-home'),
+          promptTierFn: (q) => {
+            retryPrompts.push(q);
+            callIdx += 1;
+            return Promise.resolve(callIdx === 1 ? 'invalido' : '2');
+          },
+        });
+        expect(retryRes.tier).toBe('standard');
+        expect(retryPrompts).toHaveLength(2);
+        expect(retryPrompts[0]).toContain('Selecciona el tier de adopción');
+        expect(retryPrompts[1]).toContain("Opción no válida 'invalido'");
+        const esText = formatQuickstartOutput(retryRes, false);
+        expect(esText).toContain('Setup global ($HOME, 1 sola vez):');
+        expect(esText).toContain('mcp-config --client auto --install');
+
+        // Single-response mock returning undefined on retry throws immediately
+        const singleMock = vi.fn().mockResolvedValueOnce('invalid-once');
+        await expect(
+          runQuickstart({
+            dir: defaultDir,
+            force: true,
+            ci: 'none',
+            lang: 'es',
+            isStdinTty: true,
+            promptTierFn: singleMock as unknown as (q: string) => Promise<string>,
+          })
+        ).rejects.toThrow('Selección de tier inválida');
+
+        // Global setup hint disappears when both global skills and MCP config exist
+        const fullHome = path.join(defaultDir, 'full-home');
+        writeProjectFile(fullHome, '.claude/skills/qa-11x-architect/SKILL.md', '# skill\n');
+        writeProjectFile(fullHome, '.cursor/mcp.json', '{"mcpServers":{"qa-11x":{}}}\n');
+        const configuredRes = await runQuickstart({
+          dir: defaultDir,
+          tier: 'standard',
+          ci: 'none',
+          homeDir: fullHome,
+        });
+        expect(configuredRes.globalSetupHint).toBeUndefined();
+        expect(formatQuickstartOutput(configuredRes, false)).toContain('preservado(s) sin cambios');
+
+        await runQuickstart({
+          dir: defaultDir,
+          tier: 'standard',
+          lang: 'en',
+          ci: 'none',
+          homeDir: fullHome,
+        });
+        const configuredEnRes = await runQuickstart({
+          dir: defaultDir,
+          tier: 'standard',
+          lang: 'en',
+          ci: 'none',
+          homeDir: fullHome,
+        });
+        expect(formatQuickstartOutput(configuredEnRes, false)).toContain('preserved unchanged');
+
+        // Loaded config lang used for TTY prompt when options.lang is omitted + computeGlobalSetupHint fail-open & partial states
+        const loadedEsPrompts: string[] = [];
+        writeProjectFile(
+          defaultDir,
+          '.qa-11x.json',
+          JSON.stringify({ schemaVersion: 3, tier: 'standard', tierConfirmedByUser: false, lang: 'es', stacks: [], governanceDocs: {}, ruleZeroEphemeralDocker: true })
+        );
+        const partialHomeSkillsOnly = path.join(defaultDir, 'skills-only-home');
+        writeProjectFile(partialHomeSkillsOnly, '.claude/skills/qa-11x-architect/SKILL.md', '# s');
+        const loadedLangRes = await runQuickstart({
+          dir: defaultDir,
+          ci: 'none',
+          isStdinTty: true,
+          homeDir: partialHomeSkillsOnly,
+          promptTierFn: (q) => {
+            loadedEsPrompts.push(q);
+            return Promise.resolve('2');
+          },
+        });
+        expect(loadedEsPrompts[0]).toContain('Selecciona el tier');
+        expect(loadedLangRes.globalSetupHint).toContain('mcp-config --client auto --install');
+
+        const badHomeRes = await runQuickstart({
+          dir: defaultDir,
+          tier: 'standard',
+          ci: 'none',
+          homeDir: 123 as unknown as string,
+        });
+        expect(badHomeRes.globalSetupHint).toBeUndefined();
+
+        // Single-session readline handles buffered multi-line retry through runQuickstart and EOF cleanly
+        const bufferedIn = new PassThrough();
+        const bufferedOut = new PassThrough();
+        bufferedIn.end('bogus\n3\n');
+        const bufferedRes = await runQuickstart({
+          dir: defaultDir,
+          force: true,
+          ci: 'none',
+          lang: 'en',
+          isStdinTty: true,
+          homeDir: fullHome,
+          promptInput: bufferedIn,
+          promptOutput: bufferedOut,
+        });
+        expect(bufferedRes.tier).toBe('enterprise');
+
+        const eofIn = new PassThrough();
+        const eofOut = new PassThrough();
+        eofIn.end('bad-eof\n');
+        await expect(runInteractiveTierSession('es', eofIn, eofOut)).rejects.toThrow(
+          "Selección de tier inválida 'bad-eof'"
+        );
+
+        // formatQuickstartOutput respects QA_OUTPUT_LANG when result.lang === 'auto'
+        const prevOutputLang = process.env.QA_OUTPUT_LANG;
+        process.env.QA_OUTPUT_LANG = 'es';
+        try {
+          const autoLangText = formatQuickstartOutput(
+            { ...configuredEnRes, lang: 'auto', globalSetupHint: 'npx -y @sinfallas/mcp-qa-11x@latest install-skill' },
+            false
+          );
+          expect(autoLangText).toContain('Setup global ($HOME, 1 sola vez):');
+          expect(autoLangText).toContain('preservado(s) sin cambios');
+        } finally {
+          if (prevOutputLang === undefined) {
+            delete process.env.QA_OUTPUT_LANG;
+          } else {
+            process.env.QA_OUTPUT_LANG = prevOutputLang;
+          }
+        }
       } finally {
         fs.rmSync(defaultDir, { recursive: true, force: true });
       }

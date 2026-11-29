@@ -26,12 +26,14 @@ import {
 } from './server.js';
 import { guardToolCallInput, type PromptGuardOptions } from './security/promptGuard.js';
 import { resolveSubcommandHelpText, runCli } from './cli.js';
+import { extractValidatedLangFlag } from './cli/cliArgHelpers.js';
 import {
   type HelpLang,
   renderRootHelpText,
   resolveCliHelpLang,
 } from './cli/commandCatalog.js';
 import { GitHubFetcher, MCP_SERVER_VERSION } from './services/github-fetcher.js';
+import { SessionUpdateNotifier } from './services/session-update-notifier.js';
 import { syncGlobalSkillsInBackground } from './services/version-manager.js';
 import {
   DEFAULT_TASK_CAPACITY,
@@ -59,6 +61,7 @@ export type CliDispatchOutcome = number | typeof STDIO_MODE | typeof STDIO_FORCE
 
 export interface AttachGuardOptions extends PromptGuardOptions {
   taskGuard?: TaskStateGuard;
+  sessionNotifier?: SessionUpdateNotifier;
 }
 
 export interface McpSurfaceCounts {
@@ -85,36 +88,88 @@ function dispatchSingleCoreArg(arg1: string, args: readonly string[]): CoreDispa
   return { handled: false };
 }
 
+function isLangPairToken(arg: string): boolean {
+  return arg === '--lang' || arg === '-l';
+}
+
+function isLangEqualsToken(arg: string): boolean {
+  return arg.startsWith('--lang=') || arg.startsWith('-l=');
+}
+
+interface StdioParseState {
+  forcedStdio: boolean;
+  rawToolset?: string;
+  rawLangTokens: string[];
+}
+
+function consumeStdioLangToken(
+  args: readonly string[],
+  index: number,
+  state: StdioParseState
+): number | null {
+  const arg = args[index] ?? '';
+  if (isLangPairToken(arg)) {
+    const nextVal = args[index + 1];
+    if (!nextVal || nextVal.startsWith('-')) {
+      return null;
+    }
+    state.rawLangTokens.push(arg, nextVal);
+    return 1;
+  }
+  if (isLangEqualsToken(arg)) {
+    state.rawLangTokens.push(arg);
+    return 0;
+  }
+  return null;
+}
+
+function consumeStdioArgToken(
+  args: readonly string[],
+  index: number,
+  state: StdioParseState
+): number | null {
+  const arg = args[index] ?? '';
+  if (arg === '--stdio') {
+    state.forcedStdio = true;
+    return 0;
+  }
+  const langStep = consumeStdioLangToken(args, index, state);
+  if (langStep !== null) {
+    return langStep;
+  }
+  if (arg === '--toolset') {
+    const nextVal = args[index + 1];
+    if (!nextVal || nextVal.startsWith('-')) {
+      throw new Error("La opción '--toolset' requiere un valor: core | auto | full.");
+    }
+    state.rawToolset = nextVal;
+    return 1;
+  }
+  if (arg.startsWith('--toolset=')) {
+    state.rawToolset = arg.slice('--toolset='.length);
+    return 0;
+  }
+  return null;
+}
+
 function extractStdioToolsetArgs(args: readonly string[]): {
   readonly isStdioOnly: boolean;
   readonly forcedStdio: boolean;
   readonly toolset?: ToolsetMode;
 } | null {
-  let forcedStdio = false;
-  let rawToolset: string | undefined;
+  const state: StdioParseState = { forcedStdio: false, rawLangTokens: [] };
   for (let i = 0; i < args.length; i += 1) {
-    const arg = args[i] ?? '';
-    if (arg === '--stdio') {
-      forcedStdio = true;
-      continue;
+    const step = consumeStdioArgToken(args, i, state);
+    if (step === null) {
+      return null;
     }
-    if (arg === '--toolset') {
-      const nextVal = args[i + 1];
-      if (!nextVal || nextVal.startsWith('-')) {
-        throw new Error("La opción '--toolset' requiere un valor: core | auto | full.");
-      }
-      rawToolset = nextVal;
-      i += 1;
-      continue;
-    }
-    if (arg.startsWith('--toolset=')) {
-      rawToolset = arg.slice('--toolset='.length);
-      continue;
-    }
-    return null;
+    i += step;
   }
-  const toolset = rawToolset !== undefined ? parseToolsetMode(rawToolset) : undefined;
-  return { isStdioOnly: true, forcedStdio, toolset };
+  if (state.rawLangTokens.length > 0) {
+    extractValidatedLangFlag(state.rawLangTokens, { defaultLang: 'en' });
+  }
+  const toolset = state.rawToolset !== undefined ? parseToolsetMode(state.rawToolset) : undefined;
+  return { isStdioOnly: true, forcedStdio: state.forcedStdio, toolset };
 }
 
 function dispatchCoreFlag(
@@ -232,27 +287,54 @@ export function getCliHelpText(
 }
 
 /** Formats interactive TTY guard notice using live registered MCP surface counts. */
-export function getInteractiveTtyNotice(counts: McpSurfaceCounts = DEFAULT_SURFACE_COUNTS): string {
+export function getInteractiveTtyNotice(
+  counts: McpSurfaceCounts = DEFAULT_SURFACE_COUNTS,
+  lang: HelpLang = 'en'
+): string {
+  if (lang === 'es') {
+    return `
+ℹ️  @sinfallas/mcp-qa-11x v${MCP_SERVER_VERSION} — Terminal Interactiva Detectada (TTY)
+
+Ejecutar sin argumentos inicia el servidor MCP JSON-RPC (${counts.tools} herramientas, ${counts.resources} recursos) sobre stdio, el cual es lanzado automáticamente por clientes de IA (no para bloquear una terminal interactiva).
+
+👉 Paso A — Setup global en tu máquina (1 sola vez en $HOME):
+  1. Registrar el servidor MCP en tus IDEs/agentes detectados:
+     npx -y @sinfallas/mcp-qa-11x@latest mcp-config --client auto --install
+     • Claude Code:  claude mcp add -s user qa-11x -- npx -y @sinfallas/mcp-qa-11x@latest
+     • VS Code:      code --add-mcp '{"name":"qa-11x","command":"npx","args":["-y","@sinfallas/mcp-qa-11x@latest"]}'
+  2. Instalar las 12 skills globales en $HOME (auto-sincronizadas al arrancar el MCP):
+     npx -y @sinfallas/mcp-qa-11x@latest install-skill
+
+👉 Paso B — En cada repositorio (Thin-Repo):
+  1. Onboarding rápido en 30s (crea .qa-11x.json y AGENTS.md):
+     npx -y @sinfallas/mcp-qa-11x@latest quickstart
+  2. Opcional — instalar o actualizar scripts locales .agents/scripts/ en el repo:
+     npx -y @sinfallas/mcp-qa-11x@latest install-skill --init-agents --include-scripts --reconcile
+
+👉 Modo servidor raw (JSON-RPC stdio en esta terminal):
+     npx -y @sinfallas/mcp-qa-11x@latest --stdio
+`;
+  }
   return `
 ℹ️  @sinfallas/mcp-qa-11x v${MCP_SERVER_VERSION} — Interactive Terminal Detected (TTY)
 
 Running without arguments starts the JSON-RPC MCP server (${formatSurfaceSummary(counts)}) over stdio, which is spawned automatically by AI clients (not meant to hang an interactive shell).
 
-👉 Choose what you want to do:
-  1. Zero-friction 30s onboarding (recommended for new repositories):
-     npx -y @sinfallas/mcp-qa-11x@latest quickstart
-
-  2. Install or update skills, scripts, and AGENTS.md in this project:
-     npx -y @sinfallas/mcp-qa-11x@latest install-skill --init-agents --include-scripts --reconcile
-
-  3. Register the MCP server in your AI coding agent:
-     • Safe IDE/CLI JSON/TOML config: npx -y @sinfallas/mcp-qa-11x@latest mcp-config --client <id> [--install]
+👉 Step A — Global machine setup (one-time in $HOME):
+  1. Register the MCP server in your detected AI IDEs/agents:
+     npx -y @sinfallas/mcp-qa-11x@latest mcp-config --client auto --install
      • Claude Code:  claude mcp add -s user qa-11x -- npx -y @sinfallas/mcp-qa-11x@latest
      • VS Code:      code --add-mcp '{"name":"qa-11x","command":"npx","args":["-y","@sinfallas/mcp-qa-11x@latest"]}'
-     • JSON config (Antigravity / Cursor / Claude Desktop / Windsurf):
-       { "mcpServers": { "qa-11x": { "command": "npx", "args": ["-y", "@sinfallas/mcp-qa-11x@latest"] } } }
+  2. Install the 12 global skills in $HOME (auto-synced on MCP startup):
+     npx -y @sinfallas/mcp-qa-11x@latest install-skill
 
-  4. Force raw JSON-RPC stdio listener in this terminal:
+👉 Step B — Per repository (Thin-Repo):
+  1. Zero-friction 30s onboarding (creates .qa-11x.json and AGENTS.md):
+     npx -y @sinfallas/mcp-qa-11x@latest quickstart
+  2. Optional — install or update local .agents/scripts/ in this repository:
+     npx -y @sinfallas/mcp-qa-11x@latest install-skill --init-agents --include-scripts --reconcile
+
+👉 Raw server mode (force JSON-RPC stdio listener in this terminal):
      npx -y @sinfallas/mcp-qa-11x@latest --stdio
 `;
 }
@@ -274,6 +356,7 @@ interface ProtectedToolContext {
   readonly extra: unknown;
   readonly existingCallHandler: RawToolRequestHandler;
   readonly taskGuard: TaskStateGuard;
+  readonly sessionNotifier?: SessionUpdateNotifier;
 }
 
 const HEAVY_TRANSFER_TOOL_NAMES = new Set([
@@ -415,7 +498,14 @@ async function executeProtectedTool(
         await existingCallHandler(nextRequest, buildAbortAwareExtra(extra, taskSignal)),
       executionOptions
     );
-    return ensureStructuredToolResult(rawResult);
+    const structured = ensureStructuredToolResult(rawResult);
+    return context.sessionNotifier
+      ? context.sessionNotifier.decorateToolResult(
+          toolName,
+          nextRequest.params.arguments,
+          structured
+        )
+      : structured;
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     const verboseReport = formatFailVerboseReport({
@@ -499,6 +589,7 @@ export function attachPromptGuard(mcpServer: McpServer, options?: AttachGuardOpt
       extra,
       existingCallHandler,
       taskGuard,
+      sessionNotifier: options?.sessionNotifier,
     });
   };
 
@@ -561,7 +652,12 @@ export async function main(
   }
 
   if (shouldExitInteractiveTty(outcome, Boolean(startStdio), isStdinTty)) {
-    console.log(INTERACTIVE_TTY_NOTICE);
+    const noticeLang = resolveCliHelpLang(argv);
+    console.log(
+      noticeLang === 'en'
+        ? INTERACTIVE_TTY_NOTICE
+        : getInteractiveTtyNotice(DEFAULT_SURFACE_COUNTS, noticeLang)
+    );
     if (process.env.QA_DISABLE_AUTO_SYNC !== '1') {
       const fetcher = new GitHubFetcher();
       await runBoundedInteractiveAutoSync(autoSyncFn, fetcher);
@@ -583,12 +679,20 @@ export async function main(
 
   // Modo Servidor MCP estándar sobre stdio + Auto-sync no bloqueante de skills globales
   const fetcher = new GitHubFetcher();
-  const { server } = createConfiguredMcpServer({ fetcher });
+  const sessionNotifier = new SessionUpdateNotifier({
+    fetcher,
+    lang: resolveCliHelpLang(argv),
+  });
+  const { server } = createConfiguredMcpServer({
+    fetcher,
+    guardOptions: { sessionNotifier },
+  });
   const transport = new StdioServerTransport();
   await server.connect(transport);
   if (process.env.QA_DISABLE_AUTO_SYNC !== '1') {
     void runAutoSyncSafely(autoSyncFn, fetcher);
   }
+  void sessionNotifier.warmUp();
 }
 
 export function detectDirectExecution(entry: string | undefined = process.argv[1]): boolean {

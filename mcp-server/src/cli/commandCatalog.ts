@@ -446,7 +446,19 @@ export const CLI_COMMAND_CATALOG: readonly CliSubcommandSpec[] = [
       en: 'Inspect active binary, npx caches, global skills, IDE configs & Docker health (CrashLoops, bridge nets, NM veth*, temp/RAM; alias: status)',
       es: 'Inspecciona binario activo, cachés npx, skills globales, configs IDE y salud Docker (CrashLoops, redes bridge, NM veth*, temp/RAM; alias: status)',
     },
-    flags: [COMMON_PROJECT_FLAG, COMMON_OFFLINE_FLAG, COMMON_JSON_FLAG, COMMON_HELP_FLAG],
+    flags: [
+      COMMON_PROJECT_FLAG,
+      COMMON_OFFLINE_FLAG,
+      {
+        long: '--verbose',
+        desc: {
+          en: 'List all global connectors and IDEs including undetected ones',
+          es: 'Lista todos los conectores globales e IDEs incluidos los no detectados',
+        },
+      },
+      COMMON_JSON_FLAG,
+      COMMON_HELP_FLAG,
+    ],
   },
   {
     name: 'upgrade',
@@ -480,6 +492,21 @@ export const CLI_COMMAND_CATALOG: readonly CliSubcommandSpec[] = [
           es: 'Reconcilia y poda reglas duplicadas en .agents/ al sincronizar',
         },
       },
+      {
+        long: '--include-scripts',
+        desc: {
+          en: 'Also update local .agents/scripts/ in the target project',
+          es: 'Actualiza también los scripts locales .agents/scripts/ en el proyecto',
+        },
+      },
+      {
+        long: '--init-agents',
+        desc: {
+          en: 'Also initialize or sync project AGENTS.md connector during upgrade',
+          es: 'Inicializa o sincroniza también el conector AGENTS.md del proyecto',
+        },
+      },
+      COMMON_PROJECT_FLAG,
       COMMON_OFFLINE_FLAG,
       COMMON_DRY_RUN_FLAG,
       COMMON_JSON_FLAG,
@@ -727,7 +754,7 @@ export const CLI_COMMAND_CATALOG: readonly CliSubcommandSpec[] = [
       {
         long: '--client',
         short: '-c',
-        argLabel: '<id|all>',
+        argLabel: '<id|auto|all>',
         values: [
           'antigravity',
           'claude-code',
@@ -750,12 +777,13 @@ export const CLI_COMMAND_CATALOG: readonly CliSubcommandSpec[] = [
           'trae',
           'continue',
           'goose',
+          'auto',
           'all',
         ],
         zshMeta: 'client',
         desc: {
-          en: 'antigravity | claude-code | claude-desktop | cursor | vscode | windsurf | codex | gemini-cli | hermes | opencode | zed | cline | roo-code | kilo-code | amazon-q | jetbrains-ai | devin | augment | trae | continue | goose | all',
-          es: 'antigravity | claude-code | claude-desktop | cursor | vscode | windsurf | codex | gemini-cli | hermes | opencode | zed | cline | roo-code | kilo-code | amazon-q | jetbrains-ai | devin | augment | trae | continue | goose | all',
+          en: 'auto (detect installed IDEs) | antigravity | claude-code | claude-desktop | cursor | vscode | windsurf | codex | gemini-cli | hermes | opencode | zed | cline | roo-code | kilo-code | amazon-q | jetbrains-ai | devin | augment | trae | continue | goose | all',
+          es: 'auto (detecta IDEs instalados) | antigravity | claude-code | claude-desktop | cursor | vscode | windsurf | codex | gemini-cli | hermes | opencode | zed | cline | roo-code | kilo-code | amazon-q | jetbrains-ai | devin | augment | trae | continue | goose | all',
         },
       },
       {

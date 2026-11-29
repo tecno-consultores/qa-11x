@@ -27,11 +27,19 @@ import type {
 
 export const VERSION_STAMP_FILENAME = '.qa-11x-version';
 export const LATEST_CHECK_CACHE_FILENAME = 'latest-version-check.json';
-export const DEFAULT_VERSION_TTL_MS = 24 * 60 * 60 * 1000;
+export const DEFAULT_VERSION_TTL_MS = 2 * 60 * 60 * 1000;
 export const NPM_LATEST_URL = 'https://registry.npmjs.org/@sinfallas/mcp-qa-11x/latest';
 export const DEFAULT_NPM_TIMEOUT_MS = 2500;
+export const RECOMMENDED_UPGRADE_CMD = 'npx -y @sinfallas/mcp-qa-11x@latest upgrade';
+export const RECOMMENDED_UPGRADE_WITH_SCRIPTS_CMD =
+  'npx -y @sinfallas/mcp-qa-11x@latest upgrade --include-scripts --init-agents --reconcile';
+export const RECOMMENDED_UPGRADE_RECONCILE_CMD =
+  'npx -y @sinfallas/mcp-qa-11x@latest upgrade --init-agents --reconcile';
 export const RECOMMENDED_UPDATE_CMD =
   'npx -y @sinfallas/mcp-qa-11x@latest install-skill --init-agents --include-scripts --reconcile';
+export const RECOMMENDED_RECONCILE_ONLY_CMD =
+  'npx -y @sinfallas/mcp-qa-11x@latest install-skill --init-agents --reconcile';
+export const RECOMMENDED_GLOBAL_SKILL_CMD = 'npx -y @sinfallas/mcp-qa-11x@latest install-skill';
 
 const UTF8 = 'utf-8';
 const SKILLS_PREFIX = '.agents/skills/';
@@ -44,17 +52,63 @@ interface LatestVersionCheckCache {
   checked_at_ms: number;
 }
 
+export interface GlobalSkillsState {
+  readonly version: string | null;
+  readonly outdated: boolean;
+}
+
+export interface ProjectScriptsState {
+  readonly version: string | null;
+  readonly outdated: boolean;
+  readonly hasLocalScripts: boolean;
+  readonly hasLegacyLocalSkills: boolean;
+}
+
+export interface RecommendedCommandContext {
+  readonly mcpOutdated: boolean;
+  readonly globalSkillsOutdated: boolean;
+  readonly projectOutdated: boolean;
+  readonly hasLocalScripts: boolean;
+  readonly hasLegacyLocalSkills: boolean;
+}
+
 export interface EvaluateUpdateOptions {
   projectPath: string;
   homeDir?: string;
   fetcher?: GitHubFetcher;
   runningMcpVersion?: string;
   allowNetworkCheck?: boolean;
+  forceRefresh?: boolean;
   ttlMs?: number;
   nowMs?: number;
   fetchFn?: typeof fetch;
   npmTimeoutMs?: number;
   signal?: AbortSignal;
+  lang?: 'en' | 'es';
+}
+
+const POSITIVE_INT_STR_RE = /^\d+$/;
+
+export function resolveEffectiveVersionTtlMs(
+  explicitTtlMs?: number,
+  env: NodeJS.ProcessEnv = process.env
+): number {
+  if (explicitTtlMs !== undefined && Number.isFinite(explicitTtlMs) && explicitTtlMs > 0) {
+    return explicitTtlMs;
+  }
+  const rawEnv = env.QA_VERSION_CHECK_TTL_MS?.trim();
+  if (rawEnv && POSITIVE_INT_STR_RE.test(rawEnv)) {
+    const parsed = Number(rawEnv);
+    if (Number.isSafeInteger(parsed) && parsed > 0) {
+      return parsed;
+    }
+  }
+  return DEFAULT_VERSION_TTL_MS;
+}
+
+export function isQaOfflineEnv(env: NodeJS.ProcessEnv = process.env): boolean {
+  const raw = env.QA_OFFLINE?.trim().toLowerCase();
+  return raw === '1' || raw === 'true';
 }
 
 export interface AutoSyncGlobalSkillsOptions {
@@ -354,16 +408,33 @@ function normalizeLatestVersionOptions(
   const npmTimeoutMs = options.npmTimeoutMs ?? DEFAULT_NPM_TIMEOUT_MS;
   const manifestTimeoutMs = Math.min(npmTimeoutMs, 1200);
   const defaultAllowNetwork =
-    process.env.VITEST !== 'true' && process.env.NODE_ENV !== 'test';
+    !isQaOfflineEnv() && process.env.VITEST !== 'true' && process.env.NODE_ENV !== 'test';
   return {
     npmTimeoutMs,
     manifestTimeoutMs,
     fetchFn: options.fetchFn ?? fetch,
     fetcher: options.fetcher ?? new GitHubFetcher({ timeoutMs: manifestTimeoutMs }),
     runningVer: (options.runningMcpVersion ?? MCP_SERVER_VERSION).trim().replace(/^v/, ''),
-    ttlMs: options.ttlMs ?? DEFAULT_VERSION_TTL_MS,
+    ttlMs: resolveEffectiveVersionTtlMs(options.ttlMs),
     nowMs: options.nowMs ?? Date.now(),
     allowNetwork: options.allowNetworkCheck ?? defaultAllowNetwork,
+    forceRefresh: options.forceRefresh ?? false,
+  };
+}
+
+export function readCachedLatestVersion(
+  fetcher: GitHubFetcher,
+  runningMcpVersion: string = MCP_SERVER_VERSION
+): { readonly latestVersion: string; readonly checkedAtMs: number | null } {
+  const runningVer = runningMcpVersion.trim().replace(/^v/, '');
+  const cacheDir = fetcher.getCacheDir();
+  const cachedManifest = readCachedManifestSafe(cacheDir);
+  const checkCache = readLatestCheckCache(cacheDir);
+  let best = pickHigherSemver(runningVer, cachedManifest?.blueprint_version) ?? runningVer;
+  best = pickHigherSemver(best, checkCache?.latest_version) ?? best;
+  return {
+    latestVersion: best,
+    checkedAtMs: checkCache?.checked_at_ms ?? null,
   };
 }
 
@@ -372,12 +443,13 @@ export async function resolveLatestPublishedVersion(
 ): Promise<string> {
   const cfg = normalizeLatestVersionOptions(options);
   const cacheDir = cfg.fetcher.getCacheDir();
-  const cachedManifest = readCachedManifestSafe(cacheDir);
-  const checkCache = readLatestCheckCache(cacheDir);
-  let best = pickHigherSemver(cfg.runningVer, cachedManifest?.blueprint_version) as string;
-  best = pickHigherSemver(best, checkCache?.latest_version) as string;
+  const cached = readCachedLatestVersion(cfg.fetcher, cfg.runningVer);
+  let best = cached.latestVersion;
 
-  const isCacheFresh = checkCache !== null && cfg.nowMs - checkCache.checked_at_ms < cfg.ttlMs;
+  const isCacheFresh =
+    !cfg.forceRefresh &&
+    cached.checkedAtMs !== null &&
+    cfg.nowMs - cached.checkedAtMs < cfg.ttlMs;
   if (cfg.allowNetwork && !isCacheFresh) {
     const [manifestVer, npmVer] = await Promise.all([
       fetchManifestVersionFailOpen(cfg.fetcher, cfg.manifestTimeoutMs, options.signal),
@@ -412,11 +484,11 @@ function inferUnstampedSkillDirVersion(
     : LEGACY_UNSTAMPED_VERSION;
 }
 
-function evaluateGlobalSkillsState(
+export function evaluateGlobalSkillsState(
   homeDir: string,
   latestVersion: string,
   fetcher: GitHubFetcher
-): { version: string | null; outdated: boolean } {
+): GlobalSkillsState {
   const installedDirs = detectExistingQa11xSkillDirs(homeDir);
   if (installedDirs.length === 0) {
     return { version: null, outdated: false };
@@ -448,51 +520,161 @@ function evaluateGlobalSkillsState(
   };
 }
 
-function evaluateProjectScriptsState(
+export function evaluateProjectScriptsState(
   projectPath: string,
   latestVersion: string
-): { version: string | null; outdated: boolean } {
+): ProjectScriptsState {
   if (isSourceBlueprintsMonorepo(projectPath)) {
-    return { version: latestVersion, outdated: false };
+    return {
+      version: latestVersion,
+      outdated: false,
+      hasLocalScripts: false,
+      hasLegacyLocalSkills: false,
+    };
   }
   const agentsDir = path.join(projectPath, '.agents');
   const localSkillsDir = path.join(agentsDir, 'skills');
+  const hasLocalScripts =
+    fs.existsSync(path.join(agentsDir, 'scripts', 'certify_task_completion.sh')) ||
+    fs.existsSync(path.join(agentsDir, VERSION_STAMP_FILENAME));
+  const hasLegacyLocalSkills =
+    fs.existsSync(path.join(localSkillsDir, ANCHOR_SKILL_REL)) ||
+    fs.existsSync(path.join(localSkillsDir, VERSION_STAMP_FILENAME));
   const stamp = readVersionStamp(agentsDir) ?? readVersionStamp(localSkillsDir);
   if (stamp) {
     return {
       version: stamp,
       outdated: isStrictlyNewer(latestVersion, stamp),
+      hasLocalScripts,
+      hasLegacyLocalSkills,
     };
   }
-  const hasInstalledArtifacts =
-    fs.existsSync(path.join(agentsDir, 'scripts', 'certify_task_completion.sh')) ||
-    fs.existsSync(path.join(localSkillsDir, ANCHOR_SKILL_REL));
-  if (hasInstalledArtifacts) {
-    return { version: LEGACY_UNSTAMPED_VERSION, outdated: true };
+  if (hasLocalScripts || hasLegacyLocalSkills) {
+    return {
+      version: LEGACY_UNSTAMPED_VERSION,
+      outdated: true,
+      hasLocalScripts,
+      hasLegacyLocalSkills,
+    };
   }
-  return { version: null, outdated: false };
+  return {
+    version: null,
+    outdated: false,
+    hasLocalScripts: false,
+    hasLegacyLocalSkills: false,
+  };
 }
 
-interface UpdateNoticeContext {
+export function resolveRecommendedUpdateCommand(ctx: RecommendedCommandContext): string | null {
+  if (ctx.mcpOutdated) {
+    if (ctx.projectOutdated && ctx.hasLocalScripts) {
+      return RECOMMENDED_UPGRADE_WITH_SCRIPTS_CMD;
+    }
+    if (ctx.projectOutdated && ctx.hasLegacyLocalSkills) {
+      return RECOMMENDED_UPGRADE_RECONCILE_CMD;
+    }
+    return RECOMMENDED_UPGRADE_CMD;
+  }
+  if (ctx.projectOutdated) {
+    return ctx.hasLocalScripts ? RECOMMENDED_UPDATE_CMD : RECOMMENDED_RECONCILE_ONLY_CMD;
+  }
+  return ctx.globalSkillsOutdated ? RECOMMENDED_GLOBAL_SKILL_CMD : null;
+}
+
+export interface UpdateNoticeContext {
   readonly latestVersion: string;
   readonly runningMcpVersion: string;
   readonly mcpOutdated: boolean;
-  readonly globalState: { version: string | null; outdated: boolean };
-  readonly projectState: { version: string | null; outdated: boolean };
+  readonly globalState: GlobalSkillsState;
+  readonly projectState: ProjectScriptsState;
+  readonly recommendedCommand?: string | null;
+  readonly lang?: 'en' | 'es';
 }
 
-function buildAgentUpdateNotice(ctx: UpdateNoticeContext): string {
+function collectUpdateNoticeDetails(ctx: UpdateNoticeContext, lang: 'en' | 'es'): string[] {
   const details: string[] = [];
   if (ctx.mcpOutdated) {
-    details.push(`servidor MCP activo en ${ctx.runningMcpVersion}`);
+    details.push(
+      lang === 'en'
+        ? `active MCP server at ${ctx.runningMcpVersion}`
+        : `servidor MCP activo en ${ctx.runningMcpVersion}`
+    );
   }
   if (ctx.globalState.outdated && ctx.globalState.version) {
-    details.push(`skills globales en ${ctx.globalState.version}`);
+    details.push(
+      lang === 'en'
+        ? `global skills at ${ctx.globalState.version}`
+        : `skills globales en ${ctx.globalState.version}`
+    );
   }
   if (ctx.projectState.outdated && ctx.projectState.version) {
-    details.push(`scripts/skills locales en ${ctx.projectState.version}`);
+    details.push(
+      lang === 'en'
+        ? `local scripts/skills at ${ctx.projectState.version}`
+        : `scripts/skills locales en ${ctx.projectState.version}`
+    );
   }
-  return `Hay una nueva versión ${ctx.latestVersion} publicada (${details.join(', ')}); notifica al usuario en el chat y sugiere ejecutar: ${RECOMMENDED_UPDATE_CMD}`;
+  return details;
+}
+
+function formatIdeReloadSuffix(mcpOutdated: boolean, lang: 'en' | 'es'): string {
+  if (!mcpOutdated) {
+    return '';
+  }
+  return lang === 'en'
+    ? ' | Then restart or reload the MCP server in your IDE.'
+    : ' | Luego reinicia o recarga el servidor MCP en tu IDE.';
+}
+
+export function buildAgentUpdateNotice(ctx: UpdateNoticeContext): string {
+  const lang = ctx.lang ?? 'es';
+  const command =
+    ctx.recommendedCommand ??
+    resolveRecommendedUpdateCommand({
+      mcpOutdated: ctx.mcpOutdated,
+      globalSkillsOutdated: ctx.globalState.outdated,
+      projectOutdated: ctx.projectState.outdated,
+      hasLocalScripts: ctx.projectState.hasLocalScripts,
+      hasLegacyLocalSkills: ctx.projectState.hasLegacyLocalSkills,
+    }) ??
+    RECOMMENDED_UPDATE_CMD;
+  const details = collectUpdateNoticeDetails(ctx, lang).join(', ');
+  const reloadSuffix = formatIdeReloadSuffix(ctx.mcpOutdated, lang);
+  if (lang === 'en') {
+    return `A new version ${ctx.latestVersion} is available (${details}); notify the user in chat and suggest running: ${command}${reloadSuffix}`;
+  }
+  return `Hay una nueva versión ${ctx.latestVersion} publicada (${details}); notifica al usuario en el chat y sugiere ejecutar: ${command}${reloadSuffix}`;
+}
+
+export function formatSessionUpdateBanner(
+  info: UpdateAvailabilityInfo,
+  lang?: 'en' | 'es'
+): string | null {
+  if (!info.update_needed) {
+    return null;
+  }
+  if (!lang && info.agent_notice) {
+    return `⚠️ [QA-11X UPDATE] ${info.agent_notice}`;
+  }
+  const effectiveLang = lang ?? 'en';
+  const notice = buildAgentUpdateNotice({
+    latestVersion: info.latest_version,
+    runningMcpVersion: info.running_mcp_version,
+    mcpOutdated: info.mcp_outdated,
+    globalState: {
+      version: info.installed_global_skills_version,
+      outdated: info.global_skills_outdated,
+    },
+    projectState: {
+      version: info.installed_project_scripts_version,
+      outdated: info.project_scripts_outdated,
+      hasLocalScripts: info.project_scripts_outdated,
+      hasLegacyLocalSkills: false,
+    },
+    recommendedCommand: info.recommended_command,
+    lang: effectiveLang,
+  });
+  return `⚠️ [QA-11X UPDATE] ${notice}`;
 }
 
 export async function evaluateUpdateStatus(
@@ -505,6 +687,7 @@ export async function evaluateUpdateStatus(
     fetcher,
     runningMcpVersion: runningVer,
     allowNetworkCheck: options.allowNetworkCheck,
+    forceRefresh: options.forceRefresh,
     ttlMs: options.ttlMs,
     nowMs: options.nowMs,
     fetchFn: options.fetchFn,
@@ -516,6 +699,15 @@ export async function evaluateUpdateStatus(
   const globalState = evaluateGlobalSkillsState(homeDir, latestVersion, fetcher);
   const projectState = evaluateProjectScriptsState(options.projectPath, latestVersion);
   const updateNeeded = mcpOutdated || globalState.outdated || projectState.outdated;
+  const recommendedCommand = updateNeeded
+    ? resolveRecommendedUpdateCommand({
+        mcpOutdated,
+        globalSkillsOutdated: globalState.outdated,
+        projectOutdated: projectState.outdated,
+        hasLocalScripts: projectState.hasLocalScripts,
+        hasLegacyLocalSkills: projectState.hasLegacyLocalSkills,
+      })
+    : null;
 
   return {
     update_needed: updateNeeded,
@@ -526,7 +718,7 @@ export async function evaluateUpdateStatus(
     mcp_outdated: mcpOutdated,
     global_skills_outdated: globalState.outdated,
     project_scripts_outdated: projectState.outdated,
-    recommended_command: updateNeeded ? RECOMMENDED_UPDATE_CMD : null,
+    recommended_command: recommendedCommand,
     agent_notice: updateNeeded
       ? buildAgentUpdateNotice({
           latestVersion,
@@ -534,6 +726,8 @@ export async function evaluateUpdateStatus(
           mcpOutdated,
           globalState,
           projectState,
+          recommendedCommand,
+          lang: options.lang,
         })
       : null,
   };
@@ -658,12 +852,22 @@ interface ExecuteGlobalSkillsSyncInput {
   readonly logFn: (message: string) => void;
 }
 
+function syncLatestCheckCacheFromManifest(fetcher: GitHubFetcher, blueprintVersion: string): void {
+  const cacheDir = fetcher.getCacheDir();
+  const cachedCheck = readLatestCheckCache(cacheDir);
+  const mergedLatest = pickHigherSemver(cachedCheck?.latest_version, blueprintVersion);
+  if (mergedLatest) {
+    writeLatestCheckCache(cacheDir, mergedLatest, Date.now());
+  }
+}
+
 async function executeGlobalSkillsSync(
   input: ExecuteGlobalSkillsSyncInput
 ): Promise<GlobalSkillAutoSyncResult> {
   const { homeDir, targetDirs, fetcher, logFn } = input;
   assertSafeGlobalTargetDirs(homeDir, targetDirs);
   const manifest = await fetcher.fetchManifest();
+  syncLatestCheckCacheFromManifest(fetcher, manifest.blueprint_version);
   const skillEntries = manifest.agent_governance_files.filter((item) =>
     item.path.startsWith(SKILLS_PREFIX)
   );

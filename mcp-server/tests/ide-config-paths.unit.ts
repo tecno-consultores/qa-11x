@@ -15,8 +15,10 @@ import {
   CODEX_MCP_REL_PATH,
   CONTINUE_MCP_REL_PATH,
   CURSOR_MCP_REL_PATH,
+  detectInstalledMcpClients,
   getBrowserMcpCandidatePaths,
   getDoctorIdeMcpTargets,
+  hasAnyQa11xMcpConfig,
   HERMES_CANONICAL_MCP_REL_PATH,
   HERMES_FALLBACK_MCP_REL_PATH,
   JUNIE_MCP_REL_PATH,
@@ -176,6 +178,57 @@ describe('ideConfigPaths & CLI help loaders', () => {
       expect(resolveActiveJsonMcpClientRelPath('claude-desktop', tmpHome, 'darwin')).toContain(
         'Library'
       );
+    } finally {
+      fs.rmSync(tmpHome, { recursive: true, force: true });
+    }
+  });
+
+  it('detects installed MCP clients and existing qa-11x registrations without false positives', () => {
+    const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'qa-detect-ide-clients-'));
+    try {
+      expect(detectInstalledMcpClients(tmpHome, 'linux')).toEqual([]);
+      expect(hasAnyQa11xMcpConfig(tmpHome, 'linux')).toBe(false);
+
+      // Antigravity dir must NOT false-positive gemini-cli when settings.json is absent
+      fs.mkdirSync(path.join(tmpHome, '.gemini', 'antigravity'), { recursive: true });
+      fs.mkdirSync(path.join(tmpHome, '.cursor'), { recursive: true });
+      fs.mkdirSync(path.join(tmpHome, '.claude'), { recursive: true });
+      fs.mkdirSync(path.join(tmpHome, '.junie'), { recursive: true });
+      fs.mkdirSync(path.join(tmpHome, '.continue'), { recursive: true });
+      const detected = detectInstalledMcpClients(tmpHome, 'linux');
+      expect(detected).toContain('antigravity');
+      expect(detected).toContain('cursor');
+      expect(detected).toContain('claude-code');
+      expect(detected).toContain('jetbrains-ai');
+      expect(detected).toContain('continue');
+      expect(detected).not.toContain('gemini-cli');
+
+      // Directory where a file is expected fails open cleanly
+      fs.mkdirSync(path.join(tmpHome, '.claude.json'), { recursive: true });
+      expect(hasAnyQa11xMcpConfig(tmpHome, 'linux')).toBe(false);
+
+      // Regular file where an IDE parent dir is expected must NOT false-positive
+      fs.mkdirSync(path.join(tmpHome, '.config'), { recursive: true });
+      fs.writeFileSync(path.join(tmpHome, '.config', 'zed'), 'not-a-directory\n', 'utf8');
+      expect(detectInstalledMcpClients(tmpHome, 'linux')).not.toContain('zed');
+
+      // Seed gemini-cli settings.json without qa-11x -> detected, still no qa-11x
+      fs.writeFileSync(path.join(tmpHome, '.gemini', 'settings.json'), '{"theme":"dark"}\n', 'utf8');
+      expect(detectInstalledMcpClients(tmpHome, 'linux')).toContain('gemini-cli');
+      expect(hasAnyQa11xMcpConfig(tmpHome, 'linux')).toBe(false);
+
+      // Seed cursor mcp.json containing qa-11x -> hasAnyQa11xMcpConfig true
+      const cursorPath = path.join(tmpHome, '.cursor', 'mcp.json');
+      fs.writeFileSync(cursorPath, '{"mcpServers":{"qa-11x":{"command":"npx"}}}\n', 'utf8');
+      expect(hasAnyQa11xMcpConfig(tmpHome, 'linux')).toBe(true);
+
+      // Unreadable file fails open gracefully
+      fs.chmodSync(cursorPath, 0o000);
+      try {
+        expect(hasAnyQa11xMcpConfig(tmpHome, 'linux')).toBe(false);
+      } finally {
+        fs.chmodSync(cursorPath, 0o600);
+      }
     } finally {
       fs.rmSync(tmpHome, { recursive: true, force: true });
     }

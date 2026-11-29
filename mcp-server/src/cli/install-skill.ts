@@ -18,11 +18,13 @@ import { consolidateLooseBackups } from './reconcile/repoHygiene.js';
 import { pickAt, reportDebugCatchError } from '../utils/diagnosticFormatter.js';
 import { resolveSafeProjectPath } from '../security/workspacePathValidator.js';
 import {
+  type ResolvedCliLang,
   hasHelpFlag,
   isSameResolvedDir,
   matchFlagValue,
   resolveCliProjectPath,
   resolveComparablePath,
+  suggestClosestToken,
 } from './cliArgHelpers.js';
 import { renderSubcommandHelpText, resolveCliHelpLang } from './commandCatalog.js';
 import type { AgentsTargetSpec, Manifest, ManifestFileEntry, OutputLanguageMode } from '../types.js';
@@ -284,12 +286,27 @@ const VALID_SKILL_TARGETS = new Set<string>([
   'auto',
 ]);
 
-export function assertValidSkillTarget(targetArg: string): void {
-  if (!VALID_SKILL_TARGETS.has(targetArg)) {
+const SKILL_TARGET_DISPLAY_LIST =
+  'auto, workspace, antigravity, gemini-cli, claude, cursor, windsurf, codex, hermes, opencode, copilot, agents, all';
+
+export function assertValidSkillTarget(
+  targetArg: string,
+  lang: ResolvedCliLang = 'es'
+): void {
+  if (VALID_SKILL_TARGETS.has(targetArg)) {
+    return;
+  }
+  const suggestion = suggestClosestToken(targetArg, VALID_SKILL_TARGETS);
+  if (lang === 'en') {
+    const hint = suggestion ? ` Did you mean '${suggestion}'?` : '';
     throw new Error(
-      `Destino --target inválido: '${targetArg}'. Valores permitidos: auto, workspace, antigravity, gemini-cli, claude, cursor, windsurf, codex, hermes, opencode, copilot, agents, all.`
+      `Invalid --target destination: '${targetArg}'.${hint} Allowed values: ${SKILL_TARGET_DISPLAY_LIST}.`
     );
   }
+  const hint = suggestion ? ` ¿Quisiste decir '${suggestion}'?` : '';
+  throw new Error(
+    `Destino --target inválido: '${targetArg}'.${hint} Valores permitidos: ${SKILL_TARGET_DISPLAY_LIST}.`
+  );
 }
 
 const SINGLE_GLOBAL_SKILL_TARGET_RELS: Readonly<Record<string, string>> = {

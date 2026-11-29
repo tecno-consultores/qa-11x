@@ -19,16 +19,21 @@ import {
   HERMES_FALLBACK_MCP_REL_PATH,
   OPENCODE_CANONICAL_MCP_REL_PATH,
   type JsonMcpClient,
+  detectInstalledMcpClients,
   resolveActiveJsonMcpClientRelPath,
   resolveGooseMcpRelPath,
   resolveZedMcpRelPath,
 } from '../utils/ideConfigPaths.js';
 import {
   type CliCommandOutput,
+  type ResolvedCliLang,
+  createMissingFlagErrorFormatter,
+  extractValidatedLangFlag,
   formatCliJson,
+  formatUnknownOptionError,
   hasHelpFlag,
   matchFlagValue,
-  stripValidatedLangFlags,
+  suggestClosestToken,
 } from './cliArgHelpers.js';
 import { renderSubcommandHelpText, resolveCliHelpLang } from './commandCatalog.js';
 
@@ -54,11 +59,12 @@ export const SUPPORTED_MCP_CLIENTS = [
   'trae',
   'continue',
   'goose',
+  'auto',
   'all',
 ] as const;
 
 export type SupportedMcpClient = (typeof SUPPORTED_MCP_CLIENTS)[number];
-type SingleMcpClient = Exclude<SupportedMcpClient, 'all'>;
+type SingleMcpClient = Exclude<SupportedMcpClient, 'all' | 'auto'>;
 
 export interface McpConfigCliDeps {
   readonly homeDir?: string;
@@ -76,7 +82,8 @@ const BACKUP_SUFFIX = '.11x-backup';
 const CODEX_SECTION_HEADER = '[mcp_servers.qa-11x]';
 const TOML_SECTION_HEADER_RE = /^\s*\[{1,2}[^[\]]+\]{1,2}/;
 const SECURE_FILE_MODE = 0o600;
-const ERROR_PREFIX = '❌ [mcp-config]';
+const SUBCMD_MCP_CONFIG = 'mcp-config' as const;
+const ERROR_PREFIX = `❌ [${SUBCMD_MCP_CONFIG}]`;
 const CLIENT_VALUE_FLAGS = new Set(['--client', '-c']);
 const TOOLSET_VALUE_FLAGS = new Set(['--toolset']);
 const JSON_MCP_CLIENTS = new Set<string>([
@@ -95,7 +102,7 @@ const JSON_MCP_CLIENTS = new Set<string>([
   'trae',
 ]);
 
-export const MCP_CONFIG_HELP_TEXT = renderSubcommandHelpText('mcp-config', 'en');
+export const MCP_CONFIG_HELP_TEXT = renderSubcommandHelpText(SUBCMD_MCP_CONFIG, 'en');
 
 type CommandMcpClient = 'claude-code' | 'vscode' | 'gemini-cli';
 type SpecialClient = 'opencode' | 'zed' | 'codex' | 'continue' | 'goose';
@@ -111,7 +118,24 @@ interface McpConfigParseState {
   pinVersion: boolean;
   dryRun: boolean;
   json: boolean;
+  lang: ResolvedCliLang;
 }
+
+const MCP_CONFIG_KNOWN_FLAGS: readonly string[] = [
+  '--client',
+  '-c',
+  '--print',
+  '--install',
+  '--pin-version',
+  '--latest',
+  '--toolset',
+  '--dry-run',
+  '--json',
+  '--lang',
+  '-l',
+  '--help',
+  '-h',
+];
 
 interface ClientSnippetPayload {
   readonly client: SingleMcpClient;
@@ -170,38 +194,46 @@ function applyMcpConfigBoolFlag(
 }
 
 function parseMcpConfigArgs(args: readonly string[]): McpConfigParseState {
+  const { cleanArgs, resolvedLang } = extractValidatedLangFlag(args, { defaultLang: 'es' });
   const state: McpConfigParseState = {
     clientRaw: 'antigravity',
     install: false,
     pinVersion: true,
     dryRun: false,
     json: false,
+    lang: resolvedLang,
   };
-  const cleanArgs = stripValidatedLangFlags(args);
+  const missingFlagFmt = createMissingFlagErrorFormatter(state.lang);
   for (let i = 0; i < cleanArgs.length; i += 1) {
     const token = pickAt(cleanArgs, i);
     if (applyMcpConfigBoolFlag(token, state)) {
       continue;
     }
-    const clientMatch = matchFlagValue(cleanArgs, i, CLIENT_VALUE_FLAGS);
+    const clientMatch = matchFlagValue(cleanArgs, i, CLIENT_VALUE_FLAGS, missingFlagFmt);
     if (clientMatch) {
       state.clientRaw = clientMatch.value;
       i += clientMatch.consumed;
       continue;
     }
-    const toolsetMatch = matchFlagValue(cleanArgs, i, TOOLSET_VALUE_FLAGS);
+    const toolsetMatch = matchFlagValue(cleanArgs, i, TOOLSET_VALUE_FLAGS, missingFlagFmt);
     if (toolsetMatch) {
       state.toolset = parseToolsetMode(toolsetMatch.value);
       i += toolsetMatch.consumed;
       continue;
     }
-    throw new Error(`Opción desconocida en mcp-config: '${token}'.`);
+    throw new Error(
+      formatUnknownOptionError(SUBCMD_MCP_CONFIG, token, MCP_CONFIG_KNOWN_FLAGS, state.lang)
+    );
   }
   return state;
 }
 
 function isSupportedClient(raw: string): raw is SupportedMcpClient {
   return (SUPPORTED_MCP_CLIENTS as readonly string[]).includes(raw);
+}
+
+function isSingleMcpClient(raw: string): raw is SingleMcpClient {
+  return isSupportedClient(raw) && raw !== 'all' && raw !== 'auto';
 }
 
 function buildPackageSpec(pinVersion: boolean): string {
@@ -681,14 +713,20 @@ const SPECIAL_INSTALL_PREPARERS: Readonly<
   },
 };
 
-function resolveHermesYamlNotice(client: SingleMcpClient, homeDir: string): string | undefined {
+function resolveHermesYamlNotice(
+  client: SingleMcpClient,
+  homeDir: string,
+  lang: ResolvedCliLang
+): string | undefined {
   if (client !== 'hermes') {
     return undefined;
   }
   const yamlPath = resolveSafeChildPath(homeDir, HERMES_FALLBACK_MCP_REL_PATH);
   const jsonPath = resolveSafeChildPath(homeDir, HERMES_CANONICAL_MCP_REL_PATH);
   if (fs.existsSync(yamlPath) && !fs.existsSync(jsonPath)) {
-    return `Detectado ${yamlPath}; si tu versión de Hermes usa YAML, agrega 'mcp_servers.qa-11x' allí también.`;
+    return lang === 'en'
+      ? `Detected ${yamlPath}; if your Hermes version uses YAML, add 'mcp_servers.qa-11x' there too.`
+      : `Detectado ${yamlPath}; si tu versión de Hermes usa YAML, agrega 'mcp_servers.qa-11x' allí también.`;
   }
   return undefined;
 }
@@ -715,7 +753,8 @@ function prepareClientInstall(
 function commitPlannedInstall(
   plan: PlannedClientInstall,
   ctx: SnippetTargetContext,
-  dryRun: boolean
+  dryRun: boolean,
+  lang: ResolvedCliLang
 ): ClientInstallOutcome {
   if (plan.kind === 'command') {
     return {
@@ -726,7 +765,7 @@ function commitPlannedInstall(
       snippet: plan.command,
     };
   }
-  const note = resolveHermesYamlNotice(plan.client, ctx.homeDir);
+  const note = resolveHermesYamlNotice(plan.client, ctx.homeDir, lang);
   if (dryRun) {
     return {
       client: plan.client,
@@ -763,13 +802,30 @@ function formatSnippetText(item: ClientSnippetPayload): string {
   return `${header}\n${item.snippet.trimEnd()}`;
 }
 
-function formatInstallOutcomeText(item: ClientInstallOutcome): string {
+function formatMcpReloadNote(
+  status: ClientInstallOutcome['status'],
+  lang: ResolvedCliLang
+): string {
+  if (status !== 'installed') {
+    return '';
+  }
+  return lang === 'en'
+    ? '\n  ⚠️ Restart or reload the MCP server in your IDE to apply the changes.'
+    : '\n  ⚠️ Reinicia o recarga el servidor MCP en tu IDE para aplicar los cambios.';
+}
+
+function formatInstallOutcomeText(item: ClientInstallOutcome, lang: ResolvedCliLang): string {
   if (item.kind === 'command') {
-    return `ℹ️ [mcp-config] ${item.client}: ejecuta manualmente el comando seguro (sin modificar $HOME):\n  ${item.command ?? ''}`;
+    const manualMsg =
+      lang === 'en'
+        ? `run the safe command manually (without modifying $HOME):\n  ${item.command ?? ''}`
+        : `ejecuta manualmente el comando seguro (sin modificar $HOME):\n  ${item.command ?? ''}`;
+    return `ℹ️ [mcp-config] ${item.client}: ${manualMsg}`;
   }
   const backupNote = item.backupPath ? ` | backup=${item.backupPath}` : '';
   const extraNote = item.note ? `\n  ℹ️ ${item.note}` : '';
-  return `✔ [mcp-config] client=${item.client} status=${item.status} target=${item.targetPath ?? ''}${backupNote}${extraNote}`;
+  const reloadNote = formatMcpReloadNote(item.status, lang);
+  return `✔ [mcp-config] client=${item.client} status=${item.status} target=${item.targetPath ?? ''}${backupNote}${extraNote}${reloadNote}`;
 }
 
 function handlePrintMode(
@@ -797,7 +853,7 @@ function handleInstallMode(
 ): CliCommandOutput {
   // Pre-validate every target file in memory before performing any write or backup on disk
   const plans = clients.map((client) => prepareClientInstall(client, ctx));
-  const outcomes = plans.map((plan) => commitPlannedInstall(plan, ctx, state.dryRun));
+  const outcomes = plans.map((plan) => commitPlannedInstall(plan, ctx, state.dryRun, state.lang));
   if (state.json) {
     const jsonBody =
       outcomes.length === 1
@@ -805,7 +861,36 @@ function handleInstallMode(
         : { packageSpec: ctx.pkgSpec, dryRun: state.dryRun, results: outcomes };
     return { exitCode: 0, output: formatCliJson(jsonBody) };
   }
-  return { exitCode: 0, output: outcomes.map(formatInstallOutcomeText).join('\n') };
+  return {
+    exitCode: 0,
+    output: outcomes.map((outcome) => formatInstallOutcomeText(outcome, state.lang)).join('\n'),
+  };
+}
+
+function resolveTargetMcpClients(
+  clientRaw: SupportedMcpClient,
+  homeDir: string,
+  platform: NodeJS.Platform
+): readonly SingleMcpClient[] {
+  if (clientRaw === 'all') {
+    return SUPPORTED_MCP_CLIENTS.filter(isSingleMcpClient);
+  }
+  if (clientRaw === 'auto') {
+    const detected = detectInstalledMcpClients(homeDir, platform).filter(isSingleMcpClient);
+    return detected.length > 0 ? detected : ['antigravity'];
+  }
+  return [clientRaw];
+}
+
+function formatUnsupportedClientError(rawClient: string, lang: ResolvedCliLang): string {
+  const suggestion = suggestClosestToken(rawClient, SUPPORTED_MCP_CLIENTS);
+  const supported = SUPPORTED_MCP_CLIENTS.join(', ');
+  if (lang === 'en') {
+    const hint = suggestion ? ` Did you mean '${suggestion}'?` : '';
+    return `${ERROR_PREFIX} Unsupported client: '${rawClient}'.${hint} Supported: ${supported}.`;
+  }
+  const hint = suggestion ? ` ¿Quisiste decir '${suggestion}'?` : '';
+  return `${ERROR_PREFIX} Cliente no soportado: '${rawClient}'.${hint} Soportados: ${supported}.`;
 }
 
 export function runMcpConfigCli(
@@ -815,7 +900,7 @@ export function runMcpConfigCli(
   if (hasHelpFlag(args)) {
     return {
       exitCode: 0,
-      output: renderSubcommandHelpText('mcp-config', resolveCliHelpLang(args)),
+      output: renderSubcommandHelpText(SUBCMD_MCP_CONFIG, resolveCliHelpLang(args)),
     };
   }
   try {
@@ -823,21 +908,19 @@ export function runMcpConfigCli(
     if (!isSupportedClient(state.clientRaw)) {
       return {
         exitCode: 1,
-        output: `${ERROR_PREFIX} Cliente no soportado: '${state.clientRaw}'. Soportados: ${SUPPORTED_MCP_CLIENTS.join(', ')}.`,
+        output: formatUnsupportedClientError(state.clientRaw, state.lang),
         isError: true,
       };
     }
     const homeDir = resolveSafeHomeDir(deps.homeDir);
+    const platform = deps.platform ?? process.platform;
     const ctx: SnippetTargetContext = {
       pkgSpec: buildPackageSpec(state.pinVersion),
       ...(state.toolset !== undefined ? { toolset: state.toolset } : {}),
       homeDir,
-      platform: deps.platform ?? process.platform,
+      platform,
     };
-    const targetClients: readonly SingleMcpClient[] =
-      state.clientRaw === 'all'
-        ? SUPPORTED_MCP_CLIENTS.filter((c): c is SingleMcpClient => c !== 'all')
-        : [state.clientRaw];
+    const targetClients = resolveTargetMcpClients(state.clientRaw, homeDir, platform);
 
     return state.install
       ? handleInstallMode(targetClients, ctx, state)

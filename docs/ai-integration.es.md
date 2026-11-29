@@ -219,20 +219,22 @@ mcp_servers:
 
 ### 6.5. Auto-Sincronización Global en Arranque, Detección `update_available` y Validación Criptográfica
 
-Introducido en `v2.20.0` (y activo en `v3.12.0`), `@sinfallas/mcp-qa-11x` incorpora tres mecanismos automáticos de ciclo de vida:
+Introducido en `v2.20.0` (y activo en `v3.12.0`), `@sinfallas/mcp-qa-11x` incorpora cuatro mecanismos automáticos de ciclo de vida:
 1. **Sello `.qa-11x-version`:** `install-skill` (tanto vía CLI como `scripts/install-skill.sh`) estampa `.qa-11x-version` en los directorios de skills y en `<proyecto>/.agents/.qa-11x-version` al instalar `--include-scripts`.
-2. **Auto-Sync Silencioso en Segundo Plano (`stdio`):** En cada arranque del servidor MCP sobre `stdio`, sincroniza de forma no bloqueante (verificando `ETag` + `SHA-256` contra `manifest.json`) las skills globales ya instaladas (`~/.gemini`, `~/.claude`, `~/.cursor`, `~/.codeium/windsurf`, `~/.codex`, `~/.hermes`) preservando el idioma configurado en `~/.gemini/GEMINI.md`.
-3. **Aviso Estructurado `update_available` (TTL 24 h *Fail-Open*):** Las herramientas `inspect_project_config` y `certify_11x_gate` devuelven `update_available` para que el propio asistente notifique en el chat si el servidor MCP, las skills globales o los scripts locales del proyecto requieren actualización.
+2. **Auto-Sync Silencioso en Segundo Plano (`stdio`) y Caché de Versiones Unificada:** En cada arranque del servidor MCP sobre `stdio`, sincroniza de forma no bloqueante (verificando `ETag` + `SHA-256` contra `manifest.json`) las skills globales ya instaladas (`~/.gemini`, `~/.claude`, `~/.cursor`, `~/.codeium/windsurf`, `~/.codex`, `~/.hermes`) preservando el idioma configurado en `~/.gemini/GEMINI.md` y unificando `latest-version-check.json` con `manifest.blueprint_version`. Usa `QA_DISABLE_AUTO_SYNC=1` para suprimir escrituras en `$HOME` sin silenciar avisos de actualización.
+3. **Aviso Estructurado `update_available` y `SessionUpdateNotifier` *Once-Per-Session* (TTL 2 h *Stale-While-Revalidate*):** `DEFAULT_VERSION_TTL_MS` es `2 h` (`7_200_000 ms`, configurable vía `QA_VERSION_CHECK_TTL_MS`, seguro offline con `QA_OFFLINE=1`). Al arrancar, `SessionUpdateNotifier.warmUp()` refresca metadatos en segundo plano (`0 ms` de bloqueo) y anexa un bloque no mutante `content[1]` (`⚠️ [QA-11X UPDATE] ...`) **una sola vez por versión y alcance** en cualquier herramienta MCP (incluidas `inspect_project_config` y `certify_11x_gate`), recomendando el comando exacto contextual (`upgrade` vs `upgrade --include-scripts --init-agents --reconcile` vs `install-skill`). Usa `QA_DISABLE_UPDATE_NOTICE=1` para silenciar los avisos de sesión.
+4. **`upgrade` Unificado con Soporte de Proyecto:** `upgrade` admite `--include-scripts`, `--init-agents`, `--reconcile` y `--project-path`/`-p`/`--dir` para purgar cachés `_npx`/blueprints y actualizar tanto skills globales como scripts locales del proyecto en un solo comando.
 
 Para diagnosticar tu entorno o purgar entradas antiguas de `@sinfallas/mcp-qa-11x` en las cachés de `npx` (`~/.npm/_npx`) y blueprints (`~/.cache/qa-11x-blueprints`) sin borrar paquetes de otras herramientas, ejecuta `doctor` y `upgrade`:
 
 #### 1. Actualización Quirúrgica de Cachés y Rehidratación Completa
 ```bash
-# A. Inspeccionar origen del binario activo, cachés _npx, sellos de skills, configs de IDEs y Docker:
+# A. Inspeccionar origen del binario activo, cachés _npx, sellos de skills, configs de IDEs (compacto; usa --verbose para ver todos) y Docker:
 npx -y @sinfallas/mcp-qa-11x@latest doctor
 
-# B. Actualización quirúrgica (limpia solo cachés de @sinfallas/mcp-qa-11x + resincroniza skills globales):
+# B. Actualización quirúrgica (limpia solo cachés de @sinfallas/mcp-qa-11x + resincroniza skills globales, opcionalmente actualizando scripts locales y AGENTS.md):
 npx -y @sinfallas/mcp-qa-11x@latest upgrade
+npx -y @sinfallas/mcp-qa-11x@latest upgrade --include-scripts --init-agents --reconcile
 
 # C. Limpieza quirúrgica solo de cachés (alias: cache-clean) o reseteo total manual en un proyecto:
 npx -y @sinfallas/mcp-qa-11x@latest upgrade --cache-only

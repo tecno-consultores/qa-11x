@@ -224,3 +224,83 @@ export function getBrowserMcpCandidatePaths(
     target.relPaths.map((relPath) => path.join(baseHome, relPath))
   );
 }
+
+const CLIENT_ROOT_DIR_OVERRIDES: Readonly<Record<string, string>> = {
+  claude: '.claude',
+  'jetbrains-ai': '.junie',
+  continue: '.continue',
+};
+
+function isExistingFile(fullPath: string): boolean {
+  try {
+    return fs.statSync(fullPath).isFile();
+  } catch {
+    return false;
+  }
+}
+
+function isExistingDirectory(fullPath: string): boolean {
+  try {
+    return fs.statSync(fullPath).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+function isIdeTargetPresentInHome(homeDir: string, target: IdeMcpTargetSpec): boolean {
+  for (const relPath of target.relPaths) {
+    if (isExistingFile(path.join(homeDir, relPath))) {
+      return true;
+    }
+    if (target.client === 'gemini-cli' || target.client === 'claude') {
+      continue;
+    }
+    const parentRel = path.dirname(relPath);
+    if (parentRel !== '.' && isExistingDirectory(path.join(homeDir, parentRel))) {
+      return true;
+    }
+  }
+  const rootOverride = Object.hasOwn(CLIENT_ROOT_DIR_OVERRIDES, target.client)
+    ? CLIENT_ROOT_DIR_OVERRIDES[target.client]
+    : undefined;
+  return rootOverride !== undefined && isExistingDirectory(path.join(homeDir, rootOverride));
+}
+
+/** Detects installed IDE/CLI MCP clients in `$HOME` by reusing canonical doctor targets. */
+export function detectInstalledMcpClients(
+  homeDir: string,
+  platform: NodeJS.Platform = process.platform
+): string[] {
+  const detected: string[] = [];
+  for (const target of getDoctorIdeMcpTargets(platform)) {
+    if (!isIdeTargetPresentInHome(homeDir, target)) {
+      continue;
+    }
+    const clientId = target.client === 'claude' ? 'claude-code' : target.client;
+    if (!detected.includes(clientId)) {
+      detected.push(clientId);
+    }
+  }
+  return detected;
+}
+
+function fileContainsQa11x(fullPath: string): boolean {
+  if (!fs.existsSync(fullPath)) {
+    return false;
+  }
+  try {
+    return fs.statSync(fullPath).isFile() && fs.readFileSync(fullPath, 'utf-8').includes('qa-11x');
+  } catch {
+    return false;
+  }
+}
+
+/** Returns true if any detected IDE MCP config in `$HOME` already references `qa-11x`. */
+export function hasAnyQa11xMcpConfig(
+  homeDir: string,
+  platform: NodeJS.Platform = process.platform
+): boolean {
+  return getDoctorIdeMcpTargets(platform).some((target) =>
+    target.relPaths.some((relPath) => fileContainsQa11x(path.join(homeDir, relPath)))
+  );
+}

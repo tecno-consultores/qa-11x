@@ -17,10 +17,14 @@ import {
   attachPromptGuard,
   createConfiguredMcpServer,
   dispatchCliArgs,
+  getInteractiveTtyNotice,
   getRegisteredSurfaceCounts,
+  main,
 } from '../src/index.js';
 import { createMcpServer, getServerDispatcherRegistry } from '../src/server.js';
 import { GitHubFetcher, MCP_SERVER_VERSION, MCP_STANDARD_EDITION } from '../src/services/github-fetcher.js';
+import { SessionUpdateNotifier } from '../src/services/session-update-notifier.js';
+import { LATEST_CHECK_CACHE_FILENAME } from '../src/services/version-manager.js';
 import { toAllureDiagnosticEnvelope } from '../src/utils/diagnosticFormatter.js';
 import { TaskStateGuard } from '../src/utils/taskStateGuard.js';
 
@@ -586,6 +590,27 @@ describe('Live MCP Protocol & CLI Parity Integration (InMemoryTransport + StdioC
     expect(INTERACTIVE_TTY_NOTICE).toContain(
       `(${EXPECTED_TOOLS_COUNT} tools, ${EXPECTED_RESOURCES_COUNT} resources)`
     );
+    expect(INTERACTIVE_TTY_NOTICE).toContain('Step A — Global machine setup');
+    expect(INTERACTIVE_TTY_NOTICE).toContain('Step B — Per repository (Thin-Repo)');
+    expect(INTERACTIVE_TTY_NOTICE).toContain('mcp-config --client auto --install');
+    const esTtyNotice = getInteractiveTtyNotice(undefined, 'es');
+    expect(esTtyNotice).toContain('Paso A — Setup global');
+    expect(esTtyNotice).toContain('Paso B — En cada repositorio (Thin-Repo)');
+    expect(await dispatchCliArgs(['--lang=es', '--stdio'])).toBe('stdio-forced');
+    const esLogs: string[] = [];
+    const esTtyLogSpy = vi.spyOn(console, 'log').mockImplementation((msg?: unknown) => {
+      esLogs.push(typeof msg === 'string' ? msg : JSON.stringify(msg ?? ''));
+    });
+    try {
+      await main(['--lang', 'es'], undefined, {
+        isStdinTty: true,
+        exitFn: () => undefined,
+        autoSyncFn: () => Promise.resolve(),
+      });
+    } finally {
+      esTtyLogSpy.mockRestore();
+    }
+    expect(esLogs[0]).toContain('Paso A — Setup global');
 
     const envelope = toAllureDiagnosticEnvelope({
       stageId: 'live-mcp-protocol',
@@ -897,4 +922,70 @@ describe('Live MCP Protocol & CLI Parity Integration (InMemoryTransport + StdioC
       }
     }
   }, 30_000);
+
+  it('emite aviso once-per-session content[1] [QA-11X UPDATE] en la 1a tool MCP y solo content[0] en la 2a llamada (InMemoryTransport)', async () => {
+    const tmpRoot = createTempRoot();
+    const wsDir = path.join(tmpRoot, 'ws-update-e2e');
+    const cacheDir = path.join(tmpRoot, 'cache-update-e2e');
+    const homeDir = path.join(tmpRoot, 'home-update-e2e');
+    fs.mkdirSync(wsDir, { recursive: true });
+    fs.mkdirSync(cacheDir, { recursive: true });
+    fs.mkdirSync(homeDir, { recursive: true });
+    seedTargetWorkspace(wsDir);
+    fs.writeFileSync(
+      path.join(cacheDir, LATEST_CHECK_CACHE_FILENAME),
+      JSON.stringify({ latest_version: '9.9.9', checked_at_ms: Date.now() }),
+      'utf-8'
+    );
+
+    const prevAllowedRoots = process.env.QA11X_WORKSPACE_ROOTS;
+    process.env.QA11X_WORKSPACE_ROOTS = tmpRoot;
+    const fetcher = new GitHubFetcher({ cacheDir });
+    const sessionNotifier = new SessionUpdateNotifier({
+      fetcher,
+      homeDir,
+      runningMcpVersion: '2.0.0',
+      enabled: true,
+      env: { QA_OFFLINE: '1' },
+      lang: 'en',
+    });
+    const { server: mcpServer } = createConfiguredMcpServer({
+      fetcher,
+      guardOptions: { sessionNotifier },
+    });
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    const client = new Client({ name: 'qa-update-e2e', version: '1.0.0' }, { capabilities: {} });
+
+    try {
+      await mcpServer.connect(serverTransport);
+      await client.connect(clientTransport);
+
+      const firstCall = await client.callTool({
+        name: 'audit_security_stig_owasp',
+        arguments: { project_path: wsDir },
+      });
+      const firstContent = Array.isArray(firstCall.content) ? firstCall.content : [];
+      expect(firstContent).toHaveLength(2);
+      expect(() => {
+        JSON.parse((firstContent[0] as { text: string }).text);
+      }).not.toThrow();
+      expect((firstContent[1] as { text: string }).text).toContain('⚠️ [QA-11X UPDATE]');
+      expect((firstContent[1] as { text: string }).text).toContain('9.9.9');
+
+      const secondCall = await client.callTool({
+        name: 'audit_security_stig_owasp',
+        arguments: { project_path: wsDir },
+      });
+      const secondContent = Array.isArray(secondCall.content) ? secondCall.content : [];
+      expect(secondContent).toHaveLength(1);
+    } finally {
+      await client.close();
+      await mcpServer.close();
+      if (prevAllowedRoots === undefined) {
+        delete process.env.QA11X_WORKSPACE_ROOTS;
+      } else {
+        process.env.QA11X_WORKSPACE_ROOTS = prevAllowedRoots;
+      }
+    }
+  });
 });

@@ -34,11 +34,15 @@ vi.mock('node:child_process', async (importOriginal) => {
 });
 
 import {
+  extractValidatedLangFlag,
   formatCliJson,
+  formatInvalidChoiceError,
+  formatUnknownOptionError,
   hasHelpFlag,
   matchFlagValue,
   readNextFlagValue,
   resolveCliProjectPath,
+  suggestClosestToken,
 } from '../src/cli/cliArgHelpers.js';
 import { AUDIT_HELP_TEXT } from '../src/cli/audit-cli.js';
 import {
@@ -160,6 +164,53 @@ describe('CLI Arg Helpers, Doctor & Upgrade Subcommands (QA-11X)', () => {
       expect(matchFlagValue(['--unknown=x'], 0, new Set(['--target']))).toBeNull();
       expect(matchFlagValue(['--target'], 5, new Set(['--target']))).toBeNull();
       expect(() => matchFlagValue(['-t='], 0, new Set(['-t']))).toThrow(/requiere un valor/);
+
+      // extractValidatedLangFlag priority: --lang > QA_OUTPUT_LANG > LC_ALL/LANG > default
+      expect(extractValidatedLangFlag(['--lang', 'en', '--json'], { env: { LANG: 'es_ES.UTF-8' } })).toEqual({
+        cleanArgs: ['--json'],
+        explicitLang: 'en',
+        resolvedLang: 'en',
+      });
+      expect(extractValidatedLangFlag(['--lang', 'auto'], { env: { QA_OUTPUT_LANG: 'es' } }).resolvedLang).toBe('es');
+      expect(extractValidatedLangFlag([], { env: { LC_ALL: 'es_VE.UTF-8' } }).resolvedLang).toBe('es');
+      expect(extractValidatedLangFlag([], { env: { LANG: 'en_US.UTF-8' }, defaultLang: 'es' }).resolvedLang).toBe('en');
+      expect(extractValidatedLangFlag([], { env: { LANG: 'fr_FR.UTF-8' } }).resolvedLang).toBe('en');
+      expect(extractValidatedLangFlag([], { env: {} }).resolvedLang).toBe('en');
+
+      // suggestClosestToken (Levenshtein <= 2 + prefix fallback) & bilingual formatters
+      expect(suggestClosestToken('sec', ['security', 'pyramid', 'vibe', 'calm', 'all'])).toBe('security');
+      expect(suggestClosestToken('x', ['security', 'pyramid'])).toBeNull();
+      expect(suggestClosestToken('doctr', ['doctor', 'upgrade', 'audit'])).toBe('doctor');
+      expect(suggestClosestToken('   ', ['doctor'])).toBeNull();
+      expect(suggestClosestToken('zzzzzz', ['doctor', 'audit'])).toBeNull();
+      expect(suggestClosestToken('fr', ['en', 'es', 'auto'])).toBeNull();
+      expect(suggestClosestToken('-z', ['-l', '-h', '-p'])).toBeNull();
+      expect(suggestClosestToken('--', ['--json', '--help'])).toBeNull();
+      expect(
+        formatInvalidChoiceError({ label: '--mode', value: 'sec', allowed: ['security', 'vibe'], lang: 'en' })
+      ).toContain("Did you mean 'security'?");
+      expect(
+        formatInvalidChoiceError({ label: '--mode', value: 'sec', allowed: ['security', 'vibe'], lang: 'es' })
+      ).toContain("¿Quisiste decir 'security'?");
+      expect(formatUnknownOptionError('doctor', '--verbos', ['--verbose', '--json'], 'en')).toContain(
+        "Did you mean '--verbose'?"
+      );
+      expect(formatUnknownOptionError('doctor', '--verbos', ['--verbose', '--json'], 'es')).toContain(
+        "¿Quisiste decir '--verbose'?"
+      );
+      expect(formatUnknownOptionError('doctor', '--zzzz', ['--verbose'], 'en')).not.toContain(
+        'Did you mean'
+      );
+      expect(formatUnknownOptionError('doctor', '--zzzz', ['--verbose'], 'es')).not.toContain(
+        'Quisiste decir'
+      );
+      expect(
+        formatInvalidChoiceError({ label: '--mode', value: 'zzzz', allowed: ['security'], lang: 'en' })
+      ).not.toContain('Did you mean');
+      expect(
+        formatInvalidChoiceError({ label: '--mode', value: 'zzzz', allowed: ['security'], lang: 'es' })
+      ).not.toContain('Quisiste decir');
+      expect(() => extractValidatedLangFlag(['--lang'])).toThrow(/Flag --lang requires a valid value/);
     });
   });
 
@@ -347,9 +398,70 @@ describe('CLI Arg Helpers, Doctor & Upgrade Subcommands (QA-11X)', () => {
       expect(textRes.output).toContain('sin estampa');
       expect(textRes.output).toContain('qa-11x activo');
       expect(textRes.output).toContain('sin qa-11x');
-      expect(textRes.output).toContain('no encontrado');
+      expect(textRes.output).toContain('IDEs no detectados; usa --verbose');
       expect(textRes.output).toContain('Graphify AST: presente');
       expect(textRes.output).toContain('Actualización:');
+      expect(textRes.output).toContain('Siguientes pasos:');
+      expect(textRes.output).toContain('upgrade --cache-only');
+
+      const verboseRes = await runDoctorCli([projDir, '--verbose'], {
+        cwd: tmpRoot,
+        homeDir,
+        fetchFn: mockFetch,
+        dockerProbeFn: () => '27.3.1',
+      });
+      expect(verboseRes.exitCode).toBe(0);
+      expect(verboseRes.output).toContain('no encontrado');
+      expect(verboseRes.output).not.toContain('usa --verbose');
+
+      const enDoctorRes = await runDoctorCli([projDir, '--lang', 'en'], {
+        cwd: tmpRoot,
+        homeDir,
+        fetchFn: mockFetch,
+        dockerProbeFn: () => '27.3.1',
+      });
+      expect(enDoctorRes.exitCode).toBe(0);
+      expect(enDoctorRes.output).toContain('Project:');
+      expect(enDoctorRes.output).toContain('omitted');
+      expect(enDoctorRes.output).toContain('Next steps:');
+      expect(enDoctorRes.output).toContain('Update:');
+
+      const typoDoctor = await runDoctorCli(['--verbos', '--lang', 'en'], { cwd: projDir, homeDir });
+      expect(typoDoctor.exitCode).toBe(1);
+      expect(typoDoctor.output).toContain("Did you mean '--verbose'?");
+
+      const extraPosEn = await runDoctorCli([projDir, tmpRoot, '--lang', 'en'], { cwd: projDir, homeDir });
+      expect(extraPosEn.exitCode).toBe(1);
+      expect(extraPosEn.output).toContain('Unexpected positional argument');
+
+      // EN global $HOME mode with Docker stopped covers EN home project line, EN Docker blocker next step & EN default tier
+      const enHomeDockerDown = await runDoctorCli(['--offline', '--lang', 'en'], {
+        cwd: homeDir,
+        homeDir,
+        dockerProbeFn: () => null,
+      });
+      expect(enHomeDockerDown.exitCode).toBe(1);
+      expect(enHomeDockerDown.output).toContain('global $HOME mode; stacks: none');
+      expect(enHomeDockerDown.output).toContain('A running Docker Engine is mandatory');
+      expect(enHomeDockerDown.output).toContain('Start or install Docker Engine');
+
+      // EN confirmed tier + no multi-cache covers confirmed label and clean multiCache branch
+      const cleanEnHome = path.join(tmpRoot, 'clean-en-home');
+      const cleanEnProj = path.join(tmpRoot, 'clean-en-proj');
+      writeFile(path.join(cleanEnHome, '.claude', 'skills', 'qa-11x-architect', 'SKILL.md'), '# s');
+      writeVersionStamp(path.join(cleanEnHome, '.claude', 'skills'), MCP_SERVER_VERSION);
+      writeFile(path.join(cleanEnHome, '.cursor', 'mcp.json'), '{"mcpServers":{"qa-11x":{}}}');
+      writeFile(
+        path.join(cleanEnProj, '.qa-11x.json'),
+        JSON.stringify({ schemaVersion: 3, tier: 'standard', tierConfirmedByUser: true, lang: 'en', stacks: [], governanceDocs: {}, ruleZeroEphemeralDocker: true })
+      );
+      const cleanEnDoc = await runDoctorCli([cleanEnProj, '--offline', '--lang', 'en'], {
+        cwd: cleanEnProj,
+        homeDir: cleanEnHome,
+        dockerProbeFn: () => '27.5.1',
+      });
+      expect(cleanEnDoc.exitCode).toBe(0);
+      expect(cleanEnDoc.output).toContain('Active tier: standard (confirmed)');
     });
 
     it('exercises defaultDockerProbe (success, empty output, and thrown ENOENT) and empty stacks text', async () => {
@@ -871,10 +983,146 @@ describe('CLI Arg Helpers, Doctor & Upgrade Subcommands (QA-11X)', () => {
       expect(textDiag.output).toContain('Conectores globales $HOME:');
       expect(textDiag.output).toContain('⚠️>1536B');
 
+      // English mode localizes all IDE config & stamp drift warnings without Spanglish
+      const openCodePath = path.join(diagHome, '.config', 'opencode', 'opencode.json');
+      fs.mkdirSync(path.dirname(openCodePath), { recursive: true });
+      fs.writeFileSync(
+        openCodePath,
+        JSON.stringify({ mcp: { servers: { 'qa-11x': { command: ['npx', '-y', '@sinfallas/mcp-qa-11x@3.12.0'] } } } }),
+        'utf-8'
+      );
+      const enDiag = await runDoctorCli([diagProj, '--offline', '--lang', 'en'], {
+        cwd: diagProj,
+        homeDir: diagHome,
+        platform: 'linux',
+        dockerProbeFn: () => null,
+      });
+      expect(enDiag.output).toContain('Detected two mcp_config.json files under ~/.gemini/');
+      expect(enDiag.output).toContain('without a pinned version');
+      expect(enDiag.output).toContain('legacy schema');
+      expect(enDiag.output).toContain('Drift in');
+
+      const missingProjEn = await runDoctorCli(['--project-path', '--lang', 'en'], {
+        cwd: diagProj,
+        homeDir: diagHome,
+      });
+      expect(missingProjEn.exitCode).toBe(1);
+      expect(missingProjEn.output).toContain('Flag --project-path requires a valid value.');
+
       const badStampDir = path.join(tmpRoot, 'bad-stamp');
       fs.mkdirSync(badStampDir, { recursive: true });
       fs.writeFileSync(path.join(badStampDir, '.qa-11x-version'), '{corrupt json', 'utf-8');
       expect(readVersionStampData(badStampDir)).toBeNull();
+    });
+
+    it('forwards --include-scripts, --init-agents, and --project-path in upgrade, honors --lang en, and suggests closest subcommand/flag in cli.ts', async () => {
+      const installSpy = vi.fn().mockResolvedValue(undefined);
+      const fetcher = new GitHubFetcher({ cacheDir: path.join(tmpRoot, 'bp-upg-flags') });
+      expect(UPGRADE_HELP_TEXT).toContain('--include-scripts');
+      expect(UPGRADE_HELP_TEXT).toContain('--init-agents');
+      expect(UPGRADE_HELP_TEXT).toContain('--project-path');
+
+      const projUpgrade = await runUpgradeCli(
+        ['--include-scripts', '--init-agents', '--reconcile', '-p', projDir, '--lang', 'en', '--json'],
+        { homeDir, cwd: tmpRoot, fetcher, installSkillRunner: installSpy }
+      );
+      expect(projUpgrade.exitCode).toBe(0);
+      expect(installSpy).toHaveBeenCalledWith(
+        [
+          '--target',
+          'all',
+          '--reconcile',
+          '--include-scripts',
+          '--init-agents',
+          '--project-path',
+          projDir,
+          '--lang',
+          'en',
+        ],
+        fetcher,
+        expect.objectContaining({ homeDir, cwd: tmpRoot })
+      );
+      const report = JSON.parse(projUpgrade.output) as UpgradeReport;
+      expect(report.include_scripts).toBe(true);
+      expect(report.init_agents).toBe(true);
+      expect(report.project_path).toBe(projDir);
+      expect(report.reload_notice).toContain('Restart or reload the MCP server');
+
+      // English & Spanish target errors with/without didYouMean, missing flag EN, =value flag typo, and dry-run traversal block
+      const badTargetEn = await runUpgradeCli(['--target=claud', '--lang', 'en'], { homeDir });
+      expect(badTargetEn.exitCode).toBe(1);
+      expect(badTargetEn.output).toContain("Invalid --target destination: 'claud'");
+      expect(badTargetEn.output).toContain("Did you mean 'claude'?");
+
+      const badTargetEnNoHint = await runUpgradeCli(['--target=zzzz', '--lang', 'en'], { homeDir });
+      expect(badTargetEnNoHint.exitCode).toBe(1);
+      expect(badTargetEnNoHint.output).not.toContain('Did you mean');
+
+      const badTargetEsHint = await runUpgradeCli(['--target=claud'], { homeDir });
+      expect(badTargetEsHint.exitCode).toBe(1);
+      expect(badTargetEsHint.output).toContain("¿Quisiste decir 'claude'?");
+
+      const missingTargetEn = await runUpgradeCli(['--target', '--lang', 'en'], { homeDir });
+      expect(missingTargetEn.exitCode).toBe(1);
+      expect(missingTargetEn.output).toContain('Flag --target requires a valid value.');
+
+      const eqTypoUpgrade = await runUpgradeCli(['--includ-scripts=1', '--lang', 'en'], { homeDir });
+      expect(eqTypoUpgrade.exitCode).toBe(1);
+      expect(eqTypoUpgrade.output).toContain("Did you mean '--include-scripts'?");
+
+      const travUpgrade = await runUpgradeCli(
+        ['--include-scripts', '--project-path', '../../../etc', '--dry-run', '--lang', 'en'],
+        { homeDir, cwd: projDir }
+      );
+      expect(travUpgrade.exitCode).toBe(1);
+      expect(travUpgrade.output).toContain('SEC-PATH-01');
+
+      const enTextUpgrade = await runUpgradeCli(['--dry-run', '--lang', 'en'], { homeDir });
+      expect(enTextUpgrade.exitCode).toBe(0);
+      expect(enTextUpgrade.output).toContain('targets=');
+
+      const enAppliedUpgrade = await runUpgradeCli(['--cache-only', '--lang', 'en'], { homeDir });
+      expect(enAppliedUpgrade.exitCode).toBe(0);
+      expect(enAppliedUpgrade.output).toContain('APPLIED');
+
+      const typoUpgrade = await runUpgradeCli(['--reconcil'], { homeDir });
+      expect(typoUpgrade.exitCode).toBe(1);
+      expect(typoUpgrade.output).toContain("¿Quisiste decir '--reconcile'?");
+
+      // cli.ts didYouMean for unknown subcommand & unknown flag (EN & ES)
+      const errs: string[] = [];
+      const typoCmdEn = await runCli(['doctr'], { cwd: projDir, errorLog: (m) => errs.push(m) });
+      expect(typoCmdEn.exitCode).toBe(1);
+      expect(typoCmdEn.errorMessage).toContain("Did you mean 'doctor'?");
+
+      const typoCmdEs = await runCli(['doctr', '--lang', 'es'], { cwd: projDir, errorLog: (m) => errs.push(m) });
+      expect(typoCmdEs.exitCode).toBe(1);
+      expect(typoCmdEs.errorMessage).toContain("¿Quisiste decir 'doctor'?");
+
+      const typoCmdBadLang = await runCli(['doctr', '--lang', 'invalid-lang'], {
+        cwd: projDir,
+        errorLog: (m) => errs.push(m),
+      });
+      expect(typoCmdBadLang.exitCode).toBe(1);
+      expect(typoCmdBadLang.errorMessage).toContain("Did you mean 'doctor'?");
+
+      const typoFlagQs = await runCli(['quickstart', '--dry-rn'], { cwd: projDir, errorLog: (m) => errs.push(m) });
+      expect(typoFlagQs.exitCode).toBe(1);
+      expect(typoFlagQs.errorMessage).toContain("Did you mean '--dry-run'?");
+
+      const typoFlagInstall = await runCli(['install-skill', '--includ-scripts', '--lang', 'es'], {
+        cwd: projDir,
+        errorLog: (m) => errs.push(m),
+      });
+      expect(typoFlagInstall.exitCode).toBe(1);
+      expect(typoFlagInstall.errorMessage).toContain("¿Quisiste decir '--include-scripts'?");
+
+      // version accepts --lang en|es; stdio-only dispatcher rejects invalid --lang values
+      expect(await dispatchCliArgs(['version', '--lang', 'en'], fetcher)).toBe(0);
+      expect(await dispatchCliArgs(['--version', '-l', 'es'], fetcher)).toBe(0);
+      await expect(dispatchCliArgs(['--lang', 'fr'], fetcher)).rejects.toThrow(/Invalid value for --lang/);
+      await expect(dispatchCliArgs(['--lang=eng'], fetcher)).rejects.toThrow(/Did you mean 'en'/);
+      expect(await dispatchCliArgs(['--lang'], fetcher)).toBe(1);
     });
   });
 });

@@ -7,11 +7,14 @@ import type { BlastRadiusResult } from '../types.js';
 import { pickAt } from '../utils/diagnosticFormatter.js';
 import {
   type CliCommandOutput,
+  type ResolvedCliLang,
+  createMissingFlagErrorFormatter,
+  extractValidatedLangFlag,
   formatCliJson,
+  formatUnknownOptionError,
   hasHelpFlag,
   matchFlagValue,
   resolveCliProjectPath,
-  stripValidatedLangFlags,
 } from './cliArgHelpers.js';
 import { renderSubcommandHelpText, resolveCliHelpLang } from './commandCatalog.js';
 
@@ -22,9 +25,10 @@ export interface BlastRadiusCliDeps {
   readonly graphBuilder?: (projectPath: string, signal?: AbortSignal) => boolean | Promise<boolean>;
 }
 
-const CMD_PREFIX = '❌ [blast-radius]';
+const SUBCMD_BLAST_RADIUS = 'blast-radius' as const;
+const CMD_PREFIX = `❌ [${SUBCMD_BLAST_RADIUS}]`;
 
-export const BLAST_RADIUS_HELP_TEXT = renderSubcommandHelpText('blast-radius', 'en');
+export const BLAST_RADIUS_HELP_TEXT = renderSubcommandHelpText(SUBCMD_BLAST_RADIUS, 'en');
 
 interface BlastCliParseState {
   symbol?: string;
@@ -36,14 +40,19 @@ interface BlastCliParseState {
   maxTokensBudget?: number;
   maxItems?: number;
   json: boolean;
+  lang: ResolvedCliLang;
 }
 
 type BlastValueHandler = (val: string, state: BlastCliParseState, flag: string) => void;
 
-function parsePositiveInt(raw: string, flagName: string): number {
+function parsePositiveInt(raw: string, flagName: string, lang: ResolvedCliLang): number {
   const parsed = Number(raw);
   if (!Number.isInteger(parsed) || parsed <= 0) {
-    throw new Error(`El flag ${flagName} requiere un entero positivo.`);
+    throw new Error(
+      lang === 'en'
+        ? `Flag ${flagName} requires a positive integer.`
+        : `El flag ${flagName} requiere un entero positivo.`
+    );
   }
   return parsed;
 }
@@ -71,10 +80,10 @@ const VALUE_FLAG_HANDLERS: Readonly<Record<string, BlastValueHandler>> = Object.
     state.changedSinceRef = val;
   },
   '--max-tokens': (val, state, flag) => {
-    state.maxTokensBudget = parsePositiveInt(val, flag);
+    state.maxTokensBudget = parsePositiveInt(val, flag, state.lang);
   },
   '--max-items': (val, state, flag) => {
-    state.maxItems = parsePositiveInt(val, flag);
+    state.maxItems = parsePositiveInt(val, flag, state.lang);
   },
 });
 
@@ -94,13 +103,25 @@ const BOOL_FLAG_HANDLERS: Readonly<Record<string, (state: BlastCliParseState) =>
 };
 
 const VALUE_FLAG_KEYS = Object.keys(VALUE_FLAG_HANDLERS);
+const BLAST_KNOWN_FLAGS: readonly string[] = [
+  ...VALUE_FLAG_KEYS,
+  ...Object.keys(BOOL_FLAG_HANDLERS),
+  '--lang',
+  '-l',
+  '--help',
+  '-h',
+];
 
 function assignBlastPositional(token: string, state: BlastCliParseState): number {
   if (token.startsWith('-')) {
-    throw new Error(`Opción desconocida en blast-radius: '${token}'.`);
+    throw new Error(formatUnknownOptionError(SUBCMD_BLAST_RADIUS, token, BLAST_KNOWN_FLAGS, state.lang));
   }
   if (state.symbol !== undefined) {
-    throw new Error(`Argumento posicional inesperado en blast-radius: '${token}'.`);
+    throw new Error(
+      state.lang === 'en'
+        ? `Unexpected positional argument in ${SUBCMD_BLAST_RADIUS}: '${token}'.`
+        : `Argumento posicional inesperado en ${SUBCMD_BLAST_RADIUS}: '${token}'.`
+    );
   }
   state.symbol = token;
   return 0;
@@ -119,7 +140,12 @@ function applyBlastToken(
     boolHandler(state);
     return 0;
   }
-  const valueMatch = matchFlagValue(args, index, VALUE_FLAG_KEYS);
+  const valueMatch = matchFlagValue(
+    args,
+    index,
+    VALUE_FLAG_KEYS,
+    createMissingFlagErrorFormatter(state.lang)
+  );
   if (valueMatch) {
     const handler = VALUE_FLAG_HANDLERS[valueMatch.flag];
     handler?.(valueMatch.value, state, valueMatch.flag);
@@ -129,12 +155,13 @@ function applyBlastToken(
 }
 
 function parseBlastRadiusArgs(args: readonly string[]): BlastCliParseState {
-  const cleanArgs = stripValidatedLangFlags(args);
+  const { cleanArgs, resolvedLang } = extractValidatedLangFlag(args, { defaultLang: 'es' });
   const state: BlastCliParseState = {
     autoBuildIfMissing: false,
     refreshGraph: false,
     includeGitSignals: false,
     json: false,
+    lang: resolvedLang,
   };
   for (let i = 0; i < cleanArgs.length; i += 1) {
     i += applyBlastToken(cleanArgs, i, state);
@@ -174,24 +201,33 @@ function appendBlastOptionalLines(lines: string[], result: BlastRadiusResult): v
   }
 }
 
-function formatBlastText(result: BlastRadiusResult, recommendedPath: BlastRoutingPath): string {
+function formatBlastText(
+  result: BlastRadiusResult,
+  recommendedPath: BlastRoutingPath,
+  lang: ResolvedCliLang
+): string {
   const graphStatus = result.ast_graph_detected ? 'detected' : 'missing';
   const symbolLabel = result.target_symbol || (result.git_signals ? '(git-signals)' : '(changed-since)');
+  const projectKey = lang === 'en' ? 'project' : 'proyecto';
   const lines = [
     `🔎 [blast-radius] symbol=${symbolLabel} | risk=${result.risk_level} | path=${recommendedPath} | dependents=${result.dependent_files_count}`,
-    `📁 project=${result.project_path} | ast_graph=${graphStatus}`,
+    `📁 ${projectKey}=${result.project_path} | ast_graph=${graphStatus}`,
   ];
   appendBlastOptionalLines(lines, result);
   return lines.join('\n');
 }
 
-function buildBlastCommandOutput(result: BlastRadiusResult, asJson: boolean): CliCommandOutput {
+function buildBlastCommandOutput(
+  result: BlastRadiusResult,
+  asJson: boolean,
+  lang: ResolvedCliLang
+): CliCommandOutput {
   const recommended_path = computeBlastRoutingPath(result);
   return {
     exitCode: 0,
     output: asJson
       ? formatCliJson({ ...result, recommended_path })
-      : formatBlastText(result, recommended_path),
+      : formatBlastText(result, recommended_path, lang),
   };
 }
 
@@ -200,9 +236,13 @@ async function executeBlastInspection(
   deps: BlastRadiusCliDeps
 ): Promise<CliCommandOutput> {
   if (!parsed.symbol && !parsed.changedSinceRef && !parsed.includeGitSignals) {
+    const missingMsg =
+      parsed.lang === 'en'
+        ? 'Provide a target symbol or --changed-since <ref> (or --git-signals).'
+        : 'Proporciona un símbolo o --changed-since <ref> (o --git-signals).';
     return {
       exitCode: 1,
-      output: `${CMD_PREFIX} Proporciona un símbolo o --changed-since <ref> (o --git-signals).`,
+      output: `${CMD_PREFIX} ${missingMsg}`,
       isError: true,
     };
   }
@@ -216,7 +256,7 @@ async function executeBlastInspection(
     includeGitSignals: parsed.includeGitSignals,
     graphBuilder: deps.graphBuilder,
   });
-  return buildBlastCommandOutput(result, parsed.json);
+  return buildBlastCommandOutput(result, parsed.json, parsed.lang);
 }
 
 export async function runBlastRadiusCli(
@@ -226,7 +266,7 @@ export async function runBlastRadiusCli(
   if (hasHelpFlag(args)) {
     return {
       exitCode: 0,
-      output: renderSubcommandHelpText('blast-radius', resolveCliHelpLang(args)),
+      output: renderSubcommandHelpText(SUBCMD_BLAST_RADIUS, resolveCliHelpLang(args)),
     };
   }
   try {

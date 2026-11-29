@@ -8,6 +8,10 @@ Todos los cambios notables en el paquete npm y servidor MCP `@sinfallas/mcp-qa-1
 
 ## [Unreleased]
 
+### Añadido
+- **Notificador MCP de Actualizaciones *Once-Per-Session* y `upgrade` Unificado (`version-manager.ts`, `session-update-notifier.ts`, `index.ts`, `upgrade.ts`):** Reducido `DEFAULT_VERSION_TTL_MS` de `24h` a `2h` (`QA_VERSION_CHECK_TTL_MS`, `QA_OFFLINE=1`, `forceRefresh`), unificada `latest-version-check.json` dentro de `executeGlobalSkillsSync`, añadida matriz contextual de 6 comandos (`resolveRecommendedUpdateCommand`), añadido `SessionUpdateNotifier` anexando bloques no mutantes `content[1]` (`QA_DISABLE_UPDATE_NOTICE=1`) y extendido `upgrade` con `--include-scripts`, `--init-agents` y `--project-path`/`-p`/`--dir`.
+- **Ergonomía CLI, `--client auto`, `doctor` Compacto, `certify` Accionable y `--lang en|es` Real:** Añadidos `extractValidatedLangFlag`, `suggestClosestToken` (`didYouMean`) y `formatInvalidChoiceError` en los subcomandos CLI; listados archivos reales, siguiente paso `enterprise` consciente de `Makefile`, guía de setup global y reintentos bilingües en TTY en `quickstart`; añadidos `detectInstalledMcpClients`, `mcp-config --client auto` y aviso de recarga IDE en `--install`; añadidos modo compacto, `--verbose` y `Siguientes pasos:` en `doctor`; añadidos conteos `passed | failed | skipped`, remediaciones en línea para `STRICT_SKIPPED_CHECK` y avisos de actualización en fallo en `certify`; y separados Global (`$HOME`) vs Por Proyecto (`Thin-Repo`) en `getInteractiveTtyNotice`.
+
 ### Corregido
 - **Precisión de Extractores en Especificaciones de Ecosistema (`analyze_ecosystem_specs`):** Aislado el análisis de sentencias de ruta PHP en `endpointMetadataExtractor.ts` para evitar que rutas adyacentes hereden `handler_name` previos, añadido soporte de constantes FastAPI `status.HTTP_*` (`PY_STATUS_CODE_RE`), habilitada la extracción de modelos TS/JS para `mobile-appium` en `providerExtractor.ts` y habilitado el descubrimiento de pantallas/vistas `.ts` (excluyendo `index`/`types`/`constants`/`utils`/`helpers`) en `consumerExtractor.ts`.
 

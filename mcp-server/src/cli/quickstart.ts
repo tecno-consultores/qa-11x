@@ -36,7 +36,11 @@ import type {
   StandardTier,
 } from '../types.js';
 import { applyGovernanceDocuments } from '../services/governanceTemplates.js';
+import { resolveSafeHomeDir } from '../services/github-fetcher.js';
+import { detectExistingQa11xSkillDirs } from '../services/version-manager.js';
 import { reportDebugCatchError, sanitizeDiagnosticText } from '../utils/diagnosticFormatter.js';
+import { hasAnyQa11xMcpConfig } from '../utils/ideConfigPaths.js';
+import { extractValidatedLangFlag, type ResolvedCliLang } from './cliArgHelpers.js';
 
 const UTF8_ENCODING = 'utf8' as const;
 const CONFIG_REL_PATH = QA_11X_CONFIG_FILENAME;
@@ -89,10 +93,14 @@ export interface QuickstartOptions {
   readonly dir?: string;
   readonly projectPath?: string;
   readonly baseBoundaryDir?: string;
+  readonly homeDir?: string;
+  readonly platform?: NodeJS.Platform;
   readonly tier?: QuickstartTier;
   readonly tierConfirmedByUser?: boolean;
   readonly isStdinTty?: boolean;
   readonly promptTierFn?: QuickstartPromptFn;
+  readonly promptInput?: NodeJS.ReadableStream;
+  readonly promptOutput?: NodeJS.WritableStream;
   readonly lang?: SupportedLang;
   readonly agents?: readonly string[] | string;
   readonly ci?: QuickstartCiProvider;
@@ -132,6 +140,7 @@ export interface QuickstartResult {
   readonly files: readonly QuickstartFileRecord[];
   readonly plannedFiles: readonly string[];
   readonly nextCommand: string;
+  readonly globalSetupHint?: string;
 }
 
 export const QUICKSTART_TIER_PROFILES: Readonly<Record<QuickstartTier, readonly string[]>> =
@@ -787,17 +796,46 @@ function collectAgentFileRecords(
   return records;
 }
 
+const QUICKSTART_INSTALL_SCRIPTS_CMD =
+  'npx -y @sinfallas/mcp-qa-11x@latest install-skill --include-scripts --reconcile';
+const QUICKSTART_GLOBAL_SKILL_CMD = 'npx -y @sinfallas/mcp-qa-11x@latest install-skill';
+const QUICKSTART_MCP_CONFIG_AUTO_CMD =
+  'npx -y @sinfallas/mcp-qa-11x@latest mcp-config --client auto --install';
+const MAX_TIER_PROMPT_ATTEMPTS = 3;
+
 function computeNextCommand(
   profile: QuickstartProjectProfile,
-  tier: QuickstartTier
+  tier: QuickstartTier,
+  hasMakefile: boolean
 ): string {
   if (profile.vibePrototypeDetected) {
     return 'npx -y @sinfallas/mcp-qa-11x@latest audit --mode vibe';
   }
-  if (tier === TIER_ENTERPRISE) {
+  if (tier === TIER_ENTERPRISE && hasMakefile) {
     return 'make validate-calm && make certify';
   }
-  return 'npx -y @sinfallas/mcp-qa-11x install-skill --include-scripts --reconcile';
+  return QUICKSTART_INSTALL_SCRIPTS_CMD;
+}
+
+function computeGlobalSetupHint(
+  homeDir?: string,
+  platform?: NodeJS.Platform
+): string | undefined {
+  try {
+    const safeHome = resolveSafeHomeDir(homeDir);
+    const hasGlobalSkills = detectExistingQa11xSkillDirs(safeHome).length > 0;
+    const hasMcpConfig = hasAnyQa11xMcpConfig(safeHome, platform);
+    if (hasGlobalSkills && hasMcpConfig) {
+      return undefined;
+    }
+    if (!hasGlobalSkills && !hasMcpConfig) {
+      return `${QUICKSTART_MCP_CONFIG_AUTO_CMD} && ${QUICKSTART_GLOBAL_SKILL_CMD}`;
+    }
+    return hasGlobalSkills ? QUICKSTART_MCP_CONFIG_AUTO_CMD : QUICKSTART_GLOBAL_SKILL_CMD;
+  } catch (err: unknown) {
+    reportDebugCatchError('quickstart.computeGlobalSetupHint', err);
+    return undefined;
+  }
 }
 
 const TIER_PROMPT_CHOICES: Readonly<Record<string, QuickstartTier>> = Object.freeze({
@@ -810,15 +848,79 @@ const TIER_PROMPT_CHOICES: Readonly<Record<string, QuickstartTier>> = Object.fre
   enterprise: TIER_ENTERPRISE,
 });
 
-function parseInteractiveTierAnswer(raw: string): QuickstartTier {
+function tryParseInteractiveTierAnswer(raw: string): QuickstartTier | undefined {
   const key = raw.trim().toLowerCase();
-  const mapped = Object.hasOwn(TIER_PROMPT_CHOICES, key) ? TIER_PROMPT_CHOICES[key] : undefined;
-  if (mapped !== undefined) {
-    return mapped;
+  return Object.hasOwn(TIER_PROMPT_CHOICES, key) ? TIER_PROMPT_CHOICES[key] : undefined;
+}
+
+function resolvePromptLang(
+  explicitLang: SupportedLang | undefined,
+  loadedConfig: LoadedQa11xConfig
+): ResolvedCliLang {
+  if (explicitLang === 'en' || explicitLang === 'es') {
+    return explicitLang;
   }
-  throw new Error(
-    `Invalid tier selection '${raw.trim()}'. Choose 1 (starter), 2 (standard), or 3 (enterprise).`
-  );
+  if (loadedConfig.lang === 'en' || loadedConfig.lang === 'es') {
+    return loadedConfig.lang;
+  }
+  return extractValidatedLangFlag([]).resolvedLang;
+}
+
+function buildTierPromptQuestion(lang: ResolvedCliLang, previousInvalid?: string): string {
+  if (lang === 'es') {
+    const prefix = previousInvalid
+      ? `Opción no válida '${previousInvalid}'. Intenta de nuevo. `
+      : '';
+    return `${prefix}Selecciona el tier de adopción QA-11X [1=starter, 2=standard (por defecto), 3=enterprise]: `;
+  }
+  const prefix = previousInvalid ? `Invalid choice '${previousInvalid}'. Please try again. ` : '';
+  return `${prefix}Select QA-11X adoption tier [1=starter, 2=standard (default), 3=enterprise]: `;
+}
+
+function formatInvalidTierSelectionError(invalidValue: string, lang: ResolvedCliLang): string {
+  if (lang === 'es') {
+    return `Selección de tier inválida '${invalidValue}'. Elige 1 (starter), 2 (standard) o 3 (enterprise).`;
+  }
+  return `Invalid tier selection '${invalidValue}'. Choose 1 (starter), 2 (standard), or 3 (enterprise).`;
+}
+
+async function promptInteractiveTierWithRetries(
+  promptFn: QuickstartPromptFn,
+  lang: ResolvedCliLang
+): Promise<QuickstartTier> {
+  let lastInvalid = '';
+  for (let attempt = 1; attempt <= MAX_TIER_PROMPT_ATTEMPTS; attempt += 1) {
+    const question = buildTierPromptQuestion(lang, attempt > 1 ? lastInvalid : undefined);
+    const answer = await promptFn(question);
+    if (typeof answer !== 'string') {
+      break;
+    }
+    const parsed = tryParseInteractiveTierAnswer(answer);
+    if (parsed !== undefined) {
+      return parsed;
+    }
+    lastInvalid = answer.trim();
+  }
+  throw new Error(formatInvalidTierSelectionError(lastInvalid, lang));
+}
+
+export async function runInteractiveTierSession(
+  lang: ResolvedCliLang,
+  input: NodeJS.ReadableStream = process.stdin,
+  output: NodeJS.WritableStream = process.stderr
+): Promise<QuickstartTier> {
+  const rl = createInterface({ input, output });
+  const lineIter = rl[Symbol.asyncIterator]();
+  const promptOnce = async (question: string): Promise<string> => {
+    output.write(question);
+    const next = await lineIter.next();
+    return next.done ? (undefined as unknown as string) : next.value;
+  };
+  try {
+    return await promptInteractiveTierWithRetries(promptOnce, lang);
+  } finally {
+    rl.close();
+  }
 }
 
 export async function defaultInteractiveTierPrompt(
@@ -852,12 +954,12 @@ async function resolveQuickstartTierSelection(
     (flags.force || !loadedConfig.tierConfirmedByUser);
 
   if (canPromptTty) {
-    const promptFn = options.promptTierFn ?? defaultInteractiveTierPrompt;
-    const answer = await promptFn(
-      'Select QA-11X adoption tier [1=starter, 2=standard (default), 3=enterprise]: '
-    );
+    const promptLang = resolvePromptLang(options.lang, loadedConfig);
+    const tier = options.promptTierFn
+      ? await promptInteractiveTierWithRetries(options.promptTierFn, promptLang)
+      : await runInteractiveTierSession(promptLang, options.promptInput, options.promptOutput);
     return {
-      tier: parseInteractiveTierAnswer(answer),
+      tier,
       tierConfirmedByUser: options.tierConfirmedByUser ?? true,
     };
   }
@@ -1006,6 +1108,9 @@ export async function runQuickstart(options: QuickstartOptions = {}): Promise<Qu
   const activeGates = deriveActiveGatesForTier(tier);
   const qa11xBanner = formatQa11xStatusBanner(tier, 'FULL_11X');
 
+  const hasMakefile = fs.existsSync(path.join(projectPath, 'Makefile'));
+  const globalSetupHint = computeGlobalSetupHint(options.homeDir, options.platform);
+
   return {
     projectPath,
     tier,
@@ -1025,7 +1130,8 @@ export async function runQuickstart(options: QuickstartOptions = {}): Promise<Qu
     agentsResult,
     files: Object.freeze(fileRecords),
     plannedFiles: Object.freeze(plannedFiles),
-    nextCommand: computeNextCommand(profile, tier),
+    nextCommand: computeNextCommand(profile, tier, hasMakefile),
+    ...(globalSetupHint !== undefined ? { globalSetupHint } : {}),
   };
 }
 
@@ -1036,17 +1142,39 @@ export function formatQuickstartOutput(
   if (asJson) {
     return sanitizeDiagnosticText(JSON.stringify(result, null, 2));
   }
+  const displayLang: ResolvedCliLang =
+    result.lang === 'es' || result.lang === 'en'
+      ? result.lang
+      : extractValidatedLangFlag([]).resolvedLang;
   const modeTag = result.dryRun ? 'dry-run' : 'ready';
-  const changedCount = result.files.filter((f) => f.action !== 'preserved').length;
+  const changedFiles = result.files.filter((f) => f.action !== 'preserved');
+  const preservedCount = result.files.length - changedFiles.length;
   const lines = [
     result.qa11xBanner,
-    `✔ [quickstart:${modeTag}] schema=v${QA_11X_CONFIG_SCHEMA_VERSION} tier=${result.tier} lang=${result.lang} stacks=${result.detectedStacks.join(',')} gates=${result.activeGates.length} files=${changedCount}`,
+    `✔ [quickstart:${modeTag}] schema=v${QA_11X_CONFIG_SCHEMA_VERSION} tier=${result.tier} lang=${result.lang} stacks=${result.detectedStacks.join(',')} gates=${result.activeGates.length} files=${changedFiles.length}`,
   ];
+  for (const fileItem of changedFiles) {
+    lines.push(`  - ${fileItem.action}: ${fileItem.relativePath}`);
+  }
+  if (preservedCount > 0) {
+    lines.push(
+      displayLang === 'es'
+        ? `  (${preservedCount} archivo(s) existente(s) preservado(s) sin cambios)`
+        : `  (${preservedCount} existing file(s) preserved unchanged)`
+    );
+  }
   if (result.vibePrototypeDetected) {
     lines.push(
       `⚠ [vibe-detected] markers=${result.vibeMarkers.join(',')} -> recommended: audit_vibe_prototype`
     );
   }
   lines.push(`➡ Next: ${result.nextCommand}`);
+  if (result.globalSetupHint) {
+    lines.push(
+      displayLang === 'es'
+        ? `ℹ Setup global ($HOME, 1 sola vez): ${result.globalSetupHint}`
+        : `ℹ Global setup ($HOME, one-time): ${result.globalSetupHint}`
+    );
+  }
   return lines.join('\n');
 }

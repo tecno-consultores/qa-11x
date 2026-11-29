@@ -8,6 +8,10 @@ All notable changes to the `@sinfallas/mcp-qa-11x` npm package and MCP server ar
 
 ## [Unreleased]
 
+### Added
+- **Once-Per-Session MCP Update Notifier & Unified `upgrade` (`version-manager.ts`, `session-update-notifier.ts`, `index.ts`, `upgrade.ts`):** Lowered `DEFAULT_VERSION_TTL_MS` from `24h` to `2h` (`QA_VERSION_CHECK_TTL_MS`, `QA_OFFLINE=1`, `forceRefresh`), unified `latest-version-check.json` inside `executeGlobalSkillsSync`, added the 6-case contextual update command matrix (`resolveRecommendedUpdateCommand`), added `SessionUpdateNotifier` appending non-mutating `content[1]` update banners (`QA_DISABLE_UPDATE_NOTICE=1`), and extended `upgrade` with `--include-scripts`, `--init-agents`, and `--project-path`/`-p`/`--dir`.
+- **CLI Ergonomics, `--client auto`, Compact `doctor`, Actionable `certify` & Real `--lang en|es`:** Added `extractValidatedLangFlag`, `suggestClosestToken` (`didYouMean`), and `formatInvalidChoiceError` across CLI subcommands; added real file listings, `Makefile`-aware `enterprise` next command, global setup hints, and bilingual TTY prompt retries in `quickstart`; added `detectInstalledMcpClients`, `mcp-config --client auto`, and IDE reload guidance on `--install`; added compact mode, `--verbose`, and `Next steps:` in `doctor`; added `passed | failed | skipped` counts, inline `STRICT_SKIPPED_CHECK` remediations, and update notices on failure in `certify`; and clarified Global (`$HOME`) vs Per-Project (`Thin-Repo`) steps in `getInteractiveTtyNotice`.
+
 ### Fixed
 - **Ecosystem Specs Extractor Precision (`analyze_ecosystem_specs`):** Isolated PHP route statement parsing in `endpointMetadataExtractor.ts` so adjacent routes do not inherit preceding `handler_name` values, added FastAPI `status.HTTP_*` constant support (`PY_STATUS_CODE_RE`), enabled TS/JS model extraction for `mobile-appium` in `providerExtractor.ts`, and enabled `.ts` UI screen/view discovery (excluding `index`/`types`/`constants`/`utils`/`helpers`) in `consumerExtractor.ts`.
 

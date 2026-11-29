@@ -24,10 +24,14 @@
 > [!IMPORTANT]
 > **Mandatory Physical Prerequisite — Docker Engine (`Rule Zero` is Non-Negotiable):** Every developer workstation or CI runner **MUST** have an active Docker daemon to run `qa-11x` (`qa-11x doctor` fails hard with `exit 1` if Docker is missing or stopped). Even when delegating SAST/SCA work to external scanners (`Semgrep`, `Trivy`, `CodeQL`) without a live Companion MCP, execution runs **exclusively inside non-root ephemeral containers** (`--rm --restart=no --network none`) serialized under `QA_MAX_CONCURRENT_CONTAINERS=1`.
 
-Bootstrap any repository in 30 seconds without cloning this monorepo:
+Bootstrap your workstation once and protect any repository in 30 seconds without cloning this monorepo:
 
 ```bash
-# Auto-detect stacks, prompt for tier on TTY (or default to `standard` non-interactively), write .qa-11x.json v3, AGENTS.md & PR workflow:
+# Step A — Global machine setup (one-time in $HOME: auto-detect IDEs + install 12 global skills):
+npx -y @sinfallas/mcp-qa-11x@latest mcp-config --client auto --install
+npx -y @sinfallas/mcp-qa-11x@latest install-skill
+
+# Step B — Per repository (Thin-Repo: auto-detect stacks, prompt for tier on TTY or default to `standard`, write .qa-11x.json v3, AGENTS.md & PR workflow):
 npx -y @sinfallas/mcp-qa-11x@latest quickstart
 
 # Explicit tier, contextual governance templates, output language policy, agent selection, or dry-run preview:

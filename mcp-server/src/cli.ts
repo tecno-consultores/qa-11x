@@ -24,6 +24,7 @@ import {
   type QuickstartTier,
 } from './cli/quickstart.js';
 import {
+  CLI_COMMAND_CATALOG,
   type CanonicalSubcommandName,
   type HelpLang,
   renderRootHelpText,
@@ -33,7 +34,14 @@ import {
 } from './cli/commandCatalog.js';
 import { runTmsSyncCli } from './integrations/tmsSyncCli.js';
 import { GitHubFetcher, MCP_SERVER_VERSION, resolveSafeHomeDir } from './services/github-fetcher.js';
-import { isSameResolvedDir, type CliCommandOutput } from './cli/cliArgHelpers.js';
+import {
+  extractValidatedLangFlag,
+  isSameResolvedDir,
+  normalizeFlagSuggestionToken,
+  suggestClosestToken,
+  type CliCommandOutput,
+  type ResolvedCliLang,
+} from './cli/cliArgHelpers.js';
 import { pickAt } from './utils/diagnosticFormatter.js';
 
 export { parseAgentsOption };
@@ -427,6 +435,62 @@ function getContextualHelpText(command: CliCommandName, lang: HelpLang = 'en'): 
   return renderRootHelpText({ lang });
 }
 
+const ALL_CATALOG_SUBCOMMAND_TOKENS: readonly string[] = [
+  ...CLI_COMMAND_CATALOG.flatMap((spec) => [spec.name, ...spec.aliases]),
+  'help',
+  'version',
+];
+
+function collectCatalogFlagsForCommand(command: CliCommandName): string[] {
+  if (command === CMD_VERSION) {
+    return [FLAG_JSON, FLAG_VERBOSE, FLAG_HELP, FLAG_HELP_SHORT];
+  }
+  const spec = CLI_COMMAND_CATALOG.find((item) => item.name === command);
+  const flags: string[] = [];
+  for (const flag of spec?.flags ?? []) {
+    flags.push(flag.long);
+    if (flag.short) flags.push(flag.short);
+    if (flag.aliases) flags.push(...flag.aliases);
+  }
+  flags.push(FLAG_LANG, FLAG_LANG_SHORT);
+  return flags;
+}
+
+function resolveCliErrorLang(argv: readonly string[]): ResolvedCliLang {
+  try {
+    return extractValidatedLangFlag(argv, { defaultLang: 'en' }).resolvedLang;
+  } catch {
+    return resolveCliHelpLang(argv);
+  }
+}
+
+function formatUnknownSubcommandError(token: string, lang: ResolvedCliLang): string {
+  const suggestion = suggestClosestToken(token, ALL_CATALOG_SUBCOMMAND_TOKENS);
+  if (lang === 'es') {
+    const hint = suggestion ? ` ¿Quisiste decir '${suggestion}'?` : '';
+    return `Subcomando CLI desconocido '${token}'.${hint} Ejecuta con --help para ver el uso.`;
+  }
+  const hint = suggestion ? ` Did you mean '${suggestion}'?` : '';
+  return `Unknown CLI subcommand '${token}'.${hint} Run with --help to view usage.`;
+}
+
+function formatUnknownCliFlagError(
+  token: string,
+  command: CliCommandName,
+  lang: ResolvedCliLang
+): string {
+  const suggestion = suggestClosestToken(
+    normalizeFlagSuggestionToken(token),
+    collectCatalogFlagsForCommand(command)
+  );
+  if (lang === 'es') {
+    const hint = suggestion ? ` ¿Quisiste decir '${suggestion}'?` : '';
+    return `Opción CLI desconocida '${token}' para '${command}'.${hint} Ejecuta con --help para ver el uso.`;
+  }
+  const hint = suggestion ? ` Did you mean '${suggestion}'?` : '';
+  return `Unknown CLI flag '${token}' for '${command}'.${hint} Run with --help to view usage.`;
+}
+
 function applyCliToken(
   argv: readonly string[],
   index: number,
@@ -459,7 +523,7 @@ function applyCliToken(
   }
 
   if (token.startsWith('-')) {
-    throw new Error(`Unknown CLI flag '${token}' for '${command}'. Run with --help to view usage.`);
+    throw new Error(formatUnknownCliFlagError(token, command, resolveCliErrorLang(argv)));
   }
   state.projectPath = token;
   state.explicitProjectPath = true;
@@ -485,7 +549,7 @@ function applyQuickstartToken(
   }
 
   if (token.startsWith('-')) {
-    throw new Error(`Unknown CLI flag '${token}' for 'quickstart'. Run with --help to view usage.`);
+    throw new Error(formatUnknownCliFlagError(token, CMD_QUICKSTART, resolveCliErrorLang(argv)));
   }
   if (state.hasPositionalDir) {
     throw new Error(`Unexpected positional argument '${token}' for 'quickstart'.`);
@@ -621,9 +685,10 @@ function extractVersionTail(argv: readonly string[], first: string): string[] | 
 }
 
 function validateVersionTail(tail: readonly string[]): void {
-  for (const token of tail) {
+  const { cleanArgs, resolvedLang } = extractValidatedLangFlag(tail, { defaultLang: 'en' });
+  for (const token of cleanArgs) {
     if (token !== FLAG_JSON && token !== FLAG_VERBOSE) {
-      throw new Error(`Unknown CLI flag '${token}' for 'version'. Run with --help to view usage.`);
+      throw new Error(formatUnknownCliFlagError(token, CMD_VERSION, resolvedLang));
     }
   }
 }
@@ -734,12 +799,12 @@ function buildFinalParsedArgs(
   };
 }
 
-function resolveCliSubcommandName(first: string): CliCommandName {
+function resolveCliSubcommandName(first: string, argv: readonly string[]): CliCommandName {
   const command = resolveCatalogCommand(first);
   if (command) {
     return command;
   }
-  throw new Error(`Unknown CLI subcommand '${first}'. Run with --help to view usage.`);
+  throw new Error(formatUnknownSubcommandError(first, resolveCliErrorLang(argv)));
 }
 
 export function parseCliArgs(
@@ -750,7 +815,7 @@ export function parseCliArgs(
   if (shortcut) {
     return shortcut;
   }
-  const command = resolveCliSubcommandName(pickAt(argv, 0));
+  const command = resolveCliSubcommandName(pickAt(argv, 0), argv);
   const tail = argv.slice(1);
   const direct = parseDirectSubcommandTail(command, tail, cwd);
   if (direct) {
@@ -860,6 +925,7 @@ async function handleQuickstartCommand(
     const quickstartResult = await runQuickstart({
       dir: parsed.projectPath,
       baseBoundaryDir: deps.baseBoundaryDir,
+      homeDir: deps.homeDir,
       tier: parsed.tier,
       isStdinTty: deps.isStdinTty,
       promptTierFn: deps.promptTierFn,
@@ -916,7 +982,7 @@ async function handleHelpCommandDispatch(
       log(subHelp);
       return { exitCode: 0, command: CMD_HELP, parsed };
     }
-    const errorMessage = `Unknown CLI subcommand '${subToken}'. Run with --help to view usage.`;
+    const errorMessage = formatUnknownSubcommandError(subToken, helpLang);
     errorLog(`❌ ${errorMessage}`);
     return { exitCode: 1, command: CMD_HELP, errorMessage };
   }

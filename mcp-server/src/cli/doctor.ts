@@ -40,13 +40,16 @@ import {
 } from '../utils/ideConfigPaths.js';
 import {
   type CliCommandOutput,
+  type ResolvedCliLang,
+  createMissingFlagErrorFormatter,
+  extractValidatedLangFlag,
   formatCliJson,
+  formatUnknownOptionError,
   hasHelpFlag,
   isSameResolvedDir,
   matchFlagValue,
   resolveCliProjectPath,
   resolveComparablePath,
-  stripValidatedLangFlags,
 } from './cliArgHelpers.js';
 import { renderSubcommandHelpText, resolveCliHelpLang } from './commandCatalog.js';
 import { type DockerHostHealth, probeDockerHostHealth } from './dockerHealthProbe.js';
@@ -57,6 +60,7 @@ const FLAG_PROJECT_PATH = '--project-path';
 const FLAG_PROJECT_PATH_SHORT = '-p';
 const FLAG_DIR = '--dir';
 const FLAG_OFFLINE = '--offline';
+const FLAG_VERBOSE = '--verbose';
 const FLAG_JSON = '--json';
 const NODE_MODULES_DIR = 'node_modules';
 const QA_11X_TOKEN = 'qa-11x';
@@ -64,6 +68,18 @@ const PKG_SCOPE = '@sinfallas';
 const PKG_NAME = 'mcp-qa-11x';
 const PACKAGE_JSON_FILE = 'package.json';
 const UNKNOWN_VALUE = 'unknown';
+const DOCTOR_KNOWN_FLAGS: readonly string[] = [
+  FLAG_PROJECT_PATH,
+  FLAG_PROJECT_PATH_SHORT,
+  FLAG_DIR,
+  FLAG_OFFLINE,
+  FLAG_VERBOSE,
+  FLAG_JSON,
+  '--lang',
+  '-l',
+  '--help',
+  '-h',
+];
 
 export const DOCTOR_HELP_TEXT = renderSubcommandHelpText('doctor', 'en');
 
@@ -135,13 +151,18 @@ export interface DoctorReport {
 interface ParsedDoctorArgs {
   rawDir: string | undefined;
   offline: boolean;
+  verbose: boolean;
   json: boolean;
+  lang: ResolvedCliLang;
 }
 
 const DOCTOR_VALUE_FLAGS = new Set([FLAG_PROJECT_PATH, FLAG_PROJECT_PATH_SHORT, FLAG_DIR]);
 const DOCTOR_BOOL_FLAGS: Readonly<Record<string, (state: ParsedDoctorArgs) => void>> = {
   [FLAG_OFFLINE]: (state) => {
     state.offline = true;
+  },
+  [FLAG_VERBOSE]: (state) => {
+    state.verbose = true;
   },
   [FLAG_JSON]: (state) => {
     state.json = true;
@@ -159,27 +180,38 @@ function applyDoctorToken(
     boolAction(state);
     return 0;
   }
-  const matched = matchFlagValue(args, index, DOCTOR_VALUE_FLAGS);
+  const matched = matchFlagValue(
+    args,
+    index,
+    DOCTOR_VALUE_FLAGS,
+    createMissingFlagErrorFormatter(state.lang)
+  );
   if (matched) {
     state.rawDir = matched.value;
     return matched.consumed;
   }
   if (arg.startsWith('-')) {
-    throw new Error(`Opción desconocida en doctor: '${arg}'.`);
+    throw new Error(formatUnknownOptionError('doctor', arg, DOCTOR_KNOWN_FLAGS, state.lang));
   }
   if (state.rawDir !== undefined) {
-    throw new Error(`Argumento posicional inesperado: '${arg}'.`);
+    throw new Error(
+      state.lang === 'en'
+        ? `Unexpected positional argument: '${arg}'.`
+        : `Argumento posicional inesperado: '${arg}'.`
+    );
   }
   state.rawDir = arg;
   return 0;
 }
 
 function parseDoctorArgs(args: readonly string[]): ParsedDoctorArgs {
-  const cleanArgs = stripValidatedLangFlags(args);
+  const { cleanArgs, resolvedLang } = extractValidatedLangFlag(args, { defaultLang: 'es' });
   const state: ParsedDoctorArgs = {
     rawDir: undefined,
     offline: false,
+    verbose: false,
     json: false,
+    lang: resolvedLang,
   };
   for (let i = 0; i < cleanArgs.length; i++) {
     i += applyDoctorToken(cleanArgs, i, state);
@@ -340,11 +372,14 @@ function defaultDockerProbe(execFileFn: typeof execFileSync = execFileSync): str
   }
 }
 
-function formatIdeMcpStatus(cfg: IdeMcpConfigStatus): string {
+function formatIdeMcpStatus(cfg: IdeMcpConfigStatus, lang: ResolvedCliLang): string {
   if (!cfg.exists) {
-    return 'no encontrado';
+    return lang === 'en' ? 'not found' : 'no encontrado';
   }
-  return cfg.has_qa_11x ? 'qa-11x activo' : 'sin qa-11x';
+  if (cfg.has_qa_11x) {
+    return lang === 'en' ? 'qa-11x active' : 'qa-11x activo';
+  }
+  return lang === 'en' ? 'without qa-11x' : 'sin qa-11x';
 }
 
 function inspectGlobalConnectors(homeDir: string): GlobalConnectorHealth[] {
@@ -357,7 +392,14 @@ function inspectGlobalConnectors(homeDir: string): GlobalConnectorHealth[] {
   });
 }
 
-function formatUnpinnedWarning(filePath: string, pkgArg: string): string {
+function formatUnpinnedWarning(
+  filePath: string,
+  pkgArg: string,
+  lang: ResolvedCliLang
+): string {
+  if (lang === 'en') {
+    return `IDE MCP '${filePath}' uses '${pkgArg}' without a pinned version (recommended @${MCP_SERVER_VERSION}).`;
+  }
   return `IDE MCP '${filePath}' usa '${pkgArg}' sin versión fija (recomendado @${MCP_SERVER_VERSION}).`;
 }
 
@@ -378,7 +420,8 @@ function extractQaEntryArgsList(entry: { args?: unknown; command?: unknown }): s
 function checkQaServerEntryPinning(
   filePath: string,
   serverKey: string,
-  entryRaw: unknown
+  entryRaw: unknown,
+  lang: ResolvedCliLang
 ): string | null {
   if (!/qa[-_]?11x/i.test(serverKey) || typeof entryRaw !== 'object' || entryRaw === null) {
     return null;
@@ -386,14 +429,25 @@ function checkQaServerEntryPinning(
   const argsList = extractQaEntryArgsList(entryRaw);
   const pkgArg = argsList.find((item) => item.includes(PKG_NAME));
   if (!pkgArg) return null;
-  return isUnpinnedPackageArg(pkgArg) ? formatUnpinnedWarning(filePath, pkgArg) : null;
+  return isUnpinnedPackageArg(pkgArg) ? formatUnpinnedWarning(filePath, pkgArg, lang) : null;
 }
 
 function isRecordObj(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function inspectJsonPinning(filePath: string, rawText: string): string | null {
+function formatLegacyOpenCodeWarning(filePath: string, lang: ResolvedCliLang): string {
+  if (lang === 'en') {
+    return `IDE MCP '${filePath}' uses 'mcp.servers.qa-11x' (legacy schema); official OpenCode schema requires 'mcp.qa-11x' (run 'mcp-config --client opencode --install').`;
+  }
+  return `IDE MCP '${filePath}' usa 'mcp.servers.qa-11x' (esquema legado); el esquema oficial de OpenCode exige 'mcp.qa-11x' (ejecuta 'mcp-config --client opencode --install').`;
+}
+
+function inspectJsonPinning(
+  filePath: string,
+  rawText: string,
+  lang: ResolvedCliLang
+): string | null {
   const raw = JSON.parse(rawText) as Record<string, unknown>;
   const mcpObj = isRecordObj(raw.mcp) ? raw.mcp : undefined;
   const legacyMcpServers = mcpObj && isRecordObj(mcpObj.servers) ? mcpObj.servers : undefined;
@@ -406,7 +460,7 @@ function inspectJsonPinning(filePath: string, rawText: string): string | null {
   ].filter(isRecordObj);
   for (const servers of serverMaps) {
     for (const [serverKey, entryRaw] of Object.entries(servers)) {
-      const warn = checkQaServerEntryPinning(filePath, serverKey, entryRaw);
+      const warn = checkQaServerEntryPinning(filePath, serverKey, entryRaw, lang);
       if (warn) return warn;
     }
   }
@@ -416,7 +470,7 @@ function inspectJsonPinning(filePath: string, rawText: string): string | null {
     Object.keys(legacyMcpServers).some((k) => /qa[-_]?11x/i.test(k)) &&
     !Object.keys(mcpObj ?? {}).some((k) => /qa[-_]?11x/i.test(k))
   ) {
-    return `IDE MCP '${filePath}' usa 'mcp.servers.qa-11x' (esquema legado); el esquema oficial de OpenCode exige 'mcp.qa-11x' (ejecuta 'mcp-config --client opencode --install').`;
+    return formatLegacyOpenCodeWarning(filePath, lang);
   }
   return null;
 }
@@ -432,21 +486,25 @@ function extractTextConfigValueTokens(rawText: string): string[] {
     .filter((token) => isPkgSpecToken(token));
 }
 
-function inspectTextConfigPinning(filePath: string, rawText: string): string | null {
+function inspectTextConfigPinning(
+  filePath: string,
+  rawText: string,
+  lang: ResolvedCliLang
+): string | null {
   const tokens = extractTextConfigValueTokens(rawText);
   const unpinned = tokens.find((token) => isUnpinnedPackageArg(token));
-  return unpinned ? formatUnpinnedWarning(filePath, unpinned) : null;
+  return unpinned ? formatUnpinnedWarning(filePath, unpinned, lang) : null;
 }
 
-function inspectQaServerPinningSafe(filePath: string): string | null {
+function inspectQaServerPinningSafe(filePath: string, lang: ResolvedCliLang): string | null {
   if (!fs.existsSync(filePath)) return null;
   try {
     const rawText = fs.readFileSync(filePath, UTF8_ENCODING);
     if (filePath.endsWith('.json')) {
-      return inspectJsonPinning(filePath, rawText);
+      return inspectJsonPinning(filePath, rawText, lang);
     }
     if (isTextConfigFile(filePath)) {
-      return inspectTextConfigPinning(filePath, rawText);
+      return inspectTextConfigPinning(filePath, rawText, lang);
     }
     return null;
   } catch (err: unknown) {
@@ -457,18 +515,21 @@ function inspectQaServerPinningSafe(filePath: string): string | null {
 
 function collectIdeConfigWarnings(
   homeDir: string,
-  ideConfigs: readonly IdeMcpConfigStatus[]
+  ideConfigs: readonly IdeMcpConfigStatus[],
+  lang: ResolvedCliLang
 ): string[] {
   const warnings: string[] = [];
   const antigravityMain = resolveSafeChildPath(homeDir, ANTIGRAVITY_CANONICAL_MCP_REL_PATH);
   const antigravityFallback = resolveSafeChildPath(homeDir, ANTIGRAVITY_FALLBACK_MCP_REL_PATH);
   if (fs.existsSync(antigravityMain) && fs.existsSync(antigravityFallback)) {
     warnings.push(
-      'Detectados dos archivos mcp_config.json en ~/.gemini/ (antigravity/ y config/); consolida en ~/.gemini/antigravity/mcp_config.json.'
+      lang === 'en'
+        ? 'Detected two mcp_config.json files under ~/.gemini/ (antigravity/ and config/); consolidate into ~/.gemini/antigravity/mcp_config.json.'
+        : 'Detectados dos archivos mcp_config.json en ~/.gemini/ (antigravity/ y config/); consolida en ~/.gemini/antigravity/mcp_config.json.'
     );
   }
   for (const cfg of ideConfigs) {
-    const pinWarn = cfg.exists && cfg.has_qa_11x ? inspectQaServerPinningSafe(cfg.path) : null;
+    const pinWarn = cfg.exists && cfg.has_qa_11x ? inspectQaServerPinningSafe(cfg.path, lang) : null;
     if (pinWarn) warnings.push(pinWarn);
   }
   return warnings;
@@ -477,7 +538,8 @@ function collectIdeConfigWarnings(
 function collectStampDriftWarnings(
   skillDirs: readonly string[],
   projectPath: string,
-  inHomeMode: boolean
+  inHomeMode: boolean,
+  lang: ResolvedCliLang
 ): string[] {
   const warnings: string[] = [];
   const checkDirs = inHomeMode ? skillDirs : [...skillDirs, path.join(projectPath, '.agents')];
@@ -487,33 +549,108 @@ function collectStampDriftWarnings(
       Boolean(data?.blueprint_version && data?.mcp_version) &&
       data?.blueprint_version !== data?.mcp_version;
     if (hasDrift) {
+      const prefix = lang === 'en' ? 'Drift in' : 'Deriva en';
       warnings.push(
-        `Deriva en ${dir}/.qa-11x-version: blueprint=${data?.blueprint_version} != mcp=${data?.mcp_version}.`
+        `${prefix} ${dir}/.qa-11x-version: blueprint=${data?.blueprint_version} != mcp=${data?.mcp_version}.`
       );
     }
   }
   return warnings;
 }
 
-function formatConnectorHealthLine(gc: GlobalConnectorHealth): string {
+function formatConnectorHealthLine(gc: GlobalConnectorHealth, lang: ResolvedCliLang): string {
   const budgetNote = gc.exceeds_budget ? ' ⚠️>1536B' : '';
-  const status = gc.exists ? `${gc.block_bytes}B${budgetNote}` : 'no encontrado';
+  const missingLabel = lang === 'en' ? 'not found' : 'no encontrado';
+  const status = gc.exists ? `${gc.block_bytes}B${budgetNote}` : missingLabel;
   return `    - ${gc.agent}: ${status} (${gc.path})`;
 }
 
-function appendDoctorConnectorAndIdeLines(lines: string[], report: DoctorReport): void {
-  lines.push('  Conectores globales $HOME:');
-  for (const gc of report.global_connectors) {
-    lines.push(formatConnectorHealthLine(gc));
+function appendGlobalConnectorsSection(
+  lines: string[],
+  connectors: readonly GlobalConnectorHealth[],
+  options: { readonly verbose: boolean; readonly lang: ResolvedCliLang }
+): void {
+  const { verbose, lang } = options;
+  lines.push(lang === 'en' ? '  Global $HOME connectors:' : '  Conectores globales $HOME:');
+  const visible = verbose ? connectors : connectors.filter((gc) => gc.exists);
+  for (const gc of visible) {
+    lines.push(formatConnectorHealthLine(gc, lang));
   }
+  const omitted = connectors.length - visible.length;
+  if (omitted > 0) {
+    lines.push(
+      lang === 'en'
+        ? `    (omitted ${omitted} undetected global connectors; use --verbose to list all)`
+        : `    (omitidos ${omitted} conectores globales no detectados; usa --verbose para verlos todos)`
+    );
+  }
+}
+
+function appendIdeMcpSection(
+  lines: string[],
+  ideConfigs: readonly IdeMcpConfigStatus[],
+  options: { readonly verbose: boolean; readonly lang: ResolvedCliLang }
+): void {
+  const { verbose, lang } = options;
+  lines.push(lang === 'en' ? '  IDE MCP configuration:' : '  Configuración MCP por IDE:');
+  const visible = verbose ? ideConfigs : ideConfigs.filter((cfg) => cfg.exists);
+  for (const cfg of visible) {
+    lines.push(`    - ${cfg.client}: ${formatIdeMcpStatus(cfg, lang)} (${cfg.path})`);
+  }
+  const omitted = ideConfigs.length - visible.length;
+  if (omitted > 0) {
+    lines.push(
+      lang === 'en'
+        ? `    (omitted ${omitted} undetected IDEs; use --verbose to list all)`
+        : `    (omitidos ${omitted} IDEs no detectados; usa --verbose para verlos todos)`
+    );
+  }
+}
+
+function collectDoctorNextSteps(report: DoctorReport, lang: ResolvedCliLang): string[] {
+  const steps: string[] = [];
+  const addStep = (step: string): void => {
+    if (steps.length < 3 && !steps.includes(step)) {
+      steps.push(step);
+    }
+  };
+  if (!report.docker_daemon_ok) {
+    addStep(
+      lang === 'en'
+        ? 'Start or install Docker Engine (mandatory Rule Zero), then re-run `npx -y @sinfallas/mcp-qa-11x@latest doctor`.'
+        : 'Inicia o instala Docker Engine (Rule Zero obligatorio) y vuelve a ejecutar `npx -y @sinfallas/mcp-qa-11x@latest doctor`.'
+    );
+  }
+  if (report.npx_cache.multiple_npx_caches) {
+    addStep('npx -y @sinfallas/mcp-qa-11x@latest upgrade --cache-only');
+  }
+  const recommendedUpdate = report.project_inspection.update_available?.recommended_command;
+  if (report.project_inspection.update_available?.update_needed && recommendedUpdate) {
+    addStep(recommendedUpdate);
+  }
+  if (report.global_skills.length === 0) {
+    addStep('npx -y @sinfallas/mcp-qa-11x@latest install-skill');
+  }
+  if (!report.ide_mcp_configs.some((cfg) => cfg.has_qa_11x)) {
+    addStep('npx -y @sinfallas/mcp-qa-11x@latest mcp-config --client auto --install');
+  }
+  return steps;
+}
+
+function appendDoctorConnectorAndIdeLines(
+  lines: string[],
+  report: DoctorReport,
+  options: { readonly verbose: boolean; readonly lang: ResolvedCliLang }
+): void {
+  const { lang } = options;
+  appendGlobalConnectorsSection(lines, report.global_connectors, options);
   if (report.project_connector?.exists) {
     const projWarn = report.project_connector.exceeds_budget ? ' ⚠️>1536B' : '';
-    lines.push(`  Conector proyecto AGENTS.md: ${report.project_connector.block_bytes}B${projWarn}`);
+    const projLabel =
+      lang === 'en' ? '  Project AGENTS.md connector:' : '  Conector proyecto AGENTS.md:';
+    lines.push(`${projLabel} ${report.project_connector.block_bytes}B${projWarn}`);
   }
-  lines.push('  Configuración MCP por IDE:');
-  for (const cfg of report.ide_mcp_configs) {
-    lines.push(`    - ${cfg.client}: ${formatIdeMcpStatus(cfg)} (${cfg.path})`);
-  }
+  appendIdeMcpSection(lines, report.ide_mcp_configs, options);
   for (const warn of [
     ...report.ide_config_warnings,
     ...report.stamp_drift_warnings,
@@ -523,56 +660,123 @@ function appendDoctorConnectorAndIdeLines(lines: string[], report: DoctorReport)
   }
 }
 
-function formatDoctorText(report: DoctorReport): string {
-  const isHomeScope = isSameResolvedDir(report.project_path, report.home_dir);
-  const projectLine = isHomeScope
+function formatDoctorProjectLine(
+  report: DoctorReport,
+  isHomeScope: boolean,
+  lang: ResolvedCliLang
+): string {
+  const noneLabel = lang === 'en' ? 'none' : 'ninguno';
+  const stacksText = report.project_inspection.detected_stacks.join(', ') || noneLabel;
+  if (lang === 'en') {
+    return isHomeScope
+      ? `  Project: ${report.project_path} (global $HOME mode; stacks: none)`
+      : `  Project: ${report.project_path} (stacks: ${stacksText})`;
+  }
+  return isHomeScope
     ? `  Proyecto: ${report.project_path} (modo global $HOME; stacks: ninguno)`
-    : `  Proyecto: ${report.project_path} (stacks: ${report.project_inspection.detected_stacks.join(', ') || 'ninguno'})`;
-  const multiCacheNote = report.npx_cache.multiple_npx_caches
-    ? ' (⚠️ múltiples cachés detectados; ejecuta upgrade --cache-only)'
-    : '';
+    : `  Proyecto: ${report.project_path} (stacks: ${stacksText})`;
+}
+
+function formatDoctorHeaderLines(
+  report: DoctorReport,
+  lang: ResolvedCliLang
+): string[] {
+  const isHomeScope = isSameResolvedDir(report.project_path, report.home_dir);
+  const noneLabel = lang === 'en' ? 'none' : 'ninguno';
   const detectedCompanions = report.companion_mcps.capabilities
     .filter((cap) => cap.detected)
     .flatMap((cap) => cap.matched_servers);
   const companionSummary =
-    detectedCompanions.length > 0 ? detectedCompanions.join(', ') : 'ninguno';
-  const lines: string[] = [
+    detectedCompanions.length > 0 ? detectedCompanions.join(', ') : noneLabel;
+  if (lang === 'en') {
+    const tierNote = report.tier_confirmed_by_user
+      ? 'confirmed'
+      : 'default; run quickstart --tier <starter|standard|enterprise>';
+    const dockerText = report.docker_version ?? 'NOT DETECTED (BLOCKING)';
+    const graphText = report.graphify_graph_present ? 'present' : 'missing';
+    const multiCache = report.npx_cache.multiple_npx_caches
+      ? ' (⚠️ multiple caches detected; run upgrade --cache-only)'
+      : '';
+    return [
+      report.qa_11x_banner,
+      `🩺 [QA-11X Doctor] MCP v${report.mcp_version} | origin=${report.binary_origin} | node=${report.node_version}`,
+      formatDoctorProjectLine(report, isHomeScope, lang),
+      `  Active tier: ${report.effective_tier} (${tierNote})`,
+      `  Docker (mandatory Rule Zero): ${dockerText} | Graphify AST: ${graphText}`,
+      `  Companion MCPs: ${companionSummary}`,
+      `  _npx caches: ${report.npx_cache.entries.length}${multiCache}`,
+    ];
+  }
+  const tierNote = report.tier_confirmed_by_user
+    ? 'confirmado'
+    : 'por defecto; ejecuta quickstart --tier <starter|standard|enterprise>';
+  const dockerText = report.docker_version ?? 'NO DETECTADO (BLOQUEANTE)';
+  const graphText = report.graphify_graph_present ? 'presente' : 'ausente';
+  const multiCache = report.npx_cache.multiple_npx_caches
+    ? ' (⚠️ múltiples cachés detectados; ejecuta upgrade --cache-only)'
+    : '';
+  return [
     report.qa_11x_banner,
     `🩺 [QA-11X Doctor] MCP v${report.mcp_version} | origin=${report.binary_origin} | node=${report.node_version}`,
-    projectLine,
-    `  Tier activo: ${report.effective_tier} (${report.tier_confirmed_by_user ? 'confirmado' : 'por defecto; ejecuta quickstart --tier <starter|standard|enterprise>'})`,
-    `  Docker (Rule Zero obligatorio): ${report.docker_version ?? 'NO DETECTADO (BLOQUEANTE)'} | Graphify AST: ${report.graphify_graph_present ? 'presente' : 'ausente'}`,
+    formatDoctorProjectLine(report, isHomeScope, lang),
+    `  Tier activo: ${report.effective_tier} (${tierNote})`,
+    `  Docker (Rule Zero obligatorio): ${dockerText} | Graphify AST: ${graphText}`,
     `  Companion MCPs: ${companionSummary}`,
-    `  Cachés _npx: ${report.npx_cache.entries.length}${multiCacheNote}`,
+    `  Cachés _npx: ${report.npx_cache.entries.length}${multiCache}`,
   ];
+}
+
+function formatDoctorText(
+  report: DoctorReport,
+  options: { readonly verbose: boolean; readonly lang: ResolvedCliLang } = {
+    verbose: false,
+    lang: 'es',
+  }
+): string {
+  const { lang } = options;
+  const lines = formatDoctorHeaderLines(report, lang);
   for (const blocker of report.blockers) {
     lines.push(`  ❌ ${blocker}`);
   }
   for (const cache of report.npx_cache.entries) {
     lines.push(`    - ${cache.hashDir}: v${cache.version}`);
   }
-  lines.push(`  Skills globales detectados (${report.global_skills.length}):`);
+  const skillsHeading =
+    lang === 'en'
+      ? `  Detected global skills (${report.global_skills.length}):`
+      : `  Skills globales detectados (${report.global_skills.length}):`;
+  const unstampedLabel = lang === 'en' ? 'unstamped' : 'sin estampa';
+  lines.push(skillsHeading);
   for (const skill of report.global_skills) {
-    lines.push(`    - ${skill.dir}: ${skill.version ?? 'sin estampa'}`);
+    lines.push(`    - ${skill.dir}: ${skill.version ?? unstampedLabel}`);
   }
-  appendDoctorConnectorAndIdeLines(lines, report);
+  appendDoctorConnectorAndIdeLines(lines, report, options);
   if (report.project_inspection.update_available?.agent_notice) {
-    lines.push(`  Actualización: ${report.project_inspection.update_available.agent_notice}`);
+    const updateLabel = lang === 'en' ? '  Update:' : '  Actualización:';
+    lines.push(`${updateLabel} ${report.project_inspection.update_available.agent_notice}`);
+  }
+  const nextSteps = collectDoctorNextSteps(report, lang);
+  if (nextSteps.length > 0) {
+    lines.push(lang === 'en' ? '  Next steps:' : '  Siguientes pasos:');
+    for (const step of nextSteps) {
+      lines.push(`    - ${step}`);
+    }
   }
   return lines.join('\n');
 }
 
 async function buildHomeDoctorProjectInspection(
   homeDir: string,
-  offline: boolean,
+  parsed: ParsedDoctorArgs,
   deps: DoctorCliDeps
 ): Promise<ProjectAuditResult> {
   const updateAvailable = await evaluateUpdateStatus({
     projectPath: path.join(homeDir, '.agents', '__global__'),
     homeDir,
-    allowNetworkCheck: !offline,
+    allowNetworkCheck: !parsed.offline,
     fetchFn: deps.fetchFn,
     fetcher: deps.fetcher,
+    lang: parsed.lang,
   });
   return {
     project_path: homeDir,
@@ -633,12 +837,15 @@ function resolveDoctorTierSummary(
   };
 }
 
-function buildDoctorBlockers(dockerDaemonOk: boolean): string[] {
-  return dockerDaemonOk
-    ? []
-    : [
-        '[RULE-ZERO] Docker Engine operativo es obligatorio e innegociable para QA-11X (`docker info` falló). Instala o inicia el daemon Docker antes de ejecutar QA-11X.',
-      ];
+function buildDoctorBlockers(dockerDaemonOk: boolean, lang: ResolvedCliLang): string[] {
+  if (dockerDaemonOk) {
+    return [];
+  }
+  return [
+    lang === 'en'
+      ? '[RULE-ZERO] A running Docker Engine is mandatory for QA-11X (`docker info` failed). Install or start the Docker daemon before running QA-11X.'
+      : '[RULE-ZERO] Docker Engine operativo es obligatorio e innegociable para QA-11X (`docker info` falló). Instala o inicia el daemon Docker antes de ejecutar QA-11X.',
+  ];
 }
 
 async function buildDoctorReport(
@@ -658,11 +865,12 @@ async function buildDoctorReport(
   const dockerProbeFn = deps.dockerProbeFn ?? defaultDockerProbe;
 
   const projectInspection = inHomeMode
-    ? await buildHomeDoctorProjectInspection(projectPath, parsed.offline, deps)
+    ? await buildHomeDoctorProjectInspection(projectPath, parsed, deps)
     : await inspectProjectConfig(projectPath, homeDir, {
         allowNetworkCheck: !parsed.offline,
         fetchFn: deps.fetchFn,
         fetcher: deps.fetcher,
+        lang: parsed.lang,
       });
 
   const ideTargets =
@@ -696,13 +904,18 @@ async function buildDoctorReport(
     global_connectors: inspectGlobalConnectors(homeDir),
     project_connector: projectConnector,
     ide_mcp_configs: ideConfigs,
-    ide_config_warnings: collectIdeConfigWarnings(homeDir, ideConfigs),
-    stamp_drift_warnings: collectStampDriftWarnings(skillDirs, projectPath, inHomeMode),
+    ide_config_warnings: collectIdeConfigWarnings(homeDir, ideConfigs, parsed.lang),
+    stamp_drift_warnings: collectStampDriftWarnings(
+      skillDirs,
+      projectPath,
+      inHomeMode,
+      parsed.lang
+    ),
     docker_version: dockerVersion,
     docker_daemon_ok: dockerDaemonOk,
     ...(dockerHealth ? { docker_health: dockerHealth } : {}),
     companion_mcps: companionMcps,
-    blockers: buildDoctorBlockers(dockerDaemonOk),
+    blockers: buildDoctorBlockers(dockerDaemonOk, parsed.lang),
     graphify_graph_present:
       !inHomeMode && fs.existsSync(path.join(projectPath, 'graphify-out', 'graph.json')),
     project_inspection: projectInspection,
@@ -724,7 +937,9 @@ export async function runDoctorCli(
     const report = await buildDoctorReport(parsed, deps);
     return {
       exitCode: report.blockers.length > 0 ? 1 : 0,
-      output: parsed.json ? formatCliJson(report) : formatDoctorText(report),
+      output: parsed.json
+        ? formatCliJson(report)
+        : formatDoctorText(report, { verbose: parsed.verbose, lang: parsed.lang }),
     };
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);

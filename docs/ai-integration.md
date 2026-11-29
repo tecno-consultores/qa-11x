@@ -219,20 +219,22 @@ mcp_servers:
 
 ### 6.5. Global Auto-Sync on Startup, `update_available` Detection, and Cryptographic Validation
 
-Introduced in `v2.20.0` (and active in `v3.12.0`), `@sinfallas/mcp-qa-11x` includes three automatic lifecycle mechanisms:
+Introduced in `v2.20.0` (and active in `v3.12.0`), `@sinfallas/mcp-qa-11x` includes four automatic lifecycle mechanisms:
 1. **`.qa-11x-version` Stamp:** `install-skill` (both via CLI and `scripts/install-skill.sh`) stamps `.qa-11x-version` inside skill directories and `<project>/.agents/.qa-11x-version` when installing `--include-scripts`.
-2. **Silent Background Auto-Sync (`stdio`):** On every startup of the MCP server over `stdio`, it non-blockingly syncs (verifying `ETag` + `SHA-256` against `manifest.json`) already-installed global skills (`~/.gemini`, `~/.claude`, `~/.cursor`, `~/.codeium/windsurf`, `~/.codex`, `~/.hermes`) while preserving the language configured in `~/.gemini/GEMINI.md`.
-3. **Structured `update_available` Notice (24 h TTL *Fail-Open*):** `inspect_project_config` and `certify_11x_gate` return `update_available` so the assistant itself notifies you in chat if the MCP server, global skills, or local project scripts need updating.
+2. **Silent Background Auto-Sync (`stdio`) & Unified Version Cache:** On every startup of the MCP server over `stdio`, it non-blockingly syncs (verifying `ETag` + `SHA-256` against `manifest.json`) already-installed global skills (`~/.gemini`, `~/.claude`, `~/.cursor`, `~/.codeium/windsurf`, `~/.codex`, `~/.hermes`) while preserving the language configured in `~/.gemini/GEMINI.md` and unifying `latest-version-check.json` with `manifest.blueprint_version`. Set `QA_DISABLE_AUTO_SYNC=1` to suppress `$HOME` writes without disabling update notices.
+3. **Structured `update_available` & *Once-Per-Session* `SessionUpdateNotifier` (2 h TTL *Stale-While-Revalidate*):** `DEFAULT_VERSION_TTL_MS` is `2 h` (`7_200_000 ms`, overridable via `QA_VERSION_CHECK_TTL_MS`, offline-safe with `QA_OFFLINE=1`). On startup, `SessionUpdateNotifier.warmUp()` refreshes version metadata in the background (`0 ms` blocking) and attaches a non-mutating `content[1]` banner (`⚠️ [QA-11X UPDATE] ...`) **once per version & scope** on any MCP tool call (including `inspect_project_config` and `certify_11x_gate`), recommending the exact contextual command (`upgrade` vs `upgrade --include-scripts --init-agents --reconcile` vs `install-skill`). Set `QA_DISABLE_UPDATE_NOTICE=1` to silence session banners.
+4. **Unified Project-Aware `upgrade`:** `upgrade` supports `--include-scripts`, `--init-agents`, `--reconcile`, and `--project-path`/`-p`/`--dir` to purge stale `_npx`/blueprint caches and update both global skills and local project scripts in a single command.
 
 To inspect your environment or purge stale `@sinfallas/mcp-qa-11x` entries in `npx` (`~/.npm/_npx`) and blueprint (`~/.cache/qa-11x-blueprints`) caches without wiping unrelated packages, run `doctor` and `upgrade`:
 
 #### 1. Surgical Cache Upgrade and Full Rehydration
 ```bash
-# A. Inspect active binary origin, _npx caches, skills stamps, IDE configs, and Docker:
+# A. Inspect active binary origin, _npx caches, skills stamps, IDE configs (compact; pass --verbose for all), and Docker:
 npx -y @sinfallas/mcp-qa-11x@latest doctor
 
-# B. Surgical upgrade (cleans only @sinfallas/mcp-qa-11x caches + re-syncs global skills):
+# B. Surgical upgrade (cleans only @sinfallas/mcp-qa-11x caches + re-syncs global skills, optionally updating local scripts & AGENTS.md):
 npx -y @sinfallas/mcp-qa-11x@latest upgrade
+npx -y @sinfallas/mcp-qa-11x@latest upgrade --include-scripts --init-agents --reconcile
 
 # C. Cache-only surgical clean (alias: cache-clean) or full manual reset inside a project:
 npx -y @sinfallas/mcp-qa-11x@latest upgrade --cache-only

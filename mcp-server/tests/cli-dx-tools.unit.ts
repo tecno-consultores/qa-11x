@@ -91,6 +91,26 @@ describe('DX CLI Subcommands: blast-radius, mcp-config & completion (QA-11X)', (
       expect(missingTarget.isError).toBe(true);
       expect(missingTarget.output).toContain('Proporciona un símbolo o --changed-since');
 
+      const missingTargetEn = await runBlastRadiusCli(['--lang', 'en'], { cwd: projDir });
+      expect(missingTargetEn.exitCode).toBe(1);
+      expect(missingTargetEn.output).toContain('Provide a target symbol');
+
+      const typoBlastFlag = await runBlastRadiusCli(['--refrsh', '--lang', 'en'], { cwd: projDir });
+      expect(typoBlastFlag.exitCode).toBe(1);
+      expect(typoBlastFlag.output).toContain("Did you mean '--refresh'?");
+
+      const badIntEn = await runBlastRadiusCli(['computeTax', '--max-items', '0', '--lang', 'en'], {
+        cwd: projDir,
+      });
+      expect(badIntEn.exitCode).toBe(1);
+      expect(badIntEn.output).toContain('requires a positive integer');
+
+      const extraPosBlastEn = await runBlastRadiusCli(['computeTax', 'extra', '--lang', 'en'], {
+        cwd: projDir,
+      });
+      expect(extraPosBlastEn.exitCode).toBe(1);
+      expect(extraPosBlastEn.output).toContain('Unexpected positional argument');
+
       for (const badArgs of [
         ['--unknown'],
         ['computeTax', '--max-tokens', '0'],
@@ -328,7 +348,51 @@ describe('DX CLI Subcommands: blast-radius, mcp-config & completion (QA-11X)', (
       const allPrintJson = runMcpConfigCli(['--client', 'all', '--json'], { homeDir });
       expect(allPrintJson.exitCode).toBe(0);
       const parsedAll = JSON.parse(allPrintJson.output) as { clients: Array<{ client: string }> };
-      expect(parsedAll.clients).toHaveLength(SUPPORTED_MCP_CLIENTS.length - 1);
+      expect(parsedAll.clients).toHaveLength(SUPPORTED_MCP_CLIENTS.length - 2);
+
+      // --client auto falls back to antigravity on empty $HOME and targets only detected IDEs when present
+      const autoEmpty = runMcpConfigCli(['--client', 'auto', '--json'], { homeDir });
+      expect(autoEmpty.exitCode).toBe(0);
+      expect(JSON.parse(autoEmpty.output)).toMatchObject({ client: 'antigravity' });
+
+      const autoHome = path.join(tmpRoot, 'auto-ide-home');
+      fs.mkdirSync(path.join(autoHome, '.cursor'), { recursive: true });
+      fs.mkdirSync(path.join(autoHome, '.codex'), { recursive: true });
+      const autoDetected = runMcpConfigCli(['--client', 'auto', '--json'], {
+        homeDir: autoHome,
+        platform: 'linux',
+      });
+      expect(autoDetected.exitCode).toBe(0);
+      const autoClients = (JSON.parse(autoDetected.output) as { clients: Array<{ client: string }> }).clients.map(
+        (c) => c.client
+      );
+      expect(autoClients).toEqual(['cursor', 'codex']);
+
+      // didYouMean on client & flag typo + EN localization
+      const typoClientEs = runMcpConfigCli(['--client', 'cursr'], { homeDir });
+      expect(typoClientEs.exitCode).toBe(1);
+      expect(typoClientEs.output).toContain("¿Quisiste decir 'cursor'?");
+
+      const typoClientEn = runMcpConfigCli(['--client', 'cursr', '--lang', 'en'], { homeDir });
+      expect(typoClientEn.exitCode).toBe(1);
+      expect(typoClientEn.output).toContain('Unsupported client');
+      expect(typoClientEn.output).toContain("Did you mean 'cursor'?");
+
+      const typoFlagMcp = runMcpConfigCli(['--instal', '--lang', 'en'], { homeDir });
+      expect(typoFlagMcp.exitCode).toBe(1);
+      expect(typoFlagMcp.output).toContain("Did you mean '--install'?");
+
+      const unknownClientEn = runMcpConfigCli(['--client', 'zzzz', '--lang', 'en'], { homeDir });
+      expect(unknownClientEn.exitCode).toBe(1);
+      expect(unknownClientEn.output).not.toContain('Did you mean');
+
+      const unknownClientEs = runMcpConfigCli(['--client', 'zzzz'], { homeDir });
+      expect(unknownClientEs.exitCode).toBe(1);
+      expect(unknownClientEs.output).not.toContain('Quisiste decir');
+
+      const missingClientEn = runMcpConfigCli(['--client', '--lang', 'en'], { homeDir });
+      expect(missingClientEn.exitCode).toBe(1);
+      expect(missingClientEn.output).toContain('Flag --client requires a valid value.');
     });
 
     it('installs JSON/TOML safely with .11x-backup, 0600 perms, dry-run, platform paths, atomic all-client pre-validation, and invalid JSON refusal', () => {
@@ -342,7 +406,24 @@ describe('DX CLI Subcommands: blast-radius, mcp-config & completion (QA-11X)', (
       const freshInstall = runMcpConfigCli(['-c=antigravity', '--install', '--pin-version'], { homeDir });
       expect(freshInstall.exitCode).toBe(0);
       expect(freshInstall.output).toContain('status=installed');
+      expect(freshInstall.output).toContain('Reinicia o recarga el servidor MCP');
       expect(fs.statSync(antigravityPath).mode & 0o777).toBe(0o600);
+
+      const enInstall = runMcpConfigCli(['-c=antigravity', '--install', '--lang', 'en'], { homeDir });
+      expect(enInstall.exitCode).toBe(0);
+      expect(enInstall.output).toContain('Restart or reload the MCP server');
+
+      const enCmdInstall = runMcpConfigCli(['-c=claude-code', '--install', '--lang', 'en'], { homeDir });
+      expect(enCmdInstall.exitCode).toBe(0);
+      expect(enCmdInstall.output).toContain('run the safe command manually');
+
+      const hermesEnHome = path.join(tmpRoot, 'hermes-en-home');
+      writeFile(path.join(hermesEnHome, '.hermes', 'config.yaml'), 'mcp: {}\n');
+      const hermesEnInstall = runMcpConfigCli(['-c=hermes', '--install', '--dry-run', '--lang', 'en'], {
+        homeDir: hermesEnHome,
+      });
+      expect(hermesEnInstall.exitCode).toBe(0);
+      expect(hermesEnInstall.output).toContain('if your Hermes version uses YAML');
 
       // claude-desktop per-platform target resolution
       const macSnippet = JSON.parse(

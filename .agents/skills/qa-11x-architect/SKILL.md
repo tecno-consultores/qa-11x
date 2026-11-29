@@ -45,6 +45,7 @@ Read `.qa-11x.json` v3 (`tier: starter|standard|enterprise`; default `standard` 
 20. `analyze_ecosystem_specs` — zero-footprint deep multi-repo specs, DTO/flow map & `00..05` skeletons (no vuln audit).
 
 *Fallback (No MCP):* Load `references/01..10.md` (§4), check `manifest.json` (`sync_governance.py --check`), run `make sync-governance`.
+*Update Notices:* If any MCP tool returns `[QA-11X UPDATE]`, always relay the notice & command to the user.
 
 ---
 

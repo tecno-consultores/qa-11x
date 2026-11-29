@@ -28,11 +28,15 @@ import {
 } from '../utils/sarifFormatter.js';
 import {
   type CliCommandOutput,
+  type ResolvedCliLang,
+  createMissingFlagErrorFormatter,
+  extractValidatedLangFlag,
   formatCliJson,
+  formatInvalidChoiceError,
+  formatUnknownOptionError,
   hasHelpFlag,
   matchFlagValue,
   resolveCliProjectPath,
-  stripValidatedLangFlags,
 } from './cliArgHelpers.js';
 import { renderSubcommandHelpText, resolveCliHelpLang } from './commandCatalog.js';
 
@@ -98,6 +102,7 @@ interface ParsedAuditArgs {
   maxFindings: number | undefined;
   architecturePath: string | undefined;
   calmProfile: CalmValidationProfile | undefined;
+  lang: ResolvedCliLang;
 }
 
 interface ExecutedAudits {
@@ -108,17 +113,33 @@ interface ExecutedAudits {
   readonly calm_status?: 'PASSED' | 'FAILED' | 'SKIPPED';
 }
 
-function assertInSet<T extends string>(value: string, allowed: Set<string>, label: string): T {
+function assertInSet<T extends string>(
+  value: string,
+  allowed: Set<string>,
+  label: string,
+  lang: ResolvedCliLang
+): T {
   if (!allowed.has(value)) {
-    throw new Error(`Valor inválido para ${label}: '${value}'.`);
+    throw new Error(
+      formatInvalidChoiceError({
+        label,
+        value,
+        allowed: Array.from(allowed),
+        lang,
+      })
+    );
   }
   return value as T;
 }
 
-function parsePositiveInt(raw: string): number {
+function parsePositiveInt(raw: string, lang: ResolvedCliLang): number {
   const num = Number(raw);
   if (!Number.isInteger(num) || num < 1) {
-    throw new Error(`--max-findings debe ser un entero positivo; recibido '${raw}'.`);
+    throw new Error(
+      lang === 'en'
+        ? `--max-findings must be a positive integer; received '${raw}'.`
+        : `--max-findings debe ser un entero positivo; recibido '${raw}'.`
+    );
   }
   return num;
 }
@@ -139,28 +160,28 @@ const AUDIT_VALUE_HANDLERS: Readonly<Record<string, AuditValueSetter>> = Object.
     state.rawDir = val;
   },
   [FLAG_MODE]: (val, flag, state) => {
-    state.mode = assertInSet<AuditMode>(val, VALID_MODES, flag);
+    state.mode = assertInSet<AuditMode>(val, VALID_MODES, flag, state.lang);
   },
   [FLAG_MODE_SHORT]: (val, flag, state) => {
-    state.mode = assertInSet<AuditMode>(val, VALID_MODES, flag);
+    state.mode = assertInSet<AuditMode>(val, VALID_MODES, flag, state.lang);
   },
   [FLAG_FORMAT]: (val, flag, state) => {
-    state.format = assertInSet<AuditFormat>(val, VALID_FORMATS, flag);
+    state.format = assertInSet<AuditFormat>(val, VALID_FORMATS, flag, state.lang);
   },
   [FLAG_FORMAT_SHORT]: (val, flag, state) => {
-    state.format = assertInSet<AuditFormat>(val, VALID_FORMATS, flag);
+    state.format = assertInSet<AuditFormat>(val, VALID_FORMATS, flag, state.lang);
   },
   [FLAG_FAIL_ON]: (val, flag, state) => {
-    state.failOn = assertInSet<FailOnLevel>(val, VALID_FAIL_ON, flag);
+    state.failOn = assertInSet<FailOnLevel>(val, VALID_FAIL_ON, flag, state.lang);
   },
   [FLAG_MAX_FINDINGS]: (val, _flag, state) => {
-    state.maxFindings = parsePositiveInt(val);
+    state.maxFindings = parsePositiveInt(val, state.lang);
   },
   [FLAG_ARCH_PATH]: (val, _flag, state) => {
     state.architecturePath = val;
   },
   [FLAG_PROFILE]: (val, flag, state) => {
-    state.calmProfile = assertInSet<CalmValidationProfile>(val, VALID_CALM_PROFILES, flag);
+    state.calmProfile = assertInSet<CalmValidationProfile>(val, VALID_CALM_PROFILES, flag, state.lang);
   },
 });
 
@@ -176,13 +197,25 @@ const AUDIT_BOOL_FLAGS: Readonly<Record<string, (state: ParsedAuditArgs) => void
     state.includeExamples = true;
   },
 };
+const AUDIT_KNOWN_FLAGS: readonly string[] = [
+  ...AUDIT_VALUE_FLAG_KEYS,
+  ...Object.keys(AUDIT_BOOL_FLAGS),
+  '--lang',
+  '-l',
+  '--help',
+  '-h',
+];
 
 function assignAuditPositional(arg: string, state: ParsedAuditArgs): number {
   if (arg.startsWith('-')) {
-    throw new Error(`Opción desconocida en audit: '${arg}'.`);
+    throw new Error(formatUnknownOptionError('audit', arg, AUDIT_KNOWN_FLAGS, state.lang));
   }
   if (state.rawDir !== undefined) {
-    throw new Error(`Argumento posicional inesperado: '${arg}'.`);
+    throw new Error(
+      state.lang === 'en'
+        ? `Unexpected positional argument: '${arg}'.`
+        : `Argumento posicional inesperado: '${arg}'.`
+    );
   }
   state.rawDir = arg;
   return 0;
@@ -199,7 +232,12 @@ function applyAuditToken(
     boolAction(state);
     return 0;
   }
-  const valueMatch = matchFlagValue(args, index, AUDIT_VALUE_FLAG_KEYS);
+  const valueMatch = matchFlagValue(
+    args,
+    index,
+    AUDIT_VALUE_FLAG_KEYS,
+    createMissingFlagErrorFormatter(state.lang)
+  );
   if (valueMatch) {
     AUDIT_VALUE_HANDLERS[valueMatch.flag]?.(valueMatch.value, valueMatch.flag, state);
     return valueMatch.consumed;
@@ -208,7 +246,7 @@ function applyAuditToken(
 }
 
 function parseAuditArgs(args: readonly string[]): ParsedAuditArgs {
-  const cleanArgs = stripValidatedLangFlags(args);
+  const { cleanArgs, resolvedLang } = extractValidatedLangFlag(args, { defaultLang: 'es' });
   const state: ParsedAuditArgs = {
     rawDir: undefined,
     mode: MODE_SECURITY,
@@ -218,6 +256,7 @@ function parseAuditArgs(args: readonly string[]): ParsedAuditArgs {
     maxFindings: undefined,
     architecturePath: undefined,
     calmProfile: undefined,
+    lang: resolvedLang,
   };
   for (let i = 0; i < cleanArgs.length; i++) {
     i += applyAuditToken(cleanArgs, i, state);
@@ -385,12 +424,20 @@ interface FormatAuditTextInput {
   readonly qa11xBanner: string;
 }
 
+function formatAuditStatusLabel(exitCode: number, lang: ResolvedCliLang): string {
+  if (lang === 'en') {
+    return exitCode === 0 ? 'PASSED' : 'FAILED';
+  }
+  return exitCode === 0 ? 'APROBADO' : 'FALLIDO';
+}
+
 function formatAuditText(input: FormatAuditTextInput): string {
   const { projectPath, parsed, exitCode, audits, sarifFindings, qa11xBanner } = input;
   const icon = exitCode === 0 ? '✔' : '❌';
+  const statusLabel = formatAuditStatusLabel(exitCode, parsed.lang);
   const lines: string[] = [
     qa11xBanner,
-    `${icon} [audit] mode=${parsed.mode} | fail-on=${parsed.failOn} | findings=${sarifFindings.length} | exitCode=${exitCode} | project=${projectPath}`,
+    `${icon} [audit] ${statusLabel} | mode=${parsed.mode} | fail-on=${parsed.failOn} | findings=${sarifFindings.length} | exitCode=${exitCode} | project=${projectPath}`,
   ];
   if (audits.security) {
     const c = audits.security.findings_count;

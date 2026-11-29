@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)
 
 import { certify11xGate } from '../tools/certify-gate.js';
+import type { GitHubFetcher } from '../services/github-fetcher.js';
 import {
   DECISION_NO_GO,
   evaluateReleaseReadiness,
@@ -12,11 +13,14 @@ import { pickAt } from '../utils/diagnosticFormatter.js';
 import {
   type CliCommandOutput,
   type FlagValueMatch,
+  type ResolvedCliLang,
+  createMissingFlagErrorFormatter,
+  extractValidatedLangFlag,
   formatCliJson,
+  formatUnknownOptionError,
   hasHelpFlag,
   matchFlagValue,
   resolveCliProjectPath,
-  stripValidatedLangFlags,
 } from './cliArgHelpers.js';
 import { renderSubcommandHelpText, resolveCliHelpLang } from './commandCatalog.js';
 
@@ -40,6 +44,7 @@ export const CERTIFY_HELP_TEXT = renderSubcommandHelpText('certify', 'en');
 export interface CertifyCliDeps {
   readonly cwd?: string;
   readonly homeDir?: string;
+  readonly fetcher?: GitHubFetcher;
   readonly fetchFn?: typeof fetch;
 }
 
@@ -53,7 +58,28 @@ interface ParsedCertifyArgs {
   junitXmlPath: string | undefined;
   offline: boolean;
   json: boolean;
+  lang: ResolvedCliLang;
 }
+
+const CERTIFY_KNOWN_FLAGS: readonly string[] = [
+  FLAG_PROJECT_PATH,
+  FLAG_PROJECT_PATH_SHORT,
+  '--dir',
+  FLAG_STRICT,
+  FLAG_REQUIRE_LINT,
+  FLAG_NO_REQUIRE_LINT,
+  FLAG_REQUIRE_UNIT,
+  FLAG_NO_REQUIRE_UNIT,
+  FLAG_ALLOW_EXAMPLES,
+  FLAG_RELEASE_GATE,
+  FLAG_JUNIT_XML,
+  FLAG_OFFLINE,
+  FLAG_JSON,
+  '--lang',
+  '-l',
+  '--help',
+  '-h',
+];
 
 const CERTIFY_BOOL_FLAGS: Readonly<Record<string, (state: ParsedCertifyArgs) => void>> = {
   [FLAG_STRICT]: (state) => {
@@ -103,10 +129,14 @@ function assignCertifyValue(valueMatch: FlagValueMatch, state: ParsedCertifyArgs
 
 function assignCertifyPositional(arg: string, state: ParsedCertifyArgs): number {
   if (arg.startsWith('-')) {
-    throw new Error(`Opción desconocida en certify: '${arg}'.`);
+    throw new Error(formatUnknownOptionError('certify', arg, CERTIFY_KNOWN_FLAGS, state.lang));
   }
   if (state.rawDir !== undefined) {
-    throw new Error(`Argumento posicional inesperado: '${arg}'.`);
+    throw new Error(
+      state.lang === 'en'
+        ? `Unexpected positional argument: '${arg}'.`
+        : `Argumento posicional inesperado: '${arg}'.`
+    );
   }
   state.rawDir = arg;
   return 0;
@@ -123,7 +153,12 @@ function applyCertifyArg(
     boolAction(state);
     return 0;
   }
-  const valueMatch = matchFlagValue(args, index, CERTIFY_VALUE_FLAGS);
+  const valueMatch = matchFlagValue(
+    args,
+    index,
+    CERTIFY_VALUE_FLAGS,
+    createMissingFlagErrorFormatter(state.lang)
+  );
   if (valueMatch) {
     return assignCertifyValue(valueMatch, state);
   }
@@ -131,7 +166,7 @@ function applyCertifyArg(
 }
 
 function parseCertifyArgs(args: readonly string[]): ParsedCertifyArgs {
-  const cleanArgs = stripValidatedLangFlags(args);
+  const { cleanArgs, resolvedLang } = extractValidatedLangFlag(args, { defaultLang: 'es' });
   const state: ParsedCertifyArgs = {
     rawDir: undefined,
     strict: false,
@@ -142,6 +177,7 @@ function parseCertifyArgs(args: readonly string[]): ParsedCertifyArgs {
     junitXmlPath: undefined,
     offline: false,
     json: false,
+    lang: resolvedLang,
   };
   for (let i = 0; i < cleanArgs.length; i++) {
     i += applyCertifyArg(cleanArgs, i, state);
@@ -170,34 +206,79 @@ function computeCertifyExitCode(
   return 0;
 }
 
+function summarizeCheckCounts(
+  checkStatuses: CertifyGateResult['check_statuses']
+): string {
+  let passed = 0;
+  let failed = 0;
+  let skipped = 0;
+  for (const status of Object.values(checkStatuses ?? {})) {
+    if (status === 'PASSED') passed += 1;
+    else if (status === 'FAILED') failed += 1;
+    else if (status === 'SKIPPED') skipped += 1;
+  }
+  return ` | passed=${passed} failed=${failed} skipped=${skipped}`;
+}
+
+function appendBlockerLinesWithRemediation(
+  lines: string[],
+  certifyResult: CertifyGateResult,
+  lang: ResolvedCliLang
+): void {
+  const remediationLabel = lang === 'en' ? 'remediation' : 'remediación';
+  for (const blocker of certifyResult.blockers) {
+    lines.push(`  - blocker: ${blocker}`);
+    if (!blocker.startsWith(STRICT_SKIPPED_PREFIX)) {
+      continue;
+    }
+    const key = blocker.slice(STRICT_SKIPPED_PREFIX.length).trim();
+    const remediation = certifyResult.skipped_remediations?.[key];
+    if (remediation) {
+      lines.push(`    ↳ ${remediationLabel}: ${remediation}`);
+    }
+  }
+}
+
+function appendCertifyUpdateLine(
+  lines: string[],
+  certifyResult: CertifyGateResult,
+  lang: ResolvedCliLang
+): void {
+  const notice = certifyResult.update_available?.agent_notice;
+  if (!notice) {
+    return;
+  }
+  const label = lang === 'en' ? 'Update' : 'Actualización';
+  lines.push(`  ${label}: ${notice}`);
+}
+
 function formatCertifyText(
   exitCode: number,
   certifyResult: CertifyGateResult,
-  releaseGateResult: ReleaseGateEvaluationResult | undefined
+  releaseGateResult: ReleaseGateEvaluationResult | undefined,
+  lang: ResolvedCliLang
 ): string {
   const bannerLine = certifyResult.qa_11x_banner ? [certifyResult.qa_11x_banner] : [];
+  const countsNote = summarizeCheckCounts(certifyResult.check_statuses);
   if (exitCode === 0) {
     const gateNote = releaseGateResult ? ` | release=${releaseGateResult.decision}` : '';
     const lines = [
       ...bannerLine,
-      `✔ [Pass-Quiet] stage=certify_11x_gate | project=${certifyResult.project_path}${gateNote} | exitCode=0`,
+      `✔ [Pass-Quiet] stage=certify_11x_gate | project=${certifyResult.project_path}${countsNote}${gateNote} | exitCode=0`,
     ];
-    if (certifyResult.update_available?.agent_notice) {
-      lines.push(`  Actualización: ${certifyResult.update_available.agent_notice}`);
-    }
+    appendCertifyUpdateLine(lines, certifyResult, lang);
     return lines.join('\n');
   }
 
   const lines = [
     ...bannerLine,
-    `❌ [Fail-Verbose] stage=certify_11x_gate | project=${certifyResult.project_path} | exitCode=${exitCode}`,
+    `❌ [Fail-Verbose] stage=certify_11x_gate | project=${certifyResult.project_path}${countsNote} | exitCode=${exitCode}`,
   ];
-  for (const blocker of certifyResult.blockers) {
-    lines.push(`  - blocker: ${blocker}`);
-  }
+  appendBlockerLinesWithRemediation(lines, certifyResult, lang);
   if (releaseGateResult?.decision === DECISION_NO_GO) {
     lines.push(`  - release_gate: ${releaseGateResult.summary}`);
   }
+  appendCertifyUpdateLine(lines, certifyResult, lang);
   return lines.join('\n');
 }
 
@@ -221,8 +302,10 @@ export async function runCertifyCli(
       allowUnmergedExamples: parsed.allowUnmergedExamples,
       updateOptions: {
         homeDir: deps.homeDir,
+        fetcher: deps.fetcher,
         allowNetworkCheck: !parsed.offline,
         fetchFn: deps.fetchFn,
+        lang: parsed.lang,
       },
     });
 
@@ -246,7 +329,7 @@ export async function runCertifyCli(
       exitCode,
       output: parsed.json
         ? formatCliJson(payload)
-        : formatCertifyText(exitCode, certifyResult, releaseGateResult),
+        : formatCertifyText(exitCode, certifyResult, releaseGateResult, parsed.lang),
     };
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);

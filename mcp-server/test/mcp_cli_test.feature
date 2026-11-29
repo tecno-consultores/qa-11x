@@ -745,16 +745,24 @@ Feature: Validación BDD de Contratos y Comportamiento del MCP Server y CLI (@si
     * assert rootSecurity.contains('### 4.22.')
     * assert rootSecurity.contains('QA-HEALTH-01')
 
-  Scenario: 24. Contrato v3.x — Sello .qa-11x-version, Caché TTL 24h Fail-Open, Aviso Estructurado update_available y Auto-Sync Global de Skills por SHA-256
+  Scenario: 24. Contrato v3.x — Sello .qa-11x-version, Caché TTL 2h Stale-While-Revalidate, SessionUpdateNotifier Once-Per-Session y Auto-Sync Global de Skills por SHA-256
     * match pkg.version == expectedSemver3x
     * match manifest.blueprint_version == pkg.version
 
     * def versionMgrSource = karate.readAsString(mcpRoot + '/src/services/version-manager.ts')
     * assert versionMgrSource.contains('.qa-11x-version')
     * assert versionMgrSource.contains('latest-version-check.json')
-    * assert versionMgrSource.contains('DEFAULT_VERSION_TTL_MS')
+    * assert versionMgrSource.contains('DEFAULT_VERSION_TTL_MS = 2 * 60 * 60 * 1000')
+    * assert versionMgrSource.contains('QA_VERSION_CHECK_TTL_MS')
+    * assert versionMgrSource.contains('resolveRecommendedUpdateCommand')
     * assert versionMgrSource.contains('evaluateUpdateStatus')
     * assert versionMgrSource.contains('syncGlobalSkillsInBackground')
+
+    * def sessionNotifierSrc = karate.readAsString(mcpRoot + '/src/services/session-update-notifier.ts')
+    * assert sessionNotifierSrc.contains('class SessionUpdateNotifier')
+    * assert sessionNotifierSrc.contains('QA_DISABLE_UPDATE_NOTICE')
+    * assert sessionNotifierSrc.contains('decorateToolResult')
+    * assert sessionNotifierSrc.contains('warmUp')
 
     * def inspectSource = karate.readAsString(mcpRoot + '/src/tools/inspect-project.ts')
     * assert inspectSource.contains('update_available: updateAvailable')
@@ -770,6 +778,7 @@ Feature: Validación BDD de Contratos y Comportamiento del MCP Server y CLI (@si
 
     * def cliIndexSource = readModule(mcpRoot + '/src/index.ts')
     * assert cliIndexSource.contains('syncGlobalSkillsInBackground')
+    * assert cliIndexSource.contains('SessionUpdateNotifier')
 
   Scenario: 25. Alineación Non-Root UID 10001 en CI / Stacks Node (pnpm-store-init) y Paridad Documental Integral
     * def ciWorkflow = karate.readAsString(repoRoot + '/.github/workflows/qa-11x-ci.yml')
@@ -1750,14 +1759,17 @@ Feature: Validación BDD de Contratos y Comportamiento del MCP Server y CLI (@si
     * assert idePathsSrc51.contains('antigravity')
     * assert idePathsSrc51.contains('claude_desktop_config.json')
     * assert idePathsSrc51.contains('.hermes')
+    * assert idePathsSrc51.contains('detectInstalledMcpClients')
 
     * def mcpConfigSrc51 = karate.readAsString(mcpRoot + '/src/cli/mcp-config.ts')
     * assert mcpConfigSrc51.contains('ideConfigPaths.js')
     * assert mcpConfigSrc51.contains('prepareClientInstall')
     * assert mcpConfigSrc51.contains('TOML_SECTION_HEADER_RE')
+    * assert mcpConfigSrc51.contains("'auto'")
 
     * def doctorSrc51 = karate.readAsString(mcpRoot + '/src/cli/doctor.ts')
     * assert doctorSrc51.contains('getDoctorIdeMcpTargets')
+    * assert doctorSrc51.contains('FLAG_VERBOSE')
 
     * def inspectSrc51 = karate.readAsString(mcpRoot + '/src/tools/inspect-project.ts')
     * assert inspectSrc51.contains('getBrowserMcpCandidatePaths')
@@ -1775,6 +1787,13 @@ Feature: Validación BDD de Contratos y Comportamiento del MCP Server y CLI (@si
 
     * def upgradeCliSrc51 = karate.readAsString(mcpRoot + '/src/cli/upgrade.ts')
     * assert upgradeCliSrc51.contains('FLAG_RECONCILE')
+    * assert upgradeCliSrc51.contains('FLAG_INCLUDE_SCRIPTS')
+    * assert upgradeCliSrc51.contains('FLAG_INIT_AGENTS')
+    * assert upgradeCliSrc51.contains('FLAG_PROJECT_PATH')
+
+    * def argHelpersSrc51 = karate.readAsString(mcpRoot + '/src/cli/cliArgHelpers.ts')
+    * assert argHelpersSrc51.contains('extractValidatedLangFlag')
+    * assert argHelpersSrc51.contains('suggestClosestToken')
 
     * def completionSrc51 = readModule(mcpRoot + '/src/cli/completion.ts')
     * assert completionSrc51.contains('shift words')

@@ -7,18 +7,29 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  buildAgentUpdateNotice,
   compareSemver,
   DEFAULT_VERSION_TTL_MS,
   detectExistingQa11xSkillDirs,
+  evaluateProjectScriptsState,
   evaluateUpdateStatus,
+  formatSessionUpdateBanner,
+  isQaOfflineEnv,
   isStrictlyNewer,
   LATEST_CHECK_CACHE_FILENAME,
   parseSemver,
   pickHigherSemver,
   readVersionStamp,
+  RECOMMENDED_GLOBAL_SKILL_CMD,
+  RECOMMENDED_RECONCILE_ONLY_CMD,
   RECOMMENDED_UPDATE_CMD,
+  RECOMMENDED_UPGRADE_CMD,
+  RECOMMENDED_UPGRADE_RECONCILE_CMD,
+  RECOMMENDED_UPGRADE_WITH_SCRIPTS_CMD,
+  resolveEffectiveVersionTtlMs,
   resolveGlobalSkillCandidateDirs,
   resolveLatestPublishedVersion,
+  resolveRecommendedUpdateCommand,
   syncGlobalSkillsInBackground,
   VERSION_STAMP_FILENAME,
   writeVersionStamp,
@@ -417,9 +428,9 @@ describe('Version Manager, .qa-11x-version Stamp, 24h TTL Fail-Open & Global Aut
       expect(legacyStatus.installed_global_skills_version).toBe('pre-2.20.0');
       expect(legacyStatus.project_scripts_outdated).toBe(true);
       expect(legacyStatus.installed_project_scripts_version).toBe('pre-2.20.0');
-      expect(legacyStatus.recommended_command).toBe(RECOMMENDED_UPDATE_CMD);
+      expect(legacyStatus.recommended_command).toBe(RECOMMENDED_UPGRADE_WITH_SCRIPTS_CMD);
       expect(legacyStatus.agent_notice).toContain('2.21.0');
-      expect(legacyStatus.agent_notice).toContain('install-skill');
+      expect(legacyStatus.agent_notice).toContain('upgrade --include-scripts --init-agents --reconcile');
 
       // 2. Unstamped global skill matching current cached manifest SHA-256 -> inferred up-to-date
       fs.writeFileSync(claudeSkillFile, skillBody, 'utf-8');
@@ -558,6 +569,226 @@ describe('Version Manager, .qa-11x-version Stamp, 24h TTL Fail-Open & Global Aut
           Promise.resolve(new Response(JSON.stringify({ version: '3.2.0' }), { status: 200 })),
       });
       expect(netVer).toBe('3.2.0');
+    });
+
+    it('supports 2h TTL, QA_VERSION_CHECK_TTL_MS, QA_OFFLINE=1, forceRefresh, unified sync cache, and 6-case contextual command matrix', async () => {
+      expect(DEFAULT_VERSION_TTL_MS).toBe(2 * 60 * 60 * 1000);
+      expect(resolveEffectiveVersionTtlMs(60_000, {})).toBe(60_000);
+      expect(resolveEffectiveVersionTtlMs(undefined, { QA_VERSION_CHECK_TTL_MS: '180000' })).toBe(180_000);
+      expect(resolveEffectiveVersionTtlMs(undefined, { QA_VERSION_CHECK_TTL_MS: '-5' })).toBe(
+        DEFAULT_VERSION_TTL_MS
+      );
+      expect(resolveEffectiveVersionTtlMs(undefined, { QA_VERSION_CHECK_TTL_MS: 'abc' })).toBe(
+        DEFAULT_VERSION_TTL_MS
+      );
+      expect(resolveEffectiveVersionTtlMs(undefined, { QA_VERSION_CHECK_TTL_MS: '0x10' })).toBe(
+        DEFAULT_VERSION_TTL_MS
+      );
+      expect(resolveEffectiveVersionTtlMs(undefined, { QA_VERSION_CHECK_TTL_MS: '1e20' })).toBe(
+        DEFAULT_VERSION_TTL_MS
+      );
+      expect(resolveEffectiveVersionTtlMs(0, {})).toBe(DEFAULT_VERSION_TTL_MS);
+
+      expect(isQaOfflineEnv({ QA_OFFLINE: '1' })).toBe(true);
+      expect(isQaOfflineEnv({ QA_OFFLINE: 'TRUE' })).toBe(true);
+      expect(isQaOfflineEnv({ QA_OFFLINE: '0' })).toBe(false);
+      expect(isQaOfflineEnv({})).toBe(false);
+
+      // forceRefresh bypasses fresh cache
+      const now = 1_700_500_000_000;
+      const forceCache = path.join(tmpRoot, 'force-cache');
+      fs.mkdirSync(forceCache, { recursive: true });
+      fs.writeFileSync(
+        path.join(forceCache, LATEST_CHECK_CACHE_FILENAME),
+        JSON.stringify({ latest_version: '3.0.0', checked_at_ms: now - 1000 }),
+        'utf-8'
+      );
+      const forceFetcher = new GitHubFetcher({ cacheDir: forceCache });
+      vi.spyOn(forceFetcher, 'fetchManifest').mockRejectedValue(new Error('offline'));
+      const fetchSpy = vi.fn<typeof fetch>().mockResolvedValue(
+        new Response(JSON.stringify({ version: '3.99.0' }), { status: 200 })
+      );
+      expect(
+        await resolveLatestPublishedVersion({
+          fetcher: forceFetcher,
+          runningMcpVersion: '3.0.0',
+          allowNetworkCheck: true,
+          forceRefresh: true,
+          nowMs: now,
+          fetchFn: fetchSpy,
+        })
+      ).toBe('3.99.0');
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+      // All 6 contextual command matrix branches + null
+      expect(
+        resolveRecommendedUpdateCommand({
+          mcpOutdated: true,
+          globalSkillsOutdated: false,
+          projectOutdated: true,
+          hasLocalScripts: true,
+          hasLegacyLocalSkills: false,
+        })
+      ).toBe(RECOMMENDED_UPGRADE_WITH_SCRIPTS_CMD);
+      expect(
+        resolveRecommendedUpdateCommand({
+          mcpOutdated: true,
+          globalSkillsOutdated: false,
+          projectOutdated: true,
+          hasLocalScripts: false,
+          hasLegacyLocalSkills: true,
+        })
+      ).toBe(RECOMMENDED_UPGRADE_RECONCILE_CMD);
+      expect(
+        resolveRecommendedUpdateCommand({
+          mcpOutdated: true,
+          globalSkillsOutdated: true,
+          projectOutdated: false,
+          hasLocalScripts: false,
+          hasLegacyLocalSkills: false,
+        })
+      ).toBe(RECOMMENDED_UPGRADE_CMD);
+      expect(
+        resolveRecommendedUpdateCommand({
+          mcpOutdated: false,
+          globalSkillsOutdated: false,
+          projectOutdated: true,
+          hasLocalScripts: true,
+          hasLegacyLocalSkills: false,
+        })
+      ).toBe(RECOMMENDED_UPDATE_CMD);
+      expect(
+        resolveRecommendedUpdateCommand({
+          mcpOutdated: false,
+          globalSkillsOutdated: false,
+          projectOutdated: true,
+          hasLocalScripts: false,
+          hasLegacyLocalSkills: true,
+        })
+      ).toBe(RECOMMENDED_RECONCILE_ONLY_CMD);
+      expect(
+        resolveRecommendedUpdateCommand({
+          mcpOutdated: false,
+          globalSkillsOutdated: true,
+          projectOutdated: false,
+          hasLocalScripts: false,
+          hasLegacyLocalSkills: false,
+        })
+      ).toBe(RECOMMENDED_GLOBAL_SKILL_CMD);
+      expect(
+        resolveRecommendedUpdateCommand({
+          mcpOutdated: false,
+          globalSkillsOutdated: false,
+          projectOutdated: false,
+          hasLocalScripts: false,
+          hasLegacyLocalSkills: false,
+        })
+      ).toBeNull();
+
+      // Differentiates Thin-Repo vs legacy local skills vs upstream monorepo (MCP still flagged!)
+      const thinRepo = path.join(tmpRoot, 'thin-repo');
+      fs.mkdirSync(thinRepo, { recursive: true });
+      expect(evaluateProjectScriptsState(thinRepo, '4.0.0')).toEqual({
+        version: null,
+        outdated: false,
+        hasLocalScripts: false,
+        hasLegacyLocalSkills: false,
+      });
+
+      const legacySkillsProj = path.join(tmpRoot, 'legacy-skills-proj');
+      fs.mkdirSync(path.join(legacySkillsProj, '.agents', 'skills', 'qa-11x-architect'), {
+        recursive: true,
+      });
+      fs.writeFileSync(
+        path.join(legacySkillsProj, '.agents', 'skills', 'qa-11x-architect', 'SKILL.md'),
+        '# legacy\n'
+      );
+      expect(evaluateProjectScriptsState(legacySkillsProj, '4.0.0')).toEqual({
+        version: 'pre-2.20.0',
+        outdated: true,
+        hasLocalScripts: false,
+        hasLegacyLocalSkills: true,
+      });
+
+      const upstreamMono = path.join(tmpRoot, 'upstream-mono');
+      fs.mkdirSync(path.join(upstreamMono, 'mcp-server'), { recursive: true });
+      fs.writeFileSync(
+        path.join(upstreamMono, 'mcp-server', 'package.json'),
+        JSON.stringify({ name: '@sinfallas/mcp-qa-11x' })
+      );
+      const monoOutdatedMcp = await evaluateUpdateStatus({
+        projectPath: upstreamMono,
+        homeDir: fakeHome,
+        fetcher: forceFetcher,
+        runningMcpVersion: '3.0.0',
+        allowNetworkCheck: false,
+        lang: 'en',
+      });
+      expect(monoOutdatedMcp.project_scripts_outdated).toBe(false);
+      expect(monoOutdatedMcp.mcp_outdated).toBe(true);
+      expect(monoOutdatedMcp.recommended_command).toBe(RECOMMENDED_UPGRADE_CMD);
+      expect(monoOutdatedMcp.agent_notice).toContain('A new version 3.99.0 is available');
+      expect(monoOutdatedMcp.agent_notice).toContain('restart or reload the MCP server');
+
+      // formatSessionUpdateBanner & buildAgentUpdateNotice EN/ES coverage
+      expect(formatSessionUpdateBanner({ ...monoOutdatedMcp, update_needed: false })).toBeNull();
+      expect(formatSessionUpdateBanner(monoOutdatedMcp)).toContain('⚠️ [QA-11X UPDATE]');
+      expect(formatSessionUpdateBanner(monoOutdatedMcp, 'es')).toContain('Hay una nueva versión');
+      expect(
+        buildAgentUpdateNotice({
+          latestVersion: '4.0.0',
+          runningMcpVersion: '4.0.0',
+          mcpOutdated: false,
+          globalState: { version: '3.0.0', outdated: true },
+          projectState: {
+            version: '3.0.0',
+            outdated: true,
+            hasLocalScripts: true,
+            hasLegacyLocalSkills: false,
+          },
+          lang: 'en',
+        })
+      ).toContain('global skills at 3.0.0, local scripts/skills at 3.0.0');
+      expect(
+        buildAgentUpdateNotice({
+          latestVersion: '4.0.0',
+          runningMcpVersion: '4.0.0',
+          mcpOutdated: false,
+          globalState: { version: null, outdated: false },
+          projectState: {
+            version: null,
+            outdated: false,
+            hasLocalScripts: false,
+            hasLegacyLocalSkills: false,
+          },
+        })
+      ).toContain(RECOMMENDED_UPDATE_CMD);
+
+      // Cache unification in syncGlobalSkillsInBackground writes latest-version-check.json
+      const unifiedOrigin = path.join(tmpRoot, 'unified-origin');
+      const unifiedCache = path.join(tmpRoot, 'unified-cache');
+      const unifiedHome = path.join(tmpRoot, 'unified-home');
+      const uSkill = '# Unified 5.5.0\n';
+      fs.mkdirSync(path.join(unifiedOrigin, '.agents', 'skills', 'qa-11x-architect'), { recursive: true });
+      fs.writeFileSync(
+        path.join(unifiedOrigin, '.agents', 'skills', 'qa-11x-architect', 'SKILL.md'),
+        uSkill
+      );
+      fs.writeFileSync(
+        path.join(unifiedOrigin, 'manifest.json'),
+        JSON.stringify(buildTestManifest('5.5.0', uSkill))
+      );
+      fs.mkdirSync(path.join(unifiedHome, '.claude', 'skills', 'qa-11x-architect'), { recursive: true });
+      fs.writeFileSync(
+        path.join(unifiedHome, '.claude', 'skills', 'qa-11x-architect', 'SKILL.md'),
+        '# Old\n'
+      );
+      const uFetcher = new GitHubFetcher({ cacheDir: unifiedCache, localOverridePath: unifiedOrigin });
+      await syncGlobalSkillsInBackground({ homeDir: unifiedHome, fetcher: uFetcher, onLog: () => {} });
+      const checkJson = JSON.parse(
+        fs.readFileSync(path.join(unifiedCache, LATEST_CHECK_CACHE_FILENAME), 'utf-8')
+      ) as { latest_version: string };
+      expect(checkJson.latest_version).toBe('5.5.0');
     });
   });
 
