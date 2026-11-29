@@ -8,6 +8,9 @@ Todos los cambios notables en el paquete npm y servidor MCP `@sinfallas/mcp-qa-1
 
 ## [Unreleased]
 
+### Corregido
+- **Precisión de Extractores en Especificaciones de Ecosistema (`analyze_ecosystem_specs`):** Aislado el análisis de sentencias de ruta PHP en `endpointMetadataExtractor.ts` para evitar que rutas adyacentes hereden `handler_name` previos, añadido soporte de constantes FastAPI `status.HTTP_*` (`PY_STATUS_CODE_RE`), habilitada la extracción de modelos TS/JS para `mobile-appium` en `providerExtractor.ts` y habilitado el descubrimiento de pantallas/vistas `.ts` (excluyendo `index`/`types`/`constants`/`utils`/`helpers`) en `consumerExtractor.ts`.
+
 ## [3.12.0] - 2026-11-27
 
 ### Añadido

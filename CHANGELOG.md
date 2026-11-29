@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+### Fixed
+* **Ecosystem Specs Extractor Precision (`analyze_ecosystem_specs`):** Fixed PHP adjacent route handler bleed in `endpointMetadataExtractor.ts` (`extractPhpEndpointMeta` now bounds extraction to the current route statement + preceding PHP attributes), added support for FastAPI `status.HTTP_*` constants (`status.HTTP_201_CREATED`, `status.HTTP_204_NO_CONTENT`, `HTTP_202_ACCEPTED`) in `PY_STATUS_CODE_RE`, enabled TS/JS model scanning for `mobile-appium` projects in `providerExtractor.ts`, and enabled `.ts` UI screen/view/page discovery (excluding barrel/utility stems) in `consumerExtractor.ts`.
+
 ### Added
 * **Local Organization Auth (`MCP_GITHUB_TOKEN`) for MCP Registry Publishing:** Added optional `MCP_GITHUB_TOKEN` (GitHub Classic PAT with `read:org` scope, loaded from `.env` or environment and injected by env name without argv exposure) to `scripts/publicar-mcp.sh` (`--registry` / `--registry-only`) and `.env.example`, enabling unattended local publishing to `registry.modelcontextprotocol.io` under organization namespaces (`io.github.tecno-consultores/*`) while preserving `github-oidc` priority in GitHub Actions and interactive Device Flow fallback.
 

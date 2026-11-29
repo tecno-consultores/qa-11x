@@ -935,7 +935,12 @@ export function extractProjectProviderArtifacts(project: DiscoveredProject): {
     }
   }
 
-  if (project.stacks.includes('node-backend') || project.stacks.includes('vue3') || project.stacks.includes('react-frontend')) {
+  if (
+    project.stacks.includes('node-backend') ||
+    project.stacks.includes('vue3') ||
+    project.stacks.includes('react-frontend') ||
+    project.stacks.includes('mobile-appium')
+  ) {
     const nodeFiles = collectProjectSourceFiles(project.absPath, NODE_EXTS, false);
     const nodePrefixes = collectNodeProjectPrefixes(project.absPath, nodeFiles);
     for (const relFile of nodeFiles) {

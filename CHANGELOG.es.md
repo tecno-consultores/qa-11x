@@ -8,6 +8,9 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 
 ## [Unreleased]
 
+### Corregido
+* **Precisión de Extractores en Especificaciones de Ecosistema (`analyze_ecosystem_specs`):** Corregido el sangrado de `handler_name` entre rutas PHP adyacentes en `endpointMetadataExtractor.ts` (`extractPhpEndpointMeta` acota ahora la extracción a la sentencia actual y sus atributos PHP previos), añadido soporte para constantes `status.HTTP_*` de FastAPI (`status.HTTP_201_CREATED`, `status.HTTP_204_NO_CONTENT`, `HTTP_202_ACCEPTED`) en `PY_STATUS_CODE_RE`, habilitado el escaneo de modelos TS/JS para proyectos `mobile-appium` en `providerExtractor.ts` y habilitado el descubrimiento de pantallas/vistas `.ts` (excluyendo barriles/utilidades) en `consumerExtractor.ts`.
+
 ### Añadido
 * **Autenticación Local de Organización (`MCP_GITHUB_TOKEN`) para Publicación en MCP Registry:** Añadido soporte opcional de `MCP_GITHUB_TOKEN` (Classic PAT de GitHub con scope `read:org`, cargado desde `.env` o entorno e inyectado por nombre de variable sin exposición en `argv`) en `scripts/publicar-mcp.sh` (`--registry` / `--registry-only`) y `.env.example`, habilitando la publicación local desatendida en `registry.modelcontextprotocol.io` bajo namespaces de organización (`io.github.tecno-consultores/*`), preservando prioridad `github-oidc` en GitHub Actions y fallback interactivo Device Flow.
 

@@ -8,6 +8,9 @@ All notable changes to the `@sinfallas/mcp-qa-11x` npm package and MCP server ar
 
 ## [Unreleased]
 
+### Fixed
+- **Ecosystem Specs Extractor Precision (`analyze_ecosystem_specs`):** Isolated PHP route statement parsing in `endpointMetadataExtractor.ts` so adjacent routes do not inherit preceding `handler_name` values, added FastAPI `status.HTTP_*` constant support (`PY_STATUS_CODE_RE`), enabled TS/JS model extraction for `mobile-appium` in `providerExtractor.ts`, and enabled `.ts` UI screen/view discovery (excluding `index`/`types`/`constants`/`utils`/`helpers`) in `consumerExtractor.ts`.
+
 ## [3.12.0] - 2026-11-27
 
 ### Added

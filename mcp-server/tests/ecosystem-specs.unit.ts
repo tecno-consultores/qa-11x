@@ -2069,4 +2069,110 @@ describe('Tool #20 analyze_ecosystem_specs & Zero-Footprint Multi-Project Revers
       fs.chmodSync(roSkelDir, 0o700);
     }
   });
+
+  it('fixes PHP adjacent route handler isolation, FastAPI status.HTTP_* codes, and mobile-appium TS models & .ts screens', async () => {
+    // 1. Adjacent PHP routes do not bleed handler_name across lines; multi-line & Symfony #[IsGranted] still work
+    const phpLines = [
+      '<?php',
+      "Route::get('/products', [CatalogService::class, 'listProducts']);",
+      "Route::post('/products', [CatalogService::class, 'createProduct']);",
+      "Route::get('/products/{id}', [CatalogService::class, 'findProduct']);",
+      'Route::delete(',
+      "  '/products/{id}',",
+      "  [CatalogService::class, 'deleteProduct']",
+      ")->middleware('auth:sanctum');",
+      "#[IsGranted('ROLE_ADMIN')]",
+      '',
+      "#[Route('/admin', methods: ['GET'])]",
+      '$unrelated = 1;',
+      "#[Route('/public', methods: ['GET'])]",
+    ];
+    expect(extractPhpEndpointMeta(phpLines, 1, '/products').handler_name).toBe('CatalogService::listProducts');
+    expect(extractPhpEndpointMeta(phpLines, 2, '/products').handler_name).toBe('CatalogService::createProduct');
+    expect(extractPhpEndpointMeta(phpLines, 3, '/products/{id}').handler_name).toBe('CatalogService::findProduct');
+    const multiPhp = extractPhpEndpointMeta(phpLines, 4, '/products/{id}');
+    expect(multiPhp.handler_name).toBe('CatalogService::deleteProduct');
+    expect(multiPhp.access_policy?.auth_required).toBe(true);
+    expect(extractPhpEndpointMeta(phpLines, 10, '/admin').access_policy?.guards_or_roles).toContain('ROLE_ADMIN');
+    expect(extractPhpEndpointMeta(phpLines, 12, '/public').access_policy).toBeUndefined();
+
+    // 2. FastAPI status_code=status.HTTP_201_CREATED / HTTP_204_NO_CONTENT / HTTP_202_ACCEPTED
+    const py201 = extractPythonEndpointMeta(
+      ['@router.post("/orders", status_code=status.HTTP_201_CREATED)', 'def create_order() -> None:'],
+      0,
+      '/orders'
+    );
+    expect(py201.status_codes).toEqual([201]);
+    const py204 = extractPythonEndpointMeta(
+      ['@router.delete("/orders/{id}", status_code=status.HTTP_204_NO_CONTENT)', 'def delete_order() -> None:'],
+      0,
+      '/orders/{id}'
+    );
+    expect(py204.status_codes).toEqual([204]);
+    const py202 = extractPythonEndpointMeta(
+      ['@router.post("/jobs", status_code=HTTP_202_ACCEPTED)', 'def enqueue() -> None:'],
+      0,
+      '/jobs'
+    );
+    expect(py202.status_codes).toEqual([202]);
+
+    // 3. Standalone mobile-appium TS models & .ts screens (excluding barrel index.ts)
+    const mobWs = path.join(tmpRoot, 'mob-appium-ws');
+    writeFile(mobWs, 'api-py/pyproject.toml', '[project]\nname = "api-py"\ndependencies = ["fastapi"]\n');
+    writeFile(
+      mobWs,
+      'api-py/src/main.py',
+      [
+        'from fastapi import FastAPI, status',
+        'app = FastAPI()',
+        '@app.get("/api/v1/orders")',
+        'def list_orders(): return []',
+        '@app.post("/api/v1/orders", status_code=status.HTTP_201_CREATED)',
+        'def create_order(): return {}',
+        '',
+      ].join('\n')
+    );
+    writeFile(
+      mobWs,
+      'mobile-ionic/package.json',
+      JSON.stringify({ name: 'mobile-ionic', devDependencies: { webdriverio: '^9.0.0' } })
+    );
+    writeFile(mobWs, 'mobile-ionic/wdio.conf.ts', 'export const config = { port: 4723 };\n');
+    writeFile(
+      mobWs,
+      'mobile-ionic/src/services/orderMobileService.ts',
+      [
+        'export interface MobileOrder {',
+        '  readonly id: string;',
+        '  readonly sku: string;',
+        '}',
+        'export async function fetchOrders(): Promise<MobileOrder[]> {',
+        '  const res = await fetch("/api/v1/orders");',
+        '  if (!res.ok) throw new Error("fail");',
+        '  return [];',
+        '}',
+        '',
+      ].join('\n')
+    );
+    writeFile(mobWs, 'mobile-ionic/src/screens/OrderListScreen.ts', 'export class OrderListScreen {}\n');
+    writeFile(mobWs, 'mobile-ionic/src/screens/index.ts', 'export * from "./OrderListScreen";\n');
+
+    const resMob = await runAnalyzeEcosystemSpecs({
+      workspaceRoot: mobWs,
+      outputDir: 'analisis',
+      buildGraphs: false,
+      detailLevel: 'deep',
+    });
+    const invMob = JSON.parse(
+      fs.readFileSync(path.join(mobWs, resMob.inventory_path), 'utf8')
+    ) as EcosystemInventoryDocument;
+    const mobProj = invMob.projects.find((p) => p.slug === 'mobile-ionic');
+    expect(mobProj?.models.some((m) => m.name === 'MobileOrder' && (m.fields?.length ?? 0) === 2)).toBe(true);
+    expect(
+      mobProj?.ui_views.some(
+        (v) => v.name === 'OrderListScreen' && v.kind === 'screen' && v.file === 'src/screens/OrderListScreen.ts'
+      )
+    ).toBe(true);
+    expect(mobProj?.ui_views.some((v) => v.name === 'index')).toBe(false);
+  });
 });

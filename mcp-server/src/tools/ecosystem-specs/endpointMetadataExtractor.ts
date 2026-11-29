@@ -17,7 +17,7 @@ type EndpointMetaFields = Pick<
 
 const IDENT_RE = /^[A-Za-z_]\w*$/;
 const PY_DEF_LINE_RE = /^def\s+([A-Za-z_]\w*)\s*\(/;
-const PY_STATUS_CODE_RE = /\bstatus_code\s*=\s*(?:status\.HTTP_)?(\d{3})\b/;
+const PY_STATUS_CODE_RE = /\bstatus_code\s*=\s*(?:status\.HTTP_|HTTP_)?(\d{3})(?!\d)/;
 const PY_RESPONSE_MODEL_RE = /\bresponse_model\s*=\s*(?:list\[)?([A-Z]\w*)\]?/;
 const PY_RETURN_MODEL_RE = /\)\s*->\s*(?:list\[)?([A-Z]\w*)\]?\s*:/;
 const PY_PARAM_MODEL_RE = /\b[a-z_]\w*\s*:\s*(?:Annotated\[)?([A-Z]\w*)(?:[,\s\]=]|$)/;
@@ -337,16 +337,42 @@ function collectPhpGuards(windowText: string): string[] {
   return guards;
 }
 
+function collectPhpRouteStatement(lines: readonly string[], lineIdx: number): string {
+  const parts: string[] = [];
+  const end = Math.min(lines.length, lineIdx + 4);
+  for (let i = lineIdx; i < end; i += 1) {
+    const ln = (lines[i] ?? '').trim();
+    parts.push(ln);
+    if (ln.includes(';')) break;
+  }
+  return parts.join(' ');
+}
+
+function collectPrecedingPhpAttributes(lines: readonly string[], lineIdx: number): string {
+  const attrs: string[] = [];
+  for (let i = lineIdx - 1; i >= Math.max(0, lineIdx - 2); i -= 1) {
+    const trimmed = (lines[i] ?? '').trim();
+    if (trimmed.startsWith('#[')) {
+      attrs.push(trimmed);
+    } else if (trimmed.length > 0) {
+      break;
+    }
+  }
+  return attrs.join(' ');
+}
+
 export function extractPhpEndpointMeta(
   lines: readonly string[],
   lineIdx: number,
   routePath: string
 ): EndpointMetaFields {
-  const windowText = lines.slice(Math.max(0, lineIdx - 2), Math.min(lines.length, lineIdx + 3)).join(' ');
+  const stmtText = collectPhpRouteStatement(lines, lineIdx);
+  const attrPrefix = collectPrecedingPhpAttributes(lines, lineIdx);
+  const guardText = attrPrefix ? `${attrPrefix} ${stmtText}` : stmtText;
   return assembleMetaFields({
-    handlerName: parsePhpHandlerName(windowText),
+    handlerName: parsePhpHandlerName(stmtText),
     pathParams: extractPathParams(routePath),
-    accessPolicy: buildAccessPolicy(collectPhpGuards(windowText)),
+    accessPolicy: buildAccessPolicy(collectPhpGuards(guardText)),
   });
 }
 

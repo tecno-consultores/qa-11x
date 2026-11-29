@@ -81,7 +81,8 @@ const LOCAL_API_HOSTNAMES: ReadonlySet<string> = new Set([
   'host.docker.internal',
 ]);
 const EXTERNAL_HTTP_URL_RE = /^https?:\/\//i;
-const UI_DIR_RE = /(?:^|\/)(views|pages|screens)\/([^/]+)\.(vue|tsx|jsx)$/i;
+const UI_DIR_RE = /(?:^|\/)(views|pages|screens)\/([^/]+)\.(vue|tsx|jsx|ts)$/i;
+const NON_UI_TS_STEM_RE = /^(?:index|types|constants|utils|helpers)$/i;
 const ROUTER_PATH_RE = /\bpath\s*:\s*['"](\/[\w/:.-]*)['"]/;
 
 interface ParsedCallUrl {
@@ -461,7 +462,8 @@ function mapUiFolderToKind(folder: string): UiViewEntry['kind'] {
 
 function recordUiFileIfView(relFile: string, state: ConsumerScanState): void {
   const m = UI_DIR_RE.exec(relFile);
-  if (!m?.[1] || !m[2]) return;
+  if (!m?.[1] || !m[2] || !m[3]) return;
+  if (m[3].toLowerCase() === 'ts' && NON_UI_TS_STEM_RE.test(m[2])) return;
   state.views.push({
     project_slug: state.projectSlug,
     name: m[2],
