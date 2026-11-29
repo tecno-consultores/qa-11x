@@ -1,18 +1,18 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.tecno-consultores/mcp-qa-11x",
-  "title": "QA Testing Blueprints (QA-11X)",
+  "title": "qa-11x (QA-11X)",
   "description": "Enterprise QA & DevSecOps MCP server: Rule Zero Docker, STIG/OWASP, Graphify AST & AI Evals.",
   "version": "3.12.0",
   "websiteUrl": "https://www.tecnoconsultores.net/qa-11x/",
   "repository": {
-    "url": "https://github.com/tecno-consultores/qa-testing-blueprints",
+    "url": "https://github.com/tecno-consultores/qa-11x",
     "source": "github",
     "subfolder": "mcp-server"
   },
   "icons": [
     {
-      "src": "https://raw.githubusercontent.com/tecno-consultores/qa-testing-blueprints/main/assets/qa-logo.jpeg",
+      "src": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/assets/qa-logo.jpeg",
       "mimeType": "image/jpeg",
       "sizes": ["640x357"]
     }

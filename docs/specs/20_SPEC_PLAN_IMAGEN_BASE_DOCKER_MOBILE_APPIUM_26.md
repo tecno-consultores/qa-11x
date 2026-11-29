@@ -2,7 +2,7 @@
 
 # 🐳 Specification 20: Hardened Base Docker Image Plan for `mobile-appium` (`sinfallas/base-mobile-appium:26`)
 
-**Project:** QA Testing Blueprints (QA-11X Corporate Standard)  
+**Project:** qa-11x (QA-11X Corporate Standard)  
 **Target Version:** QA-11X v3.0 / v3.1 (Multi-Arch Base Image Built & Certified)  
 **Status:** IMPLEMENTED AND CERTIFIED IN QA-11X v3.1 (Phases 1–4 Completed)  
 **Audience:** DevSecOps Architecture, Mobile QA Engineering, and `sinfallas/*` Image Maintainers

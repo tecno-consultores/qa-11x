@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (C) 2026 QA Testing Blueprints Contributors
+// Copyright (C) 2026 qa-11x Contributors
 
 import { execFileSync, spawnSync } from 'node:child_process';
 import * as crypto from 'node:crypto';
@@ -93,9 +93,9 @@ function resolveOrSeedBlueprintRepo(baseDir: string): string {
     schema_version: '1.0.0',
     blueprint_version: MCP_SERVER_VERSION,
     generated_at_utc: '2026-11-14T00:00:00Z',
-    repository: 'tecno-consultores/qa-testing-blueprints',
+    repository: 'tecno-consultores/qa-11x',
     default_branch: 'main',
-    raw_base_url: 'https://raw.githubusercontent.com/tecno-consultores/qa-testing-blueprints/main',
+    raw_base_url: 'https://raw.githubusercontent.com/tecno-consultores/qa-11x/main',
     stacks: {
       fastapi: {
         description: 'FastAPI Stack',

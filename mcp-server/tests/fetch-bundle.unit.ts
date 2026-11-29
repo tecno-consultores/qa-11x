@@ -39,7 +39,7 @@ describe('fetchBlueprintBundle Dedicated Unit Suite', () => {
       schema_version: '2.12.0',
       blueprint_version: '2.12.0',
       generated_at_utc: '2026-11-09T00:00:00Z',
-      repository: 'tecno-consultores/qa-testing-blueprints',
+      repository: 'tecno-consultores/qa-11x',
       default_branch: 'main',
       raw_base_url: 'https://example.com',
       stacks: {

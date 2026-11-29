@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-# Copyright (C) 2026 QA Testing Blueprints Contributors
+# Copyright (C) 2026 qa-11x Contributors
 """Deterministically verify and synchronize QA-11X version and edition across files."""
 
 from __future__ import annotations
@@ -73,13 +73,13 @@ _PHILOSOPHY_VER_PATS: tuple[re.Pattern[str], ...] = (
     re.compile(rf"(`@sinfallas/mcp-qa-11x`\s*v)({_VER_CORE})(,)"),
 )
 _PHILOSOPHY_ED_PATS: tuple[re.Pattern[str], ...] = (
-    re.compile(r"(`qa-testing-blueprints`\s*\(`)(QA-11X v\d+\.\d+)(`\))"),
+    re.compile(r"(`qa-11x`\s*\(`)(QA-11X v\d+\.\d+)(`\))"),
 )
 _ARCH_C4_VER_PATS: tuple[re.Pattern[str], ...] = (
     re.compile(rf'(@sinfallas/mcp-qa-11x\s*v)({_VER_CORE})(\)"\])'),
 )
 _ARCH_C4_ED_PATS: tuple[re.Pattern[str], ...] = (
-    re.compile(r"(QA Testing Blueprints \(`)(QA-11X v\d+\.\d+)(`\))"),
+    re.compile(r"(qa-11x \(`)(QA-11X v\d+\.\d+)(`\))"),
 )
 
 VERSION_RULES: tuple[VersionRule, ...] = (
@@ -365,7 +365,7 @@ EDITION_RULES: tuple[VersionRule, ...] = (
     VersionRule(
         "mcp-server/README.md",
         (
-            re.compile(r"(QA Testing Blueprints \()(QA-11X v\d+\.\d+)(\s—)"),
+            re.compile(r"(qa-11x \()(QA-11X v\d+\.\d+)(\s—)"),
             re.compile(r"(—\s)(QA-11X v\d+\.\d+)(\))"),
         ),
         optional=True,
@@ -373,7 +373,7 @@ EDITION_RULES: tuple[VersionRule, ...] = (
     VersionRule(
         "mcp-server/README.es.md",
         (
-            re.compile(r"(QA Testing Blueprints \()(QA-11X v\d+\.\d+)(\s—)"),
+            re.compile(r"(qa-11x \()(QA-11X v\d+\.\d+)(\s—)"),
             re.compile(r"(—\s)(QA-11X v\d+\.\d+)(\))"),
         ),
         optional=True,
@@ -483,13 +483,13 @@ EDITION_RULES: tuple[VersionRule, ...] = (
     ),
     *_bilingual_rules(
         ("docs/specs/README.md", "docs/specs/README.es.md"),
-        (re.compile(r"(\*\*QA Testing Blueprints \(`)(QA-11X v\d+\.\d+)(`\)\*\*)"),),
+        (re.compile(r"(\*\*qa-11x \(`)(QA-11X v\d+\.\d+)(`\)\*\*)"),),
     ),
     VersionRule(
         ".claude-plugin/plugin.json",
         (
             re.compile(
-                r'("displayName"\s*:\s*"QA Testing Blueprints \()'
+                r'("displayName"\s*:\s*"qa-11x \()'
                 r'(QA-11X v\d+\.\d+)(\)")'
             ),
             re.compile(

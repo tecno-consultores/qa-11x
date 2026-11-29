@@ -426,7 +426,7 @@ describe('QA-HEALTH-01 & Dual-Consumer Evolution Suite', () => {
           '      - uses: ./.github/actions/local-check',
           '      - uses: ../shared/action',
           '      - uses: docker://alpine:3.20',
-          '      - uses: tecno-consultores/qa-testing-blueprints/.github/actions/qa-11x-pr-check@v2 # sec-ci-action-ref-ok',
+          '      - uses: tecno-consultores/qa-11x/.github/actions/qa-11x-pr-check@v2 # sec-ci-action-ref-ok',
           '      # sec-ci-action-ref-ok',
           '      - uses: actions/checkout@v4',
         ].join('\n'),

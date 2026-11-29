@@ -25,7 +25,7 @@ export interface BuildSarifOptions {
 const SARIF_SCHEMA_URI = 'https://json.schemastore.org/sarif-2.1.0.json';
 const SARIF_VERSION = '2.1.0';
 const DEFAULT_TOOL_NAME = '@sinfallas/mcp-qa-11x';
-const DEFAULT_INFO_URI = 'https://github.com/tecno-consultores/qa-testing-blueprints';
+const DEFAULT_INFO_URI = 'https://github.com/tecno-consultores/qa-11x';
 
 const SEVERITY_TO_LEVEL: Readonly<Record<SarifSeverity, SarifLevel>> = {
   CRITICAL: 'error',

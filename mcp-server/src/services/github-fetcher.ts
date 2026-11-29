@@ -175,7 +175,7 @@ export class GitHubFetcher {
     const rawUrl =
       options?.rawBaseUrl ||
       process.env.QA_BLUEPRINTS_RAW_URL ||
-      'https://raw.githubusercontent.com/tecno-consultores/qa-testing-blueprints/main';
+      'https://raw.githubusercontent.com/tecno-consultores/qa-11x/main';
     this.rawBaseUrl = trimTrailingSlashes(rawUrl);
     const explicitCacheDir = options?.cacheDir || process.env.QA_BLUEPRINTS_CACHE_DIR;
     if (explicitCacheDir) {

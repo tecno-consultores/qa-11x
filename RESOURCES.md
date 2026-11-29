@@ -2,7 +2,7 @@
 
 # 📚 Master Catalog of Resources & Artifacts (`QA-11X v3.12`)
 
-Verified corporate index of entrypoints, modular skills, active rules, stack blueprints, executable governance, `sinfallas/*` Docker images, and normative references for **QA Testing Blueprints**.
+Verified corporate index of entrypoints, modular skills, active rules, stack blueprints, executable governance, `sinfallas/*` Docker images, and normative references for **qa-11x**.
 
 ---
 

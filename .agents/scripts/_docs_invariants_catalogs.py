@@ -48,7 +48,7 @@ _MCP_REGISTRY_SCHEMA_URL = (
 )
 _MCP_REGISTRY_NAME_RE = re.compile(r"^[a-zA-Z0-9.-]+/[a-zA-Z0-9._-]+$")
 _MCP_REGISTRY_REPO_URL = (
-    "https://github.com/tecno-consultores/qa-testing-blueprints"
+    "https://github.com/tecno-consultores/qa-11x"
 )
 _MCP_REGISTRY_MAX_DESC_LEN = 100
 _NGINX_PUBLIC_IMG_PAT = (

@@ -14,7 +14,7 @@ Examples of behavior that contributes to a positive environment for our communit
 
 * Demonstrating empathy and kindness toward other people.
 * Being respectful of differing opinions, viewpoints, and experiences.
-* Giving and gracefully accepting constructive feedback (especially during code reviews and *QA Testing Blueprints* validations).
+* Giving and gracefully accepting constructive feedback (especially during code reviews and *qa-11x* validations).
 * Accepting responsibility and apologizing to those affected by our mistakes, and learning from the experience.
 * Focusing on what is best not just for us as individuals, but for the overall community and project architecture.
 

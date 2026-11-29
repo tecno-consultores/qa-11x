@@ -93,9 +93,9 @@ describe('certify-gate', () => {
     expect(result.blockers.some((b) => b.includes('.example sin fusionar'))).toBe(true);
   });
 
-  it('bloquea .example aunque manifest.json o package.json suplanten qa-testing-blueprints, salvo opt-in explícito', async () => {
+  it('bloquea .example aunque manifest.json o package.json suplanten qa-11x, salvo opt-in explícito', async () => {
     setupNominalProject(tempDir);
-    fs.writeFileSync(path.join(tempDir, 'manifest.json'), JSON.stringify({ repository: 'qa-testing-blueprints' }));
+    fs.writeFileSync(path.join(tempDir, 'manifest.json'), JSON.stringify({ repository: 'qa-11x' }));
     fs.mkdirSync(path.join(tempDir, 'mcp-server'), { recursive: true });
     fs.writeFileSync(path.join(tempDir, 'mcp-server', '.npmrc'), 'ignore-scripts=true\n');
     fs.writeFileSync(
@@ -104,7 +104,7 @@ describe('certify-gate', () => {
     );
     fs.writeFileSync(path.join(tempDir, 'docker-compose.yml.example'), '# example');
 
-    // Sin opt-in explícito debe bloquear aunque los metadatos digan qa-testing-blueprints
+    // Sin opt-in explícito debe bloquear aunque los metadatos digan qa-11x
     const spoofedRes = await certify11xGate(tempDir);
     expect(spoofedRes.gate_passed).toBe(false);
     expect(spoofedRes.checks.zero_unmerged_examples).toBe(false);

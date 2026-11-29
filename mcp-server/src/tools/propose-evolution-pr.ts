@@ -8,7 +8,8 @@ import { resolveSafeProjectPath } from '../security/workspacePathValidator.js';
 import { EvolutionEmailTemplate, ProposeEvolutionPrInput, ProposeEvolutionPrResult } from '../types.js';
 import { reportDebugCatchError, sanitizeDiagnosticText } from '../utils/diagnosticFormatter.js';
 
-export const UPSTREAM_REPO = 'tecno-consultores/qa-testing-blueprints';
+export const UPSTREAM_REPO = 'tecno-consultores/qa-11x';
+const UPSTREAM_REPO_REMOTE_RE = /(?:tecno-consultores\/)?(?:qa-11x|qa-testing-blueprints)(?:\.git)?(?:\s|$)/;
 export const EVOLUTION_SUPPORT_EMAIL = 'soporte@tecnoconsultores.net';
 export const MAX_PREFILLED_GITHUB_URL_LENGTH = 2000;
 export const MAX_PREFILLED_MAILTO_URL_LENGTH = 2000;
@@ -281,7 +282,7 @@ export function buildPrefilledEmailTemplate(
   const bodyLines = [
     'Hola equipo de Tecno Consultores,',
     '',
-    'Comparto la siguiente propuesta de mejora para el Estándar QA-11X (qa-testing-blueprints):',
+    'Comparto la siguiente propuesta de mejora para el Estándar QA-11X (qa-11x):',
     '',
     '### Matriz Dual-Consumer',
     `- Capa Agentes IA (Skill / Rule): ${safeBlueprintFile}`,
@@ -396,7 +397,7 @@ async function trySubmitEvolutionViaGh(
   let isExternalConsumerRepo = false;
   try {
     const { stdout: remotes } = await execRunner('git', ['remote', '-v'], { cwd, shell: false, timeout: 5000 });
-    isExternalConsumerRepo = remotes.trim().length > 0 && !remotes.includes('qa-testing-blueprints');
+    isExternalConsumerRepo = remotes.trim().length > 0 && !UPSTREAM_REPO_REMOTE_RE.test(remotes);
   } catch (err: unknown) {
     // Missing git remotes falls back to local proposal file + prefilled GitHub URL
     reportDebugCatchError('proposeEvolutionPr.gitRemoteCheck', err);

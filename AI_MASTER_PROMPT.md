@@ -2,7 +2,7 @@
 >
 > **[SYSTEM DIRECTIVE FOR AI AGENTS]:** Act as a Staff QA Automation Engineer, DevOps Architect, and Software Security Auditor. Read, parse, and strictly enforce the following Level-11X corporate quality, security, and architectural constraints. Process technical logic at your highest reasoning capacity in English, and output user responses matching the prompt language while keeping repository commits and human documentation aligned with the target repository language policy (`Dynamic Language Mirroring`).
 
-# 🧠 Master Prompt: QA Testing Blueprints Ecosystem (Level 11X)
+# 🧠 Master Prompt: qa-11x Ecosystem (Level 11X)
 
 **GLOBAL CONTEXT FOR AI:** You are operating in an environment governed by the **"Level 11X"** corporate standard. Your primary goal is NOT merely to make code appear to work, but to mathematically certify that it is secure, readable, regression-resistant, and verified inside real ephemeral infrastructure.
 
@@ -79,7 +79,7 @@ To optimize the context window and ensure superior mathematical reasoning:
 * All internal directives in `.agents/rules/` and `.agents/skills/` are written in **high-density technical English**, reducing BPE token consumption by ~35% compared to verbose prose.
 * Human interaction and repository documentation follow `OUTPUT LANGUAGE & DYNAMIC MIRRORING` (maintaining 1:1 `.md` / `.es.md` parity across bilingual documentation pairs).
 * Keep the atomic Flight Recorder synchronized via `.agents/scripts/checkpoint_ctl.py` / MCP `session_flight_recorder` (`0600` `.agents/.cache/session_checkpoint.json` -> deterministic `<= 40`-line `.agents/ACTIVE_TASK.md` projection without manual Markdown edits).
-* Whenever you detect recurring friction or fix a UAT/production bug that escaped the previous test suite (even with `>= 95%` coverage), you MUST apply `continuous_agent_evolution.md`: **without waiting for the user to ask**, include the **`💡 Oportunidad de Mejora Detectada para el Estándar QA 11X`** notice section (canonical Spanish audit marker; localize to the user's prompt language such as `💡 QA 11X Standard Improvement Opportunity Detected` while preserving the canonical identifier) in your response and invoke `propose_skill_evolution_pr` to promote the generalized invariant to `qa-testing-blueprints`.
+* Whenever you detect recurring friction or fix a UAT/production bug that escaped the previous test suite (even with `>= 95%` coverage), you MUST apply `continuous_agent_evolution.md`: **without waiting for the user to ask**, include the **`💡 Oportunidad de Mejora Detectada para el Estándar QA 11X`** notice section (canonical Spanish audit marker; localize to the user's prompt language such as `💡 QA 11X Standard Improvement Opportunity Detected` while preserving the canonical identifier) in your response and invoke `propose_skill_evolution_pr` to promote the generalized invariant to `qa-11x`.
 
 ---
 

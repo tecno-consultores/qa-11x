@@ -510,7 +510,7 @@ class RepoExpectedCounts:
 
 
 def is_upstream_blueprints_repo(root: Path) -> bool:
-    """Devuelve True solo dentro del monorepo origen qa-testing-blueprints (D5)."""
+    """Devuelve True solo dentro del monorepo origen qa-11x (D5)."""
     return (
         (root / "scripts" / "generar-manifiesto.py").is_file()
         and (root / "manifest.json").is_file()

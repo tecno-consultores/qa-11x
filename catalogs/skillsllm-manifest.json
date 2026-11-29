@@ -1,13 +1,13 @@
 {
   "schema_version": "1.0.0",
-  "name": "QA Testing Blueprints (QA-11X v3.12)",
-  "slug": "qa-testing-blueprints-11x",
+  "name": "qa-11x (QA-11X v3.12)",
+  "slug": "qa-11x",
   "version": "3.12.0",
   "standard_edition": "QA-11X v3.12",
   "license": "MIT",
   "author": "Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)",
-  "homepage": "https://github.com/tecno-consultores/qa-testing-blueprints",
-  "llms_txt_url": "https://raw.githubusercontent.com/tecno-consultores/qa-testing-blueprints/main/llms.txt",
+  "homepage": "https://github.com/tecno-consultores/qa-11x",
+  "llms_txt_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/llms.txt",
   "mcp_package": "@sinfallas/mcp-qa-11x",
   "mcp_capabilities": {
     "tools_count": 20,
@@ -118,7 +118,7 @@
       "id": "qa-11x-architect",
       "name": "qa-11x-architect",
       "path": ".agents/skills/qa-11x-architect/SKILL.md",
-      "upstream_url": "https://raw.githubusercontent.com/tecno-consultores/qa-testing-blueprints/main/.agents/skills/qa-11x-architect/SKILL.md",
+      "upstream_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/.agents/skills/qa-11x-architect/SKILL.md",
       "size_bytes": 12126,
       "sha256": "bfe4ccc9320b4d981fe2a0d489f156321c33bb20c1b4333170b00766a42cc193",
       "description": "Master QA 11X & DevSecOps orchestrator (@sinfallas/mcp-qa-11x). Use whenever initializing or auditing QA in a repository, merging .example blueprints, writing or updating unit/BDD/mutation/E2E tests, enforcing STIG/OWASP controls, running ephemeral Docker QA, or certifying tasks before local commit."
@@ -127,7 +127,7 @@
       "id": "qa-11x-devsecops-hardener",
       "name": "qa-11x-devsecops-hardener",
       "path": ".agents/skills/qa-11x-devsecops-hardener/SKILL.md",
-      "upstream_url": "https://raw.githubusercontent.com/tecno-consultores/qa-testing-blueprints/main/.agents/skills/qa-11x-devsecops-hardener/SKILL.md",
+      "upstream_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/.agents/skills/qa-11x-devsecops-hardener/SKILL.md",
       "size_bytes": 15522,
       "sha256": "59f62732f633ae9c0331a04644c9acf3131f9958d5d0f060ea91df46a33685cc",
       "description": "Security-by-design hardening sub-skill for Standard 11X. Use whenever designing, auditing, or modifying multi-tenant PostgreSQL RLS schemas, authentication/MFA/session flows, secret vaults, WORM audit logs, mutating MCP/JSON-RPC tools, SARIF security findings, or non-root Docker containers."
@@ -136,7 +136,7 @@
       "id": "qa-11x-systematic-debugging",
       "name": "qa-11x-systematic-debugging",
       "path": ".agents/skills/qa-11x-systematic-debugging/SKILL.md",
-      "upstream_url": "https://raw.githubusercontent.com/tecno-consultores/qa-testing-blueprints/main/.agents/skills/qa-11x-systematic-debugging/SKILL.md",
+      "upstream_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/.agents/skills/qa-11x-systematic-debugging/SKILL.md",
       "size_bytes": 11299,
       "sha256": "3dc189d0b5b63fe36098b1788d8134a978fac20339d428f90d1aad43756fca96",
       "description": "Root-cause debugging and regression isolation sub-skill for Standard 11X. Use before applying any bug fix, test repair, flaky-test patch, Docker CrashLoop recovery, or BREAKER-42 circuit-breaker remediation."
@@ -145,7 +145,7 @@
       "id": "qa-11x-screenplay-builder",
       "name": "qa-11x-screenplay-builder",
       "path": ".agents/skills/qa-11x-screenplay-builder/SKILL.md",
-      "upstream_url": "https://raw.githubusercontent.com/tecno-consultores/qa-testing-blueprints/main/.agents/skills/qa-11x-screenplay-builder/SKILL.md",
+      "upstream_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/.agents/skills/qa-11x-screenplay-builder/SKILL.md",
       "size_bytes": 11976,
       "sha256": "2a4e8724e97f8165ae9c9a0709732ca65bd62acdf68c25f183e96e4a8a1b0951",
       "description": "Acceptance and E2E test architecture sub-skill for Standard 11X. Use whenever creating, refactoring, or reviewing Playwright, WebdriverIO/Appium, or UI/API acceptance suites across single-role or multi-role RBAC and multi-tenant apps."
@@ -154,7 +154,7 @@
       "id": "qa-11x-llm-evaluator",
       "name": "qa-11x-llm-evaluator",
       "path": ".agents/skills/qa-11x-llm-evaluator/SKILL.md",
-      "upstream_url": "https://raw.githubusercontent.com/tecno-consultores/qa-testing-blueprints/main/.agents/skills/qa-11x-llm-evaluator/SKILL.md",
+      "upstream_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/.agents/skills/qa-11x-llm-evaluator/SKILL.md",
       "size_bytes": 9916,
       "sha256": "8d96c7a135d12ee066410583fef712b8da4c8e183cf9c74f858d3a1c172fdd48",
       "description": "LLM, RAG, multimodal, voice, and agent trajectory evaluation sub-skill for Standard 11X. Use whenever testing prompts, structured outputs, retrieval pipelines, MCP tool-calling agents, or OWASP LLM Top 10 red-teaming suites."
@@ -163,7 +163,7 @@
       "id": "qa-11x-vibe-rescue",
       "name": "qa-11x-vibe-rescue",
       "path": ".agents/skills/qa-11x-vibe-rescue/SKILL.md",
-      "upstream_url": "https://raw.githubusercontent.com/tecno-consultores/qa-testing-blueprints/main/.agents/skills/qa-11x-vibe-rescue/SKILL.md",
+      "upstream_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/.agents/skills/qa-11x-vibe-rescue/SKILL.md",
       "size_bytes": 9432,
       "sha256": "7afe2629b5a0cccde0a41c225b4a6b05d290e51dea7f9c1aeb49b71ada6755b6",
       "description": "Prototype-to-enterprise hardening sub-skill for Standard 11X. Use whenever rescuing, auditing, or productionizing AI-generated scaffolds (Bolt.new, Lovable, v0, Replit Agent, or rapid vibe-coded prototypes) without breaking their UX."
@@ -172,7 +172,7 @@
       "id": "qa-11x-docker-certifier",
       "name": "qa-11x-docker-certifier",
       "path": ".agents/skills/qa-11x-docker-certifier/SKILL.md",
-      "upstream_url": "https://raw.githubusercontent.com/tecno-consultores/qa-testing-blueprints/main/.agents/skills/qa-11x-docker-certifier/SKILL.md",
+      "upstream_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/.agents/skills/qa-11x-docker-certifier/SKILL.md",
       "size_bytes": 13612,
       "sha256": "bcd01bf1af19d0f7b84c30fa2f9ec672bcdc96e3b7e6d2a21936c95fd4825d44",
       "description": "Ephemeral Docker QA execution and certification sub-skill for Standard 11X. Use whenever running linters, typecheckers, unit/integration/mutation/E2E suites, accessibility checks, external SARIF scanners, or workspace cleanups under mandatory non-root Docker Rule Zero."
@@ -181,7 +181,7 @@
       "id": "docker-trivy-keydb-hardening",
       "name": "docker-trivy-keydb-hardening",
       "path": ".agents/skills/docker-trivy-keydb-hardening/SKILL.md",
-      "upstream_url": "https://raw.githubusercontent.com/tecno-consultores/qa-testing-blueprints/main/.agents/skills/docker-trivy-keydb-hardening/SKILL.md",
+      "upstream_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/.agents/skills/docker-trivy-keydb-hardening/SKILL.md",
       "size_bytes": 6142,
       "sha256": "443f54d005b5c0e77fc206ae32fa1043b709743c1958dd6414641ef00f494a21",
       "description": "Container security and in-memory cache hardening skill. Use whenever authoring or auditing Dockerfiles, docker-compose manifests, Trivy IaC/CVE scans, non-root UID bind mounts, or KeyDB/Redis runtime configurations."
@@ -190,7 +190,7 @@
       "id": "graphify-ast-navigator",
       "name": "graphify-ast-navigator",
       "path": ".agents/skills/graphify-ast-navigator/SKILL.md",
-      "upstream_url": "https://raw.githubusercontent.com/tecno-consultores/qa-testing-blueprints/main/.agents/skills/graphify-ast-navigator/SKILL.md",
+      "upstream_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/.agents/skills/graphify-ast-navigator/SKILL.md",
       "size_bytes": 9712,
       "sha256": "9da76dbc2a78790e5700fb1ccfb98d1d5e31daaddf1562c5ccff0cbd5091caf9",
       "description": "AST knowledge graph navigation and topological boundary skill. Use whenever answering questions about project code or architecture (Code Q&A), tracing symbol callers/callees, computing pre-edit blast radius, or checking layer boundaries."
@@ -199,7 +199,7 @@
       "id": "refactoring-ui",
       "name": "refactoring-ui",
       "path": ".agents/skills/refactoring-ui/SKILL.md",
-      "upstream_url": "https://raw.githubusercontent.com/tecno-consultores/qa-testing-blueprints/main/.agents/skills/refactoring-ui/SKILL.md",
+      "upstream_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/.agents/skills/refactoring-ui/SKILL.md",
       "size_bytes": 8795,
       "sha256": "50a142ee7ca8140579fe1baa70a362c2afeeb16c35d9bbad70f89b8da9e173a0",
       "description": "Frontend visual design, hierarchy, and WCAG 2.1 AA layout skill. Use when building or restyling UI components, diagnosing cluttered or unpolished interfaces, preventing fixed-footer viewport collisions, or selecting spacing, typography, color, and dark-mode tokens."
@@ -208,7 +208,7 @@
       "id": "tactical-patterns-11x",
       "name": "tactical-patterns-11x",
       "path": ".agents/skills/tactical-patterns-11x/SKILL.md",
-      "upstream_url": "https://raw.githubusercontent.com/tecno-consultores/qa-testing-blueprints/main/.agents/skills/tactical-patterns-11x/SKILL.md",
+      "upstream_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/.agents/skills/tactical-patterns-11x/SKILL.md",
       "size_bytes": 2275,
       "sha256": "64cfed573d909320a21fcecd211f39b3fb5152b90e3a7a03509cead9128cdcbc",
       "description": "Just-in-time refactoring and concurrency patterns for Standard 11X. Use when resolving cyclomatic/cognitive complexity or parameter-count violations, isolating external network ports offline, or implementing transactional outbox, atomic idempotency, and WebSocket pub/sub."
@@ -217,7 +217,7 @@
       "id": "qa-11x-reverse-specs",
       "name": "qa-11x-reverse-specs",
       "path": ".agents/skills/qa-11x-reverse-specs/SKILL.md",
-      "upstream_url": "https://raw.githubusercontent.com/tecno-consultores/qa-testing-blueprints/main/.agents/skills/qa-11x-reverse-specs/SKILL.md",
+      "upstream_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/.agents/skills/qa-11x-reverse-specs/SKILL.md",
       "size_bytes": 9312,
       "sha256": "30a255cad4dd8fddff6f6c0c501df57fe064418c205e4342c5561f6e89e2b07f",
       "description": "Multi-project reverse specifications, cross-project integration mapping, and functional/AST inconsistency reporting skill (@sinfallas/mcp-qa-11x). Use whenever documenting sibling client repositories (API, web, mobile) inside a container workspace into an isolated analysis folder without writing to source repos or running vulnerability audits."

@@ -1243,7 +1243,7 @@ describe('Tools and Resources Integration Suite', () => {
         schema_version: '1.0.0',
         blueprint_version: '3.2.0',
         generated_at_utc: '2026-11-19T00:00:00Z',
-        repository: 'tecno-consultores/qa-testing-blueprints',
+        repository: 'tecno-consultores/qa-11x',
         default_branch: 'main',
         raw_base_url: 'https://example.invalid',
         stacks: {
@@ -1408,7 +1408,7 @@ describe('Tools and Resources Integration Suite', () => {
         schema_version: '1.0.0',
         blueprint_version: '3.2.0',
         generated_at_utc: '2026-11-21T00:00:00Z',
-        repository: 'tecno-consultores/qa-testing-blueprints',
+        repository: 'tecno-consultores/qa-11x',
         default_branch: 'main',
         raw_base_url: 'https://example.invalid',
         stacks: {},

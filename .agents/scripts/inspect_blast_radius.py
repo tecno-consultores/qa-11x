@@ -835,7 +835,7 @@ def inspect_symbol(
             f"⚠️ [Blast Radius: '{query}'] No se detectó ningún grafo Graphify "
             "(graphify-out/graph.json). DIRECTRIZ OBLIGATORIA: Si el grafo no existe, "
             "DEBES crearlo ejecutando './scripts/actualizar-grafos-graphify.sh' "
-            "(más información en qa-testing-blueprints)."
+            "(más información en qa-11x)."
         )
 
     accum = _InspectAccum(workspace_root=root)

@@ -1,4 +1,4 @@
-# AgenticSkills.io Submission Package — QA Testing Blueprints (`QA-11X v3.12`, `v3.12.0`)
+# AgenticSkills.io Submission Package — qa-11x (`QA-11X v3.12`, `v3.12.0`)
 
 Structured submission bundle ready for `https://agenticskills.io/submit` and `https://agenticskills.io/submit?type=mcp`. Every skill path, MCP tool name, `blueprint://*` URI, and blueprint directory matches the verified repository state.
 
@@ -8,7 +8,7 @@ Structured submission bundle ready for `https://agenticskills.io/submit` and `ht
 
 * **Package Name:** `@sinfallas/mcp-qa-11x` (`v3.12.0`, `QA-11X v3.12` architecture)
 * **License:** `MIT` (Zero-Infra enterprise adoption without copyleft or AGPL-3.0 licensing constraints)
-* **Repository:** `https://github.com/tecno-consultores/qa-testing-blueprints`
+* **Repository:** `https://github.com/tecno-consultores/qa-11x`
 * **NPX Launch Command:** `npx -y @sinfallas/mcp-qa-11x@latest`
 * **30-Second Quickstart CLI:** `npx -y @sinfallas/mcp-qa-11x@latest quickstart`
 * **12 CLI Subcommands (`npx -y @sinfallas/mcp-qa-11x <cmd>`):** `quickstart`, `init-agents`, `install-skill`, `reconcile-agents`, `tms-sync`, `doctor` (`status`), `upgrade` (`cache-clean`), `certify`, `audit`, `blast-radius`, `mcp-config`, `completion`.
@@ -80,51 +80,51 @@ Structured submission bundle ready for `https://agenticskills.io/submit` and `ht
 ### Individual Submission Cards
 
 1. **`qa-11x-architect`** (`architecture`)
-   - **Upstream Path:** [`.agents/skills/qa-11x-architect/SKILL.md`](../.agents/skills/qa-11x-architect/SKILL.md) (`https://raw.githubusercontent.com/tecno-consultores/qa-testing-blueprints/main/.agents/skills/qa-11x-architect/SKILL.md`)
+   - **Upstream Path:** [`.agents/skills/qa-11x-architect/SKILL.md`](../.agents/skills/qa-11x-architect/SKILL.md) (`https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/.agents/skills/qa-11x-architect/SKILL.md`)
    - **Summary:** Master 11X orchestrator (<= 12 KB): 3-path routing, 13-layer pyramid, Rule Zero, and DISA/OWASP governance.
    - **Key Capabilities:** Proportional execution (`DOCS_ONLY`, `MICRO_CHANGE`, `FULL_11X`), lazy hydration of 11 sub-skills, 11 Anti-Blindness UAT rules, and `QA-TEST-SYNC-01`.
 2. **`qa-11x-devsecops-hardener`** (`security`)
-   - **Upstream Path:** [`.agents/skills/qa-11x-devsecops-hardener/SKILL.md`](../.agents/skills/qa-11x-devsecops-hardener/SKILL.md) (`https://raw.githubusercontent.com/tecno-consultores/qa-testing-blueprints/main/.agents/skills/qa-11x-devsecops-hardener/SKILL.md`)
+   - **Upstream Path:** [`.agents/skills/qa-11x-devsecops-hardener/SKILL.md`](../.agents/skills/qa-11x-devsecops-hardener/SKILL.md) (`https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/.agents/skills/qa-11x-devsecops-hardener/SKILL.md`)
    - **Summary:** Hardens PostgreSQL 17 RLS, AES-GCM vaults, WORM audit chains, and mutating MCP tools to STIG V6R5.
    - **Key Capabilities:** Multi-transaction `after_begin` RLS persistence, `seq_num` + `pg_advisory_xact_lock` WORM audit trails, service-layer RBAC, and STIG V6R5 / OWASP v4.2 controls.
 3. **`qa-11x-systematic-debugging`** (`testing`)
-   - **Upstream Path:** [`.agents/skills/qa-11x-systematic-debugging/SKILL.md`](../.agents/skills/qa-11x-systematic-debugging/SKILL.md) (`https://raw.githubusercontent.com/tecno-consultores/qa-testing-blueprints/main/.agents/skills/qa-11x-systematic-debugging/SKILL.md`)
+   - **Upstream Path:** [`.agents/skills/qa-11x-systematic-debugging/SKILL.md`](../.agents/skills/qa-11x-systematic-debugging/SKILL.md) (`https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/.agents/skills/qa-11x-systematic-debugging/SKILL.md`)
    - **Summary:** 4-phase root-cause debugging using ephemeral Docker reproduction, AST blast radius, and RED-to-GREEN locks.
    - **Key Capabilities:** Deterministic Rule Zero reproduction, Graphify AST caller/callee tracing, single-hypothesis isolation, and permanent regression tests.
 4. **`qa-11x-screenplay-builder`** (`e2e`)
-   - **Upstream Path:** [`.agents/skills/qa-11x-screenplay-builder/SKILL.md`](../.agents/skills/qa-11x-screenplay-builder/SKILL.md) (`https://raw.githubusercontent.com/tecno-consultores/qa-testing-blueprints/main/.agents/skills/qa-11x-screenplay-builder/SKILL.md`)
+   - **Upstream Path:** [`.agents/skills/qa-11x-screenplay-builder/SKILL.md`](../.agents/skills/qa-11x-screenplay-builder/SKILL.md) (`https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/.agents/skills/qa-11x-screenplay-builder/SKILL.md`)
    - **Summary:** Builds multi-role Screenplay E2E suites with semantic ARIA locators, Anti-Silo checks, and 3-phase clocks.
    - **Key Capabilities:** Multi-tenant RBAC Actors/Tasks/Questions across Vue 3, React, and Appium 3 mobile, self-healing ARIA locators, and 3-phase temporal assertions.
 5. **`qa-11x-llm-evaluator`** (`ai-evals`)
-   - **Upstream Path:** [`.agents/skills/qa-11x-llm-evaluator/SKILL.md`](../.agents/skills/qa-11x-llm-evaluator/SKILL.md) (`https://raw.githubusercontent.com/tecno-consultores/qa-testing-blueprints/main/.agents/skills/qa-11x-llm-evaluator/SKILL.md`)
+   - **Upstream Path:** [`.agents/skills/qa-11x-llm-evaluator/SKILL.md`](../.agents/skills/qa-11x-llm-evaluator/SKILL.md) (`https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/.agents/skills/qa-11x-llm-evaluator/SKILL.md`)
    - **Summary:** Dual-mode AI evals: zero-cost offline contracts in CI plus DeepEval and Promptfoo OWASP LLM Top 10 audits.
    - **Key Capabilities:** Hermetic RAG faithfulness, agent trajectory metrics, WebRTC voice TTFB (`<= 500ms`), PDF/OCR `Decimal` reconciliation, and trace-to-golden conversion.
 6. **`qa-11x-vibe-rescue`** (`vibe-coding`)
-   - **Upstream Path:** [`.agents/skills/qa-11x-vibe-rescue/SKILL.md`](../.agents/skills/qa-11x-vibe-rescue/SKILL.md) (`https://raw.githubusercontent.com/tecno-consultores/qa-testing-blueprints/main/.agents/skills/qa-11x-vibe-rescue/SKILL.md`)
+   - **Upstream Path:** [`.agents/skills/qa-11x-vibe-rescue/SKILL.md`](../.agents/skills/qa-11x-vibe-rescue/SKILL.md) (`https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/.agents/skills/qa-11x-vibe-rescue/SKILL.md`)
    - **Summary:** 5-stage hardening for AI-generated prototypes enforcing secret quarantine, PG 17 RLS, and >=95% coverage.
    - **Key Capabilities:** Audits Bolt.new, Lovable, v0, and Replit scaffolds (`VIBE-SEC-001..QA-005`), injects PostgreSQL 17 RLS/WORM templates, and preserves frontend UX.
 7. **`qa-11x-docker-certifier`** (`devops`)
-   - **Upstream Path:** [`.agents/skills/qa-11x-docker-certifier/SKILL.md`](../.agents/skills/qa-11x-docker-certifier/SKILL.md) (`https://raw.githubusercontent.com/tecno-consultores/qa-testing-blueprints/main/.agents/skills/qa-11x-docker-certifier/SKILL.md`)
+   - **Upstream Path:** [`.agents/skills/qa-11x-docker-certifier/SKILL.md`](../.agents/skills/qa-11x-docker-certifier/SKILL.md) (`https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/.agents/skills/qa-11x-docker-certifier/SKILL.md`)
    - **Summary:** Runs non-root Docker Rule Zero certification (>=95% coverage, CC<=5, mutation, WCAG 2.1 AA, Lighthouse).
    - **Key Capabilities:** Enforces non-root `sinfallas/*` containers (`-u "$(id -u):$(id -g)" -e HOME=/tmp`), `CC <= 5`, Stryker/Mutmut/Infection mutation gates, and Pass-Quiet output.
 8. **`docker-trivy-keydb-hardening`** (`security`)
-   - **Upstream Path:** [`.agents/skills/docker-trivy-keydb-hardening/SKILL.md`](../.agents/skills/docker-trivy-keydb-hardening/SKILL.md) (`https://raw.githubusercontent.com/tecno-consultores/qa-testing-blueprints/main/.agents/skills/docker-trivy-keydb-hardening/SKILL.md`)
+   - **Upstream Path:** [`.agents/skills/docker-trivy-keydb-hardening/SKILL.md`](../.agents/skills/docker-trivy-keydb-hardening/SKILL.md) (`https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/.agents/skills/docker-trivy-keydb-hardening/SKILL.md`)
    - **Summary:** Multi-stage non-root containers achieving Trivy HIGH/CRITICAL=0 and KeyDB multi-threaded caching.
    - **Key Capabilities:** Distroless/Alpine multi-stage hardening, non-root UID enforcement, KeyDB multi-threaded tuning, and Trivy IaC/FS zero-critical compliance.
 9. **`graphify-ast-navigator`** (`architecture`)
-   - **Upstream Path:** [`.agents/skills/graphify-ast-navigator/SKILL.md`](../.agents/skills/graphify-ast-navigator/SKILL.md) (`https://raw.githubusercontent.com/tecno-consultores/qa-testing-blueprints/main/.agents/skills/graphify-ast-navigator/SKILL.md`)
+   - **Upstream Path:** [`.agents/skills/graphify-ast-navigator/SKILL.md`](../.agents/skills/graphify-ast-navigator/SKILL.md) (`https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/.agents/skills/graphify-ast-navigator/SKILL.md`)
    - **Summary:** AST Knowledge Graph navigation for Code Q&A, caller/callee blast-radius checks, and layer boundaries.
    - **Key Capabilities:** Incremental Tree-sitter AST graph refresh, bidirectional blast-radius queries before editing, and topological layer boundary verification.
 10. **`refactoring-ui`** (`ui`)
-    - **Upstream Path:** [`.agents/skills/refactoring-ui/SKILL.md`](../.agents/skills/refactoring-ui/SKILL.md) (`https://raw.githubusercontent.com/tecno-consultores/qa-testing-blueprints/main/.agents/skills/refactoring-ui/SKILL.md`)
+    - **Upstream Path:** [`.agents/skills/refactoring-ui/SKILL.md`](../.agents/skills/refactoring-ui/SKILL.md) (`https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/.agents/skills/refactoring-ui/SKILL.md`)
     - **Summary:** Tactical spacing, type scale, OKLCH contrast (WCAG 2.1 AA), depth, and Anti-JSDOM layout rules.
     - **Key Capabilities:** Modular design scales, `tabular-nums`, accessible OKLCH color systems, dark mode elevation, and in-flow `<footer>` outside `<main>` geometry.
 11. **`tactical-patterns-11x`** (`architecture`)
-    - **Upstream Path:** [`.agents/skills/tactical-patterns-11x/SKILL.md`](../.agents/skills/tactical-patterns-11x/SKILL.md) (`https://raw.githubusercontent.com/tecno-consultores/qa-testing-blueprints/main/.agents/skills/tactical-patterns-11x/SKILL.md`)
+    - **Upstream Path:** [`.agents/skills/tactical-patterns-11x/SKILL.md`](../.agents/skills/tactical-patterns-11x/SKILL.md) (`https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/.agents/skills/tactical-patterns-11x/SKILL.md`)
     - **Summary:** JIT tactical patterns (<= 2.5 KB): complexity rescue (CC <= 5, max-params: 4), Port/Adapter, Outbox.
     - **Key Capabilities:** Complexity gate rescue (`Radon CC <= 5`, `SonarJS <= 15`, `max-params: 4`, `max-depth: 3`), offline Port & Adapter boundaries (`--network none`), Transactional Outbox, and `[DIRECTIVE-11X]` JIT guidance.
 12. **`qa-11x-reverse-specs`** (`architecture`)
-    - **Upstream Path:** [`.agents/skills/qa-11x-reverse-specs/SKILL.md`](../.agents/skills/qa-11x-reverse-specs/SKILL.md) (`https://raw.githubusercontent.com/tecno-consultores/qa-testing-blueprints/main/.agents/skills/qa-11x-reverse-specs/SKILL.md`)
+    - **Upstream Path:** [`.agents/skills/qa-11x-reverse-specs/SKILL.md`](../.agents/skills/qa-11x-reverse-specs/SKILL.md) (`https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/.agents/skills/qa-11x-reverse-specs/SKILL.md`)
     - **Summary:** Zero-footprint multi-project reverse specs, cross-project HTTP/.env contracts & AST findings (no vuln audit).
     - **Key Capabilities:** Read-only (`:ro`) Graphify AST graphs under `<outputDir>/.graphs/<slug>/`, HTTP/REST + `.env` correlation (`404`/`405`, orphans, Web vs Mobile asymmetry, `.env` drift, AST cycles/god-modules), and single-language deliverables (`00..03-*.md`).
 

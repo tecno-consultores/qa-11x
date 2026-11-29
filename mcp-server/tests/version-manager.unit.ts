@@ -49,9 +49,9 @@ function buildTestManifest(blueprintVersion: string, skillContent: string, scrip
     schema_version: '1.0.0',
     blueprint_version: blueprintVersion,
     generated_at_utc: '2026-11-12T00:00:00Z',
-    repository: 'tecno-consultores/qa-testing-blueprints',
+    repository: 'tecno-consultores/qa-11x',
     default_branch: 'main',
-    raw_base_url: 'https://raw.githubusercontent.com/tecno-consultores/qa-testing-blueprints/main',
+    raw_base_url: 'https://raw.githubusercontent.com/tecno-consultores/qa-11x/main',
     stacks: {},
     common_files: [],
     agent_governance_files: [
@@ -484,14 +484,22 @@ describe('Version Manager, .qa-11x-version Stamp, 24h TTL Fail-Open & Global Aut
       expect(gateRes.update_available?.update_needed).toBe(true);
       expect(gateRes.update_available?.agent_notice).toContain('2.21.0');
 
-      // 4. Source monorepo immunity (qa-testing-blueprints does not require .agents/.qa-11x-version)
+      // 4. Source monorepo immunity (qa-11x does not require .agents/.qa-11x-version)
       const monoDir = path.join(tmpRoot, 'blueprints-mono');
       fs.mkdirSync(monoDir, { recursive: true });
       fs.writeFileSync(
         path.join(monoDir, 'manifest.json'),
-        JSON.stringify({ repository: 'tecno-consultores/qa-testing-blueprints' }),
+        JSON.stringify({ repository: 'tecno-consultores/qa-11x' }),
         'utf-8'
       );
+      const monoStatus = await evaluateUpdateStatus({
+        projectPath: monoDir,
+        homeDir: path.join(tmpRoot, 'empty-home'),
+        fetcher,
+        runningMcpVersion: '2.21.0',
+        allowNetworkCheck: false,
+      });
+      expect(monoStatus.update_needed).toBe(false);
       // Source monorepo via mcp-server/package.json + default call with no options
       const monoPkgDir = path.join(tmpRoot, 'blueprints-pkg');
       fs.mkdirSync(path.join(monoPkgDir, 'mcp-server'), { recursive: true });

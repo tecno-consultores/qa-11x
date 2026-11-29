@@ -5,7 +5,7 @@
 Feature: Validación BDD de Contratos y Comportamiento del MCP Server y CLI (@sinfallas/mcp-qa-11x)
 
   Como Agente de IA (Antigravity, Claude, Hermes, Cursor) o Desarrollador DevSecOps
-  Deseo interactuar con el Servidor MCP y la utilidad CLI de QA Testing Blueprints
+  Deseo interactuar con el Servidor MCP y la utilidad CLI de qa-11x
   Para verificar que los contratos JSON-RPC, recursos y herramientas cumplan con el Estándar 11X
 
   Background:
@@ -83,9 +83,9 @@ Feature: Validación BDD de Contratos y Comportamiento del MCP Server y CLI (@si
     * match pkg.version == '#regex ^[0-9]+\\.[0-9]+\\.[0-9]+$'
     * match pkg.homepage == 'https://www.tecnoconsultores.net/qa-11x/'
     * match pkg.repository.type == 'git'
-    * match pkg.repository.url == 'git+https://github.com/tecno-consultores/qa-testing-blueprints.git'
+    * match pkg.repository.url == 'git+https://github.com/tecno-consultores/qa-11x.git'
     * match pkg.repository.directory == 'mcp-server'
-    * match pkg.bugs.url == 'https://github.com/tecno-consultores/qa-testing-blueprints/issues'
+    * match pkg.bugs.url == 'https://github.com/tecno-consultores/qa-11x/issues'
     * assert pkg.keywords.length >= 10
     * match pkg.bin['mcp-qa-11x'] == 'dist/index.js'
     * match pkg.type == 'module'
@@ -100,7 +100,7 @@ Feature: Validación BDD de Contratos y Comportamiento del MCP Server y CLI (@si
     * match manifest.blueprint_version == pkg.version
     * match manifest.schema_version == '#string'
     * match manifest.generated_at_utc == '#string'
-    * match manifest.repository == 'tecno-consultores/qa-testing-blueprints'
+    * match manifest.repository == 'tecno-consultores/qa-11x'
     * match manifest.stacks == '#object'
     * assert manifest.common_files.length >= 1
     * assert manifest.agent_governance_files.length >= 1
@@ -296,7 +296,7 @@ Feature: Validación BDD de Contratos y Comportamiento del MCP Server y CLI (@si
   Scenario: 8. La herramienta propose_skill_evolution_pr garantiza Zero-Trust y soporte dual gh CLI / Fallback URL
     * def proposeSrc8 = karate.readAsString(mcpRoot + '/src/tools/propose-evolution-pr.ts')
     * def typesSrc8 = karate.readAsString(mcpRoot + '/src/types.ts')
-    * assert proposeSrc8.contains("UPSTREAM_REPO = 'tecno-consultores/qa-testing-blueprints'")
+    * assert proposeSrc8.contains("UPSTREAM_REPO = 'tecno-consultores/qa-11x'")
     * assert proposeSrc8.contains("STATUS_PR_CREATED = 'PR_CREATED_VIA_GH'")
     * assert proposeSrc8.contains("STATUS_ISSUE_CREATED = 'ISSUE_CREATED_VIA_GH'")
     * assert proposeSrc8.contains("STATUS_PROPOSAL_GENERATED = 'PROPOSAL_FILE_AND_URL_GENERATED'")
@@ -412,7 +412,7 @@ Feature: Validación BDD de Contratos y Comportamiento del MCP Server y CLI (@si
     * assert blastSrc12.contains('ast_graph_files:')
     * assert blastSrc12.contains('ast_graph_action_required:')
     * assert blastSrc12.contains('./scripts/actualizar-grafos-graphify.sh')
-    * assert blastSrc12.contains('qa-testing-blueprints')
+    * assert blastSrc12.contains('qa-11x')
 
   # ==============================================================================
   # Grupo 13: Contrato de Matriz de Herramientas, Tags Oficiales Docker y Diagramas Mermaid
@@ -650,7 +650,7 @@ Feature: Validación BDD de Contratos y Comportamiento del MCP Server y CLI (@si
 
   Scenario: 22. Internacionalización v3.x — Idioma Espejo Dinámico, Flag --lang (auto|es|en), Targets codex/windsurf y Guías Multi-Agente EN/ES
     * match pkg.version == expectedSemver3x
-    * match pkg.description contains 'Official MCP Server & Thin-Repo Skill Installer for QA Testing Blueprints'
+    * match pkg.description contains 'Official MCP Server & Thin-Repo Skill Installer for qa-11x'
     * match pkg.keywords contains 'codex'
     * match pkg.keywords contains 'windsurf'
     * match pkg.keywords contains 'vscode'
@@ -674,7 +674,7 @@ Feature: Validación BDD de Contratos y Comportamiento del MCP Server y CLI (@si
     * assert installSkillSource.contains('windsurf: path.join(WINDSURF_REL_DIR')
 
     * def mcpReadme = karate.readAsString(mcpRoot + '/README.md')
-    * assert mcpReadme.contains('Official MCP Server & Skill Installer for QA Testing Blueprints')
+    * assert mcpReadme.contains('Official MCP Server & Skill Installer for qa-11x')
     * assert mcpReadme.contains('English (Canonical)')
     * assert mcpReadme.contains('README.es.md')
     * assert mcpReadme.contains('docs/agent-setup.md')

@@ -837,7 +837,7 @@ describe('CLI Arg Helpers, Doctor & Upgrade Subcommands (QA-11X)', () => {
           schema_version: '1.0.0',
           blueprint_version: MCP_SERVER_VERSION,
           generated_at_utc: '2026-11-17T00:00:00Z',
-          repository: 'tecno-consultores/qa-testing-blueprints',
+          repository: 'tecno-consultores/qa-11x',
           default_branch: 'main',
           raw_base_url: 'https://example.invalid',
           stacks: {},

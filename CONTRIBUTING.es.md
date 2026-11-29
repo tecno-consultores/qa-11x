@@ -2,7 +2,7 @@
 
 # Guía de Contribución (Ecosistema Híbrido Humano + Agentes IA)
 
-¡Gracias por tu interés en mejorar **QA Testing Blueprints**! Este repositorio es la fuente de la verdad para la calidad del código, la seguridad por diseño y la gobernanza técnica de nuestros proyectos.
+¡Gracias por tu interés en mejorar **qa-11x**! Este repositorio es la fuente de la verdad para la calidad del código, la seguridad por diseño y la gobernanza técnica de nuestros proyectos.
 
 Este ecosistema está diseñado para ser desarrollado, mantenido y extendido tanto por **desarrolladores e ingenieros humanos** como por **Agentes de Inteligencia Artificial autónomos** (Google Antigravity, Anthropic Claude Code / Desktop, Hermes Agent de Nous Research, Cursor, Windsurf). Toda contribución debe respetar las directivas de calidad corporativa Nivel 11X.
 

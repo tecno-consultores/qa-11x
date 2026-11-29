@@ -55,7 +55,7 @@ Run `./scripts/limpieza.sh` (or `make clean`) to destroy temporary artifacts and
 Below is an illustrative reference template for external projects adopting this blueprint that need to configure a verification workflow in GitHub Actions (e.g., in `.github/workflows/qa-pipeline.yml`). Using corporate `Makefiles` under Rule Zero keeps the pipeline clean, installs zero runtimes on the runner, and delegates all intelligence to the official ephemeral images:
 
 ```yaml
-name: QA Testing Blueprint Pipeline (Level 11X)
+name: qa-11x Pipeline (Level 11X)
 
 on:
   pull_request:
@@ -133,7 +133,7 @@ jobs:
 
 ### 3.1 Composite PR Gate (`qa-11x-pr-check@v3`), SARIF & Differential Gates
 
-For fast PR enforcement without duplicating workflow YAML, pin the composite action by immutable 40-char commit SHA (`tecno-consultores/qa-testing-blueprints/.github/actions/qa-11x-pr-check@<sha40> # v3`, enforcing `SEC-CI-ACTION-REF`; never float `@v3` in security-hardened workflows) paired with CLI and `Makefile` gates:
+For fast PR enforcement without duplicating workflow YAML, pin the composite action by immutable 40-char commit SHA (`tecno-consultores/qa-11x/.github/actions/qa-11x-pr-check@<sha40> # v3`, enforcing `SEC-CI-ACTION-REF`; never float `@v3` in security-hardened workflows) paired with CLI and `Makefile` gates:
 
 * **Strict Release Gate (`certify --strict --release-gate`):** Fails the pipeline if any blocker, pending `ACTIVE_TASK.md` item, unmerged `.example` file, or missing `lint` seal remains open (`python3 .agents/scripts/release_readiness_gate.py` in `Rule Zero` Docker / MCP `evaluate_release_gate`).
 * **SARIF Security Upload (`audit --sarif`):** Emits OWASP/STIG static findings (`--fail-on high`) as SARIF v2.1.0 for native GitHub Code Scanning ingestion.

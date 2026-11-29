@@ -1,10 +1,10 @@
 > 🌐 **Idioma:** [🇺🇸 English (Canonical)](README.md) · **Español (Espejo 1:1)**
 
 <p align="center">
-  <img src="assets/qa-logo.jpeg" alt="Logo de QA Testing Blueprints" width="320" />
+  <img src="assets/qa-logo.jpeg" alt="Logo de qa-11x" width="320" />
 </p>
 
-# QA Testing Blueprints (`QA-11X v3.12` — Estándar Corporativo Nivel 11X)
+# qa-11x (`QA-11X v3.12` — Estándar Corporativo Nivel 11X)
 
 **Blueprint Zero-Infra de QA Agéntico, Evaluaciones de IA y Gobernanza DevSecOps**
 
@@ -56,7 +56,7 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           fetch-depth: 0
-      - uses: tecno-consultores/qa-testing-blueprints/.github/actions/qa-11x-pr-check@v3 # sec-ci-action-ref-ok (tag de ejemplo; fija un SHA de 40 caracteres en producción)
+      - uses: tecno-consultores/qa-11x/.github/actions/qa-11x-pr-check@v3 # sec-ci-action-ref-ok (tag de ejemplo; fija un SHA de 40 caracteres en producción)
         with:
           tier: standard
           lang: es

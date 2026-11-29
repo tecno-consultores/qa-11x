@@ -3,7 +3,7 @@
 
 # 🤖 `.agents/` — AI Governance & Standard 11X Quality Directives
 
-Governance and quality configuration directory for **autonomous AI coding agents** and **human engineers** in **QA Testing Blueprints**.
+Governance and quality configuration directory for **autonomous AI coding agents** and **human engineers** in **qa-11x**.
 
 This directory implements the portable, open agent-governance layout across Google Antigravity, Anthropic Claude Code / Claude Desktop, Nous Research Hermes Agent, Cursor, Windsurf, and Codex—enforcing **Standard 11X** security, architectural, and verification gates without polluting target repositories.
 

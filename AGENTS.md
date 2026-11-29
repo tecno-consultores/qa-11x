@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)
 
-# 🤖 AI Agent Directives & Technical Governance — QA Testing Blueprints (Standard 11X)
+# 🤖 AI Agent Directives & Technical Governance — qa-11x (Standard 11X)
 
 All AI coding assistants and developers in this monorepo MUST enforce Level-11X governance defined here and in `.agents/rules/`.
 

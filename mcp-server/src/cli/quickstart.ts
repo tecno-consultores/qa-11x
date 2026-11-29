@@ -48,7 +48,7 @@ const GITIGNORE_REL_PATH = '.gitignore' as const;
 const GITHUB_WORKFLOW_REL_PATH = '.github/workflows/qa-11x-pr.yml' as const;
 const AGENTS_MD_REL_PATH = 'AGENTS.md' as const;
 const PR_CHECK_ACTION_REF =
-  'tecno-consultores/qa-testing-blueprints/.github/actions/qa-11x-pr-check@v3' as const;
+  'tecno-consultores/qa-11x/.github/actions/qa-11x-pr-check@v3' as const;
 const CHECKOUT_PINNED_REF =
   'actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0' as const;
 

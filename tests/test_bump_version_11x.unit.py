@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# Copyright (C) 2026 QA Testing Blueprints Contributors
+# Copyright (C) 2026 qa-11x Contributors
 """Unit tests for .agents/scripts/bump_version_11x.py (>=95% & 100% delta coverage)."""
 
 from __future__ import annotations
@@ -288,22 +288,22 @@ def test_extended_doc_and_calm_rules_sync_and_verify(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     (tmp_path / "docs" / "qa-philosophy.md").write_text(
-        "Underpins `qa-testing-blueprints` (`QA-11X v3.0`).\n"
+        "Underpins `qa-11x` (`QA-11X v3.0`).\n"
         "Exposed by `@sinfallas/mcp-qa-11x` v3.0.0, ensuring quality.\n",
         encoding="utf-8",
     )
     (tmp_path / "docs" / "qa-philosophy.es.md").write_text(
-        "Fundamenta `qa-testing-blueprints` (`QA-11X v3.0`).\n"
+        "Fundamenta `qa-11x` (`QA-11X v3.0`).\n"
         "Expuestos por `@sinfallas/mcp-qa-11x` v3.0.0, garantizando calidad.\n",
         encoding="utf-8",
     )
     (tmp_path / "docs" / "ARCHITECTURE_C4.md").write_text(
-        "Within **QA Testing Blueprints (`QA-11X v3.0`)**.\n"
+        "Within **qa-11x (`QA-11X v3.0`)**.\n"
         'MCP["Node.js/TS MCP Server (@sinfallas/mcp-qa-11x v3.0.0)"]\n',
         encoding="utf-8",
     )
     (tmp_path / "docs" / "ARCHITECTURE_C4.es.md").write_text(
-        "Dentro de **QA Testing Blueprints (`QA-11X v3.0`)**.\n"
+        "Dentro de **qa-11x (`QA-11X v3.0`)**.\n"
         'MCP["Servidor MCP Node.js/TS (@sinfallas/mcp-qa-11x v3.0.0)"]\n',
         encoding="utf-8",
     )
@@ -489,7 +489,7 @@ def test_claude_plugin_manifests_version_and_edition_sync(tmp_path: Path) -> Non
         json.dumps(
             {
                 "name": "qa-11x",
-                "displayName": "QA Testing Blueprints (QA-11X v3.3)",
+                "displayName": "qa-11x (QA-11X v3.3)",
                 "version": "3.3.0",
                 "description": (
                     "Enterprise QA & DevSecOps Standard (QA-11X v3.3): "
@@ -653,13 +653,13 @@ def test_example_manifests_and_mcp_readme_edition_headers_sync(tmp_path: Path) -
     mcp_dir = tmp_path / "mcp-server"
     mcp_dir.mkdir(parents=True)
     (mcp_dir / "README.md").write_text(
-        "QA Testing Blueprints (QA-11X v3.8 — v3.8.0)\n"
+        "qa-11x (QA-11X v3.8 — v3.8.0)\n"
         "## 🛠️ MCP Tools (19 Tools — QA-11X v3.8)\n"
         "## 📚 MCP Resources (13 Resources — QA-11X v3.8)\n",
         encoding="utf-8",
     )
     (mcp_dir / "README.es.md").write_text(
-        "QA Testing Blueprints (QA-11X v3.8 — v3.8.0)\n"
+        "qa-11x (QA-11X v3.8 — v3.8.0)\n"
         "## 🛠️ Herramientas (19 herramientas — QA-11X v3.8)\n"
         "## 📚 Recursos (13 recursos — QA-11X v3.8)\n",
         encoding="utf-8",

@@ -113,9 +113,9 @@ describe('v2.16.0 Invariants, SEC-16, Gate Parity & CLI Suite', () => {
         schema_version: '1.0.0',
         blueprint_version: MCP_SERVER_VERSION,
         generated_at_utc: '2026-11-12T00:00:00Z',
-        repository: 'tecno-consultores/qa-testing-blueprints',
+        repository: 'tecno-consultores/qa-11x',
         default_branch: 'main',
-        raw_base_url: 'https://raw.githubusercontent.com/tecno-consultores/qa-testing-blueprints/main',
+        raw_base_url: 'https://raw.githubusercontent.com/tecno-consultores/qa-11x/main',
         common_files: [],
         agent_governance_files: [
           {
@@ -371,7 +371,7 @@ describe('v2.16.0 Invariants, SEC-16, Gate Parity & CLI Suite', () => {
 
       fs.writeFileSync(
         path.join(tmpDir, 'manifest.json'),
-        JSON.stringify({ repository: 'qa-testing-blueprints', common_files: [] }),
+        JSON.stringify({ repository: 'qa-11x', common_files: [] }),
         'utf8'
       );
       fs.writeFileSync(path.join(tmpDir, 'i18n.json.example'), '{"save": "Guardar", "save": "Salvar"}', 'utf8');
@@ -429,7 +429,7 @@ describe('v2.16.0 Invariants, SEC-16, Gate Parity & CLI Suite', () => {
       fs.writeFileSync(
         path.join(tmpDir, 'manifest.json'),
         JSON.stringify({
-          repository: 'qa-testing-blueprints',
+          repository: 'qa-11x',
           common_files: [
             { path: 'tracked.txt', sha256: 'deadbeef' },
             { path: 'missing.txt', sha256: 'deadbeef' },
@@ -458,7 +458,7 @@ describe('v2.16.0 Invariants, SEC-16, Gate Parity & CLI Suite', () => {
       fs.writeFileSync(
         path.join(tmpDir, 'manifest.json'),
         JSON.stringify({
-          repository: 'qa-testing-blueprints',
+          repository: 'qa-11x',
           common_files: [{ path: 'tracked.txt', sha256: sha256('real-content') }],
         }),
         'utf8'
@@ -544,7 +544,7 @@ describe('v2.16.0 Invariants, SEC-16, Gate Parity & CLI Suite', () => {
         schema_version: '2.16.0',
         blueprint_version: '2.16.0',
         generated_at_utc: '2026-11-10T00:00:00Z',
-        repository: 'sinfallas/qa-testing-blueprints',
+        repository: 'sinfallas/qa-11x',
         default_branch: 'main',
         raw_base_url: 'https://example.com',
         stacks: {

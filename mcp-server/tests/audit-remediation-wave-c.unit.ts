@@ -823,14 +823,14 @@ describe('Wave C Audit Remediation Contracts (CLI Catalog, Hints, StructuredCont
         if (file === 'gh' && args[0] === 'auth') return Promise.resolve({ stdout: 'Logged in', stderr: '' });
         if (file === 'git') {
           return Promise.resolve({
-            stdout: 'origin https://github.com/tecno-consultores/qa-testing-blueprints.git (fetch)\n',
+            stdout: 'origin https://github.com/tecno-consultores/qa-11x.git (fetch)\n',
             stderr: '',
           });
         }
         if (file === 'gh' && args[0] === 'pr') {
           capturedGhArgs.push([...args]);
           return Promise.resolve({
-            stdout: 'https://github.com/tecno-consultores/qa-testing-blueprints/pull/999\n',
+            stdout: 'https://github.com/tecno-consultores/qa-11x/pull/999\n',
             stderr: '',
           });
         }

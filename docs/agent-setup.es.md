@@ -148,7 +148,7 @@ Claude Code soporta registro MCP tanto a nivel de usuario como de proyecto.
 - **Referencia de Reglas en `CLAUDE.md`:** Puedes referenciar las directivas de gobernanza añadiendo `@AGENTS.md` al `CLAUDE.md` de tu proyecto.
 - **Plugin Marketplace Nativo (`.claude-plugin/`):** Instala las 12 skills y el servidor MCP `@sinfallas/mcp-qa-11x` de forma nativa dentro de Claude Code:
   ```text
-  /plugin marketplace add tecno-consultores/qa-testing-blueprints
+  /plugin marketplace add tecno-consultores/qa-11x
   /plugin install qa-11x@tecno-consultores-qa-11x
   ```
 

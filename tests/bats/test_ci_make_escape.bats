@@ -164,7 +164,7 @@ EOF
   assert_output --partial "QA-DOCKER-LOOP-01"
 }
 
-@test "auditar-infra.sh --static-only (Repo real): verifica los workflows y sub-Makefiles reales de qa-testing-blueprints" {
+@test "auditar-infra.sh --static-only (Repo real): verifica los workflows y sub-Makefiles reales de qa-11x" {
   run env LC_ALL=C bash "${AUDIT_SCRIPT}" --static-only
   assert_success
   assert_output --partial "sin hallazgos"

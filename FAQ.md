@@ -1,4 +1,4 @@
-# Frequently Asked Questions (FAQ) - QA Testing Blueprints
+# Frequently Asked Questions (FAQ) - qa-11x
 
 > 🌐 **Language:** **English (Canonical)** · [🇪🇸 Leer en Español](FAQ.es.md)
 

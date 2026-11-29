@@ -148,7 +148,7 @@ Claude Code supports MCP registration at both user and project levels.
 - **Rule Reference in `CLAUDE.md`:** You can reference governance directives by adding `@AGENTS.md` to your project's `CLAUDE.md`.
 - **Native Plugin Marketplace (`.claude-plugin/`):** Install all 12 skills and the `@sinfallas/mcp-qa-11x` MCP server natively inside Claude Code:
   ```text
-  /plugin marketplace add tecno-consultores/qa-testing-blueprints
+  /plugin marketplace add tecno-consultores/qa-11x
   /plugin install qa-11x@tecno-consultores-qa-11x
   ```
 

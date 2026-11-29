@@ -55,7 +55,7 @@ Ejecutar `./scripts/limpieza.sh` (o `make clean`) para destruir artefactos tempo
 A continuación se presenta una plantilla ilustrativa de referencia para proyectos externos que adopten este blueprint y requieran configurar un flujo de verificación en GitHub Actions (ej. en `.github/workflows/qa-pipeline.yml`). Al utilizar los `Makefiles` corporativos bajo la Regla Cero, el pipeline es extremadamente limpio, no instala lenguajes en el runner y delega toda la inteligencia a las imágenes oficiales efímeras:
 
 ```yaml
-name: QA Testing Blueprint Pipeline (Nivel 11X)
+name: qa-11x Pipeline (Nivel 11X)
 
 on:
   pull_request:
@@ -133,7 +133,7 @@ jobs:
 
 ### 3.1 Compuerta Compuesta PR (`qa-11x-pr-check@v3`), SARIF y Compuertas Diferenciales
 
-Para aplicar verificación rápida en PR sin duplicar YAML, fija la acción compuesta por SHA de commit inmutable de 40 caracteres (`tecno-consultores/qa-testing-blueprints/.github/actions/qa-11x-pr-check@<sha40> # v3`, cumplimiento `SEC-CI-ACTION-REF`; evita etiquetas flotantes `@v3`) junto con las compuertas CLI y `Makefile`:
+Para aplicar verificación rápida en PR sin duplicar YAML, fija la acción compuesta por SHA de commit inmutable de 40 caracteres (`tecno-consultores/qa-11x/.github/actions/qa-11x-pr-check@<sha40> # v3`, cumplimiento `SEC-CI-ACTION-REF`; evita etiquetas flotantes `@v3`) junto con las compuertas CLI y `Makefile`:
 
 * **Compuerta Estricta de Release (`certify --strict --release-gate`):** Detiene el pipeline si persisten bloqueantes, tareas pendientes en `ACTIVE_TASK.md`, archivos `.example` sin fusionar o ausencia del sello `lint` (`python3 .agents/scripts/release_readiness_gate.py` en Docker `Rule Zero` / MCP `evaluate_release_gate`).
 * **Carga de Seguridad SARIF (`audit --sarif`):** Emite hallazgos estáticos OWASP/STIG (`--fail-on high`) en formato SARIF v2.1.0 para ingesta nativa en GitHub Code Scanning.

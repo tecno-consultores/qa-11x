@@ -2,7 +2,7 @@
 
 # 📚 Catálogo Maestro de Recursos y Artefactos (`QA-11X v3.12`)
 
-Índice corporativo verificado de portadas, skills modulares, reglas activas, blueprints por stack, gobernanza ejecutable, imágenes Docker `sinfallas/*` y referencias normativas de **QA Testing Blueprints**.
+Índice corporativo verificado de portadas, skills modulares, reglas activas, blueprints por stack, gobernanza ejecutable, imágenes Docker `sinfallas/*` y referencias normativas de **qa-11x**.
 
 ---
 

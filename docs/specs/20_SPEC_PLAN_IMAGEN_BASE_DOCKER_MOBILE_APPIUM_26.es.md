@@ -2,7 +2,7 @@
 
 # 🐳 Especificación 20: Plan de Imagen Base Docker Endurecida para `mobile-appium` (`sinfallas/base-mobile-appium:26`)
 
-**Proyecto:** QA Testing Blueprints (Estándar Corporativo QA-11X)  
+**Proyecto:** qa-11x (Estándar Corporativo QA-11X)  
 **Versión Objetivo:** QA-11X v3.0 / v3.1 (Imagen base multi-arch construida y certificada)  
 **Estado:** IMPLEMENTADO Y CERTIFICADO EN QA-11X v3.1 (Fases 1–4 Completadas)  
 **Audiencia:** Arquitectura DevSecOps, Ingeniería Móvil QA y Mantenedores de Imágenes `sinfallas/*`

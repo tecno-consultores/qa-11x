@@ -16,7 +16,7 @@ KARATE_IMG := sinfallas/karatelabs:1.5.1@sha256:a9a52ca9c5491ab39b64f0b4fdc3dea8
 K6_IMG := grafana/k6:2.4.0@sha256:d41bb79cd8de5a7ad619b53570e3712633e8bff0937010a5c6c57a4747e7a276
 
 help:
-	@echo "Comandos canónicos de desarrollo y gobernanza para QA Testing Blueprints:"
+	@echo "Comandos canónicos de desarrollo y gobernanza para qa-11x:"
 	@echo "  make clean           - Limpia artefactos temporales, cachés de Docker y residuos root (./scripts/limpieza.sh)"
 	@echo "  make qa-clean        - Alias canónico de make clean"
 	@echo "  make audit           - Ejecuta escaneo preventivo de seguridad IaC y dependencias (Trivy en Docker)"

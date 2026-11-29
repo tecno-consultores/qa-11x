@@ -12,7 +12,7 @@ const CANONICAL_QA11X_CALM = 'qa-11x.calm.json';
 const GENERIC_CALM_JSON = 'calm.json';
 
 /**
- * Single source of truth detecting the upstream `qa-testing-blueprints` source repository.
+ * Single source of truth detecting the upstream `qa-11x` source repository.
  */
 export function isUpstreamBlueprintsRepo(projectPath: string): boolean {
   const hasManifest = fs.existsSync(path.join(projectPath, 'manifest.json'));

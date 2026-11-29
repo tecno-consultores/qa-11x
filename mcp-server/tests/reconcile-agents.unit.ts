@@ -308,7 +308,7 @@ describe('reconcile-agents (Hito 13: Governance Reconciliation & Deduplication)'
       await reconcileAgentsGovernance({ projectPath: consumerDir, dryRun: false });
       expect(fs.existsSync(path.join(customSkillDir, 'SKILL.md'))).toBe(true);
 
-      // Simular repositorio fuente qa-testing-blueprints (scripts/generar-manifiesto.py + manifest.json)
+      // Simular repositorio fuente qa-11x (scripts/generar-manifiesto.py + manifest.json)
       const upstreamDir = path.join(tmpDir, 'upstream-blueprints');
       fs.mkdirSync(path.join(upstreamDir, 'scripts'), { recursive: true });
       fs.writeFileSync(path.join(upstreamDir, 'scripts', 'generar-manifiesto.py'), '# gen', 'utf-8');
@@ -577,9 +577,9 @@ describe('reconcile-agents (Hito 13: Governance Reconciliation & Deduplication)'
         blueprint_version: '2.9.1',
         schema_version: '1.0.0',
         generated_at_utc: '2026-11-05T00:00:00Z',
-        repository: 'tecno-consultores/qa-testing-blueprints',
+        repository: 'tecno-consultores/qa-11x',
         default_branch: 'main',
-        raw_base_url: 'https://raw.githubusercontent.com/tecno-consultores/qa-testing-blueprints/main',
+        raw_base_url: 'https://raw.githubusercontent.com/tecno-consultores/qa-11x/main',
         stacks: {},
         common_files: [],
         agent_governance_files: [
@@ -698,7 +698,7 @@ describe('reconcile-agents (Hito 13: Governance Reconciliation & Deduplication)'
       const wsRoot = path.join(tmpDir, 'workspaces-root');
       const repoClean = path.join(wsRoot, 'clean-consumer');
       const repoDirty = path.join(wsRoot, 'dirty-consumer');
-      const upstreamRepo = path.join(wsRoot, 'qa-testing-blueprints-mirror');
+      const upstreamRepo = path.join(wsRoot, 'qa-11x-mirror');
 
       // 1. Clean consumer with rich legacy clutter
       fs.mkdirSync(path.join(repoClean, '.agents', 'rules'), { recursive: true });

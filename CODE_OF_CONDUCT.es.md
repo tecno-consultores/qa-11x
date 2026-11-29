@@ -14,7 +14,7 @@ Ejemplos de comportamiento que contribuyen a crear un ambiente positivo para nue
 
 * Demostrar empatía y amabilidad ante otras personas.
 * Respetar las diferentes opiniones, puntos de vista y experiencias.
-* Dar y aceptar adecuadamente críticas constructivas (especialmente durante las revisiones de código y validaciones de *QA Testing Blueprints*).
+* Dar y aceptar adecuadamente críticas constructivas (especialmente durante las revisiones de código y validaciones de *qa-11x*).
 * Asumir buenas intenciones y aceptar la responsabilidad de nuestras acciones, disculpándonos con quienes se vean afectados por nuestros errores.
 * Centrarse en lo que sea mejor no sólo para nosotros como individuos, sino para la comunidad y la arquitectura del proyecto en general.
 

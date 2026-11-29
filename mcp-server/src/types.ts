@@ -935,7 +935,7 @@ export const ProposeEvolutionPrInputSchema = z.object({
     .string()
     .min(1)
     .describe(
-      "Relative AI-layer path in qa-testing-blueprints to improve (e.g. '.agents/skills/qa-11x-architect/SKILL.md')."
+      "Relative AI-layer path in qa-11x to improve (e.g. '.agents/skills/qa-11x-architect/SKILL.md')."
     ),
   target_human_doc_file: z
     .string()

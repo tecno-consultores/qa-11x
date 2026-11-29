@@ -43,6 +43,8 @@ export const RECOMMENDED_GLOBAL_SKILL_CMD = 'npx -y @sinfallas/mcp-qa-11x@latest
 
 const UTF8 = 'utf-8';
 const SKILLS_PREFIX = '.agents/skills/';
+const SOURCE_MONOREPO_MANIFEST_RE =
+  /tecno-consultores\/(?:qa-11x|qa-testing-blueprints)|"qa-testing-blueprints"/;
 const ANCHOR_SKILL_REL = path.join('qa-11x-architect', 'SKILL.md');
 const ANCHOR_SKILL_MANIFEST_PATH = '.agents/skills/qa-11x-architect/SKILL.md';
 const LEGACY_UNSTAMPED_VERSION = 'pre-2.20.0';
@@ -257,7 +259,7 @@ function isSourceBlueprintsMonorepo(projectPath: string): boolean {
     const manifestPath = path.join(projectPath, 'manifest.json');
     return (
       fs.existsSync(manifestPath) &&
-      fs.readFileSync(manifestPath, UTF8).includes('qa-testing-blueprints')
+      SOURCE_MONOREPO_MANIFEST_RE.test(fs.readFileSync(manifestPath, UTF8))
     );
   } catch (err: unknown) {
     // Optional monorepo detection probe: non-monorepo fallback on I/O or JSON error

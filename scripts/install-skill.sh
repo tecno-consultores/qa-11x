@@ -14,13 +14,13 @@
 # repositorio completo (Arquitectura Zero-Clone).
 #
 # Uso:
-#   curl -fsSL https://raw.githubusercontent.com/tecno-consultores/qa-testing-blueprints/main/scripts/install-skill.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/scripts/install-skill.sh | sh
 #   ./scripts/install-skill.sh [--target antigravity|claude|cursor|windsurf|codex|hermes|opencode|workspace|all] [--dry-run]
 # ==============================================================================
 
 set -eu
 
-REPO="tecno-consultores/qa-testing-blueprints"
+REPO="tecno-consultores/qa-11x"
 DEFAULT_BRANCH="main"
 RAW_BASE_URL="https://raw.githubusercontent.com/${REPO}/${DEFAULT_BRANCH}"
 
@@ -212,7 +212,7 @@ TMP_DIR="$(mktemp -d 2>/dev/null || mktemp -d -t 'qa11x_install')"
 # Obtener manifest.json (local si existe y se configuró, o remoto de GitHub)
 is_qa11x_local_manifest() {
   grep -q '"agent_governance_files"' "$1" 2>/dev/null &&
-    grep -q '"tecno-consultores/qa-testing-blueprints"' "$1" 2>/dev/null
+    grep -qE '"tecno-consultores/(qa-11x|qa-testing-blueprints)"' "$1" 2>/dev/null
 }
 
 USING_LOCAL_MANIFEST=0
@@ -222,7 +222,7 @@ if [ -n "${QA_BLUEPRINTS_LOCAL_PATH:-}" ] && [ -f "${QA_BLUEPRINTS_LOCAL_PATH}/m
   cp "${QA_BLUEPRINTS_LOCAL_PATH}/manifest.json" "${MANIFEST_FILE}"
   USING_LOCAL_MANIFEST=1
 elif [ -f "./manifest.json" ] && is_qa11x_local_manifest "./manifest.json"; then
-  log_warn "Detectado ./manifest.json de qa-testing-blueprints sin QA_BLUEPRINTS_LOCAL_PATH; usando copia local."
+  log_warn "Detectado ./manifest.json de qa-11x sin QA_BLUEPRINTS_LOCAL_PATH; usando copia local."
   cp "./manifest.json" "${MANIFEST_FILE}"
   USING_LOCAL_MANIFEST=1
 else

@@ -1,4 +1,4 @@
-# Preguntas Frecuentes (FAQ) - QA Testing Blueprints
+# Preguntas Frecuentes (FAQ) - qa-11x
 
 > 🌐 **Idioma:** [🇺🇸 English (Canonical)](FAQ.md) · **Español (Espejo 1:1)**
 

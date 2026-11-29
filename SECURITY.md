@@ -1,8 +1,8 @@
-# 🛡️ Security Policy & Defense Architecture (QA Testing Blueprints)
+# 🛡️ Security Policy & Defense Architecture (qa-11x)
 
 > 🌐 **Language:** **English (Canonical)** · [🇪🇸 Leer en Español](SECURITY.es.md)
 
-**Project:** QA Testing Blueprints — Corporate Standard Level 11X  
+**Project:** qa-11x — Corporate Standard Level 11X  
 **License:** MIT  
 **Certification Standard:** QA 11X DevSecOps
 

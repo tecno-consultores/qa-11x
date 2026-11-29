@@ -572,7 +572,7 @@ async function verifyAllTwentyTools(client, ctx) {
   });
   assert.equal(proposal.status, 'PROPOSAL_FILE_AND_URL_GENERATED');
   assert.equal(proposal.target_human_doc_file, 'docs/02_BUENAS_PRACTICAS_PROGRAMACION_11X.md');
-  assert.ok(proposal.prefilled_github_url.startsWith('https://github.com/tecno-consultores/qa-testing-blueprints/'));
+  assert.ok(proposal.prefilled_github_url.startsWith('https://github.com/tecno-consultores/qa-11x/'));
   assert.equal(fs.existsSync(proposal.local_proposal_file), true);
   logStep('Tool 12/20 propose_skill_evolution_pr: propuesta Dual-Consumer generada y verificada en disco');
 

@@ -71,7 +71,7 @@ export const CANONICAL_GLOBAL_SKILL_DIRS = new Set([
 
 /**
  * Huellas semánticas de las secciones canónicas de los 8 archivos .agents/rules/*.md
- * de qa-testing-blueprints (en inglés y español), utilizadas para podar contenido global
+ * de qa-11x (en inglés y español), utilizadas para podar contenido global
  * y extraer únicamente secciones de dominio personalizadas si un proyecto consumidor
  * modificó localmente uno de los 8 archivos canónicos.
  */
@@ -143,7 +143,7 @@ export const CANONICAL_RULE_SECTION_FINGERPRINTS = [
 
 /**
  * Huellas semánticas de directivas que nacieron en proyectos consumidores (ej. acme-service)
- * y ya fueron promovidas oficialmente a qa-testing-blueprints (SKILL.md + .agents/rules/).
+ * y ya fueron promovidas oficialmente a qa-11x (SKILL.md + .agents/rules/).
  */
 export const PROMOTED_INVARIANT_FINGERPRINTS = [
   'silo mock blindness',
@@ -396,7 +396,7 @@ function processNonCanonicalRuleFile(ctx: ReconcileRuleCtx): {
     item: {
       file: ctx.relPath,
       classification: 'REDUNDANT_PROMOTED_REMOVED',
-      details: `Archivo redundante eliminado (${filtered.removedCount} sección(es) ya forman parte de qa-testing-blueprints global).`,
+      details: `Archivo redundante eliminado (${filtered.removedCount} sección(es) ya forman parte de qa-11x global).`,
     },
     removedCount: Math.max(1, filtered.removedCount),
     preservedCount: 0,
@@ -555,7 +555,7 @@ function reconcileRulesDir(opts: ReconcileRulesDirOpts): {
         items.push({
           file: relPath,
           classification: 'CANONICAL_CLEAN',
-          details: 'Archivo canónico global preservado en el repositorio fuente qa-testing-blueprints.',
+          details: 'Archivo canónico global preservado en el repositorio fuente qa-11x.',
         });
         continue;
       }

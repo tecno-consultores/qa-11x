@@ -2,7 +2,7 @@
 
 > 🌐 **Idioma:** [🇺🇸 English (Canonical)](ROADMAP.md) · **Español (Espejo 1:1)**
 
-**Proyecto:** QA Testing Blueprints (`tecno-consultores/qa-testing-blueprints`)  
+**Proyecto:** qa-11x (`tecno-consultores/qa-11x`)  
 **Arquitectura Objetivo:** Distribución Zero-Clone en Node.js (`npx -y @sinfallas/mcp-qa-11x@latest`) + Skill Cognitiva (`qa-11x-architect`) + Hidratación Bajo Demanda desde GitHub con Verificación SHA-256 (`manifest.json`)  
 **Modelo Ejecutor Objetivo:** Modelo de Razonamiento Actual (Gemini / Claude / Antigravity)
 

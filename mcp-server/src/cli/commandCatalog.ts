@@ -1011,8 +1011,8 @@ function renderRootCommandLines(lang: HelpLang, counts: HelpSurfaceCounts): stri
       : `${counts.tools} tools, ${counts.resources} resources`;
   const lines: string[] = [
     lang === 'es'
-      ? `@sinfallas/mcp-qa-11x v${MCP_SERVER_VERSION} — Servidor MCP Oficial e Instalador CLI para QA Testing Blueprints`
-      : `@sinfallas/mcp-qa-11x v${MCP_SERVER_VERSION} — Official MCP Server & Skill Installer for QA Testing Blueprints`,
+      ? `@sinfallas/mcp-qa-11x v${MCP_SERVER_VERSION} — Servidor MCP Oficial e Instalador CLI para qa-11x`
+      : `@sinfallas/mcp-qa-11x v${MCP_SERVER_VERSION} — Official MCP Server & Skill Installer for qa-11x`,
     '',
     lang === 'es' ? 'Comandos:' : 'Commands:',
   ];

@@ -120,7 +120,7 @@ To prevent agents from cloning gigabytes of repositories or saturating their con
    - `certify_11x_gate`: Runs the universal pre-delivery certification gate (including fresh `lint` evidence verification and `update_available` notification).
    - `audit_test_pyramid_gaps`: Audits all 13 layers of the 11X pyramid, orphan files, and prioritized rescue plan with bounded output budget (`max_items`).
    - `init_or_append_agents_md`: Additive, non-destructive injector of the QA 11X connector block in `AGENTS.md`.
-   - `propose_skill_evolution_pr`: Zero-Trust Dual-Consumer continuous evolution proposal toward `qa-testing-blueprints`.
+   - `propose_skill_evolution_pr`: Zero-Trust Dual-Consumer continuous evolution proposal toward `qa-11x`.
    - `reconcile_agents_governance`: Automatic `.agents/` rule reconciler and deduplicator with backups in `.agents/backups/`.
    - `validate_calm_architecture` *(v2.0)*: Blocking validator for FINOS CALM Architecture-as-Code (`architecture/qa-11x.calm.json`).
    - `evaluate_release_gate` *(v2.0)*: Quantitative `GO`/`NO_GO` release readiness evaluator (`JUnit` pass rate/failures/skip rate + optional telemetry `latency`/`5xx`/MSI/coverage and defects SLAs; returns `SKIPPED` on `smoke`).
@@ -187,10 +187,10 @@ Agents must not remain static. Whenever during development they uncover:
 the agent has an explicit directive to **autonomously update rules and skills** in `.agents/`, documenting the change in `CHANGELOG.{md,es.md}`.
 
 ### 🛡️ Separation Between Canonical Global Rules and Local Domain Rules (Thin-Repo Case)
-To prevent directives authored by an agent in a consumer project (e.g., `acme-service`) from colliding with or duplicating the global rules of `qa-testing-blueprints`:
-1. **The 8 canonical files in `.agents/rules/`** (`mandatory_qa_pyramid_and_doc_sync.md`, `secure_development_and_testing_guidelines.md`, `frontend_parity_and_closure.md`, `continuous_agent_evolution.md`, `anti_regression_and_side_effects_guardrail.md`, `ground_truth_fixtures_and_negative_invariants.md`, `active_task_and_planning_resilience.md`, `git_closure_gate.md`) belong exclusively to the global `qa-testing-blueprints` standard.
+To prevent directives authored by an agent in a consumer project (e.g., `acme-service`) from colliding with or duplicating the global rules of `qa-11x`:
+1. **The 8 canonical files in `.agents/rules/`** (`mandatory_qa_pyramid_and_doc_sync.md`, `secure_development_and_testing_guidelines.md`, `frontend_parity_and_closure.md`, `continuous_agent_evolution.md`, `anti_regression_and_side_effects_guardrail.md`, `ground_truth_fixtures_and_negative_invariants.md`, `active_task_and_planning_resilience.md`, `git_closure_gate.md`) belong exclusively to the global `qa-11x` standard.
 2. **Business Rule Isolation (`domain_<project>_*.md`):** Every domain-specific rule of the consumer project (e.g., vendor CLI protocols, proprietary billing rules, or domain tables exclusive to `acme-service`) must live in `.agents/rules/domain_<project>_*.md` or in `AGENTS.md` outside the `<!-- QA_11X_MCP_CONNECTOR_START --> ... <!-- QA_11X_MCP_CONNECTOR_END -->` connector block.
-3. **Promotion and Conservative Duplicate Cleanup (`reconcile-agents` v2):** When a universal finding discovered in a consumer project is promoted upstream to `qa-testing-blueprints` (via `propose_skill_evolution_pr`), local duplicates in canonical files, `AGENTS.md`, `domain_*_rules.md`, multi-agent shadow directories, and standalone bridges (`--prune-bridges`) are cleaned conservatively (preserving hybrid sections for manual review and scanning multi-repo workspaces safely via `--scan-workspaces --dry-run`; see [`docs/specs/12_SPEC_RECONCILIACION_Y_DEDUPLICACION_GOBERNANZA_AGENTS_PROYECTOS.md`](specs/12_SPEC_RECONCILIACION_Y_DEDUPLICACION_GOBERNANZA_AGENTS_PROYECTOS.md)).
+3. **Promotion and Conservative Duplicate Cleanup (`reconcile-agents` v2):** When a universal finding discovered in a consumer project is promoted upstream to `qa-11x` (via `propose_skill_evolution_pr`), local duplicates in canonical files, `AGENTS.md`, `domain_*_rules.md`, multi-agent shadow directories, and standalone bridges (`--prune-bridges`) are cleaned conservatively (preserving hybrid sections for manual review and scanning multi-repo workspaces safely via `--scan-workspaces --dry-run`; see [`docs/specs/12_SPEC_RECONCILIACION_Y_DEDUPLICACION_GOBERNANZA_AGENTS_PROYECTOS.md`](specs/12_SPEC_RECONCILIACION_Y_DEDUPLICACION_GOBERNANZA_AGENTS_PROYECTOS.md)).
 
 ---
 

@@ -596,7 +596,7 @@ function buildBlastRadiusResult(input: BuildBlastResultInput): BlastRadiusResult
   const astGraphDetected = ctx.graphFiles.length > 0;
   const astGraphActionRequired = astGraphDetected
     ? `✅ Grafo AST detectado. DIRECTRIZ OBLIGATORIA: SIEMPRE debes actualizar el grafo al terminar los cambios ejecutando './scripts/actualizar-grafos-graphify.sh'.${QA_TEST_SYNC_REMINDER}`
-    : `⚠️ No se detectó grafo AST (graphify-out/graph.json). DIRECTRIZ OBLIGATORIA: Si el grafo no existe debes crearlo ejecutando './scripts/actualizar-grafos-graphify.sh' (más información en qa-testing-blueprints) y SIEMPRE debes actualizar el grafo al terminar los cambios.${QA_TEST_SYNC_REMINDER}`;
+    : `⚠️ No se detectó grafo AST (graphify-out/graph.json). DIRECTRIZ OBLIGATORIA: Si el grafo no existe debes crearlo ejecutando './scripts/actualizar-grafos-graphify.sh' (más información en qa-11x) y SIEMPRE debes actualizar el grafo al terminar los cambios.${QA_TEST_SYNC_REMINDER}`;
 
   let returnedDependents = sortedDependents;
   let returnedSuggestedTests = Array.from(ctx.suggestedTests).sort((a, b) => a.localeCompare(b));

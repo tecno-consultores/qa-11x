@@ -1747,7 +1747,7 @@ class TestVerifyDocsInvariants(unittest.TestCase):
             "description": "Enterprise QA & DevSecOps MCP server.",
             "version": "3.9.0",
             "repository": {
-                "url": "https://github.com/tecno-consultores/qa-testing-blueprints",
+                "url": "https://github.com/tecno-consultores/qa-11x",
                 "source": "github",
                 "subfolder": "mcp-server",
             },

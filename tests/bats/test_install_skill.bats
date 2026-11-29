@@ -469,7 +469,7 @@ yml_p = root / ".agents/cfg.yml"
 ok_p = root / "scripts/ok.sh"
 manifest = {
     "blueprint_version": "3.2.0",
-    "repository": "tecno-consultores/qa-testing-blueprints",
+    "repository": "tecno-consultores/qa-11x",
     "agent_governance_files": [
         {"path": ".agents/skills/qa-11x-architect/SKILL.md", "target_name": ".agents/skills/qa-11x-architect/SKILL.md", "merge_strategy": "copy_or_overwrite", "sha256": sha(skill_p), "size_bytes": skill_p.stat().st_size},
         {"path": ".agents/cfg.yml", "target_name": ".agents/cfg.yml", "merge_strategy": "copy_or_overwrite", "sha256": sha(yml_p), "size_bytes": yml_p.stat().st_size},

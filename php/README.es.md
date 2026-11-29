@@ -74,7 +74,7 @@ make qa-mutation       # Infection (MSI >= 80%)
 make qa-sbom           # CycloneDX 1.6 -> reports/sbom-php.cdx.json
 make qa-all         # Pipeline integral 11X
 
-# Desde la raíz de qa-testing-blueprints (certificación cruzada Zero-Infra):
+# Desde la raíz de qa-11x (certificación cruzada Zero-Infra):
 make test-backend-blueprints  # Pact V4 Python->Node + k6 smoke + lint antipatrones
 make clean                    # Limpieza profunda sin residuos root
 ```

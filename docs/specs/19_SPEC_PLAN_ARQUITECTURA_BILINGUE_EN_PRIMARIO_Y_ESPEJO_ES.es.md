@@ -2,7 +2,7 @@
 
 # 📐 Especificación 19: Plan de Arquitectura Documental Bilingüe (Inglés Primario `.md` + Espejo Español `.es.md`)
 
-**Proyecto:** QA Testing Blueprints (Estándar Corporativo QA-11X)  
+**Proyecto:** qa-11x (Estándar Corporativo QA-11X)  
 **Versión Objetivo:** QA-11X v3.0 / v3.1 (`v3.0.0` – `v3.1.0`, Fases A–D completadas)  
 **Estado:** IMPLEMENTADO Y CERTIFICADO EN QA-11X v3.1 (Fases A–D Completadas)  
 **Audiencia:** Mantenedores del Estándar 11X, Ingenieros Humanos y Agentes de IA
@@ -11,7 +11,7 @@
 
 ## 1. Propósito y Alcance Estricto
 
-Esta especificación define la planificación técnica detallada para migrar toda la documentación humana y de gobernanza visible de **`qa-testing-blueprints`** hacia una arquitectura **English-Primary (`*.md`) + 1:1 Spanish Mirror (`*.es.md`)**, preservando compatibilidad hacia atrás con enlaces históricos y optimizando la economía de tokens para Agentes de IA.
+Esta especificación define la planificación técnica detallada para migrar toda la documentación humana y de gobernanza visible de **`qa-11x`** hacia una arquitectura **English-Primary (`*.md`) + 1:1 Spanish Mirror (`*.es.md`)**, preservando compatibilidad hacia atrás con enlaces históricos y optimizando la economía de tokens para Agentes de IA.
 
 > **ESTADO DE EJECUCIÓN EN QA-11X v3.1:** Las **4 fases (A, B, C y D)** de la arquitectura bilingüe **English-Primary (`*.md`) + 1:1 Spanish Mirror (`*.es.md`)** están implementadas y certificadas: documentación raíz, los 10 stacks (`<stack>/README.{md,es.md}`), `architecture/`, `docs/specs/README.{md,es.md}`, `docs/specs/19..20+.{md,es.md}`, manuales operativos en `docs/` (incluyendo `docs/05_ARQUITECTURA_Y_GOBERNANZA_AGENTES_IA.{md,es.md}`), resolución dinámica MCP `?lang=es|en` (`resourceLang.ts`), campos `readme_es` / `readme_sha256` / `readme_es_sha256` en `manifest.json` y paridad automatizada en `verify_docs_invariants.py`, `verify_roadmap_consistency.py` y `bump_version_11x.py` (manteniendo exclusivamente las Specs históricas `01..18` en español conforme al §3 Regla 4).
 

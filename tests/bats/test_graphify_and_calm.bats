@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# Copyright (C) 2026 QA Testing Blueprints Contributors
+# Copyright (C) 2026 qa-11x Contributors
 
 setup() {
   load '/opt/bats-libs/bats-support/load.bash'

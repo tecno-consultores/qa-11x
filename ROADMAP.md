@@ -2,7 +2,7 @@
 
 > 🌐 **Language:** **English (Canonical)** · [🇪🇸 Leer en Español](ROADMAP.es.md)
 
-**Project:** QA Testing Blueprints (`tecno-consultores/qa-testing-blueprints`)  
+**Project:** qa-11x (`tecno-consultores/qa-11x`)  
 **Target Architecture:** Zero-Clone Distribution in Node.js (`npx -y @sinfallas/mcp-qa-11x@latest`) + Cognitive Skill (`qa-11x-architect`) + On-Demand Hydration from GitHub with SHA-256 Verification (`manifest.json`)  
 **Target Executor Model:** Frontier Coding Model (Gemini / Claude / Antigravity)
 

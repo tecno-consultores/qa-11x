@@ -2,7 +2,7 @@
 
 # Contributing Guide (Human + AI Agents Hybrid Ecosystem)
 
-Thank you for your interest in improving **QA Testing Blueprints**! This repository is the single source of truth for code quality, Security-by-Design, and corporate technical governance across our projects.
+Thank you for your interest in improving **qa-11x**! This repository is the single source of truth for code quality, Security-by-Design, and corporate technical governance across our projects.
 
 This ecosystem is designed to be developed, maintained, and extended by both **human software engineers** and **autonomous AI Coding Agents** (Google Antigravity, Anthropic Claude Code / Desktop, Nous Research Hermes Agent, Cursor, Windsurf). Every contribution must uphold Level-11X corporate quality directives.
 
