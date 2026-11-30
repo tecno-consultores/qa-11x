@@ -6,6 +6,14 @@
 
 Todos los cambios notables en el paquete npm y servidor MCP `@sinfallas/mcp-qa-11x` se documentan en este archivo.
 
+## [3.13.1] - 2026-11-29
+
+### Añadido
+- **Limpieza Post-QA Segura en 3 Niveles y Auto-Purga de Cachés Nivel 1 (`clean-workspace.ts`, `ephemeral-runner.ts`, `coreToolsRegistry.ts`, `types.ts`):** Separada la limpieza en Nivel 1 (cachés técnicas efímeras, auto-limpiadas en modo *fail-open* por `run_ephemeral_qa` tras `PASSED` vía `auto_clean_caches: true` con telemetría `cleaned_caches`), Nivel 2 (logs y reportes humanos preservados por defecto en `preserved_reports`, purgados solo con `include_reports: true` o `deep: true`) y Nivel 3 (estado persistente `deep`, protegiendo `.agents/.cache/qa-11x-last-failure.json` junto con `certify_state.json` y `session_checkpoint.json` mediante `PROTECTED_BREAKER_REL_PATHS`).
+
+### Cambiado
+- **Sincronía de Conectores Globales y Rotación Patch `3.13.1` (`agents-connector.ts`, `package.json`, `GEMINI_EXTENSION.md`):** Actualizados los conectores globales y *thin-repo* para instruir la limpieza segura Nivel 1 post-certificación (`clean_workspace_11x` preservando reportes humanos e imágenes Docker), sincronizado `GEMINI_EXTENSION.md` y rotado atómicamente a `3.13.1` (`QA-11X v3.13`).
+
 ## [3.13.0] - 2026-11-29
 
 ### Cambiado

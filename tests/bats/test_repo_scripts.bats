@@ -1701,11 +1701,12 @@ _setup_pub_cli_ws() {
 @test "publicar-mcp.sh: cubre NPM_TOKEN ausente, REMOTE_EXISTS y bucle CDN" {
   local pub_ws="${BATS_TEST_TMPDIR}/pub_extra_ws"
   local pub_bin="${BATS_TEST_TMPDIR}/pub_extra_bin"
-  mkdir -p "${pub_ws}/scripts" "${pub_ws}/mcp-server/src" "${pub_ws}/mcp-server/dist" "${pub_ws}/mcp-server/node_modules/.bin" "${pub_bin}"
+  mkdir -p "${pub_ws}/scripts" "${pub_ws}/mcp-server/src" "${pub_ws}/mcp-server/dist" "${pub_ws}/mcp-server/node_modules/.bin" "${pub_ws}/hooks" "${pub_ws}/.claude-plugin" "${pub_bin}"
   printf '#!/usr/bin/env bash\nexit 0\n' >"${pub_ws}/scripts/limpieza.sh"
   chmod +x "${pub_ws}/scripts/limpieza.sh"
   printf '{"name":"@sinfallas/mcp-qa-11x","version":"3.2.0"}\n' >"${pub_ws}/mcp-server/package.json"
   printf 'pre-commit:\n  parallel: false\n' >"${pub_ws}/lefthook.yml"
+  printf '{"name":"qa-11x","version":"3.2.0"}\n' >"${pub_ws}/gemini-extension.json"
   printf 'export const x = 1;\n' >"${pub_ws}/mcp-server/src/index.ts"
   touch -t 202601010000 "${pub_ws}/mcp-server/src/index.ts"
   printf 'export const x = 1;\n' >"${pub_ws}/mcp-server/dist/index.js"
@@ -1720,6 +1721,9 @@ _setup_pub_cli_ws() {
   printf '#!/usr/bin/env bash\nexit 0\n' >"${pub_bin}/sleep"
   cat >"${pub_bin}/docker" <<'EOF'
 #!/usr/bin/env bash
+if [[ -n "${MOCK_DOCKER_LINT_LOG:-}" ]] && [[ "$*" == *"run lint"* ]]; then
+  printf '%s\n' "$*" >"${MOCK_DOCKER_LINT_LOG}"
+fi
 if [[ "$*" == *"npm view"* ]]; then
   if [[ "${MOCK_REMOTE:-none}" == "exists" ]]; then
     echo "3.2.0"
@@ -1743,9 +1747,14 @@ exit 0
 EOF
   chmod +x "${pub_bin}/sleep" "${pub_bin}/docker"
 
-  run env MOCK_REMOTE=exists QA11X_REPO_ROOT="${pub_ws}" PATH="${pub_bin}:/usr/bin:/bin" LC_ALL=C "${REPO_ROOT}/scripts/publicar-mcp.sh" --dry-run --skip-tests
+  local lint_log="${BATS_TEST_TMPDIR}/pub_lint_mounts.log"
+  run env MOCK_REMOTE=exists MOCK_DOCKER_LINT_LOG="${lint_log}" QA11X_REPO_ROOT="${pub_ws}" PATH="${pub_bin}:/usr/bin:/bin" LC_ALL=C "${REPO_ROOT}/scripts/publicar-mcp.sh" --dry-run --skip-tests
   assert_success
   assert_output --partial "esperado en simulación"
+  grep -qF ":/lefthook.yml:ro" "${lint_log}"
+  grep -qF ":/gemini-extension.json:ro" "${lint_log}"
+  grep -qF ":/hooks:ro" "${lint_log}"
+  grep -qF ":/.claude-plugin:ro" "${lint_log}"
 
   run env NPM_TOKEN="npm_realMock1234567890" MOCK_REMOTE=exists QA11X_REPO_ROOT="${pub_ws}" PATH="${pub_bin}:/usr/bin:/bin" LC_ALL=C "${REPO_ROOT}/scripts/publicar-mcp.sh" --skip-tests # qa-secret-fixture-ok
   assert_failure 1

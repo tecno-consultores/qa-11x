@@ -2,7 +2,7 @@
   "schema_version": "1.0.0",
   "pack_id": "qa-11x-enterprise-pack",
   "name": "qa-11x (QA-11X v3.13)",
-  "version": "3.13.0",
+  "version": "3.13.1",
   "standard_edition": "QA-11X v3.13",
   "license": "MIT",
   "author": "Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)",

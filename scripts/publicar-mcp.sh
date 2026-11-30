@@ -375,10 +375,12 @@ ensure_fresh_dist_before_pack() {
 
 # 4. Paso 1: Hidratación de dependencias y Verificación de Calidad (Rule Zero)
 MCP_EXTRA_VOLS=()
-if [ -f "${REPO_ROOT}/lefthook.yml" ]; then
-  MCP_EXTRA_VOLS+=(-v "${REPO_ROOT}/lefthook.yml:/lefthook.yml:ro")
-fi
-for dir in mobile-appium vibe-rescue .github architecture .agents fastapi python node-backend vue3 react-frontend php bash-scripts ai-evals; do
+for extra_file in lefthook.yml gemini-extension.json GEMINI_EXTENSION.md; do
+  if [ -f "${REPO_ROOT}/${extra_file}" ]; then
+    MCP_EXTRA_VOLS+=(-v "${REPO_ROOT}/${extra_file}:/${extra_file}:ro")
+  fi
+done
+for dir in mobile-appium vibe-rescue .github architecture .agents hooks .claude-plugin fastapi python node-backend vue3 react-frontend php bash-scripts ai-evals; do
   if [ -d "${REPO_ROOT}/${dir}" ]; then
     MCP_EXTRA_VOLS+=(-v "${REPO_ROOT}/${dir}:/${dir}:ro")
   fi

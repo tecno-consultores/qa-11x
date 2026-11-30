@@ -6,10 +6,18 @@ Todos los cambios notables de este proyecto se documentarán en este archivo.
 
 El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/), y este proyecto se adhiere a [Semantic Versioning](https://semver.org/lang/es/).
 
-## [Unreleased]
+## [3.13.1] - 2026-11-29
 
 ### Añadido
 * **Limpieza Post-QA Segura en 3 Niveles y Auto-Purga de Cachés Nivel 1 (`clean-workspace.ts`, `ephemeral-runner.ts`, `scripts/limpieza.sh`, 10 `<stack>/limpieza.sh`, skills y conectores globales):** Separada la limpieza en Nivel 1 (cachés técnicas efímeras, auto-limpiadas por `run_ephemeral_qa` tras `PASSED` vía `auto_clean_caches: true`), Nivel 2 (logs y reportes humanos preservados por defecto en `preserved_reports`, purgados solo con `include_reports: true` / `--include-reports` o `--deep`) y Nivel 3 (`--deep` sobre estado persistente, protegiendo `certify_state.json`, `session_checkpoint.json` y `.agents/.cache/qa-11x-last-failure.json`); desacoplado `--rmi local` de `--deep` en los 10 scripts de stack para dejar intactas las imágenes Docker salvo confirmación explícita `--docker-prune --yes`.
+
+### Corregido
+* **Paridad de Volúmenes Efímeros en Publicador MCP (`scripts/publicar-mcp.sh`):** Montados en solo lectura `hooks/`, `.claude-plugin/`, `gemini-extension.json` y `GEMINI_EXTENSION.md` en `MCP_EXTRA_VOLS` (1:1 con `Makefile` y `lefthook.yml`) para que `mcp-server/tests/hooks-and-plugins.unit.ts` pase durante la publicación soberana en Docker.
+
+### Cambiado
+* **Sincronía del Conector Gemini Extension y Rotación Patch `3.13.1` (`GEMINI_EXTENSION.md`, `manifest.json`, `server.json`, `mcp-server/package.json`, catálogos y docs bilingües):** Sincronizado `GEMINI_EXTENSION.md` (`1,422 / 1,536 B`) con el conector global *thin-client* actualizado (incluyendo limpieza segura Nivel 1 post-certificación) y rotado atómicamente el ecosistema a `3.13.1` (`QA-11X v3.13`).
+
+---
 
 ## [3.13.0] - 2026-11-29
 
