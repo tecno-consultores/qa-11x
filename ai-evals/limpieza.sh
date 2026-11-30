@@ -11,17 +11,22 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "${SCRIPT_DIR}"
 
 QUIET=false
+INCLUDE_REPORTS=false
 DEEP_PRUNE=false
 DOCKER_PRUNE=false
 PRUNE_YES=false
 for arg in "$@"; do
   case "${arg}" in
     -h | --help)
-      echo "Uso: ./limpieza.sh [-q|--quiet] [--deep] [--docker-prune] [-y|--yes]"
+      echo "Uso: ./limpieza.sh [-q|--quiet] [--include-reports] [--deep] [--docker-prune] [-y|--yes]"
       exit 0
       ;;
     -q | --quiet) QUIET=true ;;
-    --deep) DEEP_PRUNE=true ;;
+    --include-reports) INCLUDE_REPORTS=true ;;
+    --deep)
+      DEEP_PRUNE=true
+      INCLUDE_REPORTS=true
+      ;;
     --docker-prune) DOCKER_PRUNE=true ;;
     -y | --yes) PRUNE_YES=true ;;
     *)
@@ -36,6 +41,7 @@ if [ "${DOCKER_PRUNE}" = true ]; then
     exit 1
   fi
   DEEP_PRUNE=true
+  INCLUDE_REPORTS=true
 fi
 
 if command -v docker >/dev/null 2>&1; then
@@ -54,13 +60,15 @@ rm -rf "${tmp_base}/qa-11x-last-failure.json" /tmp/qa-11x-last-failure.json \
   "${tmp_base}/qa11x-certify."* /tmp/qa11x-certify.* 2>/dev/null || true
 find "${tmp_base}" -maxdepth 1 -user "${CURRENT_UID}" \( -name 'qa-11x-last-failure.json' -o -name 'qa11x-certify.*' \) -exec rm -rf {} + 2>/dev/null || true
 
-rm -f ./ACTIVE_TASK.md .coverage .coverage.* coverage.xml junit.xml \
-  trivy-results* sbom.cyclonedx.json sbom-*.cdx.json cbom.cyclonedx.json cbom-*.cdx.json \
-  release-readiness.json release-readiness.md promptfoo-output.json promptfoo-output.html \
-  promptfoo-*results.json deepeval-results.json qa-11x-last-failure.json \
-  .task_scratchpad.md .agents/*.scratchpad.md ./*.log 2>/dev/null || true
-rm -rf .mypy_cache .pytest_cache .ruff_cache .uv/ htmlcov/ .deepeval/ .promptfoo/ \
-  .trivycache .agents/tmp/ 2>/dev/null || true
+rm -f ./ACTIVE_TASK.md .coverage .coverage.* .task_scratchpad.md .agents/*.scratchpad.md 2>/dev/null || true
+rm -rf .mypy_cache .pytest_cache .ruff_cache .uv/ .deepeval/ .promptfoo/ .trivycache .agents/tmp/ 2>/dev/null || true
+
+if [ "${INCLUDE_REPORTS}" = true ]; then
+  rm -f coverage.xml junit.xml trivy-results* sbom.cyclonedx.json sbom-*.cdx.json cbom.cyclonedx.json cbom-*.cdx.json \
+    release-readiness.json release-readiness.md promptfoo-output.json promptfoo-output.html \
+    promptfoo-*results.json deepeval-results.json qa-11x-last-failure.json ./*.log 2>/dev/null || true
+  rm -rf htmlcov/ reports/ .agents/artifacts/ 2>/dev/null || true
+fi
 
 if [ -d "graphify-out" ]; then
   find graphify-out/ -mindepth 1 -maxdepth 1 ! -name 'GRAPH_REPORT.md' ! -name 'graph.html' ! -name 'graph.json' ! -name 'manifest.json' -exec rm -rf {} + 2>/dev/null || true
@@ -74,24 +82,27 @@ find . \( -name ".git" -o -name "node_modules" -o -name ".venv" -o -name "venv" 
 if command -v docker >/dev/null 2>&1; then
   docker run --rm --network none --restart=no --security-opt=no-new-privileges:true -v "${SCRIPT_DIR}:/work" alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab sh -c '
     rm -rf /work/.coverage /work/.coverage.* /work/.mypy_cache /work/.pytest_cache \
-      /work/.ruff_cache /work/.uv /work/htmlcov /work/.deepeval /work/.promptfoo \
-      /work/.trivycache /work/promptfoo-*results.json /work/deepeval-results.json 2>/dev/null || true
+      /work/.ruff_cache /work/.uv /work/.deepeval /work/.promptfoo /work/.trivycache 2>/dev/null || true
+    if [ "$4" = "true" ]; then
+      rm -rf /work/htmlcov /work/reports /work/.agents/artifacts /work/promptfoo-*results.json /work/deepeval-results.json 2>/dev/null || true
+    fi
     if [ "$3" = "true" ]; then
-      rm -rf /work/node_modules /work/.venv /work/venv /work/dist /work/reports /work/prometheus_data 2>/dev/null || true
+      rm -rf /work/node_modules /work/.venv /work/venv /work/dist /work/prometheus_data 2>/dev/null || true
     fi
     find /work \( -name ".git" -o -name "node_modules" -o -name ".venv" -o -name "venv" \) -prune -o -type d \( -name "__pycache__" -o -name "*.egg-info" \) -prune -exec rm -rf {} + 2>/dev/null || true
     find /work \( -name ".git" -o -name "node_modules" -o -name ".venv" -o -name "venv" \) -prune -o -type f \( -name "*.py[cod]" -o -name ".DS_Store" -o -name "Thumbs.db" -o -name "*.swp" -o -name "*.swo" -o -name "*~" -o -name "*.orig" -o -name "*.rej" -o -name "*.bak" \) -exec rm -f {} + 2>/dev/null || true
     chown -hR "$1:$2" /work/rag /work/voice-realtime /work/multimodal-ocr /work/tests /work/docs 2>/dev/null || true
     find /work \( -name ".git" -o -name "node_modules" -o -name ".venv" -o -name "venv" -o -name "vendor" \) -prune -o \( -user 0 -o -user 10001 -o ! -user "$1" -o ! -group "$2" \) -exec chown -h "$1:$2" {} + 2>/dev/null || true
-  ' _ "${CURRENT_UID}" "${CURRENT_GID}" "${DEEP_PRUNE}" >/dev/null 2>&1 || true
+  ' _ "${CURRENT_UID}" "${CURRENT_GID}" "${DEEP_PRUNE}" "${INCLUDE_REPORTS}" >/dev/null 2>&1 || true
 fi
 
 if [ "${DEEP_PRUNE}" = true ]; then
-  rm -rf node_modules .venv venv dist/ reports/ prometheus_data/ .agents/backups .agents/proposals .agents/.qa-evidence.json 2>/dev/null || true
-  if command -v docker >/dev/null 2>&1; then
-    docker compose --profile "*" -f docker-compose.qa.yml down -v --rmi local --remove-orphans >/dev/null 2>&1 ||
-      docker compose -f docker-compose.qa.yml down -v --rmi local --remove-orphans >/dev/null 2>&1 || true
-  fi
+  rm -rf node_modules .venv venv dist/ reports/ prometheus_data/ .agents/backups .agents/proposals .agents/.qa-evidence.json .agents/.cache/coverage .agents/.cache/sarif 2>/dev/null || true
+fi
+
+if [ "${DOCKER_PRUNE}" = true ] && command -v docker >/dev/null 2>&1; then
+  docker compose --profile "*" -f docker-compose.qa.yml down -v --rmi local --remove-orphans >/dev/null 2>&1 ||
+    docker compose -f docker-compose.qa.yml down -v --rmi local --remove-orphans >/dev/null 2>&1 || true
 fi
 
 if [ "${QUIET}" = false ]; then

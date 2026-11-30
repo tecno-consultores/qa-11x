@@ -687,12 +687,8 @@ class TestStacksHydrationSmoke(unittest.TestCase):
             fake_tmp / "qa11x-certify.12345",
             fake_repo / ".pnpm-store",
             fake_repo / ".turbo",
-            fake_repo / "allure-results",
             fake_repo / ".deepeval",
             fake_repo / ".promptfoo",
-            fake_repo / "release-readiness.json",
-            fake_repo / "sbom.cyclonedx.json",
-            fake_repo / "bash-scripts" / "coverage_report",
             fake_repo / "mcp-server" / "example" / "frontend" / "dist",
             fake_repo / "mcp-server" / "example" / "frontend" / "node_modules",
             fake_repo / ".DS_Store",
@@ -705,6 +701,18 @@ class TestStacksHydrationSmoke(unittest.TestCase):
         )
         for p in purged:
             self.assertFalse(p.exists(), f"Debió purgarse: {p}")
+
+        preserved_reports = (
+            fake_repo / "allure-results",
+            fake_repo / "release-readiness.json",
+            fake_repo / "sbom.cyclonedx.json",
+            fake_repo / "bash-scripts" / "coverage_report",
+        )
+        for rep in preserved_reports:
+            self.assertTrue(
+                rep.exists(),
+                f"Limpieza normal (Nivel 1) debe preservar reporte humano: {rep}",
+            )
 
         self.assertTrue(
             (fake_repo / ".agents" / ".cache" / "coverage").is_dir(),
@@ -798,6 +806,28 @@ class TestStacksHydrationSmoke(unittest.TestCase):
             )
             self.assertEqual(proc.returncode, 0, msg=proc.stderr)
             self._assert_normal_cleanup_state(fake_repo, fake_home, fake_tmp)
+
+            proc_reports = subprocess.run(
+                [
+                    str(fake_repo / "scripts" / "limpieza.sh"),
+                    "--quiet",
+                    "--include-reports",
+                ],
+                cwd=fake_repo,
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc_reports.returncode, 0, msg=proc_reports.stderr)
+            self.assertFalse((fake_repo / "allure-results").exists())
+            self.assertFalse((fake_repo / "release-readiness.json").exists())
+            self.assertFalse((fake_repo / "sbom.cyclonedx.json").exists())
+            self.assertFalse((fake_repo / "bash-scripts" / "coverage_report").exists())
+            self.assertTrue((fake_repo / ".agents" / ".cache" / "coverage").is_dir())
+            self.assertTrue(
+                (fake_repo / ".agents" / "proposals" / "draft.md").is_file()
+            )
 
             proc_deep = subprocess.run(
                 [str(fake_repo / "scripts" / "limpieza.sh"), "--quiet", "--deep"],

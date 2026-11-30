@@ -213,6 +213,8 @@ export interface RunEphemeralQaOptions {
   execFileSyncFn?: typeof execFileSync;
   skipIfDocsOnly?: boolean;
   expectRed?: boolean;
+  autoCleanCaches?: boolean;
+  autoCleanFn?: (resolvedPath: string) => string[];
   signal?: AbortSignal;
   guardrails?: DockerGuardrailDeps;
 }

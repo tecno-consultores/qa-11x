@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0.0",
   "blueprint_version": "3.13.0",
-  "generated_at_utc": "2026-11-29T17:02:22Z",
+  "generated_at_utc": "2026-11-30T02:10:11Z",
   "repository": "tecno-consultores/qa-11x",
   "default_branch": "main",
   "raw_base_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main",
@@ -52,8 +52,8 @@
           "path": "ai-evals/limpieza.sh",
           "target_name": "limpieza.sh",
           "merge_strategy": "overwrite_executable",
-          "sha256": "0314786b1cfde1ed2ff459115936c043b6d8b5cec62bf3757ab8a96cab70c4bb",
-          "size_bytes": 5537
+          "sha256": "af65398f168bd11a0fbffebd93af66543cae3908aa9f7b13bcfdbaabb0859299",
+          "size_bytes": 5988
         },
         {
           "path": "ai-evals/multimodal-ocr/test_pdf_table_fidelity.py",
@@ -131,8 +131,8 @@
           "path": "bash-scripts/limpieza.sh",
           "target_name": "limpieza.sh",
           "merge_strategy": "overwrite_executable",
-          "sha256": "02f383fd06545a542c5871b4317ad2d4d5287e262329ab27e0079db76bb323af",
-          "size_bytes": 4924
+          "sha256": "884516fe42a437f084cce0780eea3e8bc7035ac6b05babc86b4934a818c88c02",
+          "size_bytes": 5369
         },
         {
           "path": "bash-scripts/test/ejemplo_mock.bats",
@@ -182,8 +182,8 @@
           "path": "fastapi/limpieza.sh",
           "target_name": "limpieza.sh",
           "merge_strategy": "overwrite_executable",
-          "sha256": "79f76e1cdd05234d214b6e5c647bdb03a5c38c4eaade3fb1afedb85e15162f17",
-          "size_bytes": 6135
+          "sha256": "a8b36eb319df0997cdab4329687539fdd537ff7eaa002901553e47159e070c99",
+          "size_bytes": 6594
         },
         {
           "path": "fastapi/locustfile.py.example",
@@ -296,8 +296,8 @@
           "path": "mobile-appium/limpieza.sh",
           "target_name": "limpieza.sh",
           "merge_strategy": "overwrite_executable",
-          "sha256": "651a3505666af8a2867d1ff3cedaf7116bbf11329657747e726aece4738fb07a",
-          "size_bytes": 4950
+          "sha256": "50b7833a24c07d43aa6f4b46466e74819c445a4839f1c13b505682c4ce57b546",
+          "size_bytes": 5421
         },
         {
           "path": "mobile-appium/npmrc.example",
@@ -403,8 +403,8 @@
           "path": "node-backend/limpieza.sh",
           "target_name": "limpieza.sh",
           "merge_strategy": "overwrite_executable",
-          "sha256": "5a7805daa3b769b7b95cd912681856dc516dde3acd870cc55940acf7f4b41221",
-          "size_bytes": 5435
+          "sha256": "844bb299fdb63e1c7bc5c23103bdaa84839403f7aae8ccfcb2ce06882983f827",
+          "size_bytes": 5906
         },
         {
           "path": "node-backend/npmrc.example",
@@ -545,8 +545,8 @@
           "path": "php/limpieza.sh",
           "target_name": "limpieza.sh",
           "merge_strategy": "overwrite_executable",
-          "sha256": "e07aac6cd54e51883199dceb9a563d2d57f0dfbac52f197c938df31ccbae9422",
-          "size_bytes": 5542
+          "sha256": "5da00aaf1b6286f4b07323ac825c86a1001f884bcfa6bc8ecece2d89d2c78177",
+          "size_bytes": 6011
         },
         {
           "path": "php/php.ini.example",
@@ -631,8 +631,8 @@
           "path": "python/limpieza.sh",
           "target_name": "limpieza.sh",
           "merge_strategy": "overwrite_executable",
-          "sha256": "03c784ddac70e5aa3a74cc150444a3d7f722c35348020cf773ade590acd34bfb",
-          "size_bytes": 6005
+          "sha256": "574c789c8736ff104d03c02afe3d8ad366bc321c78641d6012c83752d61426fa",
+          "size_bytes": 6464
         },
         {
           "path": "python/mutmut_gates.py.example",
@@ -731,8 +731,8 @@
           "path": "react-frontend/limpieza.sh",
           "target_name": "limpieza.sh",
           "merge_strategy": "overwrite_executable",
-          "sha256": "7ae7b7395f2f2ab30d2eaf17dde5601dc1656a4a95ecf2f9fbcc18d3fdae99d3",
-          "size_bytes": 6020
+          "sha256": "2d69b4e1dec8827783d940d83eb0ae13a8c170ace2475992671d851a46eb2380",
+          "size_bytes": 6443
         },
         {
           "path": "react-frontend/nginx/default.conf.example",
@@ -873,8 +873,8 @@
           "path": "vibe-rescue/limpieza.sh",
           "target_name": "limpieza.sh",
           "merge_strategy": "overwrite_executable",
-          "sha256": "bfdf5b651a432541c6e6106ef2e70355e6a4fd8989a52e81f1ecb5ad3c7aae70",
-          "size_bytes": 5376
+          "sha256": "6ff48082bd46140d2930b8902556b89bd61fc2a05d89961d9866f1089777b0d1",
+          "size_bytes": 5829
         },
         {
           "path": "vibe-rescue/templates/rls_hardening.sql",
@@ -959,8 +959,8 @@
           "path": "vue3/limpieza.sh",
           "target_name": "limpieza.sh",
           "merge_strategy": "overwrite_executable",
-          "sha256": "2415a00d229050243799694e16b9bf556bb1d531d8dc7c9acf7f7ab521105546",
-          "size_bytes": 6031
+          "sha256": "c9ae1292c4031387dfadf4badc37e44bf2395dad0a8da5630bcf721c477a01af",
+          "size_bytes": 6454
         },
         {
           "path": "vue3/nginx/default.conf.example",
@@ -1117,8 +1117,8 @@
       "path": "scripts/limpieza.sh",
       "target_name": "scripts/limpieza.sh",
       "merge_strategy": "overwrite_executable",
-      "sha256": "9bd467e285f36fc914ca88b742c9330791056363b37417f748f780fee48c9f90",
-      "size_bytes": 16431
+      "sha256": "9cd8b2aa4b143f95f4cf1ccb8b3733ea3cb544d2acc0458339725a9c1d7081b7",
+      "size_bytes": 17570
     },
     {
       "path": "scripts/verificar-secretos.sh",
@@ -1168,8 +1168,8 @@
       "path": ".agents/rules/frontend_parity_and_closure.md",
       "target_name": ".agents/rules/frontend_parity_and_closure.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "af784a371d8a600a5d311e53cfe94b8f27a84f6a6dbec20fb726afc392a9304c",
-      "size_bytes": 3305
+      "sha256": "88172532d60f517b83e1b05863716589f58fc1ac1dc68f7c48a8fc307af7a8e8",
+      "size_bytes": 3438
     },
     {
       "path": ".agents/rules/git_closure_gate.md",
@@ -1189,8 +1189,8 @@
       "path": ".agents/rules/mandatory_qa_pyramid_and_doc_sync.md",
       "target_name": ".agents/rules/mandatory_qa_pyramid_and_doc_sync.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "b395d27dcc12c74331c9e4a19fa81c7ea91b90311ae163a746587762ade47d9f",
-      "size_bytes": 7490
+      "sha256": "216fa062c87a898e3798c5003e63eb88c836e48345d9626d9bcb2a6c9b6ea98d",
+      "size_bytes": 7634
     },
     {
       "path": ".agents/rules/secure_development_and_testing_guidelines.md",
@@ -1434,8 +1434,8 @@
       "path": ".agents/skills/qa-11x-architect/SKILL.md",
       "target_name": ".agents/skills/qa-11x-architect/SKILL.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "00e557dc82cf2ade0bad61fbac90abd975e93fdd294acdf146dc06e0c0075aae",
-      "size_bytes": 12126
+      "sha256": "a11e25b5f34617808a08a7a3a64d558a05e2d4139553363cfe8ae0654691bc4e",
+      "size_bytes": 12261
     },
     {
       "path": ".agents/skills/qa-11x-architect/references/01-core-13-layers.md",
@@ -1525,8 +1525,8 @@
       "path": ".agents/skills/qa-11x-docker-certifier/SKILL.md",
       "target_name": ".agents/skills/qa-11x-docker-certifier/SKILL.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "bcd01bf1af19d0f7b84c30fa2f9ec672bcdc96e3b7e6d2a21936c95fd4825d44",
-      "size_bytes": 13612
+      "sha256": "0cd7d6486a8930b4537d764fd946eaf17755aa6c92eb3eec7be367edc50a8f3e",
+      "size_bytes": 14715
     },
     {
       "path": ".agents/skills/qa-11x-llm-evaluator/SKILL.md",
@@ -1651,8 +1651,8 @@
       "path": "AGENTS.md",
       "target_name": "AGENTS.md",
       "merge_strategy": "surgical_merge",
-      "sha256": "d0b5262db55394a491b7c5b0749b06d7c77108dff730297f03768ed2801ea7c4",
-      "size_bytes": 7512
+      "sha256": "2f158103648f99f230891b4db66bb60acca0c3b34d749294804883b10763608e",
+      "size_bytes": 7775
     },
     {
       "path": "AI_MASTER_PROMPT.es.md",
@@ -1700,7 +1700,7 @@
       "path": "catalogs/skillsllm-manifest.json",
       "target_name": "catalogs/skillsllm-manifest.json",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "ed5e78ef62d4486fbb530752f748a0ef3bed40dfa63435f753ed5b22eaede4ed",
+      "sha256": "aecdb4014839fa03be6248919e92d1e084be74e377532a80de00a68d2dce91b3",
       "size_bytes": 11725
     },
     {
@@ -1714,8 +1714,8 @@
       "path": "scripts/install-skill.sh",
       "target_name": "scripts/install-skill.sh",
       "merge_strategy": "overwrite_executable",
-      "sha256": "f45e64405b324a731945b2c5bdf2fd0c53b043158ec781cdf9fee9fce77af43f",
-      "size_bytes": 40070
+      "sha256": "b9f7b1d4741f21d090735db435f36611673faae1160c1589bdfe670e12762c54",
+      "size_bytes": 39840
     }
   ]
 }

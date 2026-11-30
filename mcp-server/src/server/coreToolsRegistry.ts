@@ -141,14 +141,16 @@ export function registerCoreAnalysisTools(
     'clean_workspace_11x',
     {
       description:
-        'Audits or executes workspace sanitation, removing transient test artifacts, Docker cache residues, workspace status=restarting CrashLoop containers (found_containers/removed_containers), and orphan Compose networks (dry_run default).',
+        'Audits or executes 3-level workspace sanitation: removes Level-1 technical caches, workspace status=restarting/exited/dead containers (found_containers/removed_containers), and orphan Compose networks while preserving human-readable logs/reports by default (unless include_reports or deep_prune is true) and never deleting Docker images (dry_run default).',
       inputSchema: CleanWorkspaceInputSchema,
       annotations: getToolAnnotations('clean_workspace_11x'),
     },
     async (args) => {
       const safePath = resolveSafeProjectPath(args.project_path);
       return toJsonToolResult(
-        await cleanWorkspace11x(safePath, args.dry_run, args.deep_prune)
+        await cleanWorkspace11x(safePath, args.dry_run, args.deep_prune, {
+          includeReports: args.include_reports,
+        })
       );
     }
   );
@@ -180,7 +182,7 @@ export function registerQaGovernanceTools(server: McpServer, fetcher: GitHubFetc
     'run_ephemeral_qa',
     {
       description:
-        'Safely runs a Makefile QA target (lint, unit, bdd, e2e, perf, chaos, profile, all) inside ephemeral Docker containers (Rule Zero) with atomic cross-process FIFO slot serialization (QA_MAX_CONCURRENT_CONTAINERS=1, COMPOSE_PARALLEL_LIMIT=1), passive Linux RAM/thermal guards (exit_code=75 exempt from BREAKER-42), TDD RED-phase verification (expect_red), pre-flight CrashLoop detection/remediation, guaranteed Compose teardown on timeout/abort, and token-saving log parsers.',
+        'Safely runs a Makefile QA target (lint, unit, bdd, e2e, perf, chaos, profile, all) inside ephemeral Docker containers (Rule Zero) with atomic cross-process FIFO slot serialization (QA_MAX_CONCURRENT_CONTAINERS=1, COMPOSE_PARALLEL_LIMIT=1), passive Linux RAM/thermal guards (exit_code=75 exempt from BREAKER-42), TDD RED-phase verification (expect_red), automatic Level-1 technical cache cleanup on PASSED (auto_clean_caches, preserving human reports and Docker images), pre-flight CrashLoop detection/remediation, guaranteed Compose teardown on timeout/abort, and token-saving log parsers.',
       inputSchema: RunEphemeralQaInputSchema,
       annotations: getToolAnnotations('run_ephemeral_qa'),
     },
@@ -190,6 +192,7 @@ export function registerQaGovernanceTools(server: McpServer, fetcher: GitHubFetc
         await runEphemeralQa(safePath, args.stage, args.timeout_seconds, {
           skipIfDocsOnly: args.skip_if_docs_only,
           expectRed: args.expect_red,
+          autoCleanCaches: args.auto_clean_caches,
           signal: extra.signal,
         })
       );

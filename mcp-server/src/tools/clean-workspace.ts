@@ -15,7 +15,7 @@ import {
 export const ALPINE_FALLBACK_IMAGE =
   'alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab';
 
-const CANDIDATE_DIR_NAMES = [
+const TECHNICAL_CACHE_DIR_NAMES = [
   '.coverage',
   '.pytest_cache',
   '.mypy_cache',
@@ -29,20 +29,12 @@ const CANDIDATE_DIR_NAMES = [
   '.benchmarks',
   '.phpunit.cache',
   '.psalm',
-  'htmlcov',
-  'coverage_report',
   '.bats-battery',
   'mutants',
   '.mutmut-cache',
-  'target',
-  'test/target',
   '.trivycache',
-  'allure-results',
-  'allure-report',
-  '.allure',
   '.deepeval',
   '.promptfoo',
-  'dist',
   'dist-ssr',
   '.nuxt',
   '.next',
@@ -52,29 +44,43 @@ const CANDIDATE_DIR_NAMES = [
   '.vite-ssg-temp',
   '.parcel-cache',
   'storybook-static',
-  'coverage',
   '.nyc_output',
   '.stryker-tmp',
   '.clinic',
-  'test-results',
-  'playwright-report',
-  'blob-report',
   'playwright/.cache',
   '.lighthouseci',
-  'lhci-reports',
   '.lhcache',
-  'psi-reports',
   '.eslintcache',
   '.stylelintcache',
   '.pnpm-store',
   '.turbo',
   '.agents/tmp',
   '.agents/.cache/tmp',
+];
+
+const BUILD_OUTPUT_DIR_NAMES = ['dist'];
+
+const HUMAN_REPORT_DIR_NAMES = [
+  'reports',
+  'htmlcov',
+  'coverage',
+  'coverage_report',
+  'target',
+  'test/target',
+  'allure-results',
+  'allure-report',
+  '.allure',
+  'test-results',
+  'playwright-report',
+  'blob-report',
+  'wdio-logs',
+  'errorShots',
+  'lhci-reports',
+  'psi-reports',
   '.agents/artifacts',
 ];
 
 const DEEP_PRUNE_DIR_NAMES = [
-  'reports',
   'prometheus_data',
   '.agents/backups',
   '.agents/proposals',
@@ -86,10 +92,21 @@ const DEEP_PRUNE_DIR_NAMES = [
 const PROTECTED_BREAKER_REL_PATHS = new Set<string>([
   '.agents/.cache/certify_state.json',
   '.agents/.cache/session_checkpoint.json',
+  '.agents/.cache/qa-11x-last-failure.json',
 ]);
 
-const CANDIDATE_FILE_PATTERNS = [
+const TECHNICAL_CACHE_FILE_PATTERNS = [
   'karate.jar',
+  '.phpunit.result.cache',
+  '.php-cs-fixer.cache',
+  '.DS_Store',
+  'Thumbs.db',
+  'Desktop.ini',
+  'ACTIVE_TASK.md',
+  '.task_scratchpad.md',
+];
+
+const HUMAN_REPORT_FILE_PATTERNS = [
   'zap-report.html',
   'zap-report.json',
   'chaos-report.html',
@@ -101,8 +118,6 @@ const CANDIDATE_FILE_PATTERNS = [
   'coverage.xml',
   'junit.xml',
   'mutmut-stats.json',
-  '.phpunit.result.cache',
-  '.php-cs-fixer.cache',
   'infection.log',
   'infection-summary.log',
   'infection-report.json',
@@ -112,11 +127,6 @@ const CANDIDATE_FILE_PATTERNS = [
   'promptfoo-output.html',
   'deepeval-results.json',
   'qa-11x-last-failure.json',
-  '.DS_Store',
-  'Thumbs.db',
-  'Desktop.ini',
-  'ACTIVE_TASK.md',
-  '.task_scratchpad.md',
 ];
 
 const MCP_SERVER_DIR_NAME = 'mcp-server';
@@ -167,30 +177,38 @@ function entryExistsNoFollow(targetPath: string): fs.Stats | undefined {
   return fs.lstatSync(targetPath, { throwIfNoEntry: false });
 }
 
-function scanDirectoryForArtifacts(baseDir: string, deepPrune = false, preserveDist = false): string[] {
+function collectExistingEntries(baseDir: string, names: readonly string[]): string[] {
   const found: string[] = [];
-  const candidateDirs = deepPrune
-    ? [...CANDIDATE_DIR_NAMES, ...DEEP_PRUNE_DIR_NAMES]
-    : CANDIDATE_DIR_NAMES;
-
-  for (const name of candidateDirs) {
-    if (preserveDist && name === 'dist') continue;
+  for (const name of names) {
     if (hasSymlinkAncestorSegment(baseDir, name)) continue;
     const fullPath = path.join(baseDir, name);
     if (entryExistsNoFollow(fullPath) !== undefined) {
       found.push(path.relative(baseDir, fullPath));
     }
   }
-
-  for (const file of CANDIDATE_FILE_PATTERNS) {
-    if (hasSymlinkAncestorSegment(baseDir, file)) continue;
-    const fullPath = path.join(baseDir, file);
-    if (entryExistsNoFollow(fullPath) !== undefined) {
-      found.push(path.relative(baseDir, fullPath));
-    }
-  }
-
   return found;
+}
+
+function scanTechnicalArtifactsInDir(
+  baseDir: string,
+  options: { readonly deepPrune: boolean; readonly includeBuildDist: boolean }
+): string[] {
+  const candidateDirs = [
+    ...TECHNICAL_CACHE_DIR_NAMES,
+    ...(options.includeBuildDist ? BUILD_OUTPUT_DIR_NAMES : []),
+    ...(options.deepPrune ? DEEP_PRUNE_DIR_NAMES : []),
+  ];
+  return [
+    ...collectExistingEntries(baseDir, candidateDirs),
+    ...collectExistingEntries(baseDir, TECHNICAL_CACHE_FILE_PATTERNS),
+  ];
+}
+
+function scanHumanReportsInDir(baseDir: string): string[] {
+  return [
+    ...collectExistingEntries(baseDir, HUMAN_REPORT_DIR_NAMES),
+    ...collectExistingEntries(baseDir, HUMAN_REPORT_FILE_PATTERNS),
+  ];
 }
 
 const LOOSE_BACKUP_FILE_RE = /\.(?:11x-backup|11x-incoming|bak)$/i;
@@ -226,21 +244,21 @@ function collectLooseBackupArtifacts(baseDir: string): string[] {
   ];
 }
 
-function scanSubdirectories(baseDir: string, deepPrune = false): string[] {
-  const found: string[] = [];
-
+function scanWorkspaceScope(
+  baseDir: string,
+  dirScanner: (dir: string, isMcpDir: boolean) => string[]
+): string[] {
+  const rootItems = dirScanner(baseDir, path.basename(baseDir) === MCP_SERVER_DIR_NAME);
+  const subItems: string[] = [];
   for (const sub of SCAN_SUBDIRS) {
     const subPath = path.join(baseDir, sub);
-    const subStat = entryExistsNoFollow(subPath);
-    if (subStat?.isDirectory()) {
-      const subFound = scanDirectoryForArtifacts(subPath, deepPrune, sub === MCP_SERVER_DIR_NAME);
-      for (const item of subFound) {
-        found.push(path.join(sub, item));
+    if (entryExistsNoFollow(subPath)?.isDirectory()) {
+      for (const item of dirScanner(subPath, sub === MCP_SERVER_DIR_NAME)) {
+        subItems.push(path.join(sub, item));
       }
     }
   }
-
-  return found;
+  return Array.from(new Set([...rootItems, ...subItems])).sort((a, b) => a.localeCompare(b));
 }
 
 export function removeTarget(
@@ -388,6 +406,7 @@ export interface DockerContainerCleanOutcome {
 }
 
 export interface CleanWorkspaceDeps {
+  readonly includeReports?: boolean;
   readonly fallbackExecutor?: (baseDir: string, targets: string[]) => boolean;
   readonly targetRemover?: (baseDir: string, relPath: string) => { removed: boolean };
   readonly dockerContainerCleaner?: (
@@ -455,6 +474,32 @@ function defaultCleanWorkspaceContainers(
   return { found, removed };
 }
 
+function resolveRecommendedCommand(deepPrune: boolean, effectiveIncludeReports: boolean): string {
+  if (deepPrune) return './scripts/limpieza.sh --deep';
+  if (effectiveIncludeReports) return './scripts/limpieza.sh --include-reports';
+  return './scripts/limpieza.sh';
+}
+
+/**
+ * Purges ONLY Level-1 ephemeral technical caches across workspace root and known stacks
+ * (never touches dist/, human-readable logs/reports, .agents/.cache/*, or Docker images).
+ */
+export function cleanTechnicalCachesOnly(
+  resolvedPath: string,
+  remover: (baseDir: string, relPath: string) => { removed: boolean } = removeTarget
+): string[] {
+  const candidates = scanWorkspaceScope(resolvedPath, (dir) =>
+    scanTechnicalArtifactsInDir(dir, { deepPrune: false, includeBuildDist: false })
+  );
+  const removed: string[] = [];
+  for (const target of candidates) {
+    if (remover(resolvedPath, target).removed) {
+      removed.push(target);
+    }
+  }
+  return removed;
+}
+
 export function cleanWorkspace11x(
   projectPathInput: string,
   dryRun = true,
@@ -466,34 +511,52 @@ export function cleanWorkspace11x(
   );
 }
 
+function collectCleanPlan(
+  resolvedPath: string,
+  deepPrune: boolean,
+  effectiveIncludeReports: boolean
+): { readonly foundTargets: string[]; readonly preservedReports: string[] } {
+  const level1And3 = scanWorkspaceScope(resolvedPath, (dir, isMcpDir) =>
+    scanTechnicalArtifactsInDir(dir, { deepPrune, includeBuildDist: !isMcpDir })
+  );
+  const looseBackups = deepPrune ? collectLooseBackupArtifacts(resolvedPath) : [];
+  const level2Reports = scanWorkspaceScope(resolvedPath, (dir) => scanHumanReportsInDir(dir));
+  const removable = effectiveIncludeReports
+    ? [...level1And3, ...looseBackups, ...level2Reports]
+    : [...level1And3, ...looseBackups];
+  return {
+    foundTargets: Array.from(new Set(removable)).sort((a, b) => a.localeCompare(b)),
+    preservedReports: effectiveIncludeReports ? [] : level2Reports,
+  };
+}
+
 function executeCleanWorkspace11x(
   projectPathInput: string,
   dryRun = true,
   deepPrune = false,
   deps: CleanWorkspaceDeps = {}
 ): CleanWorkspaceResult {
-  const { fallbackExecutor, targetRemover, dockerContainerCleaner, execFileSyncFn } = deps;
+  const { includeReports, fallbackExecutor, targetRemover, dockerContainerCleaner, execFileSyncFn } = deps;
   const resolvedPath = resolveSafeProjectPath(projectPathInput);
 
   if (!fs.existsSync(resolvedPath)) {
     throw new Error(`El directorio del proyecto '${projectPathInput}' no existe.`);
   }
 
-  const preserveRootDist = path.basename(resolvedPath) === MCP_SERVER_DIR_NAME;
-  const rootArtifacts = scanDirectoryForArtifacts(resolvedPath, deepPrune, preserveRootDist);
-  const subArtifacts = scanSubdirectories(resolvedPath, deepPrune);
-  const looseBackupArtifacts = deepPrune ? collectLooseBackupArtifacts(resolvedPath) : [];
-  const allFoundTargets = Array.from(
-    new Set([...rootArtifacts, ...subArtifacts, ...looseBackupArtifacts])
-  ).sort((a, b) => a.localeCompare(b));
+  const effectiveIncludeReports = Boolean(includeReports || deepPrune);
+  const { foundTargets, preservedReports } = collectCleanPlan(
+    resolvedPath,
+    deepPrune,
+    effectiveIncludeReports
+  );
 
   let removedTargets: string[] = [];
   let dockerFallbackUsed = false;
 
-  if (!dryRun && allFoundTargets.length > 0) {
+  if (!dryRun && foundTargets.length > 0) {
     const outcome = executeTargetDeletion(
       resolvedPath,
-      allFoundTargets,
+      foundTargets,
       fallbackExecutor,
       targetRemover
     );
@@ -505,14 +568,14 @@ function executeCleanWorkspace11x(
     ? dockerContainerCleaner(resolvedPath, dryRun)
     : defaultCleanWorkspaceContainers(resolvedPath, dryRun, execFileSyncFn);
 
-  const recommendedCommand = deepPrune ? './scripts/limpieza.sh --deep' : './scripts/limpieza.sh';
-
   return {
     project_path: resolvedPath,
     dry_run: dryRun,
+    include_reports: effectiveIncludeReports,
     deep_prune: deepPrune,
-    found_targets: allFoundTargets,
+    found_targets: foundTargets,
     removed_targets: removedTargets,
+    ...(preservedReports.length > 0 ? { preserved_reports: preservedReports } : {}),
     ...(containerOutcome.found.length > 0
       ? {
           found_containers: containerOutcome.found,
@@ -520,6 +583,6 @@ function executeCleanWorkspace11x(
         }
       : {}),
     docker_fallback_used: dockerFallbackUsed,
-    recommended_command: recommendedCommand,
+    recommended_command: resolveRecommendedCommand(deepPrune, effectiveIncludeReports),
   };
 }

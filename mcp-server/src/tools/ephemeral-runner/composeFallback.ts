@@ -432,6 +432,8 @@ export interface DockerFallbackContext {
   readonly startTime: number;
   readonly execFileSyncFn?: typeof execFileSync;
   readonly expectRed?: boolean;
+  readonly autoCleanCaches?: boolean;
+  readonly autoCleanFn?: (resolvedPath: string) => string[];
   readonly signal?: AbortSignal;
   readonly prepDirs?: readonly string[];
 }

@@ -10,6 +10,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
   ALPINE_FALLBACK_IMAGE,
+  cleanTechnicalCachesOnly,
   cleanWorkspace11x,
   executeAlpineFallback,
   removeTarget,
@@ -131,6 +132,34 @@ describe('11X Comprehensive Branch and Edge-Case Coverage Suite', () => {
       await expect(cleanWorkspace11x('/etc')).rejects.toThrow(WorkspacePathValidationError);
       await expect(cleanWorkspace11x(os.tmpdir())).rejects.toThrow(WorkspacePathValidationError);
       await expect(cleanWorkspace11x('../outside')).rejects.toThrow(WorkspacePathValidationError);
+    });
+
+    it('cleanTechnicalCachesOnly purga únicamente cachés Nivel 1 preservando dist/, reportes humanos y evidencia', () => {
+      fs.mkdirSync(path.join(tempDir, '.pytest_cache'), { recursive: true });
+      fs.mkdirSync(path.join(tempDir, 'dist'), { recursive: true });
+      fs.mkdirSync(path.join(tempDir, 'playwright-report'), { recursive: true });
+      fs.mkdirSync(path.join(tempDir, 'reports'), { recursive: true });
+      fs.mkdirSync(path.join(tempDir, '.agents', '.cache', 'coverage'), { recursive: true });
+      fs.writeFileSync(path.join(tempDir, '.coverage'), 'cov', 'utf8');
+      fs.writeFileSync(path.join(tempDir, 'dist', 'bundle.js'), 'ok', 'utf8');
+      fs.writeFileSync(path.join(tempDir, 'playwright-report', 'index.html'), '<html/>', 'utf8');
+      fs.writeFileSync(path.join(tempDir, 'reports', 'summary.json'), '{}', 'utf8');
+      fs.writeFileSync(path.join(tempDir, '.agents', '.cache', 'coverage', 'py.xml'), '<c/>', 'utf8');
+
+      const skipped = cleanTechnicalCachesOnly(tempDir, () => ({ removed: false }));
+      expect(skipped).toEqual([]);
+      expect(fs.existsSync(path.join(tempDir, '.pytest_cache'))).toBe(true);
+
+      const cleaned = cleanTechnicalCachesOnly(tempDir);
+      expect(cleaned).toContain('.pytest_cache');
+      expect(cleaned).toContain('.coverage');
+      expect(cleaned).not.toContain('dist');
+      expect(cleaned).not.toContain('playwright-report');
+      expect(cleaned).not.toContain('reports');
+      expect(fs.existsSync(path.join(tempDir, 'dist', 'bundle.js'))).toBe(true);
+      expect(fs.existsSync(path.join(tempDir, 'playwright-report', 'index.html'))).toBe(true);
+      expect(fs.existsSync(path.join(tempDir, 'reports', 'summary.json'))).toBe(true);
+      expect(fs.existsSync(path.join(tempDir, '.agents', '.cache', 'coverage', 'py.xml'))).toBe(true);
     });
   });
 
@@ -629,13 +658,26 @@ strict = true
 
       await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
       try {
-        // clean_workspace_11x con dry_run y deep_prune omitidos (por defecto true y false)
+        // clean_workspace_11x con dry_run, include_reports y deep_prune omitidos (por defecto true, false, false)
         const resCleanDefault = await client.callTool({
           name: 'clean_workspace_11x',
           arguments: { project_path: tempDir },
         });
         expect(readFirstText(resCleanDefault)).toContain('"dry_run":true');
+        expect(readFirstText(resCleanDefault)).toContain('"include_reports":false');
         expect(readFirstText(resCleanDefault)).toContain('"deep_prune":false');
+
+        // clean_workspace_11x con include_reports explícito
+        const resCleanReports = await client.callTool({
+          name: 'clean_workspace_11x',
+          arguments: {
+            project_path: tempDir,
+            dry_run: true,
+            include_reports: true,
+          },
+        });
+        expect(readFirstText(resCleanReports)).toContain('"include_reports":true');
+        expect(readFirstText(resCleanReports)).toContain('"deep_prune":false');
 
         // clean_workspace_11x con valores explícitos
         const resCleanExplicit = await client.callTool({
@@ -647,6 +689,7 @@ strict = true
           },
         });
         expect(readFirstText(resCleanExplicit)).toContain('"dry_run":false');
+        expect(readFirstText(resCleanExplicit)).toContain('"include_reports":true');
         expect(readFirstText(resCleanExplicit)).toContain('"deep_prune":true');
 
         // inspect_ast_blast_radius con max_items explícito

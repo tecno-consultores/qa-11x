@@ -34,11 +34,16 @@ Linux te dice: `Permission denied` al intentar manipular reportes generados.
 Efecto secundario de los volúmenes *bind*. Cuando un contenedor efímero se ejecuta con `UID` `root` interno, crea los archivos y carpetas (como `prometheus_data/` o `reports/`) con propietario `0`.
 
 **La Solución:**
-Puedes utilizar el script maestro de saneamiento `./scripts/limpieza.sh` (o la herramienta MCP `clean_workspace_11x`), el cual levanta un contenedor efímero Alpine con permisos internos para limpiar y reajustar los archivos automáticamente sin necesidad de `sudo` en el host:
+Puedes utilizar el script maestro de saneamiento en 3 niveles `./scripts/limpieza.sh` (o la herramienta MCP `clean_workspace_11x`), que levanta un contenedor efímero Alpine (`--network none`) para purgar cachés técnicas Nivel 1 y reajustar permisos sin `sudo`, **preservando por defecto los logs y reportes legibles por humanos** (`playwright-report/`, `htmlcov/`, `reports/`, `*.log`, `.agents/artifacts/`) y **sin borrar imágenes Docker** salvo confirmación explícita `--docker-prune --yes`:
 
 ```bash
+# Nivel 1 (por defecto): cachés técnicas, contenedores huérfanos y normalización UID (preserva reportes humanos e imágenes Docker)
 ./scripts/limpieza.sh
-# O limpia el espacio de trabajo y los residuos con permisos root mediante el alias del Makefile:
+# Nivel 2: purga además logs y reportes humanos (preserva evidencia .agents/.cache/ e imágenes Docker)
+./scripts/limpieza.sh --include-reports
+# Nivel 3: purga profunda incluyendo estado/evidencia persistente (sigue preservando imágenes Docker, BREAKER-42 y graphify-out/)
+./scripts/limpieza.sh --deep
+# O mediante el alias del Makefile:
 make clean
 ```
 

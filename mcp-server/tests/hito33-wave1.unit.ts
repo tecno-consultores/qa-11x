@@ -180,28 +180,36 @@ describe('Milestone 33 Wave 1 — Config v3, Hygiene, Gate Parity & Tier Enforce
     expect(fs.existsSync(path.join(tmpDir, 'nested/sub/old.11x-backup'))).toBe(false);
   });
 
-  it('REQ-33-02: clean_workspace_11x preserves coverage in normal mode and BREAKER-42 even in deep_prune', async () => {
+  it('REQ-33-02: clean_workspace_11x preserves coverage and human reports in normal mode and BREAKER-42/last-failure even in deep_prune', async () => {
     writeFile(tmpDir, '.agents/.cache/coverage/py.xml', '<coverage/>');
     writeFile(tmpDir, '.agents/.cache/sarif/scan.sarif', '{}');
     writeFile(tmpDir, '.agents/.cache/certify_state.json', '{"sessions":{}}');
     writeFile(tmpDir, '.agents/.cache/session_checkpoint.json', '{"status":"IN_PROGRESS"}');
+    writeFile(tmpDir, '.agents/.cache/qa-11x-last-failure.json', '{"status":"failed"}');
     writeFile(tmpDir, '.agents/.qa-evidence.json', '{"lint":true}');
     writeFile(tmpDir, '.agents/proposals/p1.md', '# prop');
+    writeFile(tmpDir, 'playwright-report/index.html', '<html/>');
     writeFile(tmpDir, '.pytest_cache/v', 'x');
 
     const normalRes = await cleanWorkspace11x(tmpDir, false, false);
     expect(normalRes.removed_targets).toContain('.pytest_cache');
+    expect(normalRes.preserved_reports).toContain('playwright-report');
+    expect(fs.existsSync(path.join(tmpDir, 'playwright-report/index.html'))).toBe(true);
     expect(fs.existsSync(path.join(tmpDir, '.agents/.cache/coverage/py.xml'))).toBe(true);
     expect(fs.existsSync(path.join(tmpDir, '.agents/.cache/certify_state.json'))).toBe(true);
+    expect(fs.existsSync(path.join(tmpDir, '.agents/.cache/qa-11x-last-failure.json'))).toBe(true);
     expect(fs.existsSync(path.join(tmpDir, '.agents/.qa-evidence.json'))).toBe(true);
     expect(fs.existsSync(path.join(tmpDir, '.agents/proposals/p1.md'))).toBe(true);
 
     const deepRes = await cleanWorkspace11x(tmpDir, false, true);
     expect(deepRes.deep_prune).toBe(true);
+    expect(deepRes.include_reports).toBe(true);
+    expect(fs.existsSync(path.join(tmpDir, 'playwright-report'))).toBe(false);
     expect(fs.existsSync(path.join(tmpDir, '.agents/.cache/coverage'))).toBe(false);
     expect(fs.existsSync(path.join(tmpDir, '.agents/.cache/sarif'))).toBe(false);
     expect(fs.existsSync(path.join(tmpDir, '.agents/.cache/certify_state.json'))).toBe(true);
     expect(fs.existsSync(path.join(tmpDir, '.agents/.cache/session_checkpoint.json'))).toBe(true);
+    expect(fs.existsSync(path.join(tmpDir, '.agents/.cache/qa-11x-last-failure.json'))).toBe(true);
   });
 
   it('REQ-33-04: validates boundaries.json, full ROADMAP parity, React/ORM Gate 4/7 fixes, runner fallback, and toolsetFilter', async () => {

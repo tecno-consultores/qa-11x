@@ -802,6 +802,14 @@ describe('Live MCP Protocol & CLI Parity Integration (InMemoryTransport + StdioC
 
       const { tools } = await client.listTools();
       expect(tools).toHaveLength(EXPECTED_TOOLS_COUNT);
+      const cleanSchema = tools.find((t) => t.name === 'clean_workspace_11x')?.inputSchema as
+        | { properties?: Record<string, unknown> }
+        | undefined;
+      expect(cleanSchema?.properties).toHaveProperty('include_reports');
+      const qaSchema = tools.find((t) => t.name === 'run_ephemeral_qa')?.inputSchema as
+        | { properties?: Record<string, unknown> }
+        | undefined;
+      expect(qaSchema?.properties).toHaveProperty('auto_clean_caches');
 
       const sampleArgsByTool: Readonly<Record<string, Record<string, unknown>>> = {
         inspect_project_config: { project_path: wsDir },

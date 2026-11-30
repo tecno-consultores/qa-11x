@@ -34,11 +34,16 @@ Linux reports `Permission denied` when you attempt to inspect or clean generated
 A side effect of *bind* volumes. When an ephemeral container runs with an internal `root` UID, it creates files and directories (such as `prometheus_data/` or `reports/`) owned by UID `0`.
 
 **The Solution:**
-Use the master sanitization script `./scripts/limpieza.sh` (or the `clean_workspace_11x` MCP tool), which spins up an ephemeral Alpine container with internal privileges to clean and normalize permissions automatically without needing `sudo` on the host:
+Use the master 3-level sanitization script `./scripts/limpieza.sh` (or the `clean_workspace_11x` MCP tool), which spins up an ephemeral Alpine container (`--network none`) to purge Level-1 technical caches and normalize permissions without `sudo`, while **preserving human-readable logs/reports by default** (`playwright-report/`, `htmlcov/`, `reports/`, `*.log`, `.agents/artifacts/`) and **never removing Docker images** unless explicitly requested via `--docker-prune --yes`:
 
 ```bash
+# Level 1 (default): technical caches, orphan containers & UID normalization (preserves human reports & Docker images)
 ./scripts/limpieza.sh
-# Or clean workspace + root-owned artifacts cleanly via the Makefile alias:
+# Level 2: also purge human-readable logs & reports (preserves .agents/.cache/ evidence & Docker images)
+./scripts/limpieza.sh --include-reports
+# Level 3: deep workspace reset including persistent caches/evidence (still keeps Docker images, BREAKER-42 & graphify-out/)
+./scripts/limpieza.sh --deep
+# Or via the Makefile alias:
 make clean
 ```
 

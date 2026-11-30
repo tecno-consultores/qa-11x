@@ -24,4 +24,4 @@
   1. Plan & track via `checkpoint_ctl.py` / `session_flight_recorder` (no manual edits to `.agents/ACTIVE_TASK.md`).
   2. Create/co-evolve unit (`>= 95%`) + proportional BDD/E2E tests (`QA-TEST-SYNC-01`) and execute them inside ephemeral Docker (`Rule Zero`).
   3. Sync affected bilingual docs (`*.md` + `*.es.md`), `CHANGELOG.{md,es.md}`, `TESTING.{md,es.md}`, and `ROADMAP.{md,es.md}`.
-  4. Refresh AST (`./scripts/actualizar-grafos-graphify.sh`), pass `./.agents/scripts/certify_task_completion.sh` (10/10 gates), promote `CERTIFIED_CLEAN`, and stop at a certified local `git commit` (`QA-GIT-GATE-01`).
+  4. Refresh AST (`./scripts/actualizar-grafos-graphify.sh`), pass `./.agents/scripts/certify_task_completion.sh` (10/10 gates), promote `CERTIFIED_CLEAN`, run safe Level-1 cache cleanup (`clean_workspace_11x(dry_run=false)` / `make clean` — preserving human reports and Docker images), and stop at a certified local `git commit` (`QA-GIT-GATE-01`).

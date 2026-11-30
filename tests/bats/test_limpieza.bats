@@ -32,15 +32,16 @@ setup() {
   done
 }
 
-@test "limpieza.sh: purga restos de pruebas y basura intrusa preservando invariantes 11X" {
+@test "limpieza.sh: purga Nivel 1 preservando reportes humanos Nivel 2 e invariantes 11X, y purga Nivel 2 con --include-reports" {
   mkdir -p "${FAKE_ROOT}/allure-results" "${FAKE_ROOT}/.pytest_cache" "${FAKE_ROOT}/.ruff_cache" \
-    "${FAKE_ROOT}/.deepeval" "${FAKE_ROOT}/.promptfoo" "${FAKE_ROOT}/src" \
-    "${FAKE_ROOT}/mcp-server/dist" "${FAKE_ROOT}/.agents/proposals" "${FAKE_ROOT}/.agents/backups" \
-    "${FAKE_ROOT}/.agents/.cache/coverage" "${FAKE_ROOT}/.agents/artifacts" \
+    "${FAKE_ROOT}/.deepeval" "${FAKE_ROOT}/.promptfoo" "${FAKE_ROOT}/src" "${FAKE_ROOT}/reports" \
+    "${FAKE_ROOT}/prometheus_data" "${FAKE_ROOT}/mcp-server/dist" "${FAKE_ROOT}/.agents/proposals" \
+    "${FAKE_ROOT}/.agents/backups" "${FAKE_ROOT}/.agents/.cache/coverage" "${FAKE_ROOT}/.agents/artifacts" \
     "${FAKE_ROOT}/graphify-out/cache" "${FAKE_TMP}/qa11x-certify.xyz" "${FAKE_ROOT}/mobile-appium/.pnpm-store"
   touch "${FAKE_ROOT}/sbom.cyclonedx.json" "${FAKE_ROOT}/.DS_Store" "${FAKE_ROOT}/src/Thumbs.db" \
     "${FAKE_ROOT}/src/edit.swp" "${FAKE_ROOT}/src/old.bak" "${FAKE_ROOT}/ACTIVE_TASK.md" \
     "${FAKE_ROOT}/.agents/.cache/coverage/py.xml" "${FAKE_ROOT}/.agents/artifacts/PR_VERDICT.md" \
+    "${FAKE_ROOT}/reports/summary.json" "${FAKE_ROOT}/app.log" \
     "${FAKE_ROOT}/graphify-out/junk.tmp" "${FAKE_TMP}/qa-11x-last-failure.json" \
     "${FAKE_TMP}/graphify_ast.test123.log" "${FAKE_ROOT}/mobile-appium/.pnpm-store/v3"
 
@@ -51,6 +52,7 @@ setup() {
   echo '{"evidence":true}' >"${FAKE_ROOT}/.agents/.qa-evidence.json"
   echo '{"status":"IN_PROGRESS"}' >"${FAKE_ROOT}/.agents/.cache/session_checkpoint.json"
   echo '{"sessions":{}}' >"${FAKE_ROOT}/.agents/.cache/certify_state.json"
+  echo '{"status":"failed"}' >"${FAKE_ROOT}/.agents/.cache/qa-11x-last-failure.json"
   echo "{}" >"${FAKE_ROOT}/graphify-out/graph.json"
   echo "# report" >"${FAKE_ROOT}/graphify-out/GRAPH_REPORT.md"
   echo "<html/>" >"${FAKE_ROOT}/graphify-out/graph.html"
@@ -59,28 +61,37 @@ setup() {
   run env HOME="${FAKE_HOME}" TMPDIR="${FAKE_TMP}" PATH="${FAKE_BIN}" LC_ALL=C "${FAKE_ROOT}/scripts/limpieza.sh" --quiet
   assert_success
 
-  [ ! -d "${FAKE_ROOT}/allure-results" ]
+  # Nivel 1 purgado en modo normal
   [ ! -d "${FAKE_ROOT}/.pytest_cache" ]
   [ ! -d "${FAKE_ROOT}/.ruff_cache" ]
   [ ! -d "${FAKE_ROOT}/.deepeval" ]
   [ ! -d "${FAKE_ROOT}/.promptfoo" ]
-  [ ! -f "${FAKE_ROOT}/sbom.cyclonedx.json" ]
   [ ! -f "${FAKE_ROOT}/.DS_Store" ]
   [ ! -f "${FAKE_ROOT}/src/Thumbs.db" ]
   [ ! -f "${FAKE_ROOT}/src/edit.swp" ]
   [ ! -f "${FAKE_ROOT}/src/old.bak" ]
   [ ! -f "${FAKE_ROOT}/ACTIVE_TASK.md" ]
-  [ -f "${FAKE_ROOT}/.agents/.cache/coverage/py.xml" ]
-  [ ! -d "${FAKE_ROOT}/.agents/artifacts" ]
   [ ! -f "${FAKE_ROOT}/graphify-out/junk.tmp" ]
   [ ! -d "${FAKE_ROOT}/graphify-out/cache" ]
   [ ! -f "${FAKE_TMP}/qa-11x-last-failure.json" ]
   [ ! -f "${FAKE_TMP}/graphify_ast.test123.log" ]
   [ ! -d "${FAKE_TMP}/qa11x-certify.xyz" ]
 
+  # Nivel 2 (reportes y logs humanos) preservado en modo normal
+  [ -d "${FAKE_ROOT}/allure-results" ]
+  [ -f "${FAKE_ROOT}/sbom.cyclonedx.json" ]
+  [ -d "${FAKE_ROOT}/.agents/artifacts" ]
+  [ -f "${FAKE_ROOT}/.agents/artifacts/PR_VERDICT.md" ]
+  [ -d "${FAKE_ROOT}/reports" ]
+  [ -f "${FAKE_ROOT}/app.log" ]
+  [ -d "${FAKE_ROOT}/prometheus_data" ]
+
+  # Invariantes preservados
+  [ -f "${FAKE_ROOT}/.agents/.cache/coverage/py.xml" ]
   [ -f "${FAKE_ROOT}/.agents/ACTIVE_TASK.md" ]
   [ -f "${FAKE_ROOT}/.agents/.cache/session_checkpoint.json" ]
   [ -f "${FAKE_ROOT}/.agents/.cache/certify_state.json" ]
+  [ -f "${FAKE_ROOT}/.agents/.cache/qa-11x-last-failure.json" ]
   [ -f "${FAKE_ROOT}/mcp-server/dist/index.js" ]
   [ -f "${FAKE_ROOT}/.qa-11x-version" ]
   [ -f "${FAKE_ROOT}/zap.yaml" ]
@@ -90,15 +101,30 @@ setup() {
   [ -f "${FAKE_ROOT}/graphify-out/manifest.json" ]
   [ -f "${FAKE_ROOT}/.agents/.qa-evidence.json" ]
   [ -d "${FAKE_ROOT}/.agents/proposals" ]
+
+  # --include-reports purga Nivel 2 preservando Nivel 3 e invariantes
+  run env HOME="${FAKE_HOME}" TMPDIR="${FAKE_TMP}" PATH="${FAKE_BIN}" LC_ALL=C "${FAKE_ROOT}/scripts/limpieza.sh" --include-reports --quiet
+  assert_success
+  [ ! -d "${FAKE_ROOT}/allure-results" ]
+  [ ! -f "${FAKE_ROOT}/sbom.cyclonedx.json" ]
+  [ ! -d "${FAKE_ROOT}/.agents/artifacts" ]
+  [ ! -d "${FAKE_ROOT}/reports" ]
+  [ ! -f "${FAKE_ROOT}/app.log" ]
+  [ -d "${FAKE_ROOT}/prometheus_data" ]
+  [ -f "${FAKE_ROOT}/.agents/.cache/coverage/py.xml" ]
+  [ -f "${FAKE_ROOT}/.agents/.qa-evidence.json" ]
+  [ -d "${FAKE_ROOT}/.agents/proposals" ]
 }
 
-@test "limpieza.sh --deep: purga proposals, backups, coverage/sarif y .qa-evidence.json preservando BREAKER-42, ACTIVE_TASK.md y mcp-server/dist" {
-  mkdir -p "${FAKE_ROOT}/mcp-server/dist" "${FAKE_ROOT}/.agents/proposals" "${FAKE_ROOT}/.agents/backups" "${FAKE_ROOT}/.agents/.cache/coverage" "${FAKE_ROOT}/.agents/.cache/sarif"
+@test "limpieza.sh --deep: purga Nivel 2 + Nivel 3 preservando BREAKER-42, last-failure, ACTIVE_TASK.md y mcp-server/dist" {
+  mkdir -p "${FAKE_ROOT}/mcp-server/dist" "${FAKE_ROOT}/prometheus_data" "${FAKE_ROOT}/reports" \
+    "${FAKE_ROOT}/.agents/proposals" "${FAKE_ROOT}/.agents/backups" "${FAKE_ROOT}/.agents/.cache/coverage" "${FAKE_ROOT}/.agents/.cache/sarif"
   echo "// dist" >"${FAKE_ROOT}/mcp-server/dist/index.js"
   echo "# active" >"${FAKE_ROOT}/.agents/ACTIVE_TASK.md"
   echo '{"evidence":true}' >"${FAKE_ROOT}/.agents/.qa-evidence.json"
   echo '{"status":"IN_PROGRESS"}' >"${FAKE_ROOT}/.agents/.cache/session_checkpoint.json"
   echo '{"sessions":{}}' >"${FAKE_ROOT}/.agents/.cache/certify_state.json"
+  echo '{"status":"failed"}' >"${FAKE_ROOT}/.agents/.cache/qa-11x-last-failure.json"
   echo "<cov/>" >"${FAKE_ROOT}/.agents/.cache/coverage/py.xml"
   echo "{}" >"${FAKE_ROOT}/.agents/.cache/sarif/scan.sarif"
   echo "# draft" >"${FAKE_ROOT}/.agents/proposals/p.md"
@@ -107,6 +133,8 @@ setup() {
   run env HOME="${FAKE_HOME}" TMPDIR="${FAKE_TMP}" PATH="${FAKE_BIN}" LC_ALL=C "${FAKE_ROOT}/scripts/limpieza.sh" --quiet --deep
   assert_success
 
+  [ ! -d "${FAKE_ROOT}/reports" ]
+  [ ! -d "${FAKE_ROOT}/prometheus_data" ]
   [ ! -d "${FAKE_ROOT}/.agents/proposals" ]
   [ ! -d "${FAKE_ROOT}/.agents/backups" ]
   [ ! -f "${FAKE_ROOT}/.agents/.qa-evidence.json" ]
@@ -114,11 +142,12 @@ setup() {
   [ ! -d "${FAKE_ROOT}/.agents/.cache/sarif" ]
   [ -f "${FAKE_ROOT}/.agents/.cache/certify_state.json" ]
   [ -f "${FAKE_ROOT}/.agents/.cache/session_checkpoint.json" ]
+  [ -f "${FAKE_ROOT}/.agents/.cache/qa-11x-last-failure.json" ]
   [ -f "${FAKE_ROOT}/.agents/ACTIVE_TASK.md" ]
   [ -f "${FAKE_ROOT}/mcp-server/dist/index.js" ]
 }
 
-@test "limpieza.sh: purga artefactos v3 (playwright-report, .mutmut-cache, .trivycache y mobile-appium)" {
+@test "limpieza.sh: purga caches v3 en normal y reportes v3 (playwright-report, wdio-logs, errorShots) solo con --include-reports" {
   mkdir -p "${FAKE_ROOT}/playwright-report" "${FAKE_ROOT}/.mutmut-cache" "${FAKE_ROOT}/.trivycache" \
     "${FAKE_ROOT}/mobile-appium/wdio-logs" "${FAKE_ROOT}/mobile-appium/errorShots"
   touch "${FAKE_ROOT}/playwright-report/index.html" "${FAKE_ROOT}/.mutmut-cache/cache.sqlite" \
@@ -127,17 +156,26 @@ setup() {
   run env HOME="${FAKE_HOME}" TMPDIR="${FAKE_TMP}" PATH="${FAKE_BIN}" LC_ALL=C "${FAKE_ROOT}/scripts/limpieza.sh" --quiet
   assert_success
 
-  [ ! -d "${FAKE_ROOT}/playwright-report" ]
   [ ! -d "${FAKE_ROOT}/.mutmut-cache" ]
   [ ! -d "${FAKE_ROOT}/.trivycache" ]
+  [ -d "${FAKE_ROOT}/playwright-report" ]
+  [ -d "${FAKE_ROOT}/mobile-appium/wdio-logs" ]
+  [ -d "${FAKE_ROOT}/mobile-appium/errorShots" ]
+
+  run env HOME="${FAKE_HOME}" TMPDIR="${FAKE_TMP}" PATH="${FAKE_BIN}" LC_ALL=C "${FAKE_ROOT}/scripts/limpieza.sh" --include-reports --quiet
+  assert_success
+
+  [ ! -d "${FAKE_ROOT}/playwright-report" ]
   [ ! -d "${FAKE_ROOT}/mobile-appium/wdio-logs" ]
   [ ! -d "${FAKE_ROOT}/mobile-appium/errorShots" ]
 }
 
-@test "limpieza.sh stacks (10 stacks): purga caches, node_modules/.venv en --deep y preserva graphify-out" {
-  cat >"${FAKE_BIN}/docker" <<'EOF'
+@test "limpieza.sh stacks (10 stacks): 3 niveles sin borrar imagenes Docker en --deep y --rmi local solo con --docker-prune --yes" {
+  local stack_docker_log="${BATS_TEST_TMPDIR}/stack_docker.log"
+  cat >"${FAKE_BIN}/docker" <<EOF
 #!/usr/bin/env bash
-if [ "${1:-}" = "compose" ] && [ "${2:-}" = "--profile" ]; then
+printf '%s\n' "\$*" >>"${stack_docker_log}"
+if [ "\${1:-}" = "compose" ] && [ "\${2:-}" = "--profile" ]; then
   exit 1
 fi
 exit 0
@@ -148,6 +186,8 @@ EOF
     stack_dir="${BATS_TEST_TMPDIR}/${stack}"
     mkdir -p "${stack_dir}/graphify-out/cache" "${stack_dir}/.trivycache" \
       "${stack_dir}/.pytest_cache" "${stack_dir}/wdio-logs" "${stack_dir}/coverage" \
+      "${stack_dir}/htmlcov" "${stack_dir}/coverage_report" "${stack_dir}/.eslintcache" \
+      "${stack_dir}/.wdio-cache" "${stack_dir}/.bats-battery" \
       "${stack_dir}/.agents/proposals" "${stack_dir}/.agents/backups" \
       "${stack_dir}/node_modules" "${stack_dir}/.venv" "${stack_dir}/vendor" "${stack_dir}/.phpunit.cache" \
       "${stack_dir}/reports" "${stack_dir}/prometheus_data" "${stack_dir}/dist"
@@ -166,7 +206,7 @@ EOF
 
     run env HOME="${FAKE_HOME}" TMPDIR="${FAKE_TMP}" PATH="${FAKE_BIN}:/usr/bin:/bin" LC_ALL=C "${stack_dir}/limpieza.sh" --help
     assert_success
-    assert_output --partial "Uso:"
+    assert_output --partial "--include-reports"
 
     run env HOME="${FAKE_HOME}" TMPDIR="${FAKE_TMP}" PATH="${FAKE_BIN}:/usr/bin:/bin" LC_ALL=C "${stack_dir}/limpieza.sh" --opcion-invalida
     assert_failure 1
@@ -174,6 +214,8 @@ EOF
     run env HOME="${FAKE_HOME}" TMPDIR="${FAKE_TMP}" PATH="${FAKE_BIN}:/usr/bin:/bin" LC_ALL=C "${stack_dir}/limpieza.sh" --docker-prune --quiet
     assert_failure 1
 
+    # Nivel 1: purga cachés técnicas, preserva reportes humanos e imágenes Docker
+    : >"${stack_docker_log}"
     run env HOME="${FAKE_HOME}" TMPDIR="${FAKE_TMP}" PATH="${FAKE_BIN}:/usr/bin:/bin" LC_ALL=C "${stack_dir}/limpieza.sh" --quiet
     assert_success
     [ ! -d "${stack_dir}/.trivycache" ]
@@ -181,17 +223,26 @@ EOF
       ai-evals | fastapi | python | vibe-rescue)
         [ ! -d "${stack_dir}/.pytest_cache" ]
         [ ! -f "${stack_dir}/.coverage" ]
+        [ -d "${stack_dir}/htmlcov" ]
         ;;
-      mobile-appium | node-backend | react-frontend | vue3)
-        [ ! -d "${stack_dir}/coverage" ]
+      node-backend | react-frontend | vue3)
+        [ ! -d "${stack_dir}/.eslintcache" ]
+        [ -d "${stack_dir}/coverage" ]
+        ;;
+      mobile-appium)
+        [ ! -d "${stack_dir}/.wdio-cache" ]
+        [ -d "${stack_dir}/wdio-logs" ]
+        [ -d "${stack_dir}/coverage" ]
+        ;;
+      bash-scripts)
+        [ ! -d "${stack_dir}/.bats-battery" ]
+        [ -d "${stack_dir}/coverage_report" ]
         ;;
       php)
         [ ! -d "${stack_dir}/.phpunit.cache" ]
+        [ -d "${stack_dir}/htmlcov" ]
         ;;
     esac
-    if [ "${stack}" = "mobile-appium" ]; then
-      [ ! -d "${stack_dir}/wdio-logs" ]
-    fi
     [ ! -f "${stack_dir}/graphify-out/junk.tmp" ]
     [ -f "${stack_dir}/graphify-out/graph.json" ]
     [ -d "${stack_dir}/.agents/proposals" ]
@@ -200,14 +251,41 @@ EOF
     [ -d "${stack_dir}/reports" ]
     [ -d "${stack_dir}/prometheus_data" ]
     [ -d "${stack_dir}/dist" ]
+    run grep -F -- "--rmi local" "${stack_docker_log}"
+    assert_failure
 
-    run env HOME="${FAKE_HOME}" TMPDIR="${FAKE_TMP}" PATH="${FAKE_BIN}:/usr/bin:/bin" LC_ALL=C "${stack_dir}/limpieza.sh" --deep --quiet
+    # Nivel 2: --include-reports purga reportes humanos preservando Nivel 3 e imágenes Docker
+    : >"${stack_docker_log}"
+    run env HOME="${FAKE_HOME}" TMPDIR="${FAKE_TMP}" PATH="${FAKE_BIN}:/usr/bin:/bin" LC_ALL=C "${stack_dir}/limpieza.sh" --include-reports --quiet
     assert_success
-    run env HOME="${FAKE_HOME}" TMPDIR="${FAKE_TMP}" PATH="${FAKE_BIN}:/usr/bin:/bin" LC_ALL=C "${stack_dir}/limpieza.sh" --docker-prune --yes --quiet
+    [ ! -d "${stack_dir}/reports" ]
+    case "${stack}" in
+      ai-evals | fastapi | python | vibe-rescue | php)
+        [ ! -d "${stack_dir}/htmlcov" ]
+        ;;
+      mobile-appium | node-backend | react-frontend | vue3)
+        [ ! -d "${stack_dir}/coverage" ]
+        ;;
+      bash-scripts)
+        [ ! -d "${stack_dir}/coverage_report" ]
+        ;;
+    esac
+    if [ "${stack}" = "mobile-appium" ]; then
+      [ ! -d "${stack_dir}/wdio-logs" ]
+    fi
+    [ -d "${stack_dir}/.agents/proposals" ]
+    [ -d "${stack_dir}/node_modules" ]
+    [ -d "${stack_dir}/prometheus_data" ]
+    [ -d "${stack_dir}/dist" ]
+    run grep -F -- "--rmi local" "${stack_docker_log}"
+    assert_failure
+
+    # Nivel 3: --deep purga estado persistente SIN borrar imágenes Docker (--rmi local)
+    : >"${stack_docker_log}"
+    run env HOME="${FAKE_HOME}" TMPDIR="${FAKE_TMP}" PATH="${FAKE_BIN}:/usr/bin:/bin" LC_ALL=C "${stack_dir}/limpieza.sh" --deep --quiet
     assert_success
     [ ! -d "${stack_dir}/.agents/proposals" ]
     [ ! -d "${stack_dir}/.agents/backups" ]
-    [ ! -d "${stack_dir}/reports" ]
     [ ! -d "${stack_dir}/prometheus_data" ]
     [ ! -d "${stack_dir}/dist" ]
     if [ "${stack}" = "php" ]; then
@@ -218,6 +296,15 @@ EOF
       [ ! -d "${stack_dir}/node_modules" ]
       [ ! -d "${stack_dir}/.venv" ]
     fi
+    run grep -F -- "--rmi local" "${stack_docker_log}"
+    assert_failure
+
+    # Solo --docker-prune --yes aplica --rmi local
+    : >"${stack_docker_log}"
+    run env HOME="${FAKE_HOME}" TMPDIR="${FAKE_TMP}" PATH="${FAKE_BIN}:/usr/bin:/bin" LC_ALL=C "${stack_dir}/limpieza.sh" --docker-prune --yes --quiet
+    assert_success
+    run grep -F -- "--rmi local" "${stack_docker_log}"
+    assert_success
   done
 }
 

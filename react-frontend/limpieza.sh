@@ -11,17 +11,22 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "${SCRIPT_DIR}"
 
 QUIET=false
+INCLUDE_REPORTS=false
 DEEP_PRUNE=false
 DOCKER_PRUNE=false
 PRUNE_YES=false
 for arg in "$@"; do
   case "${arg}" in
     -h | --help)
-      echo "Uso: ./limpieza.sh [-q|--quiet] [--deep] [--docker-prune] [-y|--yes]"
+      echo "Uso: ./limpieza.sh [-q|--quiet] [--include-reports] [--deep] [--docker-prune] [-y|--yes]"
       exit 0
       ;;
     -q | --quiet) QUIET=true ;;
-    --deep) DEEP_PRUNE=true ;;
+    --include-reports) INCLUDE_REPORTS=true ;;
+    --deep)
+      DEEP_PRUNE=true
+      INCLUDE_REPORTS=true
+      ;;
     --docker-prune) DOCKER_PRUNE=true ;;
     -y | --yes) PRUNE_YES=true ;;
     *)
@@ -36,6 +41,7 @@ if [ "${DOCKER_PRUNE}" = true ]; then
     exit 1
   fi
   DEEP_PRUNE=true
+  INCLUDE_REPORTS=true
 fi
 
 if command -v docker >/dev/null 2>&1; then
@@ -54,17 +60,21 @@ rm -rf "${tmp_base}/qa-11x-last-failure.json" /tmp/qa-11x-last-failure.json \
   "${tmp_base}/qa11x-certify."* /tmp/qa11x-certify.* 2>/dev/null || true
 find "${tmp_base}" -maxdepth 1 -user "${CURRENT_UID}" \( -name 'qa-11x-last-failure.json' -o -name 'qa11x-certify.*' \) -exec rm -rf {} + 2>/dev/null || true
 
-rm -f ./ACTIVE_TASK.md ./*.log ./*.tsbuildinfo ./*.heapsnapshot ./*.cpuprofile \
-  npm-debug.log* yarn-debug.log* yarn-error.log* pnpm-debug.log* \
-  .pnp .pnp.js .pnp.cjs .pnp.loader.mjs \
-  trivy-results* sbom.cyclonedx.json sbom-*.cdx.json cbom.cyclonedx.json cbom-*.cdx.json \
-  zap-report.html zap-report.json release-readiness.json release-readiness.md psi-report.json \
-  promptfoo-output.json promptfoo-output.html deepeval-results.json qa-11x-last-failure.json \
+rm -f ./ACTIVE_TASK.md ./*.tsbuildinfo .pnp .pnp.js .pnp.cjs .pnp.loader.mjs \
   .task_scratchpad.md .agents/*.scratchpad.md 2>/dev/null || true
-rm -rf .pnpm-store .turbo .nuxt .next .output .svelte-kit .vite .vite-ssg-temp .parcel-cache storybook-static 2>/dev/null || true
-rm -rf test-results playwright-report blob-report playwright/.cache cypress/videos cypress/screenshots nginx-logs target test/target coverage .nyc_output .stryker-tmp 2>/dev/null || true
-rm -rf lhci-reports psi-reports .lhcache .lighthouseci .eslintcache .stylelintcache .trivycache karate.jar karate-*.jar \
-  allure-results/ allure-report/ .allure/ .deepeval/ .promptfoo/ .agents/tmp/ 2>/dev/null || true
+rm -rf .pnpm-store .turbo .nuxt .next .output .svelte-kit .vite .vite-ssg-temp .parcel-cache storybook-static \
+  playwright/.cache .nyc_output .stryker-tmp .lhcache .lighthouseci .eslintcache .stylelintcache .trivycache \
+  karate.jar karate-*.jar .deepeval/ .promptfoo/ .agents/tmp/ 2>/dev/null || true
+
+if [ "${INCLUDE_REPORTS}" = true ]; then
+  rm -f ./*.log ./*.heapsnapshot ./*.cpuprofile \
+    npm-debug.log* yarn-debug.log* yarn-error.log* pnpm-debug.log* \
+    trivy-results* sbom.cyclonedx.json sbom-*.cdx.json cbom.cyclonedx.json cbom-*.cdx.json \
+    zap-report.html zap-report.json release-readiness.json release-readiness.md psi-report.json \
+    promptfoo-output.json promptfoo-output.html deepeval-results.json qa-11x-last-failure.json 2>/dev/null || true
+  rm -rf test-results playwright-report blob-report cypress/videos cypress/screenshots nginx-logs \
+    target test/target coverage lhci-reports psi-reports allure-results/ allure-report/ .allure/ reports/ .agents/artifacts/ 2>/dev/null || true
+fi
 
 if [ -d "graphify-out" ]; then
   find graphify-out/ -mindepth 1 -maxdepth 1 ! -name 'GRAPH_REPORT.md' ! -name 'graph.html' ! -name 'graph.json' ! -name 'manifest.json' -exec rm -rf {} + 2>/dev/null || true
@@ -76,27 +86,30 @@ find . \( -name ".git" -o -name "node_modules" -o -name ".venv" -o -name "venv" 
 if command -v docker >/dev/null 2>&1; then
   docker run --rm --network none --restart=no --security-opt=no-new-privileges:true -v "${SCRIPT_DIR}:/work" alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab sh -c '
     rm -rf /work/.pnpm-store /work/.turbo /work/.next /work/.output /work/.svelte-kit /work/.vite /work/.parcel-cache /work/storybook-static \
-      /work/test-results /work/playwright-report /work/blob-report /work/playwright/.cache /work/cypress/videos /work/cypress/screenshots /work/nginx-logs \
-      /work/target /work/test/target /work/coverage /work/.nyc_output /work/.stryker-tmp \
-      /work/lhci-reports /work/psi-reports /work/.lhcache /work/.lighthouseci \
-      /work/.eslintcache /work/.stylelintcache /work/.trivycache \
-      /work/karate.jar /work/karate-*.jar \
-      /work/allure-results /work/allure-report /work/.allure /work/.deepeval /work/.promptfoo 2>/dev/null || true
+      /work/playwright/.cache /work/.nyc_output /work/.stryker-tmp /work/.lhcache /work/.lighthouseci \
+      /work/.eslintcache /work/.stylelintcache /work/.trivycache /work/karate.jar /work/karate-*.jar \
+      /work/.deepeval /work/.promptfoo 2>/dev/null || true
+    if [ "$4" = "true" ]; then
+      rm -rf /work/test-results /work/playwright-report /work/blob-report /work/cypress/videos /work/cypress/screenshots /work/nginx-logs \
+        /work/target /work/test/target /work/coverage /work/lhci-reports /work/psi-reports \
+        /work/allure-results /work/allure-report /work/.allure /work/reports /work/.agents/artifacts 2>/dev/null || true
+    fi
     if [ "$3" = "true" ]; then
-      rm -rf /work/node_modules /work/.venv /work/venv /work/dist /work/dist-ssr /work/reports /work/prometheus_data 2>/dev/null || true
+      rm -rf /work/node_modules /work/.venv /work/venv /work/dist /work/dist-ssr /work/prometheus_data 2>/dev/null || true
     fi
     find /work \( -name ".git" -o -name "node_modules" -o -name ".venv" -o -name "venv" \) -prune -o -type f \( -name ".DS_Store" -o -name "Thumbs.db" -o -name "*.swp" -o -name "*.swo" -o -name "*~" -o -name "*.orig" -o -name "*.rej" -o -name "*.bak" \) -exec rm -f {} + 2>/dev/null || true
     chown -hR "$1:$2" /work/src /work/tests /work/test /work/scripts /work/docs 2>/dev/null || true
     find /work \( -name ".git" -o -name "node_modules" -o -name ".venv" -o -name "venv" -o -name "vendor" \) -prune -o \( -user 0 -o -user 10001 -o ! -user "$1" -o ! -group "$2" \) -exec chown -h "$1:$2" {} + 2>/dev/null || true
-  ' _ "${CURRENT_UID}" "${CURRENT_GID}" "${DEEP_PRUNE}" >/dev/null 2>&1 || true
+  ' _ "${CURRENT_UID}" "${CURRENT_GID}" "${DEEP_PRUNE}" "${INCLUDE_REPORTS}" >/dev/null 2>&1 || true
 fi
 
 if [ "${DEEP_PRUNE}" = true ]; then
-  rm -rf node_modules .venv venv dist dist-ssr reports prometheus_data .agents/backups .agents/proposals .agents/.qa-evidence.json 2>/dev/null || true
-  if command -v docker >/dev/null 2>&1; then
-    docker compose --profile "*" -f docker-compose.qa.yml down -v --rmi local --remove-orphans >/dev/null 2>&1 ||
-      docker compose -f docker-compose.qa.yml down -v --rmi local --remove-orphans >/dev/null 2>&1 || true
-  fi
+  rm -rf node_modules .venv venv dist dist-ssr reports prometheus_data .agents/backups .agents/proposals .agents/.qa-evidence.json .agents/.cache/coverage .agents/.cache/sarif 2>/dev/null || true
+fi
+
+if [ "${DOCKER_PRUNE}" = true ] && command -v docker >/dev/null 2>&1; then
+  docker compose --profile "*" -f docker-compose.qa.yml down -v --rmi local --remove-orphans >/dev/null 2>&1 ||
+    docker compose -f docker-compose.qa.yml down -v --rmi local --remove-orphans >/dev/null 2>&1 || true
 fi
 
 if [ "${QUIET}" = false ]; then

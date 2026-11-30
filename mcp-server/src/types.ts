@@ -144,11 +144,18 @@ export const BlastRadiusInputSchema = z.object({
 export const CleanWorkspaceInputSchema = z.object({
   project_path: z.string().min(1).describe('Absolute or relative path to the project directory to clean.'),
   dry_run: z.boolean().default(true).describe('If true (default), audits and reports removable artifacts without deleting.'),
+  include_reports: z
+    .boolean()
+    .optional()
+    .default(false)
+    .describe(
+      'If true, also purges human-readable logs and reports (playwright-report/, htmlcov/, reports/, *.log, .agents/artifacts/, target/). Preserved by default.'
+    ),
   deep_prune: z
     .boolean()
     .default(false)
     .describe(
-      'If true, includes persistent directories (reports/, prometheus_data/) and recommends deep Docker pruning.'
+      'If true, purges Level-1 caches, Level-2 reports, and Level-3 persistent evidence/state (prometheus_data/, .agents/.cache/coverage/, .qa-evidence.json) while keeping Docker images untouched.'
     ),
 }).strict();
 
@@ -219,6 +226,13 @@ export const RunEphemeralQaInputSchema = z.object({
     .describe(
       'TDD RED-phase verification: when true, asserts that the new test fails as expected (exempt from BREAKER-42 streaks; fails if 0 tests fail).'
     ),
+  auto_clean_caches: z
+    .boolean()
+    .optional()
+    .default(true)
+    .describe(
+      'If true (default), automatically purges Level-1 technical caches (never human reports, dist/, .agents/.cache/, or Docker images) after a PASSED run.'
+    ),
 }).strict();
 
 export const CertifyGateInputSchema = z.object({
@@ -256,9 +270,11 @@ export const CertifyGateInputSchema = z.object({
 export interface CleanWorkspaceResult {
   project_path: string;
   dry_run: boolean;
+  include_reports: boolean;
   deep_prune: boolean;
   found_targets: string[];
   removed_targets: string[];
+  preserved_reports?: string[];
   found_containers?: string[];
   removed_containers?: string[];
   docker_fallback_used: boolean;
@@ -697,6 +713,7 @@ export interface QaExecutionResult {
   security_alerts: QaSecurityAlerts;
   mutation_summary: QaMutationSummary | null;
   tail_log: string;
+  cleaned_caches?: string[];
   circuit_breaker?: QaCircuitBreakerAlert;
 }
 

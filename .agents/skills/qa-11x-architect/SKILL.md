@@ -19,8 +19,8 @@ Corporate orchestrator for Standard 11X: 3-path routing, 13-layer pyramid, Rule 
 Read `.qa-11x.json` v3 (`tier: starter|standard|enterprise`; default `standard` without TTY) and classify Path. Open mutating tasks with **`[QA-11X | Tier: <tier> | Path: <DOCS_ONLY|MICRO_CHANGE|FULL_11X>]`**. On first mutating task (`MICRO_CHANGE`/`FULL_11X`, never `Code Q&A`), if `tierConfirmedByUser === false` or `inspect_project_config` reports `missing_unprompted`/`present_legacy` docs, ask once and persist in `.qa-11x.json` (never overwrite legacy docs). In `/plan`, read `<=80L` of `ROADMAP.md`, `docs/adr/`, `.agents/boundaries.json`. Pre-commit (**NEVER auto-`git push`**, `QA-GIT-GATE-01`): sync `CHANGELOG.md` (`## [Unreleased]`), `TESTING.md` on count/cov/cmd shifts, and `[x]`+`%` in `ROADMAP.md` for milestones:
 
 - **`DOCS_ONLY` (human `*.md`/`docs/**`; excludes `.agents/{skills,rules,schemas}/`):** `0` Docker QA/AST -> sync docs/`CHANGELOG.md` -> `make sync-governance` -> `certify_11x_gate` -> local `git commit`.
-- **`MICRO_CHANGE` (`<=3` files, `<5` callers, `0` routes/ORM):** 3-line plan -> `inspect_ast_blast_radius` -> sync unit/BDD (`QA-TEST-SYNC-01`) + stack QA (`run_ephemeral_qa`) -> AST refresh -> `CHANGELOG.md` -> `certify_11x_gate` -> local `git commit`.
-- **`FULL_11X` (`>3` files, new API/UI, ORM, security, or `MED`/`HIGH` blast):** 11-step flow (`/plan`, `session_flight_recorder` -> `ACTIVE_TASK.md <=40L`, full pyramid + `QA-TEST-SYNC-01`, docs, AST, `certify_11x_gate` 10/10, local `git commit`).
+- **`MICRO_CHANGE` (`<=3` files, `<5` callers, `0` routes/ORM):** 3-line plan -> `inspect_ast_blast_radius` -> sync unit/BDD (`QA-TEST-SYNC-01`) + stack QA (`run_ephemeral_qa`) -> AST refresh -> `CHANGELOG.md` -> `certify_11x_gate` -> `clean_workspace_11x(dry_run=false)` -> local `git commit`.
+- **`FULL_11X` (`>3` files, new API/UI, ORM, security, or `MED`/`HIGH` blast):** 11-step flow (`/plan`, `session_flight_recorder` -> `ACTIVE_TASK.md <=40L`, full pyramid + `QA-TEST-SYNC-01`, docs, AST, `certify_11x_gate` 10/10, `clean_workspace_11x(dry_run=false)`, local `git commit`).
 
 ### 1.1. MCP Server `qa-11x` (`@sinfallas/mcp-qa-11x` v3.13.0 — 20 Tools + 13 Resources)
 1. `inspect_ast_blast_radius` — Code Q&A & pre-edit impact.
@@ -29,8 +29,8 @@ Read `.qa-11x.json` v3 (`tier: starter|standard|enterprise`; default `standard` 
 4. `fetch_blueprint_bundle` — SHA-256 index (`include_content:false`).
 5. `bootstrap_or_merge_11x` — surgical `.example` merge.
 6. `audit_security_stig_owasp` — 39 static rules (`SEC-01..16`, `SEC-CI-ACTION-REF`, `SEC-WS-PUBSUB-01`, `QA-*`, `UI-11X-01..03`).
-7. `run_ephemeral_qa` — `lint|unit|migration|integration|ci|parity|orphans|contracts|bdd|mutation|dast|e2e|perf|chaos|profile|all` (`.qa-evidence.json`).
-8. `clean_workspace_11x` — rootless purge (keeps `dist`, `graphify-out/`, `certify_state.json`, cov in normal mode).
+7. `run_ephemeral_qa` — `lint|unit|migration|integration|ci|parity|orphans|contracts|bdd|mutation|dast|e2e|perf|chaos|profile|all` (`.qa-evidence.json`, auto-cleans L1 caches on `PASSED`).
+8. `clean_workspace_11x` — 3-level purge (L1 caches; keeps reports unless `include_reports`, keeps Docker images).
 9. `certify_11x_gate` — 10/10 gate by tier (AST, lint+unit evidence, orphans, manifest, security).
 10. `init_or_append_agents_md` — Thin-Repo `AGENTS.md` connector, tier & governance templates.
 11. `reconcile_agents_governance` — prunes local duplicates; isolates `domain_<project>_*.md`.
@@ -62,7 +62,7 @@ Read `.qa-11x.json` v3 (`tier: starter|standard|enterprise`; default `standard` 
   7. **22 STIG V6R5 & OWASP v4.2 Controls (39 Scanner Rules):** RLS `NOBYPASSRLS`+`after_begin` (`QA-PG17-RLS`), WORM `seq_num`+`pg_advisory_xact_lock`, Service RBAC+`ApprovalRequest`, AES-256-GCM, anti-SSRF, `NFKC`, anti-XXE, OSHP, Argon2id, CycloneDX SBOM, SHA-40 Actions (`SEC-CI-ACTION-REF`).
   8. **RED Pre-Chaos:** Expose `/metrics` (`trace_id`) prior to load/chaos profiles.
   9. **Trimodal & 3-Phase Clock:** Test Virgin/Nominal/Degraded across 3 clock phases; `inspect_ast_blast_radius` pre-edit + AST refresh post-edit.
-  10. **Closure, Audit & `QA-GIT-GATE-01`:** Audits run `inspect_project_config` + `audit_test_pyramid_gaps` + `audit_security_stig_owasp` + `certify_11x_gate`. Keep `ACTIVE_TASK.md <=40L`, run `make sync-governance` + `make certify`, commit locally (no `git push`), invoke `propose_skill_evolution_pr` (`soporte@tecnoconsultores.net`) on QA escapes.
+  10. **Closure, Audit & `QA-GIT-GATE-01`:** Audits run `inspect_project_config` + `audit_test_pyramid_gaps` + `audit_security_stig_owasp` + `certify_11x_gate`. Keep `ACTIVE_TASK.md <=40L`, run `make sync-governance` + `make certify` + `clean_workspace_11x(dry_run=false)` (keeps reports/images), commit locally (no `git push`), log escapes via `propose_skill_evolution_pr`.
 - **High-IQ Token Economy:** `AST-First -> Grep-Fallback -> 40–80L Read` (no blind `>150L`), `Zero Re-Read`, `Parallel Batching`, `Subagents (<=20L)`, `Pass-Quiet/Fail-Verbose`, Objective Critique (skip praise; verify premises; don't debate routine cmds).
 
 ---

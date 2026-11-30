@@ -6,6 +6,11 @@ Todos los cambios notables de este proyecto se documentarán en este archivo.
 
 El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/), y este proyecto se adhiere a [Semantic Versioning](https://semver.org/lang/es/).
 
+## [Unreleased]
+
+### Añadido
+* **Limpieza Post-QA Segura en 3 Niveles y Auto-Purga de Cachés Nivel 1 (`clean-workspace.ts`, `ephemeral-runner.ts`, `scripts/limpieza.sh`, 10 `<stack>/limpieza.sh`, skills y conectores globales):** Separada la limpieza en Nivel 1 (cachés técnicas efímeras, auto-limpiadas por `run_ephemeral_qa` tras `PASSED` vía `auto_clean_caches: true`), Nivel 2 (logs y reportes humanos preservados por defecto en `preserved_reports`, purgados solo con `include_reports: true` / `--include-reports` o `--deep`) y Nivel 3 (`--deep` sobre estado persistente, protegiendo `certify_state.json`, `session_checkpoint.json` y `.agents/.cache/qa-11x-last-failure.json`); desacoplado `--rmi local` de `--deep` en los 10 scripts de stack para dejar intactas las imágenes Docker salvo confirmación explícita `--docker-prune --yes`.
+
 ## [3.13.0] - 2026-11-29
 
 ### Cambiado

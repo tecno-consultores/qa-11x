@@ -1371,4 +1371,113 @@ describe('ephemeral-runner', () => {
     const harvestedMonoBash = harvestCoverageReports(wsMonoBash);
     expect(harvestedMonoBash).toEqual([path.join(wsMonoBash, '.agents', '.cache', 'coverage', 'bash-scripts.xml')]);
   });
+
+  it('auto-cleans Level-1 caches on PASSED while preserving dist/, human reports, and coverage; skips on FAILED, expectRed, opt-out, and fails open on cleanup error', async () => {
+    const ws = path.join(tempDir, 'ws-autoclean');
+    fs.mkdirSync(path.join(ws, '.pytest_cache'), { recursive: true });
+    fs.mkdirSync(path.join(ws, '.ruff_cache'), { recursive: true });
+    fs.mkdirSync(path.join(ws, 'dist'), { recursive: true });
+    fs.mkdirSync(path.join(ws, 'playwright-report'), { recursive: true });
+    fs.mkdirSync(path.join(ws, 'reports'), { recursive: true });
+    fs.mkdirSync(path.join(ws, '.agents'), { recursive: true });
+    fs.writeFileSync(path.join(ws, '.agents', '.qa-evidence.json'), '{"lint":"PASSED"}', 'utf8');
+    fs.writeFileSync(path.join(ws, 'Makefile'), 'qa-unit:\n\t@echo ok\n', 'utf8');
+    fs.writeFileSync(path.join(ws, '.coverage'), 'cov', 'utf8');
+    fs.writeFileSync(path.join(ws, 'coverage.xml'), '<coverage line-rate="1.0"/>', 'utf8');
+    fs.writeFileSync(path.join(ws, 'dist', 'app.js'), 'export {};', 'utf8');
+    fs.writeFileSync(path.join(ws, 'playwright-report', 'index.html'), '<html/>', 'utf8');
+    fs.writeFileSync(path.join(ws, 'reports', 'summary.json'), '{}', 'utf8');
+
+    const okExec = ((_cmd: string, _args: readonly string[], _opts: unknown, cb: (e: Error | null, so: string, se: string) => void) => {
+      cb(null, 'All files | 98.00 | 95.00 | 100.0 | 98.00 |\n20 passed', '');
+    }) as unknown as typeof execFile;
+    const noopSync = (() => '') as unknown as typeof execFileSync;
+
+    // 1. Opt-out via autoCleanCaches: false preserves caches
+    const resOptOut = await runEphemeralQa(ws, 'unit', 60, {
+      execFileFn: okExec,
+      execFileSyncFn: noopSync,
+      autoCleanCaches: false,
+    });
+    expect(resOptOut.status).toBe('PASSED');
+    expect(resOptOut.cleaned_caches).toBeUndefined();
+    expect(fs.existsSync(path.join(ws, '.pytest_cache'))).toBe(true);
+
+    // 2. Opt-out via QA_AUTO_CLEAN_CACHES=0
+    const prevEnv = process.env.QA_AUTO_CLEAN_CACHES;
+    process.env.QA_AUTO_CLEAN_CACHES = '0';
+    try {
+      const resEnvOptOut = await runEphemeralQa(ws, 'unit', 60, {
+        execFileFn: okExec,
+        execFileSyncFn: noopSync,
+      });
+      expect(resEnvOptOut.cleaned_caches).toBeUndefined();
+      expect(fs.existsSync(path.join(ws, '.pytest_cache'))).toBe(true);
+    } finally {
+      if (prevEnv === undefined) delete process.env.QA_AUTO_CLEAN_CACHES;
+      else process.env.QA_AUTO_CLEAN_CACHES = prevEnv;
+    }
+
+    // 3. FAILED run and expectRed never auto-clean caches
+    const failExec = ((_cmd: string, _args: readonly string[], _opts: unknown, cb: (e: Error | null, so: string, se: string) => void) => {
+      const err = Object.assign(new Error('exit 1'), { code: 1 });
+      cb(err, 'FAILED tests/a.unit.py::test_x', '');
+    }) as unknown as typeof execFile;
+    const resFail = await runEphemeralQa(ws, 'unit', 60, {
+      execFileFn: failExec,
+      execFileSyncFn: noopSync,
+    });
+    expect(resFail.status).toBe('FAILED');
+    expect(resFail.cleaned_caches).toBeUndefined();
+    expect(fs.existsSync(path.join(ws, '.pytest_cache'))).toBe(true);
+
+    const resRed = await runEphemeralQa(ws, 'unit', 60, {
+      execFileFn: failExec,
+      execFileSyncFn: noopSync,
+      expectRed: true,
+    });
+    expect(resRed.red_phase_verified).toBe(true);
+    expect(fs.existsSync(path.join(ws, '.pytest_cache'))).toBe(true);
+
+    // 4. Fail-open when autoCleanFn throws: result stays PASSED
+    const resFailOpen = await runEphemeralQa(ws, 'unit', 60, {
+      execFileFn: okExec,
+      execFileSyncFn: noopSync,
+      autoCleanFn: () => {
+        throw new Error('simulated cleanup failure');
+      },
+    });
+    expect(resFailOpen.status).toBe('PASSED');
+    expect(resFailOpen.cleaned_caches).toBeUndefined();
+
+    // 5. Default PASSED run auto-cleans Level-1 caches only, keeping dist/, reports, and harvested coverage
+    const resPassed = await runEphemeralQa(ws, 'unit', 60, {
+      execFileFn: okExec,
+      execFileSyncFn: noopSync,
+    });
+    expect(resPassed.status).toBe('PASSED');
+    expect(resPassed.cleaned_caches).toContain('.pytest_cache');
+    expect(resPassed.cleaned_caches).toContain('.ruff_cache');
+    expect(resPassed.cleaned_caches).toContain('.coverage');
+    expect(fs.existsSync(path.join(ws, '.pytest_cache'))).toBe(false);
+    expect(fs.existsSync(path.join(ws, '.coverage'))).toBe(false);
+    expect(fs.existsSync(path.join(ws, 'dist', 'app.js'))).toBe(true);
+    expect(fs.existsSync(path.join(ws, 'playwright-report', 'index.html'))).toBe(true);
+    expect(fs.existsSync(path.join(ws, 'reports', 'summary.json'))).toBe(true);
+    expect(fs.existsSync(path.join(ws, '.agents', '.cache', 'coverage', 'cobertura.xml'))).toBe(true);
+    expect(fs.existsSync(path.join(ws, '.agents', '.qa-evidence.json'))).toBe(true);
+
+    // 6. Docker fallback PASSED path also auto-cleans Level-1 caches
+    const wsFallback = path.join(tempDir, 'ws-fallback-autoclean');
+    fs.mkdirSync(path.join(wsFallback, '.mypy_cache'), { recursive: true });
+    fs.writeFileSync(path.join(wsFallback, 'pyproject.toml'), '[project]\nname="x"\n', 'utf8');
+    fs.writeFileSync(path.join(wsFallback, 'docker-compose.qa.yml'), 'services:\n  qa-backend:\n    image: alpine\n', 'utf8');
+    const resFb = await runEphemeralQa(wsFallback, 'lint', 60, {
+      execFileFn: okExec,
+      execFileSyncFn: noopSync,
+    });
+    expect(resFb.status).toBe('PASSED');
+    expect(resFb.cleaned_caches).toContain('.mypy_cache');
+    expect(fs.existsSync(path.join(wsFallback, '.mypy_cache'))).toBe(false);
+  });
 });

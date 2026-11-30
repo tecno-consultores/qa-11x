@@ -1549,38 +1549,56 @@ describe('Tools and Resources Integration Suite', () => {
   });
 
   describe('cleanWorkspace11x and Cleanup Resource Suite', () => {
-    it('audits workspace artifacts in dry_run mode without deleting and preserves reports/prometheus_data unless deep_prune is true', async () => {
+    it('audits workspace artifacts in dry_run mode without deleting and preserves human reports and prometheus_data unless opted in', async () => {
       const dummyCoverage = path.join(targetProjectDir, '.coverage');
       const dummyPytest = path.join(targetProjectDir, '.pytest_cache');
       const dummyDist = path.join(targetProjectDir, 'dist');
       const dummyReports = path.join(targetProjectDir, 'reports');
+      const dummyPlaywright = path.join(targetProjectDir, 'playwright-report');
       const dummyProm = path.join(targetProjectDir, 'prometheus_data');
       fs.writeFileSync(dummyCoverage, 'cov');
       fs.mkdirSync(dummyPytest, { recursive: true });
       fs.mkdirSync(dummyDist, { recursive: true });
       fs.mkdirSync(dummyReports, { recursive: true });
+      fs.mkdirSync(dummyPlaywright, { recursive: true });
       fs.mkdirSync(dummyProm, { recursive: true });
 
       const res = await cleanWorkspace11x(targetProjectDir, true, false);
       expect(res.dry_run).toBe(true);
+      expect(res.include_reports).toBe(false);
       expect(res.deep_prune).toBe(false);
       expect(res.found_targets).toContain('.coverage');
       expect(res.found_targets).toContain('.pytest_cache');
       expect(res.found_targets).toContain('dist');
       expect(res.found_targets).not.toContain('reports');
+      expect(res.found_targets).not.toContain('playwright-report');
       expect(res.found_targets).not.toContain('prometheus_data');
+      expect(res.preserved_reports).toContain('reports');
+      expect(res.preserved_reports).toContain('playwright-report');
       expect(res.removed_targets).toHaveLength(0);
       expect(res.recommended_command).toBe('./scripts/limpieza.sh');
 
+      const resReports = await cleanWorkspace11x(targetProjectDir, true, false, { includeReports: true });
+      expect(resReports.include_reports).toBe(true);
+      expect(resReports.found_targets).toContain('reports');
+      expect(resReports.found_targets).toContain('playwright-report');
+      expect(resReports.found_targets).not.toContain('prometheus_data');
+      expect(resReports.preserved_reports).toBeUndefined();
+      expect(resReports.recommended_command).toBe('./scripts/limpieza.sh --include-reports');
+
       const resDeep = await cleanWorkspace11x(targetProjectDir, true, true);
+      expect(resDeep.include_reports).toBe(true);
       expect(resDeep.found_targets).toContain('reports');
+      expect(resDeep.found_targets).toContain('playwright-report');
       expect(resDeep.found_targets).toContain('prometheus_data');
+      expect(resDeep.recommended_command).toBe('./scripts/limpieza.sh --deep');
 
       expect(fs.existsSync(dummyCoverage)).toBe(true);
       expect(fs.existsSync(dummyPytest)).toBe(true);
+      expect(fs.existsSync(dummyPlaywright)).toBe(true);
     });
 
-    it('removes workspace artifacts when dry_run is false', async () => {
+    it('removes Level-1 caches in normal mode, Level-2 reports with includeReports, and Level-3 state with deep_prune', async () => {
       const dummyCoverage = path.join(targetProjectDir, '.coverage');
       const dummySubdir = path.join(targetProjectDir, 'backend', '.pytest_cache');
       const dummyAllure = path.join(targetProjectDir, 'allure-results');
@@ -1594,6 +1612,7 @@ describe('Tools and Resources Integration Suite', () => {
       const validAgentsActive = path.join(targetProjectDir, '.agents', 'ACTIVE_TASK.md');
       const dummyEvidence = path.join(targetProjectDir, '.agents', '.qa-evidence.json');
       const validCheckpoint = path.join(targetProjectDir, '.agents', '.cache', 'session_checkpoint.json');
+      const validLastFail = path.join(targetProjectDir, '.agents', '.cache', 'qa-11x-last-failure.json');
       const validBackupTree = path.join(targetProjectDir, '.agents', 'backups', 'keep.bak');
       const dummyCovCache = path.join(targetProjectDir, '.agents', '.cache', 'coverage');
       fs.writeFileSync(dummyCoverage, 'cov');
@@ -1613,30 +1632,49 @@ describe('Tools and Resources Integration Suite', () => {
       fs.writeFileSync(validAgentsActive, '# valid');
       fs.writeFileSync(dummyEvidence, '{}');
       fs.writeFileSync(validCheckpoint, '{"status":"IN_PROGRESS"}');
+      fs.writeFileSync(validLastFail, '{"status":"failed"}');
 
       const resNormal = await cleanWorkspace11x(targetProjectDir, false, false);
       expect(resNormal.dry_run).toBe(false);
+      expect(resNormal.include_reports).toBe(false);
       expect(resNormal.deep_prune).toBe(false);
       expect(resNormal.removed_targets).toContain('.coverage');
       expect(resNormal.removed_targets).toContain('backend/.pytest_cache');
-      expect(resNormal.removed_targets).toContain('allure-results');
       expect(resNormal.removed_targets).toContain('.deepeval');
       expect(resNormal.removed_targets).toContain('.promptfoo');
+      expect(resNormal.removed_targets).not.toContain('allure-results');
+      expect(resNormal.removed_targets).not.toContain('release-readiness.json');
+      expect(resNormal.preserved_reports).toContain('allure-results');
+      expect(resNormal.preserved_reports).toContain('release-readiness.json');
       expect(resNormal.removed_targets).not.toContain('.agents/.cache/coverage');
-      expect(resNormal.removed_targets).toContain('release-readiness.json');
       expect(resNormal.removed_targets).toContain('.DS_Store');
       expect(resNormal.removed_targets).toContain('ACTIVE_TASK.md');
+      expect(fs.existsSync(dummyAllure)).toBe(true);
+      expect(fs.existsSync(dummyRelease)).toBe(true);
       expect(fs.existsSync(dummyEvidence)).toBe(true);
       expect(fs.existsSync(validAgentsActive)).toBe(true);
       expect(fs.existsSync(validCheckpoint)).toBe(true);
+      expect(fs.existsSync(validLastFail)).toBe(true);
       expect(fs.existsSync(validBackupTree)).toBe(true);
+
+      const resWithReports = await cleanWorkspace11x(targetProjectDir, false, false, { includeReports: true });
+      expect(resWithReports.include_reports).toBe(true);
+      expect(resWithReports.removed_targets).toContain('allure-results');
+      expect(resWithReports.removed_targets).toContain('release-readiness.json');
+      expect(resWithReports.recommended_command).toBe('./scripts/limpieza.sh --include-reports');
+      expect(fs.existsSync(dummyAllure)).toBe(false);
+      expect(fs.existsSync(dummyRelease)).toBe(false);
+      expect(fs.existsSync(dummyEvidence)).toBe(true);
+      expect(fs.existsSync(dummyCovCache)).toBe(true);
 
       const res = await cleanWorkspace11x(targetProjectDir, false, true);
       expect(res.dry_run).toBe(false);
+      expect(res.include_reports).toBe(true);
       expect(res.deep_prune).toBe(true);
       expect(res.removed_targets).toContain('.agents/.qa-evidence.json');
       expect(res.removed_targets).toContain('.agents/.cache/coverage');
       expect(fs.existsSync(validCheckpoint)).toBe(true);
+      expect(fs.existsSync(validLastFail)).toBe(true);
       expect(res.removed_targets).toContain('.agents/backups');
       expect(res.removed_targets).not.toContain(path.join('.agents', 'backups', 'keep.bak'));
       expect(res.removed_targets).toContain('AGENTS.md.bak');
@@ -1648,10 +1686,8 @@ describe('Tools and Resources Integration Suite', () => {
 
       expect(fs.existsSync(dummyCoverage)).toBe(false);
       expect(fs.existsSync(dummySubdir)).toBe(false);
-      expect(fs.existsSync(dummyAllure)).toBe(false);
       expect(fs.existsSync(dummyDeepeval)).toBe(false);
       expect(fs.existsSync(dummyPromptfoo)).toBe(false);
-      expect(fs.existsSync(dummyRelease)).toBe(false);
       expect(fs.existsSync(dummyDsStore)).toBe(false);
       expect(fs.existsSync(dummyRootActive)).toBe(false);
       expect(fs.existsSync(dummyEvidence)).toBe(false);
@@ -1719,18 +1755,24 @@ describe('Tools and Resources Integration Suite', () => {
       const vibeCache = path.join(targetProjectDir, 'vibe-rescue', '.pytest_cache');
       fs.mkdirSync(mobileCov, { recursive: true });
       fs.mkdirSync(vibeCache, { recursive: true });
+      const danglingCache = path.join(targetProjectDir, '.ruff_cache');
       const danglingRes = path.join(targetProjectDir, 'test-results');
+      fs.symlinkSync(path.join(tmpDir, 'does-not-exist-cache'), danglingCache);
       fs.symlinkSync(path.join(tmpDir, 'does-not-exist-target'), danglingRes);
 
-      const dry = await cleanWorkspace11x(targetProjectDir, true, false);
-      expect(dry.found_targets).toContain(path.join('mobile-appium', 'coverage'));
-      expect(dry.found_targets).toContain(path.join('vibe-rescue', '.pytest_cache'));
-      expect(dry.found_targets).toContain('test-results');
+      const dryNormal = await cleanWorkspace11x(targetProjectDir, true, false);
+      expect(dryNormal.found_targets).toContain(path.join('vibe-rescue', '.pytest_cache'));
+      expect(dryNormal.found_targets).toContain('.ruff_cache');
+      expect(dryNormal.found_targets).not.toContain(path.join('mobile-appium', 'coverage'));
+      expect(dryNormal.preserved_reports).toContain(path.join('mobile-appium', 'coverage'));
+      expect(dryNormal.preserved_reports).toContain('test-results');
 
-      const real = await cleanWorkspace11x(targetProjectDir, false, false);
-      expect(real.removed_targets).toContain(path.join('mobile-appium', 'coverage'));
-      expect(real.removed_targets).toContain(path.join('vibe-rescue', '.pytest_cache'));
-      expect(real.removed_targets).toContain('test-results');
+      const realReports = await cleanWorkspace11x(targetProjectDir, false, false, { includeReports: true });
+      expect(realReports.removed_targets).toContain(path.join('mobile-appium', 'coverage'));
+      expect(realReports.removed_targets).toContain(path.join('vibe-rescue', '.pytest_cache'));
+      expect(realReports.removed_targets).toContain('.ruff_cache');
+      expect(realReports.removed_targets).toContain('test-results');
+      expect(fs.lstatSync(danglingCache, { throwIfNoEntry: false })).toBeUndefined();
       expect(fs.lstatSync(danglingRes, { throwIfNoEntry: false })).toBeUndefined();
     });
 

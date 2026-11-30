@@ -119,8 +119,8 @@
       "name": "qa-11x-architect",
       "path": ".agents/skills/qa-11x-architect/SKILL.md",
       "upstream_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/.agents/skills/qa-11x-architect/SKILL.md",
-      "size_bytes": 12126,
-      "sha256": "00e557dc82cf2ade0bad61fbac90abd975e93fdd294acdf146dc06e0c0075aae",
+      "size_bytes": 12261,
+      "sha256": "a11e25b5f34617808a08a7a3a64d558a05e2d4139553363cfe8ae0654691bc4e",
       "description": "Master QA 11X & DevSecOps orchestrator (@sinfallas/mcp-qa-11x). Use whenever initializing or auditing QA in a repository, merging .example blueprints, writing or updating unit/BDD/mutation/E2E tests, enforcing STIG/OWASP controls, running ephemeral Docker QA, or certifying tasks before local commit."
     },
     {
@@ -173,8 +173,8 @@
       "name": "qa-11x-docker-certifier",
       "path": ".agents/skills/qa-11x-docker-certifier/SKILL.md",
       "upstream_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/.agents/skills/qa-11x-docker-certifier/SKILL.md",
-      "size_bytes": 13612,
-      "sha256": "bcd01bf1af19d0f7b84c30fa2f9ec672bcdc96e3b7e6d2a21936c95fd4825d44",
+      "size_bytes": 14715,
+      "sha256": "0cd7d6486a8930b4537d764fd946eaf17755aa6c92eb3eec7be367edc50a8f3e",
       "description": "Ephemeral Docker QA execution and certification sub-skill for Standard 11X. Use whenever running linters, typecheckers, unit/integration/mutation/E2E suites, accessibility checks, external SARIF scanners, or workspace cleanups under mandatory non-root Docker Rule Zero."
     },
     {

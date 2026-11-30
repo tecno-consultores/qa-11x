@@ -12,18 +12,23 @@ REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 cd "${REPO_ROOT}"
 
 QUIET=false
+INCLUDE_REPORTS=false
 DEEP_CLEAN=false
 DOCKER_PRUNE=false
 PRUNE_YES=false
 for arg in "$@"; do
   case "${arg}" in
     -h | --help)
-      echo "Uso: ./scripts/limpieza.sh [-q|--quiet] [--deep] [--docker-prune] [-y|--yes]"
-      echo "  Limpia artefactos temporales, cachés QA y permisos residuales de Docker (Regla Cero)."
+      echo "Uso: ./scripts/limpieza.sh [-q|--quiet] [--include-reports] [--deep] [--docker-prune] [-y|--yes]"
+      echo "  Limpia cachés técnicas (Nivel 1), reportes humanos con --include-reports (Nivel 2) y estado persistente con --deep (Nivel 3)."
       exit 0
       ;;
     -q | --quiet) QUIET=true ;;
-    --deep) DEEP_CLEAN=true ;;
+    --include-reports) INCLUDE_REPORTS=true ;;
+    --deep)
+      DEEP_CLEAN=true
+      INCLUDE_REPORTS=true
+      ;;
     --docker-prune) DOCKER_PRUNE=true ;;
     --yes | -y) PRUNE_YES=true ;;
     *)
@@ -37,43 +42,59 @@ clean_scope_dir() {
   local dir="$1"
   local preserve_dist="${2:-false}"
 
+  # Nivel 1: cachés técnicas efímeras (seguras para purgar sin perder logs ni reportes humanos)
   rm -f \
-    "${dir}/.coverage" "${dir}"/.coverage.* "${dir}/coverage.xml" "${dir}/junit.xml" \
-    "${dir}"/trivy-results* "${dir}/sbom.cyclonedx.json" "${dir}/sbom.cyclonedx.json.sha256" "${dir}/sbom.cyclonedx.json.hmac" "${dir}"/sbom-*.cdx.json "${dir}"/sbom-*.cdx.json.sha256 "${dir}"/sbom-*.cdx.json.hmac \
-    "${dir}/cbom.cyclonedx.json" "${dir}"/cbom-*.cdx.json \
-    "${dir}/mutmut-stats.json" "${dir}"/mutmut-*.json \
+    "${dir}/.coverage" "${dir}"/.coverage.* \
     "${dir}/.phpunit.result.cache" "${dir}/.php-cs-fixer.cache" "${dir}/.php-cs-fixer.dist.cache" \
-    "${dir}/infection.log" "${dir}/infection-summary.log" "${dir}/infection-report.json" \
-    "${dir}/zap-report.html" "${dir}/zap-report.json" "${dir}/zap-report.xml" "${dir}/zap-report.md" \
-    "${dir}/chaos-report.html" "${dir}/chaos-report.json" \
-    "${dir}/k6-summary.json" "${dir}/k6-results.json" "${dir}/locust-report.html" "${dir}/psi-report.json" \
-    "${dir}/release-readiness.json" "${dir}/release-readiness.md" \
-    "${dir}/promptfoo-output.json" "${dir}/promptfoo-output.html" \
-    "${dir}/deepeval-results.json" "${dir}/qa-11x-last-failure.json" \
-    "${dir}/dependency-reduced-pom.xml" "${dir}/profile.svg" "${dir}/.Python" \
+    "${dir}/dependency-reduced-pom.xml" "${dir}/.Python" \
     "${dir}/.pnp" "${dir}/.pnp.js" "${dir}/.pnp.cjs" "${dir}/.pnp.loader.mjs" \
     "${dir}/.task_scratchpad.md" "${dir}"/.agents/*.scratchpad.md \
     "${dir}"/.agents/.cache/.session_checkpoint.*.tmp "${dir}"/.agents/.active_task.*.tmp \
-    "${dir}"/*.clinic-*.html "${dir}"/*.log \
-    "${dir}"/npm-debug.log* "${dir}"/yarn-debug.log* "${dir}"/yarn-error.log* "${dir}"/pnpm-debug.log* \
-    "${dir}"/hs_err_pid*.log "${dir}"/*.tsbuildinfo "${dir}"/*.heapsnapshot "${dir}"/*.cpuprofile \
-    "${dir}"/sinfallas-mcp-qa-11x-*.tgz "${dir}/karate.jar" "${dir}"/karate-*.jar 2>/dev/null || true
+    "${dir}"/*.tsbuildinfo "${dir}"/sinfallas-mcp-qa-11x-*.tgz "${dir}/karate.jar" "${dir}"/karate-*.jar 2>/dev/null || true
 
   rm -rf \
     "${dir}/.pnpm-store" "${dir}/.turbo" "${dir}/.pytest_cache" "${dir}/.mypy_cache" "${dir}/.ruff_cache" \
     "${dir}/.hypothesis" "${dir}/.schemathesis" "${dir}/.tox" "${dir}/.nox" "${dir}/.uv" "${dir}/.eggs" \
     "${dir}/.benchmarks" "${dir}/.pdm-build" "${dir}/pip-wheel-metadata" \
-    "${dir}/.phpunit.cache" "${dir}/.psalm" "${dir}/htmlcov" "${dir}/coverage_report" "${dir}/.bats-battery" \
-    "${dir}/mutants" "${dir}/.mutmut-cache" "${dir}/target" "${dir}/test/target" "${dir}/.trivycache" \
-    "${dir}/allure-results" "${dir}/allure-report" "${dir}/.allure" "${dir}/.deepeval" "${dir}/.promptfoo" \
-    "${dir}/.agents/tmp" "${dir}/.agents/.cache/tmp" "${dir}/.agents/artifacts" "${dir}/dist-ssr" "${dir}/.nuxt" "${dir}/.next" "${dir}/.output" "${dir}/.svelte-kit" \
+    "${dir}/.phpunit.cache" "${dir}/.psalm" "${dir}/.bats-battery" \
+    "${dir}/mutants" "${dir}/.mutmut-cache" "${dir}/.trivycache" \
+    "${dir}/.deepeval" "${dir}/.promptfoo" \
+    "${dir}/.agents/tmp" "${dir}/.agents/.cache/tmp" "${dir}/dist-ssr" "${dir}/.nuxt" "${dir}/.next" "${dir}/.output" "${dir}/.svelte-kit" \
     "${dir}/.vite" "${dir}/.vite-ssg-temp" "${dir}/.parcel-cache" "${dir}/storybook-static" \
-    "${dir}/coverage" "${dir}/.nyc_output" "${dir}/.stryker-tmp" "${dir}/.clinic" \
-    "${dir}/test-results" "${dir}/playwright-report" "${dir}/blob-report" "${dir}/playwright/.cache" \
-    "${dir}/cypress/videos" "${dir}/cypress/screenshots" "${dir}/nginx-logs" "${dir}/reports" \
-    "${dir}/wdio-logs" "${dir}/errorShots" \
-    "${dir}/.lighthouseci" "${dir}/lhci-reports" "${dir}/psi-reports" "${dir}/.lhcache" "${dir}/.eslintcache" "${dir}/.stylelintcache" \
-    "${dir}/prometheus_data" 2>/dev/null || true
+    "${dir}/.nyc_output" "${dir}/.stryker-tmp" "${dir}/.clinic" \
+    "${dir}/playwright/.cache" "${dir}/.lighthouseci" "${dir}/.lhcache" \
+    "${dir}/.eslintcache" "${dir}/.stylelintcache" 2>/dev/null || true
+
+  # Nivel 2: logs y reportes legibles por humanos (preservados por defecto; solo con --include-reports o --deep)
+  if [ "${INCLUDE_REPORTS}" = true ]; then
+    rm -f \
+      "${dir}/coverage.xml" "${dir}/junit.xml" \
+      "${dir}"/trivy-results* "${dir}/sbom.cyclonedx.json" "${dir}/sbom.cyclonedx.json.sha256" "${dir}/sbom.cyclonedx.json.hmac" "${dir}"/sbom-*.cdx.json "${dir}"/sbom-*.cdx.json.sha256 "${dir}"/sbom-*.cdx.json.hmac \
+      "${dir}/cbom.cyclonedx.json" "${dir}"/cbom-*.cdx.json \
+      "${dir}/mutmut-stats.json" "${dir}"/mutmut-*.json \
+      "${dir}/infection.log" "${dir}/infection-summary.log" "${dir}/infection-report.json" \
+      "${dir}/zap-report.html" "${dir}/zap-report.json" "${dir}/zap-report.xml" "${dir}/zap-report.md" \
+      "${dir}/chaos-report.html" "${dir}/chaos-report.json" \
+      "${dir}/k6-summary.json" "${dir}/k6-results.json" "${dir}/locust-report.html" "${dir}/psi-report.json" \
+      "${dir}/release-readiness.json" "${dir}/release-readiness.md" \
+      "${dir}/promptfoo-output.json" "${dir}/promptfoo-output.html" \
+      "${dir}/deepeval-results.json" "${dir}/qa-11x-last-failure.json" "${dir}/profile.svg" \
+      "${dir}"/*.clinic-*.html "${dir}"/*.log \
+      "${dir}"/npm-debug.log* "${dir}"/yarn-debug.log* "${dir}"/yarn-error.log* "${dir}"/pnpm-debug.log* \
+      "${dir}"/hs_err_pid*.log "${dir}"/*.heapsnapshot "${dir}"/*.cpuprofile 2>/dev/null || true
+
+    rm -rf \
+      "${dir}/htmlcov" "${dir}/coverage_report" "${dir}/coverage" \
+      "${dir}/target" "${dir}/test/target" \
+      "${dir}/allure-results" "${dir}/allure-report" "${dir}/.allure" \
+      "${dir}/.agents/artifacts" "${dir}/test-results" "${dir}/playwright-report" "${dir}/blob-report" \
+      "${dir}/cypress/videos" "${dir}/cypress/screenshots" "${dir}/nginx-logs" "${dir}/reports" \
+      "${dir}/wdio-logs" "${dir}/errorShots" "${dir}/lhci-reports" "${dir}/psi-reports" 2>/dev/null || true
+  fi
+
+  if [ "${DEEP_CLEAN}" = true ]; then
+    rm -rf "${dir}/prometheus_data" 2>/dev/null || true
+  fi
 
   if [ "${preserve_dist}" != "true" ]; then
     rm -rf "${dir}/dist" 2>/dev/null || true
@@ -216,7 +237,7 @@ find . \
 CURRENT_UID="$(id -u)"
 CURRENT_GID="$(id -g)"
 if command -v docker >/dev/null 2>&1; then
-  docker run --rm --network none --restart=no --security-opt=no-new-privileges:true -v "${REPO_ROOT}:/workspace" alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab sh -c "\
+  docker run --rm --network none --restart=no --security-opt=no-new-privileges:true -v "${REPO_ROOT}:/workspace" alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab sh -c '
     rm -rf /workspace/.coverage /workspace/.coverage.* /workspace/.pnpm-store /workspace/.turbo \
            /workspace/*/.pnpm-store /workspace/*/.turbo /workspace/mcp-server/example/.pnpm-store \
            /workspace/mobile-appium/.pnpm-store \
@@ -224,28 +245,43 @@ if command -v docker >/dev/null 2>&1; then
            /workspace/mcp-server/example/backend/.venv /workspace/mcp-server/example/backend/venv \
            /workspace/.pytest_cache /workspace/.mypy_cache /workspace/.ruff_cache \
            /workspace/.hypothesis /workspace/.schemathesis /workspace/.tox /workspace/.nox /workspace/.uv /workspace/.eggs \
-           /workspace/.phpunit.cache /workspace/.psalm /workspace/htmlcov /workspace/coverage_report /workspace/.bats-battery \
-           /workspace/mutants /workspace/.mutmut-cache /workspace/target /workspace/test/target \
+           /workspace/.phpunit.cache /workspace/.psalm /workspace/.bats-battery \
+           /workspace/mutants /workspace/.mutmut-cache \
            /workspace/karate.jar /workspace/karate-*.jar /workspace/.trivycache \
-           /workspace/allure-results /workspace/allure-report /workspace/.allure \
            /workspace/.deepeval /workspace/.promptfoo /workspace/.nyc_output \
-           /workspace/mcp-server/coverage /workspace/mcp-server/test/target \
-           /workspace/.agents/.cache/tmp /workspace/*/.agents/.cache/tmp /workspace/*/.agents/artifacts \
-           /workspace/mobile-appium/wdio-logs /workspace/mobile-appium/errorShots /workspace/mobile-appium/coverage \
+           /workspace/.agents/.cache/tmp /workspace/*/.agents/.cache/tmp \
            /workspace/vibe-rescue/.pytest_cache /workspace/vibe-rescue/.mypy_cache /workspace/vibe-rescue/.ruff_cache \
-           /workspace/backend/.pytest_cache /workspace/backend/.mypy_cache /workspace/backend/.ruff_cache /workspace/backend/htmlcov \
-           /workspace/frontend/dist /workspace/frontend/coverage /workspace/frontend/.vite \
-           /workspace/fastapi/.pytest_cache /workspace/fastapi/.mypy_cache /workspace/fastapi/.ruff_cache /workspace/fastapi/htmlcov \
-           /workspace/vue3/dist /workspace/vue3/coverage /workspace/vue3/.vite \
-           /workspace/react-frontend/dist /workspace/react-frontend/coverage /workspace/react-frontend/.vite \
-           /workspace/node-backend/dist /workspace/node-backend/coverage /workspace/node-backend/.clinic \
-           /workspace/python/.pytest_cache /workspace/python/.mypy_cache /workspace/python/.ruff_cache /workspace/python/htmlcov /workspace/python/dist \
-           /workspace/php/.phpunit.cache /workspace/php/.psalm /workspace/php/htmlcov /workspace/php/target /workspace/php/test/target \
-           /workspace/bash-scripts/coverage_report /workspace/bash-scripts/.bats-battery /workspace/bash-scripts/target /workspace/bash-scripts/test/target 2>/dev/null || true; \
-    find /workspace \( -name '.git' -o -name 'node_modules' \) -prune -o -type d \( -name '__pycache__' -o -name '*.egg-info' \) -prune -exec rm -rf {} + 2>/dev/null || true; \
-    find /workspace \( -name '.git' -o -name 'node_modules' \) -prune -o -type f \( -name '*.py[cod]' -o -name '.DS_Store' -o -name 'Thumbs.db' -o -name '*.swp' -o -name '*.swo' -o -name '*~' -o -name '*.orig' -o -name '*.rej' -o -name '*.bak' \) -exec rm -f {} + 2>/dev/null || true; \
-    chown -R ${CURRENT_UID}:${CURRENT_GID} /workspace/src /workspace/tests /workspace/test /workspace/scripts /workspace/docs /workspace/mcp-server /workspace/.agents /workspace/graphify-out /workspace/*/graphify-out 2>/dev/null || true; \
-    find /workspace \( -name '.git' -o -name 'node_modules' \) -prune -o \( -user 0 -o -user 10001 \) -exec chown ${CURRENT_UID}:${CURRENT_GID} {} + 2>/dev/null || true" >/dev/null 2>&1 || true
+           /workspace/backend/.pytest_cache /workspace/backend/.mypy_cache /workspace/backend/.ruff_cache \
+           /workspace/frontend/dist /workspace/frontend/.vite \
+           /workspace/fastapi/.pytest_cache /workspace/fastapi/.mypy_cache /workspace/fastapi/.ruff_cache \
+           /workspace/vue3/dist /workspace/vue3/.vite \
+           /workspace/react-frontend/dist /workspace/react-frontend/.vite \
+           /workspace/node-backend/dist /workspace/node-backend/.clinic \
+           /workspace/python/.pytest_cache /workspace/python/.mypy_cache /workspace/python/.ruff_cache /workspace/python/dist \
+           /workspace/php/.phpunit.cache /workspace/php/.psalm \
+           /workspace/bash-scripts/.bats-battery 2>/dev/null || true
+    if [ "$3" = "true" ]; then
+      rm -rf /workspace/htmlcov /workspace/coverage_report /workspace/coverage \
+             /workspace/target /workspace/test/target \
+             /workspace/allure-results /workspace/allure-report /workspace/.allure \
+             /workspace/.agents/artifacts /workspace/*/.agents/artifacts \
+             /workspace/reports /workspace/*/reports \
+             /workspace/test-results /workspace/playwright-report /workspace/blob-report \
+             /workspace/mcp-server/coverage /workspace/mcp-server/test/target \
+             /workspace/mobile-appium/wdio-logs /workspace/mobile-appium/errorShots /workspace/mobile-appium/coverage \
+             /workspace/backend/htmlcov /workspace/frontend/coverage /workspace/fastapi/htmlcov \
+             /workspace/vue3/coverage /workspace/react-frontend/coverage /workspace/node-backend/coverage \
+             /workspace/python/htmlcov /workspace/php/htmlcov /workspace/php/target /workspace/php/test/target \
+             /workspace/bash-scripts/coverage_report /workspace/bash-scripts/target /workspace/bash-scripts/test/target 2>/dev/null || true
+    fi
+    if [ "$4" = "true" ]; then
+      rm -rf /workspace/prometheus_data /workspace/*/prometheus_data 2>/dev/null || true
+    fi
+    find /workspace \( -name ".git" -o -name "node_modules" \) -prune -o -type d \( -name "__pycache__" -o -name "*.egg-info" \) -prune -exec rm -rf {} + 2>/dev/null || true
+    find /workspace \( -name ".git" -o -name "node_modules" \) -prune -o -type f \( -name "*.py[cod]" -o -name ".DS_Store" -o -name "Thumbs.db" -o -name "*.swp" -o -name "*.swo" -o -name "*~" -o -name "*.orig" -o -name "*.rej" -o -name "*.bak" \) -exec rm -f {} + 2>/dev/null || true
+    chown -R "$1:$2" /workspace/src /workspace/tests /workspace/test /workspace/scripts /workspace/docs /workspace/mcp-server /workspace/.agents /workspace/graphify-out /workspace/*/graphify-out 2>/dev/null || true
+    find /workspace \( -name ".git" -o -name "node_modules" \) -prune -o \( -user 0 -o -user 10001 \) -exec chown "$1:$2" {} + 2>/dev/null || true
+  ' _ "${CURRENT_UID}" "${CURRENT_GID}" "${INCLUDE_REPORTS}" "${DEEP_CLEAN}" >/dev/null 2>&1 || true
 fi
 
 if [ "${DEEP_CLEAN}" = true ]; then

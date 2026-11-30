@@ -18,6 +18,7 @@ import {
   TACTICAL_PATTERNS_DIRECTIVE_11X,
 } from '../utils/diagnosticFormatter.js';
 import { recordStageCmdCheckpoint } from './sessionFlightRecorder.js';
+import { cleanTechnicalCachesOnly } from './clean-workspace.js';
 import {
   type DockerFallbackContext, ensureSafePrepDirs, execCommand,
   registerComposeDownTarget, resolveComposeDirectFallback, teardownComposeServices,
@@ -70,6 +71,8 @@ async function executeDockerFallbackSequence(
     startTime,
     execFileSyncFn,
     expectRed,
+    autoCleanCaches,
+    autoCleanFn,
     signal,
     prepDirs,
   } = ctx;
@@ -127,7 +130,12 @@ async function executeDockerFallbackSequence(
   } else {
     parsed.tail_log = `[Fallback Rule Zero sin GNU make -> docker] ${parsed.tail_log}`.trim();
   }
-  return applyStageTrackingAndEvidence(resolvedPath, stage, parsed, { execFileSyncFn, expectRed });
+  return applyStageTrackingAndEvidence(resolvedPath, stage, parsed, {
+    execFileSyncFn,
+    expectRed,
+    autoCleanCaches,
+    autoCleanFn,
+  });
 }
 
 function extractStageFindings(parsed: QaExecutionResult): RawFindingInput[] {
@@ -202,11 +210,47 @@ function applyExpectRedPhaseOutcome(
   };
 }
 
+interface StageTrackingOptions {
+  readonly execFileSyncFn?: typeof execFileSync;
+  readonly expectRed?: boolean;
+  readonly autoCleanCaches?: boolean;
+  readonly autoCleanFn?: (resolvedPath: string) => string[];
+}
+
+function shouldAutoCleanCaches(
+  resolvedPath: string,
+  parsed: QaExecutionResult,
+  trackingOpts?: StageTrackingOptions
+): boolean {
+  if (parsed.status !== 'PASSED' || trackingOpts?.expectRed) return false;
+  if (trackingOpts?.autoCleanCaches === false || process.env.QA_AUTO_CLEAN_CACHES === '0') {
+    return false;
+  }
+  return fs.existsSync(resolvedPath);
+}
+
+function maybeAutoCleanTechnicalCaches(
+  resolvedPath: string,
+  parsed: QaExecutionResult,
+  trackingOpts?: StageTrackingOptions
+): void {
+  if (!shouldAutoCleanCaches(resolvedPath, parsed, trackingOpts)) return;
+  try {
+    const cleaner = trackingOpts?.autoCleanFn ?? cleanTechnicalCachesOnly;
+    const cleaned = cleaner(resolvedPath);
+    if (cleaned.length > 0) {
+      parsed.cleaned_caches = cleaned;
+    }
+  } catch (err: unknown) {
+    reportDebugCatchError('ephemeralRunner.maybeAutoCleanTechnicalCaches', err);
+  }
+}
+
 function applyStageTrackingAndEvidence(
   resolvedPath: string,
   stage: string,
   parsed: QaExecutionResult,
-  trackingOpts?: { execFileSyncFn?: typeof execFileSync; expectRed?: boolean }
+  trackingOpts?: StageTrackingOptions
 ): QaExecutionResult {
   const execFileSyncFn = trackingOpts?.execFileSyncFn;
   if (trackingOpts?.expectRed) {
@@ -261,6 +305,7 @@ function applyStageTrackingAndEvidence(
     },
     execFileSyncFn
   );
+  maybeAutoCleanTechnicalCaches(resolvedPath, parsed, trackingOpts);
   return parsed;
 }
 
@@ -272,13 +317,25 @@ interface FallbackRunnerContext {
   readonly startTime: number;
   readonly execFileSyncFn?: typeof execFileSync;
   readonly expectRed?: boolean;
+  readonly autoCleanCaches?: boolean;
+  readonly autoCleanFn?: (resolvedPath: string) => string[];
   readonly makefilePath?: string;
   readonly signal?: AbortSignal;
 }
 
 async function runMissingMakefileFallback(ctx: FallbackRunnerContext): Promise<QaExecutionResult> {
-  const { executor, resolvedPath, stage, timeoutSeconds, startTime, execFileSyncFn, expectRed, signal } =
-    ctx;
+  const {
+    executor,
+    resolvedPath,
+    stage,
+    timeoutSeconds,
+    startTime,
+    execFileSyncFn,
+    expectRed,
+    autoCleanCaches,
+    autoCleanFn,
+    signal,
+  } = ctx;
   const directCommands = resolveComposeDirectFallback(resolvedPath, stage);
   if (directCommands) {
     return executeDockerFallbackSequence({
@@ -290,6 +347,8 @@ async function runMissingMakefileFallback(ctx: FallbackRunnerContext): Promise<Q
       startTime,
       execFileSyncFn,
       expectRed,
+      autoCleanCaches,
+      autoCleanFn,
       signal,
     });
   }
@@ -322,6 +381,8 @@ async function runMakeEnoentFallback(ctx: FallbackRunnerContext): Promise<QaExec
     startTime,
     execFileSyncFn,
     expectRed,
+    autoCleanCaches,
+    autoCleanFn,
     signal,
   } = ctx;
   const makefileContent = fs.readFileSync(makefilePath as string, 'utf8');
@@ -340,6 +401,8 @@ async function runMakeEnoentFallback(ctx: FallbackRunnerContext): Promise<QaExec
       startTime,
       execFileSyncFn,
       expectRed,
+      autoCleanCaches,
+      autoCleanFn,
       signal,
       prepDirs: recipeResolution.prepDirs,
     });
@@ -355,6 +418,8 @@ async function runMakeEnoentFallback(ctx: FallbackRunnerContext): Promise<QaExec
       startTime,
       execFileSyncFn,
       expectRed,
+      autoCleanCaches,
+      autoCleanFn,
       signal,
     });
   }
@@ -498,24 +563,34 @@ function resolveMakefileStageTarget(makefilePath: string, stage: string): string
   return prefixed;
 }
 
+function buildFallbackRunnerContext(
+  input: CoreStageExecInput,
+  makefilePath?: string
+): FallbackRunnerContext {
+  const opts = input.options ?? {};
+  return {
+    executor: input.executor,
+    makefilePath,
+    resolvedPath: input.resolvedPath,
+    stage: input.stage,
+    timeoutSeconds: input.timeoutSeconds,
+    startTime: input.startTime,
+    execFileSyncFn: opts.execFileSyncFn,
+    expectRed: opts.expectRed,
+    autoCleanCaches: opts.autoCleanCaches,
+    autoCleanFn: opts.autoCleanFn,
+    signal: opts.signal,
+  };
+}
+
 async function executeQaStageCore(input: CoreStageExecInput): Promise<QaExecutionResult> {
-  const { resolvedPath, stage, timeoutSeconds, startTime, executor, options } = input;
-  const execFileSyncFn = options?.execFileSyncFn;
-  const signal = options?.signal;
+  const { resolvedPath, stage, timeoutSeconds, startTime, executor } = input;
+  const { execFileSyncFn, expectRed, autoCleanCaches, autoCleanFn, signal } = input.options ?? {};
   const makefilePath = path.join(resolvedPath, 'Makefile');
   const timeoutMs = timeoutSeconds * 1000;
 
   if (!fs.existsSync(makefilePath)) {
-    return runMissingMakefileFallback({
-      executor,
-      resolvedPath,
-      stage,
-      timeoutSeconds,
-      startTime,
-      execFileSyncFn,
-      expectRed: options?.expectRed,
-      signal,
-    });
+    return runMissingMakefileFallback(buildFallbackRunnerContext(input));
   }
 
   const target = resolveMakefileStageTarget(makefilePath, stage);
@@ -531,17 +606,7 @@ async function executeQaStageCore(input: CoreStageExecInput): Promise<QaExecutio
     env: { ...process.env, COMPOSE_PARALLEL_LIMIT: '1' },
   });
   if (makeRes.errorCode === 'ENOENT') {
-    return runMakeEnoentFallback({
-      executor,
-      makefilePath,
-      resolvedPath,
-      stage,
-      timeoutSeconds,
-      startTime,
-      execFileSyncFn,
-      expectRed: options?.expectRed,
-      signal,
-    });
+    return runMakeEnoentFallback(buildFallbackRunnerContext(input, makefilePath));
   }
 
   if (makeRes.exitCode === 124 || signal?.aborted) {
@@ -561,7 +626,9 @@ async function executeQaStageCore(input: CoreStageExecInput): Promise<QaExecutio
   }
   return applyStageTrackingAndEvidence(resolvedPath, stage, parsed, {
     execFileSyncFn,
-    expectRed: options?.expectRed,
+    expectRed,
+    autoCleanCaches,
+    autoCleanFn,
   });
 }
 

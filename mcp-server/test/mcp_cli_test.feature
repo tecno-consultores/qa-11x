@@ -875,6 +875,7 @@ Feature: Validación BDD de Contratos y Comportamiento del MCP Server y CLI (@si
     * assert rootCleanup.contains('.agents/proposals')
     * assert rootCleanup.contains('qa-11x-blueprints')
     * assert rootCleanup.contains('-user 10001')
+    * assert rootCleanup.contains('--include-reports')
     * def activeCleanupLines = karate.filter(rootCleanup.split('\n'), function(l){ return !l.trim().startsWith('#') }).join('\n')
     * assert !activeCleanupLines.contains('zap.yaml')
 
@@ -886,7 +887,16 @@ Feature: Validación BDD de Contratos y Comportamiento del MCP Server y CLI (@si
     * assert cleanToolTs.contains("'.agents/proposals'")
     * assert cleanToolTs.contains("'sbom.cyclonedx.json'")
     * assert cleanToolTs.contains("'bash-scripts'")
+    * assert cleanToolTs.contains('cleanTechnicalCachesOnly')
+    * assert cleanToolTs.contains('preserved_reports')
+    * assert cleanToolTs.contains('include_reports')
     * assert !cleanToolTs.contains("'zap.yaml'")
+
+    * def runnerToolTs = karate.readAsString(mcpRoot + '/src/tools/ephemeral-runner.ts')
+    * def typesToolTs = karate.readAsString(mcpRoot + '/src/types.ts')
+    * assert runnerToolTs.contains('maybeAutoCleanTechnicalCaches')
+    * assert typesToolTs.contains('auto_clean_caches')
+    * assert typesToolTs.contains('include_reports')
 
   Scenario: 28. Invariante Dual-Consumer QA-CLI-TTY-01 (Regla UAT #10), Guardia Anti-Bloqueo TTY, Flag --stdio y Alias install
     * match pkg.version == expectedSemver3x

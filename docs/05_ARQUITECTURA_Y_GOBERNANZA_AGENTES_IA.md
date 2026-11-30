@@ -114,9 +114,9 @@ To prevent agents from cloning gigabytes of repositories or saturating their con
    - `fetch_blueprint_bundle`: Surgical template download with SHA-256 hash verification (supports index mode `include_content: false` in Milestone 14).
    - `bootstrap_or_merge_11x`: Non-destructive merge injecting QA configurations into existing projects.
    - `inspect_ast_blast_radius`: Pre-change AST blast-radius audit for functions/symbols and `MICRO_CHANGE` eligibility.
-   - `clean_workspace_11x`: Safe purge of caches and artifacts without `sudo` privileges.
+   - `clean_workspace_11x`: 3-level safe purge without `sudo` (Level-1 technical caches by default; preserves human logs/reports unless `include_reports`/`deep_prune`; never removes Docker images).
    - `audit_security_stig_owasp`: Static audit of DISA/OWASP rules (`SEC-01` through `SEC-16`, `SEC-CI-ACTION-REF`, `SEC-WS-PUBSUB-01`), quality invariants (`QA-KARATE-IDEMP`, `QA-COV-01`, `QA-MYPY-01`, `QA-PG17-RLS`, `QA-SMOKE-01`, `QA-HEALTH-01`, `QA-CLI-TTY-01`, `QA-DOCKER-TTY-01`, `QA-DOCKER-LOOP-01`, `QA-CI-ESCAPE-01`, `QA-MAKE-CURDIR-01`, `QA-CONTRACT-SDK-01`, `QA-DOCKER-LOCK-01`, `QA-PLAYWRIGHT-PIN-01`, `QA-SSR-HYDRATION-01`, `QA-STRYKER-CFG-01`), and visual ergonomics, PWA favicons, and Edge headers (`UI-11X-01`, `UI-11X-02`, `UI-11X-03`) with compact per-rule grouping.
-   - `run_ephemeral_qa`: Launches tests in ephemeral Docker under Rule Zero returning structured JSON with `skip_if_docs_only` support.
+   - `run_ephemeral_qa`: Launches tests in ephemeral Docker under Rule Zero returning structured JSON, supporting `skip_if_docs_only`, `expect_red`, and automatic Level-1 technical cache cleanup on `PASSED` (`auto_clean_caches: true`, keeping human reports and Docker images intact).
    - `certify_11x_gate`: Runs the universal pre-delivery certification gate (including fresh `lint` evidence verification and `update_available` notification).
    - `audit_test_pyramid_gaps`: Audits all 13 layers of the 11X pyramid, orphan files, and prioritized rescue plan with bounded output budget (`max_items`).
    - `init_or_append_agents_md`: Additive, non-destructive injector of the QA 11X connector block in `AGENTS.md`.
