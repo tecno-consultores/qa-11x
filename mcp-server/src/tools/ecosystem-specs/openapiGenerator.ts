@@ -3,7 +3,11 @@
 
 import * as path from 'node:path';
 import { writeTextAtomicSafe } from './atomicWriter.js';
-import { extractPathParams } from './endpointMetadataExtractor.js';
+import {
+  cleanRouteParamToken,
+  isValidPathParamName,
+  stripRouteQueryOrHash,
+} from './endpointMetadataExtractor.js';
 import { toPosixRel } from './projectDiscovery.js';
 import { serializeToYaml } from './yamlSerializer.js';
 import {
@@ -93,30 +97,16 @@ function trimOuterUnderscores(raw: string): string {
   return raw.slice(start, end);
 }
 
-function cleanPathParamToken(raw: string): string {
-  let start = 0;
-  let end = raw.length;
-  while (start < end && raw[start] === '*') start += 1;
-  while (end > start && raw[end - 1] === '?') end -= 1;
-  return raw.slice(start, end).trim();
+function sanitizePathParamName(raw: string): string {
+  const cleaned = cleanRouteParamToken(raw);
+  if (isValidPathParamName(cleaned)) return cleaned;
+  const normalized = cleaned.replace(/[^A-Za-z0-9_-]+/g, '_');
+  return isValidPathParamName(normalized) ? normalized : 'param';
 }
 
 function sanitizeSchemaName(raw: string): string {
   const cleaned = trimOuterUnderscores(raw.replace(/[^a-zA-Z0-9._-]+/g, '_'));
   return cleaned || 'Schema';
-}
-
-function stripQueryOrHashOutsideBraces(rawPath: string): string {
-  let depth = 0;
-  for (let i = 0; i < rawPath.length; i += 1) {
-    const ch = rawPath[i];
-    if (ch === '{') depth += 1;
-    else if (ch === '}' && depth > 0) depth -= 1;
-    else if (depth === 0 && (ch === '#' || (ch === '?' && rawPath[i + 1] !== '/'))) {
-      return rawPath.slice(0, i);
-    }
-  }
-  return rawPath;
 }
 
 function trimTrailingPathSlashes(raw: string): string {
@@ -127,24 +117,25 @@ function trimTrailingPathSlashes(raw: string): string {
 
 function mapPathSegmentToOpenApi(seg: string): string {
   if (seg.startsWith('{') && seg.endsWith('}')) {
-    const rawInner = seg.slice(1, -1).split(':')[0]?.trim() ?? '';
-    const inner = cleanPathParamToken(rawInner);
-    return `{${inner || 'param'}}`;
+    const body = seg.slice(1, -1);
+    const sepIdx = body.search(/[:=]/);
+    const rawInner = (sepIdx >= 0 ? body.slice(0, sepIdx) : body).trim();
+    return `{${sanitizePathParamName(rawInner)}}`;
   }
   if (seg.startsWith('<') && seg.endsWith('>')) {
-    const parts = seg.slice(1, -1).split(':');
-    const name = cleanPathParamToken((parts[parts.length - 1] ?? '').trim());
-    return `{${name || 'param'}}`;
+    const body = seg.slice(1, -1);
+    const colonIdx = body.lastIndexOf(':');
+    const rawInner = (colonIdx >= 0 ? body.slice(colonIdx + 1) : body).trim();
+    return `{${sanitizePathParamName(rawInner)}}`;
   }
   if (seg.startsWith(':') && seg.length > 1) {
-    const name = cleanPathParamToken(seg.slice(1));
-    return `{${name || 'param'}}`;
+    return `{${sanitizePathParamName(seg.slice(1))}}`;
   }
   return seg;
 }
 
 function toOpenApiPathTemplate(rawPath: string): string {
-  const withoutQuery = stripQueryOrHashOutsideBraces(rawPath).trim();
+  const withoutQuery = stripRouteQueryOrHash(rawPath).trim();
   if (!withoutQuery) return '/';
   const withLead = withoutQuery.startsWith('/') ? withoutQuery : `/${withoutQuery}`;
   const mapped = withLead
@@ -153,6 +144,33 @@ function toOpenApiPathTemplate(rawPath: string): string {
     .join('/')
     .replace(/\/{2,}/g, '/');
   return trimTrailingPathSlashes(mapped);
+}
+
+function toPathHierarchyKey(openApiPath: string): string {
+  return openApiPath
+    .split('/')
+    .map((seg) => (seg.startsWith('{') && seg.endsWith('}') ? '{}' : seg))
+    .join('/');
+}
+
+function assignCanonicalOpenApiPaths(
+  endpoints: readonly ProviderEndpoint[]
+): Array<{ readonly ep: ProviderEndpoint; readonly openApiPath: string }> {
+  const byHierarchy = new Map<string, { value: string }>();
+  const rows: Array<{ readonly ep: ProviderEndpoint; readonly cell: { value: string } }> = [];
+  for (const ep of endpoints) {
+    const tmpl = toOpenApiPathTemplate(ep.path);
+    const hierarchy = toPathHierarchyKey(tmpl);
+    let cell = byHierarchy.get(hierarchy);
+    if (!cell) {
+      cell = { value: tmpl };
+      byHierarchy.set(hierarchy, cell);
+    } else if (cell.value.includes('{param}') && !tmpl.includes('{param}')) {
+      cell.value = tmpl;
+    }
+    rows.push({ ep, cell });
+  }
+  return rows.map((row) => ({ ep: row.ep, openApiPath: row.cell.value }));
 }
 
 function unwrapNullableType(rawType: string): { readonly baseType: string; readonly nullable: boolean } {
@@ -164,8 +182,9 @@ function unwrapNullableType(rawType: string): { readonly baseType: string; reado
     return { baseType: trimmed.slice(0, -1).trim(), nullable: true };
   }
   const optM = WRAPPER_OPTIONAL_RE.exec(trimmed);
-  if (optM?.[1] || optM?.[2]) {
-    return { baseType: (optM[1] ?? optM[2] ?? '').trim(), nullable: true };
+  const optInner = optM?.[1] ?? optM?.[2];
+  if (optInner) {
+    return { baseType: optInner.trim(), nullable: true };
   }
   if (/\|\s*(?:None|null|undefined)\b/.test(trimmed)) {
     return { baseType: trimmed.replace(/\|\s*(?:None|null|undefined)\b/g, '').trim(), nullable: true };
@@ -264,14 +283,13 @@ function resolvePayloadSchema(
   return nullable ? { anyOf: [refObj, { type: TYPE_NULL }] } : refObj;
 }
 
-function buildSyntheticValueForField(
-  field: DomainModelField,
-  enumValuesByName: ReadonlyMap<string, readonly string[]>
-): unknown {
-  const { baseType } = unwrapNullableType(field.type);
-  const enumVals = enumValuesByName.get(baseType);
-  if (enumVals?.[0]) return enumVals[0];
-  if (unwrapListInnerType(baseType)) return [];
+interface ModelSchemaBuildCtx {
+  readonly knownSchemas: ReadonlySet<string>;
+  readonly modelsBySchema: ReadonlyMap<string, DomainModelSymbol>;
+  readonly enumValuesByName: ReadonlyMap<string, readonly string[]>;
+}
+
+function buildSyntheticPrimitiveValue(baseType: string, fieldName: string): unknown {
   const prim = resolvePrimitiveSchema(baseType);
   if (prim.format === FMT_UUID) return '00000000-0000-4000-8000-000000000001';
   if (prim.format === 'date-time') return '2026-01-01T00:00:00Z';
@@ -280,23 +298,52 @@ function buildSyntheticValueForField(
   if (prim.type === TYPE_NUMBER) return 10.5;
   if (prim.type === TYPE_BOOLEAN) return true;
   if (prim.type === TYPE_OBJECT) return {};
-  return `sample_${field.name}`;
+  return `sample_${fieldName}`;
+}
+
+function buildSyntheticObjectForModel(
+  model: DomainModelSymbol,
+  ctx: ModelSchemaBuildCtx,
+  visited: ReadonlySet<string>
+): Record<string, unknown> {
+  const nextVisited = new Set(visited);
+  nextVisited.add(sanitizeSchemaName(model.name));
+  const example: Record<string, unknown> = {};
+  for (const field of model.fields ?? []) {
+    example[field.name] = buildSyntheticValueForField(field, ctx, nextVisited);
+  }
+  return example;
+}
+
+function buildSyntheticValueForField(
+  field: DomainModelField,
+  ctx: ModelSchemaBuildCtx,
+  visited: ReadonlySet<string>
+): unknown {
+  const { baseType } = unwrapNullableType(field.type);
+  const safeRef = sanitizeSchemaName(baseType);
+  const enumVals = ctx.enumValuesByName.get(baseType) ?? ctx.enumValuesByName.get(safeRef);
+  if (enumVals?.[0]) return enumVals[0];
+  if (unwrapListInnerType(baseType)) return [];
+  const refModel = ctx.modelsBySchema.get(safeRef);
+  if (refModel) {
+    return visited.has(safeRef) ? {} : buildSyntheticObjectForModel(refModel, ctx, visited);
+  }
+  return buildSyntheticPrimitiveValue(baseType, field.name);
 }
 
 function buildSchemaForModel(
   projectSlug: string,
   model: DomainModelSymbol,
-  knownSchemas: ReadonlySet<string>,
-  enumValuesByName: ReadonlyMap<string, readonly string[]>
+  ctx: ModelSchemaBuildCtx
 ): Record<string, unknown> {
   const properties: Record<string, Record<string, unknown>> = {};
   const required: string[] = [];
-  const example: Record<string, unknown> = {};
   for (const field of model.fields ?? []) {
-    properties[field.name] = mapFieldTypeToSchema(field.type, knownSchemas);
+    properties[field.name] = mapFieldTypeToSchema(field.type, ctx.knownSchemas);
     if (field.required) required.push(field.name);
-    example[field.name] = buildSyntheticValueForField(field, enumValuesByName);
   }
+  const example = buildSyntheticObjectForModel(model, ctx, new Set());
   return {
     type: TYPE_OBJECT,
     ...(Object.keys(properties).length > 0 ? { properties } : {}),
@@ -353,24 +400,34 @@ function allocateOperationId(
   return unique;
 }
 
-function extractRouteParamConstraint(lowerPath: string, lowerName: string): string {
-  const curlyPrefix = `{${lowerName}:`;
-  const curlyIdx = lowerPath.indexOf(curlyPrefix);
-  if (curlyIdx >= 0) {
-    const rest = lowerPath.slice(curlyIdx + curlyPrefix.length);
-    return rest.split(/[}:?]/, 1)[0]?.trim() ?? '';
+function extractSegmentConstraint(seg: string): string | null {
+  if (seg.startsWith('{') && seg.endsWith('}')) {
+    const body = seg.slice(1, -1);
+    const colonIdx = body.indexOf(':');
+    if (colonIdx < 0) return '';
+    const rest = body.slice(colonIdx + 1);
+    const cutIdx = rest.search(/[=?]/);
+    return (cutIdx >= 0 ? rest.slice(0, cutIdx) : rest).trim().toLowerCase();
   }
-  const angleSuffix = `:${lowerName}>`;
-  const angleIdx = lowerPath.indexOf(angleSuffix);
-  if (angleIdx >= 0) {
-    const start = lowerPath.lastIndexOf('<', angleIdx);
-    if (start >= 0) return lowerPath.slice(start + 1, angleIdx).trim();
+  if (seg.startsWith('<') && seg.endsWith('>')) {
+    const body = seg.slice(1, -1);
+    const colonIdx = body.indexOf(':');
+    return colonIdx >= 0 ? body.slice(0, colonIdx).trim().toLowerCase() : '';
   }
-  return '';
+  if (seg.startsWith(':') && seg.length > 1) return '';
+  return null;
 }
 
-function resolvePathParamSchema(rawPath: string, paramName: string): Record<string, unknown> {
-  const constraint = extractRouteParamConstraint(rawPath.toLowerCase(), paramName.toLowerCase());
+function extractRouteConstraintsByPosition(rawPath: string): string[] {
+  const out: string[] = [];
+  for (const rawSeg of stripRouteQueryOrHash(rawPath).split('/')) {
+    const constraint = extractSegmentConstraint(rawSeg.trim());
+    if (constraint !== null) out.push(constraint);
+  }
+  return out;
+}
+
+function resolveConstraintSchema(constraint: string | undefined): Record<string, unknown> {
   if (constraint === 'guid' || constraint === 'uuid') {
     return { type: TYPE_STRING, format: FMT_UUID };
   }
@@ -385,15 +442,28 @@ function buildOperationParameters(
   openApiPath: string
 ): Array<Record<string, unknown>> {
   const params: Array<Record<string, unknown>> = [];
-  for (const name of extractPathParams(openApiPath)) {
+  const constraints = extractRouteConstraintsByPosition(ep.path);
+  const seenPath = new Set<string>();
+  let paramPos = 0;
+  for (const seg of openApiPath.split('/')) {
+    if (!seg.startsWith('{') || !seg.endsWith('}')) continue;
+    const name = seg.slice(1, -1);
+    const constraint = constraints[paramPos];
+    paramPos += 1;
+    if (seenPath.has(name)) continue;
+    seenPath.add(name);
     params.push({
       name,
       in: 'path',
       required: true,
-      schema: resolvePathParamSchema(ep.path, name),
+      schema: resolveConstraintSchema(constraint),
     });
   }
-  for (const qName of ep.query_params ?? []) {
+  const seenQuery = new Set<string>();
+  for (const rawQ of ep.query_params ?? []) {
+    const qName = rawQ.trim();
+    if (!qName || seenQuery.has(qName)) continue;
+    seenQuery.add(qName);
     params.push({
       name: qName,
       in: 'query',
@@ -488,28 +558,26 @@ export function buildOpenApi31Document(project: ProjectAnalysisRecord): {
     ...project.models.flatMap((m) => [m.name, sanitizeSchemaName(m.name)]),
     ...project.enums.flatMap((e) => [e.name, sanitizeSchemaName(e.name)]),
   ]);
+  const modelsBySchema = new Map<string, DomainModelSymbol>(
+    project.models.map((m) => [sanitizeSchemaName(m.name), m])
+  );
   const enumValuesByName = new Map<string, readonly string[]>(
     project.enums.map((e) => [e.name, e.values])
   );
+  const modelCtx: ModelSchemaBuildCtx = { knownSchemas, modelsBySchema, enumValuesByName };
   const schemas: Record<string, Record<string, unknown>> = {};
   for (const en of project.enums) {
     schemas[sanitizeSchemaName(en.name)] = buildSchemaForEnum(project.slug, en);
   }
   for (const model of project.models) {
-    schemas[sanitizeSchemaName(model.name)] = buildSchemaForModel(
-      project.slug,
-      model,
-      knownSchemas,
-      enumValuesByName
-    );
+    schemas[sanitizeSchemaName(model.name)] = buildSchemaForModel(project.slug, model, modelCtx);
   }
 
   const paths: Record<string, Record<string, Record<string, unknown>>> = {};
   const usedIds = new Set<string>();
   let anyAuth = false;
   let emittedOps = 0;
-  for (const ep of codeEndpoints) {
-    const openApiPath = toOpenApiPathTemplate(ep.path);
+  for (const { ep, openApiPath } of assignCanonicalOpenApiPaths(codeEndpoints)) {
     const methodKey = ep.method.toLowerCase();
     const pathItem = paths[openApiPath] ?? {};
     const { operation, usesAuth } = buildOperationObject(project.slug, ep, openApiPath, {

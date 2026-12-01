@@ -221,7 +221,7 @@ function isFastApiOpenApiDisabledInCode(pyFiles: readonly string[]): boolean {
     let m = FASTAPI_CTOR_RE.exec(content);
     while (m !== null) {
       const openIdx = content.indexOf('(', m.index);
-      const args = openIdx >= 0 ? sliceBalancedParenCall(content, openIdx, 600) : '';
+      const args = sliceBalancedParenCall(content, openIdx, 600);
       if (OPENAPI_URL_NONE_RE.test(args)) sawDisabled = true;
       else sawEnabled = true;
       m = FASTAPI_CTOR_RE.exec(content);
@@ -243,8 +243,8 @@ function stripHashComments(raw: string): string {
 function hasPythonPkgToken(lowerText: string, pkg: string): boolean {
   let idx = lowerText.indexOf(pkg);
   while (idx >= 0) {
-    const before = idx === 0 ? ' ' : (lowerText[idx - 1] ?? ' ');
-    const after = lowerText[idx + pkg.length] ?? ' ';
+    const before = idx > 0 ? lowerText.charAt(idx - 1) : '';
+    const after = lowerText.charAt(idx + pkg.length);
     if (!/[a-z0-9_-]/.test(before) && !/[a-z0-9_-]/.test(after)) return true;
     idx = lowerText.indexOf(pkg, idx + pkg.length);
   }

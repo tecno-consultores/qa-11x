@@ -66,24 +66,27 @@ function normalizeTableToken(raw: string): string {
 }
 
 function extractShortTableName(norm: string): string {
-  return norm.includes('.') ? (norm.split('.').pop() ?? '') : '';
+  const dotIdx = norm.lastIndexOf('.');
+  return dotIdx >= 0 ? norm.slice(dotIdx + 1) : '';
 }
 
 function upgradeBareTableBucket(
   registry: TableRegistry,
-  bareNorm: string,
-  qualifiedNorm: string,
-  qualifiedDisplay: string
+  spec: {
+    readonly bareNorm: string;
+    readonly bare: ResourceUsageBucket;
+    readonly qualifiedNorm: string;
+    readonly qualifiedDisplay: string;
+  }
 ): ResourceUsageBucket {
-  const bare = registry.byNorm.get(bareNorm);
-  registry.byNorm.delete(bareNorm);
+  registry.byNorm.delete(spec.bareNorm);
   const upgraded: ResourceUsageBucket = {
-    displayName: qualifiedDisplay,
-    projects: new Set(bare ? bare.projects : []),
-    locations: new Set(bare ? bare.locations : []),
+    displayName: spec.qualifiedDisplay,
+    projects: new Set(spec.bare.projects),
+    locations: new Set(spec.bare.locations),
   };
-  registry.byNorm.set(qualifiedNorm, upgraded);
-  registry.shortToFullNorm.set(bareNorm, qualifiedNorm);
+  registry.byNorm.set(spec.qualifiedNorm, upgraded);
+  registry.shortToFullNorm.set(spec.bareNorm, spec.qualifiedNorm);
   return upgraded;
 }
 
@@ -97,8 +100,15 @@ function addTableUsage(
   const norm = display.toLowerCase();
   if (!norm) return;
   const shortName = extractShortTableName(norm);
-  if (shortName && !registry.byNorm.has(norm) && registry.byNorm.has(shortName)) {
-    const upgraded = upgradeBareTableBucket(registry, shortName, norm, display);
+  const bareBucket =
+    shortName && !registry.byNorm.has(norm) ? registry.byNorm.get(shortName) : undefined;
+  if (bareBucket) {
+    const upgraded = upgradeBareTableBucket(registry, {
+      bareNorm: shortName,
+      bare: bareBucket,
+      qualifiedNorm: norm,
+      qualifiedDisplay: display,
+    });
     upgraded.projects.add(slug);
     upgraded.locations.add(location);
     return;
@@ -158,15 +168,14 @@ function scanSqlLinesForTables(
   ctx: { readonly slug: string; readonly relFile: string; readonly registry: TableRegistry }
 ): void {
   const isSqlFile = ctx.relFile.toLowerCase().endsWith('.sql');
-  for (let i = 0; i < lines.length; i += 1) {
-    const line = lines[i] ?? '';
+  for (const [i, line] of lines.entries()) {
     const trimmed = line.trim();
     if (isNonSqlCodeLine(trimmed)) continue;
     const hasSqlContext = isSqlFile || SQL_CLAUSE_RE.test(line) || SQL_UPDATE_SET_RE.test(line);
     SQL_TABLE_REF_RE.lastIndex = 0;
     let m = SQL_TABLE_REF_RE.exec(line);
     while (m !== null) {
-      const rawToken = m[1] ?? '';
+      const rawToken = m[0].slice(m[0].search(/\s/) + 1).trim();
       const norm = normalizeTableToken(rawToken);
       if (isKnownOrQualifiedSqlTable(norm, ctx.registry, hasSqlContext)) {
         addTableUsage(ctx.registry, rawToken, ctx.slug, `${ctx.slug}/${ctx.relFile}:L${i + 1}`);

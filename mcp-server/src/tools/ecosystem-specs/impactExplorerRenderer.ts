@@ -197,12 +197,40 @@ const EXPLORER_JS = `
     ty: 24,
     dragging: false,
     dragMoved: false,
+    dragStartedOnNode: false,
     suppressClick: false,
+    suppressClickTimer: null,
+    copyResetTimer: null,
     dragDownX: 0,
     dragDownY: 0,
     dragStartX: 0,
     dragStartY: 0,
   };
+
+  function clearSuppressClickTimer() {
+    if (state.suppressClickTimer !== null) {
+      clearTimeout(state.suppressClickTimer);
+      state.suppressClickTimer = null;
+    }
+  }
+
+  function clearCopyResetTimer() {
+    if (state.copyResetTimer !== null) {
+      clearTimeout(state.copyResetTimer);
+      state.copyResetTimer = null;
+    }
+  }
+
+  function isInsideNodeCard(target) {
+    let cur = target;
+    while (cur) {
+      if (typeof cur.getAttribute === 'function' && cur.getAttribute('data-node-id')) {
+        return true;
+      }
+      cur = cur.parentNode || null;
+    }
+    return false;
+  }
 
   const svgEl = document.getElementById('impact-svg');
   const SVG_NS = svgEl.namespaceURI;
@@ -316,8 +344,12 @@ const EXPLORER_JS = `
 
   function copyMarkdownText(text, btn) {
     const done = () => {
+      clearCopyResetTimer();
       btn.textContent = 'Copiado al portapapeles';
-      setTimeout(() => { btn.textContent = COPY_BTN_LABEL; }, 1600);
+      state.copyResetTimer = setTimeout(() => {
+        state.copyResetTimer = null;
+        btn.textContent = COPY_BTN_LABEL;
+      }, 1600);
     };
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(text).then(done).catch(() => {
@@ -369,6 +401,7 @@ const EXPLORER_JS = `
   }
 
   function renderDetailPanel(impact) {
+    clearCopyResetTimer();
     const node = state.selectedId ? NODE_BY_ID.get(state.selectedId) : null;
     if (!node) {
       const hint = el('div');
@@ -501,7 +534,12 @@ const EXPLORER_JS = `
       else if (isUp) { stroke = '#f59e0b'; fill = '#451a03'; }
       else if (isDown) { stroke = '#10b981'; fill = '#064e3b'; }
 
-      const g = svgNode('g', { transform: 'translate(' + p.x + ',' + p.y + ')', opacity, style: 'cursor:pointer' });
+      const g = svgNode('g', {
+        'data-node-id': node.id,
+        transform: 'translate(' + p.x + ',' + p.y + ')',
+        opacity,
+        style: 'cursor:pointer',
+      });
       g.appendChild(svgNode('rect', { width: cardW, height: cardH, rx: 8, fill, stroke, 'stroke-width': isSel ? 2.6 : 1.4 }));
       const shortLabel = node.label.length > 26 ? node.label.slice(0, 25) + '…' : node.label;
       const rawSub = node.project_slug + ' · ' + node.kind;
@@ -513,6 +551,7 @@ const EXPLORER_JS = `
         ev.stopPropagation();
         if (state.suppressClick) {
           state.suppressClick = false;
+          clearSuppressClickTimer();
           return;
         }
         selectNode(node.id);
@@ -598,13 +637,20 @@ const EXPLORER_JS = `
     applyViewportTransform();
   }, { passive: false });
   canvasWrap.addEventListener('mousedown', (ev) => {
+    clearSuppressClickTimer();
+    state.suppressClick = false;
     state.dragging = true;
     state.dragMoved = false;
+    state.dragStartedOnNode = isInsideNodeCard(ev.target);
     state.dragDownX = ev.clientX;
     state.dragDownY = ev.clientY;
     state.dragStartX = ev.clientX - state.tx;
     state.dragStartY = ev.clientY - state.ty;
     canvasWrap.classList.add('dragging');
+  });
+  canvasWrap.addEventListener('click', () => {
+    state.suppressClick = false;
+    clearSuppressClickTimer();
   });
   window.addEventListener('mousemove', (ev) => {
     if (!state.dragging) return;
@@ -616,9 +662,17 @@ const EXPLORER_JS = `
     applyViewportTransform();
   });
   window.addEventListener('mouseup', () => {
-    if (state.dragging && state.dragMoved) state.suppressClick = true;
+    if (state.dragging && state.dragMoved && state.dragStartedOnNode) {
+      state.suppressClick = true;
+      clearSuppressClickTimer();
+      state.suppressClickTimer = setTimeout(() => {
+        state.suppressClick = false;
+        state.suppressClickTimer = null;
+      }, 0);
+    }
     state.dragging = false;
     state.dragMoved = false;
+    state.dragStartedOnNode = false;
     canvasWrap.classList.remove('dragging');
   });
   window.addEventListener('keydown', (ev) => {

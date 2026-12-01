@@ -176,6 +176,16 @@ export interface DotnetEnvHelpers {
   ) => { readonly category: EnvCategory; readonly sanitizedSample?: string };
 }
 
+function headBeforeChar(text: string, ch: string): string {
+  const idx = text.indexOf(ch);
+  return idx >= 0 ? text.slice(0, idx) : text;
+}
+
+function tailAfterLastChar(text: string, ch: string): string {
+  const idx = text.lastIndexOf(ch);
+  return idx >= 0 ? text.slice(idx + 1) : text;
+}
+
 function stripCsModifiers(raw: string): string {
   let cur = raw.trimStart();
   let changed = true;
@@ -274,7 +284,7 @@ function unwrapInnermostModelName(rawType: string): string | undefined {
     const open = cur.indexOf('<');
     cur = extractLastGenericArg(cur.slice(open + 1, -1));
   }
-  const lastSeg = cur.split('.').pop()?.trim() ?? '';
+  const lastSeg = tailAfterLastChar(cur, '.').trim();
   return /^[A-Z]\w*$/.test(lastSeg) && !IGNORED_RETURN_MODELS.has(lastSeg) ? lastSeg : undefined;
 }
 
@@ -297,9 +307,8 @@ function readFileLines(projectAbs: string, relFile: string): string[] {
 
 function joinStatementLines(lines: readonly string[], startIdx: number, maxSpan: number): string {
   const parts: string[] = [];
-  const end = Math.min(lines.length, startIdx + maxSpan);
-  for (let i = startIdx; i < end; i += 1) {
-    const seg = (lines[i] ?? '').trim();
+  for (const raw of lines.slice(startIdx, startIdx + maxSpan)) {
+    const seg = raw.trim();
     parts.push(seg);
     if (seg.includes(';') || seg.includes('{')) break;
   }
@@ -369,7 +378,7 @@ interface PendingMethodAttrs {
   httpVerb?: HttpVerb;
   httpTemplate?: string;
   routeTemplate?: string;
-  httpLine?: number;
+  httpLine: number;
   authGuards: string[];
   allowAnonymous: boolean;
   statusCodes: number[];
@@ -377,7 +386,7 @@ interface PendingMethodAttrs {
 }
 
 function createEmptyPendingAttrs(): PendingMethodAttrs {
-  return { authGuards: [], allowAnonymous: false, statusCodes: [] };
+  return { httpLine: 0, authGuards: [], allowAnonymous: false, statusCodes: [] };
 }
 
 function applyProducesAttr(trimmed: string, pending: PendingMethodAttrs): boolean {
@@ -387,7 +396,7 @@ function applyProducesAttr(trimmed: string, pending: PendingMethodAttrs): boolea
   const paren = extractParenSegmentAfter(tail, 0) ?? '';
   const codeM = STATUS_CODE_NUM_RE.exec(paren);
   if (codeM?.[1]) pending.statusCodes.push(Number(codeM[1]));
-  const genM = GENERIC_TYPE_ARG_RE.exec(tail.split('(', 1)[0] ?? '');
+  const genM = GENERIC_TYPE_ARG_RE.exec(headBeforeChar(tail, '('));
   const typeofHead = TYPEOF_HEAD_RE.exec(paren);
   const typeofRaw = typeofHead ? extractParenSegmentAfter(paren, typeofHead.index) : null;
   const candidate = genM?.[1] ?? (typeofRaw ? unwrapInnermostModelName(typeofRaw) : undefined);
@@ -408,9 +417,9 @@ function applyAttributeLine(
 ): boolean {
   if (!trimmed.startsWith('[')) return false;
   let matched = false;
-  const routeM = ROUTE_ATTR_RE.exec(trimmed);
-  if (routeM) {
-    pending.routeTemplate = routeM[1] ?? '';
+  const routeArg = ROUTE_ATTR_RE.exec(trimmed)?.[1];
+  if (routeArg !== undefined) {
+    pending.routeTemplate = routeArg;
     matched = true;
   }
   const httpM = HTTP_ATTR_HEAD_RE.exec(trimmed);
@@ -441,8 +450,8 @@ function extractQueryParamsFromSig(paramsStr: string): string[] {
   for (const rawSeg of paramsStr.split(',')) {
     if (!rawSeg.includes('[FromQuery')) continue;
     const named = FROM_QUERY_NAME_RE.exec(rawSeg)?.[1];
-    const cleanTail = rawSeg.split('=')[0]?.trim() ?? '';
-    const lastToken = cleanTail.split(/\s+/).pop() ?? '';
+    const cleanTail = headBeforeChar(rawSeg, '=').trim().replace(/\s+/g, ' ');
+    const lastToken = tailAfterLastChar(cleanTail, ' ');
     const candidate = named ?? (CS_IDENT_RE.test(lastToken) ? lastToken : '');
     if (candidate && !out.includes(candidate)) out.push(candidate);
   }
@@ -463,8 +472,8 @@ function parseControllerMethodSignature(
   const sigMatch = parseCsMethodHead(stripCsModifiers(joined));
   if (!sigMatch) return null;
   const openIdx = joined.indexOf('(');
-  const closeIdx = openIdx >= 0 ? findMatchingParenClose(joined, openIdx) : -1;
-  const paramsStr = openIdx >= 0 && closeIdx > openIdx ? joined.slice(openIdx + 1, closeIdx) : '';
+  const closeIdx = findMatchingParenClose(joined, openIdx);
+  const paramsStr = closeIdx > openIdx ? joined.slice(openIdx + 1, closeIdx) : '';
   const rawBodyType = FROM_BODY_RE.exec(paramsStr)?.[1];
   const requestModel = rawBodyType ? unwrapInnermostModelName(rawBodyType) : undefined;
   const responseModel = unwrapInnermostModelName(sigMatch.returnType) ?? producesModel;
@@ -506,10 +515,9 @@ function recordDotnetEndpoint(
 function emitControllerActionEndpoint(
   lines: readonly string[],
   sigIdx: number,
+  verb: HttpVerb,
   state: ControllerFileState
 ): void {
-  const verb = state.pending.httpVerb;
-  if (!verb) return;
   const parsedSig = parseControllerMethodSignature(lines, sigIdx, state.pending.producesModel);
   if (!parsedSig) return;
   const rawTemplate = state.pending.httpTemplate || state.pending.routeTemplate || '';
@@ -530,7 +538,7 @@ function emitControllerActionEndpoint(
     framework: FW_ASPNET_CORE,
     source_kind: 'code',
     file: state.relFile,
-    line: state.pending.httpLine ?? sigIdx + 1,
+    line: state.pending.httpLine,
     handler_name: parsedSig.handlerName,
     ...(pathParams.length > 0 ? { path_params: pathParams } : {}),
     ...(parsedSig.queryParams.length > 0 ? { query_params: parsedSig.queryParams } : {}),
@@ -542,8 +550,12 @@ function emitControllerActionEndpoint(
   state.pending = createEmptyPendingAttrs();
 }
 
-function scanControllerLine(lines: readonly string[], idx: number, state: ControllerFileState): void {
-  const trimmed = (lines[idx] ?? '').trim();
+function scanControllerLine(
+  lines: readonly string[],
+  idx: number,
+  trimmed: string,
+  state: ControllerFileState
+): void {
   const ctrlM = CLASS_CTRL_RE.exec(trimmed);
   if (ctrlM?.[1]) {
     state.inController = true;
@@ -561,7 +573,7 @@ function scanControllerLine(lines: readonly string[], idx: number, state: Contro
     return;
   }
   if (state.inController && state.pending.httpVerb && !trimmed.startsWith('[')) {
-    emitControllerActionEndpoint(lines, idx, state);
+    emitControllerActionEndpoint(lines, idx, state.pending.httpVerb, state);
   }
 }
 
@@ -585,7 +597,7 @@ function extractMinimalProducesInfo(stmt: string): {
   const m = MINIMAL_PRODUCES_HEAD_RE.exec(stmt);
   if (!m) return {};
   const tail = stmt.slice(m.index);
-  const head = tail.split('(', 1)[0] ?? '';
+  const head = headBeforeChar(tail, '(');
   const responseModel = GENERIC_TYPE_ARG_RE.exec(head)?.[1];
   const paren = extractParenSegmentAfter(tail, 0) ?? '';
   const codeM = STATUS_CODE_NUM_RE.exec(paren);
@@ -618,21 +630,24 @@ function buildMinimalOptionalMeta(
 function emitMinimalApiRoute(
   lines: readonly string[],
   idx: number,
-  groupPrefixes: ReadonlyMap<string, MinimalGroupMeta>,
-  state: ControllerFileState
+  line: string,
+  ctx: {
+    readonly groupPrefixes: ReadonlyMap<string, MinimalGroupMeta>;
+    readonly state: ControllerFileState;
+  }
 ): void {
-  const verbM = MAP_VERB_RE.exec(lines[idx] ?? '');
-  const verb = verbM?.[2] ? state.helpers.toHttpVerb(verbM[2]) : null;
+  const verbM = MAP_VERB_RE.exec(line);
+  const verb = verbM?.[2] ? ctx.state.helpers.toHttpVerb(verbM[2]) : null;
   if (!verbM?.[1] || verbM[3] === undefined || !verb) return;
   const stmt = joinStatementLines(lines, idx, 5);
-  const grpInfo = groupPrefixes.get(verbM[1]);
-  const fullPath = grpInfo ? state.helpers.joinRoutePaths(grpInfo.prefix, verbM[3]) : verbM[3];
-  recordDotnetEndpoint(state, {
+  const grpInfo = ctx.groupPrefixes.get(verbM[1]);
+  const fullPath = grpInfo ? ctx.state.helpers.joinRoutePaths(grpInfo.prefix, verbM[3]) : verbM[3];
+  recordDotnetEndpoint(ctx.state, {
     method: verb,
     path: fullPath,
     framework: FW_ASPNET_MINIMAL,
     source_kind: 'code',
-    file: state.relFile,
+    file: ctx.state.relFile,
     line: idx + 1,
     ...buildMinimalOptionalMeta(stmt, fullPath, grpInfo?.authGuard),
   });
@@ -652,21 +667,22 @@ function scanMinimalApisInFile(lines: readonly string[], state: ControllerFileSt
       });
       continue;
     }
-    emitMinimalApiRoute(lines, i, groupPrefixes, state);
+    emitMinimalApiRoute(lines, i, line, { groupPrefixes, state });
   }
 }
 
 function parsePositionalRecordFields(declLine: string): DomainModelField[] {
   const open = declLine.indexOf('(');
-  const close = open >= 0 ? findMatchingParenClose(declLine, open) : -1;
-  if (open < 0 || close <= open) return [];
+  if (open < 0) return [];
+  const close = findMatchingParenClose(declLine, open);
+  if (close <= open) return [];
   const fields: DomainModelField[] = [];
   for (const part of declLine.slice(open + 1, close).split(',')) {
-    const clean = part.split('=')[0]?.trim() ?? '';
-    const tokens = clean.split(/\s+/).filter(Boolean);
-    if (tokens.length < 2) continue;
-    const name = tokens[tokens.length - 1] ?? '';
-    const rawType = tokens.slice(0, -1).join(' ');
+    const clean = headBeforeChar(part, '=').trim().replace(/\s+/g, ' ');
+    const lastSpace = clean.lastIndexOf(' ');
+    if (lastSpace <= 0) continue;
+    const rawType = clean.slice(0, lastSpace).trim();
+    const name = clean.slice(lastSpace + 1).trim();
     if (!CS_IDENT_RE.test(name)) continue;
     const isNullable = rawType.endsWith('?') || rawType.startsWith('Nullable<');
     fields.push({ name, type: rawType, required: !isNullable });
@@ -723,14 +739,12 @@ function parseCsharpClassBody(
   const acc: CsharpBodyScanState = { nextRequired: false, fields: [], relations: [] };
   let depth = 0;
   let opened = false;
-  const limit = Math.min(lines.length, startIdx + MAX_BLOCK_LINES);
 
-  for (let i = startIdx; i < limit; i += 1) {
-    const line = lines[i] ?? '';
+  for (const [offset, line] of lines.slice(startIdx, startIdx + MAX_BLOCK_LINES).entries()) {
     const braces = countBraceDelta(line);
     depth += braces.delta;
     if (braces.hasOpen) opened = true;
-    if (i > startIdx && depth >= 1) {
+    if (offset > 0 && depth >= 1) {
       stepCsharpBodyLine(line.trim(), acc);
     }
     if (opened && depth <= 0) break;
@@ -738,20 +752,23 @@ function parseCsharpClassBody(
   return { fields: acc.fields, relations: acc.relations };
 }
 
-function extractCsharpEnumValues(lines: readonly string[], headIdx: number): string[] {
+function extractCsharpEnumValues(
+  lines: readonly string[],
+  headIdx: number,
+  headLine: string
+): string[] {
   const values: string[] = [];
-  let opened = (lines[headIdx] ?? '').includes('{');
-  const limit = Math.min(lines.length, headIdx + MAX_BLOCK_LINES);
-  for (let i = headIdx + 1; i < limit; i += 1) {
-    const trimmed = (lines[i] ?? '').trim();
+  let opened = headLine.includes('{');
+  for (const raw of lines.slice(headIdx + 1, headIdx + MAX_BLOCK_LINES)) {
+    const trimmed = raw.trim();
     if (!opened) {
       if (trimmed.includes('{')) opened = true;
       continue;
     }
     if (trimmed.startsWith('}')) break;
     if (!trimmed || trimmed.startsWith('//') || trimmed.startsWith('[')) continue;
-    const member = trimmed.split(/[=,/\s]/, 1)[0]?.trim() ?? '';
-    if (CS_IDENT_RE.test(member)) values.push(member);
+    const member = /^([A-Za-z_]\w*)/.exec(trimmed)?.[1];
+    if (member) values.push(member);
   }
   return values;
 }
@@ -810,18 +827,17 @@ function extractCsharpModelShape(
 function tryRecordCsharpModel(
   lines: readonly string[],
   idx: number,
-  pendingTable: string | undefined,
+  meta: { readonly trimmed: string; readonly pendingTable?: string },
   ctx: CsharpModelScanContext
 ): boolean {
-  const trimmed = (lines[idx] ?? '').trim();
-  if (!trimmed.startsWith('public ')) return false;
-  const typeM = MODEL_TYPE_HEAD_RE.exec(stripCsModifiers(trimmed));
+  if (!meta.trimmed.startsWith('public ')) return false;
+  const typeM = MODEL_TYPE_HEAD_RE.exec(stripCsModifiers(meta.trimmed));
   if (!typeM?.[1]) return false;
   const modelName = typeM[1];
-  const tableName = pendingTable ?? ctx.fluentTables.get(modelName);
+  const tableName = meta.pendingTable ?? ctx.fluentTables.get(modelName);
   const isEfEntity = Boolean(tableName) || ctx.dbSetEntities.has(modelName);
   if (!isEfEntity && NON_MODEL_CLASS_SUFFIXES.some((s) => modelName.endsWith(s))) return true;
-  const { fields, relations } = extractCsharpModelShape(lines, idx, trimmed);
+  const { fields, relations } = extractCsharpModelShape(lines, idx, meta.trimmed);
   ctx.models.push({
     project_slug: ctx.projectSlug,
     name: modelName,
@@ -846,7 +862,7 @@ function scanCsharpModelsAndEnumsInFile(lines: readonly string[], ctx: CsharpMod
     }
     const enumM = CS_ENUM_DECL_RE.exec(trimmed);
     if (enumM?.[1]) {
-      const values = extractCsharpEnumValues(lines, i);
+      const values = extractCsharpEnumValues(lines, i, line);
       if (values.length > 0) {
         ctx.enums.push({
           project_slug: ctx.projectSlug,
@@ -859,7 +875,7 @@ function scanCsharpModelsAndEnumsInFile(lines: readonly string[], ctx: CsharpMod
       pendingTable = undefined;
       continue;
     }
-    if (tryRecordCsharpModel(lines, i, pendingTable, ctx)) {
+    if (tryRecordCsharpModel(lines, i, { trimmed, pendingTable }, ctx)) {
       pendingTable = undefined;
     }
   }
@@ -893,10 +909,10 @@ export function extractDotnetProviderArtifacts(
       pending: createEmptyPendingAttrs(),
       inController: false,
     };
-    for (let i = 0; i < lines.length; i += 1) {
-      const trimmed = (lines[i] ?? '').trim();
+    for (const [i, rawLine] of lines.entries()) {
+      const trimmed = rawLine.trim();
       if (!trimmed || trimmed.startsWith('//') || trimmed.startsWith('*')) continue;
-      scanControllerLine(lines, i, ctrlState);
+      scanControllerLine(lines, i, trimmed, ctrlState);
     }
     scanMinimalApisInFile(lines, ctrlState);
     scanCsharpModelsAndEnumsInFile(lines, {
@@ -922,8 +938,8 @@ function mapHttpClientMethodToVerb(methodName: string): HttpVerb {
 }
 
 function findEnclosingCsharpMethod(lines: readonly string[], idx: number): string | undefined {
-  for (let i = idx; i >= Math.max(0, idx - 30); i -= 1) {
-    const trimmed = (lines[i] ?? '').trim();
+  for (const raw of lines.slice(Math.max(0, idx - 30), idx + 1).reverse()) {
+    const trimmed = raw.trim();
     if (!/^(?:public|private|protected|internal)\s/.test(trimmed)) continue;
     const m = parseCsMethodHead(stripCsModifiers(trimmed));
     if (m) return m.name;
@@ -972,7 +988,7 @@ function extractMauiXamlViews(project: DiscoveredProject): UiViewEntry[] {
     if (!XAML_MAUI_ROOT_RE.test(content) && !XAML_VIEW_DIR_RE.test(relFile)) continue;
     const classAttr = XAML_CLASS_ATTR_RE.exec(content)?.[1];
     const fallbackName = path.basename(relFile, '.xaml');
-    const name = classAttr ? (classAttr.split('.').pop() ?? fallbackName) : fallbackName;
+    const name = classAttr ? tailAfterLastChar(classAttr, '.') : fallbackName;
     views.push({
       project_slug: project.slug,
       name,
@@ -1048,13 +1064,13 @@ function buildDotnetConsumerCallRecord(
   idx: number,
   filePrefix: string,
   meta: {
+    readonly line: string;
     readonly projectSlug: string;
     readonly relFile: string;
     readonly ctx: DotnetConsumerContext;
   }
 ): ConsumerHttpCall | null {
-  const line = lines[idx] ?? '';
-  const matched = matchDotnetHttpCallLine(line);
+  const matched = matchDotnetHttpCallLine(meta.line);
   if (!matched) return null;
   const parsed = normalizeDotnetCallUrl(matched.rawUrl, filePrefix, meta.ctx);
   if (!parsed) return null;
@@ -1095,6 +1111,7 @@ function scanCsharpConsumerFile(
     const trimmed = line.trim();
     if (!trimmed || trimmed.startsWith('//')) continue;
     const call = buildDotnetConsumerCallRecord(lines, i, filePrefix, {
+      line,
       projectSlug,
       relFile,
       ctx: opts.ctx,
@@ -1148,7 +1165,7 @@ function flattenJsonConfigEntries(
 }
 
 function findJsonKeyLine(lines: readonly string[], fullKey: string): number {
-  const leaf = fullKey.split(':').pop() ?? fullKey;
+  const leaf = tailAfterLastChar(fullKey, ':');
   const idx = lines.findIndex((ln) => ln.includes(`"${leaf}"`));
   return idx >= 0 ? idx + 1 : 1;
 }

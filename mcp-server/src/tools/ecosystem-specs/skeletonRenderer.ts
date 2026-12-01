@@ -203,9 +203,11 @@ function appendEnumsAndStateSection(doc: EcosystemInventoryDocument, lines: stri
     .find((e) => /status|state|phase/i.test(e.name) && e.values.length >= 2);
   if (!statusEnum) return;
   lines.push('', `### State Diagram Stub: \`${statusEnum.name}\``, '', MERMAID_OPEN, 'stateDiagram-v2');
-  lines.push(`  [*] --> ${sanitizeMermaidId(statusEnum.values[0] ?? 'INIT')}`);
-  for (let i = 0; i < statusEnum.values.length - 1; i += 1) {
-    lines.push(`  ${sanitizeMermaidId(statusEnum.values[i] ?? 'A')} --> ${sanitizeMermaidId(statusEnum.values[i + 1] ?? 'B')}`);
+  let prevState: string | null = null;
+  for (const val of statusEnum.values) {
+    const curState = sanitizeMermaidId(val);
+    lines.push(prevState === null ? `  [*] --> ${curState}` : `  ${prevState} --> ${curState}`);
+    prevState = curState;
   }
   lines.push(FENCE_CLOSE);
 }

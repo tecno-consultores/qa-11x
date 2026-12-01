@@ -15,7 +15,7 @@ type EndpointMetaFields = Pick<
   | 'access_policy'
 >;
 
-const IDENT_RE = /^[A-Za-z_]\w*$/;
+const PATH_PARAM_RE = /^[A-Za-z_][A-Za-z0-9_-]*$/;
 const PY_DEF_LINE_RE = /^def\s+([A-Za-z_]\w*)\s*\(/;
 const PY_STATUS_CODE_RE = /\bstatus_code\s*=\s*(?:status\.HTTP_|HTTP_)?(\d{3})(?!\d)/;
 const PY_RESPONSE_MODEL_RE = /\bresponse_model\s*=\s*(?:list\[)?([A-Z]\w*)\]?/;
@@ -56,19 +56,49 @@ const BUILTIN_PY_TYPES: ReadonlySet<string> = new Set([
   'HTTPAuthorizationCredentials',
 ]);
 
+export function cleanRouteParamToken(raw: string): string {
+  let start = 0;
+  let end = raw.length;
+  while (start < end && raw[start] === '*') start += 1;
+  while (end > start && raw[end - 1] === '?') end -= 1;
+  return raw.slice(start, end).trim();
+}
+
+export function stripRouteQueryOrHash(rawPath: string): string {
+  let depth = 0;
+  for (let i = 0; i < rawPath.length; i += 1) {
+    const ch = rawPath[i];
+    if (ch === '{') depth += 1;
+    else if (ch === '}' && depth > 0) depth -= 1;
+    else if (depth === 0 && (ch === '#' || (ch === '?' && rawPath[i + 1] !== '/'))) {
+      return rawPath.slice(0, i);
+    }
+  }
+  return rawPath;
+}
+
+export function isValidPathParamName(name: string): boolean {
+  return PATH_PARAM_RE.test(name);
+}
+
 function extractSegmentParamName(segment: string): string | null {
   if (segment.startsWith('{') && segment.endsWith('}')) {
-    const inner = segment.slice(1, -1).split(':')[0]?.trim() ?? '';
-    return IDENT_RE.test(inner) ? inner : null;
+    const innerBody = segment.slice(1, -1);
+    const sepIdx = innerBody.search(/[:=]/);
+    const raw = sepIdx >= 0 ? innerBody.slice(0, sepIdx) : innerBody;
+    const name = cleanRouteParamToken(raw.trim());
+    return PATH_PARAM_RE.test(name) ? name : null;
   }
   if (segment.startsWith('<') && segment.endsWith('>')) {
-    const parts = segment.slice(1, -1).split(':');
-    const name = (parts[parts.length - 1] ?? '').trim();
-    return IDENT_RE.test(name) ? name : null;
+    const innerBody = segment.slice(1, -1);
+    const colonIdx = innerBody.lastIndexOf(':');
+    const raw = colonIdx >= 0 ? innerBody.slice(colonIdx + 1) : innerBody;
+    const name = cleanRouteParamToken(raw.trim());
+    return PATH_PARAM_RE.test(name) ? name : null;
   }
   if (segment.startsWith(':')) {
-    const name = segment.slice(1).trim();
-    return IDENT_RE.test(name) ? name : null;
+    const name = cleanRouteParamToken(segment.slice(1).trim());
+    return PATH_PARAM_RE.test(name) ? name : null;
   }
   return null;
 }
@@ -76,7 +106,7 @@ function extractSegmentParamName(segment: string): string | null {
 export function extractPathParams(routePath: string): string[] {
   const params: string[] = [];
   const seen = new Set<string>();
-  for (const rawSeg of routePath.split('/')) {
+  for (const rawSeg of stripRouteQueryOrHash(routePath).split('/')) {
     const name = extractSegmentParamName(rawSeg.trim());
     if (name && !seen.has(name)) {
       seen.add(name);
@@ -123,10 +153,10 @@ function collectPythonSignatureBlock(
 ): { readonly sigText: string; readonly docSummary?: string } {
   const parts: string[] = [];
   let endIdx = defIdx;
-  for (let i = defIdx; i < Math.min(lines.length, defIdx + 12); i += 1) {
-    const ln = (lines[i] ?? '').trim();
+  for (const [offset, rawLine] of lines.slice(defIdx, defIdx + 12).entries()) {
+    const ln = rawLine.trim();
     parts.push(ln);
-    endIdx = i;
+    endIdx = defIdx + offset;
     if (ln.endsWith(':')) break;
   }
   const nextLine = (lines[endIdx + 1] ?? '').trimStart();
@@ -187,17 +217,18 @@ export function extractPythonEndpointMeta(
 ): EndpointMetaFields {
   const decParts: string[] = [];
   let defIdx = -1;
-  for (let i = decoratorIdx; i < Math.min(lines.length, decoratorIdx + 12); i += 1) {
-    const ln = lines[i] ?? '';
+  let defLine = '';
+  for (const [offset, ln] of lines.slice(decoratorIdx, decoratorIdx + 12).entries()) {
     if (PY_DEF_LINE_RE.test(stripPyAsync(ln))) {
-      defIdx = i;
+      defIdx = decoratorIdx + offset;
+      defLine = ln;
       break;
     }
     decParts.push(ln.trim());
   }
   const decoratorBlock = decParts.join(' ');
   const statusMatch = PY_STATUS_CODE_RE.exec(decoratorBlock);
-  const handlerMatch = defIdx >= 0 ? PY_DEF_LINE_RE.exec(stripPyAsync(lines[defIdx] ?? '')) : null;
+  const handlerMatch = defLine ? PY_DEF_LINE_RE.exec(stripPyAsync(defLine)) : null;
   const sig = defIdx >= 0 ? collectPythonSignatureBlock(lines, defIdx) : { sigText: '' };
   const queryParams = sig.sigText
     ? Array.from(
@@ -222,8 +253,9 @@ export function extractPythonEndpointMeta(
 }
 
 function findPrecedingJsDocSummary(lines: readonly string[], lineIdx: number): string | undefined {
-  for (let i = lineIdx - 1; i >= Math.max(0, lineIdx - 8); i -= 1) {
-    const trimmed = (lines[i] ?? '').trim();
+  const windowLines = lines.slice(Math.max(0, lineIdx - 8), lineIdx).reverse();
+  for (const raw of windowLines) {
+    const trimmed = raw.trim();
     if (trimmed.startsWith('/**') || trimmed === '') continue;
     const m = NODE_JSDOC_SUMMARY_RE.exec(trimmed);
     if (m?.[1]) return m[1].trim();
@@ -247,7 +279,7 @@ function parseNestMethodLine(line: string): ParsedNestMethodInfo | null {
   if (!nm?.[1]) return null;
   const openIdx = cleaned.indexOf('(');
   const closeIdx = cleaned.lastIndexOf(')');
-  const paramsStr = openIdx >= 0 && closeIdx > openIdx ? cleaned.slice(openIdx + 1, closeIdx) : '';
+  const paramsStr = closeIdx > openIdx ? cleaned.slice(openIdx + 1, closeIdx) : '';
   const bodyDto = NODE_BODY_DTO_RE.exec(paramsStr)?.[1];
   const queryParams = collectRegexGroupOne(paramsStr, NODE_QUERY_PARAM_RE);
   const tailAfterParams = closeIdx > openIdx ? cleaned.slice(closeIdx) : cleaned;
@@ -273,9 +305,8 @@ function scanNestWindow(
   let statusCode: number | undefined;
   let methodInfo: ParsedNestMethodInfo | undefined;
   const start = Math.max(0, lineIdx - 4);
-  const end = Math.min(lines.length, lineIdx + 6);
-  for (let i = start; i < end; i += 1) {
-    const ln = lines[i] ?? '';
+  for (const [offset, ln] of lines.slice(start, lineIdx + 6).entries()) {
+    const i = start + offset;
     const g = NODE_GUARD_RE.exec(ln);
     if (g?.[1]) guards.push(g[1].trim());
     const st = NODE_STATUS_RE.exec(ln);
@@ -339,9 +370,8 @@ function collectPhpGuards(windowText: string): string[] {
 
 function collectPhpRouteStatement(lines: readonly string[], lineIdx: number): string {
   const parts: string[] = [];
-  const end = Math.min(lines.length, lineIdx + 4);
-  for (let i = lineIdx; i < end; i += 1) {
-    const ln = (lines[i] ?? '').trim();
+  for (const raw of lines.slice(lineIdx, lineIdx + 4)) {
+    const ln = raw.trim();
     parts.push(ln);
     if (ln.includes(';')) break;
   }
@@ -350,8 +380,8 @@ function collectPhpRouteStatement(lines: readonly string[], lineIdx: number): st
 
 function collectPrecedingPhpAttributes(lines: readonly string[], lineIdx: number): string {
   const attrs: string[] = [];
-  for (let i = lineIdx - 1; i >= Math.max(0, lineIdx - 2); i -= 1) {
-    const trimmed = (lines[i] ?? '').trim();
+  for (const raw of lines.slice(Math.max(0, lineIdx - 2), lineIdx).reverse()) {
+    const trimmed = raw.trim();
     if (trimmed.startsWith('#[')) {
       attrs.push(trimmed);
     } else if (trimmed.length > 0) {

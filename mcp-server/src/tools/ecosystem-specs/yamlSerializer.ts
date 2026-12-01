@@ -12,14 +12,17 @@ const YAML_RESERVED_SCALARS: ReadonlySet<string> = new Set([
   'off',
   'y',
   'n',
+  '=',
+  '<<',
 ]);
 
-const YAML_DEC_MANTISSA_RE = /^[-+]?(?:\d+|\d+\.\d*|\.\d+)$/;
-const YAML_EXP_PART_RE = /^[-+]?\d+$/;
-const YAML_RADIX_NUM_RE = /^0[xob][0-9a-f]+$/i;
+const YAML_DEC_MANTISSA_RE = /^[-+]?(?:\d[\d_]*|\d[\d_]*\.[\d_]*|\.\d[\d_]*)$/;
+const YAML_EXP_PART_RE = /^[-+]?\d[\d_]*$/;
+const YAML_RADIX_NUM_RE = /^[-+]?0(?:x[0-9a-f_]+|o[0-7_]+|b[01_]+)$/i;
 const YAML_SPECIAL_NUM_RE = /^[-+]?\.(?:inf|nan)$/i;
-const YAML_ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}(?:$|[Tt ]\d{2}:\d{2})/;
-const YAML_DIGITS_RE = /^\d+$/;
+const YAML_ISO_DATE_RE = /^\d{4}-\d{1,2}-\d{1,2}(?:$|[Tt \t]\d{1,2}:\d{2})/;
+const YAML_DIGITS_RE = /^\d[\d_]*$/;
+const YAML_FRAC_DIGITS_RE = /^[\d_]*$/;
 const YAML_DOC_MARKER_RE = /^(?:---|\.\.\.)$/;
 const YAML_UNSAFE_START_RE = /^[-?:,[\]{}#&*!|>'"%@`]/;
 const YAML_UNSAFE_BODY_RE = /(?::\s|:\s*$|\s#|["'\\{}[\],\r\t\u0085\u2028\u2029]|\p{Cc})/u;
@@ -54,9 +57,19 @@ function isYamlDecimalNumber(value: string): boolean {
   );
 }
 
+function isYamlSexaLastPart(part: string): boolean {
+  const dotIdx = part.indexOf('.');
+  if (dotIdx < 0) return YAML_DIGITS_RE.test(part);
+  return YAML_DIGITS_RE.test(part.slice(0, dotIdx)) && YAML_FRAC_DIGITS_RE.test(part.slice(dotIdx + 1));
+}
+
 function isYamlSexagesimal(value: string): boolean {
-  const parts = value.split(':');
-  return parts.length >= 2 && parts.length <= 3 && parts.every((p) => YAML_DIGITS_RE.test(p));
+  const unsigned = value.startsWith('+') || value.startsWith('-') ? value.slice(1) : value;
+  const parts = unsigned.split(':');
+  if (parts.length < 2) return false;
+  return parts.every((p, idx) =>
+    idx === parts.length - 1 ? isYamlSexaLastPart(p) : YAML_DIGITS_RE.test(p)
+  );
 }
 
 function isYamlNumericString(value: string): boolean {
@@ -112,9 +125,9 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 function isMultilineBlockEligible(value: unknown): value is string {
   if (typeof value !== 'string' || !value.includes('\n')) return false;
   if (YAML_NON_LF_BLOCK_UNSAFE_RE.test(value.replace(/\n/g, ''))) return false;
-  if (/^\n+$/.test(value) || value.endsWith('\n\n')) return false;
-  const firstNonEmpty = value.split('\n').find((ln) => ln.length > 0) ?? '';
-  return !firstNonEmpty.startsWith(' ');
+  if (value.endsWith('\n\n')) return false;
+  const firstNonEmpty = value.split('\n').find((ln) => ln.length > 0);
+  return Boolean(firstNonEmpty && !firstNonEmpty.startsWith(' '));
 }
 
 function renderMultilineBlock(
@@ -196,11 +209,9 @@ function renderObjectEntries(
   firstLinePrefix?: string
 ): void {
   const pad = ' '.repeat(indent);
-  for (let i = 0; i < entries.length; i += 1) {
-    const entry = entries[i];
-    if (!entry) continue;
+  for (const [i, [key, val]] of entries.entries()) {
     const prefix = i === 0 && firstLinePrefix !== undefined ? firstLinePrefix : pad;
-    renderObjectEntry(entry[0], entry[1], { prefix, indent, lines });
+    renderObjectEntry(key, val, { prefix, indent, lines });
   }
 }
 

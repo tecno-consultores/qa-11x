@@ -5,6 +5,7 @@ import type { execFile } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import * as vm from 'node:vm';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -40,17 +41,25 @@ import {
 import { detectProjectApiDocs } from '../src/tools/ecosystem-specs/apiDocsDetector.js';
 import { extractAsyncAndExternalArtifacts } from '../src/tools/ecosystem-specs/asyncAndExternalExtractor.js';
 import {
+  buildAndWriteEcosystemImpactGraph,
+  correlateSharedIntegrations,
+} from '../src/tools/ecosystem-specs/crossRepoImpactGraph.js';
+import {
   escapeEmbeddedJsonForHtml,
   escapeHtmlText,
   renderImpactExplorerHtml,
 } from '../src/tools/ecosystem-specs/impactExplorerRenderer.js';
-import { buildOpenApi31Document } from '../src/tools/ecosystem-specs/openapiGenerator.js';
+import {
+  buildOpenApi31Document,
+  generateProjectOpenApiContracts,
+} from '../src/tools/ecosystem-specs/openapiGenerator.js';
 import { renderEcosystemSkeletons } from '../src/tools/ecosystem-specs/skeletonRenderer.js';
 import {
   formatYamlKey,
   serializeToYaml,
 } from '../src/tools/ecosystem-specs/yamlSerializer.js';
 import {
+  extractNodeEndpointMeta,
   extractOpenApiOpMeta,
   extractPathParams,
   extractPhpEndpointMeta,
@@ -3348,5 +3357,1139 @@ describe('Tool #20 analyze_ecosystem_specs & Zero-Footprint Multi-Project Revers
     expect(advHtml).toContain('COPY_BTN_LABEL');
     expect(advHtml).toContain('state.suppressClick');
     expect(advHtml).toContain('Sin nodos que coincidan con los filtros activos.');
+  });
+
+  it('enforces OpenAPI 3.1.0 path hierarchy deduplication, hyphenated/ASP.NET path params, model-ref examples, query deduplication, and YAML 1.2 signed/underscore quoting', () => {
+    // 1. extractPathParams handles hyphens, ASP.NET optional ?, catch-all *, route defaults, and query/hash stripping
+    expect(extractPathParams('/api/items/{item-id}')).toEqual(['item-id']);
+    expect(extractPathParams('/api/items/{id?}')).toEqual(['id']);
+    expect(extractPathParams('/api/files/{*slug}/{**catch-all}')).toEqual(['slug', 'catch-all']);
+    expect(extractPathParams('/api/orders/{id:int?}?include=items#top')).toEqual(['id']);
+    expect(extractPathParams('/api/items/{item-code=default}/:opt-id?/<uuid:ref-id>')).toEqual([
+      'item-code',
+      'opt-id',
+      'ref-id',
+    ]);
+
+    // 2. YAML 1.2 / PyYAML scalar quoting for signed radix, underscore numbers, signed/fractional sexagesimal, and reserved '=' / '<<'
+    const strictYaml = serializeToYaml({
+      plusHex: '+0x10',
+      minusHex: '-0x10',
+      underHex: '0x1_0',
+      plusBin: '+0b101',
+      minusBin: '-0b101',
+      underBin: '0b10_1',
+      plusOct: '+0o77',
+      underOct: '07_7',
+      plusSexa: '+12:30',
+      minusSexa: '-12:30',
+      fracSexa: '12:30.5',
+      plusFracSexa: '+12:30.5',
+      underSexa: '1_2:30',
+      quadSexa: '1:2:3:4',
+      underInt: '1_000',
+      plusUnderInt: '+1_000',
+      underFloat: '1_000.5',
+      underSci: '1_000e5',
+      shortDate: '2026-1-5',
+      eqVal: '=',
+      mergeKey: '<<',
+      onlyLf: '\n',
+      plainStr: 'plain_text',
+      versionStr: 'v1_0',
+    });
+    expect(strictYaml).toContain('plusHex: "+0x10"');
+    expect(strictYaml).toContain('minusHex: "-0x10"');
+    expect(strictYaml).toContain('underHex: "0x1_0"');
+    expect(strictYaml).toContain('plusBin: "+0b101"');
+    expect(strictYaml).toContain('minusBin: "-0b101"');
+    expect(strictYaml).toContain('underBin: "0b10_1"');
+    expect(strictYaml).toContain('plusOct: "+0o77"');
+    expect(strictYaml).toContain('underOct: "07_7"');
+    expect(strictYaml).toContain('plusSexa: "+12:30"');
+    expect(strictYaml).toContain('minusSexa: "-12:30"');
+    expect(strictYaml).toContain('fracSexa: "12:30.5"');
+    expect(strictYaml).toContain('plusFracSexa: "+12:30.5"');
+    expect(strictYaml).toContain('underSexa: "1_2:30"');
+    expect(strictYaml).toContain('quadSexa: "1:2:3:4"');
+    expect(strictYaml).toContain('underInt: "1_000"');
+    expect(strictYaml).toContain('plusUnderInt: "+1_000"');
+    expect(strictYaml).toContain('underFloat: "1_000.5"');
+    expect(strictYaml).toContain('underSci: "1_000e5"');
+    expect(strictYaml).toContain('shortDate: "2026-1-5"');
+    expect(strictYaml).toContain('eqVal: "="');
+    expect(strictYaml).toContain('mergeKey: "<<"');
+    expect(strictYaml).toContain('onlyLf: "\\n"');
+    expect(strictYaml).toContain('plainStr: plain_text');
+    expect(strictYaml).toContain('versionStr: v1_0');
+
+    // 3. OpenAPI 3.1.0 strict document checks
+    const proj = {
+      slug: 'conformance-api',
+      name: 'Conformance API',
+      relative_path: 'conformance-api',
+      role: 'api' as const,
+      stacks: ['dotnet' as const],
+      manifest_files: ['Api.csproj'],
+      api_docs: { status: 'none' as const, static_spec_files: [], runtime_frameworks: [], evidence: [] },
+      graph: {
+        status: 'SKIPPED_BUILD_DISABLED' as const,
+        graph_dir_rel: 'a/.graphs/c',
+        graph_json_rel: 'a/.graphs/c/graph.json',
+        graph_report_rel: 'a/.graphs/c/GRAPH_REPORT.md',
+        graph_exists: false,
+        report_exists: false,
+        nodes_count: 0,
+        links_count: 0,
+        communities_count: 0,
+        communities: [],
+        cycles: [],
+        file_cycles: [],
+        god_modules: [],
+        top_hub_nodes: [],
+      },
+      api_base_prefixes: [],
+      endpoints: [
+        {
+          project_slug: 'conformance-api',
+          method: 'GET' as const,
+          path: '/api/items/{item-id}',
+          normalized_path: '/api/items/{param}',
+          framework: 'aspnet-core',
+          source_kind: 'code' as const,
+          file: 'ItemsController.cs',
+          line: 10,
+          query_params: ['page', 'limit', 'page', '   ', 'limit'],
+        },
+        {
+          project_slug: 'conformance-api',
+          method: 'GET' as const,
+          path: '/api/orders/{id}',
+          normalized_path: '/api/orders/{param}',
+          framework: 'aspnet-core',
+          source_kind: 'code' as const,
+          file: 'OrdersController.cs',
+          line: 20,
+          handler_name: 'dupOp',
+        },
+        {
+          project_slug: 'conformance-api',
+          method: 'DELETE' as const,
+          path: '/api/orders/{orderId:guid}',
+          normalized_path: '/api/orders/{param}',
+          framework: 'aspnet-core',
+          source_kind: 'code' as const,
+          file: 'OrdersController.cs',
+          line: 30,
+          handler_name: 'dupOp',
+        },
+        {
+          project_slug: 'conformance-api',
+          method: 'GET' as const,
+          path: '/api/widgets/{}',
+          normalized_path: '/api/widgets/{param}',
+          framework: 'aspnet-core',
+          source_kind: 'code' as const,
+          file: 'WidgetsController.cs',
+          line: 40,
+          handler_name: 'dupOp',
+        },
+        {
+          project_slug: 'conformance-api',
+          method: 'POST' as const,
+          path: '/api/widgets/{widgetId}',
+          normalized_path: '/api/widgets/{param}',
+          framework: 'aspnet-core',
+          source_kind: 'code' as const,
+          file: 'WidgetsController.cs',
+          line: 45,
+        },
+        {
+          project_slug: 'conformance-api',
+          method: 'GET' as const,
+          path: 'api/rel/{order.id}',
+          normalized_path: '/api/rel/{param}',
+          framework: 'aspnet-core',
+          source_kind: 'code' as const,
+          file: 'RelController.cs',
+          line: 50,
+        },
+        {
+          project_slug: 'conformance-api',
+          method: 'GET' as const,
+          path: '/',
+          normalized_path: '/',
+          framework: 'aspnet-core',
+          source_kind: 'code' as const,
+          file: 'RootController.cs',
+          line: 55,
+        },
+      ],
+      models: [
+        {
+          project_slug: 'conformance-api',
+          name: 'CustomerDto',
+          kind: 'csharp-dto',
+          file: 'Models.cs',
+          line: 1,
+          fields: [
+            { name: 'id', type: 'int', required: true },
+            { name: 'email', type: 'string', required: true },
+          ],
+        },
+        {
+          project_slug: 'conformance-api',
+          name: 'EmptyModelDto',
+          kind: 'csharp-dto',
+          file: 'Models.cs',
+          line: 8,
+        },
+        {
+          project_slug: 'conformance-api',
+          name: 'OrderEnvelopeDto',
+          kind: 'csharp-dto',
+          file: 'Models.cs',
+          line: 12,
+          fields: [
+            { name: 'customer', type: 'CustomerDto', required: true },
+            { name: 'backupCustomer', type: 'CustomerDto?', required: false },
+            { name: 'emptyRef', type: 'EmptyModelDto', required: false },
+            { name: 'parent', type: 'OrderEnvelopeDto?', required: false },
+            { name: 'count', type: 'Nullable<int>', required: false },
+          ],
+        },
+      ],
+      enums: [],
+      consumer_calls: [],
+      ui_views: [],
+      env_vars: [],
+      realtime_channels: [],
+      async_jobs: [],
+      external_integrations: [],
+    };
+
+    const built = buildOpenApi31Document(proj);
+    const paths = built.document.paths as Record<string, Record<string, Record<string, unknown>>>;
+    expect(Object.keys(paths)).toEqual([
+      '/api/items/{item-id}',
+      '/api/orders/{id}',
+      '/api/widgets/{widgetId}',
+      '/api/rel/{order_id}',
+      '/',
+    ]);
+    // Every path template param has matching in:path param & deduplicated query params
+    const itemParams = paths['/api/items/{item-id}']?.get?.parameters as Array<{
+      name: string;
+      in: string;
+    }>;
+    expect(itemParams.map((p) => `${p.in}:${p.name}`)).toEqual([
+      'path:item-id',
+      'query:page',
+      'query:limit',
+    ]);
+    // Merged /api/orders/{id} keeps GET and DELETE under single path hierarchy with canonical param name 'id' and UUID constraint
+    expect(paths['/api/orders/{id}']?.get).toBeDefined();
+    expect(paths['/api/orders/{id}']?.delete).toBeDefined();
+    const delOrderParams = paths['/api/orders/{id}']?.delete?.parameters as Array<{
+      name: string;
+      in: string;
+      schema: { type: string; format?: string };
+    }>;
+    expect(delOrderParams).toEqual([
+      { name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } },
+    ]);
+    // 3rd duplicate operationId hits while loop
+    expect(paths['/api/widgets/{widgetId}']?.get?.operationId).toBe('dupOp_3');
+    expect(paths['/']?.get?.operationId).toBe('get_root');
+    // Sanitized dotted path param matches extracted in:path parameter
+    const relParams = paths['/api/rel/{order_id}']?.get?.parameters as Array<{ name: string }>;
+    expect(relParams.map((p) => p.name)).toEqual(['order_id']);
+
+    // Model-referencing fields emit object values (not "sample_<field>") and handle cycles
+    const schemas = (built.document.components as { schemas: Record<string, Record<string, unknown>> })
+      .schemas;
+    const envelopeExample = schemas.OrderEnvelopeDto?.example as Record<string, unknown>;
+    expect(envelopeExample.customer).toEqual({ id: 1, email: 'sample_email' });
+    expect(envelopeExample.backupCustomer).toEqual({ id: 1, email: 'sample_email' });
+    expect(envelopeExample.emptyRef).toEqual({});
+    expect(envelopeExample.parent).toEqual({});
+    expect(envelopeExample.count).toBe(1);
+
+    // generateProjectOpenApiContracts default mode (omitted) works atomically
+    const outDir = path.join(tmpRoot, 'oapi-default-mode');
+    fs.mkdirSync(outDir, { recursive: true });
+    const genRes = generateProjectOpenApiContracts({
+      workspaceReal: fs.realpathSync(tmpRoot),
+      outputRealDir: fs.realpathSync(outDir),
+      projects: [proj],
+    });
+    expect(genRes.generatedFiles).toEqual(['oapi-default-mode/contracts/conformance-api.openapi.yaml']);
+  });
+
+  it('executes generated impact-explorer.html script at runtime (5 layers, leftward Bezier, drag/click fix, tabs, search, BFS, and copy double-click timer fix)', async () => {
+    const graph: EcosystemImpactGraphDocument = {
+      schema_version: ECOSYSTEM_INVENTORY_SCHEMA_VERSION,
+      generated_at_utc: '2026-11-30T12:00:00Z',
+      workspace_root_name: 'runtime-demo',
+      nodes: [
+        {
+          id: 'ui:pos-maui:Views/CashBoxPage.xaml:CashBoxPage',
+          label: 'CashBoxPage',
+          kind: 'ui_view',
+          layer: 0,
+          project_slug: 'pos-maui',
+          citation: 'pos-maui/Views/CashBoxPage.xaml:L1',
+        },
+        {
+          id: 'ep:cashbox-api:GET:/api/cashboxes/{param}',
+          label: 'GET /api/cashboxes/{param} very-long-endpoint-label-extra',
+          kind: 'endpoint',
+          layer: 1,
+          project_slug: 'cashbox-api',
+          citation: 'cashbox-api/Controllers/CashBoxesController.cs:L10',
+        },
+        {
+          id: 'svc:pos-maui:Views/CashBoxPage.xaml.cs',
+          label: 'CashBoxPage.xaml.cs',
+          kind: 'service',
+          layer: 2,
+          project_slug: 'pos-maui',
+          citation: 'pos-maui/Views/CashBoxPage.xaml.cs:L15',
+        },
+        {
+          id: 'svc:cashbox-api:CashBoxesController.cs:GetById',
+          label: 'GetById',
+          kind: 'service',
+          layer: 2,
+          project_slug: 'cashbox-api',
+          citation: 'cashbox-api/Controllers/CashBoxesController.cs:L12',
+        },
+        {
+          id: 'model:cashbox-api:CashBox',
+          label: 'CashBox',
+          kind: 'model',
+          layer: 3,
+          project_slug: 'cashbox-api',
+          citation: 'cashbox-api/Models/CashBox.cs:L5',
+        },
+        {
+          id: 'table:mxsls.cashboxes',
+          label: 'MXSLS.CashBoxes',
+          kind: 'table',
+          layer: 4,
+          project_slug: 'shared',
+          citation: 'cashbox-api/Models/CashBox.cs:L5',
+        },
+        {
+          id: 'svc:reporting-worker:src/sync.py',
+          label: 'sync.py',
+          kind: 'service',
+          layer: 2,
+          project_slug: 'reporting-worker',
+          citation: 'reporting-worker/src/sync.py:L3',
+        },
+      ],
+      edges: [
+        {
+          id: 'e1',
+          source: 'ui:pos-maui:Views/CashBoxPage.xaml:CashBoxPage',
+          target: 'svc:pos-maui:Views/CashBoxPage.xaml.cs',
+          kind: 'ui_to_call',
+          label: 'invokes',
+          cross_repo: false,
+        },
+        {
+          id: 'e2',
+          source: 'svc:pos-maui:Views/CashBoxPage.xaml.cs',
+          target: 'ep:cashbox-api:GET:/api/cashboxes/{param}',
+          kind: 'http_call',
+          label: 'GET /api/cashboxes/{param}',
+          cross_repo: true,
+        },
+        {
+          id: 'e3',
+          source: 'ep:cashbox-api:GET:/api/cashboxes/{param}',
+          target: 'svc:cashbox-api:CashBoxesController.cs:GetById',
+          kind: 'endpoint_to_service',
+          label: 'handler',
+          cross_repo: false,
+        },
+        {
+          id: 'e4',
+          source: 'svc:cashbox-api:CashBoxesController.cs:GetById',
+          target: 'model:cashbox-api:CashBox',
+          kind: 'service_to_model',
+          label: 'DTO/model',
+          cross_repo: false,
+        },
+        {
+          id: 'e5',
+          source: 'model:cashbox-api:CashBox',
+          target: 'table:mxsls.cashboxes',
+          kind: 'shared_table',
+          label: 'SHARED TABLE',
+          cross_repo: true,
+        },
+        {
+          id: 'e6',
+          source: 'svc:reporting-worker:src/sync.py',
+          target: 'table:mxsls.cashboxes',
+          kind: 'shared_table',
+          label: 'shared_table',
+          cross_repo: true,
+        },
+        {
+          id: 'e7',
+          source: 'svc:pos-maui:Views/CashBoxPage.xaml.cs',
+          target: 'svc:cashbox-api:CashBoxesController.cs:GetById',
+          kind: 'http_call',
+          label: 'same-layer-link',
+          cross_repo: true,
+        },
+      ],
+      stats: { nodes_count: 7, edges_count: 7, cross_repo_edges_count: 4, projects_count: 3 },
+    };
+
+    const html = renderImpactExplorerHtml(graph);
+    const dataMatch = /<script id="qa11x-impact-data" type="application\/json">([\s\S]*?)<\/script>/.exec(
+      html
+    );
+    const scriptMatch = /<\/script>\s*<script>([\s\S]*?)<\/script>\s*<\/body>/.exec(html);
+    expect(dataMatch?.[1]).toBeDefined();
+    expect(scriptMatch?.[1]).toBeDefined();
+
+    // Lightweight faithful DOM/SVG/Event/Timer runtime harness (zero external deps)
+    interface FakeEvent {
+      type: string;
+      target?: FakeNode;
+      clientX?: number;
+      clientY?: number;
+      deltaY?: number;
+      key?: string;
+      stopped?: boolean;
+      prevented?: boolean;
+      stopPropagation: () => void;
+      preventDefault: () => void;
+    }
+    type Listener = (ev: FakeEvent) => void;
+
+    class FakeClassList {
+      private readonly set = new Set<string>();
+      add(c: string): void {
+        this.set.add(c);
+      }
+      remove(c: string): void {
+        this.set.delete(c);
+      }
+      toggle(c: string, force?: boolean): boolean {
+        if (force === undefined) {
+          if (this.set.has(c)) {
+            this.set.delete(c);
+            return false;
+          }
+          this.set.add(c);
+          return true;
+        }
+        if (force) this.set.add(c);
+        else this.set.delete(c);
+        return force;
+      }
+      contains(c: string): boolean {
+        return this.set.has(c);
+      }
+    }
+
+    const byId = new Map<string, FakeNode>();
+    let activeElement: FakeNode | null = null;
+
+    class FakeNode {
+      readonly tagName: string;
+      readonly namespaceURI: string;
+      parentNode: FakeNode | null = null;
+      children: FakeNode[] = [];
+      attrs = new Map<string, string>();
+      classList = new FakeClassList();
+      listeners = new Map<string, Listener[]>();
+      private _text = '';
+      value = '';
+      checked = false;
+      selected = false;
+
+      constructor(tag: string, ns = 'http://www.w3.org/1999/xhtml') {
+        this.tagName = tag.toUpperCase();
+        this.namespaceURI = ns;
+      }
+
+      get textContent(): string {
+        if (this.children.length === 0) return this._text;
+        return this.children.map((c) => c.textContent).join('');
+      }
+      set textContent(v: string) {
+        this._text = String(v);
+        this.children = [];
+      }
+
+      setAttribute(k: string, v: string): void {
+        const val = String(v);
+        this.attrs.set(k, val);
+        if (k === 'id') byId.set(val, this);
+        if (k === 'class') {
+          for (const cls of val.split(/\s+/).filter(Boolean)) this.classList.add(cls);
+        }
+      }
+      getAttribute(k: string): string | null {
+        return this.attrs.get(k) ?? null;
+      }
+      appendChild(child: FakeNode): FakeNode {
+        if (child.tagName === '#FRAGMENT') {
+          for (const nested of [...child.children]) this.appendChild(nested);
+          child.children = [];
+          return child;
+        }
+        child.parentNode = this;
+        this.children.push(child);
+        const cid = child.attrs.get('id');
+        if (cid) byId.set(cid, child);
+        return child;
+      }
+      removeChild(child: FakeNode): FakeNode {
+        this.children = this.children.filter((c) => c !== child);
+        child.parentNode = null;
+        return child;
+      }
+      replaceChildren(...nodes: FakeNode[]): void {
+        this.children = [];
+        this._text = '';
+        for (const n of nodes) this.appendChild(n);
+      }
+      addEventListener(type: string, fn: Listener): void {
+        const list = this.listeners.get(type) ?? [];
+        list.push(fn);
+        this.listeners.set(type, list);
+      }
+      dispatch(type: string, extra: Partial<FakeEvent> = {}): FakeEvent {
+        return dispatchOnNode(this, type, extra);
+      }
+      focus(): void {
+        setActiveElement(this);
+      }
+      blur(): void {
+        if (activeElement === this) setActiveElement(null);
+      }
+      select(): void {
+        this.selected = true;
+      }
+    }
+
+    const setActiveElement = (el: FakeNode | null): void => {
+      activeElement = el;
+    };
+
+    const dispatchOnNode = (
+      start: FakeNode,
+      type: string,
+      extra: Partial<FakeEvent> = {}
+    ): FakeEvent => {
+      const ev: FakeEvent = {
+        type,
+        target: extra.target ?? start,
+        ...extra,
+        stopPropagation() {
+          this.stopped = true;
+        },
+        preventDefault() {
+          this.prevented = true;
+        },
+      };
+      let cur: FakeNode | null = start;
+      while (cur) {
+        for (const fn of cur.listeners.get(type) ?? []) fn(ev);
+        if (ev.stopped) break;
+        cur = cur.parentNode;
+      }
+      return ev;
+    };
+
+    const findDescendants = (root: FakeNode, pred: (n: FakeNode) => boolean): FakeNode[] => {
+      const out: FakeNode[] = [];
+      const stack = [...root.children];
+      while (stack.length > 0) {
+        const cur = stack.shift();
+        if (!cur) continue;
+        if (pred(cur)) out.push(cur);
+        stack.unshift(...cur.children);
+      }
+      return out;
+    };
+
+    const body = new FakeNode('body');
+    const makeEl = (tag: string, id: string, ns?: string): FakeNode => {
+      const node = new FakeNode(tag, ns);
+      node.setAttribute('id', id);
+      body.appendChild(node);
+      return node;
+    };
+    const dataScript = makeEl('script', 'qa11x-impact-data');
+    dataScript.textContent = dataMatch?.[1] ?? '{}';
+    const canvasWrap = makeEl('div', 'canvas-wrap');
+    const svgEl = new FakeNode('svg', 'http://www.w3.org/2000/svg');
+    svgEl.setAttribute('id', 'impact-svg');
+    canvasWrap.appendChild(svgEl);
+    const tableWrap = makeEl('div', 'table-wrap');
+    const tableBody = makeEl('tbody', 'matrix-body');
+    const detailBox = makeEl('aside', 'detail-box');
+    const searchInput = makeEl('input', 'search-input');
+    const projectSelect = makeEl('select', 'project-filter');
+    projectSelect.value = 'all';
+    const kindSelect = makeEl('select', 'kind-filter');
+    kindSelect.value = 'all';
+    const crossCheck = makeEl('input', 'cross-filter');
+    const depthSelect = makeEl('select', 'depth-select');
+    depthSelect.value = '3';
+    const tabSvgBtn = makeEl('button', 'tab-svg');
+    tabSvgBtn.classList.add('active');
+    const tabTableBtn = makeEl('button', 'tab-table');
+    const statusBar = makeEl('p', 'status-summary');
+    const zoomInBtn = makeEl('button', 'zoom-in');
+    const zoomOutBtn = makeEl('button', 'zoom-out');
+    const zoomResetBtn = makeEl('button', 'zoom-reset');
+
+    // Deterministic fake timers for double-click copy timer race verification
+    let nowMs = 0;
+    let nextTimerId = 1;
+    const timers = new Map<number, { due: number; fn: () => void }>();
+    const fakeSetTimeout = (fn: () => void, ms = 0): number => {
+      const id = nextTimerId++;
+      timers.set(id, { due: nowMs + ms, fn });
+      return id;
+    };
+    const fakeClearTimeout = (id: number): void => {
+      timers.delete(id);
+    };
+    const advanceTimers = (deltaMs: number): void => {
+      nowMs += deltaMs;
+      for (const [id, t] of [...timers.entries()]) {
+        if (t.due <= nowMs) {
+          timers.delete(id);
+          t.fn();
+        }
+      }
+    };
+
+    const windowListeners = new Map<string, Listener[]>();
+    const win = {
+      addEventListener(type: string, fn: Listener): void {
+        const list = windowListeners.get(type) ?? [];
+        list.push(fn);
+        windowListeners.set(type, list);
+      },
+      dispatch(type: string, extra: Partial<FakeEvent> = {}): FakeEvent {
+        const ev: FakeEvent = {
+          type,
+          ...extra,
+          stopPropagation() {
+            this.stopped = true;
+          },
+          preventDefault() {
+            this.prevented = true;
+          },
+        };
+        for (const fn of windowListeners.get(type) ?? []) fn(ev);
+        return ev;
+      },
+    };
+
+    const copiedTexts: string[] = [];
+    let failClipboard = false;
+    let execCommandCount = 0;
+
+    const fakeDoc = {
+      body,
+      get activeElement(): FakeNode | null {
+        return activeElement;
+      },
+      getElementById(id: string): FakeNode | null {
+        return byId.get(id) ?? null;
+      },
+      createElement(tag: string): FakeNode {
+        return new FakeNode(tag);
+      },
+      createElementNS(ns: string, tag: string): FakeNode {
+        return new FakeNode(tag, ns);
+      },
+      createDocumentFragment(): FakeNode {
+        return new FakeNode('#fragment');
+      },
+      createTextNode(text: string): FakeNode {
+        const n = new FakeNode('#text');
+        n.textContent = text;
+        return n;
+      },
+      execCommand(cmd: string): boolean {
+        if (cmd === 'copy') execCommandCount += 1;
+        return true;
+      },
+    };
+
+    const sandbox = vm.createContext({
+      document: fakeDoc,
+      window: win,
+      navigator: {
+        clipboard: {
+          writeText(text: string): Promise<void> {
+            if (failClipboard) return Promise.reject(new Error('clipboard denied'));
+            copiedTexts.push(text);
+            return Promise.resolve();
+          },
+        },
+      },
+      setTimeout: fakeSetTimeout,
+      clearTimeout: fakeClearTimeout,
+      Math,
+      Number,
+      String,
+      Boolean,
+      Array,
+      Map,
+      Set,
+      Object,
+      JSON,
+    });
+
+    // eslint-disable-next-line sonarjs/code-eval -- test-only runtime verification of self-generated offline impact-explorer.html script in an isolated vm context
+    vm.runInContext(scriptMatch?.[1] ?? '', sandbox);
+
+    // 1. Initial 5-layer SVG rendering + leftward http_call Bezier path
+    expect(statusBar.textContent).toContain('7/7 nodos');
+    expect(statusBar.textContent).toContain('4 cross-repo');
+    const viewport = byId.get('svg-viewport');
+    expect(viewport).toBeDefined();
+    const layerTitles = findDescendants(svgEl, (n) => n.tagName === 'TEXT').map((n) => n.textContent);
+    expect(layerTitles).toEqual(
+      expect.arrayContaining([
+        '0 · UI / Pantallas',
+        '1 · HTTP Endpoints',
+        '2 · Servicios / Handlers',
+        '3 · Modelos / DTOs',
+        '4 · Tablas / Colas / Externos',
+      ])
+    );
+
+    const svgPaths = findDescendants(svgEl, (n) => n.tagName === 'PATH');
+    const leftwardPath = svgPaths.find((p) =>
+      p.children.some((c) => c.tagName === 'TITLE' && c.textContent.includes('GET /api/cashboxes/{param}'))
+    );
+    expect(leftwardPath).toBeDefined();
+    const dAttr = leftwardPath?.getAttribute('d') ?? '';
+    const tokens = dAttr.replace(/,/g, ' ').trim().split(/\s+/);
+    expect(tokens[0]).toBe('M');
+    expect(tokens[3]).toBe('C');
+    expect(tokens).toHaveLength(10);
+    const x1 = Number(tokens[1]);
+    const cx1 = Number(tokens[4]);
+    const cx2 = Number(tokens[6]);
+    const x2 = Number(tokens[8]);
+    // Layer 2 (svc) -> Layer 1 (ep) MUST curve leftward (x1 > x2, cx1 < x1, cx2 > x2)
+    expect(x1).toBeGreaterThan(x2);
+    expect(cx1).toBeLessThan(x1);
+    expect(cx2).toBeGreaterThan(x2);
+
+    // 2. Empty-canvas drag MUST NOT swallow the next real click on a node card (sticky suppressClick regression test)
+    canvasWrap.dispatch('mousedown', { target: svgEl, clientX: 100, clientY: 100 });
+    win.dispatch('mousemove', { clientX: 180, clientY: 150 });
+    expect(byId.get('svg-viewport')?.getAttribute('transform')).toBe('translate(104,74) scale(1)');
+    win.dispatch('mouseup');
+    // Immediately click a node card (no canvas click, no timer flush)
+    const epNodeG = findDescendants(
+      svgEl,
+      (n) => n.tagName === 'G' && n.getAttribute('data-node-id') === 'ep:cashbox-api:GET:/api/cashboxes/{param}'
+    )[0];
+    expect(epNodeG).toBeDefined();
+    epNodeG?.dispatch('click');
+    expect(detailBox.textContent).toContain('Nodo Seleccionado');
+    expect(detailBox.textContent).toContain('CashBoxPage.xaml.cs');
+    expect(detailBox.textContent).toContain('CashBoxPage');
+    expect(detailBox.textContent).toContain('GetById');
+    expect(detailBox.textContent).toContain('MXSLS.CashBoxes');
+
+    // 3. Dragging ON a node card DOES suppress its immediate spurious click, then auto-clears
+    const epNodeAfterSel = findDescendants(
+      svgEl,
+      (n) => n.tagName === 'G' && n.getAttribute('data-node-id') === 'ep:cashbox-api:GET:/api/cashboxes/{param}'
+    )[0];
+    const epRect = epNodeAfterSel?.children[0];
+    canvasWrap.dispatch('mousedown', { target: epRect, clientX: 50, clientY: 50 });
+    win.dispatch('mousemove', { clientX: 70, clientY: 50 });
+    win.dispatch('mouseup');
+    epNodeAfterSel?.dispatch('click');
+    // Selection was NOT deselected by spurious drag-end click!
+    expect(detailBox.textContent).toContain('Nodo Seleccionado');
+    // Also verify timer fallback clears suppressClick when no click fires after node drag
+    canvasWrap.dispatch('mousedown', { target: epRect, clientX: 50, clientY: 50 });
+    win.dispatch('mousemove', { clientX: 70, clientY: 50 });
+    win.dispatch('mouseup');
+    advanceTimers(1);
+
+    // 4. Markdown copy output & double-click timer race fix
+    const copyBtn = findDescendants(detailBox, (n) => n.classList.contains('copy-btn'))[0];
+    expect(copyBtn).toBeDefined();
+    copyBtn?.dispatch('click');
+    await Promise.resolve();
+    expect(copiedTexts).toHaveLength(1);
+    expect(copiedTexts[0]).toContain('# Reporte de Impacto Cross-Repo');
+    expect(copiedTexts[0]).toContain('## Upstream — Afectados (2)');
+    expect(copiedTexts[0]).toContain('## Downstream — Dependencias (3)');
+    expect(copiedTexts[0]).toContain('cashbox-api/Controllers/CashBoxesController.cs:L10');
+    expect(copyBtn?.textContent).toBe('Copiado al portapapeles');
+
+    // Click copy a 2nd time at t=1000ms -> at t=1700ms (past first 1600ms timer), label MUST still be confirmed!
+    advanceTimers(1000);
+    copyBtn?.dispatch('click');
+    await Promise.resolve();
+    advanceTimers(700);
+    expect(copyBtn?.textContent).toBe('Copiado al portapapeles');
+    // After the 2nd timer expires (at t=2600ms+), label restores cleanly
+    advanceTimers(1000);
+    expect(copyBtn?.textContent).toBe('Copiar reporte de impacto (Markdown)');
+
+    // Fallback copy when clipboard rejects
+    failClipboard = true;
+    copyBtn?.dispatch('click');
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(execCommandCount).toBeGreaterThanOrEqual(1);
+    failClipboard = false;
+
+    // 5. Depth selector limits BFS hops & impact item click navigates
+    depthSelect.value = '1';
+    depthSelect.dispatch('change');
+    expect(detailBox.textContent).toContain('Upstream · Afectados (1)');
+    expect(detailBox.textContent).toContain('Downstream · Dependencias (1)');
+    const firstImpactItem = findDescendants(detailBox, (n) => n.classList.contains('impact-item'))[0];
+    firstImpactItem?.dispatch('click');
+    expect(detailBox.textContent).toContain('CashBoxPage.xaml.cs');
+
+    // 6. SVG <-> Table tab switching & table row click
+    tabTableBtn.dispatch('click');
+    expect(tabTableBtn.classList.contains('active')).toBe(true);
+    expect(tableWrap.classList.contains('active')).toBe(true);
+    expect(canvasWrap.classList.contains('hidden')).toBe(true);
+    const tableRows = findDescendants(tableBody, (n) => n.classList.contains('node-row'));
+    expect(tableRows).toHaveLength(7);
+    tableRows[0]?.dispatch('click');
+    tabSvgBtn.dispatch('click');
+    expect(tabSvgBtn.classList.contains('active')).toBe(true);
+    expect(canvasWrap.classList.contains('hidden')).toBe(false);
+
+    // 7. '/' search shortcut, Escape blur, search/project/kind/cross filters & zoom controls
+    win.dispatch('keydown', { key: '/' });
+    expect(activeElement).toBe(searchInput);
+    win.dispatch('keydown', { key: 'Escape' });
+    expect(activeElement).toBeNull();
+
+    searchInput.value = 'MXSLS';
+    searchInput.dispatch('input');
+    expect(statusBar.textContent).toContain('1/7 nodos');
+    searchInput.value = 'zzz-nonexistent';
+    searchInput.dispatch('input');
+    expect(tableBody.textContent).toContain('Sin nodos que coincidan con los filtros activos.');
+    searchInput.value = '';
+    searchInput.dispatch('input');
+
+    projectSelect.value = 'cashbox-api';
+    projectSelect.dispatch('change');
+    expect(statusBar.textContent).toContain('3/7 nodos');
+    projectSelect.value = 'all';
+    projectSelect.dispatch('change');
+
+    kindSelect.value = 'table';
+    kindSelect.dispatch('change');
+    expect(statusBar.textContent).toContain('1/7 nodos');
+    kindSelect.value = 'all';
+    kindSelect.dispatch('change');
+
+    crossCheck.checked = true;
+    crossCheck.dispatch('change');
+    expect(statusBar.textContent).toContain('6/7 nodos');
+
+    zoomInBtn.dispatch('click');
+    zoomOutBtn.dispatch('click');
+    canvasWrap.dispatch('wheel', { deltaY: -100 });
+    canvasWrap.dispatch('wheel', { deltaY: 100 });
+    zoomResetBtn.dispatch('click');
+    expect(byId.get('svg-viewport')?.getAttribute('transform')).toBe('translate(24,24) scale(1)');
+  });
+
+  it('exercises deep branch edge cases across dotnetExtractor, crossRepoImpactGraph, skeletonRenderer, endpointMetadataExtractor, and apiDocsDetector', async () => {
+    const edgeWs = path.join(tmpRoot, 'deep-branch-ws');
+    writeFile(edgeWs, 'net-edge/Edge.csproj', '<Project Sdk="Microsoft.NET.Sdk.Web"></Project>\n');
+    writeFile(
+      edgeWs,
+      'net-edge/Controllers/EdgeController.cs',
+      [
+        '[Route("api/[controller]")]',
+        'public class EdgeController : ControllerBase {',
+        '  [HttpGet("{id?}")]',
+        '  [ProducesResponseType<OrderItem>(200)]',
+        '  public ActionResult<OrderItem> OptionalId([FromQuery] string 123bad = "x", [FromQuery] string okParam = "y") { return Ok(); }',
+        '  [HttpGet("files/{*slug}")]',
+        '  [ProducesResponseType]',
+        '  public ActionResult<OrderItem> CatchAll(string slug) { return Ok(); }',
+        '  [HttpDelete("orphan-attr")]',
+        '  // followed by non-method line:',
+        '  public int NotAMethod;',
+        '}',
+        '',
+      ].join('\n')
+    );
+    writeFile(
+      edgeWs,
+      'net-edge/Program.cs',
+      [
+        'var pub = app.MapGroup("/api/public");',
+        'pub.MapGet("/ping", () => "ok").Produces(204).RequireAuthorization(;',
+        'pub.MapGet("/typed", () => "ok").Produces<OrderItem>();',
+        '',
+      ].join('\n')
+    );
+    writeFile(
+      edgeWs,
+      'net-edge/Models/EdgeModels.cs',
+      [
+        '[Table("dbo.AlreadyQualified", Schema = "ignored")]',
+        'public class OrderItem {',
+        '  public int Id { get; set; }',
+        '  public int lowerProp { get; set; }',
+        '  public int =bad { get; set; }',
+        '  public void HelperMethod() {}',
+        '  public InvalidNoSpace;',
+        '  public void 123BadName() {}',
+        '}',
+        '[Table()]',
+        'public class UnmappedTableDto { public string Name { get; set; } }',
+        'public record EmptyPositional;',
+        'public record EdgeRecord(SingleToken, int 123bad, string Good = "a");',
+        'public enum NumericStartEnum',
+        '{',
+        '  // comment',
+        '  [EnumMember]',
+        '  First = 1,',
+        '  Second = 2',
+        '}',
+        '',
+      ].join('\n')
+    );
+    writeFile(
+      edgeWs,
+      'net-edge/Clients/EdgeClient.cs',
+      [
+        'public class EdgeClient {',
+        '  private readonly HttpClient _http;',
+        '  public async Task Run() {',
+        '    await _http.GetAsync($"/api/edge/1");',
+        '    await _http.GetAsync($"{baseUrl}/");',
+        '    await _http.GetAsync("mailto:nope@example.com");',
+        '    await _http.GetAsync(',
+        '    var a = _configuration["DupKey"];',
+        '    var b = _configuration["DupKey"];',
+        '  }',
+        '}',
+        '',
+      ].join('\n')
+    );
+    writeFile(
+      edgeWs,
+      'net-edge/Resources/Colors.xaml',
+      '<ResourceDictionary xmlns="urn:maui"><Color x:Key="Primary">#fff</Color></ResourceDictionary>\n'
+    );
+    writeFile(
+      edgeWs,
+      'net-edge/appsettings.json',
+      JSON.stringify({ Feature: { EmptyVal: '', Flag: true }, Complex: { Unescaped: 'val' } })
+    );
+    writeFile(edgeWs, 'net-edge/appsettings.Development.json', '{"App":{"Mode":"dev"}}');
+    writeFile(edgeWs, 'net-edge/queries.sql', 'SELECT * FROM dbo.UnknownQualTable;\n');
+
+    // Symlinked .cs, .sql, and appsettings file skipped cleanly without reading outside target
+    const outsideTarget = writeFile(tmpRoot, 'outside-secret.txt', 'SECRET=1\n');
+    fs.symlinkSync(outsideTarget, path.join(edgeWs, 'net-edge', 'SymlinkSkip.cs'));
+    fs.symlinkSync(outsideTarget, path.join(edgeWs, 'net-edge', 'SymlinkSkip.sql'));
+    fs.symlinkSync(outsideTarget, path.join(edgeWs, 'net-edge', 'appsettings.Symlink.json'));
+
+    // Python requirements.txt with flasgger at offset 0 and EOF without newline
+    writeFile(edgeWs, 'py-zero/requirements.txt', 'flasgger');
+    expect(detectProjectApiDocs(path.join(edgeWs, 'py-zero')).runtime_frameworks).toEqual(['flasgger']);
+
+    const edgeRes = await runAnalyzeEcosystemSpecs({
+      workspaceRoot: edgeWs,
+      outputDir: 'out-edge',
+      buildGraphs: false,
+    });
+    const edgeInv = JSON.parse(
+      fs.readFileSync(path.join(edgeWs, edgeRes.inventory_path), 'utf8')
+    ) as EcosystemInventoryDocument;
+    const netEdge = edgeInv.projects.find((p) => p.slug === 'net-edge');
+    expect(netEdge?.endpoints.find((e) => e.handler_name === 'OptionalId')?.path_params).toEqual(['id']);
+    expect(netEdge?.endpoints.find((e) => e.handler_name === 'CatchAll')?.path_params).toEqual(['slug']);
+    expect(netEdge?.models.find((m) => m.name === 'OrderItem')?.table_name).toBe('dbo.AlreadyQualified');
+    expect(netEdge?.models.find((m) => m.name === 'EdgeRecord')?.fields?.map((f) => f.name)).toEqual([
+      'Good',
+    ]);
+    expect(netEdge?.ui_views).toEqual([]);
+
+    // Direct crossRepoImpactGraph & correlateSharedIntegrations edge branches
+    const synthProjA = {
+      ...netEdge!,
+      slug: '123-alpha',
+      endpoints: [
+        {
+          project_slug: '123-alpha',
+          method: 'GET' as const,
+          path: '/api/items',
+          normalized_path: '/api/items',
+          framework: 'openapi',
+          source_kind: 'openapi' as const,
+          file: 'openapi.yaml',
+          line: 1,
+        },
+        {
+          project_slug: '123-alpha',
+          method: 'GET' as const,
+          path: '/api/items',
+          normalized_path: '/api/items',
+          framework: 'aspnet-core',
+          source_kind: 'code' as const,
+          file: 'Items.cs',
+          line: 5,
+        },
+      ],
+      ui_views: [
+        { project_slug: '123-alpha', name: 'DirectView', kind: 'screen' as const, file: 'src/Direct.ts', line: 1 },
+      ],
+      models: [
+        { project_slug: '123-alpha', name: 'BlankTbl', kind: 'csharp-dto', file: 'M.cs', line: 1, table_name: '""' },
+      ],
+      async_jobs: [{ project_slug: '123-alpha', name: '   ', runtime: 'bullmq' as const, file: 'j.ts', line: 1 }],
+      realtime_channels: [
+        { project_slug: '123-alpha', protocol: 'websocket' as const, channel_or_path: '   ', events: ['   '], file: 'r.ts', line: 1 },
+      ],
+    };
+    expect(correlateSharedIntegrations(fs.realpathSync(edgeWs), [synthProjA])).toEqual([]);
+
+    const directGraphOut = path.join(tmpRoot, 'impact-edge-out');
+    fs.mkdirSync(directGraphOut, { recursive: true });
+    const builtGraph = buildAndWriteEcosystemImpactGraph({
+      workspaceReal: fs.realpathSync(tmpRoot),
+      outputRealDir: fs.realpathSync(directGraphOut),
+      generatedAtUtc: '2026-11-30T12:00:00Z',
+      projects: [synthProjA],
+      integrationEdges: [
+        {
+          consumer_slug: '123-alpha',
+          consumer_channel: 'web',
+          consumer_location: 'src/Direct.ts:L10',
+          provider_slug: '123-alpha',
+          provider_location: '123-alpha/Items.cs:L5',
+          method: 'GET',
+          normalized_path: '/api/items',
+        },
+        {
+          consumer_slug: 'missing-consumer',
+          consumer_channel: 'web',
+          consumer_location: 'x.ts:L1',
+          provider_slug: '123-alpha',
+          provider_location: '123-alpha/Items.cs:L5',
+          method: 'GET',
+          normalized_path: '/api/items',
+        },
+      ],
+      sharedIntegrationEdges: [
+        {
+          kind: 'SHARED_ASYNC_CHANNEL',
+          resource_name: 'bare-queue',
+          projects: ['123-alpha', 'other'],
+          locations: ['barefile.ts:L1'],
+          detail: 'shared',
+        },
+      ],
+      functionalFlows: [
+        {
+          id: 'FLOW-1',
+          consumer_slug: '123-alpha',
+          ui_entry: '123-alpha/src/Direct.ts',
+          consumer_call: 'GET /api/items no-parens',
+          provider_slug: '123-alpha',
+          provider_endpoint: 'GET /api/items',
+          domain_models: [],
+          hops: ['src/Direct.ts'],
+        },
+        {
+          id: 'FLOW-2',
+          consumer_slug: '123-alpha',
+          ui_entry: '123-alpha/src/Direct.ts',
+          consumer_call: 'GET /api/items ()',
+          provider_slug: '123-alpha',
+          provider_endpoint: 'GET /api/items',
+          domain_models: [],
+          hops: ['src/Direct.ts'],
+        },
+      ],
+    });
+    expect(builtGraph.document.edges.some((e) => e.kind === 'ui_to_call')).toBe(true);
+    expect(builtGraph.document.nodes.some((n) => n.id === 'svc:shared:barefile.ts:L1')).toBe(true);
+
+    // Direct skeletonRenderer branches (digit-prefixed Mermaid ID, missing optional output_rel_path/skip_reason/impact_graph_path)
+    const skelOut = path.join(tmpRoot, 'skel-edge-out');
+    fs.mkdirSync(skelOut, { recursive: true });
+    renderEcosystemSkeletons(fs.realpathSync(tmpRoot), fs.realpathSync(skelOut), {
+      ...edgeInv,
+      projects: [synthProjA],
+      openapi_contracts: [
+        {
+          project_slug: '123-alpha',
+          status: 'GENERATED',
+          endpoints_count: 1,
+          schemas_count: 0,
+          api_docs_status: 'none',
+        },
+        {
+          project_slug: '123-beta',
+          status: 'SKIPPED',
+          endpoints_count: 0,
+          schemas_count: 0,
+          api_docs_status: 'none',
+        },
+      ],
+      impact_explorer_path: 'skel-edge-out/impact-explorer.html',
+      impact_graph_path: undefined,
+    });
+    const skel00 = fs.readFileSync(path.join(skelOut, '.skeletons/00-resumen-ecosistema.skeleton.md'), 'utf8');
+    expect(skel00).toContain('n_123_alpha');
+    expect(skel00).toContain('`123-alpha`');
+
+    // Direct endpointMetadataExtractor Node/NestJS/Python edge branches
+    const nestMeta = extractNodeEndpointMeta(
+      [
+        '/**',
+        '',
+        ' * Fetch items list',
+        ' */',
+        '@UseGuards(JwtAuthGuard)',
+        '@HttpCode(202)',
+        '@Get("/items")',
+        '@ApiOkResponse()',
+        'const nonMethod = 1;',
+        'public async listItems(@Query("q") q: string',
+      ],
+      6,
+      '/items',
+      true
+    );
+    expect(nestMeta.summary).toBe('Fetch items list');
+    expect(nestMeta.handler_name).toBe('listItems');
+    expect(nestMeta.status_codes).toEqual([202]);
+    expect(extractNodeEndpointMeta([], 0, '/x', false).access_policy).toBeUndefined();
+    const pyBroken = extractPythonEndpointMeta(['@app.get("/x")', 'def broken_sig('], 0, '/x');
+    expect(pyBroken.handler_name).toBe('broken_sig');
   });
 });
