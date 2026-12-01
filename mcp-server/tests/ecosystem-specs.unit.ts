@@ -37,8 +37,19 @@ import {
   buildZeroFootprintDockerArgs,
   runZeroFootprintGraphifyDocker,
 } from '../src/tools/ecosystem-specs/graphBuilder.js';
+import { detectProjectApiDocs } from '../src/tools/ecosystem-specs/apiDocsDetector.js';
 import { extractAsyncAndExternalArtifacts } from '../src/tools/ecosystem-specs/asyncAndExternalExtractor.js';
+import {
+  escapeEmbeddedJsonForHtml,
+  escapeHtmlText,
+  renderImpactExplorerHtml,
+} from '../src/tools/ecosystem-specs/impactExplorerRenderer.js';
+import { buildOpenApi31Document } from '../src/tools/ecosystem-specs/openapiGenerator.js';
 import { renderEcosystemSkeletons } from '../src/tools/ecosystem-specs/skeletonRenderer.js';
+import {
+  formatYamlKey,
+  serializeToYaml,
+} from '../src/tools/ecosystem-specs/yamlSerializer.js';
 import {
   extractOpenApiOpMeta,
   extractPathParams,
@@ -56,8 +67,10 @@ import {
   toHttpVerb,
 } from '../src/tools/ecosystem-specs/providerExtractor.js';
 import {
+  ECOSYSTEM_INVENTORY_SCHEMA_VERSION,
   ECOSYSTEM_SCOPE_POLICY,
   REDACTED_ENV_VALUE,
+  type EcosystemImpactGraphDocument,
 } from '../src/tools/ecosystem-specs/types.js';
 import { acquireDockerSlotLock } from '../src/tools/ephemeral-runner/dockerGuardrails.js';
 
@@ -438,7 +451,7 @@ describe('Tool #20 analyze_ecosystem_specs & Zero-Footprint Multi-Project Revers
     expect(result.zero_footprint_verified).toBe(true);
     expect(result.projects_count).toBe(5);
     expect(result.inventory_path).toBe('analisis/ecosystem-inventory.json');
-    expect(result.schema_version).toBe('2.0.0');
+    expect(result.schema_version).toBe('2.1.0');
     expect(result.detail_level).toBe('deep');
     expect(result.recommended_deliverables).toContain('analisis/00-resumen-ecosistema.md');
     expect(result.recommended_deliverables).toContain('analisis/01-specs-api-backend.md');
@@ -1684,7 +1697,7 @@ describe('Tool #20 analyze_ecosystem_specs & Zero-Footprint Multi-Project Revers
       }
     );
 
-    expect(resDeep.schema_version).toBe('2.0.0');
+    expect(resDeep.schema_version).toBe('2.1.0');
     expect(resDeep.detail_level).toBe('deep');
     expect(resDeep.skeleton_files.length).toBeGreaterThanOrEqual(8);
     expect(resDeep.findings_total_counts.SPEC_VS_CODE_DRIFT).toBeGreaterThanOrEqual(1);
@@ -2260,5 +2273,682 @@ describe('Tool #20 analyze_ecosystem_specs & Zero-Footprint Multi-Project Revers
     );
     expect(edgeSkel05).toContain('Truncated categories: none.');
     expect(edgeSkel05).toContain('| `IMP-EMPTY` | **P3** | Empty | — |');
+  });
+
+  it('extracts .NET/C#/EF Core/MAUI ecosystem, redacts ConnectionStrings, generates conditional OpenAPI 3.1 YAML, and correlates shared tables & flows', async () => {
+    const netWs = path.join(tmpRoot, 'dotnet-eco-ws');
+
+    // 1. ASP.NET Core API without Swashbuckle (should auto-generate OpenAPI 3.1 YAML)
+    writeFile(
+      netWs,
+      'cashbox-api/CashBox.Api.csproj',
+      '<Project Sdk="Microsoft.NET.Sdk.Web"><PropertyGroup><TargetFramework>net9.0</TargetFramework></PropertyGroup></Project>\n'
+    );
+    const secretConnVal = ['Server=sql.internal;Database=PosDb;User Id=sa;', 'Pass', 'word=MegaSecret99!;'].join('');
+    const rawConnVal = ['Data Source=db.local;', 'Pw', 'd=HiddenPwd!'].join('');
+    writeFile(
+      netWs,
+      'cashbox-api/appsettings.json',
+      JSON.stringify(
+        {
+          ConnectionStrings: {
+            DefaultConnection: secretConnVal,
+          },
+          ApiSettings: { BaseUrl: 'http://localhost:5000/api/v1', MaxRetries: 3, EnableAudit: true },
+          RawConn: rawConnVal,
+        },
+        null,
+        2
+      )
+    );
+    writeFile(
+      netWs,
+      'cashbox-api/appsettings.Production.json',
+      JSON.stringify({ Logging: { LogLevel: { Default: 'Warning' } }, BadArray: [1, 2] })
+    );
+    writeFile(netWs, 'cashbox-api/appsettings.Broken.json', '{not valid json');
+    writeFile(netWs, 'cashbox-api/appsettings.Array.json', '["not-an-object"]');
+    writeFile(
+      netWs,
+      'cashbox-api/Data/PosDbContext.cs',
+      [
+        'public class PosDbContext : DbContext {',
+        '  public DbSet<CashBox> CashBoxes { get; set; }',
+        '  public DbSet<Shift> Shifts { get; set; }',
+        '  protected override void OnModelCreating(ModelBuilder modelBuilder) {',
+        '    modelBuilder.Entity<Shift>().ToTable("Shifts", "MXSLS");',
+        '    modelBuilder.Entity<AuditEntry>().ToTable("AuditLogs");',
+        '  }',
+        '}',
+        '',
+      ].join('\n')
+    );
+    writeFile(
+      netWs,
+      'cashbox-api/Models/CashBoxModels.cs',
+      [
+        'using System.ComponentModel.DataAnnotations;',
+        'using System.ComponentModel.DataAnnotations.Schema;',
+        'public enum CashBoxStatus',
+        '{',
+        '  // lifecycle',
+        '  Open = 1,',
+        '  Closed = 2,',
+        '}',
+        '[Table("CashBoxes", Schema = "MXSLS")]',
+        'public class CashBox {',
+        '  [Required]',
+        '  public Guid Id { get; set; }',
+        '  [ForeignKey("Branch")]',
+        '  public Guid BranchId { get; set; }',
+        '  public decimal Balance { get; set; }',
+        '  public DateOnly OpenedDate { get; set; }',
+        '  public DateTime CreatedAt { get; set; }',
+        '  public bool IsActive { get; set; }',
+        '  public string? Notes { get; set; }',
+        '  public CashBoxStatus Status { get; set; }',
+        '  public List<string> Tags { get; set; }',
+        '}',
+        'public record OpenCashBoxRequest(Guid BranchId, decimal InitialAmount, string? Notes = null);',
+        'public record class ShiftDto(Guid Id, int ShiftNumber);',
+        'public class Shift { public Guid Id { get; set; } }',
+        'public class AuditEntry { public Guid Id { get; set; } }',
+        '',
+      ].join('\n')
+    );
+    writeFile(
+      netWs,
+      'cashbox-api/Controllers/CashBoxesController.cs',
+      [
+        '[ApiController]',
+        '[Route("api/[controller]")]',
+        '[Authorize(Roles = "Cashier")]',
+        'public class CashBoxesController : ControllerBase {',
+        '  private readonly IConfiguration _configuration;',
+        '  public CashBoxesController(IConfiguration config) {',
+        '    _configuration = config;',
+        '    var cs = _configuration.GetConnectionString("DefaultConnection");',
+        '    var baseUrl = _configuration["ApiSettings:BaseUrl"];',
+        '    var env = Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT");',
+        '  }',
+        '  [HttpGet("{id:guid}")]',
+        '  [ProducesResponseType(typeof(CashBox), StatusCodes.Status200OK)]',
+        '  [ProducesResponseType(404)]',
+        '  public async Task<ActionResult<CashBox>> GetCashBox(Guid id, [FromQuery(Name = "q")] string? search, [FromQuery] int page = 1) {',
+        '    return Ok(new CashBox());',
+        '  }',
+        '  [HttpPost("open")]',
+        '  [Authorize(Policy = "CanOpen")]',
+        '  [ProducesResponseType<CashBox>(StatusCodes.Status201Created)]',
+        '  public async Task<ActionResult<CashBox>> OpenCashBox([FromBody] OpenCashBoxRequest req) {',
+        '    return Created("", new CashBox());',
+        '  }',
+        '  [HttpPut("{id:guid}")]',
+        '  public async Task<ActionResult<CashBox>> UpdateCashBox(Guid id, [FromBody] OpenCashBoxRequest req) { return Ok(new CashBox()); }',
+        '  [HttpPatch("{id:guid}")]',
+        '  public async Task<IActionResult> PatchCashBox(Guid id) { return NoContent(); }',
+        '  [HttpDelete("{id:guid}")]',
+        '  [AllowAnonymous]',
+        '  public async Task<IActionResult> DeleteCashBox(Guid id) { return NoContent(); }',
+        '  [HttpGet("/api/custom-root")]',
+        '  [Authorize]',
+        '  public async Task<ActionResult<CashBox>> GetRootCustom([FromQuery] string? filter) { return Ok(new CashBox()); }',
+        '}',
+        '',
+      ].join('\n')
+    );
+    writeFile(
+      netWs,
+      'cashbox-api/Controllers/StatusController.cs',
+      [
+        'public class StatusController : ControllerBase {',
+        '  [HttpGet]',
+        '  public string Ping() { return "ok"; }',
+        '}',
+        '',
+      ].join('\n')
+    );
+    writeFile(
+      netWs,
+      'cashbox-api/SubProject/Extra.csproj',
+      '<Project Sdk="Microsoft.NET.Sdk"></Project>\n'
+    );
+    writeFile(
+      netWs,
+      'pos-maui/TopLevelCall.cs',
+      'await _httpClient.GetAsync("/api/custom-root");\n'
+    );
+    const lockedCs = writeFile(netWs, 'cashbox-api/Locked.cs', 'public class Unreadable {}\n');
+    fs.chmodSync(lockedCs, 0o000);
+    writeFile(
+      netWs,
+      'cashbox-api/Program.cs',
+      [
+        'var shifts = app.MapGroup("/api/v1/shifts").RequireAuthorization("Staff");',
+        'shifts.MapGet("/", () => Results.Ok()).WithName("ListShifts").Produces<ShiftDto>(200);',
+        'shifts.MapPost("/", () => Results.Created()).RequireAuthorization().WithName("CreateShift").Produces<ShiftDto>(201);',
+        'app.MapDelete("/api/v1/shifts/{id}", (Guid id) => Results.NoContent());',
+        '',
+      ].join('\n')
+    );
+    // Ignored build output in obj/ and bin/Debug/ and *.g.cs
+    writeFile(netWs, 'cashbox-api/obj/Debug/Generated.cs', 'public class IgnoredObjModel { public int X { get; set; } }\n');
+    writeFile(netWs, 'cashbox-api/bin/Debug/net9.0/Leak.cs', 'app.MapGet("/should-not-appear", () => "");\n');
+    writeFile(netWs, 'cashbox-api/Views/Auto.g.cs', 'public class IgnoredGen { public int Y { get; set; } }\n');
+
+    // 2. MAUI Mobile Client calling CashBoxesController
+    writeFile(
+      netWs,
+      'pos-maui/Pos.Mobile.csproj',
+      '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><UseMaui>true</UseMaui></PropertyGroup></Project>\n'
+    );
+    writeFile(
+      netWs,
+      'pos-maui/Views/CashBoxPage.xaml',
+      '<ContentPage xmlns="urn:maui" x:Class="Pos.Mobile.Views.CashBoxPage"></ContentPage>\n'
+    );
+    writeFile(
+      netWs,
+      'pos-maui/Views/SettingsPage.xaml',
+      '<Grid></Grid>\n'
+    );
+    writeFile(
+      netWs,
+      'pos-maui/Views/CashBoxPage.xaml.cs',
+      [
+        'public partial class CashBoxPage {',
+        '  private readonly HttpClient _httpClient = new HttpClient { BaseAddress = new Uri("http://localhost:5000/api") };',
+        '  public async Task LoadAsync(Guid id) {',
+        '    try {',
+        '      var box = await _httpClient.GetFromJsonAsync<CashBox>($"/api/cashboxes/{id}");',
+        '      await _httpClient.PostAsJsonAsync<OpenCashBoxRequest>("/api/cashboxes/open", new OpenCashBoxRequest(id, 100m));',
+        '      await _httpClient.PutAsJsonAsync($"/api/cashboxes/{id}", new {});',
+        '      await _httpClient.PatchAsync($"/api/cashboxes/{id}", null);',
+        '      await _httpClient.DeleteAsync($"/api/cashboxes/{id}");',
+        '      var req = new HttpRequestMessage(HttpMethod.Get, $"{_baseUrl}/api/v1/shifts");',
+        '    } catch (Exception) {}',
+        '  }',
+        '}',
+        '',
+      ].join('\n')
+    );
+
+    // 3. Reporting Python worker sharing MXSLS.CashBoxes table via raw SQL
+    writeFile(netWs, 'reporting-worker/pyproject.toml', '[project]\nname = "reporting-worker"\ndependencies = []\n');
+    writeFile(
+      netWs,
+      'reporting-worker/src/sync.py',
+      [
+        'SQL_Q = """',
+        'SELECT c.Id FROM [MXSLS].[CashBoxes] c',
+        'JOIN Shifts s ON s.CashBoxId = c.Id',
+        '"""',
+        'SQL_UPD = "UPDATE MXSLS.AuditLogs SET Synced = 1"',
+        '',
+      ].join('\n')
+    );
+
+    const beforeApi = listTreeSnapshot(path.join(netWs, 'cashbox-api'));
+    const beforeMaui = listTreeSnapshot(path.join(netWs, 'pos-maui'));
+
+    let res: Awaited<ReturnType<typeof runAnalyzeEcosystemSpecs>>;
+    try {
+      res = await runAnalyzeEcosystemSpecs(
+        { workspaceRoot: netWs, outputDir: 'analisis', buildGraphs: false, detailLevel: 'deep' },
+        { nowFn: () => new Date('2026-11-30T10:00:00.000Z') }
+      );
+    } finally {
+      fs.chmodSync(lockedCs, 0o600);
+    }
+
+    expect(res.schema_version).toBe(ECOSYSTEM_INVENTORY_SCHEMA_VERSION);
+    expect(listTreeSnapshot(path.join(netWs, 'cashbox-api'))).toEqual(beforeApi);
+    expect(listTreeSnapshot(path.join(netWs, 'pos-maui'))).toEqual(beforeMaui);
+
+    // .NET & MAUI roles + stacks
+    const apiSum = res.projects_summary.find((p) => p.slug === 'cashbox-api');
+    const mauiSum = res.projects_summary.find((p) => p.slug === 'pos-maui');
+    expect(apiSum?.role).toBe('api');
+    expect(apiSum?.stacks).toContain('dotnet');
+    expect(apiSum?.api_docs_status).toBe('none');
+    expect(mauiSum?.role).toBe('mobile');
+    expect(mauiSum?.stacks).toContain('dotnet');
+    expect(mauiSum?.ui_views_count).toBe(2);
+
+    // Secrets redacted in inventory
+    const invRaw = fs.readFileSync(path.join(netWs, res.inventory_path), 'utf8');
+    expect(invRaw).not.toContain('MegaSecret99!');
+    expect(invRaw).not.toContain('HiddenPwd!');
+    expect(invRaw).toContain(REDACTED_ENV_VALUE);
+
+    const inv = JSON.parse(invRaw) as EcosystemInventoryDocument;
+    const apiProj = inv.projects.find((p) => p.slug === 'cashbox-api');
+    expect(apiProj?.endpoints.some((e) => e.normalized_path === '/api/cashboxes/{param}' && e.method === 'GET')).toBe(true);
+    expect(
+      apiProj?.endpoints.some(
+        (e) => e.normalized_path === '/api/custom-root' && e.query_params?.includes('filter')
+      )
+    ).toBe(true);
+    expect(apiProj?.endpoints.some((e) => e.normalized_path === '/api/v1/shifts' && e.framework === 'aspnet-minimal-api')).toBe(true);
+    expect(apiProj?.endpoints.some((e) => e.path.includes('should-not-appear'))).toBe(false);
+    expect(apiProj?.models.some((m) => m.name === 'CashBox' && m.table_name === 'MXSLS.CashBoxes')).toBe(true);
+    expect(apiProj?.models.some((m) => m.name === 'Shift' && m.table_name === 'MXSLS.Shifts')).toBe(true);
+    expect(apiProj?.models.some((m) => m.name === 'OpenCashBoxRequest' && (m.fields?.length ?? 0) === 3)).toBe(true);
+    expect(apiProj?.enums.some((e) => e.name === 'CashBoxStatus' && e.values.includes('Open'))).toBe(true);
+
+    // MAUI -> HttpClient -> ASP.NET Core -> EF Table flow traced
+    expect(
+      inv.functional_flows.some(
+        (f) => f.consumer_slug === 'pos-maui' && f.ui_entry === 'pos-maui/Views/CashBoxPage.xaml' && f.provider_slug === 'cashbox-api'
+      )
+    ).toBe(true);
+
+    // Conditional OpenAPI 3.1 YAML generated for cashbox-api (no Swashbuckle)
+    expect(res.generated_openapi_files).toContain('analisis/contracts/cashbox-api.openapi.yaml');
+    const yamlText = fs.readFileSync(path.join(netWs, 'analisis/contracts/cashbox-api.openapi.yaml'), 'utf8');
+    expect(yamlText).toContain('openapi: 3.1.0');
+    expect(yamlText).toContain('"/api/cashboxes/{id}"');
+    expect(yamlText).toContain('format: uuid');
+    expect(yamlText).toContain('bearerAuth:');
+    expect(yamlText).toContain('x-qa11x-source:');
+    expect(yamlText).toContain('"401":');
+    expect(yamlText).toContain('"422":');
+
+    // Cross-repo shared table correlated + impact graph & offline HTML generated
+    expect(
+      inv.shared_integration_edges.some(
+        (e) => e.kind === 'SHARED_TABLE' && e.resource_name === 'MXSLS.CashBoxes' && e.projects.includes('reporting-worker')
+      )
+    ).toBe(true);
+    expect(res.impact_graph_path).toBe('analisis/ecosystem-impact.json');
+    expect(res.impact_explorer_path).toBe('analisis/impact-explorer.html');
+    const impactGraph = JSON.parse(
+      fs.readFileSync(path.join(netWs, 'analisis/ecosystem-impact.json'), 'utf8')
+    ) as EcosystemImpactGraphDocument;
+    expect(impactGraph.nodes.some((n) => n.kind === 'ui_view' && n.label === 'CashBoxPage')).toBe(true);
+    expect(impactGraph.nodes.some((n) => n.kind === 'table' && n.label === 'MXSLS.CashBoxes')).toBe(true);
+    expect(impactGraph.stats.cross_repo_edges_count).toBeGreaterThanOrEqual(2);
+
+    const html = fs.readFileSync(path.join(netWs, 'analisis/impact-explorer.html'), 'utf8');
+    expect(html).toContain('Lienzo SVG (5 capas)');
+    expect(html).toContain('Matriz / Tabla');
+    expect(html).toContain('Copiar reporte de impacto (Markdown)');
+    expect(html).not.toMatch(/https?:\/\//i);
+    expect(html).not.toContain('innerHTML');
+
+    // Skeletons mention OpenAPI contracts, shared tables & Impact Explorer
+    const skel00 = fs.readFileSync(path.join(netWs, 'analisis/.skeletons/00-resumen-ecosistema.skeleton.md'), 'utf8');
+    const skel04 = fs.readFileSync(path.join(netWs, 'analisis/.skeletons/04-integracion-y-contratos.skeleton.md'), 'utf8');
+    expect(skel00).toContain('analisis/contracts/cashbox-api.openapi.yaml');
+    expect(skel00).toContain('analisis/impact-explorer.html');
+    expect(skel04).toContain('SHARED_TABLE');
+    expect(skel04).toContain('MXSLS.CashBoxes');
+  });
+
+  it('detects static_spec vs runtime_swagger across all stacks and honors generateOpenApi auto/always/never + SEC-PATH-01 contracts symlink block', async () => {
+    const detWs = path.join(tmpRoot, 'apidocs-ws');
+
+    // 1. Static spec (api-spec.yaml under api/)
+    writeFile(detWs, 'p-static/package.json', JSON.stringify({ name: 'p-static', dependencies: { express: '^5.0.0' } }));
+    writeFile(detWs, 'p-static/api/api-spec.yaml', 'openapi: 3.1.0\npaths:\n  /ping:\n    get:\n      summary: ping\n');
+    writeFile(detWs, 'p-static/src/index.ts', 'app.get("/ping", () => {});\n');
+
+    // 2. Node swagger-ui-express + @scalar/*-api-reference
+    writeFile(
+      detWs,
+      'p-node-sw/package.json',
+      JSON.stringify({
+        name: 'p-node-sw',
+        dependencies: { express: '^5.0.0', 'swagger-ui-express': '^5.0.0', '@scalar/express-api-reference': '^0.5.0' },
+      })
+    );
+    writeFile(detWs, 'p-node-sw/src/app.ts', 'app.get("/items", () => {});\n');
+
+    // 3. NestJS @nestjs/swagger + code fallback
+    writeFile(detWs, 'p-nest/package.json', JSON.stringify({ name: 'p-nest', dependencies: { '@nestjs/core': '^11.0.0' } }));
+    writeFile(detWs, 'p-nest/src/main.ts', 'SwaggerModule.createDocument(app, cfg);\napp.get("/nest", () => {});\n');
+
+    // 4. PHP l5-swagger + @OA\Info
+    writeFile(
+      detWs,
+      'p-php/composer.json',
+      JSON.stringify({ require: { 'darkaonline/l5-swagger': '^8.0' } })
+    );
+    writeFile(detWs, 'p-php/routes/api.php', '<?php\n/** @OA\\Info(title="API", version="1.0") */\nRoute::get("/v1/x", fn() => 1);\n');
+
+    // 5. Python flasgger + FastAPI default vs FastAPI(openapi_url=None)
+    writeFile(detWs, 'p-py-flasgger/requirements.txt', 'flask\nflasgger==0.9.7\n');
+    writeFile(detWs, 'p-py-fastapi-on/pyproject.toml', '[project]\ndependencies = ["fastapi"]\n');
+    writeFile(detWs, 'p-py-fastapi-on/src/main.py', 'from fastapi import FastAPI\napp = FastAPI()\n@app.get("/on")\ndef on(): return {}\n');
+    writeFile(detWs, 'p-py-fastapi-off/pyproject.toml', '[project]\ndependencies = ["fastapi"]\n');
+    writeFile(
+      detWs,
+      'p-py-fastapi-off/src/main.py',
+      'from fastapi import FastAPI\napp = FastAPI(openapi_url=None)\n@app.get("/off/{item_id}")\ndef off(item_id: str): return {}\n'
+    );
+
+    // 6. .NET Swashbuckle, NSwag, MapOpenApi
+    writeFile(
+      detWs,
+      'p-net-swash/Api.csproj',
+      '<Project Sdk="Microsoft.NET.Sdk.Web"><ItemGroup><PackageReference Include="Swashbuckle.AspNetCore" Version="6.0" /></ItemGroup></Project>\n'
+    );
+    writeFile(
+      detWs,
+      'p-net-nswag/Api.csproj',
+      '<Project Sdk="Microsoft.NET.Sdk.Web"><ItemGroup><PackageReference Include="NSwag.AspNetCore" Version="14.0" /></ItemGroup></Project>\n'
+    );
+    writeFile(detWs, 'p-net-map/Api.csproj', '<Project Sdk="Microsoft.NET.Sdk.Web"></Project>\n');
+    writeFile(detWs, 'p-net-map/Program.cs', 'app.MapOpenApi();\napp.MapGet("/v1/ping", () => "ok");\n');
+
+    // 7. Corrupt manifests handled cleanly without crashing
+    writeFile(detWs, 'p-bad-json/package.json', '{corrupt');
+    writeFile(detWs, 'p-bad-json/composer.json', '{corrupt');
+
+    expect(detectProjectApiDocs(path.join(detWs, 'p-static')).status).toBe('static_spec');
+    expect(detectProjectApiDocs(path.join(detWs, 'p-node-sw')).runtime_frameworks).toEqual(
+      expect.arrayContaining(['swagger-ui-express', '@scalar/express-api-reference'])
+    );
+    expect(detectProjectApiDocs(path.join(detWs, 'p-nest')).runtime_frameworks).toContain('@nestjs/swagger');
+    expect(detectProjectApiDocs(path.join(detWs, 'p-php')).runtime_frameworks).toEqual(
+      expect.arrayContaining(['darkaonline/l5-swagger', 'zircote/swagger-php'])
+    );
+    expect(detectProjectApiDocs(path.join(detWs, 'p-py-flasgger')).runtime_frameworks).toContain('flasgger');
+    expect(detectProjectApiDocs(path.join(detWs, 'p-py-fastapi-on')).status).toBe('runtime_swagger');
+    expect(detectProjectApiDocs(path.join(detWs, 'p-py-fastapi-off')).status).toBe('none');
+    expect(detectProjectApiDocs(path.join(detWs, 'p-net-swash')).runtime_frameworks).toContain('Swashbuckle.AspNetCore');
+    expect(detectProjectApiDocs(path.join(detWs, 'p-net-nswag')).runtime_frameworks).toContain('NSwag.AspNetCore');
+    expect(detectProjectApiDocs(path.join(detWs, 'p-net-map')).runtime_frameworks).toContain('Microsoft.AspNetCore.OpenApi');
+    expect(detectProjectApiDocs(path.join(detWs, 'p-bad-json')).status).toBe('none');
+
+    // Auto mode: generates ONLY for p-py-fastapi-off (skips static, runtime_swagger, and no_code_endpoints)
+    const resAuto = await runAnalyzeEcosystemSpecs({
+      workspaceRoot: detWs,
+      outputDir: 'out-auto',
+      buildGraphs: false,
+      detailLevel: 'standard',
+      generateOpenApi: 'auto',
+    });
+    expect(resAuto.generated_openapi_files).toEqual(['out-auto/contracts/p-py-fastapi-off.openapi.yaml']);
+    expect(resAuto.openapi_contracts.find((c) => c.project_slug === 'p-static')?.skip_reason).toBe('existing_static_spec');
+    expect(resAuto.openapi_contracts.find((c) => c.project_slug === 'p-py-fastapi-on')?.skip_reason).toBe('existing_runtime_swagger');
+    expect(resAuto.openapi_contracts.find((c) => c.project_slug === 'p-bad-json')?.skip_reason).toBe('no_code_endpoints');
+    // Defaults active in 'standard' too!
+    expect(resAuto.impact_explorer_path).toBe('out-auto/impact-explorer.html');
+
+    // Always mode: forces YAML export even when runtime_swagger or static_spec exists
+    const resAlways = await runAnalyzeEcosystemSpecs({
+      workspaceRoot: detWs,
+      outputDir: 'out-always',
+      projects: ['p-py-fastapi-on', 'p-static'],
+      buildGraphs: false,
+      generateOpenApi: 'always',
+      generateImpactExplorer: false,
+    });
+    expect(resAlways.generated_openapi_files).toHaveLength(2);
+    expect(resAlways.impact_graph_path).toBeUndefined();
+    expect(resAlways.impact_explorer_path).toBeUndefined();
+    expect(fs.existsSync(path.join(detWs, 'out-always/impact-explorer.html'))).toBe(false);
+
+    // Never mode: skips all
+    const resNever = await runAnalyzeEcosystemSpecs({
+      workspaceRoot: detWs,
+      outputDir: 'out-never',
+      projects: ['p-py-fastapi-off'],
+      buildGraphs: false,
+      generateOpenApi: 'never',
+    });
+    expect(resNever.generated_openapi_files).toEqual([]);
+    expect(resNever.openapi_contracts[0]?.skip_reason).toBe('generation_disabled');
+
+    // SEC-PATH-01: symlinked contracts/ directory blocked!
+    const outsideDir = fs.mkdtempSync(path.join(os.tmpdir(), 'qa11x-contracts-sym-'));
+    try {
+      fs.mkdirSync(path.join(detWs, 'out-sym'), { recursive: true });
+      fs.symlinkSync(outsideDir, path.join(detWs, 'out-sym', 'contracts'));
+      await expect(
+        runAnalyzeEcosystemSpecs({
+          workspaceRoot: detWs,
+          outputDir: 'out-sym',
+          projects: ['p-py-fastapi-off'],
+          buildGraphs: false,
+          generateOpenApi: 'auto',
+        })
+      ).rejects.toThrow(WorkspacePathValidationError);
+    } finally {
+      fs.rmSync(outsideDir, { recursive: true, force: true });
+    }
+  });
+
+  it('covers yamlSerializer, OpenAPI 3.1 schema mapping, shared async/realtime channels, anti-XSS HTML, toolsetFilter .csproj, and live MCP v2.1 call', async () => {
+    // 1. yamlSerializer comprehensive coverage
+    expect(serializeToYaml({})).toBe('{}\n');
+    expect(serializeToYaml([])).toBe('[]\n');
+    expect(serializeToYaml(['a', 'b'])).toBe('- a\n- b\n');
+    expect(serializeToYaml('plain')).toBe('plain\n');
+    expect(serializeToYaml(null)).toBe('null\n');
+    expect(serializeToYaml(Number.NaN)).toBe('null\n');
+    expect(serializeToYaml(true)).toBe('true\n');
+    expect(serializeToYaml(false)).toBe('false\n');
+    expect(serializeToYaml(42)).toBe('42\n');
+    expect(formatYamlKey('200')).toBe('"200"');
+    expect(formatYamlKey('true')).toBe('"true"');
+    expect(formatYamlKey('normal_key')).toBe('normal_key');
+
+    const complexYaml = serializeToYaml({
+      reserved: 'yes',
+      numeric: '0x10',
+      inf: '.inf',
+      empty: '',
+      spaced: ' padded ',
+      colon: 'a: b',
+      quoted: 'say "hi"\\there',
+      multiline: 'line1\n\nline3',
+      withTab: 'a\tb\nc',
+      emptyObj: {},
+      emptyArr: [],
+      undef: undefined,
+      arr: [{}, { a: 1, b: undefined }, [], ['x'], 'm1\nm2', 'normal'],
+    });
+    expect(complexYaml).toContain('reserved: "yes"');
+    expect(complexYaml).toContain('numeric: "0x10"');
+    expect(complexYaml).toContain('empty: ""');
+    expect(complexYaml).toContain('multiline: |');
+    expect(complexYaml).toContain('withTab: "a\\tb\\nc"');
+    expect(complexYaml).toContain('emptyObj: {}');
+    expect(complexYaml).toContain('emptyArr: []');
+    expect(complexYaml).toContain('- {}');
+    expect(complexYaml).toContain('- []');
+
+    // 2. OpenAPI 3.1 builder direct edge coverage (nullable unions, arrays, refs, stubs, duplicate operationId, 204/409)
+    const built = buildOpenApi31Document({
+      slug: 'edge-api',
+      name: 'Edge API',
+      relative_path: 'edge-api',
+      role: 'api',
+      stacks: ['python'],
+      manifest_files: ['pyproject.toml'],
+      api_docs: { status: 'none', static_spec_files: [], runtime_frameworks: [], evidence: [] },
+      graph: {
+        status: 'SKIPPED_BUILD_DISABLED',
+        graph_dir_rel: 'a/.graphs/edge-api',
+        graph_json_rel: 'a/.graphs/edge-api/graph.json',
+        graph_report_rel: 'a/.graphs/edge-api/GRAPH_REPORT.md',
+        graph_exists: false,
+        report_exists: false,
+        nodes_count: 0,
+        links_count: 0,
+        communities_count: 0,
+        communities: [],
+        cycles: [],
+        file_cycles: [],
+        god_modules: [],
+        top_hub_nodes: [],
+      },
+      api_base_prefixes: [],
+      endpoints: [
+        {
+          project_slug: 'edge-api',
+          method: 'POST',
+          path: '/api/v1/orders/<int:order_id>/:slug/',
+          normalized_path: '/api/v1/orders/{param}/{param}',
+          framework: 'fastapi',
+          source_kind: 'code',
+          file: 'src/api.py',
+          line: 10,
+          handler_name: 'dupOp',
+          request_model: 'MissingStubDto',
+          response_model: 'OrderDto',
+          status_codes: [409],
+          access_policy: { auth_required: true, guards_or_roles: ['auth'] },
+        },
+        {
+          project_slug: 'edge-api',
+          method: 'DELETE',
+          path: '',
+          normalized_path: '/',
+          framework: 'fastapi',
+          source_kind: 'code',
+          file: 'src/api.py',
+          line: 20,
+          handler_name: 'dupOp',
+        },
+        {
+          project_slug: 'edge-api',
+          method: 'GET',
+          path: '/api/v1/plain',
+          normalized_path: '/api/v1/plain',
+          framework: 'fastapi',
+          source_kind: 'code',
+          file: 'src/api.py',
+          line: 30,
+        },
+      ],
+      models: [
+        {
+          project_slug: 'edge-api',
+          name: 'OrderDto',
+          kind: 'python-model',
+          file: 'src/models.py',
+          line: 1,
+          table_name: 'orders',
+          fields: [
+            { name: 'id', type: 'UUID', required: true },
+            { name: 'optInt', type: 'Optional[int]', required: false },
+            { name: 'noneLeft', type: 'None | str', required: false },
+            { name: 'noneRight', type: 'float | None', required: false },
+            { name: 'arrNull', type: 'string[]?', required: false },
+            { name: 'listNull', type: 'Optional[List[int]]', required: false },
+            { name: 'refNull', type: 'OrderState?', required: false },
+            { name: 'state', type: 'OrderState', required: true },
+            { name: 'zodNum', type: 'z.number()', required: true },
+          ],
+        },
+      ],
+      enums: [
+        { project_slug: 'edge-api', name: 'OrderState', values: ['NEW', 'PAID'], file: 'src/models.py', line: 15 },
+      ],
+      consumer_calls: [],
+      ui_views: [],
+      env_vars: [],
+      realtime_channels: [],
+      async_jobs: [],
+      external_integrations: [],
+    });
+    const builtYaml = serializeToYaml(built.document);
+    expect(builtYaml).toContain('"/api/v1/orders/{order_id}/{slug}"');
+    expect(builtYaml).toContain('operationId: dupOp_2');
+    expect(builtYaml).toContain('MissingStubDto:');
+    expect(builtYaml).toContain('x-qa11x-inferred: true');
+    expect(builtYaml).toContain('"204":');
+    expect(builtYaml).toContain('"409":');
+
+    // 3. Anti-XSS verification on impactExplorerRenderer
+    const xssPayload = '</script><img src=x onerror=alert(1)>&\u2028\u2029"';
+    expect(escapeHtmlText('<a&"\'>')).toBe('&lt;a&amp;&quot;&#39;&gt;');
+    const escapedJson = escapeEmbeddedJsonForHtml({ evil: xssPayload });
+    expect(escapedJson).not.toContain('</script>');
+    expect(escapedJson).not.toContain('<img');
+    expect(escapedJson).toContain('\\u003c/script\\u003e');
+    const xssHtml = renderImpactExplorerHtml({
+      schema_version: ECOSYSTEM_INVENTORY_SCHEMA_VERSION,
+      generated_at_utc: '2026-11-30T10:00:00Z',
+      workspace_root_name: xssPayload,
+      nodes: [{ id: 'n1', label: xssPayload, kind: 'endpoint', layer: 1, project_slug: 'api' }],
+      edges: [],
+      stats: { nodes_count: 1, edges_count: 0, cross_repo_edges_count: 0, projects_count: 1 },
+    });
+    expect(xssHtml).not.toContain('</script><img');
+    expect(xssHtml).not.toMatch(/https?:\/\//i);
+    expect(xssHtml).not.toContain('innerHTML');
+
+    // 4. Shared async queue + shared realtime channel + toolsetFilter *.csproj + live MCP SDK call
+    const shWs = path.join(tmpRoot, 'shared-ch-ws');
+    writeFile(shWs, 'svc-a/package.json', JSON.stringify({ name: 'svc-a', dependencies: { express: '^5.0.0' } }));
+    writeFile(
+      shWs,
+      'svc-a/src/worker.ts',
+      [
+        'import { Queue } from "bullmq";',
+        'const q = new Queue("orders-dispatch");',
+        'const ws = new WebSocket("/ws/live-orders");',
+        'socket.on("order:updated", () => {});',
+        'app.get("/api/v1/healthz", () => {});',
+        '',
+      ].join('\n')
+    );
+    writeFile(shWs, 'svc-b/package.json', JSON.stringify({ name: 'svc-b', dependencies: { express: '^5.0.0' } }));
+    writeFile(
+      shWs,
+      'svc-b/src/consumer.ts',
+      [
+        'import { Worker } from "bullmq";',
+        'const w = new Worker("orders-dispatch");',
+        'const ws = new WebSocket("/ws/live-orders");',
+        'socket.on("order:updated", () => {});',
+        '',
+      ].join('\n')
+    );
+
+    const netToolsetWs = path.join(tmpRoot, 'dotnet-toolset-ws');
+    writeFile(netToolsetWs, 'svc-one/One.csproj', '<Project Sdk="Microsoft.NET.Sdk.Web"></Project>\n');
+    writeFile(netToolsetWs, 'svc-two/Two.sln', 'Microsoft Visual Studio Solution File\n');
+    expect(resolveAllowedToolNames('auto', netToolsetWs)?.has('analyze_ecosystem_specs')).toBe(true);
+
+    const fetcher = new GitHubFetcher({ localOverridePath: tmpRoot });
+    const server = createMcpServer({ fetcher, merger: new SurgicalMerger() });
+    attachPromptGuard(server);
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    const client = new Client({ name: 'test-eco-v21', version: '1.0.0' }, { capabilities: {} });
+    await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
+    try {
+      const mcpRes = await client.callTool({
+        name: 'analyze_ecosystem_specs',
+        arguments: {
+          workspaceRoot: shWs,
+          outputDir: 'analisis-mcp',
+          buildGraphs: false,
+          generateOpenApi: 'auto',
+          generateImpactExplorer: true,
+        },
+      });
+      expect(mcpRes.isError).toBe(false);
+      const parsed = JSON.parse((mcpRes.content as Array<{ text: string }>)[0]?.text ?? '{}') as {
+        schema_version: string;
+        shared_integration_edges_count: number;
+        impact_explorer_path?: string;
+      };
+      expect(parsed.schema_version).toBe('2.1.0');
+      expect(parsed.shared_integration_edges_count).toBeGreaterThanOrEqual(3);
+      expect(parsed.impact_explorer_path).toBe('analisis-mcp/impact-explorer.html');
+      const invSh = JSON.parse(
+        fs.readFileSync(path.join(shWs, 'analisis-mcp/ecosystem-inventory.json'), 'utf8')
+      ) as EcosystemInventoryDocument;
+      expect(invSh.shared_integration_edges.some((e) => e.kind === 'SHARED_ASYNC_CHANNEL' && e.resource_name === 'orders-dispatch')).toBe(true);
+      expect(invSh.shared_integration_edges.some((e) => e.kind === 'SHARED_REALTIME_CHANNEL' && e.resource_name === '/ws/live-orders')).toBe(true);
+      expect(invSh.shared_integration_edges.some((e) => e.kind === 'SHARED_REALTIME_CHANNEL' && e.resource_name === 'order:updated')).toBe(true);
+    } finally {
+      await Promise.all([client.close(), server.close()]);
+    }
   });
 });

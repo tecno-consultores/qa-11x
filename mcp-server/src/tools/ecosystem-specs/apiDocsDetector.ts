@@ -1,0 +1,327 @@
+// SPDX-License-Identifier: MIT
+// Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)
+
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { reportDebugCatchError } from '../../utils/diagnosticFormatter.js';
+import { CANONICAL_IGNORED_DIRS } from '../../utils/ignoredDirs.js';
+import {
+  UTF8_ENCODING,
+  type ApiDocsDetectionStatus,
+  type ProjectApiDocsInfo,
+} from './types.js';
+
+export const STATIC_OPENAPI_FILENAMES: readonly string[] = [
+  'openapi.json',
+  'openapi.yaml',
+  'openapi.yml',
+  'swagger.json',
+  'swagger.yaml',
+  'swagger.yml',
+  'api-spec.json',
+  'api-spec.yaml',
+  'api-spec.yml',
+];
+
+export const STATIC_OPENAPI_SUBDIRS: readonly string[] = [
+  '',
+  'docs',
+  'spec',
+  'api',
+  'public',
+  'static',
+];
+
+const NODE_RUNTIME_SWAGGER_DEPS: readonly string[] = [
+  'swagger-ui-express',
+  'swagger-ui-dist',
+  'swagger-jsdoc',
+  '@nestjs/swagger',
+  '@fastify/swagger',
+  '@fastify/swagger-ui',
+  'swagger-autogen',
+  'tsoa',
+  '@hono/zod-openapi',
+  'redoc-express',
+];
+
+const PYTHON_RUNTIME_SWAGGER_PKGS: readonly string[] = [
+  'flasgger',
+  'flask-restx',
+  'flask-smorest',
+  'drf-spectacular',
+  'drf-yasg',
+  'apispec',
+  'connexion',
+  'litestar',
+];
+
+const PHP_RUNTIME_SWAGGER_PKGS: readonly string[] = [
+  'darkaonline/l5-swagger',
+  'zircote/swagger-php',
+  'nelmio/api-doc-bundle',
+  'api-platform/core',
+  'dedoc/scramble',
+  'knuckleswtf/scribe',
+];
+
+const DOTNET_RUNTIME_SWAGGER_PKGS: readonly string[] = [
+  'Swashbuckle.AspNetCore',
+  'NSwag.AspNetCore',
+  'Microsoft.AspNetCore.OpenApi',
+  'Scalar.AspNetCore',
+];
+
+const CODE_SCAN_EXTS: ReadonlySet<string> = new Set([
+  '.ts',
+  '.js',
+  '.mjs',
+  '.cjs',
+  '.py',
+  '.php',
+  '.cs',
+]);
+
+const CODE_FALLBACK_PATTERNS: ReadonlyArray<readonly [RegExp, string]> = [
+  [/\bSwaggerModule\.createDocument\b/, '@nestjs/swagger'],
+  [/\bswaggerUi\.setup\b/, 'swagger-ui-express'],
+  [/@OA\\Info\b|#\[OA\\Info\b/, 'zircote/swagger-php'],
+  [/\bAddSwaggerGen\b|\bUseSwagger\b/, 'Swashbuckle.AspNetCore'],
+  [/\bMapOpenApi\b/, 'Microsoft.AspNetCore.OpenApi'],
+];
+
+const SCALAR_DEP_RE = /^@scalar\/[a-z0-9-]+-api-reference$/i;
+const FASTAPI_PKG_RE = /(?:^|[\s"'[,;=<>~])fastapi(?=$|[\s"'[\],;=<>~])/i;
+const FASTAPI_OPENAPI_DISABLED_RE = /\bFastAPI\s*\([^)]{0,400}\bopenapi_url\s*=\s*None\b/s;
+const FASTAPI_CTOR_RE = /\bFastAPI\s*\(/;
+const DOTNET_SKIP_DIRS: ReadonlySet<string> = new Set(['obj', 'bin', 'tests', 'test', '__tests__']);
+const MAX_CODE_FILES_TO_SCAN = 120;
+
+interface ApiDocsCollector {
+  readonly frameworks: Set<string>;
+  readonly evidence: Set<string>;
+}
+
+function isRegularFileNoSymlink(filePath: string): boolean {
+  const stat = fs.lstatSync(filePath, { throwIfNoEntry: false });
+  return Boolean(stat && !stat.isSymbolicLink() && stat.isFile());
+}
+
+function safeReadUtf8(filePath: string): string {
+  try {
+    return isRegularFileNoSymlink(filePath) ? fs.readFileSync(filePath, UTF8_ENCODING) : '';
+  } catch (err: unknown) {
+    reportDebugCatchError(`apiDocsDetector.safeReadUtf8(${filePath})`, err);
+    return '';
+  }
+}
+
+function toPosixRel(baseDir: string, fullPath: string): string {
+  return path.relative(baseDir, fullPath).replace(/\\/g, '/');
+}
+
+function collectFilesByPredicate(
+  rootDir: string,
+  maxDepth: number,
+  maxFiles: number,
+  matcher: (fileName: string) => boolean
+): string[] {
+  const found: string[] = [];
+  const walk = (dir: string, depth: number): void => {
+    if (depth > maxDepth || found.length >= maxFiles) return;
+    let entries: fs.Dirent[];
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      if (found.length >= maxFiles || entry.isSymbolicLink()) continue;
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        if (!entry.name.startsWith('.') && !CANONICAL_IGNORED_DIRS.has(entry.name) && !DOTNET_SKIP_DIRS.has(entry.name.toLowerCase())) {
+          walk(full, depth + 1);
+        }
+      } else if (entry.isFile() && matcher(entry.name)) {
+        found.push(full);
+      }
+    }
+  };
+  walk(rootDir, 0);
+  return found.sort((a, b) => a.localeCompare(b));
+}
+
+function findStaticSpecFiles(projectAbs: string): string[] {
+  const specs: string[] = [];
+  for (const sub of STATIC_OPENAPI_SUBDIRS) {
+    for (const name of STATIC_OPENAPI_FILENAMES) {
+      const rel = sub ? `${sub}/${name}` : name;
+      if (isRegularFileNoSymlink(path.join(projectAbs, rel))) {
+        specs.push(rel);
+      }
+    }
+  }
+  return specs;
+}
+
+function collectJsonDepNames(parsed: Record<string, unknown>, keys: readonly string[]): string[] {
+  const names: string[] = [];
+  for (const sectionKey of keys) {
+    const section = parsed[sectionKey];
+    if (typeof section === 'object' && section !== null) {
+      names.push(...Object.keys(section));
+    }
+  }
+  return names;
+}
+
+function detectNodeManifestSwagger(projectAbs: string, col: ApiDocsCollector): void {
+  const raw = safeReadUtf8(path.join(projectAbs, 'package.json'));
+  if (!raw) return;
+  let parsed: Record<string, unknown>;
+  try {
+    parsed = JSON.parse(raw) as Record<string, unknown>;
+  } catch {
+    return;
+  }
+  const deps = new Set(collectJsonDepNames(parsed, ['dependencies', 'devDependencies', 'peerDependencies']));
+  for (const pkg of NODE_RUNTIME_SWAGGER_DEPS) {
+    if (deps.has(pkg)) {
+      col.frameworks.add(pkg);
+      col.evidence.add(`package.json:${pkg}`);
+    }
+  }
+  for (const dep of deps) {
+    if (SCALAR_DEP_RE.test(dep)) {
+      col.frameworks.add(dep);
+      col.evidence.add(`package.json:${dep}`);
+    }
+  }
+}
+
+function isFastApiOpenApiDisabledInCode(projectAbs: string, pyFiles: readonly string[]): boolean {
+  let sawDisabled = false;
+  let sawEnabled = false;
+  for (const full of pyFiles) {
+    const content = safeReadUtf8(full);
+    if (!FASTAPI_CTOR_RE.test(content)) continue;
+    if (FASTAPI_OPENAPI_DISABLED_RE.test(content)) {
+      sawDisabled = true;
+    } else {
+      sawEnabled = true;
+    }
+  }
+  return sawDisabled && !sawEnabled;
+}
+
+function detectPythonManifestSwagger(
+  projectAbs: string,
+  pyFiles: readonly string[],
+  col: ApiDocsCollector
+): void {
+  const pyproject = safeReadUtf8(path.join(projectAbs, 'pyproject.toml'));
+  const reqs = safeReadUtf8(path.join(projectAbs, 'requirements.txt'));
+  const combined = `${pyproject}\n${reqs}`.toLowerCase();
+  if (!combined.trim()) return;
+
+  const sourceLabel = pyproject ? 'pyproject.toml' : 'requirements.txt';
+  for (const pkg of PYTHON_RUNTIME_SWAGGER_PKGS) {
+    if (combined.includes(pkg)) {
+      col.frameworks.add(pkg);
+      col.evidence.add(`${sourceLabel}:${pkg}`);
+    }
+  }
+  if (FASTAPI_PKG_RE.test(combined) && !isFastApiOpenApiDisabledInCode(projectAbs, pyFiles)) {
+    col.frameworks.add('fastapi');
+    col.evidence.add(`${sourceLabel}:fastapi`);
+  }
+}
+
+function detectPhpManifestSwagger(projectAbs: string, col: ApiDocsCollector): void {
+  const raw = safeReadUtf8(path.join(projectAbs, 'composer.json'));
+  if (!raw) return;
+  let parsed: Record<string, unknown>;
+  try {
+    parsed = JSON.parse(raw) as Record<string, unknown>;
+  } catch {
+    return;
+  }
+  const deps = new Set(
+    collectJsonDepNames(parsed, ['require', 'require-dev']).map((k) => k.toLowerCase())
+  );
+  for (const pkg of PHP_RUNTIME_SWAGGER_PKGS) {
+    if (deps.has(pkg)) {
+      col.frameworks.add(pkg);
+      col.evidence.add(`composer.json:${pkg}`);
+    }
+  }
+}
+
+function detectDotnetCsprojSwagger(projectAbs: string, col: ApiDocsCollector): void {
+  const csprojs = collectFilesByPredicate(projectAbs, 2, 20, (n) => n.toLowerCase().endsWith('.csproj'));
+  for (const full of csprojs) {
+    const raw = safeReadUtf8(full);
+    const lower = raw.toLowerCase();
+    const rel = toPosixRel(projectAbs, full);
+    for (const pkg of DOTNET_RUNTIME_SWAGGER_PKGS) {
+      if (lower.includes(pkg.toLowerCase())) {
+        col.frameworks.add(pkg);
+        col.evidence.add(`${rel}:${pkg}`);
+      }
+    }
+  }
+}
+
+function detectCodeFallbackSwagger(
+  projectAbs: string,
+  codeFiles: readonly string[],
+  col: ApiDocsCollector
+): void {
+  for (const full of codeFiles) {
+    const content = safeReadUtf8(full);
+    if (!content) continue;
+    const rel = toPosixRel(projectAbs, full);
+    for (const [re, fw] of CODE_FALLBACK_PATTERNS) {
+      if (re.test(content)) {
+        col.frameworks.add(fw);
+        col.evidence.add(`${rel}:${fw}`);
+      }
+    }
+  }
+}
+
+export function detectProjectApiDocs(projectAbs: string): ProjectApiDocsInfo {
+  const staticSpecFiles = findStaticSpecFiles(projectAbs);
+  const col: ApiDocsCollector = {
+    frameworks: new Set<string>(),
+    evidence: new Set<string>(staticSpecFiles),
+  };
+  const codeFiles = collectFilesByPredicate(
+    projectAbs,
+    6,
+    MAX_CODE_FILES_TO_SCAN,
+    (name) => CODE_SCAN_EXTS.has(path.extname(name).toLowerCase())
+  );
+  const pyFiles = codeFiles.filter((f) => f.endsWith('.py'));
+
+  detectNodeManifestSwagger(projectAbs, col);
+  detectPythonManifestSwagger(projectAbs, pyFiles, col);
+  detectPhpManifestSwagger(projectAbs, col);
+  detectDotnetCsprojSwagger(projectAbs, col);
+  detectCodeFallbackSwagger(projectAbs, codeFiles, col);
+
+  const runtimeFrameworks = Array.from(col.frameworks).sort((a, b) => a.localeCompare(b));
+  let status: ApiDocsDetectionStatus = 'none';
+  if (staticSpecFiles.length > 0) {
+    status = 'static_spec';
+  } else if (runtimeFrameworks.length > 0) {
+    status = 'runtime_swagger';
+  }
+
+  return {
+    status,
+    static_spec_files: staticSpecFiles,
+    runtime_frameworks: runtimeFrameworks,
+    evidence: Array.from(col.evidence).sort((a, b) => a.localeCompare(b)),
+  };
+}

@@ -355,5 +355,17 @@ export const AnalyzeEcosystemSpecsInputSchema = z
       .describe(
         'Pre-render deterministic Markdown tables and Mermaid diagrams for deliverables 00..05 into <outputDir>/.skeletons/ (default true).'
       ),
+    generateOpenApi: z
+      .enum(['auto', 'always', 'never'])
+      .optional()
+      .describe(
+        "Conditional OpenAPI 3.1 YAML generation into <outputDir>/contracts/<slug>.openapi.yaml: 'auto' (default: generate only when no static spec or runtime Swagger/OpenAPI is detected), 'always' (force static YAML export), or 'never' (disable)."
+      ),
+    generateImpactExplorer: z
+      .boolean()
+      .optional()
+      .describe(
+        'Build cross-repo impact graph (<outputDir>/ecosystem-impact.json) and 100% offline dual-mode HTML explorer (<outputDir>/impact-explorer.html) across HTTP, shared tables, async queues, and realtime channels (default true).'
+      ),
   })
   .strict();

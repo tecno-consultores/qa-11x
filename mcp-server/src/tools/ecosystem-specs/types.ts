@@ -3,15 +3,19 @@
 
 import type { execFile } from 'node:child_process';
 
-export const ECOSYSTEM_INVENTORY_SCHEMA_VERSION = '2.0.0' as const;
+export const ECOSYSTEM_INVENTORY_SCHEMA_VERSION = '2.1.0' as const;
 export const ECOSYSTEM_SCOPE_POLICY =
   'DOCUMENTATION_AND_INTEGRATION_ONLY_NO_VULNERABILITY_AUDIT' as const;
 export const DEFAULT_ECOSYSTEM_OUTPUT_DIR = 'analisis' as const;
 export const DEFAULT_MAX_FINDINGS_PER_CATEGORY = 100;
 export const DEFAULT_ECOSYSTEM_DETAIL_LEVEL = 'deep' as const;
+export const DEFAULT_OPENAPI_GENERATION_MODE = 'auto' as const;
 export const GRAPHS_SUBDIR_NAME = '.graphs' as const;
 export const SKELETONS_SUBDIR_NAME = '.skeletons' as const;
+export const CONTRACTS_SUBDIR_NAME = 'contracts' as const;
 export const INVENTORY_FILENAME = 'ecosystem-inventory.json' as const;
+export const IMPACT_GRAPH_FILENAME = 'ecosystem-impact.json' as const;
+export const IMPACT_EXPLORER_FILENAME = 'impact-explorer.html' as const;
 export const REDACTED_ENV_VALUE = '[REDACTED]' as const;
 export const UTF8_ENCODING = 'utf8' as const;
 
@@ -26,10 +30,18 @@ export const SUPPORTED_ECOSYSTEM_STACKS = [
   'bash-scripts',
   'ai-evals',
   'vibe-rescue',
+  'dotnet',
 ] as const;
 
 export type EcosystemStack = (typeof SUPPORTED_ECOSYSTEM_STACKS)[number];
 export type EcosystemDetailLevel = 'standard' | 'deep' | 'exhaustive';
+export type OpenApiGenerationMode = 'auto' | 'always' | 'never';
+export type ApiDocsDetectionStatus = 'static_spec' | 'runtime_swagger' | 'none';
+export type OpenApiSkipReason =
+  | 'existing_static_spec'
+  | 'existing_runtime_swagger'
+  | 'no_code_endpoints'
+  | 'generation_disabled';
 export type ProjectRole = 'api' | 'web' | 'mobile' | 'mixed' | 'library';
 export type HttpVerb = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 export type ConsumerChannel = 'web' | 'mobile' | 'service';
@@ -49,6 +61,94 @@ export type EnvCategory =
   | 'secret_redacted'
   | 'other';
 
+export interface ProjectApiDocsInfo {
+  readonly status: ApiDocsDetectionStatus;
+  readonly static_spec_files: readonly string[];
+  readonly runtime_frameworks: readonly string[];
+  readonly evidence: readonly string[];
+}
+
+export interface OpenApiGenerationRecord {
+  readonly project_slug: string;
+  readonly status: 'GENERATED' | 'SKIPPED';
+  readonly output_rel_path?: string;
+  readonly skip_reason?: OpenApiSkipReason;
+  readonly endpoints_count: number;
+  readonly schemas_count: number;
+  readonly api_docs_status: ApiDocsDetectionStatus;
+  readonly runtime_frameworks?: readonly string[];
+  readonly static_spec_files?: readonly string[];
+}
+
+export type SharedIntegrationKind =
+  | 'SHARED_TABLE'
+  | 'SHARED_ASYNC_CHANNEL'
+  | 'SHARED_REALTIME_CHANNEL';
+
+export interface SharedIntegrationEdge {
+  readonly kind: SharedIntegrationKind;
+  readonly resource_name: string;
+  readonly projects: readonly string[];
+  readonly locations: readonly string[];
+  readonly detail: string;
+}
+
+export type ImpactNodeKind =
+  | 'ui_view'
+  | 'endpoint'
+  | 'service'
+  | 'model'
+  | 'table'
+  | 'async_channel'
+  | 'realtime_channel'
+  | 'external';
+
+export type ImpactEdgeKind =
+  | 'http_call'
+  | 'ui_to_call'
+  | 'endpoint_to_service'
+  | 'service_to_model'
+  | 'model_to_table'
+  | 'shared_table'
+  | 'shared_async'
+  | 'shared_realtime'
+  | 'external_call';
+
+export interface ImpactGraphNode {
+  readonly id: string;
+  readonly label: string;
+  readonly kind: ImpactNodeKind;
+  readonly layer: 0 | 1 | 2 | 3 | 4;
+  readonly project_slug: string;
+  readonly file?: string;
+  readonly line?: number;
+  readonly citation?: string;
+  readonly meta?: Readonly<Record<string, string>>;
+}
+
+export interface ImpactGraphEdge {
+  readonly id: string;
+  readonly source: string;
+  readonly target: string;
+  readonly kind: ImpactEdgeKind;
+  readonly label: string;
+  readonly cross_repo: boolean;
+}
+
+export interface EcosystemImpactGraphDocument {
+  readonly schema_version: typeof ECOSYSTEM_INVENTORY_SCHEMA_VERSION;
+  readonly generated_at_utc: string;
+  readonly workspace_root_name: string;
+  readonly nodes: readonly ImpactGraphNode[];
+  readonly edges: readonly ImpactGraphEdge[];
+  readonly stats: {
+    readonly nodes_count: number;
+    readonly edges_count: number;
+    readonly cross_repo_edges_count: number;
+    readonly projects_count: number;
+  };
+}
+
 export interface DiscoveredProject {
   readonly slug: string;
   readonly name: string;
@@ -57,6 +157,7 @@ export interface DiscoveredProject {
   readonly role: ProjectRole;
   readonly stacks: readonly EcosystemStack[];
   readonly hasOpenApi: boolean;
+  readonly apiDocs?: ProjectApiDocsInfo;
   readonly manifestFiles: readonly string[];
 }
 
@@ -228,6 +329,7 @@ export interface ProjectAnalysisRecord {
   readonly role: ProjectRole;
   readonly stacks: readonly EcosystemStack[];
   readonly manifest_files: readonly string[];
+  readonly api_docs: ProjectApiDocsInfo;
   readonly graph: ProjectGraphSummary;
   readonly api_base_prefixes: readonly string[];
   readonly endpoints: readonly ProviderEndpoint[];
@@ -394,7 +496,11 @@ export interface EcosystemInventoryDocument {
   readonly output_dir_rel: string;
   readonly projects: readonly ProjectAnalysisRecord[];
   readonly integration_edges: readonly IntegrationEdge[];
+  readonly shared_integration_edges: readonly SharedIntegrationEdge[];
   readonly functional_flows: readonly FunctionalFlowTrace[];
+  readonly openapi_contracts: readonly OpenApiGenerationRecord[];
+  readonly impact_graph_path?: string;
+  readonly impact_explorer_path?: string;
   readonly findings: EcosystemFindingsBundle;
   readonly findings_total_counts: FindingsTotalCounts;
   readonly truncated_categories: readonly FindingsCategoryKey[];
@@ -407,6 +513,7 @@ export interface ProjectSummaryPreview {
   readonly relative_path: string;
   readonly role: ProjectRole;
   readonly stacks: readonly EcosystemStack[];
+  readonly api_docs_status: ApiDocsDetectionStatus;
   readonly graph_status: GraphBuildStatus;
   readonly graph_json_rel: string;
   readonly graph_report_rel: string;
@@ -432,6 +539,8 @@ export interface AnalyzeEcosystemSpecsArgs {
   readonly refreshGraphs?: boolean;
   readonly detailLevel?: EcosystemDetailLevel;
   readonly generateSkeletons?: boolean;
+  readonly generateOpenApi?: OpenApiGenerationMode;
+  readonly generateImpactExplorer?: boolean;
   readonly maxFindingsPerCategory?: number;
 }
 
@@ -460,6 +569,11 @@ export interface AnalyzeEcosystemSpecsResult {
   readonly output_dir: string;
   readonly inventory_path: string;
   readonly skeleton_files: readonly string[];
+  readonly openapi_contracts: readonly OpenApiGenerationRecord[];
+  readonly generated_openapi_files: readonly string[];
+  readonly shared_integration_edges_count: number;
+  readonly impact_graph_path?: string;
+  readonly impact_explorer_path?: string;
   readonly projects_count: number;
   readonly functional_flows_count: number;
   readonly projects_summary: readonly ProjectSummaryPreview[];

@@ -10,6 +10,7 @@ import {
 } from '../../security/workspacePathValidator.js';
 import { reportDebugCatchError } from '../../utils/diagnosticFormatter.js';
 import { CANONICAL_IGNORED_DIRS } from '../../utils/ignoredDirs.js';
+import { STATIC_OPENAPI_FILENAMES, detectProjectApiDocs } from './apiDocsDetector.js';
 import {
   UTF8_ENCODING,
   type DiscoveredProject,
@@ -30,15 +31,6 @@ const REQUIREMENTS_TXT = 'requirements.txt';
 const WDIO_CONF_TS = 'wdio.conf.ts';
 const WDIO_CONF_JS = 'wdio.conf.js';
 
-const OPENAPI_FILENAMES: readonly string[] = [
-  'openapi.json',
-  'openapi.yaml',
-  'openapi.yml',
-  'swagger.json',
-  'swagger.yaml',
-  'swagger.yml',
-];
-
 const PROJECT_MANIFEST_FILES: readonly string[] = [
   PACKAGE_JSON,
   PYPROJECT_TOML,
@@ -49,7 +41,7 @@ const PROJECT_MANIFEST_FILES: readonly string[] = [
   'capacitor.config.ts',
   'capacitor.config.json',
   'ionic.config.json',
-  ...OPENAPI_FILENAMES,
+  ...STATIC_OPENAPI_FILENAMES,
 ];
 
 const MOBILE_PACKAGE_DEPS: readonly string[] = [
@@ -91,6 +83,8 @@ const CODE_MARKER_EXTS: ReadonlySet<string> = new Set([
   '.vue',
   '.php',
   '.sh',
+  '.cs',
+  '.xaml',
 ]);
 
 export function toPosixRel(baseDir: string, targetPath: string): string {
@@ -308,13 +302,53 @@ function hasDirectExtension(dirPath: string, ext: string): boolean {
   }
 }
 
-function hasOpenApiSpec(projectAbs: string): boolean {
-  for (const base of [projectAbs, path.join(projectAbs, 'docs'), path.join(projectAbs, 'spec')]) {
-    if (OPENAPI_FILENAMES.some((f) => fs.existsSync(path.join(base, f)))) {
-      return true;
+const DOTNET_MAUI_RE = /<UseMaui>\s*true\s*<\/UseMaui>|Microsoft\.Maui/i;
+const DOTNET_ASPNET_RE = /Microsoft\.NET\.Sdk\.Web|Microsoft\.AspNetCore/i;
+const CSPROJ_EXT = '.csproj';
+const SLN_EXT = '.sln';
+
+function listDirectMatchingFiles(dirPath: string, suffix: string): string[] {
+  try {
+    return fs
+      .readdirSync(dirPath, { withFileTypes: true })
+      .filter((e) => e.isFile() && e.name.toLowerCase().endsWith(suffix))
+      .map((e) => e.name)
+      .sort((a, b) => a.localeCompare(b));
+  } catch {
+    return [];
+  }
+}
+
+function findDotnetCsprojPaths(projectAbs: string): string[] {
+  const out = listDirectMatchingFiles(projectAbs, CSPROJ_EXT).map((n) => path.join(projectAbs, n));
+  for (const childDir of listEligibleChildDirs(projectAbs)) {
+    for (const csproj of listDirectMatchingFiles(childDir, CSPROJ_EXT)) {
+      out.push(path.join(childDir, csproj));
     }
   }
-  return false;
+  return out;
+}
+
+function detectDotnetStack(
+  projectAbs: string,
+  stacks: EcosystemStack[]
+): { readonly hasMobile: boolean; readonly hasApi: boolean } {
+  const csprojs = findDotnetCsprojPaths(projectAbs);
+  const hasSln = listDirectMatchingFiles(projectAbs, SLN_EXT).length > 0;
+  const hasDirectCs = hasDirectExtension(projectAbs, '.cs');
+  const hasDirectXaml = hasDirectExtension(projectAbs, '.xaml');
+  if (csprojs.length === 0 && !hasSln && !hasDirectCs && !hasDirectXaml) {
+    return { hasMobile: false, hasApi: false };
+  }
+  addStack(stacks, 'dotnet');
+  let hasMobile = hasDirectXaml;
+  let hasApi = false;
+  for (const csproj of csprojs) {
+    const raw = safeReadUtf8(csproj);
+    if (DOTNET_MAUI_RE.test(raw)) hasMobile = true;
+    if (DOTNET_ASPNET_RE.test(raw)) hasApi = true;
+  }
+  return { hasMobile, hasApi };
 }
 
 function resolveProjectRole(
@@ -339,6 +373,8 @@ function listProjectManifests(projectAbs: string): string[] {
       found.push(name);
     }
   }
+  found.push(...listDirectMatchingFiles(projectAbs, CSPROJ_EXT));
+  found.push(...listDirectMatchingFiles(projectAbs, SLN_EXT));
   return found;
 }
 
@@ -375,9 +411,19 @@ function buildDiscoveredProject(
   const stacks: EcosystemStack[] = [];
   detectPythonStacks(projectAbs, stacks);
   const nodeFlags = detectNodeAndMobileStacks(projectAbs, stacks);
+  const dotnetFlags = detectDotnetStack(projectAbs, stacks);
   detectSecondaryStacks(projectAbs, stacks);
-  const openApi = hasOpenApiSpec(projectAbs);
-  const role = resolveProjectRole(stacks, nodeFlags, openApi);
+  const apiDocs = detectProjectApiDocs(projectAbs);
+  const openApi = apiDocs.status === 'static_spec';
+  const role = resolveProjectRole(
+    stacks,
+    {
+      hasMobile: nodeFlags.hasMobile || dotnetFlags.hasMobile,
+      hasWeb: nodeFlags.hasWeb,
+      hasApi: nodeFlags.hasApi || dotnetFlags.hasApi,
+    },
+    openApi
+  );
   return {
     slug: slugifyProjectPath(relPath, usedSlugs),
     name: path.basename(projectAbs),
@@ -386,6 +432,7 @@ function buildDiscoveredProject(
     role,
     stacks,
     hasOpenApi: openApi,
+    apiDocs,
     manifestFiles: listProjectManifests(projectAbs),
   };
 }
@@ -515,7 +562,7 @@ interface SourceWalkState {
 }
 
 function shouldSkipDir(dirName: string, includeTests: boolean): boolean {
-  if (dirName.startsWith('.') || CANONICAL_IGNORED_DIRS.has(dirName)) {
+  if (dirName.startsWith('.') || CANONICAL_IGNORED_DIRS.has(dirName) || dirName === 'obj') {
     return true;
   }
   return !includeTests && TEST_DIR_NAMES.has(dirName.toLowerCase());

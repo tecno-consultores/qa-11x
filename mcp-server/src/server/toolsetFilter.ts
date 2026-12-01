@@ -76,8 +76,19 @@ function isNavigableSubdir(entry: fs.Dirent): boolean {
   );
 }
 
+function hasDotnetManifest(dirPath: string): boolean {
+  return fs.readdirSync(dirPath, { withFileTypes: true }).some(
+    (entry) =>
+      entry.isFile() &&
+      (entry.name.toLowerCase().endsWith('.csproj') || entry.name.toLowerCase().endsWith('.sln'))
+  );
+}
+
 function hasSubprojectMarker(dirPath: string): boolean {
-  return SUBPROJECT_MARKERS.some((marker) => fs.existsSync(path.join(dirPath, marker)));
+  return (
+    SUBPROJECT_MARKERS.some((marker) => fs.existsSync(path.join(dirPath, marker))) ||
+    hasDotnetManifest(dirPath)
+  );
 }
 
 function countSubprojectsInDir(dirPath: string, depth: number): number {

@@ -218,8 +218,8 @@
       "name": "qa-11x-reverse-specs",
       "path": ".agents/skills/qa-11x-reverse-specs/SKILL.md",
       "upstream_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/.agents/skills/qa-11x-reverse-specs/SKILL.md",
-      "size_bytes": 9442,
-      "sha256": "d25bbd1a4a550a93cc0a7039546b203636337eb2d73a684172c813947e6d8926",
+      "size_bytes": 12382,
+      "sha256": "7c7f6f4e42b6bde7f60b60d4f395975eabb2fcade587a7eb2ed2015fbe5bc0a7",
       "description": "Multi-project reverse specifications, cross-project integration mapping, and functional/AST inconsistency reporting skill (@sinfallas/mcp-qa-11x). Use whenever documenting sibling client repositories (API, web, mobile) inside a container workspace into an isolated analysis folder without writing to source repos or running vulnerability audits."
     }
   ]

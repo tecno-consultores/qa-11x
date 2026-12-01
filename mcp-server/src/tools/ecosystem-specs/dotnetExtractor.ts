@@ -1,0 +1,1120 @@
+// SPDX-License-Identifier: MIT
+// Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)
+
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { reportDebugCatchError } from '../../utils/diagnosticFormatter.js';
+import { extractPathParams } from './endpointMetadataExtractor.js';
+import { collectProjectSourceFiles, isSafeRegularFile } from './projectDiscovery.js';
+import {
+  REDACTED_ENV_VALUE,
+  UTF8_ENCODING,
+  type ConsumerChannel,
+  type ConsumerHttpCall,
+  type DiscoveredProject,
+  type DomainEnumSymbol,
+  type DomainModelField,
+  type DomainModelRelation,
+  type DomainModelSymbol,
+  type EndpointAccessPolicy,
+  type EnvCategory,
+  type EnvVarEntry,
+  type HttpVerb,
+  type ProviderEndpoint,
+  type UiViewEntry,
+} from './types.js';
+
+const CS_EXTS: ReadonlySet<string> = new Set(['.cs']);
+const XAML_EXTS: ReadonlySet<string> = new Set(['.xaml']);
+const JSON_EXTS: ReadonlySet<string> = new Set(['.json']);
+
+const FW_ASPNET_CORE = 'aspnet-core';
+const FW_ASPNET_MINIMAL = 'aspnet-minimal-api';
+const CLIENT_KIND_DOTNET = 'dotnet-httpclient';
+const APPSETTINGS_BASE_NAME = 'appsettings.json';
+const MAX_BLOCK_LINES = 80;
+
+const BIN_BUILD_RE = /(?:^|\/)bin\/(?:Debug|Release)\//i;
+const GENERATED_CS_RE = /\.(?:Designer|g|g\.i)\.cs$/i;
+
+const ROUTE_ATTR_RE = /\[Route\(\s*"([^"]*)"\s*\)\]/;
+const HTTP_ATTR_HEAD_RE = /\[Http(Get|Post|Put|Patch|Delete)\b/i;
+const FIRST_DQ_RE = /"([^"]*)"/;
+const AUTHORIZE_HEAD_RE = /\[Authorize\b/;
+const ALLOW_ANON_RE = /\[AllowAnonymous\]/;
+const PRODUCES_HEAD_RE = /\[ProducesResponseType\b/;
+const GENERIC_TYPE_ARG_RE = /<([A-Z]\w*)>/;
+const TYPEOF_RAW_RE = /typeof\(\s*([A-Za-z0-9_<>.]+)\s*\)/;
+const STATUS_CODE_NUM_RE = /(?:StatusCodes\.Status)?([1-5]\d{2})(?!\d)/;
+
+const CLASS_CTRL_RE = /\bclass\s+([A-Z]\w*?)Controller\b/;
+const CS_METHOD_HEAD_RE = /^([A-Za-z_][\w<>,.?[\]]*)\s+([A-Za-z_]\w*)\s*\(/;
+const FROM_BODY_RE = /\[FromBody\]\s*([A-Z]\w*)/;
+const FROM_QUERY_NAME_RE = /\bName\s*=\s*"([^"]+)"/;
+
+const MAP_GROUP_RE = /\b([A-Za-z_]\w*)\s*=\s*[A-Za-z_]\w*\.MapGroup\(\s*"([^"]+)"\s*\)/;
+const MAP_VERB_RE = /\b([a-z_]\w*)\.Map(Get|Post|Put|Patch|Delete)\(\s*"([^"]+)"/i;
+const REQUIRE_AUTH_HEAD_RE = /\.RequireAuthorization\(/;
+const WITH_NAME_RE = /\.WithName\(\s*"([^"]+)"\s*\)/;
+const MINIMAL_PRODUCES_HEAD_RE = /\.Produces\b/;
+
+const DBSET_RE = /\bDbSet<([A-Z]\w*)>/g;
+const FLUENT_ENTITY_HEAD_RE = /\.Entity<([A-Z]\w*)>/g;
+const TO_TABLE_CALL_RE = /\.ToTable\(\s*"([^"]+)"/;
+const TO_TABLE_TWO_ARGS_RE = /\.ToTable\(\s*"([^"]+)"\s*,\s*"([^"]+)"/;
+const TABLE_ATTR_HEAD_RE = /\[Table\(/;
+const TABLE_SCHEMA_RE = /\bSchema\s*=\s*"([^"]+)"/;
+const FK_ATTR_RE = /\[ForeignKey\(\s*"([^"]+)"\s*\)\]/;
+const MODEL_TYPE_HEAD_RE = /^(?:class|record\s+class|record\s+struct|record)\s+([A-Z]\w*)/;
+const CS_PROP_HEAD_RE = /^([A-Za-z_][\w<>,.?[\]]*)\s+([A-Z]\w*)\s*\{\s*get;/;
+const CS_ENUM_DECL_RE = /^public\s+enum\s+([A-Z]\w*)/;
+const CS_IDENT_RE = /^[A-Za-z_]\w*$/;
+
+const BASE_ADDRESS_RE = /\bBaseAddress\s*=\s*new\s+Uri\(\s*"([^"]+)"\s*\)/;
+const HTTP_CLIENT_HEAD_RE =
+  /\b(?:_?httpClient|_?client|_?http)\.(GetFromJsonAsync|PostAsJsonAsync|PutAsJsonAsync|PatchAsJsonAsync|GetAsync|GetStringAsync|PostAsync|PutAsync|PatchAsync|DeleteAsync)\b/i;
+const HTTP_REQ_MSG_RE =
+  /new\s+HttpRequestMessage\(\s*HttpMethod\.(Get|Post|Put|Patch|Delete)\s*,\s*\$?"([^"\r\n]+)"/i;
+const CS_LEADING_INTERP_RE = /^\{\s*([a-zA-Z_][\w.]*)\s*\}(\/.*)$/;
+const CS_ERROR_HANDLING_RE = /\b(?:try\s*\{|EnsureSuccessStatusCode|IsSuccessStatusCode|catch\s*\()/;
+
+const XAML_MAUI_ROOT_RE = /<(?:ContentPage|Shell|TabbedPage|FlyoutPage)\b/;
+const XAML_CLASS_ATTR_RE = /\bx:Class="([^"]+)"/;
+const XAML_VIEW_DIR_RE = /(?:^|\/)(?:views|pages)\//i;
+
+const ICONFIG_INDEX_RE = /\b(?:_?configuration|Configuration|config)\[\s*"([^"]+)"\s*\]/g;
+const GET_CONN_STR_RE = /\.GetConnectionString\(\s*"([^"]+)"\s*\)/g;
+const ENV_GET_VAR_RE = /\bEnvironment\.GetEnvironmentVariable\(\s*"([^"]+)"\s*\)/g;
+const CONN_STR_VALUE_RE = /(?:Server|Data Source|Password|Pwd|User Id|Integrated Security)\s*=/i;
+const DOTNET_SECRET_KEY_RE =
+  /(?:ConnectionStrings|Password|Pwd|Secret|Token|ApiKey|Key|Credential|Jwt|Private|Cert)/i;
+
+const NON_MODEL_CLASS_SUFFIX_RE =
+  /(?:Controller|DbContext|Program|Startup|Service|Repository|Middleware|Extensions|Page|ViewModel|AppShell|MauiProgram)$/;
+const IGNORED_RETURN_MODELS: ReadonlySet<string> = new Set([
+  'IActionResult',
+  'ActionResult',
+  'Task',
+  'Object',
+  'String',
+  'Boolean',
+  'Int32',
+  'Int64',
+  'Void',
+  'CancellationToken',
+]);
+
+const CS_MEMBER_MODIFIERS: readonly string[] = [
+  'public ',
+  'private ',
+  'protected ',
+  'internal ',
+  'static ',
+  'virtual ',
+  'override ',
+  'async ',
+  'sealed ',
+  'abstract ',
+  'partial ',
+  'required ',
+  'new ',
+];
+
+const CONFIG_REF_PATTERNS: ReadonlyArray<readonly [RegExp, string]> = [
+  [ICONFIG_INDEX_RE, ''],
+  [GET_CONN_STR_RE, 'ConnectionStrings:'],
+  [ENV_GET_VAR_RE, ''],
+];
+
+export interface DotnetProviderHelpers {
+  readonly joinRoutePaths: (prefix: string, subPath: string) => string;
+  readonly normalizeEndpointPath: (rawPath: string) => string;
+  readonly toHttpVerb: (raw: string) => HttpVerb | null;
+}
+
+export interface DotnetConsumerContext {
+  readonly channel: ConsumerChannel;
+  readonly defaultPrefix: string;
+  readonly envPrefixByKey: ReadonlyMap<string, string>;
+  readonly parseConsumerCallUrl: (
+    rawUrl: string,
+    activePrefix: string,
+    envPrefixByKey?: ReadonlyMap<string, string>
+  ) => { readonly normalizedPath: string; readonly baseUrlVar?: string; readonly isExternal: boolean } | null;
+  readonly extractUrlPathPrefix: (rawUrl: string) => string | null;
+}
+
+export interface DotnetEnvHelpers {
+  readonly classifyEnvKey: (key: string) => EnvCategory;
+  readonly sanitizeEnvSample: (
+    key: string,
+    rawValue: string
+  ) => { readonly category: EnvCategory; readonly sanitizedSample?: string };
+}
+
+function stripCsModifiers(raw: string): string {
+  let cur = raw.trimStart();
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const kw of CS_MEMBER_MODIFIERS) {
+      if (cur.startsWith(kw)) {
+        cur = cur.slice(kw.length).trimStart();
+        changed = true;
+      }
+    }
+  }
+  return cur;
+}
+
+function extractParenSegmentAfter(text: string, startIndex: number): string | null {
+  const open = text.indexOf('(', startIndex);
+  if (open < 0) return null;
+  const close = text.indexOf(')', open + 1);
+  return close > open ? text.slice(open + 1, close) : null;
+}
+
+function unwrapInnermostModelName(rawType: string): string | undefined {
+  let cur = rawType.replace(/\?$/, '').trim();
+  while (cur.includes('<') && cur.endsWith('>')) {
+    const open = cur.indexOf('<');
+    cur = cur.slice(open + 1, -1).trim();
+  }
+  const lastSeg = cur.split('.').pop()?.trim() ?? '';
+  return /^[A-Z]\w*$/.test(lastSeg) && !IGNORED_RETURN_MODELS.has(lastSeg) ? lastSeg : undefined;
+}
+
+function listFilteredCsFiles(projectAbs: string): string[] {
+  return collectProjectSourceFiles(projectAbs, CS_EXTS, false).filter(
+    (rel) => !BIN_BUILD_RE.test(rel) && !GENERATED_CS_RE.test(rel)
+  );
+}
+
+function readFileLines(projectAbs: string, relFile: string): string[] {
+  const full = path.join(projectAbs, relFile);
+  if (!isSafeRegularFile(full)) return [];
+  try {
+    return fs.readFileSync(full, UTF8_ENCODING).split(/\r?\n/);
+  } catch (err: unknown) {
+    reportDebugCatchError(`dotnetExtractor.readFileLines(${relFile})`, err);
+    return [];
+  }
+}
+
+function joinStatementLines(lines: readonly string[], startIdx: number, maxSpan: number): string {
+  const parts: string[] = [];
+  const end = Math.min(lines.length, startIdx + maxSpan);
+  for (let i = startIdx; i < end; i += 1) {
+    const seg = (lines[i] ?? '').trim();
+    parts.push(seg);
+    if (seg.includes(';') || seg.includes('{')) break;
+  }
+  return parts.join(' ');
+}
+
+function formatTableName(table: string, schema: string | undefined): string {
+  return schema && !table.includes('.') ? `${schema}.${table}` : table;
+}
+
+function scanEfFluentTablesInContent(content: string, fluentTables: Map<string, string>): void {
+  FLUENT_ENTITY_HEAD_RE.lastIndex = 0;
+  let entMatch = FLUENT_ENTITY_HEAD_RE.exec(content);
+  while (entMatch !== null) {
+    const entityName = entMatch[1];
+    const windowText = content.slice(entMatch.index, entMatch.index + 240);
+    const twoArg = TO_TABLE_TWO_ARGS_RE.exec(windowText);
+    const oneArg = twoArg ? null : TO_TABLE_CALL_RE.exec(windowText);
+    if (entityName && twoArg?.[1]) {
+      fluentTables.set(entityName, formatTableName(twoArg[1], twoArg[2]));
+    } else if (entityName && oneArg?.[1]) {
+      fluentTables.set(entityName, oneArg[1]);
+    }
+    entMatch = FLUENT_ENTITY_HEAD_RE.exec(content);
+  }
+}
+
+function collectEfCoreProjectMetadata(
+  projectAbs: string,
+  csFiles: readonly string[]
+): { readonly dbSetEntities: Set<string>; readonly fluentTables: Map<string, string> } {
+  const dbSetEntities = new Set<string>();
+  const fluentTables = new Map<string, string>();
+  for (const relFile of csFiles) {
+    const content = readFileLines(projectAbs, relFile).join('\n');
+    DBSET_RE.lastIndex = 0;
+    let dbMatch = DBSET_RE.exec(content);
+    while (dbMatch !== null) {
+      if (dbMatch[1]) dbSetEntities.add(dbMatch[1]);
+      dbMatch = DBSET_RE.exec(content);
+    }
+    scanEfFluentTablesInContent(content, fluentTables);
+  }
+  return { dbSetEntities, fluentTables };
+}
+
+function parseAuthorizeGuard(rawArg: string | undefined): string {
+  const cleaned = (rawArg ?? '').trim();
+  return cleaned ? `Authorize(${cleaned})` : 'Authorize';
+}
+
+function buildDotnetAccessPolicy(
+  classGuards: readonly string[],
+  methodGuards: readonly string[],
+  allowAnonymous: boolean
+): EndpointAccessPolicy | undefined {
+  if (allowAnonymous) {
+    return { auth_required: false, guards_or_roles: ['AllowAnonymous'] };
+  }
+  const merged = Array.from(new Set([...classGuards, ...methodGuards])).sort((a, b) =>
+    a.localeCompare(b)
+  );
+  return merged.length > 0 ? { auth_required: true, guards_or_roles: merged } : undefined;
+}
+
+interface PendingMethodAttrs {
+  httpVerb?: HttpVerb;
+  httpTemplate?: string;
+  httpLine?: number;
+  authGuards: string[];
+  allowAnonymous: boolean;
+  statusCodes: number[];
+  producesModel?: string;
+}
+
+function createEmptyPendingAttrs(): PendingMethodAttrs {
+  return { authGuards: [], allowAnonymous: false, statusCodes: [] };
+}
+
+function applyProducesAttr(trimmed: string, pending: PendingMethodAttrs): boolean {
+  const head = PRODUCES_HEAD_RE.exec(trimmed);
+  if (!head) return false;
+  const tail = trimmed.slice(head.index);
+  const paren = extractParenSegmentAfter(tail, 0) ?? '';
+  const codeM = STATUS_CODE_NUM_RE.exec(paren);
+  if (codeM?.[1]) pending.statusCodes.push(Number(codeM[1]));
+  const genM = GENERIC_TYPE_ARG_RE.exec(tail.split('(', 1)[0] ?? '');
+  const typeofM = TYPEOF_RAW_RE.exec(paren);
+  const candidate = genM?.[1] ?? (typeofM?.[1] ? unwrapInnermostModelName(typeofM[1]) : undefined);
+  if (candidate && !IGNORED_RETURN_MODELS.has(candidate)) {
+    pending.producesModel = candidate;
+  }
+  return true;
+}
+
+function applyAttributeLine(
+  trimmed: string,
+  pending: PendingMethodAttrs,
+  helpers: DotnetProviderHelpers
+): boolean {
+  let matched = false;
+  const httpM = HTTP_ATTR_HEAD_RE.exec(trimmed);
+  if (httpM?.[1]) {
+    const verb = helpers.toHttpVerb(httpM[1]);
+    if (verb) {
+      pending.httpVerb = verb;
+      const paren = extractParenSegmentAfter(trimmed, httpM.index) ?? '';
+      pending.httpTemplate = FIRST_DQ_RE.exec(paren)?.[1] ?? '';
+      matched = true;
+    }
+  }
+  const authM = AUTHORIZE_HEAD_RE.exec(trimmed);
+  if (authM) {
+    const paren = extractParenSegmentAfter(trimmed, authM.index) ?? '';
+    pending.authGuards.push(parseAuthorizeGuard(paren));
+    matched = true;
+  }
+  if (ALLOW_ANON_RE.test(trimmed)) {
+    pending.allowAnonymous = true;
+    matched = true;
+  }
+  return applyProducesAttr(trimmed, pending) || matched;
+}
+
+function extractQueryParamsFromSig(paramsStr: string): string[] {
+  const out: string[] = [];
+  for (const rawSeg of paramsStr.split(',')) {
+    if (!rawSeg.includes('[FromQuery')) continue;
+    const named = FROM_QUERY_NAME_RE.exec(rawSeg)?.[1];
+    const cleanTail = rawSeg.split('=')[0]?.trim() ?? '';
+    const lastToken = cleanTail.split(/\s+/).pop() ?? '';
+    const candidate = named ?? (CS_IDENT_RE.test(lastToken) ? lastToken : '');
+    if (candidate && !out.includes(candidate)) out.push(candidate);
+  }
+  return out;
+}
+
+function findMatchingParenClose(text: string, openIdx: number): number {
+  let depth = 0;
+  let closeIdx = -1;
+  for (let i = openIdx; i < text.length && closeIdx < 0; i += 1) {
+    if (text[i] === '(') depth += 1;
+    else if (text[i] === ')') {
+      depth -= 1;
+      if (depth === 0) closeIdx = i;
+    }
+  }
+  return closeIdx;
+}
+
+function parseControllerMethodSignature(
+  lines: readonly string[],
+  sigLineIdx: number,
+  producesModel?: string
+): {
+  readonly handlerName: string;
+  readonly requestModel?: string;
+  readonly responseModel?: string;
+  readonly queryParams: string[];
+} | null {
+  const joined = joinStatementLines(lines, sigLineIdx, 6);
+  const sigMatch = CS_METHOD_HEAD_RE.exec(stripCsModifiers(joined));
+  if (!sigMatch?.[1] || !sigMatch[2]) return null;
+  const openIdx = joined.indexOf('(');
+  const closeIdx = openIdx >= 0 ? findMatchingParenClose(joined, openIdx) : -1;
+  const paramsStr = openIdx >= 0 && closeIdx > openIdx ? joined.slice(openIdx + 1, closeIdx) : '';
+  const requestModel = FROM_BODY_RE.exec(paramsStr)?.[1];
+  const responseModel = unwrapInnermostModelName(sigMatch[1]) ?? producesModel;
+  return {
+    handlerName: sigMatch[2],
+    ...(requestModel ? { requestModel } : {}),
+    ...(responseModel ? { responseModel } : {}),
+    queryParams: extractQueryParamsFromSig(paramsStr),
+  };
+}
+
+interface ControllerFileState {
+  readonly projectSlug: string;
+  readonly relFile: string;
+  readonly helpers: DotnetProviderHelpers;
+  readonly endpoints: ProviderEndpoint[];
+  readonly seenEndpoints: Set<string>;
+  classRouteTemplate: string;
+  classRouteResolved: string;
+  classAuthGuards: string[];
+  pending: PendingMethodAttrs;
+  inController: boolean;
+}
+
+function recordDotnetEndpoint(
+  state: ControllerFileState,
+  item: Omit<ProviderEndpoint, 'project_slug' | 'normalized_path'>
+): void {
+  const normalized = state.helpers.normalizeEndpointPath(item.path);
+  const key = `${item.method}:${normalized}:code`;
+  if (state.seenEndpoints.has(key)) return;
+  state.seenEndpoints.add(key);
+  state.endpoints.push({
+    project_slug: state.projectSlug,
+    ...item,
+    normalized_path: normalized,
+  });
+}
+
+function emitControllerActionEndpoint(
+  lines: readonly string[],
+  sigIdx: number,
+  state: ControllerFileState
+): void {
+  const verb = state.pending.httpVerb;
+  if (!verb) return;
+  const parsedSig = parseControllerMethodSignature(lines, sigIdx, state.pending.producesModel);
+  if (!parsedSig) return;
+  const rawTemplate = state.pending.httpTemplate ?? '';
+  const combinedPath = rawTemplate.startsWith('/')
+    ? rawTemplate
+    : state.helpers.joinRoutePaths(state.classRouteResolved, rawTemplate);
+  const pathParams = extractPathParams(combinedPath);
+  const accessPolicy = buildDotnetAccessPolicy(
+    state.classAuthGuards,
+    state.pending.authGuards,
+    state.pending.allowAnonymous
+  );
+  const uniqueStatus = Array.from(new Set(state.pending.statusCodes)).sort((a, b) => a - b);
+
+  recordDotnetEndpoint(state, {
+    method: verb,
+    path: combinedPath,
+    framework: FW_ASPNET_CORE,
+    source_kind: 'code',
+    file: state.relFile,
+    line: state.pending.httpLine ?? sigIdx + 1,
+    handler_name: parsedSig.handlerName,
+    ...(pathParams.length > 0 ? { path_params: pathParams } : {}),
+    ...(parsedSig.queryParams.length > 0 ? { query_params: parsedSig.queryParams } : {}),
+    ...(parsedSig.requestModel ? { request_model: parsedSig.requestModel } : {}),
+    ...(parsedSig.responseModel ? { response_model: parsedSig.responseModel } : {}),
+    ...(uniqueStatus.length > 0 ? { status_codes: uniqueStatus } : {}),
+    ...(accessPolicy ? { access_policy: accessPolicy } : {}),
+  });
+  state.pending = createEmptyPendingAttrs();
+}
+
+function scanControllerLine(lines: readonly string[], idx: number, state: ControllerFileState): void {
+  const trimmed = (lines[idx] ?? '').trim();
+  const routeM = ROUTE_ATTR_RE.exec(trimmed);
+  if (routeM && !state.inController) {
+    state.classRouteTemplate = routeM[1] ?? '';
+    return;
+  }
+  const ctrlM = CLASS_CTRL_RE.exec(trimmed);
+  if (ctrlM?.[1]) {
+    state.inController = true;
+    const ctrlToken = ctrlM[1].toLowerCase();
+    state.classRouteResolved = state.classRouteTemplate
+      ? state.classRouteTemplate.replace(/\[controller\]/gi, ctrlToken)
+      : `/api/${ctrlToken}`;
+    state.classAuthGuards = [...state.pending.authGuards];
+    state.pending = createEmptyPendingAttrs();
+    return;
+  }
+  if (applyAttributeLine(trimmed, state.pending, state.helpers)) {
+    if (HTTP_ATTR_HEAD_RE.test(trimmed)) state.pending.httpLine = idx + 1;
+    return;
+  }
+  if (state.inController && state.pending.httpVerb && !trimmed.startsWith('[')) {
+    emitControllerActionEndpoint(lines, idx, state);
+  }
+}
+
+interface MinimalGroupMeta {
+  readonly prefix: string;
+  readonly authGuard?: string;
+}
+
+function extractRequireAuthGuard(stmt: string): string | undefined {
+  const m = REQUIRE_AUTH_HEAD_RE.exec(stmt);
+  if (!m) return undefined;
+  const paren = extractParenSegmentAfter(stmt, m.index) ?? '';
+  const policy = FIRST_DQ_RE.exec(paren)?.[1];
+  return parseAuthorizeGuard(policy);
+}
+
+function extractMinimalProducesInfo(stmt: string): {
+  readonly responseModel?: string;
+  readonly statusCode?: number;
+} {
+  const m = MINIMAL_PRODUCES_HEAD_RE.exec(stmt);
+  if (!m) return {};
+  const tail = stmt.slice(m.index);
+  const head = tail.split('(', 1)[0] ?? '';
+  const responseModel = GENERIC_TYPE_ARG_RE.exec(head)?.[1];
+  const paren = extractParenSegmentAfter(tail, 0) ?? '';
+  const codeM = STATUS_CODE_NUM_RE.exec(paren);
+  return {
+    ...(responseModel ? { responseModel } : {}),
+    ...(codeM?.[1] ? { statusCode: Number(codeM[1]) } : {}),
+  };
+}
+
+function buildMinimalOptionalMeta(
+  stmt: string,
+  fullPath: string,
+  groupAuthGuard?: string
+): Partial<ProviderEndpoint> {
+  const guards = [groupAuthGuard, extractRequireAuthGuard(stmt)].filter((g): g is string =>
+    Boolean(g)
+  );
+  const prod = extractMinimalProducesInfo(stmt);
+  const withName = WITH_NAME_RE.exec(stmt)?.[1];
+  const pathParams = extractPathParams(fullPath);
+  return {
+    ...(withName ? { handler_name: withName } : {}),
+    ...(pathParams.length > 0 ? { path_params: pathParams } : {}),
+    ...(prod.responseModel ? { response_model: prod.responseModel } : {}),
+    ...(prod.statusCode ? { status_codes: [prod.statusCode] } : {}),
+    ...(guards.length > 0 ? { access_policy: { auth_required: true, guards_or_roles: guards } } : {}),
+  };
+}
+
+function emitMinimalApiRoute(
+  lines: readonly string[],
+  idx: number,
+  groupPrefixes: ReadonlyMap<string, MinimalGroupMeta>,
+  state: ControllerFileState
+): void {
+  const verbM = MAP_VERB_RE.exec(lines[idx] ?? '');
+  const verb = verbM?.[2] ? state.helpers.toHttpVerb(verbM[2]) : null;
+  if (!verbM?.[1] || !verbM[3] || !verb) return;
+  const stmt = joinStatementLines(lines, idx, 5);
+  const grpInfo = groupPrefixes.get(verbM[1]);
+  const fullPath = grpInfo ? state.helpers.joinRoutePaths(grpInfo.prefix, verbM[3]) : verbM[3];
+  recordDotnetEndpoint(state, {
+    method: verb,
+    path: fullPath,
+    framework: FW_ASPNET_MINIMAL,
+    source_kind: 'code',
+    file: state.relFile,
+    line: idx + 1,
+    ...buildMinimalOptionalMeta(stmt, fullPath, grpInfo?.authGuard),
+  });
+}
+
+function scanMinimalApisInFile(lines: readonly string[], state: ControllerFileState): void {
+  const groupPrefixes = new Map<string, MinimalGroupMeta>();
+  for (const [i, line] of lines.entries()) {
+    const grpM = MAP_GROUP_RE.exec(line);
+    if (grpM?.[1] && grpM[2]) {
+      const authGuard = extractRequireAuthGuard(joinStatementLines(lines, i, 4));
+      groupPrefixes.set(grpM[1], {
+        prefix: grpM[2],
+        ...(authGuard ? { authGuard } : {}),
+      });
+      continue;
+    }
+    emitMinimalApiRoute(lines, i, groupPrefixes, state);
+  }
+}
+
+function parsePositionalRecordFields(declLine: string): DomainModelField[] {
+  const open = declLine.indexOf('(');
+  const close = open >= 0 ? findMatchingParenClose(declLine, open) : -1;
+  if (open < 0 || close <= open) return [];
+  const fields: DomainModelField[] = [];
+  for (const part of declLine.slice(open + 1, close).split(',')) {
+    const clean = part.split('=')[0]?.trim() ?? '';
+    const tokens = clean.split(/\s+/).filter(Boolean);
+    if (tokens.length < 2) continue;
+    const name = tokens[tokens.length - 1] ?? '';
+    const rawType = tokens.slice(0, -1).join(' ');
+    if (!CS_IDENT_RE.test(name)) continue;
+    const isNullable = rawType.endsWith('?') || rawType.startsWith('Nullable<');
+    fields.push({ name, type: rawType, required: !isNullable });
+  }
+  return fields;
+}
+
+interface CsharpBodyScanState {
+  nextRequired: boolean;
+  nextFkTarget?: string;
+  readonly fields: DomainModelField[];
+  readonly relations: DomainModelRelation[];
+}
+
+function stepCsharpBodyLine(trimmed: string, acc: CsharpBodyScanState): void {
+  if (trimmed.includes('[Required')) acc.nextRequired = true;
+  const fkM = FK_ATTR_RE.exec(trimmed);
+  if (fkM?.[1]) acc.nextFkTarget = fkM[1];
+  if (!trimmed.startsWith('public ')) return;
+  const propM = CS_PROP_HEAD_RE.exec(stripCsModifiers(trimmed));
+  if (!propM?.[1] || !propM[2]) return;
+  const rawType = propM[1].trim();
+  const isNullable = rawType.endsWith('?') || rawType.startsWith('Nullable<');
+  acc.fields.push({
+    name: propM[2],
+    type: rawType,
+    required: acc.nextRequired || trimmed.includes('required ') || !isNullable,
+  });
+  if (acc.nextFkTarget) {
+    acc.relations.push({ kind: 'references', target: acc.nextFkTarget, field: propM[2] });
+  }
+  acc.nextRequired = false;
+  acc.nextFkTarget = undefined;
+}
+
+function countBraceDelta(line: string): { readonly delta: number; readonly hasOpen: boolean } {
+  let delta = 0;
+  let hasOpen = false;
+  for (const ch of line) {
+    if (ch === '{') {
+      delta += 1;
+      hasOpen = true;
+    } else if (ch === '}') {
+      delta -= 1;
+    }
+  }
+  return { delta, hasOpen };
+}
+
+function parseCsharpClassBody(
+  lines: readonly string[],
+  startIdx: number
+): { readonly fields: DomainModelField[]; readonly relations: DomainModelRelation[] } {
+  const acc: CsharpBodyScanState = { nextRequired: false, fields: [], relations: [] };
+  let depth = 0;
+  let opened = false;
+  const limit = Math.min(lines.length, startIdx + MAX_BLOCK_LINES);
+
+  for (let i = startIdx; i < limit; i += 1) {
+    const line = lines[i] ?? '';
+    const braces = countBraceDelta(line);
+    depth += braces.delta;
+    if (braces.hasOpen) opened = true;
+    if (i > startIdx && depth >= 1) {
+      stepCsharpBodyLine(line.trim(), acc);
+    }
+    if (opened && depth <= 0) break;
+  }
+  return { fields: acc.fields, relations: acc.relations };
+}
+
+function extractCsharpEnumValues(lines: readonly string[], headIdx: number): string[] {
+  const values: string[] = [];
+  let opened = (lines[headIdx] ?? '').includes('{');
+  const limit = Math.min(lines.length, headIdx + MAX_BLOCK_LINES);
+  for (let i = headIdx + 1; i < limit; i += 1) {
+    const trimmed = (lines[i] ?? '').trim();
+    if (!opened) {
+      if (trimmed.includes('{')) opened = true;
+      continue;
+    }
+    if (trimmed.startsWith('}')) break;
+    if (!trimmed || trimmed.startsWith('//') || trimmed.startsWith('[')) continue;
+    const member = trimmed.split(/[=,/\s]/, 1)[0]?.trim() ?? '';
+    if (CS_IDENT_RE.test(member)) values.push(member);
+  }
+  return values;
+}
+
+function parseTableAttrLine(trimmed: string): string | undefined {
+  const head = TABLE_ATTR_HEAD_RE.exec(trimmed);
+  if (!head) return undefined;
+  const paren = extractParenSegmentAfter(trimmed, head.index) ?? '';
+  const tableName = FIRST_DQ_RE.exec(paren)?.[1];
+  if (!tableName) return undefined;
+  const schema = TABLE_SCHEMA_RE.exec(paren)?.[1];
+  return formatTableName(tableName, schema);
+}
+
+interface CsharpModelScanContext {
+  readonly projectSlug: string;
+  readonly relFile: string;
+  readonly dbSetEntities: ReadonlySet<string>;
+  readonly fluentTables: ReadonlyMap<string, string>;
+  readonly models: DomainModelSymbol[];
+  readonly enums: DomainEnumSymbol[];
+}
+
+function extractCsharpModelShape(
+  lines: readonly string[],
+  idx: number,
+  trimmed: string
+): { readonly fields: DomainModelField[]; readonly relations: DomainModelRelation[] } {
+  const positional = parsePositionalRecordFields(trimmed);
+  if (trimmed.includes(';') && !trimmed.includes('{')) {
+    return { fields: positional, relations: [] };
+  }
+  const body = parseCsharpClassBody(lines, idx);
+  return {
+    fields: positional.length > 0 ? positional : body.fields,
+    relations: body.relations,
+  };
+}
+
+function tryRecordCsharpModel(
+  lines: readonly string[],
+  idx: number,
+  pendingTable: string | undefined,
+  ctx: CsharpModelScanContext
+): boolean {
+  const trimmed = (lines[idx] ?? '').trim();
+  if (!trimmed.startsWith('public ')) return false;
+  const typeM = MODEL_TYPE_HEAD_RE.exec(stripCsModifiers(trimmed));
+  if (!typeM?.[1]) return false;
+  const modelName = typeM[1];
+  const tableName = pendingTable ?? ctx.fluentTables.get(modelName);
+  const isEfEntity = Boolean(tableName) || ctx.dbSetEntities.has(modelName);
+  if (!isEfEntity && NON_MODEL_CLASS_SUFFIX_RE.test(modelName)) return true;
+  const { fields, relations } = extractCsharpModelShape(lines, idx, trimmed);
+  ctx.models.push({
+    project_slug: ctx.projectSlug,
+    name: modelName,
+    kind: isEfEntity ? 'ef-entity' : 'csharp-dto',
+    file: ctx.relFile,
+    line: idx + 1,
+    ...(tableName ? { table_name: tableName } : {}),
+    ...(fields.length > 0 ? { fields } : {}),
+    ...(relations.length > 0 ? { relations } : {}),
+  });
+  return true;
+}
+
+function scanCsharpModelsAndEnumsInFile(lines: readonly string[], ctx: CsharpModelScanContext): void {
+  let pendingTable: string | undefined;
+  for (const [i, line] of lines.entries()) {
+    const trimmed = line.trim();
+    const parsedTable = parseTableAttrLine(trimmed);
+    if (parsedTable) {
+      pendingTable = parsedTable;
+      continue;
+    }
+    const enumM = CS_ENUM_DECL_RE.exec(trimmed);
+    if (enumM?.[1]) {
+      const values = extractCsharpEnumValues(lines, i);
+      if (values.length > 0) {
+        ctx.enums.push({
+          project_slug: ctx.projectSlug,
+          name: enumM[1],
+          values,
+          file: ctx.relFile,
+          line: i + 1,
+        });
+      }
+      pendingTable = undefined;
+      continue;
+    }
+    if (tryRecordCsharpModel(lines, i, pendingTable, ctx)) {
+      pendingTable = undefined;
+    }
+  }
+}
+
+export function extractDotnetProviderArtifacts(
+  project: DiscoveredProject,
+  helpers: DotnetProviderHelpers
+): {
+  readonly endpoints: ProviderEndpoint[];
+  readonly models: DomainModelSymbol[];
+  readonly enums: DomainEnumSymbol[];
+} {
+  const csFiles = listFilteredCsFiles(project.absPath);
+  const { dbSetEntities, fluentTables } = collectEfCoreProjectMetadata(project.absPath, csFiles);
+  const endpoints: ProviderEndpoint[] = [];
+  const models: DomainModelSymbol[] = [];
+  const enums: DomainEnumSymbol[] = [];
+  const seenEndpoints = new Set<string>();
+
+  for (const relFile of csFiles) {
+    const lines = readFileLines(project.absPath, relFile);
+    const ctrlState: ControllerFileState = {
+      projectSlug: project.slug,
+      relFile,
+      helpers,
+      endpoints,
+      seenEndpoints,
+      classRouteTemplate: '',
+      classRouteResolved: '',
+      classAuthGuards: [],
+      pending: createEmptyPendingAttrs(),
+      inController: false,
+    };
+    for (let i = 0; i < lines.length; i += 1) {
+      const trimmed = (lines[i] ?? '').trim();
+      if (!trimmed || trimmed.startsWith('//') || trimmed.startsWith('*')) continue;
+      scanControllerLine(lines, i, ctrlState);
+    }
+    scanMinimalApisInFile(lines, ctrlState);
+    scanCsharpModelsAndEnumsInFile(lines, {
+      projectSlug: project.slug,
+      relFile,
+      dbSetEntities,
+      fluentTables,
+      models,
+      enums,
+    });
+  }
+
+  return { endpoints, models, enums };
+}
+
+function mapHttpClientMethodToVerb(methodName: string): HttpVerb {
+  const lower = methodName.toLowerCase();
+  if (lower.startsWith('post')) return 'POST';
+  if (lower.startsWith('put')) return 'PUT';
+  if (lower.startsWith('patch')) return 'PATCH';
+  if (lower.startsWith('delete')) return 'DELETE';
+  return 'GET';
+}
+
+function findEnclosingCsharpMethod(lines: readonly string[], idx: number): string | undefined {
+  for (let i = idx; i >= Math.max(0, idx - 30); i -= 1) {
+    const trimmed = (lines[i] ?? '').trim();
+    if (!/^(?:public|private|protected|internal)\s/.test(trimmed)) continue;
+    const m = CS_METHOD_HEAD_RE.exec(stripCsModifiers(trimmed));
+    if (m?.[2]) return m[2];
+  }
+  return undefined;
+}
+
+function normalizeDotnetCallUrl(
+  rawUrl: string,
+  filePrefix: string,
+  ctx: DotnetConsumerContext
+): { readonly normalizedPath: string; readonly baseUrlVar?: string; readonly isExternal: boolean } | null {
+  const interp = CS_LEADING_INTERP_RE.exec(rawUrl.trim());
+  if (interp?.[1] && interp[2]) {
+    const parsed = ctx.parseConsumerCallUrl(interp[2], filePrefix, ctx.envPrefixByKey);
+    return parsed ? { ...parsed, baseUrlVar: interp[1] } : null;
+  }
+  return ctx.parseConsumerCallUrl(rawUrl, filePrefix, ctx.envPrefixByKey);
+}
+
+function extractMauiXamlViews(project: DiscoveredProject): UiViewEntry[] {
+  const xamlFiles = collectProjectSourceFiles(project.absPath, XAML_EXTS, false).filter(
+    (rel) => !BIN_BUILD_RE.test(rel) && path.basename(rel).toLowerCase() !== 'app.xaml'
+  );
+  const views: UiViewEntry[] = [];
+  for (const relFile of xamlFiles) {
+    const content = readFileLines(project.absPath, relFile).slice(0, 12).join('\n');
+    if (!XAML_MAUI_ROOT_RE.test(content) && !XAML_VIEW_DIR_RE.test(relFile)) continue;
+    const classAttr = XAML_CLASS_ATTR_RE.exec(content)?.[1];
+    const fallbackName = path.basename(relFile, '.xaml');
+    const name = classAttr ? (classAttr.split('.').pop() ?? fallbackName) : fallbackName;
+    views.push({
+      project_slug: project.slug,
+      name,
+      kind: 'screen',
+      file: relFile,
+      line: 1,
+    });
+  }
+  return views;
+}
+
+function matchDotnetHttpCallLine(line: string): {
+  readonly verb: HttpVerb;
+  readonly rawUrl: string;
+  readonly genericDto?: string;
+} | null {
+  const head = HTTP_CLIENT_HEAD_RE.exec(line);
+  if (head?.[1]) {
+    const afterMethod = line.slice(head.index + head[0].length);
+    const openIdx = afterMethod.indexOf('(');
+    if (openIdx >= 0) {
+      const genericRaw = afterMethod.slice(0, openIdx).trim();
+      const genericDto = genericRaw.startsWith('<') ? unwrapInnermostModelName(genericRaw.slice(1, -1)) : undefined;
+      const paren = extractParenSegmentAfter(afterMethod, openIdx) ?? '';
+      const rawUrl = FIRST_DQ_RE.exec(paren)?.[1];
+      if (rawUrl) {
+        return {
+          verb: mapHttpClientMethodToVerb(head[1]),
+          rawUrl,
+          ...(genericDto ? { genericDto } : {}),
+        };
+      }
+    }
+  }
+  const reqMsgM = HTTP_REQ_MSG_RE.exec(line);
+  if (reqMsgM?.[1] && reqMsgM[2]) {
+    return { verb: mapHttpClientMethodToVerb(reqMsgM[1]), rawUrl: reqMsgM[2] };
+  }
+  return null;
+}
+
+function detectFileBaseAddressPrefix(
+  lines: readonly string[],
+  ctx: DotnetConsumerContext,
+  basePrefixes: Set<string>
+): string {
+  let filePrefix = ctx.defaultPrefix;
+  for (const line of lines) {
+    const baseM = BASE_ADDRESS_RE.exec(line);
+    const pref = baseM?.[1] ? ctx.extractUrlPathPrefix(baseM[1]) : null;
+    if (pref) {
+      filePrefix = pref;
+      basePrefixes.add(pref);
+    }
+  }
+  return filePrefix;
+}
+
+function buildDotnetConsumerCallRecord(
+  lines: readonly string[],
+  idx: number,
+  filePrefix: string,
+  meta: {
+    readonly projectSlug: string;
+    readonly relFile: string;
+    readonly ctx: DotnetConsumerContext;
+  }
+): ConsumerHttpCall | null {
+  const line = lines[idx] ?? '';
+  const matched = matchDotnetHttpCallLine(line);
+  if (!matched) return null;
+  const parsed = normalizeDotnetCallUrl(matched.rawUrl, filePrefix, meta.ctx);
+  if (!parsed) return null;
+  const snippet = lines.slice(Math.max(0, idx - 6), Math.min(lines.length, idx + 6)).join('\n');
+  const caller = findEnclosingCsharpMethod(lines, idx);
+  const isReqGeneric =
+    matched.verb === 'POST' || matched.verb === 'PUT' || matched.verb === 'PATCH';
+  return {
+    project_slug: meta.projectSlug,
+    channel: meta.ctx.channel,
+    method: matched.verb,
+    raw_url: matched.rawUrl,
+    normalized_path: parsed.normalizedPath,
+    ...(parsed.baseUrlVar ? { base_url_var: parsed.baseUrlVar } : {}),
+    client_kind: CLIENT_KIND_DOTNET,
+    is_external: parsed.isExternal,
+    file: meta.relFile,
+    line: idx + 1,
+    ...(caller ? { caller_function: caller } : {}),
+    ...(matched.genericDto && isReqGeneric ? { request_type_arg: matched.genericDto } : {}),
+    ...(matched.genericDto && !isReqGeneric ? { response_type_arg: matched.genericDto } : {}),
+    has_error_handling: CS_ERROR_HANDLING_RE.test(snippet),
+  };
+}
+
+function scanCsharpConsumerFile(
+  projectSlug: string,
+  relFile: string,
+  lines: readonly string[],
+  opts: {
+    readonly ctx: DotnetConsumerContext;
+    readonly basePrefixes: Set<string>;
+    readonly calls: ConsumerHttpCall[];
+  }
+): void {
+  const filePrefix = detectFileBaseAddressPrefix(lines, opts.ctx, opts.basePrefixes);
+  for (const [i, line] of lines.entries()) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('//')) continue;
+    const call = buildDotnetConsumerCallRecord(lines, i, filePrefix, {
+      projectSlug,
+      relFile,
+      ctx: opts.ctx,
+    });
+    if (call) opts.calls.push(call);
+  }
+}
+
+export function extractDotnetConsumerArtifacts(
+  project: DiscoveredProject,
+  ctx: DotnetConsumerContext
+): {
+  readonly calls: ConsumerHttpCall[];
+  readonly views: UiViewEntry[];
+  readonly basePrefixes: string[];
+} {
+  const calls: ConsumerHttpCall[] = [];
+  const basePrefixes = new Set<string>();
+  for (const relFile of listFilteredCsFiles(project.absPath)) {
+    const lines = readFileLines(project.absPath, relFile);
+    scanCsharpConsumerFile(project.slug, relFile, lines, { ctx, basePrefixes, calls });
+  }
+  return {
+    calls,
+    views: extractMauiXamlViews(project),
+    basePrefixes: Array.from(basePrefixes).sort((a, b) => a.localeCompare(b)),
+  };
+}
+
+function classifyDotnetConfigKey(
+  key: string,
+  classifyEnvKey: (key: string) => EnvCategory
+): EnvCategory {
+  if (DOTNET_SECRET_KEY_RE.test(key)) return 'secret_redacted';
+  return classifyEnvKey(key.replace(/:/g, '_').toUpperCase());
+}
+
+function flattenJsonConfigEntries(
+  obj: Record<string, unknown>,
+  prefix: string,
+  out: Array<readonly [string, string]>
+): void {
+  for (const [k, v] of Object.entries(obj)) {
+    const fullKey = prefix ? `${prefix}:${k}` : k;
+    if (typeof v === 'object' && v !== null && !Array.isArray(v)) {
+      flattenJsonConfigEntries(v as Record<string, unknown>, fullKey, out);
+    } else if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') {
+      out.push([fullKey, String(v)]);
+    }
+  }
+}
+
+function findJsonKeyLine(lines: readonly string[], fullKey: string): number {
+  const leaf = fullKey.split(':').pop() ?? fullKey;
+  const idx = lines.findIndex((ln) => ln.includes(`"${leaf}"`));
+  return idx >= 0 ? idx + 1 : 1;
+}
+
+function parseAppsettingsFile(
+  project: DiscoveredProject,
+  relFile: string,
+  helpers: DotnetEnvHelpers,
+  out: EnvVarEntry[]
+): void {
+  const full = path.join(project.absPath, relFile);
+  if (!isSafeRegularFile(full)) return;
+  let parsed: unknown;
+  let raw: string;
+  try {
+    raw = fs.readFileSync(full, UTF8_ENCODING);
+    parsed = JSON.parse(raw);
+  } catch {
+    return;
+  }
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return;
+  const lines = raw.split(/\r?\n/);
+  const flat: Array<readonly [string, string]> = [];
+  flattenJsonConfigEntries(parsed as Record<string, unknown>, '', flat);
+  const envFileKind =
+    path.basename(relFile).toLowerCase() === APPSETTINGS_BASE_NAME ? 'example' : 'runtime';
+
+  for (const [key, rawVal] of flat) {
+    const isSecret = DOTNET_SECRET_KEY_RE.test(key) || CONN_STR_VALUE_RE.test(rawVal);
+    const sanitized = isSecret
+      ? { category: 'secret_redacted' as const, sanitizedSample: REDACTED_ENV_VALUE }
+      : helpers.sanitizeEnvSample(key.replace(/:/g, '_').toUpperCase(), rawVal);
+    out.push({
+      project_slug: project.slug,
+      key,
+      source: 'env_file',
+      env_file_kind: envFileKind,
+      category: sanitized.category,
+      ...(sanitized.sanitizedSample !== undefined ? { sanitized_sample: sanitized.sanitizedSample } : {}),
+      file: relFile,
+      line: findJsonKeyLine(lines, key),
+    });
+  }
+}
+
+function scanConfigLineRefs(
+  line: string,
+  lineNo: number,
+  recordKey: (key: string, lineNumber: number) => void
+): void {
+  for (const [re, prefix] of CONFIG_REF_PATTERNS) {
+    re.lastIndex = 0;
+    let m = re.exec(line);
+    while (m !== null) {
+      if (m[1]) recordKey(`${prefix}${m[1]}`, lineNo);
+      m = re.exec(line);
+    }
+  }
+}
+
+function scanCsharpConfigCodeRefs(
+  project: DiscoveredProject,
+  relFile: string,
+  helpers: DotnetEnvHelpers,
+  out: EnvVarEntry[]
+): void {
+  const lines = readFileLines(project.absPath, relFile);
+  const seen = new Set<string>();
+  const recordKey = (key: string, lineNo: number): void => {
+    if (!key || seen.has(key)) return;
+    seen.add(key);
+    out.push({
+      project_slug: project.slug,
+      key,
+      source: 'code_ref',
+      category: classifyDotnetConfigKey(key, helpers.classifyEnvKey),
+      file: relFile,
+      line: lineNo,
+    });
+  };
+  for (const [i, line] of lines.entries()) {
+    scanConfigLineRefs(line, i + 1, recordKey);
+  }
+}
+
+export function extractDotnetEnvVars(
+  project: DiscoveredProject,
+  helpers: DotnetEnvHelpers
+): EnvVarEntry[] {
+  const out: EnvVarEntry[] = [];
+  const jsonFiles = collectProjectSourceFiles(project.absPath, JSON_EXTS, false).filter((rel) => {
+    const base = path.basename(rel).toLowerCase();
+    return (
+      !BIN_BUILD_RE.test(rel) &&
+      (base === APPSETTINGS_BASE_NAME || (base.startsWith('appsettings.') && base.endsWith('.json')))
+    );
+  });
+  for (const relFile of jsonFiles) {
+    parseAppsettingsFile(project, relFile, helpers, out);
+  }
+  for (const relFile of listFilteredCsFiles(project.absPath)) {
+    scanCsharpConfigCodeRefs(project, relFile, helpers, out);
+  }
+  return out;
+}

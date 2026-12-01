@@ -125,6 +125,25 @@ function collectMatchedModels(
   return Array.from(names).sort((a, b) => a.localeCompare(b));
 }
 
+function resolveUiEntryFile(
+  consumer: ProjectAnalysisRecord,
+  consumerFile: string,
+  upstream: readonly string[]
+): string | undefined {
+  const fileToView = new Map<string, string>();
+  for (const view of consumer.ui_views) {
+    fileToView.set(view.file, view.file);
+    if (view.file.endsWith('.xaml')) {
+      fileToView.set(`${view.file}.cs`, view.file);
+    }
+  }
+  for (const up of upstream) {
+    const matched = fileToView.get(up);
+    if (matched) return matched;
+  }
+  return fileToView.get(consumerFile);
+}
+
 function buildFlowTrace(
   ctx: FlowTraceContext,
   edge: IntegrationEdge,
@@ -139,8 +158,7 @@ function buildFlowTrace(
   const upstream = bfsReachableFiles(consumerFile, getCachedProjectAdj(ctx, consumer).reverse);
   const downstream = bfsReachableFiles(providerFile, getCachedProjectAdj(ctx, provider).forward);
 
-  const uiFiles = new Set(consumer.ui_views.map((v) => v.file));
-  const uiEntry = upstream.find((f) => uiFiles.has(f)) ?? (uiFiles.has(consumerFile) ? consumerFile : undefined);
+  const uiEntry = resolveUiEntryFile(consumer, consumerFile, upstream);
   const ep = provider.endpoints.find(
     (e) => e.method === edge.method && e.normalized_path === edge.normalized_path
   );

@@ -4,6 +4,8 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { reportDebugCatchError } from '../../utils/diagnosticFormatter.js';
+import { STATIC_OPENAPI_FILENAMES, STATIC_OPENAPI_SUBDIRS } from './apiDocsDetector.js';
+import { extractDotnetProviderArtifacts } from './dotnetExtractor.js';
 import {
   extractNodeEndpointMeta,
   extractOpenApiOpMeta,
@@ -26,14 +28,6 @@ import {
 const PY_EXTS: ReadonlySet<string> = new Set(['.py']);
 const NODE_EXTS: ReadonlySet<string> = new Set(['.ts', '.js', '.mjs', '.cjs']);
 const PHP_EXTS: ReadonlySet<string> = new Set(['.php']);
-const OPENAPI_NAMES: readonly string[] = [
-  'openapi.json',
-  'openapi.yaml',
-  'openapi.yml',
-  'swagger.json',
-  'swagger.yaml',
-  'swagger.yml',
-];
 
 const HTTP_VERBS_SET: ReadonlySet<string> = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']);
 const FW_FASTAPI = 'fastapi';
@@ -900,8 +894,8 @@ function parseOpenApiYamlFile(fullPath: string, relFile: string, collector: Prov
 }
 
 function scanOpenApiSpecs(projectAbs: string, collector: ProviderCollector): void {
-  for (const sub of ['', 'docs', 'spec']) {
-    for (const fileName of OPENAPI_NAMES) {
+  for (const sub of STATIC_OPENAPI_SUBDIRS) {
+    for (const fileName of STATIC_OPENAPI_FILENAMES) {
       const rel = sub ? `${sub}/${fileName}` : fileName;
       const fullPath = path.join(projectAbs, rel);
       if (!isSafeRegularFile(fullPath)) continue;
@@ -954,7 +948,23 @@ export function extractProjectProviderArtifacts(project: DiscoveredProject): {
     }
   }
 
+  const dotnetEnums: DomainEnumSymbol[] = [];
+  if (project.stacks.includes('dotnet')) {
+    const dotnetRes = extractDotnetProviderArtifacts(project, {
+      joinRoutePaths,
+      normalizeEndpointPath,
+      toHttpVerb,
+    });
+    for (const ep of dotnetRes.endpoints) {
+      pushEndpoint(collector, ep);
+    }
+    for (const model of dotnetRes.models) {
+      pushModel(collector, model);
+    }
+    dotnetEnums.push(...dotnetRes.enums);
+  }
+
   scanOpenApiSpecs(project.absPath, collector);
   const { models, enums } = extractSchemasAndEnums(project, collector.models);
-  return { endpoints: collector.endpoints, models, enums };
+  return { endpoints: collector.endpoints, models, enums: [...enums, ...dotnetEnums] };
 }

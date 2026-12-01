@@ -4,6 +4,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { reportDebugCatchError } from '../../utils/diagnosticFormatter.js';
+import { extractDotnetEnvVars } from './dotnetExtractor.js';
 import { collectProjectSourceFiles, isSafeRegularFile } from './projectDiscovery.js';
 import {
   REDACTED_ENV_VALUE,
@@ -208,6 +209,9 @@ export function extractProjectEnvVars(project: DiscoveredProject): EnvVarEntry[]
   const sourceFiles = collectProjectSourceFiles(project.absPath, ENV_CODE_EXTS, false);
   for (const relFile of sourceFiles) {
     scanCodeEnvRefsInFile(project.absPath, relFile, state);
+  }
+  if (project.stacks.includes('dotnet')) {
+    entries.push(...extractDotnetEnvVars(project, { classifyEnvKey, sanitizeEnvSample }));
   }
   return entries;
 }

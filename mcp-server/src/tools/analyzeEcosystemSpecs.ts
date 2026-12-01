@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)
 
-import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { CallToolResult, Tool } from '@modelcontextprotocol/sdk/types.js';
@@ -10,14 +9,21 @@ import {
   resolveSafeProjectPath,
 } from '../security/workspacePathValidator.js';
 import { throwIfSignalAborted } from '../utils/diagnosticFormatter.js';
+import { detectProjectApiDocs } from './ecosystem-specs/apiDocsDetector.js';
 import { traceEcosystemFunctionalFlows } from './ecosystem-specs/astFlowTracer.js';
 import { extractAsyncAndExternalArtifacts } from './ecosystem-specs/asyncAndExternalExtractor.js';
+import { writeJsonAtomicSafe } from './ecosystem-specs/atomicWriter.js';
 import { extractProjectConsumerArtifacts } from './ecosystem-specs/consumerExtractor.js';
 import { correlateEcosystemContracts } from './ecosystem-specs/contractCorrelator.js';
+import {
+  buildAndWriteEcosystemImpactGraph,
+  correlateSharedIntegrations,
+} from './ecosystem-specs/crossRepoImpactGraph.js';
 import { extractProjectEnvVars } from './ecosystem-specs/envExtractor.js';
 import { buildAndAnalyzeProjectGraph } from './ecosystem-specs/graphBuilder.js';
+import { writeImpactExplorerHtml } from './ecosystem-specs/impactExplorerRenderer.js';
+import { generateProjectOpenApiContracts } from './ecosystem-specs/openapiGenerator.js';
 import {
-  assertNoSymlinkBetween,
   discoverEcosystemProjects,
   resolveSafeOutputDir,
   toPosixRel,
@@ -28,18 +34,22 @@ import {
   DEFAULT_ECOSYSTEM_DETAIL_LEVEL,
   DEFAULT_ECOSYSTEM_OUTPUT_DIR,
   DEFAULT_MAX_FINDINGS_PER_CATEGORY,
+  DEFAULT_OPENAPI_GENERATION_MODE,
   ECOSYSTEM_INVENTORY_SCHEMA_VERSION,
   ECOSYSTEM_SCOPE_POLICY,
   INVENTORY_FILENAME,
-  UTF8_ENCODING,
   type AnalyzeEcosystemSpecsArgs,
   type AnalyzeEcosystemSpecsDeps,
   type AnalyzeEcosystemSpecsResult,
   type DiscoveredProject,
   type EcosystemDetailLevel,
   type EcosystemInventoryDocument,
+  type FunctionalFlowTrace,
+  type IntegrationEdge,
+  type OpenApiGenerationMode,
   type ProjectAnalysisRecord,
   type ProjectSummaryPreview,
+  type SharedIntegrationEdge,
 } from './ecosystem-specs/types.js';
 
 export type {
@@ -54,36 +64,8 @@ const PREVIEW_FINDINGS_CAP = 10;
 export const ANALYZE_ECOSYSTEM_SPECS_TOOL: Pick<Tool, 'name' | 'description'> = {
   name: 'analyze_ecosystem_specs',
   description:
-    'Multi-project deep reverse-spec & integration analyzer (Zero-Footprint v2.0): discovers sibling projects (current QA-11X stacks), sequentially builds read-only (:ro) Graphify AST graphs into <outputDir>/.graphs/<slug>/, extracts HTTP endpoints + DTO/enum schemas + realtime/async jobs + AST E2E flows, detects 8 functional/AST inconsistency categories into <outputDir>/ecosystem-inventory.json, and pre-renders deterministic 00..05 Markdown/Mermaid skeletons into <outputDir>/.skeletons/ strictly without vulnerability audits or writes inside source repos.',
+    'Multi-project deep reverse-spec & integration analyzer (Zero-Footprint v2.1): discovers sibling projects (10 QA-11X stacks + read-only .NET/C#/EF Core/MAUI), sequentially builds read-only (:ro) Graphify AST graphs into <outputDir>/.graphs/<slug>/, extracts HTTP endpoints + DTO/enum schemas + realtime/async jobs + AST E2E flows, conditionally generates OpenAPI 3.1 YAML contracts (<outputDir>/contracts/<slug>.openapi.yaml) when no static/runtime Swagger exists, correlates HTTP + shared DB tables + async/realtime channels into <outputDir>/ecosystem-impact.json and an offline interactive HTML explorer (<outputDir>/impact-explorer.html), detects 8 functional/AST inconsistency categories into <outputDir>/ecosystem-inventory.json, and pre-renders 00..05 skeletons strictly without vulnerability audits or writes inside source repos.',
 };
-
-function assertNotSymlinkLeaf(targetPath: string): void {
-  const stat = fs.lstatSync(targetPath, { throwIfNoEntry: false });
-  if (stat?.isSymbolicLink() || stat?.isDirectory()) {
-    throw new WorkspacePathValidationError(
-      `[SEC-PATH-01] Destino inseguro (symlink o directorio) en '${targetPath}'.`
-    );
-  }
-}
-
-function writeJsonAtomicSafe(workspaceReal: string, targetAbs: string, payload: unknown): void {
-  const parentDir = path.dirname(targetAbs);
-  assertNoSymlinkBetween(workspaceReal, parentDir);
-  fs.mkdirSync(parentDir, { recursive: true });
-  assertNoSymlinkBetween(workspaceReal, targetAbs);
-  assertNotSymlinkLeaf(targetAbs);
-
-  const nonce = crypto.randomBytes(6).toString('hex');
-  const tmpPath = path.join(parentDir, `.${path.basename(targetAbs)}.${process.pid}.${nonce}.tmp`);
-  const serialized = `${JSON.stringify(payload, null, 2)}\n`;
-  try {
-    fs.writeFileSync(tmpPath, serialized, { encoding: UTF8_ENCODING, mode: 0o644 });
-    fs.renameSync(tmpPath, targetAbs);
-  } catch (err: unknown) {
-    fs.rmSync(tmpPath, { force: true });
-    throw err;
-  }
-}
 
 async function analyzeSingleProject(
   project: DiscoveredProject,
@@ -125,6 +107,7 @@ async function analyzeSingleProject(
     role: project.role,
     stacks: project.stacks,
     manifest_files: project.manifestFiles,
+    api_docs: project.apiDocs ?? detectProjectApiDocs(project.absPath),
     graph,
     api_base_prefixes: apiBasePrefixes,
     endpoints,
@@ -146,6 +129,7 @@ function toProjectSummaryPreview(record: ProjectAnalysisRecord): ProjectSummaryP
     relative_path: record.relative_path,
     role: record.role,
     stacks: record.stacks,
+    api_docs_status: record.api_docs.status,
     graph_status: record.graph.status,
     graph_json_rel: record.graph.graph_json_rel,
     graph_report_rel: record.graph.graph_report_rel,
@@ -166,7 +150,11 @@ function toProjectSummaryPreview(record: ProjectAnalysisRecord): ProjectSummaryP
 
 function buildRecommendedDeliverables(
   outputRel: string,
-  records: readonly ProjectAnalysisRecord[]
+  records: readonly ProjectAnalysisRecord[],
+  extraArtifacts: {
+    readonly generatedOpenApiFiles: readonly string[];
+    readonly impactExplorerPath?: string;
+  }
 ): string[] {
   return [
     `${outputRel}/00-resumen-ecosistema.md`,
@@ -175,6 +163,8 @@ function buildRecommendedDeliverables(
     `${outputRel}/03-flujos-funcionales-e2e.md`,
     `${outputRel}/04-integracion-y-contratos.md`,
     `${outputRel}/05-inconsistencias-y-mejoras.md`,
+    ...extraArtifacts.generatedOpenApiFiles,
+    ...(extraArtifacts.impactExplorerPath ? [extraArtifacts.impactExplorerPath] : []),
   ];
 }
 
@@ -190,6 +180,55 @@ function resolveDetailLevel(raw?: EcosystemDetailLevel): EcosystemDetailLevel {
     return raw;
   }
   return DEFAULT_ECOSYSTEM_DETAIL_LEVEL;
+}
+
+function resolveOpenApiMode(raw?: OpenApiGenerationMode): OpenApiGenerationMode {
+  if (raw === 'auto' || raw === 'always' || raw === 'never') {
+    return raw;
+  }
+  return DEFAULT_OPENAPI_GENERATION_MODE;
+}
+
+function emitImpactArtifactsIfEnabled(
+  enabled: boolean,
+  input: {
+    readonly workspaceReal: string;
+    readonly outputRealDir: string;
+    readonly generatedAtUtc: string;
+    readonly projects: readonly ProjectAnalysisRecord[];
+    readonly integrationEdges: readonly IntegrationEdge[];
+    readonly sharedIntegrationEdges: readonly SharedIntegrationEdge[];
+    readonly functionalFlows: readonly FunctionalFlowTrace[];
+  }
+): { readonly impactGraphPath?: string; readonly impactExplorerPath?: string } {
+  if (!enabled) return {};
+  const { document, outputRelPath } = buildAndWriteEcosystemImpactGraph(input);
+  const explorerRelPath = writeImpactExplorerHtml(input.workspaceReal, input.outputRealDir, document);
+  return { impactGraphPath: outputRelPath, impactExplorerPath: explorerRelPath };
+}
+
+function buildEcosystemNextSteps(
+  outputRel: string,
+  inventoryRel: string,
+  generatedOpenApiFiles: readonly string[],
+  impactExplorerPath?: string
+): string[] {
+  const steps = [
+    `Read '${inventoryRel}', '${outputRel}/.skeletons/*.skeleton.md', and each '${outputRel}/.graphs/<slug>/GRAPH_REPORT.md' (follow skill 'qa-11x-reverse-specs').`,
+    'Inspect targeted 40-80 line source windows around cited file:line pointers (do NOT write inside source repos; do NOT run vulnerability audits).',
+    `Synthesize all 6 numbered deliverables (00..05-*.md) in '${outputRel}/' in the user prompt language (single language, <=20% [INFERRED], preserving 100% of deterministic skeleton tables & Mermaid diagrams).`,
+  ];
+  if (generatedOpenApiFiles.length > 0) {
+    steps.push(
+      `Enrich Layer-2 business errors (4xx/5xx) and realistic JSON examples inside generated OpenAPI YAML contract(s) (${generatedOpenApiFiles.join(', ')}) marking inferences with x-qa11x-inferred: true (<=20%).`
+    );
+  }
+  if (impactExplorerPath) {
+    steps.push(
+      `Deliver offline interactive cross-repo impact explorer '${impactExplorerPath}' alongside deliverables.`
+    );
+  }
+  return steps;
 }
 
 export async function runAnalyzeEcosystemSpecs(
@@ -213,6 +252,8 @@ export async function runAnalyzeEcosystemSpecs(
   const refreshGraphs = args.refreshGraphs === true;
   const detailLevel = resolveDetailLevel(args.detailLevel);
   const generateSkeletons = args.generateSkeletons !== false;
+  const openApiMode = resolveOpenApiMode(args.generateOpenApi);
+  const generateImpactExplorer = args.generateImpactExplorer !== false;
   const maxFindings = resolveBoundedMaxFindings(args.maxFindingsPerCategory);
 
   const records: ProjectAnalysisRecord[] = [];
@@ -240,11 +281,32 @@ export async function runAnalyzeEcosystemSpecs(
     detailLevel === 'standard'
       ? []
       : traceEcosystemFunctionalFlows(workspaceReal, records, integrationEdges);
+  const sharedIntegrationEdges = correlateSharedIntegrations(workspaceReal, records);
 
   const outputRel = toPosixRel(workspaceReal, outputRealDir);
   const inventoryAbs = path.join(outputRealDir, INVENTORY_FILENAME);
   const inventoryRel = toPosixRel(workspaceReal, inventoryAbs);
   const nowIso = (deps.nowFn ? deps.nowFn() : new Date()).toISOString().replace(/\.\d{3}Z$/, 'Z');
+
+  const { records: openApiContracts, generatedFiles: generatedOpenApiFiles } =
+    generateProjectOpenApiContracts({
+      workspaceReal,
+      outputRealDir,
+      projects: records,
+      mode: openApiMode,
+    });
+  const { impactGraphPath, impactExplorerPath } = emitImpactArtifactsIfEnabled(
+    generateImpactExplorer,
+    {
+      workspaceReal,
+      outputRealDir,
+      generatedAtUtc: nowIso,
+      projects: records,
+      integrationEdges,
+      sharedIntegrationEdges,
+      functionalFlows,
+    }
+  );
 
   const inventoryDoc: EcosystemInventoryDocument = {
     schema_version: ECOSYSTEM_INVENTORY_SCHEMA_VERSION,
@@ -256,7 +318,11 @@ export async function runAnalyzeEcosystemSpecs(
     output_dir_rel: outputRel,
     projects: records,
     integration_edges: integrationEdges,
+    shared_integration_edges: sharedIntegrationEdges,
     functional_flows: functionalFlows,
+    openapi_contracts: openApiContracts,
+    ...(impactGraphPath ? { impact_graph_path: impactGraphPath } : {}),
+    ...(impactExplorerPath ? { impact_explorer_path: impactExplorerPath } : {}),
     findings,
     findings_total_counts: findingsTotalCounts,
     truncated_categories: truncatedCategories,
@@ -267,12 +333,16 @@ export async function runAnalyzeEcosystemSpecs(
     ? renderEcosystemSkeletons(workspaceReal, outputRealDir, inventoryDoc)
     : [];
 
-  const deliverables = buildRecommendedDeliverables(outputRel, records);
+  const deliverables = buildRecommendedDeliverables(outputRel, records, {
+    generatedOpenApiFiles,
+    impactExplorerPath,
+  });
   const summaryLine =
-    `[PASS] ECOSYSTEM-SPECS v2 (${detailLevel}) | Projects: ${records.length} | Edges: ${integrationEdges.length} | ` +
-    `Flows: ${functionalFlows.length} | Broken: ${findingsTotalCounts.BROKEN_CONSUMER_CALL} | ` +
-    `Orphans: ${findingsTotalCounts.ORPHAN_PROVIDER_ENDPOINT} | SpecDrift: ${findingsTotalCounts.SPEC_VS_CODE_DRIFT} | ` +
-    `PayloadDrift: ${findingsTotalCounts.PAYLOAD_SCHEMA_DRIFT} | AST: ${findingsTotalCounts.AST_STRUCTURAL_FINDINGS}`;
+    `[PASS] ECOSYSTEM-SPECS v2.1 (${detailLevel}) | Projects: ${records.length} | Edges: ${integrationEdges.length} | ` +
+    `Shared: ${sharedIntegrationEdges.length} | OpenAPI: ${generatedOpenApiFiles.length} | Flows: ${functionalFlows.length} | ` +
+    `Broken: ${findingsTotalCounts.BROKEN_CONSUMER_CALL} | Orphans: ${findingsTotalCounts.ORPHAN_PROVIDER_ENDPOINT} | ` +
+    `SpecDrift: ${findingsTotalCounts.SPEC_VS_CODE_DRIFT} | PayloadDrift: ${findingsTotalCounts.PAYLOAD_SCHEMA_DRIFT} | ` +
+    `AST: ${findingsTotalCounts.AST_STRUCTURAL_FINDINGS}`;
 
   return {
     schema_version: ECOSYSTEM_INVENTORY_SCHEMA_VERSION,
@@ -285,6 +355,11 @@ export async function runAnalyzeEcosystemSpecs(
     output_dir: outputRel,
     inventory_path: inventoryRel,
     skeleton_files: skeletonFiles,
+    openapi_contracts: openApiContracts,
+    generated_openapi_files: generatedOpenApiFiles,
+    shared_integration_edges_count: sharedIntegrationEdges.length,
+    ...(impactGraphPath ? { impact_graph_path: impactGraphPath } : {}),
+    ...(impactExplorerPath ? { impact_explorer_path: impactExplorerPath } : {}),
     projects_count: records.length,
     functional_flows_count: functionalFlows.length,
     projects_summary: records.map(toProjectSummaryPreview),
@@ -313,11 +388,12 @@ export async function runAnalyzeEcosystemSpecs(
       unhandled_contracts: findings.UNHANDLED_PAGINATION_OR_ERROR_CONTRACT.slice(0, PREVIEW_FINDINGS_CAP),
     },
     recommended_deliverables: deliverables,
-    next_steps: [
-      `Read '${inventoryRel}', '${outputRel}/.skeletons/*.skeleton.md', and each '${outputRel}/.graphs/<slug>/GRAPH_REPORT.md' (follow skill 'qa-11x-reverse-specs').`,
-      'Inspect targeted 40-80 line source windows around cited file:line pointers (do NOT write inside source repos; do NOT run vulnerability audits).',
-      `Synthesize all 6 numbered deliverables (00..05-*.md) in '${outputRel}/' in the user prompt language (single language, <=20% [INFERRED], preserving 100% of deterministic skeleton tables & Mermaid diagrams).`,
-    ],
+    next_steps: buildEcosystemNextSteps(
+      outputRel,
+      inventoryRel,
+      generatedOpenApiFiles,
+      impactExplorerPath
+    ),
   };
 }
 

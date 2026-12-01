@@ -680,12 +680,22 @@ async function verifyAllTwentyTools(client, ctx) {
     ecoPayload.scope_policy,
     'DOCUMENTATION_AND_INTEGRATION_ONLY_NO_VULNERABILITY_AUDIT'
   );
-  assert.equal(ecoPayload.schema_version, '2.0.0', 'analyze_ecosystem_specs debe emitir schema v2.0.0');
+  assert.equal(ecoPayload.schema_version, '2.1.0', 'analyze_ecosystem_specs debe emitir schema v2.1.0');
   assert.ok(ecoPayload.projects_count >= 2, 'analyze_ecosystem_specs debe descubrir backend y frontend');
   assert.equal(
     fs.existsSync(path.join(projectDir, 'analisis-e2e', 'ecosystem-inventory.json')),
     true,
     'Falta analisis-e2e/ecosystem-inventory.json'
+  );
+  assert.equal(
+    fs.existsSync(path.join(projectDir, 'analisis-e2e', 'ecosystem-impact.json')),
+    true,
+    'Falta analisis-e2e/ecosystem-impact.json'
+  );
+  assert.equal(
+    fs.existsSync(path.join(projectDir, 'analisis-e2e', 'impact-explorer.html')),
+    true,
+    'Falta analisis-e2e/impact-explorer.html'
   );
   assert.equal(
     fs.existsSync(path.join(projectDir, 'analisis-e2e', '.skeletons', '00-resumen-ecosistema.skeleton.md')),

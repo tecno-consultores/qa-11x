@@ -4,6 +4,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { reportDebugCatchError } from '../../utils/diagnosticFormatter.js';
+import { extractDotnetConsumerArtifacts } from './dotnetExtractor.js';
 import { extractUrlPathPrefix } from './envExtractor.js';
 import { collectProjectSourceFiles } from './projectDiscovery.js';
 import { joinRoutePaths, normalizeEndpointPath, toHttpVerb } from './providerExtractor.js';
@@ -626,6 +627,23 @@ export function extractProjectConsumerArtifacts(
       { projectAbs: project.absPath, relFile, regex: PHP_HTTP_CALL_RE, clientKind: 'php-http' },
       state
     );
+  }
+
+  if (project.stacks.includes('dotnet')) {
+    const dotnetRes = extractDotnetConsumerArtifacts(project, {
+      channel: state.channel,
+      defaultPrefix,
+      envPrefixByKey,
+      parseConsumerCallUrl,
+      extractUrlPathPrefix,
+    });
+    for (const call of dotnetRes.calls) {
+      pushCall(state, call);
+    }
+    state.views.push(...dotnetRes.views);
+    for (const pref of dotnetRes.basePrefixes) {
+      state.basePrefixes.add(pref);
+    }
   }
 
   return {

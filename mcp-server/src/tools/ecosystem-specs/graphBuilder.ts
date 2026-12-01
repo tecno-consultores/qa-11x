@@ -48,6 +48,7 @@ const GRAPH_TRACKED_EXTS: ReadonlySet<string> = new Set([
   '.vue',
   '.php',
   '.sh',
+  '.cs',
 ]);
 
 const STRUCTURAL_RELATIONS: ReadonlySet<string> = new Set([

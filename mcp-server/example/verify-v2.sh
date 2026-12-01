@@ -578,11 +578,13 @@ try {
   });
   assert.notEqual(ecoRes.isError, true);
   const ecoPayload = JSON.parse(ecoRes.content[0].text);
-  assert.equal(ecoPayload.schema_version, '2.0.0');
+  assert.equal(ecoPayload.schema_version, '2.1.0');
   assert.equal(ecoPayload.detail_level, 'deep');
   assert.equal(ecoPayload.projects_count, 2);
   assert.ok(Array.isArray(ecoPayload.skeleton_files) && ecoPayload.skeleton_files.length >= 6);
   assert.equal(fs.existsSync(path.join(ecoDir, 'analisis', '.skeletons', '00-resumen-ecosistema.skeleton.md')), true);
+  assert.equal(fs.existsSync(path.join(ecoDir, 'analisis', 'ecosystem-impact.json')), true);
+  assert.equal(fs.existsSync(path.join(ecoDir, 'analisis', 'impact-explorer.html')), true);
   assert.ok(ecoPayload.recommended_deliverables.includes('analisis/02-modelo-de-datos-y-estados.md'));
   assert.ok(ecoPayload.recommended_deliverables.includes('analisis/03-flujos-funcionales-e2e.md'));
   assert.ok(ecoPayload.recommended_deliverables.includes('analisis/04-integracion-y-contratos.md'));
