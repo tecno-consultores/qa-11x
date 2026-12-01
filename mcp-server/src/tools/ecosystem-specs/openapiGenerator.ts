@@ -36,8 +36,22 @@ const TYPE_NULL = 'null';
 const VERSION_SEGMENT_RE = /^(?:api|v\d+)$/i;
 const MUTATING_VERBS: ReadonlySet<HttpVerb> = new Set(['POST', 'PUT', 'PATCH']);
 const WRAPPER_OPTIONAL_RE = /^(?:Optional|Nullable)<(.+)>$|^Optional\[(.+)\]$/i;
-const WRAPPER_LIST_RE =
-  /^(?:list|List|IList|IReadOnlyList|IEnumerable|ICollection|Array)[<[](.+)[>\]]$/;
+const ANGLE_LIST_WRAPPERS: ReadonlySet<string> = new Set([
+  'list',
+  'ilist',
+  'ireadonlylist',
+  'ireadonlycollection',
+  'ienumerable',
+  'icollection',
+  'hashset',
+  'iset',
+  'set',
+  'sequence',
+  'array',
+  'readonlyarray',
+]);
+const BRACKET_LIST_WRAPPERS: ReadonlySet<string> = new Set(['list', 'sequence', 'set']);
+const MAP_OBJECT_RE = /^(?:Dictionary|IDictionary|IReadOnlyDictionary|Record|Map|dict|Dict)[<[].+[>\]]$/;
 const ZOD_TYPE_RE = /^z\.([a-zA-Z]+)\(/;
 const UUID_TYPES: ReadonlySet<string> = new Set(['guid', 'uuid']);
 const DATETIME_TYPES: ReadonlySet<string> = new Set(['datetime', 'datetimeoffset', 'date']);
@@ -53,6 +67,16 @@ const INTEGER_TYPES: ReadonlySet<string> = new Set([
 ]);
 const NUMBER_TYPES: ReadonlySet<string> = new Set(['decimal', 'float', 'double', 'number']);
 const BOOLEAN_TYPES: ReadonlySet<string> = new Set(['bool', 'boolean']);
+const OBJECT_TYPES: ReadonlySet<string> = new Set([
+  'object',
+  'any',
+  'unknown',
+  'dict',
+  'jsonelement',
+  'jobject',
+  'array',
+]);
+const STRING_TYPES: ReadonlySet<string> = new Set(['string', 'str', 'char', 'text']);
 
 export interface GenerateOpenApiContractsInput {
   readonly workspaceReal: string;
@@ -61,32 +85,71 @@ export interface GenerateOpenApiContractsInput {
   readonly mode?: OpenApiGenerationMode;
 }
 
+function trimOuterUnderscores(raw: string): string {
+  let start = 0;
+  let end = raw.length;
+  while (start < end && raw[start] === '_') start += 1;
+  while (end > start && raw[end - 1] === '_') end -= 1;
+  return raw.slice(start, end);
+}
+
+function cleanPathParamToken(raw: string): string {
+  let start = 0;
+  let end = raw.length;
+  while (start < end && raw[start] === '*') start += 1;
+  while (end > start && raw[end - 1] === '?') end -= 1;
+  return raw.slice(start, end).trim();
+}
+
+function sanitizeSchemaName(raw: string): string {
+  const cleaned = trimOuterUnderscores(raw.replace(/[^a-zA-Z0-9._-]+/g, '_'));
+  return cleaned || 'Schema';
+}
+
+function stripQueryOrHashOutsideBraces(rawPath: string): string {
+  let depth = 0;
+  for (let i = 0; i < rawPath.length; i += 1) {
+    const ch = rawPath[i];
+    if (ch === '{') depth += 1;
+    else if (ch === '}' && depth > 0) depth -= 1;
+    else if (depth === 0 && (ch === '#' || (ch === '?' && rawPath[i + 1] !== '/'))) {
+      return rawPath.slice(0, i);
+    }
+  }
+  return rawPath;
+}
+
 function trimTrailingPathSlashes(raw: string): string {
   let end = raw.length;
   while (end > 1 && raw[end - 1] === '/') end -= 1;
   return raw.slice(0, end);
 }
 
+function mapPathSegmentToOpenApi(seg: string): string {
+  if (seg.startsWith('{') && seg.endsWith('}')) {
+    const rawInner = seg.slice(1, -1).split(':')[0]?.trim() ?? '';
+    const inner = cleanPathParamToken(rawInner);
+    return `{${inner || 'param'}}`;
+  }
+  if (seg.startsWith('<') && seg.endsWith('>')) {
+    const parts = seg.slice(1, -1).split(':');
+    const name = cleanPathParamToken((parts[parts.length - 1] ?? '').trim());
+    return `{${name || 'param'}}`;
+  }
+  if (seg.startsWith(':') && seg.length > 1) {
+    const name = cleanPathParamToken(seg.slice(1));
+    return `{${name || 'param'}}`;
+  }
+  return seg;
+}
+
 function toOpenApiPathTemplate(rawPath: string): string {
-  const withoutQuery = rawPath.split(/[?#]/, 1)[0]?.trim() ?? '';
+  const withoutQuery = stripQueryOrHashOutsideBraces(rawPath).trim();
   if (!withoutQuery) return '/';
   const withLead = withoutQuery.startsWith('/') ? withoutQuery : `/${withoutQuery}`;
   const mapped = withLead
     .split('/')
-    .map((seg) => {
-      if (seg.startsWith('{') && seg.endsWith('}')) {
-        const inner = seg.slice(1, -1).split(':')[0]?.trim() ?? 'param';
-        return `{${inner || 'param'}}`;
-      }
-      if (seg.startsWith('<') && seg.endsWith('>')) {
-        const parts = seg.slice(1, -1).split(':');
-        return `{${(parts[parts.length - 1] ?? 'param').trim() || 'param'}}`;
-      }
-      if (seg.startsWith(':') && seg.length > 1) {
-        return `{${seg.slice(1)}}`;
-      }
-      return seg;
-    })
+    .map(mapPathSegmentToOpenApi)
     .join('/')
     .replace(/\/{2,}/g, '/');
   return trimTrailingPathSlashes(mapped);
@@ -94,6 +157,9 @@ function toOpenApiPathTemplate(rawPath: string): string {
 
 function unwrapNullableType(rawType: string): { readonly baseType: string; readonly nullable: boolean } {
   const trimmed = rawType.trim();
+  if (trimmed.startsWith('?') && trimmed.length > 1) {
+    return { baseType: trimmed.slice(1).trim(), nullable: true };
+  }
   if (trimmed.endsWith('?')) {
     return { baseType: trimmed.slice(0, -1).trim(), nullable: true };
   }
@@ -101,16 +167,49 @@ function unwrapNullableType(rawType: string): { readonly baseType: string; reado
   if (optM?.[1] || optM?.[2]) {
     return { baseType: (optM[1] ?? optM[2] ?? '').trim(), nullable: true };
   }
-  if (/\|\s*(?:None|null)\b/.test(trimmed)) {
-    return { baseType: trimmed.replace(/\|\s*(?:None|null)\b/g, '').trim(), nullable: true };
+  if (/\|\s*(?:None|null|undefined)\b/.test(trimmed)) {
+    return { baseType: trimmed.replace(/\|\s*(?:None|null|undefined)\b/g, '').trim(), nullable: true };
   }
-  if (/^(?:None|null)\s*\|/.test(trimmed)) {
-    return { baseType: trimmed.replace(/^(?:None|null)\s*\|/, '').trim(), nullable: true };
+  if (/^(?:None|null|undefined)\s*\|/.test(trimmed)) {
+    return { baseType: trimmed.replace(/^(?:None|null|undefined)\s*\|/, '').trim(), nullable: true };
   }
   return { baseType: trimmed, nullable: false };
 }
 
+function unwrapListInnerType(baseType: string): string | null {
+  if (baseType.endsWith('[]')) return baseType.slice(0, -2).trim();
+  if (baseType.endsWith('>')) {
+    const open = baseType.indexOf('<');
+    if (open > 0 && ANGLE_LIST_WRAPPERS.has(baseType.slice(0, open).trim().toLowerCase())) {
+      return baseType.slice(open + 1, -1).trim();
+    }
+  }
+  if (baseType.endsWith(']')) {
+    const open = baseType.indexOf('[');
+    if (open > 0 && BRACKET_LIST_WRAPPERS.has(baseType.slice(0, open).trim().toLowerCase())) {
+      return baseType.slice(open + 1, -1).trim();
+    }
+  }
+  return null;
+}
+
+function isKnownPrimitiveOrObject(baseType: string): boolean {
+  if (MAP_OBJECT_RE.test(baseType) || ZOD_TYPE_RE.test(baseType)) return true;
+  const lower = baseType.trim().toLowerCase();
+  return (
+    UUID_TYPES.has(lower) ||
+    lower === 'dateonly' ||
+    DATETIME_TYPES.has(lower) ||
+    INTEGER_TYPES.has(lower) ||
+    NUMBER_TYPES.has(lower) ||
+    BOOLEAN_TYPES.has(lower) ||
+    OBJECT_TYPES.has(lower) ||
+    STRING_TYPES.has(lower)
+  );
+}
+
 function resolvePrimitiveSchema(baseType: string): Record<string, unknown> {
+  if (MAP_OBJECT_RE.test(baseType)) return { type: TYPE_OBJECT };
   const zodM = ZOD_TYPE_RE.exec(baseType);
   const token = (zodM?.[1] ?? baseType).replace(/^string\b.*/i, TYPE_STRING).trim();
   const lower = token.toLowerCase();
@@ -120,6 +219,7 @@ function resolvePrimitiveSchema(baseType: string): Record<string, unknown> {
   if (INTEGER_TYPES.has(lower)) return { type: TYPE_INTEGER };
   if (NUMBER_TYPES.has(lower)) return { type: TYPE_NUMBER };
   if (BOOLEAN_TYPES.has(lower)) return { type: TYPE_BOOLEAN };
+  if (OBJECT_TYPES.has(lower)) return { type: TYPE_OBJECT };
   return { type: TYPE_STRING };
 }
 
@@ -128,22 +228,40 @@ function mapFieldTypeToSchema(
   knownSchemas: ReadonlySet<string>
 ): Record<string, unknown> {
   const { baseType, nullable } = unwrapNullableType(rawType);
-  if (baseType.endsWith('[]')) {
-    const inner = mapFieldTypeToSchema(baseType.slice(0, -2), knownSchemas);
+  const listInner = unwrapListInnerType(baseType);
+  if (listInner) {
+    const inner = mapFieldTypeToSchema(listInner, knownSchemas);
     return nullable ? { type: [TYPE_ARRAY, TYPE_NULL], items: inner } : { type: TYPE_ARRAY, items: inner };
   }
-  const listM = WRAPPER_LIST_RE.exec(baseType);
-  if (listM?.[1]) {
-    const inner = mapFieldTypeToSchema(listM[1], knownSchemas);
-    return nullable ? { type: [TYPE_ARRAY, TYPE_NULL], items: inner } : { type: TYPE_ARRAY, items: inner };
-  }
-  if (knownSchemas.has(baseType)) {
-    const refObj = { $ref: `${SCHEMA_REF_PREFIX}${baseType}` };
+  const safeRef = sanitizeSchemaName(baseType);
+  if (knownSchemas.has(baseType) || knownSchemas.has(safeRef)) {
+    const refObj = { $ref: `${SCHEMA_REF_PREFIX}${safeRef}` };
     return nullable ? { anyOf: [refObj, { type: TYPE_NULL }] } : refObj;
   }
   const prim = resolvePrimitiveSchema(baseType);
   if (!nullable) return prim;
   return { ...prim, type: [String(prim.type), TYPE_NULL] };
+}
+
+function resolvePayloadSchema(
+  rawModel: string | undefined,
+  schemas: Record<string, Record<string, unknown>>
+): Record<string, unknown> {
+  if (!rawModel) return { type: TYPE_OBJECT };
+  const { baseType, nullable } = unwrapNullableType(rawModel);
+  const listInner = unwrapListInnerType(baseType);
+  if (listInner) {
+    const inner = resolvePayloadSchema(listInner, schemas);
+    return nullable ? { type: [TYPE_ARRAY, TYPE_NULL], items: inner } : { type: TYPE_ARRAY, items: inner };
+  }
+  if (isKnownPrimitiveOrObject(baseType)) {
+    const prim = resolvePrimitiveSchema(baseType);
+    return nullable ? { ...prim, type: [String(prim.type), TYPE_NULL] } : prim;
+  }
+  const safeName = sanitizeSchemaName(baseType);
+  ensureResolvableSchema(safeName, schemas);
+  const refObj = { $ref: `${SCHEMA_REF_PREFIX}${safeName}` };
+  return nullable ? { anyOf: [refObj, { type: TYPE_NULL }] } : refObj;
 }
 
 function buildSyntheticValueForField(
@@ -153,7 +271,7 @@ function buildSyntheticValueForField(
   const { baseType } = unwrapNullableType(field.type);
   const enumVals = enumValuesByName.get(baseType);
   if (enumVals?.[0]) return enumVals[0];
-  if (baseType.endsWith('[]') || WRAPPER_LIST_RE.test(baseType)) return [];
+  if (unwrapListInnerType(baseType)) return [];
   const prim = resolvePrimitiveSchema(baseType);
   if (prim.format === FMT_UUID) return '00000000-0000-4000-8000-000000000001';
   if (prim.format === 'date-time') return '2026-01-01T00:00:00Z';
@@ -161,6 +279,7 @@ function buildSyntheticValueForField(
   if (prim.type === TYPE_INTEGER) return 1;
   if (prim.type === TYPE_NUMBER) return 10.5;
   if (prim.type === TYPE_BOOLEAN) return true;
+  if (prim.type === TYPE_OBJECT) return {};
   return `sample_${field.name}`;
 }
 
@@ -191,7 +310,7 @@ function buildSchemaForModel(
 function buildSchemaForEnum(projectSlug: string, en: DomainEnumSymbol): Record<string, unknown> {
   return {
     type: TYPE_STRING,
-    enum: [...en.values],
+    ...(en.values.length > 0 ? { enum: [...en.values] } : {}),
     [EXT_QA11X_SOURCE]: `${projectSlug}/${en.file}:L${en.line}`,
   };
 }
@@ -234,19 +353,44 @@ function allocateOperationId(
   return unique;
 }
 
+function extractRouteParamConstraint(lowerPath: string, lowerName: string): string {
+  const curlyPrefix = `{${lowerName}:`;
+  const curlyIdx = lowerPath.indexOf(curlyPrefix);
+  if (curlyIdx >= 0) {
+    const rest = lowerPath.slice(curlyIdx + curlyPrefix.length);
+    return rest.split(/[}:?]/, 1)[0]?.trim() ?? '';
+  }
+  const angleSuffix = `:${lowerName}>`;
+  const angleIdx = lowerPath.indexOf(angleSuffix);
+  if (angleIdx >= 0) {
+    const start = lowerPath.lastIndexOf('<', angleIdx);
+    if (start >= 0) return lowerPath.slice(start + 1, angleIdx).trim();
+  }
+  return '';
+}
+
+function resolvePathParamSchema(rawPath: string, paramName: string): Record<string, unknown> {
+  const constraint = extractRouteParamConstraint(rawPath.toLowerCase(), paramName.toLowerCase());
+  if (constraint === 'guid' || constraint === 'uuid') {
+    return { type: TYPE_STRING, format: FMT_UUID };
+  }
+  if (constraint === 'int' || constraint === 'long') {
+    return { type: TYPE_INTEGER };
+  }
+  return { type: TYPE_STRING };
+}
+
 function buildOperationParameters(
   ep: ProviderEndpoint,
   openApiPath: string
 ): Array<Record<string, unknown>> {
   const params: Array<Record<string, unknown>> = [];
-  const pathParamNames = Array.from(new Set([...extractPathParams(openApiPath), ...(ep.path_params ?? [])]));
-  for (const name of pathParamNames) {
-    const isGuid = ep.path.toLowerCase().includes(`{${name.toLowerCase()}:guid}`);
+  for (const name of extractPathParams(openApiPath)) {
     params.push({
       name,
       in: 'path',
       required: true,
-      schema: isGuid ? { type: TYPE_STRING, format: FMT_UUID } : { type: TYPE_STRING },
+      schema: resolvePathParamSchema(ep.path, name),
     });
   }
   for (const qName of ep.query_params ?? []) {
@@ -272,11 +416,7 @@ function buildSingleResponseEntry(
   schemas: Record<string, Record<string, unknown>>
 ): Record<string, unknown> {
   if (code >= 200 && code < 300 && code !== 204) {
-    let schemaObj: Record<string, unknown> = { type: TYPE_OBJECT };
-    if (ep.response_model) {
-      ensureResolvableSchema(ep.response_model, schemas);
-      schemaObj = { $ref: `${SCHEMA_REF_PREFIX}${ep.response_model}` };
-    }
+    const schemaObj = resolvePayloadSchema(ep.response_model, schemas);
     return {
       description: code === 201 ? 'Created' : 'OK',
       content: { [JSON_MEDIA_TYPE]: { schema: schemaObj } },
@@ -318,18 +458,12 @@ function buildOperationObject(
 ): { readonly operation: Record<string, unknown>; readonly usesAuth: boolean } {
   const params = buildOperationParameters(ep, openApiPath);
   const hasRequestBody = Boolean(ep.request_model) || MUTATING_VERBS.has(ep.method);
-  let reqBodyObj: Record<string, unknown> | undefined;
-  if (hasRequestBody) {
-    let schemaObj: Record<string, unknown> = { type: TYPE_OBJECT };
-    if (ep.request_model) {
-      ensureResolvableSchema(ep.request_model, ctx.schemas);
-      schemaObj = { $ref: `${SCHEMA_REF_PREFIX}${ep.request_model}` };
-    }
-    reqBodyObj = {
-      required: true,
-      content: { [JSON_MEDIA_TYPE]: { schema: schemaObj } },
-    };
-  }
+  const reqBodyObj = hasRequestBody
+    ? {
+        required: true,
+        content: { [JSON_MEDIA_TYPE]: { schema: resolvePayloadSchema(ep.request_model, ctx.schemas) } },
+      }
+    : undefined;
   const usesAuth = ep.access_policy?.auth_required === true;
   const operation: Record<string, unknown> = {
     operationId: allocateOperationId(ep, openApiPath, ctx.usedIds),
@@ -351,23 +485,29 @@ export function buildOpenApi31Document(project: ProjectAnalysisRecord): {
 } {
   const codeEndpoints = project.endpoints.filter((ep) => ep.source_kind === 'code');
   const knownSchemas = new Set<string>([
-    ...project.models.map((m) => m.name),
-    ...project.enums.map((e) => e.name),
+    ...project.models.flatMap((m) => [m.name, sanitizeSchemaName(m.name)]),
+    ...project.enums.flatMap((e) => [e.name, sanitizeSchemaName(e.name)]),
   ]);
   const enumValuesByName = new Map<string, readonly string[]>(
     project.enums.map((e) => [e.name, e.values])
   );
   const schemas: Record<string, Record<string, unknown>> = {};
   for (const en of project.enums) {
-    schemas[en.name] = buildSchemaForEnum(project.slug, en);
+    schemas[sanitizeSchemaName(en.name)] = buildSchemaForEnum(project.slug, en);
   }
   for (const model of project.models) {
-    schemas[model.name] = buildSchemaForModel(project.slug, model, knownSchemas, enumValuesByName);
+    schemas[sanitizeSchemaName(model.name)] = buildSchemaForModel(
+      project.slug,
+      model,
+      knownSchemas,
+      enumValuesByName
+    );
   }
 
   const paths: Record<string, Record<string, Record<string, unknown>>> = {};
   const usedIds = new Set<string>();
   let anyAuth = false;
+  let emittedOps = 0;
   for (const ep of codeEndpoints) {
     const openApiPath = toOpenApiPathTemplate(ep.path);
     const methodKey = ep.method.toLowerCase();
@@ -377,6 +517,7 @@ export function buildOpenApi31Document(project: ProjectAnalysisRecord): {
       usedIds,
     });
     if (usesAuth) anyAuth = true;
+    if (!pathItem[methodKey]) emittedOps += 1;
     pathItem[methodKey] = operation;
     paths[openApiPath] = pathItem;
   }
@@ -404,7 +545,7 @@ export function buildOpenApi31Document(project: ProjectAnalysisRecord): {
 
   return {
     document,
-    endpointsCount: codeEndpoints.length,
+    endpointsCount: emittedOps,
     schemasCount: Object.keys(schemas).length,
   };
 }

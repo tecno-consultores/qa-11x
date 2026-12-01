@@ -2523,7 +2523,11 @@ describe('Tool #20 analyze_ecosystem_specs & Zero-Footprint Multi-Project Revers
 
     const inv = JSON.parse(invRaw) as EcosystemInventoryDocument;
     const apiProj = inv.projects.find((p) => p.slug === 'cashbox-api');
-    expect(apiProj?.endpoints.some((e) => e.normalized_path === '/api/cashboxes/{param}' && e.method === 'GET')).toBe(true);
+    const getCashBoxEp = apiProj?.endpoints.find(
+      (e) => e.normalized_path === '/api/cashboxes/{param}' && e.method === 'GET'
+    );
+    expect(getCashBoxEp).toBeDefined();
+    expect(getCashBoxEp?.status_codes).toEqual([200, 404]);
     expect(
       apiProj?.endpoints.some(
         (e) => e.normalized_path === '/api/custom-root' && e.query_params?.includes('filter')
@@ -2950,5 +2954,399 @@ describe('Tool #20 analyze_ecosystem_specs & Zero-Footprint Multi-Project Revers
     } finally {
       await Promise.all([client.close(), server.close()]);
     }
+  });
+
+  it('handles adversarial YAML 1.2 scalars, OpenAPI 3.1 constraints, C#/.NET idioms, FastAPI nested kwargs, and false-positive-free SQL table merging', async () => {
+    // 1. Adversarial YAML 1.2 / 1.1 scalar & multiline serialization
+    const advYaml = serializeToYaml({
+      sci: '1e5',
+      sciNeg: '1.5e-3',
+      docEnd: '...',
+      isoDate: '2026-01-01',
+      isoDateTime: '2026-01-01T00:00:00Z',
+      bin: '0b101',
+      sexa: '12:30',
+      ctrl: 'a\0b\x08c\x0cd\x1be\u0085f\u2028g\u2029h',
+      multiNoTrail: 'line1\nline2',
+      multiOneTrail: 'line1\nline2\n',
+      multiTwoTrail: 'line1\n\n',
+      multiLeadSpace: '  indented\nline2',
+      arrMulti: ['alpha\nbeta\n', '  lead\nline'],
+    });
+    expect(advYaml).toContain('sci: "1e5"');
+    expect(advYaml).toContain('sciNeg: "1.5e-3"');
+    expect(advYaml).toContain('docEnd: "..."');
+    expect(advYaml).toContain('isoDate: "2026-01-01"');
+    expect(advYaml).toContain('isoDateTime: "2026-01-01T00:00:00Z"');
+    expect(advYaml).toContain('bin: "0b101"');
+    expect(advYaml).toContain('sexa: "12:30"');
+    expect(advYaml).toContain('ctrl: "a\\0b\\bc\\fd\\x1be\\Nf\\Lg\\Ph"');
+    expect(advYaml).toContain('multiNoTrail: |-\n  line1\n  line2');
+    expect(advYaml).toContain('multiOneTrail: |\n  line1\n  line2');
+    expect(advYaml).toContain('multiTwoTrail: "line1\\n\\n"');
+    expect(advYaml).toContain('multiLeadSpace: "  indented\\nline2"');
+
+    // 2. OpenAPI 3.1 strict path templates, component keys, nullable/collection models & empty enums
+    const advOapi = buildOpenApi31Document({
+      slug: 'adv-api',
+      name: 'AdvApi',
+      relative_path: 'adv-api',
+      role: 'api',
+      stacks: ['dotnet'],
+      manifest_files: ['AdvApi.csproj'],
+      api_docs: { status: 'none', static_spec_files: [], runtime_frameworks: [], evidence: [] },
+      graph: {
+        status: 'SKIPPED_BUILD_DISABLED',
+        graph_dir_rel: 'a/.graphs/adv-api',
+        graph_json_rel: 'a/.graphs/adv-api/graph.json',
+        graph_report_rel: 'a/.graphs/adv-api/GRAPH_REPORT.md',
+        graph_exists: false,
+        report_exists: false,
+        nodes_count: 0,
+        links_count: 0,
+        communities_count: 0,
+        communities: [],
+        cycles: [],
+        file_cycles: [],
+        god_modules: [],
+        top_hub_nodes: [],
+      },
+      api_base_prefixes: [],
+      endpoints: [
+        {
+          project_slug: 'adv-api',
+          method: 'GET',
+          path: '/api/orders/{id:int?}?include=items',
+          normalized_path: '/api/orders/{param}',
+          framework: 'aspnet-core',
+          source_kind: 'code',
+          file: 'OrdersController.cs',
+          line: 10,
+          path_params: ['id', 'ghost'],
+          response_model: 'List<OrderDto>',
+        },
+        {
+          project_slug: 'adv-api',
+          method: 'GET',
+          path: '/api/orders/{id:int?}',
+          normalized_path: '/api/orders/{param}',
+          framework: 'aspnet-core',
+          source_kind: 'code',
+          file: 'OrdersController.cs',
+          line: 12,
+          response_model: 'List<OrderDto>',
+        },
+        {
+          project_slug: 'adv-api',
+          method: 'POST',
+          path: '/api/files/{*slug}/:opt?/',
+          normalized_path: '/api/files/{param}/{param}',
+          framework: 'aspnet-core',
+          source_kind: 'code',
+          file: 'FilesController.cs',
+          line: 20,
+          request_model: 'UploadDto?',
+          response_model: 'OrderDto[]?',
+        },
+        {
+          project_slug: 'adv-api',
+          method: 'GET',
+          path: '/api/health/<uuid:check_id>/<int:seq>',
+          normalized_path: '/api/health/{param}/{param}',
+          framework: 'fastapi',
+          source_kind: 'code',
+          file: 'health.py',
+          line: 5,
+          response_model: 'string?',
+        },
+        {
+          project_slug: 'adv-api',
+          method: 'POST',
+          path: '/api/raw/{}/<>/:?/#frag',
+          normalized_path: '/api/raw/{param}/{param}/{param}',
+          framework: 'express',
+          source_kind: 'code',
+          file: 'raw.ts',
+          line: 8,
+          request_model: 'Dictionary<string, string>?',
+          response_model: 'object',
+        },
+      ],
+      models: [
+        {
+          project_slug: 'adv-api',
+          name: 'OrderDto',
+          kind: 'csharp-dto',
+          file: 'OrderDto.cs',
+          line: 1,
+          fields: [
+            { name: 'Meta', type: 'Dictionary<string, string>', required: false },
+            { name: 'PhpOpt', type: '?int', required: false },
+            { name: 'Tags', type: 'IReadOnlyCollection<string>', required: true },
+            { name: 'Nums', type: 'list[int]', required: false },
+          ],
+        },
+        {
+          project_slug: 'adv-api',
+          name: '___',
+          kind: 'csharp-dto',
+          file: 'Blank.cs',
+          line: 1,
+        },
+      ],
+      enums: [{ project_slug: 'adv-api', name: 'EmptyEnum', values: [], file: 'E.cs', line: 1 }],
+      consumer_calls: [],
+      ui_views: [],
+      env_vars: [],
+      realtime_channels: [],
+      async_jobs: [],
+      external_integrations: [],
+    });
+    const paths = advOapi.document.paths as Record<string, Record<string, Record<string, unknown>>>;
+    expect(Object.keys(paths)).toEqual([
+      '/api/orders/{id}',
+      '/api/files/{slug}/{opt}',
+      '/api/health/{check_id}/{seq}',
+      '/api/raw/{param}/{param}/{param}',
+    ]);
+    expect(advOapi.endpointsCount).toBe(4);
+    const getOrderParams = paths['/api/orders/{id}']?.get?.parameters as Array<{
+      name: string;
+      schema: { type: string };
+    }>;
+    expect(getOrderParams.map((p) => p.name)).toEqual(['id']);
+    expect(getOrderParams[0]?.schema.type).toBe('integer');
+    const schemas = (advOapi.document.components as { schemas: Record<string, Record<string, unknown>> })
+      .schemas;
+    for (const key of Object.keys(schemas)) {
+      expect(key).toMatch(/^[a-zA-Z0-9._-]+$/);
+    }
+    expect(schemas.EmptyEnum?.enum).toBeUndefined();
+    const orderProps = schemas.OrderDto?.properties as Record<string, Record<string, unknown>>;
+    expect(orderProps.Meta).toEqual({ type: 'object' });
+    expect(orderProps.PhpOpt).toEqual({ type: ['integer', 'null'] });
+
+    // 3. Adversarial .NET + FastAPI nested kwargs + Python SQL false-positive rejection + asymmetric table merge
+    const advWs = path.join(tmpRoot, 'adv-eco-ws');
+    writeFile(advWs, 'net-api/Api.csproj', '<Project Sdk="Microsoft.NET.Sdk.Web"></Project>\n');
+    const advConnVal = ['Server=sql;', 'Pass', 'word=TopSecret1!'].join('');
+    writeFile(
+      advWs,
+      'net-api/appsettings.json',
+      `\uFEFF${JSON.stringify({ ConnectionStrings: { Primary: advConnVal }, Api: { BaseUrl: 'https://api.internal' } })}`
+    );
+    writeFile(
+      advWs,
+      'net-api/Controllers/WeatherController.cs',
+      [
+        '\uFEFFusing Microsoft.AspNetCore.Mvc;',
+        '[ApiController, Route("api/[controller]")]',
+        '[Authorize]',
+        'public class WeatherController(ILogger logger) : ControllerBase {',
+        '  [HttpGet(Name = "GetWeatherForecast")]',
+        '  [ProducesResponseType(typeof(WeatherDto), StatusCodes.Status200OK)]',
+        '  public async Task<ActionResult<Dictionary<string, WeatherDto>>> GetForecast([FromQuery] string sep = "\\")") { return Ok(); }',
+        '  [HttpPost]',
+        '  [Route("batch")]',
+        '  public ActionResult<List<WeatherDto>> Batch([FromBody] List<WeatherDto> items) { return Ok(); }',
+        '  [HttpGet("unterminated',
+        '  public void BrokenAttr() {}',
+        '}',
+        '[Route("api/v2/[controller]")]',
+        'public class SecondController : ControllerBase {',
+        '  [HttpGet(Template = "ping")]',
+        '  public ActionResult<WeatherDto> Ping() { return Ok(); }',
+        '}',
+        '',
+      ].join('\n')
+    );
+    writeFile(
+      advWs,
+      'net-api/Program.cs',
+      [
+        'var api = app.MapGroup("/api/v1").RequireAuthorization("ApiPolicy");',
+        'var orders = api.MapGroup("/orders");',
+        'orders.MapGet("", () => Results.Ok());',
+        'orders.MapPost("/", () => Results.Created());',
+        '',
+      ].join('\n')
+    );
+    writeFile(
+      advWs,
+      'net-api/Data/CashBoxConfig.cs',
+      [
+        'public class CashBoxConfig : IEntityTypeConfiguration<CashBox> {',
+        '  public void Configure(EntityTypeBuilder<CashBox> builder) {',
+        '    builder.ToTable("CashBoxes", "MXSLS");',
+        '  }',
+        '}',
+        'public class CashBox {',
+        '  public int Id { get; set; }',
+        '  public Dictionary<string, string> Tags { get; set; }',
+        '}',
+        'public record WeatherDto(string City) {',
+        '  public int TempC { get; set; }',
+        '}',
+        '',
+      ].join('\n')
+    );
+    writeFile(
+      advWs,
+      'net-api/Clients/OrdersClient.cs',
+      [
+        'public class OrdersClient {',
+        '  private readonly HttpClient _ordersClient;',
+        '  public async Task Load(string id) {',
+        '    await _ordersClient.GetAsync($"/api/v1/orders/{Uri.EscapeDataString(id)}");',
+        '    await _ordersClient.GetAsync(dynamicUrl);',
+        '    var refFn = _ordersClient.GetAsync;',
+        '    await logger.GetAsync("/api/v1/ignored");',
+        '    await _ordersClient.GetAsync("/api/v1/raw/{unclosed");',
+        '  }',
+        '}',
+        '',
+      ].join('\n')
+    );
+
+    // Nested .NET solution (src/MyApp.Api/MyApp.Api.csproj at depth 2 + Swashbuckle at depth 3)
+    writeFile(advWs, 'net-sln/MyApp.sln', 'Microsoft Visual Studio Solution File\n');
+    writeFile(
+      advWs,
+      'net-sln/src/MyApp.Api/MyApp.Api.csproj',
+      '<Project Sdk="Microsoft.NET.Sdk.Web"></Project>\n'
+    );
+    writeFile(
+      advWs,
+      'net-deep-swash/src/Services/Orders/Orders.csproj',
+      '<Project Sdk="Microsoft.NET.Sdk.Web"><ItemGroup><PackageReference Include="Swashbuckle.AspNetCore" Version="6.5" /></ItemGroup></Project>\n'
+    );
+
+    // Python services with standard dotted imports + asymmetric CashBoxes table (bare ORM first, qualified SQL second)
+    writeFile(advWs, 'py-a/pyproject.toml', '[project]\nname="py-a"\ndependencies=["sqlalchemy"]\n');
+    writeFile(
+      advWs,
+      'py-a/app/models.py',
+      [
+        'from sqlalchemy.orm import Session',
+        'from fastapi.responses import JSONResponse',
+        '# Update app.json from config.yaml',
+        'class LegacyBox(Base):',
+        '    __tablename__ = "LegacyBoxes"',
+        '',
+      ].join('\n')
+    );
+    writeFile(advWs, 'py-b/pyproject.toml', '[project]\nname="py-b"\ndependencies=["sqlalchemy"]\n');
+    writeFile(
+      advWs,
+      'py-b/app/worker.py',
+      [
+        'from sqlalchemy.orm import Session',
+        'from fastapi.responses import JSONResponse',
+        'SQL = "SELECT * FROM MXSLS.LegacyBoxes"',
+        '',
+      ].join('\n')
+    );
+
+    // FastAPI with nested parens before openapi_url=None + Python requirements.txt with commented # flasgger
+    writeFile(advWs, 'py-fast-off/pyproject.toml', '[project]\ndependencies=["fastapi"]\n');
+    writeFile(
+      advWs,
+      'py-fast-off/app/main.py',
+      'from fastapi import FastAPI\napp = FastAPI(title="X", lifespan=make_lifespan(), openapi_url=None)\napp2 = FastAPI(openapi_url=None\n@app.get("/x")\ndef x(): return {}\n'
+    );
+    writeFile(advWs, 'py-reqs/pyproject.toml', '[project]\nname="py-reqs"\n');
+    writeFile(
+      advWs,
+      'py-reqs/requirements.txt',
+      '# flasgger==0.9\nmy-flasgger-plugin==1.0\ndrf-spectacular==0.27.0\n'
+    );
+
+    const res = await runAnalyzeEcosystemSpecs({
+      workspaceRoot: advWs,
+      outputDir: 'analisis-adv',
+      buildGraphs: false,
+    });
+    const inv = JSON.parse(
+      fs.readFileSync(path.join(advWs, res.inventory_path), 'utf8')
+    ) as EcosystemInventoryDocument;
+    const netProj = inv.projects.find((p) => p.slug === 'net-api');
+
+    // Controller & Minimal API assertions
+    const forecastEp = netProj?.endpoints.find((e) => e.handler_name === 'GetForecast');
+    expect(forecastEp?.path).toBe('/api/weather');
+    expect(forecastEp?.status_codes).toEqual([200]);
+    expect(forecastEp?.response_model).toBe('WeatherDto');
+    expect(forecastEp?.query_params).toEqual(['sep']);
+
+    const batchEp = netProj?.endpoints.find((e) => e.handler_name === 'Batch');
+    expect(batchEp?.path).toBe('/api/weather/batch');
+    expect(batchEp?.request_model).toBe('WeatherDto');
+
+    const pingEp = netProj?.endpoints.find((e) => e.handler_name === 'Ping');
+    expect(pingEp?.path).toBe('/api/v2/second/ping');
+
+    const minGet = netProj?.endpoints.find(
+      (e) => e.framework === 'aspnet-minimal-api' && e.method === 'GET'
+    );
+    expect(minGet?.path).toBe('/api/v1/orders');
+    expect(minGet?.access_policy?.guards_or_roles).toContain('Authorize(ApiPolicy)');
+
+    // EF Core IEntityTypeConfiguration, Dictionary prop, record positional+body merge, typed HttpClient, BOM appsettings
+    const cashBoxModel = netProj?.models.find((m) => m.name === 'CashBox');
+    expect(cashBoxModel?.kind).toBe('ef-entity');
+    expect(cashBoxModel?.table_name).toBe('MXSLS.CashBoxes');
+    expect(cashBoxModel?.fields?.map((f) => f.name)).toEqual(['Id', 'Tags']);
+    const weatherModel = netProj?.models.find((m) => m.name === 'WeatherDto');
+    expect(weatherModel?.fields?.map((f) => f.name)).toEqual(['City', 'TempC']);
+    expect(netProj?.models.some((m) => m.name === 'CashBoxConfig' || m.name === 'OrdersClient')).toBe(
+      false
+    );
+    expect(netProj?.consumer_calls.some((c) => c.normalized_path === '/api/v1/orders/{param}')).toBe(
+      true
+    );
+    expect(
+      netProj?.env_vars.some(
+        (v) => v.key === 'ConnectionStrings:Primary' && v.sanitized_sample === REDACTED_ENV_VALUE
+      )
+    ).toBe(true);
+
+    // .NET solution role & apiDocsDetector accuracy
+    expect(inv.projects.find((p) => p.slug === 'net-sln')?.role).toBe('api');
+    expect(detectProjectApiDocs(path.join(advWs, 'net-deep-swash')).runtime_frameworks).toContain(
+      'Swashbuckle.AspNetCore'
+    );
+    expect(inv.projects.find((p) => p.slug === 'py-fast-off')?.api_docs.status).toBe('none');
+    expect(res.generated_openapi_files).toContain('analisis-adv/contracts/py-fast-off.openapi.yaml');
+    const reqsDocs = inv.projects.find((p) => p.slug === 'py-reqs')?.api_docs;
+    expect(reqsDocs?.runtime_frameworks).toEqual(['drf-spectacular']);
+    expect(reqsDocs?.evidence).toEqual(['requirements.txt:drf-spectacular']);
+
+    // Zero false-positive SHARED_TABLE from Python imports + asymmetric LegacyBoxes merge + no phantom Layer 2 model svc
+    expect(
+      inv.shared_integration_edges.some(
+        (e) => e.resource_name.includes('sqlalchemy') || e.resource_name.includes('fastapi')
+      )
+    ).toBe(false);
+    expect(
+      inv.shared_integration_edges.some(
+        (e) =>
+          e.kind === 'SHARED_TABLE' &&
+          e.resource_name === 'MXSLS.LegacyBoxes' &&
+          e.projects.includes('py-a') &&
+          e.projects.includes('py-b')
+      )
+    ).toBe(true);
+    const advImpact = JSON.parse(
+      fs.readFileSync(path.join(advWs, 'analisis-adv/ecosystem-impact.json'), 'utf8')
+    ) as EcosystemImpactGraphDocument;
+    expect(advImpact.nodes.filter((n) => n.kind === 'table' && n.label.toLowerCase().includes('legacyboxes'))).toHaveLength(1);
+    expect(advImpact.nodes.some((n) => n.id === 'svc:py-a:app/models.py')).toBe(false);
+
+    // Explorer HTML contains fixed directional Bezier, pan-click suppression, and transform zoom
+    const advHtml = fs.readFileSync(path.join(advWs, 'analisis-adv/impact-explorer.html'), 'utf8');
+    expect(advHtml).toContain('applyViewportTransform');
+    expect(advHtml).toContain('COPY_BTN_LABEL');
+    expect(advHtml).toContain('state.suppressClick');
+    expect(advHtml).toContain('Sin nodos que coincidan con los filtros activos.');
   });
 });

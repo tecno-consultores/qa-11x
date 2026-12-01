@@ -24,6 +24,23 @@ import {
 
 const SQL_SCAN_EXTS: ReadonlySet<string> = new Set(['.cs', '.py', '.ts', '.js', '.php', '.sql']);
 const SQL_TABLE_REF_RE = /\b(?:FROM|JOIN|INTO|UPDATE)\s+([[\]`"\w.]{1,120})/gi;
+const SQL_CLAUSE_RE = /\b(?:SELECT|DELETE|JOIN)\b|\bINSERT\s+INTO\b/i;
+const SQL_UPDATE_SET_RE = /\bUPDATE\s+[[\]`"\w.]{1,120}\s+SET\b/i;
+const PY_IMPORT_FROM_RE = /\bfrom\s+[A-Za-z_][\w.]*\s+import\b/;
+const JS_IMPORT_FROM_RE = /\b(?:import|export)\b[^\n;]*\bfrom\s+['"]/;
+const TABLE_PART_RE = /^[a-z_][a-z0-9_]*$/;
+const SQL_KEYWORD_NOISE: ReadonlySet<string> = new Set([
+  'select',
+  'where',
+  'set',
+  'values',
+  'dual',
+  'into',
+  'from',
+  'join',
+  'table',
+  'temp',
+]);
 const CRON_LIKE_RE = /[*?]/;
 const SHARED_SLUG = 'shared';
 const NODE_KIND_SERVICE: ImpactNodeKind = 'service';
@@ -48,6 +65,28 @@ function normalizeTableToken(raw: string): string {
   return cleanTableDisplay(raw).toLowerCase();
 }
 
+function extractShortTableName(norm: string): string {
+  return norm.includes('.') ? (norm.split('.').pop() ?? '') : '';
+}
+
+function upgradeBareTableBucket(
+  registry: TableRegistry,
+  bareNorm: string,
+  qualifiedNorm: string,
+  qualifiedDisplay: string
+): ResourceUsageBucket {
+  const bare = registry.byNorm.get(bareNorm);
+  registry.byNorm.delete(bareNorm);
+  const upgraded: ResourceUsageBucket = {
+    displayName: qualifiedDisplay,
+    projects: new Set(bare ? bare.projects : []),
+    locations: new Set(bare ? bare.locations : []),
+  };
+  registry.byNorm.set(qualifiedNorm, upgraded);
+  registry.shortToFullNorm.set(bareNorm, qualifiedNorm);
+  return upgraded;
+}
+
 function addTableUsage(
   registry: TableRegistry,
   rawTable: string,
@@ -57,6 +96,13 @@ function addTableUsage(
   const display = cleanTableDisplay(rawTable);
   const norm = display.toLowerCase();
   if (!norm) return;
+  const shortName = extractShortTableName(norm);
+  if (shortName && !registry.byNorm.has(norm) && registry.byNorm.has(shortName)) {
+    const upgraded = upgradeBareTableBucket(registry, shortName, norm, display);
+    upgraded.projects.add(slug);
+    upgraded.locations.add(location);
+    return;
+  }
   const canonicalNorm = registry.byNorm.has(norm)
     ? norm
     : (registry.shortToFullNorm.get(norm) ?? norm);
@@ -71,27 +117,58 @@ function addTableUsage(
     projects: new Set([slug]),
     locations: new Set([location]),
   });
-  const shortName = canonicalNorm.includes('.') ? (canonicalNorm.split('.').pop() ?? '') : '';
   if (shortName && !registry.shortToFullNorm.has(shortName)) {
     registry.shortToFullNorm.set(shortName, canonicalNorm);
   }
+}
+
+function isNonSqlCodeLine(trimmed: string): boolean {
+  if (
+    !trimmed ||
+    trimmed.startsWith('//') ||
+    trimmed.startsWith('#') ||
+    trimmed.startsWith('/*') ||
+    trimmed.startsWith('*') ||
+    trimmed.startsWith('--')
+  ) {
+    return true;
+  }
+  return PY_IMPORT_FROM_RE.test(trimmed) || JS_IMPORT_FROM_RE.test(trimmed);
+}
+
+function isValidTableNorm(norm: string): boolean {
+  const parts = norm.split('.');
+  return parts.length >= 1 && parts.length <= 2 && parts.every((seg) => TABLE_PART_RE.test(seg));
+}
+
+function isKnownOrQualifiedSqlTable(
+  norm: string,
+  registry: TableRegistry,
+  hasSqlContext: boolean
+): boolean {
+  if (!isValidTableNorm(norm) || SQL_KEYWORD_NOISE.has(norm)) return false;
+  if (registry.byNorm.has(norm) || registry.shortToFullNorm.has(norm)) return true;
+  const shortName = extractShortTableName(norm);
+  if (shortName && registry.byNorm.has(shortName)) return true;
+  return Boolean(shortName && hasSqlContext);
 }
 
 function scanSqlLinesForTables(
   lines: readonly string[],
   ctx: { readonly slug: string; readonly relFile: string; readonly registry: TableRegistry }
 ): void {
+  const isSqlFile = ctx.relFile.toLowerCase().endsWith('.sql');
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i] ?? '';
+    const trimmed = line.trim();
+    if (isNonSqlCodeLine(trimmed)) continue;
+    const hasSqlContext = isSqlFile || SQL_CLAUSE_RE.test(line) || SQL_UPDATE_SET_RE.test(line);
     SQL_TABLE_REF_RE.lastIndex = 0;
     let m = SQL_TABLE_REF_RE.exec(line);
     while (m !== null) {
       const rawToken = m[1] ?? '';
       const norm = normalizeTableToken(rawToken);
-      const knownKey = ctx.registry.byNorm.has(norm)
-        ? norm
-        : ctx.registry.shortToFullNorm.get(norm);
-      if (knownKey || norm.includes('.')) {
+      if (isKnownOrQualifiedSqlTable(norm, ctx.registry, hasSqlContext)) {
         addTableUsage(ctx.registry, rawToken, ctx.slug, `${ctx.slug}/${ctx.relFile}:L${i + 1}`);
       }
       m = SQL_TABLE_REF_RE.exec(line);
@@ -238,9 +315,15 @@ export function correlateSharedIntegrations(
   return [...tableEdges, ...asyncEdges, ...realtimeEdges];
 }
 
+interface SharedTableAlias {
+  readonly norm: string;
+  readonly display: string;
+}
+
 interface GraphBuilderAcc {
   readonly nodes: Map<string, ImpactGraphNode>;
   readonly edges: Map<string, ImpactGraphEdge>;
+  readonly modelFileTables: Set<string>;
 }
 
 function upsertNode(acc: GraphBuilderAcc, node: ImpactGraphNode): string {
@@ -357,7 +440,7 @@ function populateEndpointDownstream(
 
 function populateProjectBaseNodes(
   proj: ProjectAnalysisRecord,
-  sharedTableNorms: ReadonlySet<string>,
+  sharedTableAliases: ReadonlyMap<string, SharedTableAlias>,
   acc: GraphBuilderAcc
 ): void {
   for (const view of proj.ui_views) {
@@ -397,16 +480,19 @@ function populateProjectBaseNodes(
       citation: `${proj.slug}/${model.file}:L${model.line}`,
     });
     if (!model.table_name) continue;
-    const norm = normalizeTableToken(model.table_name);
-    const isShared = sharedTableNorms.has(norm);
+    const rawNorm = normalizeTableToken(model.table_name);
+    const alias = sharedTableAliases.get(rawNorm) ?? sharedTableAliases.get(extractShortTableName(rawNorm));
+    const canonicalNorm = alias ? alias.norm : rawNorm;
+    const isShared = Boolean(alias);
     const tblId = upsertNode(acc, {
-      id: `table:${norm}`,
-      label: cleanTableDisplay(model.table_name),
+      id: `table:${canonicalNorm}`,
+      label: alias ? alias.display : cleanTableDisplay(model.table_name),
       kind: 'table',
       layer: 4,
       project_slug: isShared ? SHARED_SLUG : proj.slug,
       citation: `${proj.slug}/${model.file}:L${model.line}`,
     });
+    acc.modelFileTables.add(`${proj.slug}/${model.file}=>${tblId}`);
     upsertEdge(acc, {
       source: modelId,
       target: tblId,
@@ -513,6 +599,9 @@ function populateSharedEdgesLayer(
       const slashIdx = loc.indexOf('/');
       const slug = slashIdx > 0 ? loc.slice(0, slashIdx) : SHARED_SLUG;
       const filePart = slashIdx > 0 ? loc.slice(slashIdx + 1).replace(/:L\d+$/, '') : loc;
+      if (sh.kind === 'SHARED_TABLE' && acc.modelFileTables.has(`${slug}/${filePart}=>${resId}`)) {
+        continue;
+      }
       const srcId = upsertNode(acc, {
         id: `svc:${slug}:${filePart}`,
         label: path.posix.basename(filePart),
@@ -578,6 +667,23 @@ export interface BuildImpactGraphInput {
   readonly functionalFlows: readonly FunctionalFlowTrace[];
 }
 
+function buildSharedTableAliasMap(
+  sharedEdges: readonly SharedIntegrationEdge[]
+): Map<string, SharedTableAlias> {
+  const aliases = new Map<string, SharedTableAlias>();
+  for (const edge of sharedEdges) {
+    if (edge.kind !== 'SHARED_TABLE') continue;
+    const norm = normalizeTableToken(edge.resource_name);
+    const entry: SharedTableAlias = { norm, display: edge.resource_name };
+    aliases.set(norm, entry);
+    const shortName = extractShortTableName(norm);
+    if (shortName && !aliases.has(shortName)) {
+      aliases.set(shortName, entry);
+    }
+  }
+  return aliases;
+}
+
 export function buildAndWriteEcosystemImpactGraph(input: BuildImpactGraphInput): {
   readonly document: EcosystemImpactGraphDocument;
   readonly outputRelPath: string;
@@ -585,15 +691,12 @@ export function buildAndWriteEcosystemImpactGraph(input: BuildImpactGraphInput):
   const acc: GraphBuilderAcc = {
     nodes: new Map<string, ImpactGraphNode>(),
     edges: new Map<string, ImpactGraphEdge>(),
+    modelFileTables: new Set<string>(),
   };
-  const sharedTableNorms = new Set<string>(
-    input.sharedIntegrationEdges
-      .filter((e) => e.kind === 'SHARED_TABLE')
-      .map((e) => normalizeTableToken(e.resource_name))
-  );
+  const sharedTableAliases = buildSharedTableAliasMap(input.sharedIntegrationEdges);
 
   for (const proj of input.projects) {
-    populateProjectBaseNodes(proj, sharedTableNorms, acc);
+    populateProjectBaseNodes(proj, sharedTableAliases, acc);
   }
   populateHttpAndFlowEdges(input.projects, input.integrationEdges, input.functionalFlows, acc);
   populateSharedEdgesLayer(input.sharedIntegrationEdges, acc);

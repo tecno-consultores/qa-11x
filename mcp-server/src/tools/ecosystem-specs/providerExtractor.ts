@@ -37,7 +37,7 @@ const FW_PHP = 'php';
 const FW_OPENAPI = 'openapi';
 
 const TEMPLATE_PARAM_RE = /\$\{[^}]+\}/g;
-const BRACE_PARAM_RE = /\{[\w:]+\}/g;
+const BRACE_PARAM_RE = /\{[*?\w:]+\}/g;
 const ANGLE_PARAM_RE = /<[\w:]+>/g;
 const COLON_PARAM_RE = /:([A-Za-z_]\w*)(?=\/|$)/g;
 const MULTI_SLASH_RE = /\/{2,}/g;
@@ -105,8 +105,19 @@ export function joinRoutePaths(prefix: string, subPath: string): string {
   return combined.replace(MULTI_SLASH_RE, '/');
 }
 
+function stripRouteQueryOutsideBraces(rawPath: string): string {
+  let depth = 0;
+  for (let i = 0; i < rawPath.length; i += 1) {
+    const ch = rawPath[i];
+    if (ch === '{') depth += 1;
+    else if (ch === '}' && depth > 0) depth -= 1;
+    else if (depth === 0 && (ch === '?' || ch === '#')) return rawPath.slice(0, i);
+  }
+  return rawPath;
+}
+
 export function normalizeEndpointPath(rawPath: string): string {
-  const withoutQuery = rawPath.split(/[?#]/, 1)[0]?.trim() ?? '';
+  const withoutQuery = stripRouteQueryOutsideBraces(rawPath).trim();
   if (!withoutQuery) return '/';
   const withLead = withoutQuery.startsWith('/') ? withoutQuery : `/${withoutQuery}`;
   const parameterized = withLead

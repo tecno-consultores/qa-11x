@@ -15,6 +15,9 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 ### Cambiado
 * **Alineación `expect_red` en Fase 4 de Systematic Debugging (`.agents/skills/qa-11x-systematic-debugging/SKILL.md`, `tests/evals/test_skill_adherence.py`, `docs/ai-integration.{md,es.md}`, `mcp-server/README.{md,es.md}`):** Actualizada la Fase 4 para exigir `run_ephemeral_qa(stage="unit", expect_red=true)` al sellar la fase RED y documentada la verificación opt-in `RED -> GREEN` en las pruebas de adherencia de skills y documentación bilingüe.
 
+### Corregido
+* **Endurecimiento de `analyze_ecosystem_specs` v2.1.0 en YAML 1.2, OpenAPI 3.1, Extractor `.NET`, Correlación SQL y SVG del Explorador (`yamlSerializer.ts`, `openapiGenerator.ts`, `dotnetExtractor.ts`, `crossRepoImpactGraph.ts`, `apiDocsDetector.ts`, `projectDiscovery.ts`, `providerExtractor.ts`, `impactExplorerRenderer.ts`):** Corregido el escapado YAML 1.1/1.2 sin pérdida (`1e5`, fechas ISO, `...`, caracteres de control, chomping `|-` vs `|`, bloques multilínea con espacios iniciales), cumplimiento estricto OpenAPI 3.1 de rutas y claves de esquema (`{id?}`, `{*slug}`, DTOs colección/nullable, enums vacíos, `?int` PHP, `Dictionary<K,V>`), parseo C# con paréntesis balanceados conscientes de literales (`[ProducesResponseType(typeof(...), 200)]`, `[HttpGet(Name = "...")]`, atributos combinados, `[Route]` en acciones, `MapGroup` anidado/`MapGet("")`, `IEntityTypeConfiguration<T>`, clientes tipados `*Client`/`*Http`, `appsettings.json` con BOM UTF-8 y rol API en `*.sln` anidados), detección de `FastAPI(..., openapi_url=None)` con paréntesis anidados y atribución/comentarios en manifiestos Python, rechazo de falsos positivos `SHARED_TABLE` en imports Python/JS con fusión simétrica tabla corta/calificada y sin nodos fantasma de capa 2, y curvas Bézier direccionales + supresión pan-clic + zoom por transform en `impact-explorer.html`.
+
 ---
 
 ## [3.13.1] - 2026-11-29

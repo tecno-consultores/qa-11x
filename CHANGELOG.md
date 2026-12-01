@@ -15,6 +15,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 ### Changed
 * **Systematic Debugging Phase 4 `expect_red` Alignment (`.agents/skills/qa-11x-systematic-debugging/SKILL.md`, `tests/evals/test_skill_adherence.py`, `docs/ai-integration.{md,es.md}`, `mcp-server/README.{md,es.md}`):** Updated Phase 4 to require `run_ephemeral_qa(stage="unit", expect_red=true)` for cryptographic RED stamping and documented opt-in `RED -> GREEN` certification enforcement across skill adherence tests and bilingual docs.
 
+### Fixed
+* **Hardening `analyze_ecosystem_specs` v2.1.0 YAML 1.2, OpenAPI 3.1, `.NET` Extractor, SQL Table Correlation & Explorer SVG (`yamlSerializer.ts`, `openapiGenerator.ts`, `dotnetExtractor.ts`, `crossRepoImpactGraph.ts`, `apiDocsDetector.ts`, `projectDiscovery.ts`, `providerExtractor.ts`, `impactExplorerRenderer.ts`):** Fixed lossless YAML 1.1/1.2 escaping (`1e5`, ISO dates, `...`, control chars, `|-` vs `|` chomping, leading-space multiline blocks), strict OpenAPI 3.1 path templates/schema keys (`{id?}`, `{*slug}`, collection/nullable DTOs, empty enums, PHP `?int`, `Dictionary<K,V>`), string-aware C# balanced-paren parsing (`[ProducesResponseType(typeof(...), 200)]`, `[HttpGet(Name = "...")]`, combined attributes, action `[Route]`, nested `MapGroup`/empty `MapGet("")`, `IEntityTypeConfiguration<T>`, typed `*Client`/`*Http` calls, UTF-8 BOM `appsettings.json`, nested `*.sln` API role detection), FastAPI nested-paren `openapi_url=None` and Python manifest comment/evidence accuracy, Python/JS import false-positive `SHARED_TABLE` rejection with symmetric bare-to-qualified table merging and deduplicated Layer-2 model nodes, and directional SVG Bezier curves + pan-click suppression + transform-only zoom in `impact-explorer.html`.
+
 ---
 
 ## [3.13.1] - 2026-11-29

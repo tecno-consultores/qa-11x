@@ -37,42 +37,44 @@ const MAX_BLOCK_LINES = 80;
 const BIN_BUILD_RE = /(?:^|\/)bin\/(?:Debug|Release)\//i;
 const GENERATED_CS_RE = /\.(?:Designer|g|g\.i)\.cs$/i;
 
-const ROUTE_ATTR_RE = /\[Route\(\s*"([^"]*)"\s*\)\]/;
-const HTTP_ATTR_HEAD_RE = /\[Http(Get|Post|Put|Patch|Delete)\b/i;
+const ROUTE_ATTR_RE = /\bRoute\(\s*"([^"]*)"\s*\)/;
+const HTTP_ATTR_HEAD_RE = /\bHttp(Get|Post|Put|Patch|Delete)\b/i;
 const FIRST_DQ_RE = /"([^"]*)"/;
-const AUTHORIZE_HEAD_RE = /\[Authorize\b/;
-const ALLOW_ANON_RE = /\[AllowAnonymous\]/;
-const PRODUCES_HEAD_RE = /\[ProducesResponseType\b/;
+const POSITIONAL_TEMPLATE_RE = /^\s*"([^"]*)"/;
+const NAMED_TEMPLATE_RE = /\bTemplate\s*=\s*"([^"]*)"/;
+const AUTHORIZE_HEAD_RE = /\bAuthorize\b/;
+const ALLOW_ANON_RE = /\bAllowAnonymous\b/;
+const PRODUCES_HEAD_RE = /\bProducesResponseType\b/;
 const GENERIC_TYPE_ARG_RE = /<([A-Z]\w*)>/;
-const TYPEOF_RAW_RE = /typeof\(\s*([A-Za-z0-9_<>.]+)\s*\)/;
+const TYPEOF_HEAD_RE = /\btypeof\(/;
 const STATUS_CODE_NUM_RE = /(?:StatusCodes\.Status)?([1-5]\d{2})(?!\d)/;
 
 const CLASS_CTRL_RE = /\bclass\s+([A-Z]\w*?)Controller\b/;
-const CS_METHOD_HEAD_RE = /^([A-Za-z_][\w<>,.?[\]]*)\s+([A-Za-z_]\w*)\s*\(/;
-const FROM_BODY_RE = /\[FromBody\]\s*([A-Z]\w*)/;
+const FROM_BODY_RE = /\[FromBody\]\s*([A-Za-z_][\w<>,.?[\]]*)/;
 const FROM_QUERY_NAME_RE = /\bName\s*=\s*"([^"]+)"/;
 
-const MAP_GROUP_RE = /\b([A-Za-z_]\w*)\s*=\s*[A-Za-z_]\w*\.MapGroup\(\s*"([^"]+)"\s*\)/;
-const MAP_VERB_RE = /\b([a-z_]\w*)\.Map(Get|Post|Put|Patch|Delete)\(\s*"([^"]+)"/i;
+const MAP_GROUP_RE = /\b([A-Za-z_]\w*)\s*=\s*([A-Za-z_]\w*)\.MapGroup\(\s*"([^"]*)"\s*\)/;
+const MAP_VERB_RE = /\b([a-z_]\w*)\.Map(Get|Post|Put|Patch|Delete)\(\s*"([^"]*)"/i;
 const REQUIRE_AUTH_HEAD_RE = /\.RequireAuthorization\(/;
 const WITH_NAME_RE = /\.WithName\(\s*"([^"]+)"\s*\)/;
 const MINIMAL_PRODUCES_HEAD_RE = /\.Produces\b/;
 
 const DBSET_RE = /\bDbSet<([A-Z]\w*)>/g;
-const FLUENT_ENTITY_HEAD_RE = /\.Entity<([A-Z]\w*)>/g;
+const FLUENT_ENTITY_HEAD_RE = /(?:\.Entity|IEntityTypeConfiguration)<([A-Z]\w*)>/g;
 const TO_TABLE_CALL_RE = /\.ToTable\(\s*"([^"]+)"/;
 const TO_TABLE_TWO_ARGS_RE = /\.ToTable\(\s*"([^"]+)"\s*,\s*"([^"]+)"/;
 const TABLE_ATTR_HEAD_RE = /\[Table\(/;
 const TABLE_SCHEMA_RE = /\bSchema\s*=\s*"([^"]+)"/;
 const FK_ATTR_RE = /\[ForeignKey\(\s*"([^"]+)"\s*\)\]/;
 const MODEL_TYPE_HEAD_RE = /^(?:class|record\s+class|record\s+struct|record)\s+([A-Z]\w*)/;
-const CS_PROP_HEAD_RE = /^([A-Za-z_][\w<>,.?[\]]*)\s+([A-Z]\w*)\s*\{\s*get;/;
+const CS_PROP_GETTER_RE = /^\{\s*get(?:\s*;|\s*=>)/;
+const CS_PASCAL_IDENT_RE = /^[A-Z]\w*$/;
 const CS_ENUM_DECL_RE = /^public\s+enum\s+([A-Z]\w*)/;
 const CS_IDENT_RE = /^[A-Za-z_]\w*$/;
 
 const BASE_ADDRESS_RE = /\bBaseAddress\s*=\s*new\s+Uri\(\s*"([^"]+)"\s*\)/;
-const HTTP_CLIENT_HEAD_RE =
-  /\b(?:_?httpClient|_?client|_?http)\.(GetFromJsonAsync|PostAsJsonAsync|PutAsJsonAsync|PatchAsJsonAsync|GetAsync|GetStringAsync|PostAsync|PutAsync|PatchAsync|DeleteAsync)\b/i;
+const HTTP_CLIENT_CALL_RE =
+  /\b([a-z_]\w*)\.(GetFromJsonAsync|PostAsJsonAsync|PutAsJsonAsync|PatchAsJsonAsync|GetAsync|GetStringAsync|PostAsync|PutAsync|PatchAsync|DeleteAsync)\b/i;
 const HTTP_REQ_MSG_RE =
   /new\s+HttpRequestMessage\(\s*HttpMethod\.(Get|Post|Put|Patch|Delete)\s*,\s*\$?"([^"\r\n]+)"/i;
 const CS_LEADING_INTERP_RE = /^\{\s*([a-zA-Z_][\w.]*)\s*\}(\/.*)$/;
@@ -89,8 +91,30 @@ const CONN_STR_VALUE_RE = /(?:Server|Data Source|Password|Pwd|User Id|Integrated
 const DOTNET_SECRET_KEY_RE =
   /(?:ConnectionStrings|Password|Pwd|Secret|Token|ApiKey|Key|Credential|Jwt|Private|Cert)/i;
 
-const NON_MODEL_CLASS_SUFFIX_RE =
-  /(?:Controller|DbContext|Program|Startup|Service|Repository|Middleware|Extensions|Page|ViewModel|AppShell|MauiProgram)$/;
+const NON_MODEL_CLASS_SUFFIXES: readonly string[] = [
+  'Controller',
+  'DbContext',
+  'Program',
+  'Startup',
+  'Service',
+  'Repository',
+  'Middleware',
+  'Extensions',
+  'Page',
+  'ViewModel',
+  'AppShell',
+  'MauiProgram',
+  'Client',
+  'Config',
+  'Configuration',
+  'Handler',
+  'Validator',
+  'Factory',
+  'Provider',
+  'Consumer',
+  'Worker',
+  'Job',
+];
 const IGNORED_RETURN_MODELS: ReadonlySet<string> = new Set([
   'IActionResult',
   'ActionResult',
@@ -167,18 +191,88 @@ function stripCsModifiers(raw: string): string {
   return cur;
 }
 
+function splitCsTypeAndName(prefix: string): { readonly typePart: string; readonly namePart: string } | null {
+  const norm = prefix.trim().replace(/\s+/g, ' ');
+  const lastSpace = norm.lastIndexOf(' ');
+  if (lastSpace <= 0) return null;
+  const typePart = norm.slice(0, lastSpace).trim();
+  const namePart = norm.slice(lastSpace + 1).trim();
+  if (!/^[A-Za-z_]/.test(typePart) || /[;={}]/.test(typePart)) return null;
+  return { typePart, namePart };
+}
+
+function parseCsMethodHead(stripped: string): { readonly returnType: string; readonly name: string } | null {
+  const open = stripped.indexOf('(');
+  if (open <= 0) return null;
+  const parsed = splitCsTypeAndName(stripped.slice(0, open));
+  if (!parsed || !CS_IDENT_RE.test(parsed.namePart)) return null;
+  return { returnType: parsed.typePart, name: parsed.namePart };
+}
+
+function parseCsPropHead(stripped: string): { readonly rawType: string; readonly propName: string } | null {
+  const brace = stripped.indexOf('{');
+  if (brace <= 0 || !CS_PROP_GETTER_RE.test(stripped.slice(brace))) return null;
+  const parsed = splitCsTypeAndName(stripped.slice(0, brace));
+  if (!parsed || !CS_PASCAL_IDENT_RE.test(parsed.namePart)) return null;
+  return { rawType: parsed.typePart, propName: parsed.namePart };
+}
+
+function advanceCsQuotedLiteral(text: string, quoteIdx: number): number {
+  const quote = text[quoteIdx];
+  let i = quoteIdx + 1;
+  while (i < text.length) {
+    if (text[i] === '\\') {
+      i += 2;
+      continue;
+    }
+    if (text[i] === quote) return i;
+    i += 1;
+  }
+  return text.length - 1;
+}
+
+function findMatchingParenClose(text: string, openIdx: number): number {
+  let depth = 0;
+  let i = openIdx;
+  while (i < text.length) {
+    const ch = text[i];
+    if (ch === '"' || ch === "'") {
+      i = advanceCsQuotedLiteral(text, i) + 1;
+      continue;
+    }
+    if (ch === '(') depth += 1;
+    else if (ch === ')') {
+      depth -= 1;
+      if (depth === 0) return i;
+    }
+    i += 1;
+  }
+  return -1;
+}
+
 function extractParenSegmentAfter(text: string, startIndex: number): string | null {
   const open = text.indexOf('(', startIndex);
   if (open < 0) return null;
-  const close = text.indexOf(')', open + 1);
+  const close = findMatchingParenClose(text, open);
   return close > open ? text.slice(open + 1, close) : null;
+}
+
+function extractLastGenericArg(inner: string): string {
+  let depth = 0;
+  let lastComma = -1;
+  for (let i = 0; i < inner.length; i += 1) {
+    if (inner[i] === '<') depth += 1;
+    else if (inner[i] === '>') depth -= 1;
+    else if (inner[i] === ',' && depth === 0) lastComma = i;
+  }
+  return (lastComma >= 0 ? inner.slice(lastComma + 1) : inner).trim();
 }
 
 function unwrapInnermostModelName(rawType: string): string | undefined {
   let cur = rawType.replace(/\?$/, '').trim();
   while (cur.includes('<') && cur.endsWith('>')) {
     const open = cur.indexOf('<');
-    cur = cur.slice(open + 1, -1).trim();
+    cur = extractLastGenericArg(cur.slice(open + 1, -1));
   }
   const lastSeg = cur.split('.').pop()?.trim() ?? '';
   return /^[A-Z]\w*$/.test(lastSeg) && !IGNORED_RETURN_MODELS.has(lastSeg) ? lastSeg : undefined;
@@ -194,7 +288,7 @@ function readFileLines(projectAbs: string, relFile: string): string[] {
   const full = path.join(projectAbs, relFile);
   if (!isSafeRegularFile(full)) return [];
   try {
-    return fs.readFileSync(full, UTF8_ENCODING).split(/\r?\n/);
+    return fs.readFileSync(full, UTF8_ENCODING).replace(/^\uFEFF/, '').split(/\r?\n/);
   } catch (err: unknown) {
     reportDebugCatchError(`dotnetExtractor.readFileLines(${relFile})`, err);
     return [];
@@ -274,6 +368,7 @@ function buildDotnetAccessPolicy(
 interface PendingMethodAttrs {
   httpVerb?: HttpVerb;
   httpTemplate?: string;
+  routeTemplate?: string;
   httpLine?: number;
   authGuards: string[];
   allowAnonymous: boolean;
@@ -293,12 +388,17 @@ function applyProducesAttr(trimmed: string, pending: PendingMethodAttrs): boolea
   const codeM = STATUS_CODE_NUM_RE.exec(paren);
   if (codeM?.[1]) pending.statusCodes.push(Number(codeM[1]));
   const genM = GENERIC_TYPE_ARG_RE.exec(tail.split('(', 1)[0] ?? '');
-  const typeofM = TYPEOF_RAW_RE.exec(paren);
-  const candidate = genM?.[1] ?? (typeofM?.[1] ? unwrapInnermostModelName(typeofM[1]) : undefined);
+  const typeofHead = TYPEOF_HEAD_RE.exec(paren);
+  const typeofRaw = typeofHead ? extractParenSegmentAfter(paren, typeofHead.index) : null;
+  const candidate = genM?.[1] ?? (typeofRaw ? unwrapInnermostModelName(typeofRaw) : undefined);
   if (candidate && !IGNORED_RETURN_MODELS.has(candidate)) {
     pending.producesModel = candidate;
   }
   return true;
+}
+
+function extractHttpRouteTemplate(paren: string): string {
+  return POSITIONAL_TEMPLATE_RE.exec(paren)?.[1] ?? NAMED_TEMPLATE_RE.exec(paren)?.[1] ?? '';
 }
 
 function applyAttributeLine(
@@ -306,14 +406,20 @@ function applyAttributeLine(
   pending: PendingMethodAttrs,
   helpers: DotnetProviderHelpers
 ): boolean {
+  if (!trimmed.startsWith('[')) return false;
   let matched = false;
+  const routeM = ROUTE_ATTR_RE.exec(trimmed);
+  if (routeM) {
+    pending.routeTemplate = routeM[1] ?? '';
+    matched = true;
+  }
   const httpM = HTTP_ATTR_HEAD_RE.exec(trimmed);
   if (httpM?.[1]) {
     const verb = helpers.toHttpVerb(httpM[1]);
     if (verb) {
       pending.httpVerb = verb;
       const paren = extractParenSegmentAfter(trimmed, httpM.index) ?? '';
-      pending.httpTemplate = FIRST_DQ_RE.exec(paren)?.[1] ?? '';
+      pending.httpTemplate = extractHttpRouteTemplate(paren);
       matched = true;
     }
   }
@@ -343,19 +449,6 @@ function extractQueryParamsFromSig(paramsStr: string): string[] {
   return out;
 }
 
-function findMatchingParenClose(text: string, openIdx: number): number {
-  let depth = 0;
-  let closeIdx = -1;
-  for (let i = openIdx; i < text.length && closeIdx < 0; i += 1) {
-    if (text[i] === '(') depth += 1;
-    else if (text[i] === ')') {
-      depth -= 1;
-      if (depth === 0) closeIdx = i;
-    }
-  }
-  return closeIdx;
-}
-
 function parseControllerMethodSignature(
   lines: readonly string[],
   sigLineIdx: number,
@@ -367,15 +460,16 @@ function parseControllerMethodSignature(
   readonly queryParams: string[];
 } | null {
   const joined = joinStatementLines(lines, sigLineIdx, 6);
-  const sigMatch = CS_METHOD_HEAD_RE.exec(stripCsModifiers(joined));
-  if (!sigMatch?.[1] || !sigMatch[2]) return null;
+  const sigMatch = parseCsMethodHead(stripCsModifiers(joined));
+  if (!sigMatch) return null;
   const openIdx = joined.indexOf('(');
   const closeIdx = openIdx >= 0 ? findMatchingParenClose(joined, openIdx) : -1;
   const paramsStr = openIdx >= 0 && closeIdx > openIdx ? joined.slice(openIdx + 1, closeIdx) : '';
-  const requestModel = FROM_BODY_RE.exec(paramsStr)?.[1];
-  const responseModel = unwrapInnermostModelName(sigMatch[1]) ?? producesModel;
+  const rawBodyType = FROM_BODY_RE.exec(paramsStr)?.[1];
+  const requestModel = rawBodyType ? unwrapInnermostModelName(rawBodyType) : undefined;
+  const responseModel = unwrapInnermostModelName(sigMatch.returnType) ?? producesModel;
   return {
-    handlerName: sigMatch[2],
+    handlerName: sigMatch.name,
     ...(requestModel ? { requestModel } : {}),
     ...(responseModel ? { responseModel } : {}),
     queryParams: extractQueryParamsFromSig(paramsStr),
@@ -388,7 +482,6 @@ interface ControllerFileState {
   readonly helpers: DotnetProviderHelpers;
   readonly endpoints: ProviderEndpoint[];
   readonly seenEndpoints: Set<string>;
-  classRouteTemplate: string;
   classRouteResolved: string;
   classAuthGuards: string[];
   pending: PendingMethodAttrs;
@@ -419,7 +512,7 @@ function emitControllerActionEndpoint(
   if (!verb) return;
   const parsedSig = parseControllerMethodSignature(lines, sigIdx, state.pending.producesModel);
   if (!parsedSig) return;
-  const rawTemplate = state.pending.httpTemplate ?? '';
+  const rawTemplate = state.pending.httpTemplate || state.pending.routeTemplate || '';
   const combinedPath = rawTemplate.startsWith('/')
     ? rawTemplate
     : state.helpers.joinRoutePaths(state.classRouteResolved, rawTemplate);
@@ -451,17 +544,13 @@ function emitControllerActionEndpoint(
 
 function scanControllerLine(lines: readonly string[], idx: number, state: ControllerFileState): void {
   const trimmed = (lines[idx] ?? '').trim();
-  const routeM = ROUTE_ATTR_RE.exec(trimmed);
-  if (routeM && !state.inController) {
-    state.classRouteTemplate = routeM[1] ?? '';
-    return;
-  }
   const ctrlM = CLASS_CTRL_RE.exec(trimmed);
   if (ctrlM?.[1]) {
     state.inController = true;
     const ctrlToken = ctrlM[1].toLowerCase();
-    state.classRouteResolved = state.classRouteTemplate
-      ? state.classRouteTemplate.replace(/\[controller\]/gi, ctrlToken)
+    const classRouteTemplate = state.pending.routeTemplate ?? '';
+    state.classRouteResolved = classRouteTemplate
+      ? classRouteTemplate.replace(/\[controller\]/gi, ctrlToken)
       : `/api/${ctrlToken}`;
     state.classAuthGuards = [...state.pending.authGuards];
     state.pending = createEmptyPendingAttrs();
@@ -534,7 +623,7 @@ function emitMinimalApiRoute(
 ): void {
   const verbM = MAP_VERB_RE.exec(lines[idx] ?? '');
   const verb = verbM?.[2] ? state.helpers.toHttpVerb(verbM[2]) : null;
-  if (!verbM?.[1] || !verbM[3] || !verb) return;
+  if (!verbM?.[1] || verbM[3] === undefined || !verb) return;
   const stmt = joinStatementLines(lines, idx, 5);
   const grpInfo = groupPrefixes.get(verbM[1]);
   const fullPath = grpInfo ? state.helpers.joinRoutePaths(grpInfo.prefix, verbM[3]) : verbM[3];
@@ -553,10 +642,12 @@ function scanMinimalApisInFile(lines: readonly string[], state: ControllerFileSt
   const groupPrefixes = new Map<string, MinimalGroupMeta>();
   for (const [i, line] of lines.entries()) {
     const grpM = MAP_GROUP_RE.exec(line);
-    if (grpM?.[1] && grpM[2]) {
-      const authGuard = extractRequireAuthGuard(joinStatementLines(lines, i, 4));
+    if (grpM?.[1] && grpM[2] && grpM[3] !== undefined) {
+      const parent = groupPrefixes.get(grpM[2]);
+      const prefix = parent ? state.helpers.joinRoutePaths(parent.prefix, grpM[3]) : grpM[3];
+      const authGuard = extractRequireAuthGuard(joinStatementLines(lines, i, 4)) ?? parent?.authGuard;
       groupPrefixes.set(grpM[1], {
-        prefix: grpM[2],
+        prefix,
         ...(authGuard ? { authGuard } : {}),
       });
       continue;
@@ -595,17 +686,17 @@ function stepCsharpBodyLine(trimmed: string, acc: CsharpBodyScanState): void {
   const fkM = FK_ATTR_RE.exec(trimmed);
   if (fkM?.[1]) acc.nextFkTarget = fkM[1];
   if (!trimmed.startsWith('public ')) return;
-  const propM = CS_PROP_HEAD_RE.exec(stripCsModifiers(trimmed));
-  if (!propM?.[1] || !propM[2]) return;
-  const rawType = propM[1].trim();
+  const propM = parseCsPropHead(stripCsModifiers(trimmed));
+  if (!propM) return;
+  const rawType = propM.rawType;
   const isNullable = rawType.endsWith('?') || rawType.startsWith('Nullable<');
   acc.fields.push({
-    name: propM[2],
+    name: propM.propName,
     type: rawType,
     required: acc.nextRequired || trimmed.includes('required ') || !isNullable,
   });
   if (acc.nextFkTarget) {
-    acc.relations.push({ kind: 'references', target: acc.nextFkTarget, field: propM[2] });
+    acc.relations.push({ kind: 'references', target: acc.nextFkTarget, field: propM.propName });
   }
   acc.nextRequired = false;
   acc.nextFkTarget = undefined;
@@ -684,18 +775,34 @@ interface CsharpModelScanContext {
   readonly enums: DomainEnumSymbol[];
 }
 
+function mergeUniqueModelFields(
+  first: readonly DomainModelField[],
+  second: readonly DomainModelField[]
+): DomainModelField[] {
+  const seen = new Set<string>(first.map((f) => f.name));
+  const merged = [...first];
+  for (const f of second) {
+    if (!seen.has(f.name)) {
+      seen.add(f.name);
+      merged.push(f);
+    }
+  }
+  return merged;
+}
+
 function extractCsharpModelShape(
   lines: readonly string[],
   idx: number,
   trimmed: string
 ): { readonly fields: DomainModelField[]; readonly relations: DomainModelRelation[] } {
-  const positional = parsePositionalRecordFields(trimmed);
+  const isRecord = /^record\b/.test(stripCsModifiers(trimmed));
+  const positional = isRecord ? parsePositionalRecordFields(trimmed) : [];
   if (trimmed.includes(';') && !trimmed.includes('{')) {
     return { fields: positional, relations: [] };
   }
   const body = parseCsharpClassBody(lines, idx);
   return {
-    fields: positional.length > 0 ? positional : body.fields,
+    fields: positional.length > 0 ? mergeUniqueModelFields(positional, body.fields) : body.fields,
     relations: body.relations,
   };
 }
@@ -713,7 +820,7 @@ function tryRecordCsharpModel(
   const modelName = typeM[1];
   const tableName = pendingTable ?? ctx.fluentTables.get(modelName);
   const isEfEntity = Boolean(tableName) || ctx.dbSetEntities.has(modelName);
-  if (!isEfEntity && NON_MODEL_CLASS_SUFFIX_RE.test(modelName)) return true;
+  if (!isEfEntity && NON_MODEL_CLASS_SUFFIXES.some((s) => modelName.endsWith(s))) return true;
   const { fields, relations } = extractCsharpModelShape(lines, idx, trimmed);
   ctx.models.push({
     project_slug: ctx.projectSlug,
@@ -781,7 +888,6 @@ export function extractDotnetProviderArtifacts(
       helpers,
       endpoints,
       seenEndpoints,
-      classRouteTemplate: '',
       classRouteResolved: '',
       classAuthGuards: [],
       pending: createEmptyPendingAttrs(),
@@ -819,10 +925,24 @@ function findEnclosingCsharpMethod(lines: readonly string[], idx: number): strin
   for (let i = idx; i >= Math.max(0, idx - 30); i -= 1) {
     const trimmed = (lines[i] ?? '').trim();
     if (!/^(?:public|private|protected|internal)\s/.test(trimmed)) continue;
-    const m = CS_METHOD_HEAD_RE.exec(stripCsModifiers(trimmed));
-    if (m?.[2]) return m[2];
+    const m = parseCsMethodHead(stripCsModifiers(trimmed));
+    if (m) return m.name;
   }
   return undefined;
+}
+
+function replaceCsharpInterpExprs(rawPath: string): string {
+  let out = '';
+  let idx = 0;
+  while (idx < rawPath.length) {
+    const open = rawPath.indexOf('{', idx);
+    if (open < 0) return out + rawPath.slice(idx);
+    const close = rawPath.indexOf('}', open + 1);
+    if (close < 0) return out + rawPath.slice(idx);
+    out += `${rawPath.slice(idx, open)}{param}`;
+    idx = close + 1;
+  }
+  return out;
 }
 
 function normalizeDotnetCallUrl(
@@ -832,10 +952,14 @@ function normalizeDotnetCallUrl(
 ): { readonly normalizedPath: string; readonly baseUrlVar?: string; readonly isExternal: boolean } | null {
   const interp = CS_LEADING_INTERP_RE.exec(rawUrl.trim());
   if (interp?.[1] && interp[2]) {
-    const parsed = ctx.parseConsumerCallUrl(interp[2], filePrefix, ctx.envPrefixByKey);
+    const parsed = ctx.parseConsumerCallUrl(
+      replaceCsharpInterpExprs(interp[2]),
+      filePrefix,
+      ctx.envPrefixByKey
+    );
     return parsed ? { ...parsed, baseUrlVar: interp[1] } : null;
   }
-  return ctx.parseConsumerCallUrl(rawUrl, filePrefix, ctx.envPrefixByKey);
+  return ctx.parseConsumerCallUrl(replaceCsharpInterpExprs(rawUrl), filePrefix, ctx.envPrefixByKey);
 }
 
 function extractMauiXamlViews(project: DiscoveredProject): UiViewEntry[] {
@@ -860,29 +984,41 @@ function extractMauiXamlViews(project: DiscoveredProject): UiViewEntry[] {
   return views;
 }
 
+function isHttpClientReceiver(receiverName: string): boolean {
+  const lower = receiverName.toLowerCase();
+  return lower.endsWith('client') || lower.endsWith('http');
+}
+
+function parseHttpClientInvocation(
+  line: string,
+  head: RegExpExecArray
+): { readonly verb: HttpVerb; readonly rawUrl: string; readonly genericDto?: string } | null {
+  if (!head[1] || !head[2] || !isHttpClientReceiver(head[1])) return null;
+  const afterMethod = line.slice(head.index + head[0].length);
+  const openIdx = afterMethod.indexOf('(');
+  if (openIdx < 0) return null;
+  const genericRaw = afterMethod.slice(0, openIdx).trim();
+  const genericDto = genericRaw.startsWith('<')
+    ? unwrapInnermostModelName(genericRaw.slice(1, -1))
+    : undefined;
+  const paren = extractParenSegmentAfter(afterMethod, openIdx) ?? '';
+  const rawUrl = FIRST_DQ_RE.exec(paren)?.[1];
+  if (!rawUrl) return null;
+  return {
+    verb: mapHttpClientMethodToVerb(head[2]),
+    rawUrl,
+    ...(genericDto ? { genericDto } : {}),
+  };
+}
+
 function matchDotnetHttpCallLine(line: string): {
   readonly verb: HttpVerb;
   readonly rawUrl: string;
   readonly genericDto?: string;
 } | null {
-  const head = HTTP_CLIENT_HEAD_RE.exec(line);
-  if (head?.[1]) {
-    const afterMethod = line.slice(head.index + head[0].length);
-    const openIdx = afterMethod.indexOf('(');
-    if (openIdx >= 0) {
-      const genericRaw = afterMethod.slice(0, openIdx).trim();
-      const genericDto = genericRaw.startsWith('<') ? unwrapInnermostModelName(genericRaw.slice(1, -1)) : undefined;
-      const paren = extractParenSegmentAfter(afterMethod, openIdx) ?? '';
-      const rawUrl = FIRST_DQ_RE.exec(paren)?.[1];
-      if (rawUrl) {
-        return {
-          verb: mapHttpClientMethodToVerb(head[1]),
-          rawUrl,
-          ...(genericDto ? { genericDto } : {}),
-        };
-      }
-    }
-  }
+  const head = HTTP_CLIENT_CALL_RE.exec(line);
+  const clientCall = head ? parseHttpClientInvocation(line, head) : null;
+  if (clientCall) return clientCall;
   const reqMsgM = HTTP_REQ_MSG_RE.exec(line);
   if (reqMsgM?.[1] && reqMsgM[2]) {
     return { verb: mapHttpClientMethodToVerb(reqMsgM[1]), rawUrl: reqMsgM[2] };
@@ -1028,7 +1164,7 @@ function parseAppsettingsFile(
   let parsed: unknown;
   let raw: string;
   try {
-    raw = fs.readFileSync(full, UTF8_ENCODING);
+    raw = fs.readFileSync(full, UTF8_ENCODING).replace(/^\uFEFF/, '');
     parsed = JSON.parse(raw);
   } catch {
     return;

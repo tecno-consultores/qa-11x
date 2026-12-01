@@ -183,6 +183,7 @@ const EXPLORER_JS = `
   const kinds = Array.from(new Set(NODES.map((n) => n.kind))).sort();
   const projectColor = new Map(projects.map((p, idx) => [p, PALETTE[idx % PALETTE.length]]));
 
+  const COPY_BTN_LABEL = 'Copiar reporte de impacto (Markdown)';
   const state = {
     tab: 'svg',
     search: '',
@@ -195,6 +196,10 @@ const EXPLORER_JS = `
     tx: 24,
     ty: 24,
     dragging: false,
+    dragMoved: false,
+    suppressClick: false,
+    dragDownX: 0,
+    dragDownY: 0,
     dragStartX: 0,
     dragStartY: 0,
   };
@@ -311,9 +316,8 @@ const EXPLORER_JS = `
 
   function copyMarkdownText(text, btn) {
     const done = () => {
-      const orig = btn.textContent;
       btn.textContent = 'Copiado al portapapeles';
-      setTimeout(() => { btn.textContent = orig; }, 1600);
+      setTimeout(() => { btn.textContent = COPY_BTN_LABEL; }, 1600);
     };
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(text).then(done).catch(() => {
@@ -330,9 +334,14 @@ const EXPLORER_JS = `
     const ta = el('textarea', { style: 'position:fixed;opacity:0' });
     ta.value = text;
     document.body.appendChild(ta);
-    ta.select();
-    document.execCommand('copy');
-    document.body.removeChild(ta);
+    try {
+      ta.select();
+      document.execCommand('copy');
+    } catch (_err) {
+      // Fallback copy unavailable in restricted context
+    } finally {
+      if (ta.parentNode) ta.parentNode.removeChild(ta);
+    }
   }
 
   function renderImpactList(title, entriesMap, badgeClass) {
@@ -387,7 +396,7 @@ const EXPLORER_JS = `
     head.appendChild(el('span', { class: 'citation' }, node.citation || node.id));
     frag.appendChild(head);
 
-    const copyBtn = el('button', { class: 'copy-btn', type: 'button' }, 'Copiar reporte de impacto (Markdown)');
+    const copyBtn = el('button', { class: 'copy-btn', type: 'button' }, COPY_BTN_LABEL);
     copyBtn.addEventListener('click', () => copyMarkdownText(buildImpactMarkdown(node, impact), copyBtn));
     frag.appendChild(copyBtn);
 
@@ -454,10 +463,18 @@ const EXPLORER_JS = `
       let opacity = hasSel ? 0.16 : 0.72;
       if (inUp) { stroke = '#f59e0b'; opacity = 0.95; }
       if (inDown) { stroke = '#10b981'; opacity = 0.95; }
-      const x1 = p1.x + (p2.x >= p1.x ? cardW : 0);
-      const x2 = p2.x + (p2.x >= p1.x ? 0 : cardW);
-      const dx = Math.max(40, Math.abs(x2 - x1) * 0.45);
-      const d = 'M ' + x1 + ' ' + p1.cy + ' C ' + (x1 + dx) + ' ' + p1.cy + ', ' + (x2 - dx) + ' ' + p2.cy + ', ' + x2 + ' ' + p2.cy;
+      let d;
+      if (p1.x === p2.x) {
+        const rx = p1.x + cardW;
+        const arc = 48;
+        d = 'M ' + rx + ' ' + p1.cy + ' C ' + (rx + arc) + ' ' + p1.cy + ', ' + (rx + arc) + ' ' + p2.cy + ', ' + rx + ' ' + p2.cy;
+      } else {
+        const dir = p2.x > p1.x ? 1 : -1;
+        const x1 = p1.x + (dir > 0 ? cardW : 0);
+        const x2 = p2.x + (dir > 0 ? 0 : cardW);
+        const dx = Math.max(40, Math.abs(x2 - x1) * 0.45);
+        d = 'M ' + x1 + ' ' + p1.cy + ' C ' + (x1 + dir * dx) + ' ' + p1.cy + ', ' + (x2 - dir * dx) + ' ' + p2.cy + ', ' + x2 + ' ' + p2.cy;
+      }
       const pathAttrs = {
         d,
         fill: 'none',
@@ -487,11 +504,17 @@ const EXPLORER_JS = `
       const g = svgNode('g', { transform: 'translate(' + p.x + ',' + p.y + ')', opacity, style: 'cursor:pointer' });
       g.appendChild(svgNode('rect', { width: cardW, height: cardH, rx: 8, fill, stroke, 'stroke-width': isSel ? 2.6 : 1.4 }));
       const shortLabel = node.label.length > 26 ? node.label.slice(0, 25) + '…' : node.label;
+      const rawSub = node.project_slug + ' · ' + node.kind;
+      const shortSub = rawSub.length > 32 ? rawSub.slice(0, 31) + '…' : rawSub;
       g.appendChild(svgNode('text', { x: 10, y: 22, fill: '#f8fafc', 'font-size': 12, 'font-weight': 600 }, shortLabel));
-      g.appendChild(svgNode('text', { x: 10, y: 40, fill: '#94a3b8', 'font-size': 10 }, node.project_slug + ' · ' + node.kind));
+      g.appendChild(svgNode('text', { x: 10, y: 40, fill: '#94a3b8', 'font-size': 10 }, shortSub));
       g.appendChild(svgNode('title', null, node.label + ' (' + (node.citation || node.id) + ')'));
       g.addEventListener('click', (ev) => {
         ev.stopPropagation();
+        if (state.suppressClick) {
+          state.suppressClick = false;
+          return;
+        }
         selectNode(node.id);
       });
       viewport.appendChild(g);
@@ -502,6 +525,13 @@ const EXPLORER_JS = `
 
   function renderTableView(filteredNodes, impact) {
     const frag = document.createDocumentFragment();
+    if (filteredNodes.length === 0) {
+      const emptyTr = el('tr');
+      emptyTr.appendChild(el('td', { colspan: '6', class: 'citation' }, 'Sin nodos que coincidan con los filtros activos.'));
+      frag.appendChild(emptyTr);
+      tableBody.replaceChildren(frag);
+      return;
+    }
     for (const node of filteredNodes) {
       const cls = ['node-row'];
       if (node.id === state.selectedId) cls.push('selected');
@@ -520,12 +550,18 @@ const EXPLORER_JS = `
     tableBody.replaceChildren(frag);
   }
 
+  function applyViewportTransform() {
+    const vp = document.getElementById('svg-viewport');
+    if (vp) vp.setAttribute('transform', 'translate(' + state.tx + ',' + state.ty + ') scale(' + state.scale + ')');
+  }
+
   function renderAll() {
     const filtered = getFilteredNodes();
     const impact = computeImpact(state.selectedId);
+    const ver = DATA.schema_version ? ('Schema v' + DATA.schema_version + ' · ') : '';
     statusBar.textContent =
-      filtered.length + '/' + NODES.length + ' nodos · ' + EDGES.length + ' aristas (' +
-      (DATA.stats ? DATA.stats.cross_repo_edges_count : 0) + ' cross-repo)';
+      ver + filtered.length + '/' + NODES.length + ' nodos · ' + EDGES.length + ' aristas (' +
+      (DATA.stats ? DATA.stats.cross_repo_edges_count : 0) + ' cross-repo) · 100% Offline';
     renderSvgCanvas(filtered, impact);
     renderTableView(filtered, impact);
     renderDetailPanel(impact);
@@ -552,34 +588,42 @@ const EXPLORER_JS = `
   crossCheck.addEventListener('change', () => { state.crossOnly = crossCheck.checked; renderAll(); });
   depthSelect.addEventListener('change', () => { state.depth = Number(depthSelect.value) || 3; renderAll(); });
 
-  document.getElementById('zoom-in').addEventListener('click', () => { state.scale = Math.min(2.5, state.scale * 1.18); renderAll(); });
-  document.getElementById('zoom-out').addEventListener('click', () => { state.scale = Math.max(0.35, state.scale / 1.18); renderAll(); });
-  document.getElementById('zoom-reset').addEventListener('click', () => { state.scale = 1; state.tx = 24; state.ty = 24; renderAll(); });
+  document.getElementById('zoom-in').addEventListener('click', () => { state.scale = Math.min(2.5, state.scale * 1.18); applyViewportTransform(); });
+  document.getElementById('zoom-out').addEventListener('click', () => { state.scale = Math.max(0.35, state.scale / 1.18); applyViewportTransform(); });
+  document.getElementById('zoom-reset').addEventListener('click', () => { state.scale = 1; state.tx = 24; state.ty = 24; applyViewportTransform(); });
 
   canvasWrap.addEventListener('wheel', (ev) => {
     ev.preventDefault();
     state.scale = ev.deltaY < 0 ? Math.min(2.5, state.scale * 1.08) : Math.max(0.35, state.scale / 1.08);
-    renderAll();
+    applyViewportTransform();
   }, { passive: false });
   canvasWrap.addEventListener('mousedown', (ev) => {
     state.dragging = true;
+    state.dragMoved = false;
+    state.dragDownX = ev.clientX;
+    state.dragDownY = ev.clientY;
     state.dragStartX = ev.clientX - state.tx;
     state.dragStartY = ev.clientY - state.ty;
     canvasWrap.classList.add('dragging');
   });
   window.addEventListener('mousemove', (ev) => {
     if (!state.dragging) return;
+    if (Math.hypot(ev.clientX - state.dragDownX, ev.clientY - state.dragDownY) > 4) {
+      state.dragMoved = true;
+    }
     state.tx = ev.clientX - state.dragStartX;
     state.ty = ev.clientY - state.dragStartY;
-    const vp = document.getElementById('svg-viewport');
-    if (vp) vp.setAttribute('transform', 'translate(' + state.tx + ',' + state.ty + ') scale(' + state.scale + ')');
+    applyViewportTransform();
   });
   window.addEventListener('mouseup', () => {
+    if (state.dragging && state.dragMoved) state.suppressClick = true;
     state.dragging = false;
+    state.dragMoved = false;
     canvasWrap.classList.remove('dragging');
   });
   window.addEventListener('keydown', (ev) => {
-    if (ev.key === '/' && document.activeElement !== searchInput) {
+    const activeTag = document.activeElement ? document.activeElement.tagName : '';
+    if (ev.key === '/' && activeTag !== 'INPUT' && activeTag !== 'TEXTAREA' && activeTag !== 'SELECT') {
       ev.preventDefault();
       searchInput.focus();
     } else if (ev.key === 'Escape' && document.activeElement === searchInput) {

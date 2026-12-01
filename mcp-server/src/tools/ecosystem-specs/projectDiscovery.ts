@@ -319,11 +319,19 @@ function listDirectMatchingFiles(dirPath: string, suffix: string): string[] {
   }
 }
 
+function collectDirectCsprojPaths(dirPath: string, out: string[]): void {
+  for (const csproj of listDirectMatchingFiles(dirPath, CSPROJ_EXT)) {
+    out.push(path.join(dirPath, csproj));
+  }
+}
+
 function findDotnetCsprojPaths(projectAbs: string): string[] {
-  const out = listDirectMatchingFiles(projectAbs, CSPROJ_EXT).map((n) => path.join(projectAbs, n));
+  const out: string[] = [];
+  collectDirectCsprojPaths(projectAbs, out);
   for (const childDir of listEligibleChildDirs(projectAbs)) {
-    for (const csproj of listDirectMatchingFiles(childDir, CSPROJ_EXT)) {
-      out.push(path.join(childDir, csproj));
+    collectDirectCsprojPaths(childDir, out);
+    for (const grandChild of listEligibleChildDirs(childDir)) {
+      collectDirectCsprojPaths(grandChild, out);
     }
   }
   return out;

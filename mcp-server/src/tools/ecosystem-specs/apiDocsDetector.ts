@@ -92,8 +92,8 @@ const CODE_FALLBACK_PATTERNS: ReadonlyArray<readonly [RegExp, string]> = [
 
 const SCALAR_DEP_RE = /^@scalar\/[a-z0-9-]+-api-reference$/i;
 const FASTAPI_PKG_RE = /(?:^|[\s"'[,;=<>~])fastapi(?=$|[\s"'[\],;=<>~])/i;
-const FASTAPI_OPENAPI_DISABLED_RE = /\bFastAPI\s*\([^)]{0,400}\bopenapi_url\s*=\s*None\b/s;
-const FASTAPI_CTOR_RE = /\bFastAPI\s*\(/;
+const OPENAPI_URL_NONE_RE = /\bopenapi_url\s*=\s*None\b/;
+const FASTAPI_CTOR_RE = /\bFastAPI\s*\(/g;
 const DOTNET_SKIP_DIRS: ReadonlySet<string> = new Set(['obj', 'bin', 'tests', 'test', '__tests__']);
 const MAX_CODE_FILES_TO_SCAN = 120;
 
@@ -199,19 +199,72 @@ function detectNodeManifestSwagger(projectAbs: string, col: ApiDocsCollector): v
   }
 }
 
-function isFastApiOpenApiDisabledInCode(projectAbs: string, pyFiles: readonly string[]): boolean {
+function sliceBalancedParenCall(content: string, openIdx: number, maxLen: number): string {
+  const limit = Math.min(content.length, openIdx + maxLen);
+  let depth = 0;
+  for (let i = openIdx; i < limit; i += 1) {
+    if (content[i] === '(') depth += 1;
+    else if (content[i] === ')') {
+      depth -= 1;
+      if (depth === 0) return content.slice(openIdx + 1, i);
+    }
+  }
+  return content.slice(openIdx + 1, limit);
+}
+
+function isFastApiOpenApiDisabledInCode(pyFiles: readonly string[]): boolean {
   let sawDisabled = false;
   let sawEnabled = false;
   for (const full of pyFiles) {
     const content = safeReadUtf8(full);
-    if (!FASTAPI_CTOR_RE.test(content)) continue;
-    if (FASTAPI_OPENAPI_DISABLED_RE.test(content)) {
-      sawDisabled = true;
-    } else {
-      sawEnabled = true;
+    FASTAPI_CTOR_RE.lastIndex = 0;
+    let m = FASTAPI_CTOR_RE.exec(content);
+    while (m !== null) {
+      const openIdx = content.indexOf('(', m.index);
+      const args = openIdx >= 0 ? sliceBalancedParenCall(content, openIdx, 600) : '';
+      if (OPENAPI_URL_NONE_RE.test(args)) sawDisabled = true;
+      else sawEnabled = true;
+      m = FASTAPI_CTOR_RE.exec(content);
     }
   }
   return sawDisabled && !sawEnabled;
+}
+
+function stripHashComments(raw: string): string {
+  return raw
+    .split(/\r?\n/)
+    .map((line) => {
+      const hashIdx = line.indexOf('#');
+      return hashIdx >= 0 ? line.slice(0, hashIdx) : line;
+    })
+    .join('\n');
+}
+
+function hasPythonPkgToken(lowerText: string, pkg: string): boolean {
+  let idx = lowerText.indexOf(pkg);
+  while (idx >= 0) {
+    const before = idx === 0 ? ' ' : (lowerText[idx - 1] ?? ' ');
+    const after = lowerText[idx + pkg.length] ?? ' ';
+    if (!/[a-z0-9_-]/.test(before) && !/[a-z0-9_-]/.test(after)) return true;
+    idx = lowerText.indexOf(pkg, idx + pkg.length);
+  }
+  return false;
+}
+
+function scanSinglePythonManifest(
+  sourceLabel: string,
+  raw: string,
+  col: ApiDocsCollector
+): boolean {
+  if (!raw.trim()) return false;
+  const cleaned = stripHashComments(raw).toLowerCase();
+  for (const pkg of PYTHON_RUNTIME_SWAGGER_PKGS) {
+    if (hasPythonPkgToken(cleaned, pkg)) {
+      col.frameworks.add(pkg);
+      col.evidence.add(`${sourceLabel}:${pkg}`);
+    }
+  }
+  return FASTAPI_PKG_RE.test(cleaned);
 }
 
 function detectPythonManifestSwagger(
@@ -219,21 +272,19 @@ function detectPythonManifestSwagger(
   pyFiles: readonly string[],
   col: ApiDocsCollector
 ): void {
-  const pyproject = safeReadUtf8(path.join(projectAbs, 'pyproject.toml'));
-  const reqs = safeReadUtf8(path.join(projectAbs, 'requirements.txt'));
-  const combined = `${pyproject}\n${reqs}`.toLowerCase();
-  if (!combined.trim()) return;
-
-  const sourceLabel = pyproject ? 'pyproject.toml' : 'requirements.txt';
-  for (const pkg of PYTHON_RUNTIME_SWAGGER_PKGS) {
-    if (combined.includes(pkg)) {
-      col.frameworks.add(pkg);
-      col.evidence.add(`${sourceLabel}:${pkg}`);
+  const manifests: ReadonlyArray<readonly [string, string]> = [
+    ['pyproject.toml', safeReadUtf8(path.join(projectAbs, 'pyproject.toml'))],
+    ['requirements.txt', safeReadUtf8(path.join(projectAbs, 'requirements.txt'))],
+  ];
+  let fastApiSource: string | null = null;
+  for (const [label, raw] of manifests) {
+    if (scanSinglePythonManifest(label, raw, col) && !fastApiSource) {
+      fastApiSource = label;
     }
   }
-  if (FASTAPI_PKG_RE.test(combined) && !isFastApiOpenApiDisabledInCode(projectAbs, pyFiles)) {
+  if (fastApiSource && !isFastApiOpenApiDisabledInCode(pyFiles)) {
     col.frameworks.add('fastapi');
-    col.evidence.add(`${sourceLabel}:fastapi`);
+    col.evidence.add(`${fastApiSource}:fastapi`);
   }
 }
 
@@ -258,7 +309,7 @@ function detectPhpManifestSwagger(projectAbs: string, col: ApiDocsCollector): vo
 }
 
 function detectDotnetCsprojSwagger(projectAbs: string, col: ApiDocsCollector): void {
-  const csprojs = collectFilesByPredicate(projectAbs, 2, 20, (n) => n.toLowerCase().endsWith('.csproj'));
+  const csprojs = collectFilesByPredicate(projectAbs, 4, 20, (n) => n.toLowerCase().endsWith('.csproj'));
   for (const full of csprojs) {
     const raw = safeReadUtf8(full);
     const lower = raw.toLowerCase();

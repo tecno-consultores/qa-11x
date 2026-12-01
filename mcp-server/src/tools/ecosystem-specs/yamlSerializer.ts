@@ -14,12 +14,30 @@ const YAML_RESERVED_SCALARS: ReadonlySet<string> = new Set([
   'n',
 ]);
 
-const YAML_DEC_NUM_RE = /^[-+]?(?:\d+|\d+\.\d*|\.\d+)$/;
-const YAML_RADIX_NUM_RE = /^0[xo][0-9a-f]+$/i;
+const YAML_DEC_MANTISSA_RE = /^[-+]?(?:\d+|\d+\.\d*|\.\d+)$/;
+const YAML_EXP_PART_RE = /^[-+]?\d+$/;
+const YAML_RADIX_NUM_RE = /^0[xob][0-9a-f]+$/i;
 const YAML_SPECIAL_NUM_RE = /^[-+]?\.(?:inf|nan)$/i;
+const YAML_ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}(?:$|[Tt ]\d{2}:\d{2})/;
+const YAML_DIGITS_RE = /^\d+$/;
+const YAML_DOC_MARKER_RE = /^(?:---|\.\.\.)$/;
 const YAML_UNSAFE_START_RE = /^[-?:,[\]{}#&*!|>'"%@`]/;
-const YAML_UNSAFE_BODY_RE = /(?::\s|:\s*$|\s#|["'\\{}[\],\r\t]|\p{Cc})/u;
+const YAML_UNSAFE_BODY_RE = /(?::\s|:\s*$|\s#|["'\\{}[\],\r\t\u0085\u2028\u2029]|\p{Cc})/u;
 const YAML_SIMPLE_KEY_RE = /^[A-Za-z_][A-Za-z0-9_./-]*$/;
+const YAML_CTRL_OR_LINE_SEP_RE = /[\u2028\u2029]|\p{Cc}/gu;
+const YAML_NON_LF_BLOCK_UNSAFE_RE = /[\r\t\u0085\u2028\u2029]|\p{Cc}/u;
+
+const YAML_CTRL_ESCAPES: Readonly<Record<string, string>> = {
+  '\0': '\\0',
+  '\b': '\\b',
+  '\f': '\\f',
+  '\r': '\\r',
+  '\n': '\\n',
+  '\t': '\\t',
+  '\u0085': '\\N',
+  '\u2028': '\\L',
+  '\u2029': '\\P',
+};
 
 interface YamlEntryCtx {
   readonly prefix: string;
@@ -27,21 +45,41 @@ interface YamlEntryCtx {
   readonly lines: string[];
 }
 
-function isYamlNumericString(value: string): boolean {
+function isYamlDecimalNumber(value: string): boolean {
+  const eIdx = value.search(/[eE]/);
+  if (eIdx < 0) return YAML_DEC_MANTISSA_RE.test(value);
   return (
-    YAML_DEC_NUM_RE.test(value) ||
-    YAML_RADIX_NUM_RE.test(value) ||
-    YAML_SPECIAL_NUM_RE.test(value)
+    YAML_DEC_MANTISSA_RE.test(value.slice(0, eIdx)) &&
+    YAML_EXP_PART_RE.test(value.slice(eIdx + 1))
   );
 }
 
+function isYamlSexagesimal(value: string): boolean {
+  const parts = value.split(':');
+  return parts.length >= 2 && parts.length <= 3 && parts.every((p) => YAML_DIGITS_RE.test(p));
+}
+
+function isYamlNumericString(value: string): boolean {
+  return (
+    isYamlDecimalNumber(value) ||
+    YAML_RADIX_NUM_RE.test(value) ||
+    YAML_SPECIAL_NUM_RE.test(value) ||
+    YAML_ISO_DATE_RE.test(value) ||
+    isYamlSexagesimal(value) ||
+    YAML_DOC_MARKER_RE.test(value)
+  );
+}
+
+function escapeYamlControlChar(ch: string): string {
+  return YAML_CTRL_ESCAPES[ch] ?? `\\x${ch.charCodeAt(0).toString(16).padStart(2, '0')}`;
+}
+
 function quoteYamlDouble(raw: string): string {
-  return `"${raw
+  const escaped = raw
     .replace(/\\/g, '\\\\')
     .replace(/"/g, '\\"')
-    .replace(/\r/g, '\\r')
-    .replace(/\n/g, '\\n')
-    .replace(/\t/g, '\\t')}"`;
+    .replace(YAML_CTRL_OR_LINE_SEP_RE, escapeYamlControlChar);
+  return `"${escaped}"`;
 }
 
 function needsYamlScalarQuotes(value: string): boolean {
@@ -72,12 +110,24 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 }
 
 function isMultilineBlockEligible(value: unknown): value is string {
-  return typeof value === 'string' && value.includes('\n') && !/[\r\t]/.test(value);
+  if (typeof value !== 'string' || !value.includes('\n')) return false;
+  if (YAML_NON_LF_BLOCK_UNSAFE_RE.test(value.replace(/\n/g, ''))) return false;
+  if (/^\n+$/.test(value) || value.endsWith('\n\n')) return false;
+  const firstNonEmpty = value.split('\n').find((ln) => ln.length > 0) ?? '';
+  return !firstNonEmpty.startsWith(' ');
 }
 
-function renderMultilineBlock(text: string, indent: number): string[] {
+function renderMultilineBlock(
+  text: string,
+  indent: number
+): { readonly indicator: '|' | '|-'; readonly bodyLines: string[] } {
+  const endsWithLf = text.endsWith('\n');
+  const trimmed = endsWithLf ? text.slice(0, -1) : text;
   const pad = ' '.repeat(indent);
-  return text.split('\n').map((line) => (line.length > 0 ? `${pad}${line}` : ''));
+  return {
+    indicator: endsWithLf ? '|' : '|-',
+    bodyLines: trimmed.split('\n').map((line) => (line.length > 0 ? `${pad}${line}` : '')),
+  };
 }
 
 function renderArrayNode(items: readonly unknown[], indent: number, lines: string[]): void {
@@ -102,7 +152,8 @@ function renderArrayNode(items: readonly unknown[], indent: number, lines: strin
       continue;
     }
     if (isMultilineBlockEligible(item)) {
-      lines.push(`${pad}- |`, ...renderMultilineBlock(item, indent + 2));
+      const block = renderMultilineBlock(item, indent + 2);
+      lines.push(`${pad}- ${block.indicator}`, ...block.bodyLines);
       continue;
     }
     lines.push(`${pad}- ${formatScalarValue(item)}`);
@@ -131,7 +182,8 @@ function renderObjectEntry(key: string, val: unknown, ctx: YamlEntryCtx): void {
     return;
   }
   if (isMultilineBlockEligible(val)) {
-    ctx.lines.push(`${ctx.prefix}${k}: |`, ...renderMultilineBlock(val, ctx.indent + 2));
+    const block = renderMultilineBlock(val, ctx.indent + 2);
+    ctx.lines.push(`${ctx.prefix}${k}: ${block.indicator}`, ...block.bodyLines);
     return;
   }
   ctx.lines.push(`${ctx.prefix}${k}: ${formatScalarValue(val)}`);
