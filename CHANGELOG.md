@@ -6,6 +6,13 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+* **CRITICAL `CVE-2026-137199` Remediation (`mcp-server/pnpm-workspace.yaml`, `mcp-server/pnpm-lock.yaml`):** Upgraded transitive dependency `cross-spawn` from `7.0.6` to `7.1.2` via pnpm workspace `overrides` (and `minimumReleaseAgeExclude` for `cross-spawn@7.1.2`), restoring `0 HIGH / 0 CRITICAL` under Trivy FS scans.
+
+---
+
 ## [3.14.0] - 2026-12-01
 
 ### Added

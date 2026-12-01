@@ -1,5 +1,7 @@
 allowBuilds:
   esbuild: true
+overrides:
+  cross-spawn: ^7.1.2
 minimumReleaseAgeExclude:
   - '@typescript-eslint/eslint-plugin@8.73.0'
   - '@typescript-eslint/parser@8.73.0'
@@ -11,4 +13,5 @@ minimumReleaseAgeExclude:
   - '@typescript-eslint/typescript-estree@8.73.0'
   - '@typescript-eslint/utils@8.73.0'
   - '@typescript-eslint/visitor-keys@8.73.0'
+  - cross-spawn@7.1.2
   - typescript-eslint@8.73.0

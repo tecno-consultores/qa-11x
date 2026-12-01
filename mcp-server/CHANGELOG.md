@@ -6,6 +6,11 @@
 
 All notable changes to the `@sinfallas/mcp-qa-11x` npm package and MCP server are documented in this file.
 
+## [Unreleased]
+
+### Fixed
+- **CRITICAL `CVE-2026-137199` Remediation (`pnpm-workspace.yaml`, `pnpm-lock.yaml`):** Upgraded transitive dependency `cross-spawn` from `7.0.6` to `7.1.2` via pnpm workspace `overrides` (and `minimumReleaseAgeExclude` for `cross-spawn@7.1.2`), restoring `0 HIGH / 0 CRITICAL` in Trivy FS scans.
+
 ## [3.14.0] - 2026-12-01
 
 ### Added
