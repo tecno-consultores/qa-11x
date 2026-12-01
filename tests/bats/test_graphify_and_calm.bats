@@ -198,7 +198,20 @@ EOF
   assert_output --partial "Actualizados: 0 (ninguno)"
   assert_output --partial "Omitidos sin cambios de código: 2 (root fastapi)"
 
-  # 5. Stack específico + --all
+  # 5. Stack específico + --all + detección mtime .svelte e ignorado .svelte-kit
+  mkdir -p "${work}/fastapi/.svelte-kit"
+  printf 'export const gen = 1;\n' >"${work}/fastapi/.svelte-kit/generated.js"
+  touch -t 202601010100 "${work}/fastapi/.svelte-kit/generated.js"
+  run env PATH="${bin_dir}" LC_ALL=C bash "${work}/scripts/actualizar-grafos-graphify.sh"
+  assert_success
+  assert_output --partial "Actualizados: 0 (ninguno)"
+
+  printf '<script>export let count = 0;</script>\n' >"${work}/fastapi/Widget.svelte"
+  touch -t 202601010110 "${work}/fastapi/Widget.svelte"
+  run env PATH="${bin_dir}" LC_ALL=C bash "${work}/scripts/actualizar-grafos-graphify.sh"
+  assert_success
+  assert_output --partial "Actualizados: 2 (root fastapi)"
+
   run env PATH="${bin_dir}" LC_ALL=C bash "${work}/scripts/actualizar-grafos-graphify.sh" fastapi
   assert_success
   assert_output --partial "Grafo semántico actualizado para 'fastapi' -> fastapi/graphify-out/graph.json"

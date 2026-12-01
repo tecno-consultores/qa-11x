@@ -789,3 +789,497 @@ def test_api_orphans_ignores_tox_nox_and_mutants_directories(tmp_path: Path) -> 
     )
     assert api_mod.main(ws) == 0
 
+
+def test_laravel_and_symfony_php_routes_and_yaml_parity(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Valida rutas PHP Laravel (api.php, grupos, apiResource) y Symfony (#[Route])."""
+    api_mod = _load_mod("api_php_fw", "verify_no_orphan_api_endpoints.py")
+    fw_mod = _load_mod("fw_php_direct", "_api_parity_frameworks.py")
+
+    php_ws = tmp_path / "php_ws"
+    _write_files(
+        php_ws,
+        {
+            "composer.json": '{"require": {"laravel/framework": "^11.0"}}\n',
+            "routes/web.php": (
+                "<?php\n"
+                "Route::get('/login', [AuthController::class, 'show']);\n"
+                "Route::get('/api/v2/web-hook', fn () => []);\n"
+            ),
+            "routes/api.php": (
+                "<?php\n"
+                "# Comentario PHP que no es atributo\n"
+                "/* Route::get('/ignored-comment', fn () => []); */\n"
+                "Route::prefix('v1')->group(function () {\n"
+                "    Route::get('/ping', [PingController::class, 'index']);\n"
+                "    Route::any('/echo', [PingController::class, 'echo']);\n"
+                "    Route::match(['put', 'patch'], '/sync', [SyncC::class, 'run']);\n"
+                "    Route::group(['prefix' => 'admin'], function () {\n"
+                "        Route::apiResource('orders', OrderController::class)\n"
+                "            ->only(['index', 'update']);\n"
+                "        Route::resource('notes', NoteController::class)\n"
+                "            ->except(['index', 'store', 'show', 'update']);\n"
+                "    });\n"
+                "});\n"
+                "Route::prefix('v2')->group(base_path('routes/v2.php'));\n"
+                "Route::get('/internal-only', fn () => []); // api-parity-ignore\n"
+            ),
+            "src/Controller/CatalogController.php": (
+                "<?php\n"
+                "use Symfony\\Component\\Routing\\Attribute\\Route;\n"
+                "#[Route('/api/v1/catalog')]\n"
+                "final readonly class CatalogController {\n"
+                "    #[Route('/{id}', methods: ['GET'])]\n"
+                "    public function show(string $id) {}\n"
+                "    #[Route(path: '/items', methods: 'POST|PUT')]\n"
+                "    public function save() {}\n"
+                "    #[Route(path: ['en' => '/localized'])]\n"
+                "    public function loc() {}\n"
+                "}\n"
+                "#[Route('/api/v1/invokable', methods: ['POST'])]\n"
+                "class InvokableAction {\n"
+                "    public function __invoke() {}\n"
+                "}\n"
+            ),
+            "config/routes.yaml": (
+                "# Rutas YAML Symfony\n"
+                "home_page:\n"
+                "  path: /welcome\n"
+                "  controller: App\\Controller\\HomeController::index\n"
+                "api_yaml_status:\n"
+                "  path: /api/v1/yaml-status\n"
+                "  controller: App\\Controller\\StatusController::check\n"
+                "  methods: [GET, POST]\n"
+                "incomplete_block:\n"
+                "  no_colon_line\n"
+                "  path: /api/v1/no-controller\n"
+            ),
+            "frontend/src/api.ts": (
+                "fetch('/api/v2/web-hook');\n"
+                "fetch('/api/v1/ping');\n"
+                "fetch('/api/v1/echo', { method: 'POST' });\n"
+                "fetch('/api/v1/sync', { method: 'PUT' });\n"
+                "fetch('/api/v1/sync', { method: 'PATCH' });\n"
+                "fetch('/api/v1/admin/orders');\n"
+                "fetch('/api/v1/admin/orders/42', { method: 'PATCH' });\n"
+                "fetch('/api/v1/admin/notes/7', { method: 'DELETE' });\n"
+                "fetch('/api/v1/catalog/99');\n"
+                "fetch('/api/v1/catalog/items', { method: 'POST' });\n"
+                "fetch('/api/v1/catalog/items', { method: 'PUT' });\n"
+                "fetch('/api/v1/catalog/localized');\n"
+                "fetch('/api/v1/invokable', { method: 'POST' });\n"
+                "fetch('/api/v1/yaml-status');\n"
+                "fetch('/api/v1/yaml-status', { method: 'POST' });\n"
+            ),
+        },
+    )
+    assert api_mod.main(php_ws) == 0
+    assert "✔ [API Parity]" in capsys.readouterr().out
+
+    assert fw_mod.join_url_paths("", "") == "/"
+    assert fw_mod.join_url_paths("", "users") == "/users"
+    assert fw_mod.join_url_paths("api/v1", "/") == "/api/v1"
+    assert (
+        fw_mod._find_matching_delim("(abc", 0, fw_mod._PAREN_SCAN_RE, ("(", ")")) == 4
+    )
+    assert list(fw_mod._iter_filtered_files([tmp_path / "missing_dir"], (".py",))) == []
+    assert fw_mod._collect_laravel_group_spans("Route::prefix('x')->group(fn)") == []
+    assert fw_mod._extract_symfony_raw_path("name: 'only_name'") is None
+    assert fw_mod._extract_symfony_routes_from_cleaned("<?php $x = 1;", "a.php") == []
+    assert (
+        len(
+            fw_mod._extract_symfony_routes_from_cleaned(
+                "#[Route('/api/v1/free')]\nfunction f() {}\n", "f.php"
+            )
+        )
+        == 1
+    )
+    assert fw_mod._parse_symfony_yaml_verbs("") == ["GET"]
+    assert fw_mod._sveltekit_route_segments(("app", "+server.ts")) is None
+
+
+def test_django_and_drf_urls_router_viewsets_and_actions_parity(
+    tmp_path: Path,
+) -> None:
+    """Valida Django urls.py, include, DRF DefaultRouter, ViewSets y @action."""
+    api_mod = _load_mod("api_django_fw", "verify_no_orphan_api_endpoints.py")
+    dj_ws = tmp_path / "django_ws"
+    _write_files(
+        dj_ws,
+        {
+            "manage.py": "#!/usr/bin/env python3\n",
+            "config/urls.py": (
+                "from django.contrib import admin\n"
+                "from django.urls import include, path, re_path\n"
+                "import billing.views as bv\n"
+                "urlpatterns = [\n"
+                "    path('admin/', admin.site.urls),\n"
+                "    path('api/v1/', include('billing.urls')),\n"
+                "    re_path(\n"
+                "        r'^api/v1/files/(?P<slug>[\\w-]+)/<path:rest>$',\n"
+                "        bv.file_proxy,\n"
+                "    ),\n"
+                "]\n"
+            ),
+            "billing/__init__.py": "",
+            "billing/broken.py": "def broken(:\n",
+            "billing/views.py": (
+                "from django.views.decorators.http import (\n"
+                "    require_GET, require_POST, require_http_methods,\n"
+                ")\n"
+                "from rest_framework.decorators import action, api_view\n"
+                "from rest_framework.generics import ListCreateAPIView\n"
+                "from rest_framework.mixins import ListModelMixin\n"
+                "from rest_framework.views import APIView\n"
+                "from rest_framework.viewsets import (\n"
+                "    GenericViewSet, ModelViewSet, ReadOnlyModelViewSet,\n"
+                ")\n"
+                "@api_view(['GET', 'POST'])\n"
+                "def ping_fbv(request): return None\n"
+                "@require_POST\n"
+                "def file_proxy(request, slug, rest): return None\n"
+                "@require_GET\n"
+                "def legacy_get(request): return None\n"
+                "@require_http_methods(['DELETE'])\n"
+                "def purge_cache(request): return None\n"
+                "class InvoiceViewSet(ModelViewSet):\n"
+                "    @action(detail=True, methods=['post'], url_path='approve')\n"
+                "    def approve_invoice(self, request, pk=None): return None\n"
+                "    @action(detail=False)\n"
+                "    def summary_stats(self, request): return None\n"
+                "class AuditLogViewSet(ReadOnlyModelViewSet):\n"
+                "    pass\n"
+                "class PartialOnlyViewSet(ListModelMixin, GenericViewSet):\n"
+                "    def partial_update(self, request, pk=None): return None\n"
+                "class PutOnlyViewSet(GenericViewSet):\n"
+                "    def update(self, request, pk=None): return None\n"
+                "class DirectReportView(APIView):\n"
+                "    def get(self, request): return None\n"
+                "    def put(self, request): return None\n"
+                "class CustomerListCreate(ListCreateAPIView):\n"
+                "    pass\n"
+                "class ListOnlyVS(ListModelMixin, GenericViewSet):\n"
+                "    pass\n"
+                "class UpdMixinVS(GenericViewSet):\n"
+                "    def update(self, r): pass\n"
+                "    def partial_update(self, r): pass\n"
+                "def plain_helper(): return 1\n"
+                "@api_view(DYN_VERBS)\n"
+                "def dyn_fbv(request): return None\n"
+                "class SubBaseClass(pkg[0]):\n"
+                "    pass\n"
+                "class NonApiPlainClass:\n"
+                "    pass\n"
+            ),
+            "billing/sub_urls.py": (
+                "from django.urls import path\n"
+                "urlpatterns = []\n"
+            ),
+            "billing/urls.py": (
+                "from django.urls import include, path\n"
+                "from rest_framework.routers import DefaultRouter\n"
+                "from . import sub_urls, views\n"
+                "from .views import CustomerListCreate, DirectReportView, ping_fbv\n"
+                "router = DefaultRouter()\n"
+                "router.register('invoices', views.InvoiceViewSet)\n"
+                "router.register('audits', views.AuditLogViewSet)\n"
+                "router.register('ghost', UnknownViewSet)\n"
+                "extra_router = DefaultRouter()\n"
+                "extra_router.register('partials', views.PartialOnlyViewSet)\n"
+                "extra_router.register('puts', views.PutOnlyViewSet)\n"
+                "extra_router.register('listonly', views.ListOnlyVS)\n"
+                "extra_router.register('updmix', views.UpdMixinVS)\n"
+                "urlpatterns = [\n"
+                "    path('', include(router.urls)),\n"
+                "    path('tup/', include((router.urls, 'billing'))),\n"
+                "    path('sub/', include(sub_urls.urls)),\n"
+                "    path('adm/', include(site.urls)),\n"
+                "    path('notu/', include(views.other)),\n"
+                "    path('emptyinc/', include()),\n"
+                "    path('numinc/', include(123)),\n"
+                "    path(DYN_PATH, ping_fbv),\n"
+                "    path('dynfbv/', views.dyn_fbv),\n"
+                "    path('callable/', make_view()()),\n"
+                "    path('nondict/', views.AuditLogViewSet.as_view(123)),\n"
+                "    path('ping/', ping_fbv),\n"
+                "    path('legacy/', views.legacy_get),\n"
+                "    path('cache/', views.purge_cache),\n"
+                "    path('reports/<int:pk>/', DirectReportView.as_view()),\n"
+                "    path('customers/', CustomerListCreate.as_view()),\n"
+                "    path(\n"
+                "        'mapped/',\n"
+                "        views.AuditLogViewSet.as_view({'get': 'list'}),\n"
+                "    ),\n"
+                "] + extra_router.urls\n"
+            ),
+            "frontend/src/client.ts": (
+                "fetch('/api/v1/files/q1/2026/inv.pdf', { method: 'POST' });\n"
+                "fetch('/api/v1/invoices');\n"
+                "fetch('/api/v1/invoices', { method: 'POST' });\n"
+                "fetch('/api/v1/invoices/10');\n"
+                "fetch('/api/v1/invoices/10', { method: 'PUT' });\n"
+                "fetch('/api/v1/invoices/10', { method: 'DELETE' });\n"
+                "fetch('/api/v1/invoices/10/approve', { method: 'POST' });\n"
+                "fetch('/api/v1/invoices/summary-stats');\n"
+                "fetch('/api/v1/audits');\n"
+                "fetch('/api/v1/audits/1');\n"
+                "fetch('/api/v1/partials');\n"
+                "fetch('/api/v1/partials/5', { method: 'PATCH' });\n"
+                "fetch('/api/v1/puts/5', { method: 'PUT' });\n"
+                "fetch('/api/v1/listonly');\n"
+                "fetch('/api/v1/updmix/5', { method: 'PATCH' });\n"
+                "fetch('/api/v1/tup/invoices');\n"
+                "fetch('/api/v1/tup/invoices', { method: 'POST' });\n"
+                "fetch('/api/v1/tup/invoices/1');\n"
+                "fetch('/api/v1/tup/invoices/1', { method: 'PUT' });\n"
+                "fetch('/api/v1/tup/invoices/1', { method: 'DELETE' });\n"
+                "fetch('/api/v1/tup/invoices/1/approve', { method: 'POST' });\n"
+                "fetch('/api/v1/tup/invoices/summary-stats');\n"
+                "fetch('/api/v1/tup/audits');\n"
+                "fetch('/api/v1/tup/audits/1');\n"
+                "fetch('/api/v1/dynfbv');\n"
+                "fetch('/api/v1/callable');\n"
+                "fetch('/api/v1/nondict');\n"
+                "fetch('/api/v1/ping');\n"
+                "fetch('/api/v1/ping', { method: 'POST' });\n"
+                "fetch('/api/v1/legacy');\n"
+                "fetch('/api/v1/cache', { method: 'DELETE' });\n"
+                "fetch('/api/v1/reports/3');\n"
+                "fetch('/api/v1/reports/3', { method: 'PUT' });\n"
+                "fetch('/api/v1/customers');\n"
+                "fetch('/api/v1/customers', { method: 'POST' });\n"
+                "fetch('/api/v1/mapped');\n"
+            ),
+        },
+    )
+    assert api_mod.main(dj_ws) == 0
+
+
+def test_nextjs_app_router_sveltekit_and_angular_api_and_ui_parity(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Valida Next.js App Router, SvelteKit (+server/+page) y Angular UI/HttpClient."""
+    api_mod = _load_mod("api_fs_js", "verify_no_orphan_api_endpoints.py")
+    ui_mod = _load_mod("ui_fs_js", "verify_zero_orphan_vue_components.py")
+
+    # 1. Full-stack Next.js App Router + Angular HttpClient<T> generic calls
+    next_ws = tmp_path / "next_ws"
+    _write_files(
+        next_ws,
+        {
+            "package.json": '{"dependencies": {"next": "15.0.0"}}\n',
+            "next.config.mjs": "export default {};\n",
+            "app/layout.tsx": "export default function Layout() { return null; }\n",
+            "app/loading.tsx": "export default function Loading() { return null; }\n",
+            "app/error.tsx": "'use client'; export default function Err() {}\n",
+            "app/not-found.tsx": "export default function NotFound() {}\n",
+            "app/(marketing)/orders/page.tsx": (
+                "export default function OrdersPage() {\n"
+                "  fetch('/api/v1/orders/42');\n"
+                "  fetch('/api/v1/files/a/b/c');\n"
+                "  fetch('/api/v1/tags');\n"
+                "  return <main />;\n"
+                "}\n"
+            ),
+            "app/(marketing)/orders/page.test.tsx": "render(<OrdersPage />);\n",
+            "app/(marketing)/billing/page.tsx": (
+                "export default function BillingPage() { return <section />; }\n"
+            ),
+            "app/api/v1/(core)/@slot/orders/[id]/route.ts": (
+                "// export function POST() {}\n"
+                "export async function GET() { return Response.json({}); }\n"
+                "const PUT = async () => Response.json({});\n"
+                "export { PUT };\n"
+            ),
+            "app/api/v1/files/[...slug]/route.ts": (
+                "export const GET = async () => Response.json({});\n"
+            ),
+            "app/api/v1/tags/[[tag]]/route.ts": (
+                "export function GET() { return Response.json({}); }\n"
+            ),
+            "src/app/users/user-list.component.ts": (
+                "export class UserListComponent {\n"
+                "  save(httpClient: any) {\n"
+                "    httpClient.put<Record<string, () => void>>(\n"
+                "      '/api/v1/orders/42',\n"
+                "      {}\n"
+                "    );\n"
+                "  }\n"
+                "}\n"
+            ),
+        },
+    )
+    assert api_mod.main(next_ws) == 0
+    # UI Orphans: orders/page.test.tsx NO cubre billing/page.tsx ni user-list.component
+    assert ui_mod.main(next_ws) == 1
+    ui_out = capsys.readouterr().out
+    assert "billing/page.tsx" in ui_out
+    assert "user-list.component.ts" in ui_out
+    assert "orders/page.tsx" not in ui_out
+    assert "layout.tsx" not in ui_out
+
+    _write_files(
+        next_ws,
+        {
+            "tests/BillingPage.unit.tsx": (
+                "import Page from '../app/(marketing)/billing/page';\nvoid Page;\n"
+            ),
+            "tests/users.spec.ts": "TestBed.createComponent(UserListComponent);\n",
+        },
+    )
+    assert ui_mod.main(next_ws) == 0
+
+    # 2. SvelteKit (+server.ts, +page.svelte, +layout.svelte, event.fetch)
+    sv_ws = tmp_path / "svelte_ws"
+    _write_files(
+        sv_ws,
+        {
+            "package.json": '{"devDependencies": {"@sveltejs/kit": "^2.0.0"}}\n',
+            "svelte.config.js": "export default {};\n",
+            "src/routes/+layout.svelte": "<slot />\n",
+            "src/routes/+error.svelte": "<p>Error</p>\n",
+            "src/routes/tasks/+page.svelte": (
+                "<script lang='ts'>\n"
+                "  event.fetch('/api/v1/tasks/abc', { method: 'PATCH' });\n"
+                "  fetch('/api/v1/tasks/abc', { method: 'POST' });\n"
+                "</script>\n"
+            ),
+            "src/routes/tasks/+page.test.ts": "import './+page.svelte';\n",
+            "src/lib/Counter.svelte": "<button>0</button>\n",
+            "src/lib/Counter.spec.svelte": "<script>import './Counter.svelte'</script>",
+            "src/routes/api/v1/tasks/[id=uuid]/+server.ts": (
+                "export const PATCH = async () => new Response();\n"
+                "export function fallback() { return new Response(); }\n"
+            ),
+        },
+    )
+    assert api_mod.main(sv_ws) == 0
+    assert ui_mod.main(sv_ws) == 0
+
+    # 3. Laravel app/Http sin package.json NO dispara falsos positivos en UI Orphans
+    laravel_only = tmp_path / "laravel_app_only"
+    _write_files(
+        laravel_only,
+        {"app/Http/Controllers/UserController.php": "<?php class UserController {}\n"},
+    )
+    assert ui_mod.main(laravel_only, exit_skipped_code=20) == 20
+
+    # 4. Root angular.json + frontend/app/page.tsx (root index page segment)
+    ng_root = tmp_path / "ng_root_cfg"
+    _write_files(
+        ng_root,
+        {
+            "angular.json": '{"version": 1}\n',
+            "src/root-shell.component.ts": "export class RootShellComponent {}\n",
+            "src/root-shell.component.spec.ts": "export {};\n",
+        },
+    )
+    assert ui_mod.main(ng_root) == 0
+
+    fe_app = tmp_path / "fe_app_ws"
+    _write_files(
+        fe_app,
+        {
+            "frontend/package.json": '{"dependencies": {"next": "15.0.0"}}\n',
+            "frontend/app/(rootgrp)/page.tsx": "export default function P() {}\n",
+            "frontend/tests/IndexPage.unit.tsx": "export {};\n",
+        },
+    )
+    assert ui_mod.main(fe_app) == 0
+
+    py_src_only = tmp_path / "py_src_only"
+    _write_files(py_src_only, {"src/domain_service.py": "x = 1\n"})
+    assert ui_mod.main(py_src_only, exit_skipped_code=20) == 20
+
+
+def test_adversarial_laravel_fluent_chains_destructured_exports_and_dynamic_pages(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Cubre Laravel fluido, /api-keys, apiResources, export const {GET} y [id]/page."""
+    api_mod = _load_mod("api_adv_fw", "verify_no_orphan_api_endpoints.py")
+    ui_mod = _load_mod("ui_adv_fw", "verify_zero_orphan_vue_components.py")
+    fw_mod = _load_mod("fw_adv_direct", "_api_parity_frameworks.py")
+
+    # 1. Laravel fluent chains without prefix bleed + /api-keys + plural apiResources
+    lv_ws = tmp_path / "lv_fluent_ws"
+    _write_files(
+        lv_ws,
+        {
+            "composer.json": '{"require": {"laravel/framework": "^11.0"}}\n',
+            "routes/api.php": (
+                "<?php\n"
+                "Route::get('/api', fn () => []);\n"
+                "Route::get('/api-keys', fn () => []);\n"
+                "Route::prefix('v1')->post('/single', fn () => []);\n"
+                "Route::middleware('auth:sanctum')->group(function () {\n"
+                "    Route::get('/me', fn () => []);\n"
+                "});\n"
+                "Route::middleware('api')->match(['put'], '/hook', fn () => []);\n"
+                "Route::middleware('api')->apiResource('tickets', T::class)"
+                "->only(['index']);\n"
+                "Route::prefix('v2')->apiResources(['invoices' => InvoiceC::class]);\n"
+            ),
+            "frontend/src/client.ts": (
+                "fetch('/api');\n"
+                "fetch('/api/api-keys');\n"
+                "httpClient.request<unknown>('POST', '/api/v1/single');\n"
+                "httpClient.request('GET', '/api/me');\n"
+                "httpClient.request('PUT', '/api/hook');\n"
+                "httpClient.request('GET', '/api/tickets');\n"
+                "fetch('/api/v2/invoices');\n"
+                "fetch('/api/v2/invoices', { method: 'POST' });\n"
+                "fetch('/api/v2/invoices/1');\n"
+                "fetch('/api/v2/invoices/1', { method: 'PUT' });\n"
+                "fetch('/api/v2/invoices/1', { method: 'DELETE' });\n"
+                "httpClient.request(dynamicReq);\n"
+                "httpClient.request('OPTIONS', '/api/me');\n"
+                "httpClient.request('GET', '/external-non-api');\n"
+                "httpClient.request<Unclosed('GET', '/api/me');\n"
+            ),
+        },
+    )
+    assert api_mod.main(lv_ws) == 0
+
+    # 2. Next.js Auth.js destructured export const { GET, POST } & dynamic [id]/page
+    nx_adv = tmp_path / "nx_adv_ws"
+    _write_files(
+        nx_adv,
+        {
+            "package.json": '{"dependencies": {"next": "15.1.0", "react": "19.0.0"}}\n',
+            "app/api/auth/[...nextauth]/route.ts": (
+                "export type { Ignored } from './types';\n"
+                "export { type LocalOnly, , handler as PUT } from './h';\n"
+                "export const { rawGet: GET, POST } = handlers;\n"
+            ),
+            "app/orders/[id]/page.tsx": (
+                "export default function OrderDetail() {\n"
+                "  fetch('/api/auth/signin');\n"
+                "  fetch('/api/auth/callback', { method: 'POST' });\n"
+                "  fetch('/api/auth/session', { method: 'PUT' });\n"
+                "  return <main />;\n"
+                "}\n"
+            ),
+            "app/users/[id]/page.tsx": (
+                "export default function UserDetail() { return <main />; }\n"
+            ),
+            "tests/orders-detail.test.tsx": (
+                "import Page from '../app/orders/[id]/page';\nvoid Page;\n"
+            ),
+        },
+    )
+    assert api_mod.main(nx_adv) == 0
+    # orders/[id]/page NO debe enmascarar a users/[id]/page
+    assert ui_mod.main(nx_adv) == 1
+    out = capsys.readouterr().out
+    assert "users/[id]/page.tsx" in out
+    assert "orders/[id]/page.tsx" not in out
+
+    _write_files(nx_adv, {"tests/UsersIdPage.unit.tsx": "export {};\n"})
+    assert ui_mod.main(nx_adv) == 0
+    assert ui_mod._resolve_route_import_prefix("page.tsx") == "app"
+    assert ui_mod._resolve_route_import_prefix("app/(grp)/page.tsx") == r"app/\(grp\)"
+    assert fw_mod._laravel_stmt_prefix(0, "", []) == ""
+
+
+

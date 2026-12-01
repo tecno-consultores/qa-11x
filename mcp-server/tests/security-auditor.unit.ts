@@ -1663,5 +1663,137 @@ docker exec -e APP_ADMIN_PASSWORD="\${LOCAL_ADMIN_PASS}" api pytest tests/contra
       expect(isValidIsoCalendarDate('2026-06-15')).toBe(true);
       expect(parseSuppressionMetadata('plain reason without triggers').triggerStatus).toBe('NO_TRIGGER');
     });
+
+    it('QA-SSR-HYDRATION-01 detecta ramificación {#if localStorage} en SvelteKit y soporte SSR Angular (@angular/ssr)', async () => {
+      const svelteDir = path.join(tempDir, 'sveltekit-ssr-hydration');
+      fs.mkdirSync(path.join(svelteDir, 'src', 'routes'), { recursive: true });
+      fs.writeFileSync(
+        path.join(svelteDir, 'package.json'),
+        JSON.stringify({ devDependencies: { '@sveltejs/kit': '^2.0.0' } }),
+        'utf8'
+      );
+      fs.writeFileSync(path.join(svelteDir, 'svelte.config.js'), 'export default {};\n', 'utf8');
+      fs.writeFileSync(
+        path.join(svelteDir, 'src', 'routes', 'ThemeToggle.svelte'),
+        [
+          '<script>const dark = "prefers-color-scheme";</script>',
+          '{#if localStorage.getItem("theme") === "dark"}<span>Dark</span>{/if}',
+        ].join('\n'),
+        'utf8'
+      );
+      const svAudit = await auditSecurityStigOwasp(svelteDir);
+      expect(
+        svAudit.findings.some(
+          (f) => f.rule_id === 'QA-SSR-HYDRATION-01' && f.file === 'src/routes/ThemeToggle.svelte'
+        )
+      ).toBe(true);
+
+      const ngDir = path.join(tempDir, 'angular-ssr-hydration');
+      fs.mkdirSync(path.join(ngDir, 'src'), { recursive: true });
+      fs.writeFileSync(
+        path.join(ngDir, 'package.json'),
+        JSON.stringify({ dependencies: { '@angular/ssr': '^19.0.0' } }),
+        'utf8'
+      );
+      fs.writeFileSync(
+        path.join(ngDir, 'src', 'app.config.ts'),
+        'export const cfg = provideClientHydration(); // data-theme\n',
+        'utf8'
+      );
+      fs.writeFileSync(path.join(ngDir, 'playwright.config.ts'), 'export default {};\n', 'utf8');
+      const ngAudit = await auditSecurityStigOwasp(ngDir);
+      expect(ngAudit.findings.some((f) => f.rule_id === 'QA-SSR-HYDRATION-01')).toBe(true);
+
+      // Svelte {@html}, Angular bypassSecurityTrust*, .svelte UI-11X-01/02, .component.ts setInterval, Next.js RSC & SvelteKit SSR globals
+      const svelteXss = path.join(tempDir, 'svelte-ng-xss-ssr');
+      fs.mkdirSync(path.join(svelteXss, 'src', 'routes', 'safe'), { recursive: true });
+      fs.mkdirSync(path.join(svelteXss, 'app', 'orders'), { recursive: true });
+      fs.mkdirSync(path.join(svelteXss, 'app', 'client'), { recursive: true });
+      fs.mkdirSync(path.join(svelteXss, 'app', 'empty'), { recursive: true });
+      fs.writeFileSync(
+        path.join(svelteXss, 'package.json'),
+        JSON.stringify({ dependencies: { next: '^15.1.0', '@sveltejs/kit': '^2.0.0' } }),
+        'utf8'
+      );
+      fs.writeFileSync(path.join(svelteXss, '.npmrc'), 'ignore-scripts=true\n', 'utf8');
+      fs.writeFileSync(
+        path.join(svelteXss, 'src', 'routes', '+page.svelte'),
+        [
+          '<script>',
+          '  // window.ignoredComment',
+          '  const token = window.localStorage.getItem("k");',
+          '  setInterval(() => {}, 1000);',
+          '  function onClick() { window.scrollTo(0, 0); }',
+          '</script>',
+          '<div>{@html unsafeMarkup}</div>',
+          '<footer class="fixed bottom-0">Footer</footer>',
+        ].join('\n'),
+        'utf8'
+      );
+      fs.writeFileSync(
+        path.join(svelteXss, 'src', 'routes', 'safe', '+page.svelte'),
+        '<script>\n  import { onMount } from "svelte";\n  onMount(() => { window.scrollTo(0, 0); });\n</script>\n<div>{@html DOMPurify.sanitize(x)}</div>\n',
+        'utf8'
+      );
+      fs.writeFileSync(
+        path.join(svelteXss, 'src', 'trust.component.ts'),
+        [
+          'export class TrustComponent {',
+          '  render(s: { bypassSecurityTrustHtml: (v: string) => unknown }, u: string) {',
+          '    setInterval(() => {}, 5000);',
+          '    return s.bypassSecurityTrustHtml(u);',
+          '  }',
+          '}',
+        ].join('\n'),
+        'utf8'
+      );
+      fs.writeFileSync(
+        path.join(svelteXss, 'app', 'orders', 'page.tsx'),
+        [
+          '// Server component without use client',
+          'export default function OrdersPage() {',
+          '  const safeCheck = typeof window !== "undefined" ? window.innerWidth : 0;',
+          '  // qa-ssr-hydration-ok',
+          '  const exempted = window.outerWidth;',
+          '  const badWidth = window.innerHeight;',
+          '  return <div>{safeCheck + exempted + badWidth}</div>;',
+          '}',
+        ].join('\n'),
+        'utf8'
+      );
+      fs.writeFileSync(path.join(svelteXss, 'app', 'empty', 'page.tsx'), '// comment only\n', 'utf8');
+      fs.writeFileSync(
+        path.join(svelteXss, 'app', 'orders', 'error.tsx'),
+        "'use client';\nexport default function Err() { return <div>{window.location.href}</div>; }\n",
+        'utf8'
+      );
+      fs.writeFileSync(
+        path.join(svelteXss, 'app', 'client', 'page.tsx'),
+        "// header comment\n'use client';\nexport default function ClientP() { return <div>{window.innerWidth}</div>; }\n",
+        'utf8'
+      );
+
+      const xssSsrRes = await auditSecurityStigOwasp(svelteXss);
+      const sec06Files = xssSsrRes.findings.filter((f) => f.rule_id === 'SEC-06').map((f) => f.file);
+      expect(sec06Files).toContain('src/routes/+page.svelte');
+      expect(sec06Files).toContain('src/trust.component.ts');
+      expect(sec06Files).not.toContain('src/routes/safe/+page.svelte');
+
+      expect(
+        xssSsrRes.findings.some((f) => f.rule_id === 'UI-11X-01' && f.file === 'src/routes/+page.svelte')
+      ).toBe(true);
+      const ui02Files = xssSsrRes.findings.filter((f) => f.rule_id === 'UI-11X-02').map((f) => f.file);
+      expect(ui02Files).toContain('src/routes/+page.svelte');
+      expect(ui02Files).toContain('src/trust.component.ts');
+
+      const ssrGlobalFiles = xssSsrRes.findings
+        .filter((f) => f.rule_id === 'QA-SSR-HYDRATION-01')
+        .map((f) => f.file);
+      expect(ssrGlobalFiles).toContain('src/routes/+page.svelte');
+      expect(ssrGlobalFiles).toContain('app/orders/page.tsx');
+      expect(ssrGlobalFiles).not.toContain('src/routes/safe/+page.svelte');
+      expect(ssrGlobalFiles).not.toContain('app/client/page.tsx');
+      expect(ssrGlobalFiles).not.toContain('app/orders/error.tsx');
+    });
   });
 });

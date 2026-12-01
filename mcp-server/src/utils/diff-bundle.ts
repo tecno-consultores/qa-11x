@@ -37,6 +37,11 @@ const LOCKFILE_BASENAMES = new Set([
 ]);
 const GENERATED_DIR_SEGMENTS = new Set([
   'dist',
+  '.next',
+  '.svelte-kit',
+  '.angular',
+  '.output',
+  '.nuxt',
   'graphify-out',
   'coverage',
   '.nyc_output',
@@ -57,14 +62,26 @@ const CRITICAL_DOMAIN_PATTERNS: readonly RegExp[] = [
   /(?:^|\/)(?:security|auth|vault|rls|rbac|csrf|session|guard|crypto|openapi)[/_.]/i,
   /(?:^|\/)(?:routes?|routers?|controllers?|endpoints?)[/_.]/i,
   /\.(?:route|controller|router)\.(?:ts|js|py|php)$/i,
+  /(?:^|\/)route\.(?:ts|tsx|js|jsx)$/i,
+  /(?:^|\/)\+server\.(?:ts|js)$/i,
+  /(?:^|\/)urls\.py$/i,
   /(?:^|\/)(?:server|types)\.(?:ts|py)$/i,
 ];
 const API_ROUTE_FILE_PATTERNS: readonly RegExp[] = [
   /(?:^|\/)(?:routes?|routers?|controllers?|endpoints?)[/_.]/i,
   /\.(?:route|controller|router)\.(?:ts|js|py|php)$/i,
+  /(?:^|\/)route\.(?:ts|tsx|js|jsx)$/i,
+  /(?:^|\/)\+server\.(?:ts|js)$/i,
+  /(?:^|\/)urls\.py$/i,
 ];
-const API_DECORATOR_RE =
-  /^[+-]\s*(?:@(?:router|app)\.(?:get|post|put|patch|delete)|app\.(?:get|post|put|patch|delete)\s*\()/i;
+const API_DIFF_LINE_PATTERNS: readonly RegExp[] = [
+  /^[+-]\s*@(?:router|app)\.(?:get|post|put|patch|delete)\b/i,
+  /^[+-]\s*app\.(?:get|post|put|patch|delete)\s*\(/i,
+  /^[+-]\s*export\s+function\s+(?:GET|POST|PUT|PATCH|DELETE)\b/,
+  /^[+-]\s*export\s+async\s+function\s+(?:GET|POST|PUT|PATCH|DELETE)\b/,
+  /^[+-]\s*Route::(?:get|post|put|patch|delete|apiResource|resource)\b/i,
+  /^[+-]\s*#\[Route\s*\(/,
+];
 const FEATURE_FILE_RE = /\.feature(?:\.example)?$/i;
 const DIRECT_SIG_KEYWORDS = new Set(['function', 'def', 'class', 'interface', 'type']);
 const EXPORT_SIG_KEYWORDS = new Set(['function', 'class', 'interface', 'type']);
@@ -779,7 +796,9 @@ function isApiRouteModification(parsed: ParsedDiffFile, tier: DiffTier): boolean
   if (API_ROUTE_FILE_PATTERNS.some((re) => re.test(parsed.file))) {
     return true;
   }
-  return parsed.hunks.some((h) => h.split('\n').some((line) => API_DECORATOR_RE.test(line)));
+  return parsed.hunks.some((h) =>
+    h.split('\n').some((line) => API_DIFF_LINE_PATTERNS.some((re) => re.test(line)))
+  );
 }
 
 function evaluateDiffAlerts(

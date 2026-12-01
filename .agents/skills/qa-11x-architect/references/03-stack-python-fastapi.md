@@ -2,7 +2,7 @@
 
 > **OUTPUT LANGUAGE & DYNAMIC MIRRORING:** Respond in **user's prompt language** (unless `AGENTS.md` fixes it); docs/commits match `README.md`/`CHANGELOG.md` (Spec 19; `.agents/**` English).
 
-This reference provides the technical directives, configuration blueprints, and ephemeral Docker commands for Python Standalone projects and asynchronous APIs built with FastAPI.
+This reference provides the technical directives, configuration blueprints, and ephemeral Docker commands for Python Standalone projects, Django / Django REST Framework (`DRF`) backends, and asynchronous APIs built with FastAPI.
 
 ---
 
@@ -57,6 +57,10 @@ Instrumentator().instrument(app).expose(app)
 - **PostgreSQL RLS Multi-Transaction Persistence (`after_begin`) & Deterministic WORM Audit (`seq_num`):**
   - Connect using a `NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS` role; store `(tenant_id, is_superadmin)` in `session.sync_session.info` and register `@event.listens_for(AsyncSession.sync_session_class, "after_begin")` to re-apply `SET LOCAL app.current_tenant_id` across post-commit transactions; use `SECURITY DEFINER` (`SET search_path = public`) SQL functions for pre-auth slug/bootstrap queries.
   - Order hash-chained `audit_logs` by a monotonic `seq_num BIGINT` with `SELECT pg_advisory_xact_lock(hashtext(tenant_key))`, track `_in_tx_audit_hashes` on the session (clearing via `after_transaction_end`), and `await session.flush()` after each `write_audit_log()` call.
+- **Django & Django REST Framework (`DRF`) on `sinfallas/base-python-uv:3.15` (Zero-New-Image):**
+  - Configure `django-stubs[compatible-mypy]` and `djangorestframework-stubs` under `mypy --strict --cache-dir=/tmp/mypy`, plus `pytest-django` with `COVERAGE_FILE=/tmp/.coverage` (`>= 95%` lines/branches) and `drf-spectacular` for OpenAPI 3.1 contracts.
+  - Gate 5 (`verify_no_orphan_api_endpoints.py` & `certify_11x_gate`) audits `urls.py` (`path`, `re_path`, `include`), DRF `DefaultRouter`/`SimpleRouter` `.register(...)`, `ModelViewSet`/`ReadOnlyModelViewSet`, `@action`, `@api_view`, and `APIView` routes against frontend clients.
+  - Gate 7 (`verify_alembic_orm_parity.py` & `certify_11x_gate`) verifies concrete `models.Model` tables (`Meta.db_table` or `<app>_<model>`) against `<app>/migrations/*.py` (`CreateModel`, `AlterModelTable`, `RunSQL`), paired with `python manage.py makemigrations --check --dry-run && python manage.py migrate --noinput` in ephemeral Docker.
 
 - **In-Process Smoke Tests & Local Production Pipelines (`build.sh` / `probar-prod-local.sh`):**
   - **Post-Import `Settings` Singleton Synchronization (`QA-SMOKE-01`):** When a `--no-dev` smoke test (`test_production_boot_smoke.py`) recursively imports all submodules of `src/` before calling `create_app()`, `src.core.config.settings` is already instantiated in memory with the initial environment (`local`/`development`). Mutating `os.environ["APP_ENV"] = "production"` alone will NOT disable `/docs`, `/redoc`, or `/openapi.json`. Always mutate both `os.environ` AND the singleton attribute (`settings.APP_ENV = "production"`), restoring the original values in a `finally` block:

@@ -33,6 +33,11 @@ _SCRIPTS_DIR = str(Path(__file__).resolve().parent)
 if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
 
+from _api_parity_frameworks import (  # noqa: E402
+    extract_django_routes_from_scope,
+    extract_fullstack_js_routes,
+    extract_php_routes_from_scope,
+)
 from _common import CANONICAL_IGNORED_DIRS  # noqa: E402
 
 ARCHITECTURAL_WHITELIST: set[tuple[str, str]] = {
@@ -57,12 +62,19 @@ _NODE_ROUTE_HEAD_RE = re.compile(
     re.IGNORECASE,
 )
 _FRONT_CALL_HEAD_RE = re.compile(
-    r"\b(?:http|api|axios)\.(get|post|put|patch|delete)\b"
+    r"\b(?:http|httpClient|api|apiClient|axios)\.(get|post|put|patch|delete)\b"
+)
+_FRONT_REQUEST_HEAD_RE = re.compile(
+    r"\b(?:http|httpClient|api|apiClient|axios)\.request\b"
 )
 _FETCH_CALL_HEAD_RE = re.compile(
-    r"(?<![.\w$])(?:(?:window|globalThis)\.)?fetch\b"
+    r"(?<![.\w$])(?:(?:window|globalThis|event|ctx)\.)?fetch\b"
 )
 _FIRST_STRING_ARG_RE = re.compile(r"\s*\(\s*([`'\"])(.*?)\1", re.DOTALL)
+_TWO_STRING_ARGS_RE = re.compile(
+    r"\s*\(\s*(['\"`])([A-Za-z]+)\1\s*,\s*(['\"`])(.*?)\3",
+    re.DOTALL,
+)
 _FETCH_METHOD_RE = re.compile(r"\bmethod\s*:\s*([`'\"])([A-Za-z]+)\1")
 _ADD_API_ROUTE_START_RE = re.compile(r"\badd_api_route\s*\(")
 _ADD_API_PATH_RE = re.compile(r"\s*(?:path\s*=\s*)?(['\"])([^'\"]+)\1")
@@ -130,8 +142,9 @@ class _RouterGraph(NamedTuple):
 
 
 _ROUTE_TOKEN_RE = re.compile(
-    r"(\{[a-zA-Z0-9_]+(?::[a-zA-Z0-9_]+)?\}|:[a-zA-Z0-9_]+)"
+    r"(\{[a-zA-Z0-9_-]+(?::[a-zA-Z0-9_-]+)?\??\}|:[a-zA-Z0-9_-]+\??)"
 )
+_OPTIONAL_TAIL_PARAM_RE = re.compile(r"/\{[a-zA-Z0-9_-]+\?\}$")
 
 
 def _replace_route_token(token: str) -> str:
@@ -1055,6 +1068,27 @@ def _frontend_url_to_regex(f_url: str) -> str:
     return f"^{body}$"
 
 
+_ROOT_FE_SUBDIRS = ("components", "views", "pages", "routes", "lib", "app")
+_SERVER_ROUTE_FILENAMES = frozenset(
+    {"route.ts", "route.tsx", "route.js", "route.jsx", "+server.ts", "+server.js"}
+)
+
+
+def _collect_root_fe_dirs(repo_root: Path) -> list[Path]:
+    found: list[Path] = []
+    root_src = repo_root / "src"
+    has_pkg = (repo_root / "package.json").is_file()
+    if root_src.exists() and (
+        (root_src / "components").exists()
+        or (root_src / "views").exists()
+        or (has_pkg and any((root_src / d).exists() for d in _ROOT_FE_SUBDIRS))
+    ):
+        found.append(root_src)
+    if has_pkg and (repo_root / "app").is_dir():
+        found.append(repo_root / "app")
+    return found
+
+
 def _detect_frontend_dirs(repo_root: Path) -> list[Path]:
     frontend_dirs = [
         d
@@ -1062,17 +1096,13 @@ def _detect_frontend_dirs(repo_root: Path) -> list[Path]:
             repo_root / "vue3" / "src",
             repo_root / "react-frontend" / "src",
             repo_root / "frontend" / "src",
+            repo_root / "frontend" / "app",
         )
         if d.exists()
     ]
-    root_src = repo_root / "src"
-    if (
-        not frontend_dirs
-        and root_src.exists()
-        and ((root_src / "components").exists() or (root_src / "views").exists())
-    ):
-        frontend_dirs.append(root_src)
-    return frontend_dirs
+    if frontend_dirs:
+        return frontend_dirs
+    return _collect_root_fe_dirs(repo_root)
 
 
 def _has_backend_dir(repo_root: Path) -> bool:
@@ -1081,9 +1111,19 @@ def _has_backend_dir(repo_root: Path) -> bool:
         repo_root / "node-backend",
         repo_root / "backend",
         repo_root / "src" / "api",
+        repo_root / "routes" / "api.php",
+        repo_root / "php" / "routes" / "api.php",
+        repo_root / "manage.py",
+        repo_root / "src" / "main.py",
     )
-    return (
-        any(d.exists() for d in candidates) or (repo_root / "src" / "main.py").exists()
+    return any(d.exists() for d in candidates)
+
+
+def _is_api_consumer_target(compact: str) -> bool:
+    if compact in ("/api", "api"):
+        return True
+    return compact.startswith(_ALLOWED_API_PREFIXES) or bool(
+        _API_VERSION_PREFIX_RE.match(compact)
     )
 
 
@@ -1095,10 +1135,7 @@ def _normalize_frontend_call(
     end_line_no: int,
 ) -> _FrontendCall | None:
     compact = re.sub(r"\s+", "", raw_url.strip())
-    if not (
-        compact.startswith(_ALLOWED_API_PREFIXES)
-        or _API_VERSION_PREFIX_RE.match(compact)
-    ):
+    if not _is_api_consumer_target(compact):
         return None
     if not compact.startswith("/"):
         compact = "/" + compact
@@ -1212,11 +1249,49 @@ def _collect_fetch_calls(full_text: str, rel_file: str) -> list[_FrontendCall]:
     return calls
 
 
+def _match_request_method_url(
+    text: str, after_head: int
+) -> tuple[str, str, int] | None:
+    after_gen = _skip_balanced_generics(text, after_head)
+    if after_gen is None:
+        return None
+    arg_m = _TWO_STRING_ARGS_RE.match(text, after_gen)
+    if arg_m is None:
+        return None
+    verb = arg_m.group(2).upper()
+    if verb not in _HTTP_VERBS:
+        return None
+    return verb, arg_m.group(4), text.find("(", after_gen)
+
+
+def _collect_request_method_calls(
+    full_text: str, rel_file: str
+) -> list[_FrontendCall]:
+    calls: list[_FrontendCall] = []
+    for match in _FRONT_REQUEST_HEAD_RE.finditer(full_text):
+        parsed = _match_request_method_url(full_text, match.end())
+        if parsed is None:
+            continue
+        verb, raw_url, open_idx = parsed
+        end_idx = _find_matching_paren(full_text, open_idx)
+        call = _normalize_frontend_call(
+            verb,
+            raw_url,
+            rel_file,
+            full_text[: match.start()].count("\n") + 1,
+            full_text[:end_idx].count("\n") + 1,
+        )
+        if call is not None:
+            calls.append(call)
+    return calls
+
+
 def _extract_file_frontend_calls(fpath: Path, repo_root: Path) -> list[_FrontendCall]:
     rel_file = str(fpath.relative_to(repo_root))
     full_text = _strip_js_comments(fpath.read_text(encoding="utf-8", errors="ignore"))
     return [
         *_collect_client_calls(full_text, rel_file),
+        *_collect_request_method_calls(full_text, rel_file),
         *_collect_fetch_calls(full_text, rel_file),
     ]
 
@@ -1225,15 +1300,19 @@ def _extract_frontend_calls_from_dirs(
     frontend_dirs: list[Path], repo_root: Path
 ) -> list[_FrontendCall]:
     calls: list[_FrontendCall] = []
-    exts = (".ts", ".tsx", ".vue", ".js", ".jsx")
+    exts = (".ts", ".tsx", ".vue", ".svelte", ".js", ".jsx")
     for fpath in _iter_source_files(frontend_dirs, exts):
+        if fpath.name in _SERVER_ROUTE_FILENAMES:
+            continue
         calls.extend(_extract_file_frontend_calls(fpath, repo_root))
     return calls
 
 
-def _route_matches_call(r_verb: str, r_path: str, f_verb: str, f_url: str) -> bool:
-    if r_verb != f_verb and r_verb != "*":
-        return False
+def _verb_matches(r_verb: str, f_verb: str) -> bool:
+    return r_verb == "*" or f_verb in r_verb.split("|")
+
+
+def _path_pattern_matches(r_path: str, f_url: str) -> bool:
     b_reg = "^" + normalize_route_pattern(r_path) + "$"
     norm_f = f_url.rstrip("/") if len(f_url) > 1 else f_url
     test_url = re.sub(r"\$\{[^}]+\}", "test_param", norm_f)
@@ -1241,10 +1320,23 @@ def _route_matches_call(r_verb: str, r_path: str, f_verb: str, f_url: str) -> bo
         return True
     f_reg_str = _frontend_url_to_regex(f_url)
     norm_b_path = r_path.rstrip("/") if len(r_path) > 1 else r_path
-    norm_b_path = re.sub(r"\{[a-zA-Z0-9_]+:path\}", "path_arg", norm_b_path)
-    norm_b_path = re.sub(r"\{[a-zA-Z0-9_]+(?::[a-zA-Z0-9_]+)?\}", "id_arg", norm_b_path)
-    norm_b_path = re.sub(r":[a-zA-Z0-9_]+", "id_arg", norm_b_path)
+    norm_b_path = re.sub(r"\{[a-zA-Z0-9_-]+:path\}", "path_arg", norm_b_path)
+    norm_b_path = re.sub(
+        r"\{[a-zA-Z0-9_-]+(?::[a-zA-Z0-9_-]+)?\??\}", "id_arg", norm_b_path
+    )
+    norm_b_path = re.sub(r":[a-zA-Z0-9_-]+\??", "id_arg", norm_b_path)
     return bool(re.match(f_reg_str, norm_b_path))
+
+
+def _route_matches_call(r_verb: str, r_path: str, f_verb: str, f_url: str) -> bool:
+    if not _verb_matches(r_verb, f_verb):
+        return False
+    if _path_pattern_matches(r_path, f_url):
+        return True
+    if _OPTIONAL_TAIL_PARAM_RE.search(r_path):
+        stripped = _OPTIONAL_TAIL_PARAM_RE.sub("", r_path) or "/"
+        return _path_pattern_matches(stripped, f_url)
+    return False
 
 
 def _is_whitelisted_route(verb: str, path: str) -> bool:
@@ -1350,21 +1442,68 @@ def _find_orphan_backend(
     return orphans
 
 
+def _to_backend_routes(
+    tuples_list: list[tuple[str, str, str, int, int]],
+) -> list[_BackendRoute]:
+    return [_BackendRoute(*item) for item in tuples_list]
+
+
+def _dedupe_backend_routes(routes: list[_BackendRoute]) -> list[_BackendRoute]:
+    seen: set[tuple[str, str, str]] = set()
+    out: list[_BackendRoute] = []
+    for route in routes:
+        key = (route.verb, route.path, route.rel_file)
+        if key not in seen:
+            seen.add(key)
+            out.append(route)
+    return out
+
+
+def _collect_generic_fe_dirs(repo_root: Path) -> list[Path]:
+    fe_dirs = [
+        d
+        for d in (repo_root / "frontend" / "src", repo_root / "frontend" / "app")
+        if d.exists()
+    ]
+    if fe_dirs:
+        return fe_dirs
+    if (repo_root / "vue3" / "src").exists() or (
+        repo_root / "react-frontend" / "src"
+    ).exists():
+        return []
+    return _collect_root_fe_dirs(repo_root)
+
+
+def _collect_generic_framework_routes(repo_root: Path) -> list[_BackendRoute]:
+    routes: list[_BackendRoute] = []
+    for php_scope in (repo_root / "php", repo_root / "backend"):
+        if php_scope.is_dir():
+            routes.extend(
+                _to_backend_routes(extract_php_routes_from_scope(php_scope, repo_root))
+            )
+    if (repo_root / "composer.json").is_file() or (repo_root / "routes").is_dir():
+        routes.extend(
+            _to_backend_routes(extract_php_routes_from_scope(repo_root, repo_root))
+        )
+    dj_scope = (
+        repo_root / "backend" if (repo_root / "backend").is_dir() else repo_root
+    )
+    routes.extend(
+        _to_backend_routes(extract_django_routes_from_scope(dj_scope, repo_root))
+    )
+    fs_scope = (
+        repo_root / "frontend" if (repo_root / "frontend").is_dir() else repo_root
+    )
+    routes.extend(_to_backend_routes(extract_fullstack_js_routes(fs_scope, repo_root)))
+    return routes
+
+
 def _collect_generic_pair(
     repo_root: Path,
 ) -> tuple[list[_BackendRoute], list[_FrontendCall]]:
-    fe_candidate = repo_root / "frontend" / "src"
-    fe_dirs = [fe_candidate] if fe_candidate.exists() else []
-    root_src = repo_root / "src"
-    if (
-        not fe_dirs
-        and not (repo_root / "vue3" / "src").exists()
-        and not (repo_root / "react-frontend" / "src").exists()
-        and root_src.exists()
-        and ((root_src / "components").exists() or (root_src / "views").exists())
-    ):
-        fe_dirs = [root_src]
+    fe_dirs = _collect_generic_fe_dirs(repo_root)
     be_routes: list[_BackendRoute] = []
+    root_src = repo_root / "src"
     backend_src = repo_root / "backend" / "src"
     if _has_fastapi_markers(backend_src):
         be_routes.extend(_extract_fastapi_routes_from_src(backend_src, repo_root))
@@ -1372,8 +1511,9 @@ def _collect_generic_pair(
         be_routes.extend(_extract_fastapi_routes_from_src(root_src, repo_root))
     if backend_src.exists():
         be_routes.extend(_extract_node_routes_from_dirs([backend_src], repo_root))
+    be_routes.extend(_collect_generic_framework_routes(repo_root))
     fe_calls = _extract_frontend_calls_from_dirs(fe_dirs, repo_root) if fe_dirs else []
-    return be_routes, fe_calls
+    return _dedupe_backend_routes(be_routes), fe_calls
 
 
 def _collect_stack_pairs(
@@ -1382,11 +1522,17 @@ def _collect_stack_pairs(
     pairs: list[tuple[list[_BackendRoute], list[_FrontendCall]]] = []
     vue_dir = repo_root / "vue3" / "src"
     fa_dir = repo_root / "fastapi" / "src"
+    vue_fs = _to_backend_routes(
+        extract_fullstack_js_routes(repo_root / "vue3", repo_root)
+    )
+    fa_routes = (
+        _extract_fastapi_routes_from_src(fa_dir, repo_root)
+        if _has_fastapi_markers(fa_dir)
+        else []
+    )
     pairs.append(
         (
-            _extract_fastapi_routes_from_src(fa_dir, repo_root)
-            if _has_fastapi_markers(fa_dir)
-            else [],
+            _dedupe_backend_routes([*fa_routes, *vue_fs]),
             _extract_frontend_calls_from_dirs([vue_dir], repo_root)
             if vue_dir.exists()
             else [],
@@ -1394,11 +1540,17 @@ def _collect_stack_pairs(
     )
     react_dir = repo_root / "react-frontend" / "src"
     node_dir = repo_root / "node-backend" / "src"
+    react_fs = _to_backend_routes(
+        extract_fullstack_js_routes(repo_root / "react-frontend", repo_root)
+    )
+    node_routes = (
+        _extract_node_routes_from_dirs([node_dir], repo_root)
+        if node_dir.exists()
+        else []
+    )
     pairs.append(
         (
-            _extract_node_routes_from_dirs([node_dir], repo_root)
-            if node_dir.exists()
-            else [],
+            _dedupe_backend_routes([*node_routes, *react_fs]),
             _extract_frontend_calls_from_dirs([react_dir], repo_root)
             if react_dir.exists()
             else [],

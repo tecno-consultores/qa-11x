@@ -14,11 +14,18 @@ from __future__ import annotations
 import argparse
 import ast
 import heapq
+import os
 import re
 import sys
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
+
+_SCRIPTS_DIR = str(Path(__file__).resolve().parent)
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+from _common import CANONICAL_IGNORED_DIRS  # noqa: E402
 
 _DEFAULT_REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 REPO_ROOT = _DEFAULT_REPO_ROOT
@@ -467,10 +474,374 @@ def _validate_orm_migrations(
     return 0
 
 
+_DJANGO_MODEL_BASES = frozenset(
+    {"Model", "AbstractUser", "AbstractBaseUser", "TimeStampedModel"}
+)
+_DJANGO_SKIP_SCAN_DIRS = CANONICAL_IGNORED_DIRS | {
+    "migrations",
+    "tests",
+    "test",
+    ".agents",
+    "scripts",
+    "docs",
+    "mcp-server",
+    "vue3",
+    "react-frontend",
+    "node-backend",
+    "php",
+    "bash-scripts",
+    "mobile-appium",
+    "ai-evals",
+    "vibe-rescue",
+}
+
+
+def _module_imports_django(tree: ast.Module) -> bool:
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and (node.module or "").startswith(
+            "django"
+        ):
+            return True
+        if isinstance(node, ast.Import) and any(
+            alias.name.startswith("django") for alias in node.names
+        ):
+            return True
+    return False
+
+
+def _base_class_label(base: ast.expr) -> str:
+    if isinstance(base, ast.Name):
+        return base.id
+    if isinstance(base, ast.Attribute):
+        return base.attr
+    return ""
+
+
+def _find_inner_meta(cls_node: ast.ClassDef) -> ast.ClassDef | None:
+    for stmt in cls_node.body:
+        if isinstance(stmt, ast.ClassDef) and stmt.name == "Meta":
+            return stmt
+    return None
+
+
+def _is_true_const(expr: ast.expr | None) -> bool:
+    return isinstance(expr, ast.Constant) and expr.value is True
+
+
+def _is_false_const(expr: ast.expr | None) -> bool:
+    return isinstance(expr, ast.Constant) and expr.value is False
+
+
+def _meta_skips_table(stmt: ast.stmt) -> bool:
+    if _is_true_const(_extract_assigned_expr(stmt, "abstract")):
+        return True
+    if _is_true_const(_extract_assigned_expr(stmt, "proxy")):
+        return True
+    return _is_false_const(_extract_assigned_expr(stmt, "managed"))
+
+
+def _meta_str_attr(meta_cls: ast.ClassDef, attr_name: str) -> str | None:
+    val: str | None = None
+    for stmt in meta_cls.body:
+        expr = _extract_assigned_expr(stmt, attr_name)
+        if expr is not None:
+            val = _const_str(expr) or val
+    return val
+
+
+def _read_django_meta(cls_node: ast.ClassDef) -> tuple[bool, str | None, str | None]:
+    meta_cls = _find_inner_meta(cls_node)
+    if meta_cls is None:
+        return False, None, None
+    if any(_meta_skips_table(stmt) for stmt in meta_cls.body):
+        return True, None, None
+    return (
+        False,
+        _meta_str_attr(meta_cls, "db_table"),
+        _meta_str_attr(meta_cls, "app_label"),
+    )
+
+
+def _extract_label_from_app_config(cls_node: ast.ClassDef) -> str | None:
+    explicit_label = _meta_str_attr(cls_node, "label")
+    if explicit_label:
+        return explicit_label
+    dotted_name = _meta_str_attr(cls_node, "name")
+    return dotted_name.rsplit(".", 1)[-1] if dotted_name else None
+
+
+def _first_app_config_label(tree: ast.Module) -> str | None:
+    for stmt in tree.body:
+        if isinstance(stmt, ast.ClassDef):
+            found = _extract_label_from_app_config(stmt)
+            if found:
+                return found
+    return None
+
+
+def _parse_apps_py_label(apps_py: Path) -> str | None:
+    content = _read_text_safe(apps_py) if apps_py.is_file() else None
+    if not content:
+        return None
+    try:
+        tree = ast.parse(content, filename=str(apps_py))
+    except SyntaxError:
+        return None
+    return _first_app_config_label(tree)
+
+
+def _resolve_django_app_label(app_dir: Path) -> str:
+    return _parse_apps_py_label(app_dir / "apps.py") or app_dir.name
+
+
+def _django_class_table(cls_node: ast.ClassDef, default_label: str) -> str | None:
+    if not any(_base_class_label(b) in _DJANGO_MODEL_BASES for b in cls_node.bases):
+        return None
+    skip, db_table, meta_label = _read_django_meta(cls_node)
+    if skip:
+        return None
+    if db_table:
+        return _unquote_ident(db_table)
+    eff_label = meta_label or default_label
+    return f"{eff_label}_{cls_node.name.lower()}"
+
+
+def _parse_django_model_tree(py_file: Path) -> ast.Module | None:
+    content = _read_text_safe(py_file)
+    if content is None or "django" not in content:
+        return None
+    try:
+        tree = ast.parse(content, filename=str(py_file))
+    except SyntaxError as exc:
+        raise ValueError(f"Error de sintaxis en modelo ORM '{py_file}': {exc}") from exc
+    return tree if _module_imports_django(tree) else None
+
+
+def _extract_django_file_tables(py_file: Path, default_label: str) -> set[str]:
+    tree = _parse_django_model_tree(py_file)
+    if tree is None:
+        return set()
+    return {
+        tbl
+        for stmt in tree.body
+        if isinstance(stmt, ast.ClassDef)
+        and (tbl := _django_class_table(stmt, default_label)) is not None
+    }
+
+
+def _discover_django_app_dirs(root: Path) -> list[Path]:
+    found: list[Path] = []
+    seen: set[Path] = set()
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = sorted(d for d in dirnames if d not in _DJANGO_SKIP_SCAN_DIRS)
+        curr = Path(dirpath)
+        has_models_py = "models.py" in filenames
+        has_models_pkg = (curr / "models" / "__init__.py").is_file()
+        if (has_models_py or has_models_pkg) and curr not in seen:
+            seen.add(curr)
+            found.append(curr)
+    return found
+
+
+def _iter_django_app_model_files(app_dir: Path) -> list[Path]:
+    files: list[Path] = []
+    models_py = app_dir / "models.py"
+    if models_py.is_file():
+        files.append(models_py)
+    files.extend(_iter_dir_models(app_dir / "models"))
+    return files
+
+
+def _kw_expr(call: ast.Call, kw_name: str) -> ast.expr | None:
+    for kw in call.keywords:
+        if kw.arg == kw_name:
+            return kw.value
+    return None
+
+
+def _dict_literal_consts(expr: ast.expr | None) -> dict[str, str | bool]:
+    if not isinstance(expr, ast.Dict):
+        return {}
+    out: dict[str, str | bool] = {}
+    for k_node, v_node in zip(expr.keys, expr.values, strict=False):
+        key = _const_str(k_node) if k_node is not None else None
+        if key and isinstance(v_node, ast.Constant) and isinstance(
+            v_node.value, str | bool
+        ):
+            out[key] = v_node.value
+    return out
+
+
+def _op_django_create_model(
+    call: ast.Call, app_label: str, model_map: dict[str, str]
+) -> list[tuple[str, ...]]:
+    name = _call_str_arg(call, 0, "name")
+    if not name:
+        return []
+    opts = _dict_literal_consts(_kw_expr(call, "options"))
+    if (
+        opts.get("managed") is False
+        or opts.get("proxy") is True
+        or opts.get("abstract") is True
+    ):
+        return []
+    raw_tbl = opts.get("db_table")
+    tbl = (
+        _unquote_ident(raw_tbl)
+        if isinstance(raw_tbl, str) and raw_tbl
+        else f"{app_label}_{name.lower()}"
+    )
+    model_map[name.lower()] = tbl
+    return [("create", tbl)]
+
+
+def _op_django_delete_model(
+    call: ast.Call, app_label: str, model_map: dict[str, str]
+) -> list[tuple[str, ...]]:
+    name = _call_str_arg(call, 0, "name")
+    if not name:
+        return []
+    tbl = model_map.pop(name.lower(), f"{app_label}_{name.lower()}")
+    return [("drop", tbl)]
+
+
+def _op_django_rename_model(
+    call: ast.Call, app_label: str, model_map: dict[str, str]
+) -> list[tuple[str, ...]]:
+    old = _call_str_arg(call, 0, "old_name")
+    new = _call_str_arg(call, 1, "new_name")
+    if not old or not new:
+        return []
+    default_old = f"{app_label}_{old.lower()}"
+    prev_tbl = model_map.pop(old.lower(), default_old)
+    if prev_tbl != default_old:
+        model_map[new.lower()] = prev_tbl
+        return []
+    next_tbl = f"{app_label}_{new.lower()}"
+    model_map[new.lower()] = next_tbl
+    return [("rename", prev_tbl, next_tbl)]
+
+
+def _op_django_alter_table(
+    call: ast.Call, app_label: str, model_map: dict[str, str]
+) -> list[tuple[str, ...]]:
+    name = _call_str_arg(call, 0, "name")
+    if not name:
+        return []
+    prev_tbl = model_map.get(name.lower(), f"{app_label}_{name.lower()}")
+    new_raw = _call_str_arg(call, 1, "table")
+    next_tbl = _unquote_ident(new_raw) if new_raw else f"{app_label}_{name.lower()}"
+    model_map[name.lower()] = next_tbl
+    return [("rename", prev_tbl, next_tbl)] if prev_tbl != next_tbl else []
+
+
+def _op_django_run_sql(
+    call: ast.Call, _app_label: str, _model_map: dict[str, str]
+) -> list[tuple[str, ...]]:
+    sql = _call_str_arg(call, 0, "sql")
+    return _extract_sql_ops(sql) if sql else []
+
+
+_DJANGO_MIG_HANDLERS = {
+    "CreateModel": _op_django_create_model,
+    "DeleteModel": _op_django_delete_model,
+    "RenameModel": _op_django_rename_model,
+    "AlterModelTable": _op_django_alter_table,
+    "RunSQL": _op_django_run_sql,
+}
+
+
+def _call_class_name(call: ast.Call) -> str:
+    if isinstance(call.func, ast.Name):
+        return call.func.id
+    if isinstance(call.func, ast.Attribute):
+        return call.func.attr
+    return ""
+
+
+def _extract_django_migration_ops(
+    mig_file: Path, app_label: str, model_map: dict[str, str]
+) -> tuple[tuple[str, ...], ...]:
+    content = _read_text_safe(mig_file)
+    if content is None:
+        return ()
+    try:
+        tree = ast.parse(content, filename=str(mig_file))
+    except SyntaxError:
+        return ()
+    ops: list[tuple[str, ...]] = []
+    for call in _iter_calls_in_order(tree):
+        handler = _DJANGO_MIG_HANDLERS.get(_call_class_name(call))
+        if handler is not None:
+            ops.extend(handler(call, app_label, model_map))
+    return tuple(ops)
+
+
+def _get_django_app_migrated_tables(app_dir: Path, app_label: str) -> set[str]:
+    mig_dir = app_dir / "migrations"
+    if not mig_dir.is_dir():
+        return set()
+    tables: set[str] = set()
+    model_map: dict[str, str] = {}
+    for mig_file in _iter_migration_files(mig_dir):
+        _apply_migration_ops(
+            tables, _extract_django_migration_ops(mig_file, app_label, model_map)
+        )
+    return tables
+
+
+def _collect_django_orm_parity(root: Path) -> tuple[set[str], set[str]]:
+    orm_tables: set[str] = set()
+    migrated_tables: set[str] = set()
+    for app_dir in _discover_django_app_dirs(root):
+        app_label = _resolve_django_app_label(app_dir)
+        app_orm: set[str] = set()
+        for py_file in _iter_django_app_model_files(app_dir):
+            app_orm.update(_extract_django_file_tables(py_file, app_label))
+        if app_orm:
+            orm_tables.update(app_orm)
+            migrated_tables.update(_get_django_app_migrated_tables(app_dir, app_label))
+    return orm_tables, migrated_tables
+
+
+def _report_missing_django_tables(missing: set[str]) -> int:
+    print("❌ ERROR: Se detectaron modelos ORM Django huérfanos sin migración:")
+    for table in sorted(missing):
+        print(f"   - Tabla: '{table}' definida en models.Model pero NO migrada.")
+    print("💡 Solución: Ejecuta 'python manage.py makemigrations' en Docker efímero.")
+    return 1
+
+
+def _validate_django_orm_if_present(root: Path) -> int | None:
+    orm_tables, migrated_tables = _collect_django_orm_parity(root)
+    if not orm_tables:
+        return None
+    missing = orm_tables - migrated_tables
+    if missing:
+        return _report_missing_django_tables(missing)
+    tables_str = ", ".join(sorted(orm_tables))
+    print(
+        f"✔ [ORM Parity] {len(orm_tables)} tablas ORM Django ({tables_str}) "
+        "sincronizadas."
+    )
+    return 0
+
+
+def _try_django_orm_validation(root: Path | None) -> int | None:
+    if root is None:
+        return None
+    try:
+        return _validate_django_orm_if_present(root)
+    except ValueError as exc:
+        print(f"❌ ERROR: {exc}")
+        return 1
+
+
 def _run_orm_vs_migrations(
     model_files: list[Path],
     migrations_dir: Path | None,
     exit_skipped_code: int,
+    root: Path | None = None,
 ) -> int:
     try:
         orm_tables = get_orm_tables(model_files)
@@ -478,6 +849,9 @@ def _run_orm_vs_migrations(
         print(f"❌ ERROR: {exc}")
         return 1
     if not orm_tables:
+        django_rc = _try_django_orm_validation(root)
+        if django_rc is not None:
+            return django_rc
         print("⚠️ SKIPPED [ORM Parity]: 0 modelos con __tablename__ detectados.")
         return exit_skipped_code
     try:
@@ -498,10 +872,15 @@ def main(target_root: Path | None = None, exit_skipped_code: int = 0) -> int:
 
     model_files = _resolve_model_files(backend_dir)
     if not model_files:
+        django_rc = _try_django_orm_validation(root)
+        if django_rc is not None:
+            return django_rc
         print("⚠️ SKIPPED [ORM Parity]: 0 archivos de modelos ORM detectados.")
         return exit_skipped_code
 
-    return _run_orm_vs_migrations(model_files, migrations_dir, exit_skipped_code)
+    return _run_orm_vs_migrations(
+        model_files, migrations_dir, exit_skipped_code, root=root
+    )
 
 
 def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:

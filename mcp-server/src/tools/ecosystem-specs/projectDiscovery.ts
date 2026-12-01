@@ -41,6 +41,14 @@ const PROJECT_MANIFEST_FILES: readonly string[] = [
   'capacitor.config.ts',
   'capacitor.config.json',
   'ionic.config.json',
+  'angular.json',
+  'svelte.config.js',
+  'svelte.config.ts',
+  'svelte.config.mjs',
+  'next.config.js',
+  'next.config.ts',
+  'next.config.mjs',
+  'manage.py',
   ...STATIC_OPENAPI_FILENAMES,
 ];
 
@@ -81,6 +89,7 @@ const CODE_MARKER_EXTS: ReadonlySet<string> = new Set([
   '.js',
   '.jsx',
   '.vue',
+  '.svelte',
   '.php',
   '.sh',
   '.cs',
@@ -229,14 +238,21 @@ function addStack(stacks: EcosystemStack[], stack: EcosystemStack): void {
   }
 }
 
-function detectPythonStacks(projectAbs: string, stacks: EcosystemStack[]): void {
+function detectPythonStacks(projectAbs: string, stacks: EcosystemStack[]): boolean {
   const pyText = `${safeReadUtf8(path.join(projectAbs, PYPROJECT_TOML))}\n${safeReadUtf8(path.join(projectAbs, REQUIREMENTS_TXT))}`;
-  if (!pyText.trim()) return;
+  const hasManagePy = fs.existsSync(path.join(projectAbs, 'manage.py'));
+  if (!pyText.trim() && !hasManagePy) return false;
   const lower = pyText.toLowerCase();
   addStack(stacks, lower.includes('fastapi') ? 'fastapi' : 'python');
   if (lower.includes('deepeval') || lower.includes('promptfoo')) {
     addStack(stacks, 'ai-evals');
   }
+  return (
+    hasManagePy ||
+    lower.includes('django') ||
+    lower.includes('djangorestframework') ||
+    lower.includes('flask')
+  );
 }
 
 const MOBILE_CONFIG_FILES: readonly string[] = [
@@ -259,6 +275,38 @@ function detectAuxiliaryNodeStacks(deps: ReadonlySet<string>, stacks: EcosystemS
   if (deps.has('lovable-tagger')) addStack(stacks, 'vibe-rescue');
 }
 
+const EXTRA_FRONTEND_DEPS: readonly string[] = [
+  'react',
+  'react-dom',
+  'next',
+  '@angular/core',
+  '@angular/cli',
+  '@analogjs/platform',
+  'svelte',
+  '@sveltejs/kit',
+];
+
+function hasFullstackJsApiDir(projectAbs: string): boolean {
+  return [
+    path.join(projectAbs, 'app', 'api'),
+    path.join(projectAbs, 'src', 'app', 'api'),
+    path.join(projectAbs, 'src', 'routes', 'api'),
+  ].some((d) => fs.existsSync(d));
+}
+
+function hasModernWebFramework(projectAbs: string, deps: ReadonlySet<string>): boolean {
+  if (EXTRA_FRONTEND_DEPS.some((d) => deps.has(d))) return true;
+  return [
+    path.join(projectAbs, 'angular.json'),
+    path.join(projectAbs, 'svelte.config.js'),
+    path.join(projectAbs, 'svelte.config.ts'),
+    path.join(projectAbs, 'svelte.config.mjs'),
+    path.join(projectAbs, 'next.config.js'),
+    path.join(projectAbs, 'next.config.ts'),
+    path.join(projectAbs, 'next.config.mjs'),
+  ].some((cfg) => fs.existsSync(cfg));
+}
+
 function detectNodeAndMobileStacks(
   projectAbs: string,
   stacks: EcosystemStack[]
@@ -266,17 +314,18 @@ function detectNodeAndMobileStacks(
   const deps = parsePackageDeps(path.join(projectAbs, PACKAGE_JSON));
   const hasMobile = hasMobileConfigOrDep(projectAbs, deps);
   const hasVue = deps.has('vue') || deps.has('nuxt');
-  const hasReact = deps.has('react') || deps.has('react-dom') || deps.has('next');
-  const hasApi = NODE_BACKEND_DEPS.some((d) => deps.has(d));
+  const hasReactOrModernUi = hasModernWebFramework(projectAbs, deps);
+  const hasApi = NODE_BACKEND_DEPS.some((d) => deps.has(d)) || hasFullstackJsApiDir(projectAbs);
+  const hasFrontendOrMobile = hasVue || hasReactOrModernUi || hasMobile;
 
   if (hasVue) addStack(stacks, 'vue3');
-  if (hasReact) addStack(stacks, 'react-frontend');
+  if (hasReactOrModernUi) addStack(stacks, 'react-frontend');
   if (hasMobile) addStack(stacks, 'mobile-appium');
-  if (hasApi || (deps.size > 0 && !hasVue && !hasReact && !hasMobile)) {
+  if (hasApi || (deps.size > 0 && !hasFrontendOrMobile)) {
     addStack(stacks, 'node-backend');
   }
   detectAuxiliaryNodeStacks(deps, stacks);
-  return { hasMobile, hasWeb: (hasVue || hasReact) && !hasMobile, hasApi };
+  return { hasMobile, hasWeb: (hasVue || hasReactOrModernUi) && !hasMobile, hasApi };
 }
 
 function detectSecondaryStacks(projectAbs: string, stacks: EcosystemStack[]): void {
@@ -417,7 +466,7 @@ function buildDiscoveredProject(
 ): DiscoveredProject {
   const relPath = toPosixRel(workspaceReal, projectAbs);
   const stacks: EcosystemStack[] = [];
-  detectPythonStacks(projectAbs, stacks);
+  const pyHasApi = detectPythonStacks(projectAbs, stacks);
   const nodeFlags = detectNodeAndMobileStacks(projectAbs, stacks);
   const dotnetFlags = detectDotnetStack(projectAbs, stacks);
   detectSecondaryStacks(projectAbs, stacks);
@@ -428,7 +477,7 @@ function buildDiscoveredProject(
     {
       hasMobile: nodeFlags.hasMobile || dotnetFlags.hasMobile,
       hasWeb: nodeFlags.hasWeb,
-      hasApi: nodeFlags.hasApi || dotnetFlags.hasApi,
+      hasApi: nodeFlags.hasApi || dotnetFlags.hasApi || pyHasApi,
     },
     openApi
   );

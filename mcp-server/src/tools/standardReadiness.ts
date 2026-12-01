@@ -70,6 +70,7 @@ const ANALYZABLE_SOURCE_EXTS = new Set([
   '.mjs',
   '.cjs',
   '.vue',
+  '.svelte',
   '.php',
   '.sh',
 ]);

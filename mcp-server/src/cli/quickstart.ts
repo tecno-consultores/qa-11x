@@ -202,7 +202,16 @@ const MOBILE_NODE_DEPS: readonly string[] = Object.freeze([
 ]);
 
 const VUE_NODE_DEPS: readonly string[] = Object.freeze(['vue', 'nuxt']);
-const REACT_NODE_DEPS: readonly string[] = Object.freeze(['react', 'react-dom', 'next']);
+const REACT_NODE_DEPS: readonly string[] = Object.freeze([
+  'react',
+  'react-dom',
+  'next',
+  '@angular/core',
+  '@angular/cli',
+  '@analogjs/platform',
+  'svelte',
+  '@sveltejs/kit',
+]);
 
 const RAW_TRAVERSAL_RE = /(?:^|[\\/])\.\.(?:[\\/]|$)/;
 const ENV_KEY_IDENT_RE = /^[A-Z][A-Z0-9_]{2,120}$/;
@@ -211,6 +220,8 @@ const PUBLIC_ENV_PREFIXES: readonly string[] = Object.freeze([
   'NEXT_PUBLIC_',
   'EXPO_PUBLIC_',
   'REACT_APP_',
+  'PUBLIC_',
+  'NG_APP_',
 ]);
 const SECRET_ENV_TOKENS: readonly string[] = Object.freeze([
   'SERVICE_ROLE',
@@ -378,13 +389,31 @@ function hasAnyDep(deps: Set<string>, targets: readonly string[]): boolean {
   return targets.some((dep) => deps.has(dep));
 }
 
+const QUICKSTART_UI_CONFIG_FILES = [
+  'angular.json',
+  'svelte.config.js',
+  'svelte.config.ts',
+  'svelte.config.mjs',
+  'next.config.js',
+  'next.config.ts',
+  'next.config.mjs',
+] as const;
+
+function hasQuickstartUiConfig(dirPath: string): boolean {
+  return QUICKSTART_UI_CONFIG_FILES.some((cfg) => fs.existsSync(path.join(dirPath, cfg)));
+}
+
 function inspectNodePackageAtDir(
   dirPath: string,
   stacks: QuickstartStackName[],
   vibeMarkers: string[]
 ): void {
+  const hasUiConfig = hasQuickstartUiConfig(dirPath);
   const pkg = readJsonRecordSafe(path.join(dirPath, 'package.json'));
   if (pkg === null) {
+    if (hasUiConfig) {
+      addUnique(stacks, STACK_REACT_FRONTEND);
+    }
     return;
   }
   const deps = collectPackageDependencyNames(pkg);
@@ -395,6 +424,10 @@ function inspectNodePackageAtDir(
       addUnique(stacks, rule.stack);
       matchedSpecific = true;
     }
+  }
+  if (hasUiConfig) {
+    addUnique(stacks, STACK_REACT_FRONTEND);
+    matchedSpecific = true;
   }
   if (hasAnyDep(deps, BACKEND_NODE_DEPS) || !matchedSpecific) {
     addUnique(stacks, STACK_NODE_BACKEND);
@@ -418,6 +451,9 @@ function inspectPythonAtDir(dirPath: string, stacks: QuickstartStackName[]): voi
     if (lowered.includes('deepeval') || lowered.includes('promptfoo')) {
       addUnique(stacks, STACK_AI_EVALS);
     }
+  }
+  if (fs.existsSync(path.join(dirPath, 'manage.py'))) {
+    addUnique(stacks, 'python');
   }
 }
 

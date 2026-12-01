@@ -2,7 +2,7 @@
 
 > **OUTPUT LANGUAGE & DYNAMIC MIRRORING:** Respond in **user's prompt language** (unless `AGENTS.md` fixes it); docs/commits match `README.md`/`CHANGELOG.md` (Spec 19; `.agents/**` English).
 
-This reference provides technical rules, testing conventions, and ephemeral Docker commands for Node.js backends and modern frontend Single Page Applications (Vue 3 and React 19+).
+This reference provides technical rules, testing conventions, and ephemeral Docker commands for Node.js backends and modern frontend / full-stack web applications (Vue 3, React 19+, Next.js App Router/RSC, Angular, and SvelteKit) on `sinfallas/base-node-ionic:26`.
 
 ---
 
@@ -41,7 +41,7 @@ Flow: `ESLint + SonarJS + vue-tsc/tsc` -> `Vitest (.unit.ts >= 95%)` -> `Stryker
 - **E2E / A11y:** `e2e/**/*.e2e.ts` in Playwright (`mcr.microsoft.com/playwright:v1.52.0-noble`) + `@axe-core/playwright` (DOM, Anti-JSDOM geometry, WCAG 2.1 AA).
 - **UI BDD:** `test/ui_business_flow.feature` in `sinfallas/karatelabs:2.1.4` (no Chromium) certifying `http://ui-prod:8080`, SPA/SSG routes, OSHP headers, and XML/SEO (`* string xmlText = response`).
 - **Zero-Orphan & Anti-Silo UI Invariants (`Rule Zero`):**
-  1. Every `.vue`/`.tsx` needs a `.unit.ts`/`.unit.tsx` (`docker run --rm --network none -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$(pwd):/app:ro" -w /app sinfallas/base-python-uv:3.15 python3 .agents/scripts/verify_zero_orphan_vue_components.py`); verify routes via `verify_no_orphan_api_endpoints.py`.
+  1. Every `.vue`, `.tsx`, `.jsx`, `.svelte`, and Angular `*.component.ts` (including Next.js App Router `app/**/page.tsx` and SvelteKit `src/routes/**/+page.svelte`; framework shells `layout.tsx`/`loading.tsx`/`error.tsx`/`not-found.tsx`/`+layout.svelte`/`+error.svelte` exempt) needs a dedicated unit spec (`verify_zero_orphan_vue_components.py` / `certify_11x_gate`). Verify API route parity — including Next.js `app/**/route.ts`, SvelteKit `src/routes/**/+server.ts`, and Angular `HttpClient` (`http.get<T>` / `httpClient.get<T>`) — via `verify_no_orphan_api_endpoints.py`. Under `QA-SSR-HYDRATION-01`, avoid pre-hydration client branching in Vue `v-if`, JSX ternaries, and Svelte `{#if}` (`svelte.config.*` / `next.config.*` / `@angular/ssr`).
   2. **3-Phase Temporal UI:** Test `starts_at`/`ends_at` across `Programada` ($t < t_0$), `En Curso`/`Activa` ($t_0 \le t \le t_1$), and `Cancelada`/`Expirada` ($t > t_1$).
   3. **Semantic Badges & Anti-UUID:** Assert `actor_username`/`resource_display_name` never match raw UUID v4; map event categories explicitly (`CAÍDA`, `MANTENIMIENTO`, `RESPALDO`, `SEGURIDAD`, `OPERACIÓN`) without catch-all `else return 'MAINTENANCE'`.
   4. **Dual Refresh & Batch Status:** Pair `setInterval` (`clearInterval` on unmount) + WebSocket with **`[ 🔄 Refrescar ]`** (`?refresh=true`). Never infer success from `HTTP 200 OK` alone on `POST .../execute`; inspect per-item `results[].status`.

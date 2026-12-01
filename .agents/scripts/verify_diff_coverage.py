@@ -50,7 +50,19 @@ EVASION_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
 )
 
 PRODUCTIVE_EXTENSIONS = frozenset(
-    {".py", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".vue", ".php", ".sh"}
+    {
+        ".py",
+        ".ts",
+        ".tsx",
+        ".js",
+        ".jsx",
+        ".mjs",
+        ".cjs",
+        ".vue",
+        ".svelte",
+        ".php",
+        ".sh",
+    }
 )
 NON_PRODUCTIVE_DIR_SEGMENTS = frozenset(
     {
@@ -67,7 +79,7 @@ NON_PRODUCTIVE_DIR_SEGMENTS = frozenset(
 )
 NON_PRODUCTIVE_BASENAME_RE = re.compile(
     r"^(?:test_.*\.py|.*_test\.py|.*\.(?:unit|test|spec|e2e)\.[^.]+|conftest\.py|"
-    r"(?:vitest|vite|playwright|eslint)\.config\.[^.]+|wdio\.conf\.[^.]+)$"
+    r"(?:vitest|vite|next|svelte|playwright|eslint)\.config\.[^.]+|wdio\.conf\.[^.]+)$"
 )
 GENERIC_REPORT_STEMS = frozenset(
     {"python", "cobertura", "node-cobertura", "php", "bash", "lcov", "coverage"}

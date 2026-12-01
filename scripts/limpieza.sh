@@ -59,7 +59,7 @@ clean_scope_dir() {
     "${dir}/.phpunit.cache" "${dir}/.psalm" "${dir}/.bats-battery" \
     "${dir}/mutants" "${dir}/.mutmut-cache" "${dir}/.trivycache" \
     "${dir}/.deepeval" "${dir}/.promptfoo" \
-    "${dir}/.agents/tmp" "${dir}/.agents/.cache/tmp" "${dir}/dist-ssr" "${dir}/.nuxt" "${dir}/.next" "${dir}/.output" "${dir}/.svelte-kit" \
+    "${dir}/.agents/tmp" "${dir}/.agents/.cache/tmp" "${dir}/dist-ssr" "${dir}/.nuxt" "${dir}/.next" "${dir}/.output" "${dir}/.svelte-kit" "${dir}/.angular" \
     "${dir}/.vite" "${dir}/.vite-ssg-temp" "${dir}/.parcel-cache" "${dir}/storybook-static" \
     "${dir}/.nyc_output" "${dir}/.stryker-tmp" "${dir}/.clinic" \
     "${dir}/playwright/.cache" "${dir}/.lighthouseci" "${dir}/.lhcache" \
@@ -254,8 +254,8 @@ if command -v docker >/dev/null 2>&1; then
            /workspace/backend/.pytest_cache /workspace/backend/.mypy_cache /workspace/backend/.ruff_cache \
            /workspace/frontend/dist /workspace/frontend/.vite \
            /workspace/fastapi/.pytest_cache /workspace/fastapi/.mypy_cache /workspace/fastapi/.ruff_cache \
-           /workspace/vue3/dist /workspace/vue3/.vite \
-           /workspace/react-frontend/dist /workspace/react-frontend/.vite \
+           /workspace/vue3/dist /workspace/vue3/.vite /workspace/vue3/.svelte-kit /workspace/vue3/.output \
+           /workspace/react-frontend/dist /workspace/react-frontend/.vite /workspace/react-frontend/.next /workspace/react-frontend/.angular \
            /workspace/node-backend/dist /workspace/node-backend/.clinic \
            /workspace/python/.pytest_cache /workspace/python/.mypy_cache /workspace/python/.ruff_cache /workspace/python/dist \
            /workspace/php/.phpunit.cache /workspace/php/.psalm \

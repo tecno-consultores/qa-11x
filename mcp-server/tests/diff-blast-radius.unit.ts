@@ -786,5 +786,11 @@ describe('Modo Diferencial en inspect_ast_blast_radius y diff-bundle (Hito 23)',
       await client.close();
       await server.close();
     }
+
+    expect(classifyDiffTier('.angular/cache/chunk.js', false)).toBe('PRUNED_NOISE');
+    expect(classifyDiffTier('.svelte-kit/generated/root.js', false)).toBe('PRUNED_NOISE');
+    expect(classifyDiffTier('app/api/orders/route.ts', false)).toBe('CRITICAL_FULL');
+    expect(classifyDiffTier('src/routes/api/+server.ts', false)).toBe('CRITICAL_FULL');
+    expect(classifyDiffTier('billing/urls.py', false)).toBe('CRITICAL_FULL');
   });
 });

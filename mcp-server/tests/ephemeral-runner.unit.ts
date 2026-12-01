@@ -1479,5 +1479,82 @@ describe('ephemeral-runner', () => {
     expect(resFb.status).toBe('PASSED');
     expect(resFb.cleaned_caches).toContain('.mypy_cache');
     expect(fs.existsSync(path.join(wsFallback, '.mypy_cache'))).toBe(false);
+
+    // 7. Django manage.py without src/ resolves ruff/mypy '.', --cov=., and makemigrations/migrate
+    const wsDjango = path.join(tempDir, 'ws-django-compose');
+    fs.mkdirSync(wsDjango, { recursive: true });
+    fs.writeFileSync(path.join(wsDjango, 'pyproject.toml'), '[project]\nname="dj"\n', 'utf8');
+    fs.writeFileSync(path.join(wsDjango, 'manage.py'), '#!/usr/bin/env python3\n', 'utf8');
+    fs.writeFileSync(path.join(wsDjango, 'docker-compose.qa.yml'), 'services:\n  qa-backend:\n    image: alpine\n', 'utf8');
+    const djLint = resolveComposeDirectFallback(wsDjango, 'lint');
+    expect(djLint?.[0]?.at(-1)).toContain('ruff check .');
+    const djUnit = resolveComposeDirectFallback(wsDjango, 'unit');
+    expect(djUnit?.[0]).toContain('--cov=.');
+    const djMig = resolveComposeDirectFallback(wsDjango, 'migration');
+    expect(djMig?.[0]?.at(-1)).toContain('manage.py makemigrations --check --dry-run');
+
+    // 8. Angular CLI workspace (angular.json + bare "ng test") resolves non-interactive coverage & nested coverage/<app>/lcov.info
+    const wsAngular = path.join(tempDir, 'ws-angular-compose');
+    fs.mkdirSync(path.join(wsAngular, 'coverage', 'portal-ng'), { recursive: true });
+    fs.mkdirSync(path.join(wsAngular, '.angular', 'cache'), { recursive: true });
+    fs.writeFileSync(
+      path.join(wsAngular, 'package.json'),
+      JSON.stringify({ name: 'portal-ng', scripts: { test: 'ng test' } }),
+      'utf8'
+    );
+    fs.writeFileSync(path.join(wsAngular, 'angular.json'), '{"version":1}\n', 'utf8');
+    fs.writeFileSync(
+      path.join(wsAngular, 'docker-compose.qa.yml'),
+      'services:\n  qa-frontend:\n    image: alpine\n',
+      'utf8'
+    );
+    fs.writeFileSync(
+      path.join(wsAngular, 'coverage', 'portal-ng', 'lcov.info'),
+      'TN:\nSF:src/app/app.component.ts\nDA:1,1\nLF:1\nLH:1\nend_of_record\n',
+      'utf8'
+    );
+    const ngLint = resolveComposeDirectFallback(wsAngular, 'lint');
+    expect(ngLint?.[0]?.slice(-4)).toEqual(['pnpm', 'exec', 'ng', 'lint']);
+    const ngUnit = resolveComposeDirectFallback(wsAngular, 'unit');
+    expect(ngUnit?.[0]?.slice(-6)).toEqual([
+      'pnpm',
+      'exec',
+      'ng',
+      'test',
+      '--watch=false',
+      '--code-coverage',
+    ]);
+    const harvestedNg = harvestCoverageReports(wsAngular);
+    expect(harvestedNg.some((p) => p.endsWith('lcov.info'))).toBe(true);
+
+    const ngRunRes = await runEphemeralQa(wsAngular, 'lint', 60, {
+      execFileFn: okExec,
+      execFileSyncFn: noopSync,
+    });
+    expect(ngRunRes.status).toBe('PASSED');
+    expect(ngRunRes.cleaned_caches).toContain('.angular');
+    expect(fs.existsSync(path.join(wsAngular, '.angular'))).toBe(false);
+
+    // Explicit --watch=false in scripts.test is respected via pnpm run test
+    fs.writeFileSync(
+      path.join(wsAngular, 'package.json'),
+      JSON.stringify({ scripts: { lint: 'ng lint', test: 'ng test --watch=false --code-coverage' } }),
+      'utf8'
+    );
+    expect(resolveComposeDirectFallback(wsAngular, 'unit')?.[0]?.slice(-3)).toEqual([
+      'pnpm',
+      'run',
+      'test',
+    ]);
+    fs.writeFileSync(
+      path.join(wsAngular, 'package.json'),
+      JSON.stringify({ scripts: { lint: 'ng lint', test: 'vitest run' } }),
+      'utf8'
+    );
+    expect(resolveComposeDirectFallback(wsAngular, 'unit')?.[0]?.slice(-3)).toEqual([
+      'pnpm',
+      'run',
+      'test',
+    ]);
   });
 });

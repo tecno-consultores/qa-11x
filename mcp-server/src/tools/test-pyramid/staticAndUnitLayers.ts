@@ -83,8 +83,9 @@ function detectLinterCapabilities(
 
   const hasPythonLinter = pyproject.includes('ruff') && pyproject.includes('bandit');
   const hasNodeLinter =
-    combinedPkg.includes('--max-warnings 0') &&
-    (combinedPkg.includes('sonarjs') || combinedPkg.includes('security'));
+    (combinedPkg.includes('--max-warnings 0') &&
+      (combinedPkg.includes('sonarjs') || combinedPkg.includes('security'))) ||
+    (combinedPkg.includes('ng lint') && combinedPkg.includes('--max-warnings'));
   const { hasBash: hasBashLinter, hasPhp: hasPhpLinter } = hasBashOrPhpLinterConfig({
     files,
     pyproject,
@@ -227,7 +228,9 @@ function checkNodeTyping(
     pkgJson.includes('typecheck') ||
     pkgJson.includes('type-check') ||
     pkgJson.includes('tsc --noEmit') ||
-    pkgJson.includes('tsc --strict');
+    pkgJson.includes('tsc --strict') ||
+    pkgJson.includes('svelte-check') ||
+    pkgJson.includes('ng build');
   const evidence: string[] = [];
   if (tsStrict) evidence.push('tsconfig.json "strict": true');
   if (tsTypecheck) evidence.push('script typecheck (tsc --noEmit)');
@@ -308,7 +311,7 @@ function resolveStrictTypingLanguages(
 ): { hasPython: boolean; hasNode: boolean; hasPhp: boolean } {
   const hasPyFiles = files.some((f) => f.endsWith('.py') || f.endsWith(PYPROJECT_TOML));
   const hasNodeFiles = files.some(
-    (f) => /\.(?:ts|tsx|js|jsx|vue)$/.test(f) || f.endsWith(PACKAGE_JSON)
+    (f) => /\.(?:ts|tsx|js|jsx|vue|svelte)$/.test(f) || f.endsWith(PACKAGE_JSON)
   );
   const hasHybridStack =
     stacks.includes(STACK_AI_EVALS) || stacks.includes(STACK_VIBE_RESCUE);
@@ -397,19 +400,35 @@ function determineUnitStatus(
   return { status: STATUS_MISSING, missingReqs };
 }
 
+const FRONTEND_UNIT_EXTS = [
+  '.spec.ts',
+  '.spec.tsx',
+  '.test.ts',
+  '.test.tsx',
+  '.spec.svelte',
+  '.test.svelte',
+] as const;
+
+function isFrontendStackUnitFile(file: string, stacks: readonly StackName[]): boolean {
+  if (!stacks.includes(STACK_REACT_FRONTEND) && !stacks.includes(STACK_VUE3)) return false;
+  if (file.includes('e2e/')) return false;
+  return FRONTEND_UNIT_EXTS.some((ext) => file.endsWith(ext));
+}
+
+function isTestsDirUnitFile(file: string, stacks: readonly StackName[]): boolean {
+  if (!file.includes('tests/')) return false;
+  if (file.endsWith('.py') || file.endsWith('Test.php') || file.endsWith('.unit.php')) {
+    return true;
+  }
+  return (
+    stacks.includes(STACK_MOBILE_APPIUM) &&
+    (file.endsWith('.spec.ts') || file.endsWith('.test.ts'))
+  );
+}
+
 function isUnitTestCandidateFile(file: string, stacks: StackName[]): boolean {
   if (file.includes('.unit.') || file.endsWith('.bats')) return true;
-  if (file.includes('tests/') && file.endsWith('.py')) return true;
-  if (file.includes('tests/') && (file.endsWith('Test.php') || file.endsWith('.unit.php'))) {
-    return true;
-  }
-  if (
-    stacks.includes(STACK_MOBILE_APPIUM) &&
-    file.includes('tests/') &&
-    (file.endsWith('.spec.ts') || file.endsWith('.test.ts'))
-  ) {
-    return true;
-  }
+  if (isFrontendStackUnitFile(file, stacks) || isTestsDirUnitFile(file, stacks)) return true;
   return (
     (stacks.includes(STACK_AI_EVALS) || file.startsWith(`${STACK_AI_EVALS}/`)) &&
     path.basename(file).startsWith('test_') &&
@@ -570,7 +589,12 @@ export function evaluateLayer04OrmParity(
     };
   }
 
-  const hasMigrations = files.some((f) => f.includes('alembic/versions') || f.includes('migrations/versions'));
+  const hasMigrations = files.some(
+    (f) =>
+      f.includes('alembic/versions') ||
+      f.includes('migrations/versions') ||
+      /(?:^|\/)migrations\/\d{4}_[^/]+\.py$/.test(f)
+  );
   const hasParityScript = files.some((f) => f.includes(VERIFY_ALEMBIC_ORM_PARITY));
   const dockerCompose = readMergedConfigFiles(projectPath, files, [DOCKER_COMPOSE_QA]);
   const hasPostgres = dockerCompose.includes('postgres:') || dockerCompose.includes('postgres-17');
@@ -602,14 +626,55 @@ export function evaluateLayer04OrmParity(
   };
 }
 
+function resolveLayer05ApplicableStacks(
+  files: readonly string[],
+  stacks: readonly StackName[]
+): StackName[] {
+  const candidates: StackName[] = [
+    STACK_FASTAPI,
+    STACK_NODE_BACKEND,
+    STACK_VUE3,
+    STACK_REACT_FRONTEND,
+  ];
+  if (
+    stacks.includes(STACK_PHP) &&
+    files.some((f) => f.endsWith('routes/api.php') || /controller\.php$/i.test(f))
+  ) {
+    candidates.push(STACK_PHP);
+  }
+  if (stacks.includes(STACK_PYTHON) && files.some((f) => f.endsWith('urls.py'))) {
+    candidates.push(STACK_PYTHON);
+  }
+  return candidates.filter((s) => stacks.includes(s));
+}
+
+function determineLayer05Status(
+  hasContracts: boolean,
+  hasParityScript: boolean
+): { status: PyramidLayerStatus; missingReqs: string[] } {
+  const missingReqs: string[] = [];
+  if (hasContracts && hasParityScript) {
+    return { status: STATUS_COVERED, missingReqs };
+  }
+  if (hasContracts || hasParityScript) {
+    if (!hasParityScript) {
+      missingReqs.push(`Falta validador de endpoints huérfanos ${VERIFY_NO_ORPHAN_API}.`);
+    }
+    if (!hasContracts) {
+      missingReqs.push('Faltan contratos de integración o Schemathesis.');
+    }
+    return { status: STATUS_PARTIAL, missingReqs };
+  }
+  missingReqs.push('Sin pruebas de contrato OpenAPI ni validador de paridad de endpoints.');
+  return { status: STATUS_MISSING, missingReqs };
+}
+
 export function evaluateLayer05ContractFuzzing(
   projectPath: string,
   files: string[],
   stacks: StackName[]
 ): PyramidLayerAudit {
-  const applicable = [STACK_FASTAPI, STACK_NODE_BACKEND, STACK_VUE3, STACK_REACT_FRONTEND].filter((s) =>
-    stacks.includes(s)
-  );
+  const applicable = resolveLayer05ApplicableStacks(files, stacks);
   if (applicable.length === 0) {
     return {
       layer_number: 5,
@@ -627,7 +692,10 @@ export function evaluateLayer05ContractFuzzing(
   const hasContractFiles = files.some((f) => f.includes('.spec.') || f.includes('contracts/'));
   const pyproject = readMergedConfigFiles(projectPath, files, [PYPROJECT_TOML]);
   const dockerCompose = readMergedConfigFiles(projectPath, files, [DOCKER_COMPOSE_QA]);
-  const hasSchemathesis = pyproject.includes('schemathesis') || dockerCompose.includes('schemathesis');
+  const hasSchemathesis =
+    pyproject.includes('schemathesis') ||
+    pyproject.includes('drf-spectacular') ||
+    dockerCompose.includes('schemathesis');
   const hasParityScript = files.some((f) => f.includes(VERIFY_NO_ORPHAN_API));
 
   const detected: string[] = [];
@@ -635,19 +703,10 @@ export function evaluateLayer05ContractFuzzing(
   if (hasSchemathesis) detected.push('Schemathesis OpenAPI fuzzing configurado');
   if (hasParityScript) detected.push(VERIFY_NO_ORPHAN_API);
 
-  const hasContracts = hasContractFiles || hasSchemathesis;
-  let status: PyramidLayerStatus = STATUS_MISSING;
-  const missingReqs: string[] = [];
-
-  if (hasContracts && hasParityScript) {
-    status = STATUS_COVERED;
-  } else if (hasContracts || hasParityScript) {
-    status = STATUS_PARTIAL;
-    if (!hasParityScript) missingReqs.push(`Falta validador de endpoints huérfanos ${VERIFY_NO_ORPHAN_API}.`);
-    if (!hasContracts) missingReqs.push('Faltan contratos de integración o Schemathesis.');
-  } else {
-    missingReqs.push('Sin pruebas de contrato OpenAPI ni validador de paridad de endpoints.');
-  }
+  const { status, missingReqs } = determineLayer05Status(
+    hasContractFiles || hasSchemathesis,
+    hasParityScript
+  );
 
   return {
     layer_number: 5,

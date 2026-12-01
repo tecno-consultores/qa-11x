@@ -328,20 +328,27 @@ const SEC06_PROTO_PATTERNS: readonly RegExp[] = [
   /Object\s*\.\s*prototype\b[^=\n]*=(?!=)/,
 ];
 
+const SEC06_BYPASS_TRUST_RE = /\bbypassSecurityTrust(?:Html|Script|Style|Url|ResourceUrl)\s*\(/;
+const SEC06_HTML_SINK_MARKERS = ['v-html', '{@html', 'innerHTML', 'dangerouslySetInnerHTML'] as const;
+const SEC06_TARGET_EXTS = new Set(['.vue', '.svelte', '.tsx', '.jsx', '.ts', '.js', '.html']);
+
+function hasRawHtmlSinkInLine(line: string): boolean {
+  return SEC06_HTML_SINK_MARKERS.some((m) => line.includes(m)) || SEC06_BYPASS_TRUST_RE.test(line);
+}
+
 function checkSec06Line(relPath: string, line: string, lineNum: number): SecurityFinding | null {
-  if (line.includes('v-html') || line.includes('innerHTML') || line.includes('dangerouslySetInnerHTML')) {
-    const hasSanitize = /\b(?:escapeHtml|DOMPurify|sanitize\w*)\b/.test(line);
-    if (!hasSanitize) {
-      return {
-        rule_id: 'SEC-06',
-        severity: 'HIGH',
-        stig_owasp_ref: 'APSC-DV-002490 / Patrón 6',
-        file: relPath,
-        line: lineNum,
-        message: 'Inyección de HTML dinámico (v-html / innerHTML / dangerouslySetInnerHTML) sin desinfección explícita.',
-        remediation: 'Sanitizar siempre con DOMPurify.sanitize(...) o escapar con escapeHtml(...) antes de renderizar.',
-      };
-    }
+  if (hasRawHtmlSinkInLine(line) && !/\b(?:escapeHtml|DOMPurify|sanitize\w*)\b/.test(line)) {
+    return {
+      rule_id: 'SEC-06',
+      severity: 'HIGH',
+      stig_owasp_ref: 'APSC-DV-002490 / Patrón 6',
+      file: relPath,
+      line: lineNum,
+      message:
+        'Inyección de HTML dinámico (v-html / {@html} / innerHTML / dangerouslySetInnerHTML / bypassSecurityTrust*) sin desinfección explícita.',
+      remediation:
+        'Sanitizar siempre con DOMPurify.sanitize(...) o escapar con escapeHtml(...) antes de renderizar.',
+    };
   }
   if (SEC06_PROTO_PATTERNS.some((re) => re.test(line))) {
     return {
@@ -361,14 +368,8 @@ export function checkSec06XssPrototypePollution(relPath: string, lines: string[]
   if (relPath.endsWith('.example') || isTestFilePath(relPath) || isAuditorSelfDefinition(relPath)) {
     return [];
   }
-  if (
-    !relPath.endsWith('.vue') &&
-    !relPath.endsWith('.tsx') &&
-    !relPath.endsWith('.jsx') &&
-    !relPath.endsWith('.ts') &&
-    !relPath.endsWith('.js') &&
-    !relPath.endsWith('.html')
-  ) {
+  const dotIdx = relPath.lastIndexOf('.');
+  if (dotIdx < 0 || !SEC06_TARGET_EXTS.has(relPath.slice(dotIdx))) {
     return [];
   }
   const findings: SecurityFinding[] = [];

@@ -1460,4 +1460,116 @@ def create_item(): pass
       gap.missing_test_inventory.orphan_source_files.some((o) => o.source_file.startsWith('mutants/'))
     ).toBe(false);
   });
+
+  it('audits Next.js App Router, SvelteKit, Angular, Django/DRF, Laravel, and Symfony endpoints, views, L03, L04, and L05', () => {
+    const fwDir = path.join(tmpDir, 'fw-pyramid');
+    fs.mkdirSync(path.join(fwDir, 'app', '(grp)', 'billing'), { recursive: true });
+    fs.mkdirSync(path.join(fwDir, 'app', 'api', 'v1', '(grp)', '@slot', 'orders', '[id]'), { recursive: true });
+    fs.mkdirSync(path.join(fwDir, 'app', 'api', 'v1', 'files', '[...slug]'), { recursive: true });
+    fs.mkdirSync(path.join(fwDir, 'src', 'lib'), { recursive: true });
+    fs.mkdirSync(path.join(fwDir, 'src', 'routes', 'tasks'), { recursive: true });
+    fs.mkdirSync(path.join(fwDir, 'src', 'routes', 'api', 'v1', 'tasks', '[id=int]'), { recursive: true });
+    fs.mkdirSync(path.join(fwDir, 'routes'), { recursive: true });
+    fs.mkdirSync(path.join(fwDir, 'src', 'Controller'), { recursive: true });
+    fs.mkdirSync(path.join(fwDir, 'orders', 'migrations'), { recursive: true });
+
+    fs.writeFileSync(path.join(fwDir, 'app', 'route.ts'), 'export function GET() {}\n', 'utf-8');
+    fs.writeFileSync(path.join(fwDir, 'src', 'lib', 'route.ts'), 'export function GET() {}\n', 'utf-8');
+    fs.writeFileSync(
+      path.join(fwDir, 'app', 'api', 'v1', '(grp)', '@slot', 'orders', '[id]', 'route.ts'),
+      'export async function GET() {}\n',
+      'utf-8'
+    );
+    fs.writeFileSync(
+      path.join(fwDir, 'app', 'api', 'v1', 'files', '[...slug]', 'route.ts'),
+      'export const GET = async () => {};\n',
+      'utf-8'
+    );
+    fs.writeFileSync(
+      path.join(fwDir, 'src', 'routes', 'api', 'v1', 'tasks', '[id=int]', '+server.ts'),
+      'export const POST = async () => {};\nexport const { PUT } = handlers;\nexport type { Ignored } from "./t";\n',
+      'utf-8'
+    );
+    fs.writeFileSync(
+      path.join(fwDir, 'routes', 'api.php'),
+      "<?php\nRoute::middleware('auth')->group(function () {});\nRoute::get('/invoices', fn() => []);\nRoute::get('/api-keys', fn() => []);\nRoute::middleware('auth')->post('me', fn() => []);\nRoute::middleware('auth')->put('/api/v1/already', fn() => []);\n",
+      'utf-8'
+    );
+    fs.writeFileSync(
+      path.join(fwDir, 'src', 'Controller', 'SymController.php'),
+      "<?php\n#[Route('/api/v1/sym', methods: ['DELETE'])]\n#[Route('/api/v1/sym-get')]\n",
+      'utf-8'
+    );
+    fs.writeFileSync(
+      path.join(fwDir, 'orders', 'urls.py'),
+      "from django.urls import path\nurlpatterns = [path('api/v1/dj/<int:pk>/', view), path('/api/v1/raw/<123>/', view)]\n",
+      'utf-8'
+    );
+
+    const untestedApis = findUntestedApiEndpoints(fwDir, [
+      'app/route.ts',
+      'src/lib/route.ts',
+      'app/api/v1/(grp)/@slot/orders/[id]/route.ts',
+      'app/api/v1/files/[...slug]/route.ts',
+      'src/routes/api/v1/tasks/[id=int]/+server.ts',
+      'routes/api.php',
+      'src/Controller/SymController.php',
+      'orders/urls.py',
+    ]);
+    const apiPaths = untestedApis.map((e) => `${e.method} ${e.path}`);
+    expect(apiPaths).toContain('GET /api/v1/orders/{id}');
+    expect(apiPaths).toContain('POST /api/v1/tasks/{id}');
+    expect(apiPaths).toContain('PUT /api/v1/tasks/{id}');
+    expect(apiPaths).toContain('GET /api/invoices');
+    expect(apiPaths).toContain('GET /api/api-keys');
+    expect(apiPaths).toContain('POST /api/me');
+    expect(apiPaths).toContain('DELETE /api/v1/sym');
+    expect(apiPaths).toContain('GET /api/v1/dj/{pk}');
+
+    fs.writeFileSync(path.join(fwDir, 'app', 'page.tsx'), 'export default function RootAppPage() {}\n', 'utf-8');
+    fs.writeFileSync(path.join(fwDir, 'src', 'routes', '+page.svelte'), '<main>RootSv</main>\n', 'utf-8');
+    fs.writeFileSync(path.join(fwDir, 'app', '(grp)', 'page.tsx'), 'export default function RootGrp() {}\n', 'utf-8');
+    fs.writeFileSync(path.join(fwDir, 'app', '(grp)', 'billing', 'page.tsx'), 'export default function P() {}\n', 'utf-8');
+    fs.writeFileSync(path.join(fwDir, 'src', 'routes', 'tasks', '+page.svelte'), '<main>Tasks</main>\n', 'utf-8');
+    const untestedViews = findUntestedUiViews(fwDir, [
+      'app/page.tsx',
+      'src/routes/+page.svelte',
+      'app/(grp)/page.tsx',
+      'app/(grp)/billing/page.tsx',
+      'src/routes/tasks/+page.svelte',
+    ]);
+    expect(untestedViews).toHaveLength(5);
+
+    fs.writeFileSync(path.join(fwDir, 'pyproject.toml'), '[project]\ndependencies = ["drf-spectacular"]\n', 'utf-8');
+    fs.writeFileSync(path.join(fwDir, 'orders', 'models.py'), 'from django.db import models\n', 'utf-8');
+    fs.writeFileSync(path.join(fwDir, 'orders', 'migrations', '0001_initial.py'), '# mig\n', 'utf-8');
+    fs.writeFileSync(path.join(fwDir, 'docker-compose.qa.yml'), 'services:\n  db:\n    image: postgres:17-alpine\n', 'utf-8');
+
+    const l03 = evaluateLayer03UnitIsolated(fwDir, ['src/Counter.spec.svelte'], ['react-frontend'], []);
+    expect(l03.detected_evidence).toContain('1 archivos de pruebas unitarias');
+
+    const l04 = evaluateLayer04OrmParity(
+      fwDir,
+      ['orders/models.py', 'orders/migrations/0001_initial.py', '.agents/scripts/verify_alembic_orm_parity.py', 'docker-compose.qa.yml'],
+      ['python']
+    );
+    expect(l04.status).toBe('COVERED');
+
+    const l05Dj = evaluateLayer05ContractFuzzing(
+      fwDir,
+      ['pyproject.toml', 'orders/urls.py', '.agents/scripts/verify_no_orphan_api_endpoints.py'],
+      ['python']
+    );
+    expect(l05Dj.status).toBe('COVERED');
+    expect(l05Dj.applicable_stacks).toContain('python');
+
+    const phpOnlyDir = path.join(tmpDir, 'php-only-l05');
+    fs.mkdirSync(phpOnlyDir, { recursive: true });
+    const l05Php = evaluateLayer05ContractFuzzing(phpOnlyDir, ['routes/api.php'], ['php']);
+    expect(l05Php.applicable_stacks).toContain('php');
+    expect(l05Php.status).toBe('MISSING');
+
+    const l05Partial = evaluateLayer05ContractFuzzing(phpOnlyDir, ['routes/api.php', 'contracts/api.spec.yaml'], ['php']);
+    expect(l05Partial.status).toBe('PARTIAL');
+  });
 });

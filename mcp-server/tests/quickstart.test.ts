@@ -196,6 +196,19 @@ describe('T5.1: Quickstart CLI & PR-Aware Composite GitHub Action', () => {
       for (const stack of StackNameSchema.options) {
         expect(inspectResult.detected_stacks).toContain(stack);
       }
+
+      const ngSvelteDir = path.join(tmpDir, 'ng-svelte-vibe');
+      writeProjectFile(
+        ngSvelteDir,
+        'package.json',
+        JSON.stringify({ dependencies: { '@angular/core': '^19.0.0', '@sveltejs/kit': '^2.0.0' } })
+      );
+      writeProjectFile(ngSvelteDir, '.env.example', 'NG_APP_OPENAI_API_KEY=leak\nPUBLIC_DATABASE_URL=leak\n');
+      const ngSvelteProfile = detectProjectStackProfile(ngSvelteDir);
+      expect(ngSvelteProfile.stacks).toContain('react-frontend');
+      expect(ngSvelteProfile.vibeMarkers).toEqual(
+        expect.arrayContaining(['env:NG_APP_OPENAI_API_KEY', 'env:PUBLIC_DATABASE_URL'])
+      );
     });
   });
 
@@ -843,6 +856,21 @@ function extractYamlRunBlocks(rawYaml: string): string[] {
         expect(block).not.toContain('${{ inputs.');
         expect(block).not.toContain('${{ github.');
       }
+    });
+
+    it('detects Django manage.py, Angular angular.json, SvelteKit svelte.config.mjs, and Next.js next.config.mjs in quickstart profile', () => {
+      const djOnly = path.join(tmpDir, 'qs-django-manage');
+      writeProjectFile(djOnly, 'manage.py', '#!/usr/bin/env python3\n');
+      expect(detectProjectStackProfile(djOnly).stacks).toEqual(['python']);
+
+      const ngWithPkg = path.join(tmpDir, 'qs-angular-pkg');
+      writeProjectFile(ngWithPkg, 'package.json', JSON.stringify({ devDependencies: { typescript: '^5.8.0' } }));
+      writeProjectFile(ngWithPkg, 'angular.json', '{"version":1}\n');
+      expect(detectProjectStackProfile(ngWithPkg).stacks).toEqual(['react-frontend']);
+
+      const nextCfgOnly = path.join(tmpDir, 'qs-next-cfg-only');
+      writeProjectFile(nextCfgOnly, 'next.config.mjs', 'export default {};\n');
+      expect(detectProjectStackProfile(nextCfgOnly).stacks).toEqual(['react-frontend']);
     });
   });
 });

@@ -40,6 +40,7 @@ const TECHNICAL_CACHE_DIR_NAMES = [
   '.next',
   '.output',
   '.svelte-kit',
+  '.angular',
   '.vite',
   '.vite-ssg-temp',
   '.parcel-cache',

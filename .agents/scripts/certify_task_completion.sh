@@ -670,8 +670,8 @@ gate_06_ast_topology() {
     fi
     local src_found=""
     src_found="$(find "${REPO_ROOT}" \
-      \( -name node_modules -o -name .git -o -name dist -o -name .venv -o -name venv -o -name vendor -o -name target -o -name coverage -o -name mutants -o -name docs -o -name assets -o -name .agents \) -prune \
-      -o -type f \( -name '*.py' -o -name '*.ts' -o -name '*.tsx' -o -name '*.js' -o -name '*.jsx' -o -name '*.vue' -o -name '*.php' -o -name '*.sh' \) -print -quit 2>/dev/null || true)"
+      \( -name node_modules -o -name .git -o -name dist -o -name .venv -o -name venv -o -name vendor -o -name target -o -name coverage -o -name mutants -o -name docs -o -name assets -o -name .agents -o -name .next -o -name .svelte-kit -o -name .angular \) -prune \
+      -o -type f \( -name '*.py' -o -name '*.ts' -o -name '*.tsx' -o -name '*.js' -o -name '*.jsx' -o -name '*.vue' -o -name '*.svelte' -o -name '*.php' -o -name '*.sh' \) -print -quit 2>/dev/null || true)"
     if [ -n "${src_found}" ]; then
       printf 'ℹ️ [AST Topology] 0 grafos AST detectados; auto-construyendo en Docker efímero (Rule Zero)...\n'
       if ! command -v docker >/dev/null 2>&1; then

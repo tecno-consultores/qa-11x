@@ -4,8 +4,9 @@
 
 """verify_zero_orphan_vue_components.py — Invariante de Cero Componentes UI Huérfanos.
 
-Audita que cada archivo .vue, .tsx o .jsx posea su correspondiente suite
-.unit/.spec/.test dedicada o esté directamente testeado en una suite unitaria activa.
+Audita que cada componente o vista UI (.vue, .tsx, .jsx, .svelte, *.component.ts,
+incluyendo Next.js App Router y SvelteKit) posea su suite .unit/.spec/.test dedicada
+o esté directamente testeado en una suite unitaria activa.
 """
 
 from __future__ import annotations
@@ -37,13 +38,57 @@ _UNIT_SUFFIXES = (
     ".test.js",
     ".test.jsx",
     ".test.vue",
+    ".test.svelte",
+    ".spec.svelte",
 )
-_UI_EXTENSIONS = frozenset({".vue", ".tsx", ".jsx"})
-_CODE_EXTENSIONS = frozenset({".ts", ".tsx", ".js", ".jsx", ".vue"})
+_UI_EXTENSIONS = frozenset({".vue", ".tsx", ".jsx", ".svelte"})
+_CODE_EXTENSIONS = frozenset({".ts", ".tsx", ".js", ".jsx", ".vue", ".svelte"})
 _COMPOUND_TEST_EXTS = frozenset({".unit", ".spec", ".test"})
 _NON_COMPONENT_FILES = frozenset(
-    {"main.tsx", "main.jsx", "index.tsx", "index.jsx", "vite-env.d.ts"}
+    {
+        "main.tsx",
+        "main.jsx",
+        "index.tsx",
+        "index.jsx",
+        "vite-env.d.ts",
+        "_app.tsx",
+        "_app.jsx",
+        "_document.tsx",
+        "_document.jsx",
+        "layout.tsx",
+        "layout.jsx",
+        "loading.tsx",
+        "loading.jsx",
+        "error.tsx",
+        "error.jsx",
+        "global-error.tsx",
+        "global-error.jsx",
+        "not-found.tsx",
+        "not-found.jsx",
+        "template.tsx",
+        "template.jsx",
+        "default.tsx",
+        "default.jsx",
+        "route.tsx",
+        "route.jsx",
+        "opengraph-image.tsx",
+        "icon.tsx",
+        "apple-icon.tsx",
+        "+layout.svelte",
+        "+error.svelte",
+    }
 )
+_ROUTE_PAGE_BASENAMES = frozenset({"page.tsx", "page.jsx", "+page.svelte"})
+_FRAMEWORK_UI_CONFIGS = (
+    "angular.json",
+    "svelte.config.js",
+    "svelte.config.ts",
+    "svelte.config.mjs",
+    "next.config.js",
+    "next.config.ts",
+    "next.config.mjs",
+)
+_SRC_UI_SUBDIRS = ("components", "views", "pages", "routes", "lib", "app")
 _HOOK_FILE_RE = re.compile(r"^use[A-Z].*\.(?:tsx|jsx)$")
 _JS_COMMENT_OR_STR_RE = re.compile(
     r"(\"(?:\\.|[^\"\\])*\"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`)"
@@ -73,11 +118,17 @@ def _strip_compound_suffix(path_or_name: str) -> str:
     return stem
 
 
-def _is_ui_component(filename: str) -> bool:
+def _is_excluded_ui_filename(filename: str) -> bool:
     if filename.endswith((".d.ts", *_UNIT_SUFFIXES)):
+        return True
+    return filename in _NON_COMPONENT_FILES or bool(_HOOK_FILE_RE.match(filename))
+
+
+def _is_ui_component(filename: str) -> bool:
+    if _is_excluded_ui_filename(filename):
         return False
-    if filename in _NON_COMPONENT_FILES or _HOOK_FILE_RE.match(filename):
-        return False
+    if filename.endswith(".component.ts"):
+        return True
     _, ext = os.path.splitext(filename)
     return ext in _UI_EXTENSIONS
 
@@ -101,19 +152,55 @@ def _scan_test_dir_files(test_dirs: list[Path]) -> set[str]:
     return unit_files_set
 
 
-def _collect_frontend_roots(repo_root: Path) -> list[tuple[Path, Path | None]]:
+def _has_ui_framework_config(base: Path) -> bool:
+    return any((base / cfg).is_file() for cfg in _FRAMEWORK_UI_CONFIGS)
+
+
+def _dir_has_ui_markup(directory: Path) -> bool:
+    return directory.is_dir() and any(
+        p.suffix in _UI_EXTENSIONS for p in _iter_files([directory])
+    )
+
+
+def _resolve_stack_ui_dirs(stack_dir: Path) -> list[Path]:
+    found: list[Path] = []
+    if (stack_dir / "src").exists():
+        found.append(stack_dir / "src")
+    if (stack_dir / "package.json").is_file() and _dir_has_ui_markup(stack_dir / "app"):
+        found.append(stack_dir / "app")
+    return found
+
+
+def _collect_stack_roots(repo_root: Path) -> list[tuple[Path, Path | None]]:
     roots: list[tuple[Path, Path | None]] = []
     for stack_name in ("vue3", "react-frontend", "frontend"):
-        stack_src = repo_root / stack_name / "src"
-        if stack_src.exists():
-            roots.append((stack_src, repo_root / stack_name))
+        stack_dir = repo_root / stack_name
+        for ui_dir in _resolve_stack_ui_dirs(stack_dir):
+            roots.append((ui_dir, stack_dir))
+    return roots
+
+
+def _should_include_root_src(repo_root: Path, root_src: Path) -> bool:
+    if not root_src.exists():
+        return False
+    has_ui_sub = any((root_src / d).exists() for d in _SRC_UI_SUBDIRS)
+    if not has_ui_sub and not _has_ui_framework_config(repo_root):
+        return False
+    return (repo_root / "package.json").is_file() or any(
+        (root_src / d).exists() for d in ("components", "views", "pages", "routes")
+    )
+
+
+def _collect_frontend_roots(repo_root: Path) -> list[tuple[Path, Path | None]]:
+    roots = _collect_stack_roots(repo_root)
+    if roots:
+        return roots
     root_src = repo_root / "src"
-    if (
-        not roots
-        and root_src.exists()
-        and any((root_src / d).exists() for d in ("components", "views", "pages"))
-    ):
+    if _should_include_root_src(repo_root, root_src):
         roots.append((root_src, None))
+    root_app = repo_root / "app"
+    if (repo_root / "package.json").is_file() and _dir_has_ui_markup(root_app):
+        roots.append((root_app, None))
     return roots
 
 
@@ -152,11 +239,60 @@ def _candidate_unit_names(name: str) -> set[str]:
     return candidates
 
 
+def _clean_route_segment(seg: str) -> str:
+    if seg.startswith("(") and seg.endswith(")"):
+        return ""
+    cleaned = seg.strip("[]").lstrip(".")
+    return cleaned.split("=", 1)[0]
+
+
+def _collect_route_page_segments(uf: str) -> list[str]:
+    segs: list[str] = []
+    for seg in reversed(Path(uf).parent.parts):
+        if seg in ("app", "routes", "src", "frontend"):
+            break
+        cleaned = _clean_route_segment(seg)
+        if cleaned:
+            segs.append(cleaned)
+    segs.reverse()
+    return segs
+
+
+def _extract_route_page_segment(uf: str) -> str:
+    segs = _collect_route_page_segments(uf)
+    if not segs:
+        return "index"
+    if Path(uf).parent.name.startswith("[") and len(segs) >= 2:
+        return f"{segs[-2]}-{segs[-1]}"
+    return segs[-1]
+
+
+def _has_colocated_stem_unit(uf_dir: str, stems: tuple[str, ...]) -> bool:
+    sub_dirs = (uf_dir, os.path.join(uf_dir, "__tests__"))
+    return any(
+        os.path.exists(os.path.join(d, f"{stem}{sfx}"))
+        for d in sub_dirs
+        for stem in stems
+        for sfx in _UNIT_SUFFIXES
+    )
+
+
+def _route_page_global_candidates(seg: str) -> set[str]:
+    pascal = "".join(part.capitalize() for part in re.split(r"[-_]", seg) if part)
+    stems = (f"{seg}.page", f"{seg}-page", f"{seg}Page", f"{pascal}Page")
+    return {f"{stem}{sfx}" for stem in stems for sfx in _UNIT_SUFFIXES}
+
+
 def _has_direct_unit(uf: str, name: str, unit_basenames: set[str]) -> bool:
-    uf_stem = _strip_compound_suffix(uf)
-    for sfx in _UNIT_SUFFIXES:
-        if os.path.exists(f"{uf_stem}{sfx}"):
+    base = os.path.basename(uf)
+    if base in _ROUTE_PAGE_BASENAMES:
+        seg = _extract_route_page_segment(uf)
+        if _has_colocated_stem_unit(os.path.dirname(uf), ("page", "+page", seg)):
             return True
+        return bool(_route_page_global_candidates(seg) & unit_basenames)
+    uf_stem = _strip_compound_suffix(uf)
+    if _has_colocated_stem_unit(os.path.dirname(uf), (os.path.basename(uf_stem),)):
+        return True
     return bool(_candidate_unit_names(name) & unit_basenames)
 
 
@@ -168,21 +304,56 @@ def _strip_js_comments(content: str) -> str:
     )
 
 
-def _build_usage_patterns(base: str, name: str) -> tuple[re.Pattern[str], ...]:
+def _derive_symbol_variants(name: str) -> tuple[str, ...]:
+    if not name.endswith(".component"):
+        return (name,)
+    raw = name.removesuffix(".component")
+    pascal = "".join(part.capitalize() for part in re.split(r"[-_.]", raw) if part)
+    return (name, f"{pascal}Component") if pascal else (name,)
+
+
+def _resolve_route_import_prefix(uf: str) -> str:
+    parts = Path(uf).parent.parts
+    if not parts:
+        return "app"
+    trailing: list[str] = []
+    for part in reversed(parts):
+        trailing.append(re.escape(part))
+        if not part.startswith(("[", "(", "@")):
+            break
+    trailing.reverse()
+    return "/".join(trailing)
+
+
+def _build_route_page_patterns(uf: str) -> tuple[re.Pattern[str], ...]:
+    route_prefix = _resolve_route_import_prefix(uf)
+    page_stem = re.escape(os.path.splitext(os.path.basename(uf))[0])
+    route_import_re = re.compile(
+        rf"['\"][^'\"]*{route_prefix}/{page_stem}(?:\.[a-zA-Z0-9]+)?['\"]"
+    )
+    return (route_import_re,)
+
+
+def _build_usage_patterns(
+    uf: str, base: str, name: str
+) -> tuple[re.Pattern[str], ...]:
+    if base in _ROUTE_PAGE_BASENAMES:
+        return _build_route_page_patterns(uf)
     esc_base = re.escape(base)
-    esc_name = re.escape(name)
+    sym_alts = "|".join(re.escape(sym) for sym in _derive_symbol_variants(name))
     import_path_re = re.compile(
         rf"\bimport(?:\s+(?!type\b)[^;\n]*?\bfrom\s+|\s*\(\s*|\s+)"
-        rf"['\"][^'\"]*(?<=[\"'/])(?:{esc_base}|{esc_name}(?:\.[a-zA-Z0-9]+)?)['\"]"
+        rf"['\"][^'\"]*(?<=[\"'/])(?:{esc_base}|{re.escape(name)}(?:\.[a-zA-Z0-9]+)?)['\"]"
     )
     import_spec_re = re.compile(
         rf"\bimport\s+(?!type\b)"
-        rf"(?:{esc_name}\b|\{{[^}}]*\b{esc_name}\b[^}}]*\}})"
+        rf"(?:(?:{sym_alts})\b|\{{[^}}]*\b(?:{sym_alts})\b[^}}]*\}})"
         rf"(?:\s*,\s*(?:\{{[^}}]*\}}|\*\s+as\s+\w+))?\s+\bfrom\s+['\"][^'\"]+['\"]"
     )
-    jsx_tag_re = re.compile(rf"(?<![\w$])<{esc_name}(?:[\s/>.]|$)")
+    jsx_tag_re = re.compile(rf"(?<![\w$])<(?:{sym_alts})(?:[\s/>.]|$)")
     mount_call_re = re.compile(
-        rf"\b(?:mount|shallowMount|render|createElement|h)\s*\(\s*<?\s*{esc_name}\b"
+        rf"\b(?:mount|shallowMount|render|createElement|h|createComponent)"
+        rf"\s*(?:<[^>]+>)?\s*\(\s*<?\s*(?:{sym_alts})\b"
     )
     return (import_path_re, import_spec_re, jsx_tag_re, mount_call_re)
 
@@ -199,12 +370,13 @@ def _matches_any_pattern(cleaned: str, patterns: tuple[re.Pattern[str], ...]) ->
 
 
 def _is_referenced_in_units(
+    uf: str,
     base: str,
     name: str,
     unit_files: list[str],
     cleaned_cache: dict[str, str],
 ) -> bool:
-    patterns = _build_usage_patterns(base, name)
+    patterns = _build_usage_patterns(uf, base, name)
     for unit_f in unit_files:
         cleaned = cleaned_cache.get(unit_f)
         if cleaned is None:
@@ -231,7 +403,7 @@ def _find_orphan_components(
         base = os.path.basename(uf)
         name = _strip_compound_suffix(base)
         if _has_direct_unit(uf, name, unit_basenames) or _is_referenced_in_units(
-            base, name, unit_files, cache
+            uf, base, name, unit_files, cache
         ):
             continue
         orphans.append(os.path.relpath(uf, repo_root))

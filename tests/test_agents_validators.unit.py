@@ -520,6 +520,164 @@ def test_verify_alembic_orm_parity_all_branches(
     assert mod.verify_revision_id_lengths(versions_dir) == []
 
 
+def test_verify_alembic_orm_parity_django_models_and_migrations(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Valida modelos ORM Django (models.Model, Meta, apps.py) y migraciones."""
+    scripts_dir = str((REPO_ROOT / ".agents" / "scripts").resolve())
+    monkeypatch.setattr(sys, "path", [p for p in sys.path if p != scripts_dir])
+    mod = _load_script_module(
+        "verify_django_orm_parity", "verify_alembic_orm_parity.py"
+    )
+    dj_ws = tmp_path / "django_orm_ws"
+    billing_dir = dj_ws / "billing"
+    catalog_models = dj_ws / "catalog" / "models"
+    billing_dir.mkdir(parents=True)
+    catalog_models.mkdir(parents=True)
+
+    (billing_dir / "apps.py").write_text(
+        "from django.apps import AppConfig\n"
+        "class BillingConfig(AppConfig):\n"
+        "    name = 'apps.billing'\n"
+        "    label = 'bill'\n",
+        encoding="utf-8",
+    )
+    (billing_dir / "models.py").write_text(
+        "from django.db import models\n"
+        "from django.db.models import Model\n"
+        "class DirectBase(Model):\n"
+        "    class Meta:\n"
+        "        abstract = True\n"
+        "class BaseAudit(models.Model):\n"
+        "    class Meta:\n"
+        "        abstract = True\n"
+        "class ReadOnlyView(models.Model):\n"
+        "    class Meta:\n"
+        "        managed = False\n"
+        "class Invoice(models.Model):\n"
+        "    pass\n"
+        "class InvoiceProxy(models.Model):\n"
+        "    class Meta:\n"
+        "        proxy = True\n"
+        "class SubModel(pkg[0]):\n"
+        "    pass\n"
+        "class LedgerEntry(models.Model):\n"
+        "    class Meta:\n"
+        '        db_table = \'"custom_ledger"\'\n'
+        "class SharedTag(models.Model):\n"
+        "    class Meta:\n"
+        "        app_label = 'core'\n"
+        "class PlainHelper:\n"
+        "    pass\n",
+        encoding="utf-8",
+    )
+    (dj_ws / "catalog" / "apps.py").write_text(
+        "class EmptyHelper:\n    pass\n"
+        "class CatalogConfig:\n"
+        "    name = 'domains.shop_cat'\n",
+        encoding="utf-8",
+    )
+    (dj_ws / "src" / "models").mkdir(parents=True)
+    (dj_ws / "src" / "models" / "helper.py").write_text(
+        "# mention django in comment without importing it\nx = 1\n",
+        encoding="utf-8",
+    )
+    (dj_ws / "badapp").mkdir()
+    (dj_ws / "badapp" / "apps.py").write_text("def broken(:\n", encoding="utf-8")
+    (dj_ws / "nolabel").mkdir()
+    (dj_ws / "nolabel" / "apps.py").write_text(
+        "class Plain:\n    pass\n", encoding="utf-8"
+    )
+    assert mod._parse_apps_py_label(dj_ws / "nolabel" / "apps.py") is None
+    (dj_ws / "badapp" / "models.py").write_text(
+        "# mention django only in comment\ny = 2\n", encoding="utf-8"
+    )
+    (catalog_models / "__init__.py").write_text("", encoding="utf-8")
+    (catalog_models / "product.py").write_text(
+        "import django.db.models as m\n"
+        "class Product(m.Model):\n"
+        "    pass\n"
+        "class RenamedItem(m.Model):\n"
+        "    pass\n"
+        "class SqlCreated(m.Model):\n"
+        "    class Meta:\n"
+        "        db_table = 'raw_sql_tbl'\n",
+        encoding="utf-8",
+    )
+
+    assert mod.main(dj_ws) == 1
+    assert "modelos ORM Django huérfanos" in capsys.readouterr().out
+
+    (billing_dir / "migrations").mkdir()
+    (billing_dir / "migrations" / "0001_initial.py").write_text(
+        "from django.db import migrations\n"
+        "class Migration(migrations.Migration):\n"
+        "    operations = [\n"
+        "        migrations.CreateModel(name='Invoice', fields=[]),\n"
+        "        migrations.CreateModel(\n"
+        "            name='Unmanaged', fields=[], options={'managed': False}\n"
+        "        ),\n"
+        "        migrations.CreateModel(name='LedgerEntry', fields=[]),\n"
+        "        migrations.AlterModelTable(\n"
+        "            name='LedgerEntry', table='custom_ledger'\n"
+        "        ),\n"
+        "        migrations.CreateModel(\n"
+        "            name='SharedTag',\n"
+        "            fields=[],\n"
+        "            options={'db_table': 'core_sharedtag'},\n"
+        "        ),\n"
+        "        migrations.CreateModel(name='Obsolete', fields=[]),\n"
+        "        migrations.DeleteModel(name='Obsolete'),\n"
+        "    ]\n",
+        encoding="utf-8",
+    )
+    (billing_dir / "migrations" / "0002_broken.py").write_text(
+        "def broken(:\n", encoding="utf-8"
+    )
+    (dj_ws / "catalog" / "migrations").mkdir()
+    (dj_ws / "catalog" / "migrations" / "0001_initial.py").write_text(
+        "from django.db import migrations\n"
+        "from django.db.migrations import CreateModel\n"
+        "class Migration(migrations.Migration):\n"
+        "    operations = [\n"
+        "        CreateModel(name='Product', fields=[]),\n"
+        "        CreateModel(),\n"
+        "        migrations.DeleteModel(),\n"
+        "        migrations.RenameModel('OnlyOld'),\n"
+        "        migrations.AlterModelTable(),\n"
+        "        CreateModel(\n"
+        "            name='CustomOld', fields=[], options={'db_table': 'c_tbl'}\n"
+        "        ),\n"
+        "        migrations.RenameModel('CustomOld', 'CustomNew'),\n"
+        "        migrations.DeleteModel(name='CustomNew'),\n"
+        "        migrations.CreateModel(name='OldItem', fields=[]),\n"
+        "        migrations.RenameModel(\n"
+        "            old_name='OldItem', new_name='RenamedItem'\n"
+        "        ),\n"
+        "        migrations.RunSQL('CREATE TABLE raw_sql_tbl (id int);'),\n"
+        "        get_op()(),\n"
+        "    ]\n",
+        encoding="utf-8",
+    )
+    assert mod.main(dj_ws) == 0
+    assert "tablas ORM Django" in capsys.readouterr().out
+    assert mod._try_django_orm_validation(None) is None
+    assert (
+        mod._extract_django_migration_ops(dj_ws / "missing.py", "cat", {}) == ()
+    )
+
+    # Error de sintaxis en models.py Django falla de forma segura
+    broken_ws = tmp_path / "broken_dj"
+    (broken_ws / "app").mkdir(parents=True)
+    (broken_ws / "app" / "models.py").write_text(
+        "from django.db import models\ndef bad(:\n", encoding="utf-8"
+    )
+    assert mod.main(broken_ws) == 1
+    assert "Error de sintaxis" in capsys.readouterr().out
+
+
 def test_inspect_blast_radius_computes_callers_and_callees() -> None:
     mod = _load_script_module("inspect_blast_radius", "inspect_blast_radius.py")
     graph = {

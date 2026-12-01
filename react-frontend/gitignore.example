@@ -6,6 +6,10 @@ node_modules/
 # Build outputs
 dist/
 dist-ssr/
+.next/
+.output/
+.svelte-kit/
+.angular/
 build/
 *.tsbuildinfo
 

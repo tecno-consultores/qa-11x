@@ -3,7 +3,7 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { reportDebugCatchError } from '../../utils/diagnosticFormatter.js';
+import { pickAt, reportDebugCatchError } from '../../utils/diagnosticFormatter.js';
 import { STATIC_OPENAPI_FILENAMES, STATIC_OPENAPI_SUBDIRS } from './apiDocsDetector.js';
 import { extractDotnetProviderArtifacts } from './dotnetExtractor.js';
 import {
@@ -28,12 +28,15 @@ import {
 } from './types.js';
 
 const PY_EXTS: ReadonlySet<string> = new Set(['.py']);
-const NODE_EXTS: ReadonlySet<string> = new Set(['.ts', '.js', '.mjs', '.cjs']);
+const NODE_EXTS: ReadonlySet<string> = new Set(['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs']);
 const PHP_EXTS: ReadonlySet<string> = new Set(['.php']);
 
 const HTTP_VERBS_SET: ReadonlySet<string> = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']);
 const FW_FASTAPI = 'fastapi';
+const FW_DJANGO = 'django';
 const FW_NODE = 'node-http';
+const FW_NEXTJS = 'nextjs';
+const FW_SVELTEKIT = 'sveltekit';
 const FW_NESTJS = 'nestjs';
 const FW_PHP = 'php';
 const FW_OPENAPI = 'openapi';
@@ -54,7 +57,8 @@ const PY_DECORATOR_HEAD_RE = /^@([a-z_]\w*)\.(get|post|put|patch|delete)\(/i;
 const PY_METHODS_KW_RE = /\bmethods\s*=\s*[[(]([^)\]]+)[\])]/;
 const PY_MODEL_CLASS_RE =
   /^\s*class\s+([A-Z]\w*)\s*\(([^)\r\n]{1,120})\)/;
-const PY_MODEL_BASE_RE = /\b(?:BaseModel|SQLModel|Base|TypedDict|DeclarativeBase)\b/;
+const PY_MODEL_BASE_RE =
+  /\b(?:BaseModel|SQLModel|Base|TypedDict|DeclarativeBase|models\.Model|Model|AbstractUser|Serializer|ModelSerializer)\b/;
 const PY_DATACLASS_NAME_RE = /^\s*class\s+([A-Z]\w*)\b/;
 
 const NODE_ROUTE_RE =
@@ -74,8 +78,10 @@ const NODE_EXPORT_TYPE_RE = /^export\s+(?:interface|type|class)\s+([A-Z]\w*)\b/;
 const NODE_ZOD_SCHEMA_RE = /^const\s+([A-Z]\w*)\s*=\s*z\.object\(/;
 
 const PHP_ROUTE_STATIC_RE = /\bRoute::(get|post|put|patch|delete)\(\s*['"]([^'"]+)['"]/i;
-const PHP_ROUTE_API_RES_RE = /\bRoute::apiResource\(\s*['"]([^'"]+)['"]/i;
-const PHP_ROUTE_PREFIX_RE = /\bRoute::prefix\(\s*['"]([^'"]+)['"]\)/;
+const PHP_ROUTE_CHAIN_VERB_RE = /->\s*(get|post|put|patch|delete)\(\s*['"]([^'"]+)['"]/i;
+const PHP_ROUTE_API_RES_RE = /(?:\bRoute::|->\s*)(?:apiResource|resource)\(\s*['"]([^'"]+)['"]/i;
+const PHP_ROUTE_PLURAL_RES_RE = /(?:\bRoute::|->\s*)(?:apiResources|resources)\(\s*\[([^\]]+)\]/i;
+const PHP_ROUTE_PREFIX_RE = /\bprefix\(\s*['"]([^'"]+)['"]\)/;
 const PHP_SLIM_ROUTE_RE = /\$(?:app|router|group)->(get|post|put|patch|delete)\(\s*['"]([^'"]+)['"]/i;
 const PHP_ATTR_ROUTE_PATH_RE = /#\[Route\(\s*['"]([^'"]+)['"]/;
 const PHP_ATTR_METHODS_RE = /\bmethods\s*:\s*\[([^\]]+)\]/;
@@ -249,20 +255,44 @@ function collectPythonImportTargets(
   return aliasToTarget;
 }
 
+function collectDjangoLineIncludes(
+  line: string,
+  relFile: string,
+  pyFilesSet: ReadonlySet<string>
+): Array<readonly [string, string, string]> {
+  const out: Array<readonly [string, string, string]> = [];
+  const djIncRe = /\b(?:re_)?path\(\s*r?['"]([^'"]*)['"]\s*,\s*include\(\s*['"]([^'"]+)['"]/g;
+  let djInc: RegExpExecArray | null;
+  while ((djInc = djIncRe.exec(line)) !== null) {
+    if (djInc[1] !== undefined && djInc[2]) {
+      const modRel =
+        resolvePythonModuleToRelFile(djInc[2], relFile, pyFilesSet) ??
+        `${djInc[2].replace(/\./g, '/')}.py`;
+      out.push([relFile, modRel, djInc[1]]);
+    }
+  }
+  return out;
+}
+
 function collectFilePyIncludeLinks(
   lines: readonly string[],
   relFile: string,
-  aliasToTarget: ReadonlyMap<string, string>
+  aliasToTarget: ReadonlyMap<string, string>,
+  pyFilesSet: ReadonlySet<string>
 ): Array<readonly [string, string, string]> {
   const links: Array<readonly [string, string, string]> = [];
   for (let i = 0; i < lines.length; i += 1) {
-    if (!(lines[i] ?? '').includes('include_router(')) continue;
-    const snippet = joinCallWindow(lines, i);
-    const inc = PY_INCLUDE_CALL_RE.exec(snippet);
-    const pref = inc ? PY_PREFIX_KW_RE.exec(snippet) : null;
-    if (!inc?.[1] || !pref?.[1]) continue;
-    const token = inc[1].split('.')[0] ?? inc[1];
-    links.push([relFile, aliasToTarget.get(token) ?? token, pref[1]]);
+    const line = lines[i] ?? '';
+    if (line.includes('include_router(')) {
+      const snippet = joinCallWindow(lines, i);
+      const inc = PY_INCLUDE_CALL_RE.exec(snippet);
+      const pref = inc ? PY_PREFIX_KW_RE.exec(snippet) : null;
+      if (inc?.[1] && pref?.[1]) {
+        const token = inc[1].split('.')[0] ?? inc[1];
+        links.push([relFile, aliasToTarget.get(token) ?? token, pref[1]]);
+      }
+    }
+    links.push(...collectDjangoLineIncludes(line, relFile, pyFilesSet));
   }
   return links;
 }
@@ -276,7 +306,7 @@ function collectPythonGlobalPrefixes(
   for (const relFile of pyFiles) {
     const lines = readSourceLines(projectAbs, relFile);
     const aliasToTarget = collectPythonImportTargets(lines, relFile, pyFilesSet);
-    directLinks.push(...collectFilePyIncludeLinks(lines, relFile, aliasToTarget));
+    directLinks.push(...collectFilePyIncludeLinks(lines, relFile, aliasToTarget, pyFilesSet));
   }
   return propagatePrefixHops(directLinks);
 }
@@ -327,6 +357,75 @@ function scanPythonAddApiRoute(line: string, lineNo: number, state: PyScanState)
   }
 }
 
+function normalizeDjangoPatternSubpath(raw: string): string {
+  let start = 0;
+  while (start < raw.length && raw[start] === '^') start += 1;
+  let end = raw.length;
+  while (end > start && raw[end - 1] === '$') end -= 1;
+  const trimmed = raw.slice(start, end);
+  let out = '';
+  let cursor = 0;
+  while (cursor < trimmed.length) {
+    const open = trimmed.indexOf('<', cursor);
+    const close = open >= 0 ? trimmed.indexOf('>', open + 1) : -1;
+    if (open === -1 || close === -1) {
+      out += trimmed.slice(cursor);
+      break;
+    }
+    out += trimmed.slice(cursor, open);
+    const inner = trimmed.slice(open + 1, close).trim();
+    const parts = inner.split(':');
+    const name = parts[parts.length - 1] ?? '';
+    out += /^[A-Za-z_]\w*$/.test(name) ? `{${name}}` : trimmed.slice(open, close + 1);
+    cursor = close + 1;
+  }
+  return out;
+}
+
+function scanDjangoUrlLine(line: string, lineNo: number, state: PyScanState): void {
+  if (!state.relFile.endsWith('urls.py')) return;
+  const regM = /\b\w+\.register\(\s*r?['"]([^'"]+)['"]/.exec(line);
+  if (regM?.[1]) {
+    const base = joinRoutePaths(state.outerPrefix, regM[1]);
+    const item = joinRoutePaths(base, '{id}');
+    const drfOps: ReadonlyArray<readonly [HttpVerb, string]> = [
+      ['GET', base],
+      ['POST', base],
+      ['GET', item],
+      ['PUT', item],
+      ['PATCH', item],
+      ['DELETE', item],
+    ];
+    for (const [method, p] of drfOps) {
+      pushEndpoint(state.collector, {
+        method,
+        path: p,
+        framework: FW_DJANGO,
+        source_kind: 'code',
+        file: state.relFile,
+        line: lineNo,
+      });
+    }
+    return;
+  }
+  const pathRe = /\b(?:re_)?path\(\s*r?['"]([^'"]*)['"]\s*,\s*(?!include\b)([A-Za-z_][\w.]*)/g;
+  let pathM: RegExpExecArray | null;
+  while ((pathM = pathRe.exec(line)) !== null) {
+    if (!pathM[2]?.includes('admin.site')) {
+      const normSub = normalizeDjangoPatternSubpath(pathM[1] ?? '');
+      const fullPath = joinRoutePaths(state.outerPrefix, normSub);
+      pushEndpoint(state.collector, {
+        method: 'GET',
+        path: fullPath,
+        framework: FW_DJANGO,
+        source_kind: 'code',
+        file: state.relFile,
+        line: lineNo,
+      });
+    }
+  }
+}
+
 function scanPythonRouteLine(lines: readonly string[], lineIdx: number, state: PyScanState): void {
   const line = lines[lineIdx] ?? '';
   const lineNo = lineIdx + 1;
@@ -360,6 +459,7 @@ function scanPythonRouteLine(lines: readonly string[], lineIdx: number, state: P
     }
   }
   scanPythonAddApiRoute(line, lineNo, state);
+  scanDjangoUrlLine(line, lineNo, state);
 }
 
 function scanPythonModelLine(line: string, trimmed: string, lineNo: number, state: PyScanState): void {
@@ -585,6 +685,93 @@ function scanNodeExpressOrFastify(
   });
 }
 
+function trimBracketRouteParam(raw: string): string {
+  let start = 0;
+  while (start < raw.length && (raw[start] === '[' || raw[start] === '.')) start += 1;
+  let end = raw.length;
+  while (end > start && raw[end - 1] === ']') end -= 1;
+  return raw.slice(start, end);
+}
+
+function resolveFullstackJsRouteInfo(
+  relFile: string
+): { readonly path: string; readonly framework: string } | null {
+  const parts = relFile.replace(/\\/g, '/').split('/');
+  const last = parts[parts.length - 1] ?? '';
+  const isNext = /^route\.(ts|tsx|js|jsx)$/.test(last);
+  const isSvelte = last === '+server.ts' || last === '+server.js';
+  if (!isNext && !isSvelte) return null;
+  const rootIdx = isNext ? parts.indexOf('app') : parts.indexOf('routes');
+  if (rootIdx < 0 || rootIdx >= parts.length - 1) return null;
+  const segs = parts
+    .slice(rootIdx + 1, -1)
+    .filter((s) => !(s.startsWith('(') && s.endsWith(')')) && !s.startsWith('@'))
+    .map((s) =>
+      s.startsWith('[') && s.endsWith(']')
+        ? `{${trimBracketRouteParam(s).split('=')[0] ?? 'param'}}`
+        : s
+    );
+  return {
+    path: segs.length > 0 ? `/${segs.join('/')}` : '/',
+    framework: isNext ? FW_NEXTJS : FW_SVELTEKIT,
+  };
+}
+
+function extractFinalExportedName(rawItem: string): string {
+  const trimmed = rawItem.trim();
+  const withoutType = trimmed.startsWith('type ') ? '' : trimmed;
+  if (!withoutType) return '';
+  const asIdx = withoutType.lastIndexOf(' as ');
+  if (asIdx >= 0) return withoutType.slice(asIdx + 4).trim();
+  const colonIdx = withoutType.lastIndexOf(':');
+  return colonIdx >= 0 ? withoutType.slice(colonIdx + 1).trim() : withoutType;
+}
+
+function collectBraceExportVerbsInLine(line: string, out: HttpVerb[]): void {
+  if (!line.includes('export') || /\bexport\s+type\b/.test(line)) return;
+  const openIdx = line.indexOf('{');
+  const closeIdx = line.indexOf('}', openIdx + 1);
+  if (openIdx < 0 || closeIdx < 0) return;
+  for (const part of line.slice(openIdx + 1, closeIdx).split(',')) {
+    const token = extractFinalExportedName(part);
+    if (HTTP_VERBS_SET.has(token) && !out.includes(token as HttpVerb)) {
+      out.push(token as HttpVerb);
+    }
+  }
+}
+
+function collectExportedVerbsInLine(line: string): HttpVerb[] {
+  const out: HttpVerb[] = [];
+  const direct = /\bexport\s+(?:async\s+function|function|const|let)\s+(GET|POST|PUT|PATCH|DELETE)\b/.exec(
+    line
+  );
+  if (direct?.[1]) {
+    out.push(direct[1] as HttpVerb);
+  }
+  collectBraceExportVerbsInLine(line, out);
+  return out;
+}
+
+function scanFullstackJsServerLine(
+  line: string,
+  lineNo: number,
+  relFile: string,
+  collector: ProviderCollector
+): void {
+  const info = resolveFullstackJsRouteInfo(relFile);
+  if (!info) return;
+  for (const verb of collectExportedVerbsInLine(line)) {
+    pushEndpoint(collector, {
+      method: verb,
+      path: info.path,
+      framework: info.framework,
+      source_kind: 'code',
+      file: relFile,
+      line: lineNo,
+    });
+  }
+}
+
 function scanNodeLine(
   lines: readonly string[],
   lineIdx: number,
@@ -594,6 +781,7 @@ function scanNodeLine(
   if (scanNodeNestDecorators(lines, lineIdx, relFile, state)) return;
   scanNodeExpressOrFastify(lines, lineIdx, relFile, state);
   const line = lines[lineIdx] ?? '';
+  scanFullstackJsServerLine(line, lineIdx + 1, relFile, state.collector);
   const trimmed = line.trim();
   const withoutExport = trimmed.startsWith('export ') ? trimmed.slice(7).trim() : trimmed;
   const modelMatch = NODE_EXPORT_TYPE_RE.exec(trimmed) ?? NODE_ZOD_SCHEMA_RE.exec(withoutExport);
@@ -660,6 +848,8 @@ interface PhpPrefixGroup {
 interface PhpScanState {
   readonly basePrefix: string;
   readonly groupStack: PhpPrefixGroup[];
+  classPrefix: string;
+  pendingAttrPath: string;
   braceDepth: number;
   readonly collector: ProviderCollector;
 }
@@ -696,6 +886,40 @@ function updatePhpScopeDepth(line: string, state: PhpScanState): void {
   }
 }
 
+function matchPhpVerbLine(line: string): RegExpExecArray | null {
+  const direct = PHP_ROUTE_STATIC_RE.exec(line) ?? PHP_SLIM_ROUTE_RE.exec(line);
+  if (direct) return direct;
+  return line.includes('Route::') ? PHP_ROUTE_CHAIN_VERB_RE.exec(line) : null;
+}
+
+function scanPhpResourceDeclarations(
+  line: string,
+  activePrefix: string,
+  relFile: string,
+  ctx: { readonly lineNo: number; readonly collector: ProviderCollector }
+): void {
+  if (!line.includes('Route::')) return;
+  const apiResMatch = PHP_ROUTE_API_RES_RE.exec(line);
+  if (apiResMatch?.[1]) {
+    expandLaravelApiResource(
+      joinRoutePaths(activePrefix, apiResMatch[1]),
+      relFile,
+      ctx.lineNo,
+      ctx.collector
+    );
+  }
+  const pluralMatch = PHP_ROUTE_PLURAL_RES_RE.exec(line);
+  if (!pluralMatch?.[1]) return;
+  for (const entry of pluralMatch[1].matchAll(/['"]([^'"]+)['"]\s*=>/g)) {
+    expandLaravelApiResource(
+      joinRoutePaths(activePrefix, pickAt(entry, 1)),
+      relFile,
+      ctx.lineNo,
+      ctx.collector
+    );
+  }
+}
+
 function scanPhpDirectRoutes(
   lines: readonly string[],
   lineIdx: number,
@@ -704,48 +928,77 @@ function scanPhpDirectRoutes(
 ): void {
   const line = lines[lineIdx] ?? '';
   const lineNo = lineIdx + 1;
-  const prefMatch = PHP_ROUTE_PREFIX_RE.exec(line);
-  if (prefMatch?.[1]) {
+  const prefMatch = line.includes('Route::') ? PHP_ROUTE_PREFIX_RE.exec(line) : null;
+  const inlinePrefix = prefMatch?.[1] && !line.includes('{') ? prefMatch[1] : '';
+  if (prefMatch?.[1] && line.includes('{')) {
     state.groupStack.push({ prefix: prefMatch[1], depth: state.braceDepth });
   }
-  const activePrefix = resolveCurrentPhpPrefix(state);
-  const staticMatch = PHP_ROUTE_STATIC_RE.exec(line) ?? PHP_SLIM_ROUTE_RE.exec(line);
-  if (staticMatch?.[1] && staticMatch[2]) {
-    const verb = toHttpVerb(staticMatch[1]);
-    if (verb) {
-      const fullPath = joinRoutePaths(activePrefix, staticMatch[2]);
-      const meta = extractPhpEndpointMeta(lines, lineIdx, fullPath);
-      pushEndpoint(state.collector, {
-        method: verb,
-        path: fullPath,
-        framework: FW_PHP,
-        source_kind: 'code',
-        file: relFile,
-        line: lineNo,
-        ...meta,
-      });
-    }
+  const baseActive = resolveCurrentPhpPrefix(state);
+  const activePrefix = inlinePrefix ? joinRoutePaths(baseActive, inlinePrefix) : baseActive;
+  const staticMatch = matchPhpVerbLine(line);
+  const verb = staticMatch?.[1] ? toHttpVerb(staticMatch[1]) : null;
+  if (verb && staticMatch?.[2]) {
+    const fullPath = joinRoutePaths(activePrefix, staticMatch[2]);
+    const meta = extractPhpEndpointMeta(lines, lineIdx, fullPath);
+    pushEndpoint(state.collector, {
+      method: verb,
+      path: fullPath,
+      framework: FW_PHP,
+      source_kind: 'code',
+      file: relFile,
+      line: lineNo,
+      ...meta,
+    });
   }
-  const apiResMatch = PHP_ROUTE_API_RES_RE.exec(line);
-  if (apiResMatch?.[1]) {
-    expandLaravelApiResource(joinRoutePaths(activePrefix, apiResMatch[1]), relFile, lineNo, state.collector);
-  }
+  scanPhpResourceDeclarations(line, activePrefix, relFile, { lineNo, collector: state.collector });
 }
 
-function scanPhpAttributesAndModels(line: string, lineNo: number, relFile: string, state: PhpScanState): void {
+const PHP_CLASS_MODIFIERS = new Set(['final', 'readonly', 'abstract']);
+
+function isPhpClassLine(trimmedLine: string): boolean {
+  const tokens = trimmedLine.split(/\s+/);
+  let idx = 0;
+  while (idx < tokens.length && PHP_CLASS_MODIFIERS.has(tokens[idx] ?? '')) {
+    idx += 1;
+  }
+  return tokens[idx] === 'class' && /^\w+/.test(tokens[idx + 1] ?? '');
+}
+
+function isSymfonyClassFollowing(lines: readonly string[], lineIdx: number): boolean {
+  for (let k = lineIdx + 1; k < Math.min(lines.length, lineIdx + 5); k += 1) {
+    const nextTrim = (lines[k] ?? '').trim();
+    if (!nextTrim || nextTrim.startsWith('#[')) continue;
+    return isPhpClassLine(nextTrim);
+  }
+  return false;
+}
+
+function scanPhpAttributesAndModels(
+  lines: readonly string[],
+  lineIdx: number,
+  relFile: string,
+  state: PhpScanState
+): void {
+  const line = lines[lineIdx] ?? '';
+  const lineNo = lineIdx + 1;
   const attrPath = PHP_ATTR_ROUTE_PATH_RE.exec(line);
-  if (attrPath?.[1]) {
-    const attrMethods = PHP_ATTR_METHODS_RE.exec(line);
-    const verbs: HttpVerb[] = attrMethods?.[1] ? parseQuotedMethods(attrMethods[1]) : ['GET'];
-    for (const verb of verbs) {
-      pushEndpoint(state.collector, {
-        method: verb,
-        path: attrPath[1],
-        framework: FW_PHP,
-        source_kind: 'code',
-        file: relFile,
-        line: lineNo,
-      });
+  if (attrPath?.[1] !== undefined) {
+    if (isSymfonyClassFollowing(lines, lineIdx)) {
+      state.classPrefix = attrPath[1];
+    } else {
+      const attrMethods = PHP_ATTR_METHODS_RE.exec(line);
+      const verbs: HttpVerb[] = attrMethods?.[1] ? parseQuotedMethods(attrMethods[1]) : ['GET'];
+      const fullPath = joinRoutePaths(state.classPrefix, attrPath[1]);
+      for (const verb of verbs) {
+        pushEndpoint(state.collector, {
+          method: verb,
+          path: fullPath,
+          framework: FW_PHP,
+          source_kind: 'code',
+          file: relFile,
+          line: lineNo,
+        });
+      }
     }
   }
   const cleanLine = line.trim().replace(/^final\s+/, '');
@@ -761,6 +1014,8 @@ function scanPhpFile(projectAbs: string, relFile: string, collector: ProviderCol
   const state: PhpScanState = {
     basePrefix: defaultPrefix,
     groupStack: [],
+    classPrefix: '',
+    pendingAttrPath: '',
     braceDepth: 0,
     collector,
   };
@@ -768,9 +1023,11 @@ function scanPhpFile(projectAbs: string, relFile: string, collector: ProviderCol
     const line = lines[i] ?? '';
     const trimmed = line.trim();
     if (!trimmed || trimmed.startsWith('//') || trimmed.startsWith('# ')) continue;
+    const prevDepth = state.braceDepth;
     scanPhpDirectRoutes(lines, i, relFile, state);
-    scanPhpAttributesAndModels(line, i + 1, relFile, state);
+    scanPhpAttributesAndModels(lines, i, relFile, state);
     updatePhpScopeDepth(line, state);
+    if (prevDepth > 0 && state.braceDepth === 0) state.classPrefix = '';
   }
 }
 

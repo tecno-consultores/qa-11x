@@ -26,6 +26,7 @@ const JS_CLIENT_EXTS: ReadonlySet<string> = new Set([
   '.mjs',
   '.cjs',
   '.vue',
+  '.svelte',
 ]);
 const PY_EXTS: ReadonlySet<string> = new Set(['.py']);
 const PHP_EXTS: ReadonlySet<string> = new Set(['.php']);
@@ -41,6 +42,7 @@ const KNOWN_HTTP_CLIENT_NAMES: ReadonlySet<string> = new Set([
   'httpclient',
   'client',
   'this.http',
+  'this.httpclient',
 ]);
 const CLIENT_METHOD_CALL_RE =
   /\b((?:this\.)?[a-z_$]\w{0,40})\.(get|post|put|patch|delete)\(\s*(['"`])([^'"`\r\n]+)\3/i;
@@ -58,7 +60,7 @@ const PY_FN_DECL_RE = /^def\s+([a-zA-Z_]\w*)\s*\(/;
 const ERROR_HANDLING_RE = /\b(?:try\s*\{|\.catch\(|if\s*\(\s*![a-zA-Z_$]\w*\.ok\b|response\.ok|except\s)/;
 const PAGINATION_READ_RE = /\b(?:\.items\b|\.results\b|\.total\b|\.next_page\b|\.pagination\b|page=|limit=|offset=)/i;
 const FETCH_CALL_RE =
-  /(?<![.\w$])(?:(?:window|globalThis)\.)?(?:\$fetch|useFetch|fetch)\(\s*(['"`])([^'"`\r\n]+)\1/;
+  /(?<![.\w$])(?:(?:window|globalThis|event|ctx)\.)?(?:\$fetch|useFetch|fetch)\(\s*(['"`])([^'"`\r\n]+)\1/;
 const INLINE_METHOD_OPT_RE = /\bmethod\s*:\s*['"`]([a-z]+)['"`]/i;
 const REQUEST_OBJ_HEAD_RE = /\b(?:axios|api|http|client)(?:\.request)?\(\s*\{/;
 const REQUEST_OBJ_URL_RE = /\burl\s*:\s*['"`]([^'"`\r\n]+)['"`]/;
@@ -82,7 +84,8 @@ const LOCAL_API_HOSTNAMES: ReadonlySet<string> = new Set([
   'host.docker.internal',
 ]);
 const EXTERNAL_HTTP_URL_RE = /^https?:\/\//i;
-const UI_DIR_RE = /(?:^|\/)(views|pages|screens)\/([^/]+)\.(vue|tsx|jsx|ts)$/i;
+const UI_DIR_RE = /(?:^|\/)(views|pages|screens)\/([^/]+)\.(vue|svelte|tsx|jsx|ts)$/i;
+const ANGULAR_COMP_RE = /(?:^|\/)([^/]+)\.component\.ts$/i;
 const NON_UI_TS_STEM_RE = /^(?:index|types|constants|utils|helpers)$/i;
 const ROUTER_PATH_RE = /\bpath\s*:\s*['"](\/[\w/:.-]*)['"]/;
 
@@ -90,6 +93,24 @@ interface ParsedCallUrl {
   readonly normalizedPath: string;
   readonly baseUrlVar?: string;
   readonly isExternal: boolean;
+}
+
+function extractNextOrSveltePageName(relFile: string): string | null {
+  const parts = relFile.replace(/\\/g, '/').split('/');
+  const last = (parts[parts.length - 1] ?? '').toLowerCase();
+  if (last === 'page.tsx' || last === 'page.jsx') {
+    const appIdx = parts.indexOf('app');
+    if (appIdx >= 0 && appIdx < parts.length - 1) {
+      return parts.slice(appIdx + 1, -1).join('/') || 'index';
+    }
+  }
+  if (last === '+page.svelte') {
+    const rIdx = parts.indexOf('routes');
+    if (rIdx >= 0 && rIdx < parts.length - 1) {
+      return parts.slice(rIdx + 1, -1).join('/') || 'index';
+    }
+  }
+  return null;
 }
 
 function resolveChannelForProject(project: DiscoveredProject): ConsumerChannel {
@@ -463,15 +484,38 @@ function mapUiFolderToKind(folder: string): UiViewEntry['kind'] {
 
 function recordUiFileIfView(relFile: string, state: ConsumerScanState): void {
   const m = UI_DIR_RE.exec(relFile);
-  if (!m?.[1] || !m[2] || !m[3]) return;
-  if (m[3].toLowerCase() === 'ts' && NON_UI_TS_STEM_RE.test(m[2])) return;
-  state.views.push({
-    project_slug: state.projectSlug,
-    name: m[2],
-    kind: mapUiFolderToKind(m[1].toLowerCase()),
-    file: relFile,
-    line: 1,
-  });
+  if (m?.[1] && m[2] && m[3]) {
+    if (m[3].toLowerCase() === 'ts' && NON_UI_TS_STEM_RE.test(m[2])) return;
+    state.views.push({
+      project_slug: state.projectSlug,
+      name: m[2],
+      kind: mapUiFolderToKind(m[1].toLowerCase()),
+      file: relFile,
+      line: 1,
+    });
+    return;
+  }
+  const nextOrSvelteName = extractNextOrSveltePageName(relFile);
+  if (nextOrSvelteName) {
+    state.views.push({
+      project_slug: state.projectSlug,
+      name: nextOrSvelteName,
+      kind: 'page',
+      file: relFile,
+      line: 1,
+    });
+    return;
+  }
+  const ngMatch = ANGULAR_COMP_RE.exec(relFile);
+  if (ngMatch?.[1]) {
+    state.views.push({
+      project_slug: state.projectSlug,
+      name: ngMatch[1],
+      kind: 'view',
+      file: relFile,
+      line: 1,
+    });
+  }
 }
 
 interface ScriptRegexScanSpec {

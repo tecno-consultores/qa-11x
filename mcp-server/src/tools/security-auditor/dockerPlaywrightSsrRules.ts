@@ -229,9 +229,14 @@ function hasSsrNpmDependency(pkgContent: string): boolean {
 
 function hasSsrEngineInSources(projectPath: string, files: readonly string[]): boolean {
   for (const rel of files) {
-    if (!isScopeProductionSource(rel) || !/\.(?:ts|tsx|js|jsx|vue)$/i.test(rel)) continue;
+    if (!isScopeProductionSource(rel) || !/\.(?:ts|tsx|js|jsx|vue|svelte)$/i.test(rel)) continue;
     const text = readTextFileSafe(path.join(projectPath, rel));
-    if (text && (text.includes('createSSRApp(') || text.includes('hydrateRoot('))) {
+    if (
+      text &&
+      (text.includes('createSSRApp(') ||
+        text.includes('hydrateRoot(') ||
+        text.includes('provideClientHydration('))
+    ) {
       return true;
     }
   }
@@ -270,7 +275,7 @@ function hasDualThemeMarkerForScope(
 ): boolean {
   for (const rel of [...scopeFiles, ...extraFiles]) {
     if (!isScopeProductionSource(rel)) continue;
-    if (!/\.(?:ts|tsx|js|jsx|vue|html|css|mjs|mts)$/i.test(rel)) continue;
+    if (!/\.(?:ts|tsx|js|jsx|vue|svelte|html|css|mjs|mts)$/i.test(rel)) continue;
     const text = readTextFileSafe(path.join(projectPath, rel));
     if (text && SSR_THEME_MARKERS.some((marker) => text.includes(marker))) {
       return true;
@@ -328,6 +333,13 @@ function isStandalonePragmaComment(line: string): boolean {
   return STANDALONE_PRAGMA_COMMENT_RE.test(trimmed) && trimmed.includes(QA_SSR_HYDRATION_OK_PRAGMA);
 }
 
+function hasSveltePrehydrateIfLine(relPath: string, line: string): boolean {
+  if (!relPath.toLowerCase().endsWith('.svelte') || !line.includes('{#if ')) {
+    return false;
+  }
+  return JSX_PREHYDRATE_STATE_MARKERS.some((m) => line.includes(m));
+}
+
 function inspectPrehydrateLinesInFile(relPath: string, content: string): SecurityFinding[] {
   const findings: SecurityFinding[] = [];
   const lines = content.split(/\r?\n/);
@@ -338,7 +350,8 @@ function inspectPrehydrateLinesInFile(relPath: string, content: string): Securit
     }
     const isVuePrehydrate = SSR_PREHYDRATE_V_IF_PATTERNS.some((re) => re.test(line));
     const isJsxPrehydrate = hasJsxPrehydrateConditionalLine(relPath, lines, i);
-    if (isVuePrehydrate || isJsxPrehydrate) {
+    const isSveltePrehydrate = hasSveltePrehydrateIfLine(relPath, line);
+    if (isVuePrehydrate || isJsxPrehydrate || isSveltePrehydrate) {
       findings.push({
         rule_id: QA_SSR_HYDRATION_RULE,
         severity: 'MEDIUM',
@@ -346,7 +359,7 @@ function inspectPrehydrateLinesInFile(relPath: string, content: string): Securit
         file: relPath,
         line: i + 1,
         message:
-          'Componente SSR/SSG ramifica el DOM inicial (v-if o JSX condicional) según estado de cliente pre-hidratación (localStorage/dataset.theme/matchMedia), arriesgando Hydration Mismatch.',
+          'Componente SSR/SSG ramifica el DOM inicial (v-if, {#if} o JSX condicional) según estado de cliente pre-hidratación (localStorage/dataset.theme/matchMedia), arriesgando Hydration Mismatch.',
         remediation: `Renderizar ambas ramas con CSS (display: none / hidden dark:block) y sincronizar el estado reactivo en onMounted/useEffect (o eximir con ${QA_SSR_HYDRATION_OK_PRAGMA}).`,
       });
     }
@@ -361,7 +374,7 @@ function inspectSsrPrehydrateBranching(
 ): SecurityFinding[] {
   const findings: SecurityFinding[] = [];
   for (const rel of scopeFiles) {
-    if (seenFiles.has(rel) || !isScopeProductionSource(rel) || !/\.(?:vue|tsx|jsx)$/i.test(rel)) {
+    if (seenFiles.has(rel) || !isScopeProductionSource(rel) || !/\.(?:vue|tsx|jsx|svelte)$/i.test(rel)) {
       continue;
     }
     seenFiles.add(rel);
@@ -469,16 +482,165 @@ function inspectPlaywrightHydrationContract(input: PlaywrightHydrationInput): Se
   ];
 }
 
+const BROWSER_GLOBAL_ACCESS_RE = /\b(?:window|document|localStorage|sessionStorage)\.[A-Za-z_$]/;
+const SVELTEKIT_ROUTE_FILE_RE = /(?:^|\/)\+(?:page|layout)\.svelte$/i;
+const SVELTE_SCRIPT_GUARD_RE = /\b(?:onMount|\$effect|browser)\b/;
+const NEXT_NON_RSC_BASENAMES = new Set([
+  'error.tsx',
+  'error.jsx',
+  'global-error.tsx',
+  'global-error.jsx',
+  'route.tsx',
+  'route.jsx',
+]);
+
+function isNextAppRscFile(relPath: string): boolean {
+  const parts = relPath.replace(/\\/g, '/').split('/');
+  const last = (parts[parts.length - 1] ?? '').toLowerCase();
+  if (!last.endsWith('.tsx') && !last.endsWith('.jsx')) return false;
+  if (NEXT_NON_RSC_BASENAMES.has(last)) return false;
+  return parts.slice(0, -1).includes('app');
+}
+
+function hasUseClientDirective(lines: readonly string[]): boolean {
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('//') || trimmed.startsWith('/*') || trimmed.startsWith('*')) {
+      continue;
+    }
+    return trimmed.startsWith("'use client'") || trimmed.startsWith('"use client"');
+  }
+  return false;
+}
+
+function isGuardedBrowserGlobalLine(line: string, prevLine: string): boolean {
+  const trimmed = line.trim();
+  if (trimmed.startsWith('//') || trimmed.startsWith('*') || trimmed.startsWith('/*')) {
+    return true;
+  }
+  if (line.includes(QA_SSR_HYDRATION_OK_PRAGMA) || isStandalonePragmaComment(prevLine)) {
+    return true;
+  }
+  return /\btypeof\s+(?:window|document|localStorage|sessionStorage)\b/.test(line);
+}
+
+function findNextRscGlobalViolations(relPath: string, content: string): SecurityFinding[] {
+  if (!isNextAppRscFile(relPath)) return [];
+  const lines = content.split(/\r?\n/);
+  if (hasUseClientDirective(lines)) return [];
+  const findings: SecurityFinding[] = [];
+  for (const [idx, line] of lines.entries()) {
+    if (!BROWSER_GLOBAL_ACCESS_RE.test(line) || isGuardedBrowserGlobalLine(line, pickAt(lines, idx - 1))) {
+      continue;
+    }
+    findings.push({
+      rule_id: QA_SSR_HYDRATION_RULE,
+      severity: 'HIGH',
+      stig_owasp_ref: QA_SSR_HYDRATION_REF,
+      file: relPath,
+      line: idx + 1,
+      message:
+        'React Server Component de Next.js App Router (sin directiva "use client") accede a globales del navegador (window/document/localStorage/sessionStorage) durante SSR.',
+      remediation: `Añadir 'use client' con sincronización en useEffect, proteger con typeof window !== 'undefined', o eximir con ${QA_SSR_HYDRATION_OK_PRAGMA}.`,
+    });
+  }
+  return findings;
+}
+
+function countLineBraceDelta(line: string): number {
+  let delta = 0;
+  for (const ch of line) {
+    if (ch === '{') delta += 1;
+    else if (ch === '}') delta -= 1;
+  }
+  return delta;
+}
+
+function extractSvelteScriptHasGuard(content: string, scriptStartLine: string): boolean {
+  const rest = content.slice(Math.max(0, content.indexOf(scriptStartLine)));
+  const closeIdx = rest.search(/<\/script>/i);
+  const block = closeIdx >= 0 ? rest.slice(0, closeIdx) : rest;
+  return SVELTE_SCRIPT_GUARD_RE.test(block);
+}
+
+function buildSvelteKitGlobalFinding(relPath: string, lineNum: number): SecurityFinding {
+  return {
+    rule_id: QA_SSR_HYDRATION_RULE,
+    severity: 'HIGH',
+    stig_owasp_ref: QA_SSR_HYDRATION_REF,
+    file: relPath,
+    line: lineNum,
+    message:
+      'Ruta SvelteKit (+page/+layout.svelte) accede en nivel raíz SSR a globales del navegador (window/document/localStorage/sessionStorage) sin guardia onMount/$effect/browser.',
+    remediation: `Diferir el acceso dentro de onMount/$effect o proteger con browser ($app/environment) / typeof window !== 'undefined' (o eximir con ${QA_SSR_HYDRATION_OK_PRAGMA}).`,
+  };
+}
+
+function findSvelteKitSsrGlobalViolations(relPath: string, content: string): SecurityFinding[] {
+  if (!SVELTEKIT_ROUTE_FILE_RE.test(relPath)) return [];
+  const findings: SecurityFinding[] = [];
+  const lines = content.split(/\r?\n/);
+  let inScript = false;
+  let guarded = false;
+  let braceDepth = 0;
+  for (const [idx, line] of lines.entries()) {
+    if (!inScript && /<script\b[^>]*>/i.test(line)) {
+      inScript = true;
+      braceDepth = 0;
+      guarded = extractSvelteScriptHasGuard(content, line);
+      continue;
+    }
+    if (inScript && /<\/script>/i.test(line)) {
+      inScript = false;
+      continue;
+    }
+    if (!inScript) continue;
+    const isHit =
+      !guarded &&
+      braceDepth === 0 &&
+      BROWSER_GLOBAL_ACCESS_RE.test(line) &&
+      !isGuardedBrowserGlobalLine(line, pickAt(lines, idx - 1));
+    if (isHit) findings.push(buildSvelteKitGlobalFinding(relPath, idx + 1));
+    braceDepth = Math.max(0, braceDepth + countLineBraceDelta(line));
+  }
+  return findings;
+}
+
+function inspectUnguardedSsrGlobals(
+  projectPath: string,
+  scopeFiles: readonly string[],
+  seenGlobalFiles: Set<string>
+): SecurityFinding[] {
+  const findings: SecurityFinding[] = [];
+  for (const rel of scopeFiles) {
+    const norm = rel.replace(/\\/g, '/');
+    if (seenGlobalFiles.has(norm) || !isScopeProductionSource(norm)) {
+      continue;
+    }
+    if (!isNextAppRscFile(norm) && !SVELTEKIT_ROUTE_FILE_RE.test(norm)) {
+      continue;
+    }
+    seenGlobalFiles.add(norm);
+    const content = readTextFileSafe(path.join(projectPath, rel));
+    if (!content) continue;
+    findings.push(...findNextRscGlobalViolations(norm, content));
+    findings.push(...findSvelteKitSsrGlobalViolations(norm, content));
+  }
+  return findings;
+}
+
 interface ScopeSsrHydrationInput {
   readonly projectPath: string;
   readonly pkgRel: string;
   readonly allRelFiles: readonly string[];
   readonly seenBranchFiles: Set<string>;
+  readonly seenGlobalFiles: Set<string>;
   readonly seenPwConfigs: Set<string>;
 }
 
 function inspectScopeSsrHydration(input: ScopeSsrHydrationInput): SecurityFinding[] {
-  const { projectPath, pkgRel, allRelFiles, seenBranchFiles, seenPwConfigs } = input;
+  const { projectPath, pkgRel, allRelFiles, seenBranchFiles, seenGlobalFiles, seenPwConfigs } =
+    input;
   const pkgContent = readTextFileSafe(path.join(projectPath, pkgRel));
   if (!pkgContent || pkgContent.includes(QA_SSR_HYDRATION_OK_PRAGMA)) return [];
 
@@ -492,11 +654,13 @@ function inspectScopeSsrHydration(input: ScopeSsrHydrationInput): SecurityFindin
   if (!hasSsrEngineForScope({ projectPath, scopeAbsDir, pkgContent, scopeFiles, extraFiles })) {
     return [];
   }
+  const globalFindings = inspectUnguardedSsrGlobals(projectPath, scopeFiles, seenGlobalFiles);
   if (!hasDualThemeMarkerForScope(projectPath, scopeFiles, extraFiles)) {
-    return [];
+    return globalFindings;
   }
 
   return [
+    ...globalFindings,
     ...inspectSsrPrehydrateBranching(projectPath, scopeFiles, seenBranchFiles),
     ...inspectPlaywrightHydrationContract({
       projectPath,
@@ -518,6 +682,7 @@ export function checkQaSsrHydration01DualScheme(
     return /(?:^|\/)package\.json$/.test(norm) && isScopeProductionSource(norm);
   });
   const seenBranchFiles = new Set<string>();
+  const seenGlobalFiles = new Set<string>();
   const seenPwConfigs = new Set<string>();
   const findings: SecurityFinding[] = [];
 
@@ -528,6 +693,7 @@ export function checkQaSsrHydration01DualScheme(
         pkgRel,
         allRelFiles,
         seenBranchFiles,
+        seenGlobalFiles,
         seenPwConfigs,
       })
     );

@@ -137,6 +137,13 @@ function resolveUiE2eDirectCommands(
   return null;
 }
 
+function isBareInteractiveNgTest(scriptBody: string | undefined): boolean {
+  if (!scriptBody || !/\bng\s+test\b/.test(scriptBody)) {
+    return false;
+  }
+  return !/--(?:no-watch|watch\s*=\s*false)\b/.test(scriptBody);
+}
+
 function resolveNodeDirectCommands(
   resolvedPath: string,
   primaryService: string,
@@ -144,12 +151,32 @@ function resolveNodeDirectCommands(
   uidGid: string
 ): string[][] | null {
   const scripts = readPackageScripts(resolvedPath);
+  const hasAngularJson = fs.existsSync(path.join(resolvedPath, 'angular.json'));
   if (stage === 'lint') {
-    return [[...buildComposeRunPrefix(primaryService, uidGid), 'pnpm', 'run', 'lint']];
+    const lintArgs =
+      hasAngularJson && !scripts.lint ? ['pnpm', 'exec', 'ng', 'lint'] : ['pnpm', 'run', 'lint'];
+    return [[...buildComposeRunPrefix(primaryService, uidGid), ...lintArgs]];
   }
   if (stage === 'unit') {
-    const unitScript =
-      ['test:coverage', 'test:unit', 'test'].find((name) => Boolean(scripts[name])) ?? 'test:unit';
+    const dedicatedScript = ['test:coverage', 'test:unit'].find((name) => Boolean(scripts[name]));
+    if (
+      !dedicatedScript &&
+      hasAngularJson &&
+      (!scripts.test || isBareInteractiveNgTest(scripts.test))
+    ) {
+      return [
+        [
+          ...buildComposeRunPrefix(primaryService, uidGid),
+          'pnpm',
+          'exec',
+          'ng',
+          'test',
+          '--watch=false',
+          '--code-coverage',
+        ],
+      ];
+    }
+    const unitScript = dedicatedScript ?? (scripts.test ? 'test' : 'test:unit');
     return [[...buildComposeRunPrefix(primaryService, uidGid), 'pnpm', 'run', unitScript]];
   }
   if (stage === 'mutation' && scripts.mutate) {
@@ -158,19 +185,39 @@ function resolveNodeDirectCommands(
   return null;
 }
 
+function resolvePythonCodeTargets(resolvedPath: string): {
+  readonly lintCmd: string;
+  readonly covTarget: string;
+} {
+  const isDjangoRootLayout =
+    fs.existsSync(path.join(resolvedPath, 'manage.py')) &&
+    !fs.existsSync(path.join(resolvedPath, 'src'));
+  if (isDjangoRootLayout) {
+    return {
+      lintCmd: 'ruff check . && mypy --strict --cache-dir=/tmp/mypy .',
+      covTarget: '--cov=.',
+    };
+  }
+  return {
+    lintCmd: 'ruff check src tests && mypy --strict --cache-dir=/tmp/mypy src',
+    covTarget: '--cov=src',
+  };
+}
+
 function resolvePythonDirectCommands(
   resolvedPath: string,
   primaryService: string,
   stage: string,
   uidGid: string
 ): string[][] | null {
+  const { lintCmd, covTarget } = resolvePythonCodeTargets(resolvedPath);
   if (stage === 'lint') {
     return [
       [
         ...buildComposeRunPrefix(primaryService, uidGid, ['RUFF_CACHE_DIR=/tmp/ruff-cache']),
         'sh',
         '-c',
-        'ruff check src tests && mypy --strict --cache-dir=/tmp/mypy src',
+        lintCmd,
       ],
     ];
   }
@@ -182,15 +229,27 @@ function resolvePythonDirectCommands(
         '-o',
         'cache_dir=/tmp/pytest-cache',
         '--import-mode=importlib',
-        '--cov=src',
+        covTarget,
         '--cov-branch',
         '--cov-fail-under=95',
         '--cov-report=xml:.agents/.cache/coverage/python.xml',
       ],
     ];
   }
-  if (stage === 'migration' && fs.existsSync(path.join(resolvedPath, 'alembic.ini'))) {
-    return [[...buildComposeRunPrefix(primaryService, uidGid), 'alembic', 'upgrade', 'head']];
+  if (stage === 'migration') {
+    if (fs.existsSync(path.join(resolvedPath, 'alembic.ini'))) {
+      return [[...buildComposeRunPrefix(primaryService, uidGid), 'alembic', 'upgrade', 'head']];
+    }
+    if (fs.existsSync(path.join(resolvedPath, 'manage.py'))) {
+      return [
+        [
+          ...buildComposeRunPrefix(primaryService, uidGid),
+          'sh',
+          '-c',
+          'python manage.py makemigrations --check --dry-run && python manage.py migrate --noinput',
+        ],
+      ];
+    }
   }
   return null;
 }

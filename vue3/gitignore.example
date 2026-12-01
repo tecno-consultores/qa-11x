@@ -6,6 +6,9 @@ node_modules/
 # Build outputs
 dist/
 dist-ssr/
+.nuxt/
+.output/
+.svelte-kit/
 build/
 *.tsbuildinfo
 

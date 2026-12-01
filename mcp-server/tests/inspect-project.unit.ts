@@ -548,5 +548,29 @@ strict=true
         fs.chmodSync(lockedRoot, 0o700);
       }
     });
+
+    it('detects Django manage.py, Angular angular.json, Next.js, and SvelteKit svelte.config.js', async () => {
+      const djangoDir = path.join(tmpDir, 'django-manage-only');
+      fs.mkdirSync(djangoDir, { recursive: true });
+      fs.writeFileSync(path.join(djangoDir, 'manage.py'), '#!/usr/bin/env python3\n', 'utf-8');
+      expect((await inspectProjectConfig(djangoDir)).detected_stacks).toContain('python');
+
+      const angularDir = path.join(tmpDir, 'angular-workspace');
+      fs.mkdirSync(angularDir, { recursive: true });
+      fs.writeFileSync(path.join(angularDir, 'package.json'), JSON.stringify({ devDependencies: { typescript: '^5.8.0' } }), 'utf-8');
+      fs.writeFileSync(path.join(angularDir, 'angular.json'), '{"version":1}\n', 'utf-8');
+      const ngRes = await inspectProjectConfig(angularDir);
+      expect(ngRes.detected_stacks).toContain('react-frontend');
+      expect(ngRes.detected_stacks).not.toContain('node-backend');
+
+      const svelteDir = path.join(tmpDir, 'sveltekit-workspace');
+      fs.mkdirSync(path.join(svelteDir, 'src', 'routes'), { recursive: true });
+      fs.writeFileSync(path.join(svelteDir, 'package.json'), JSON.stringify({ devDependencies: { '@sveltejs/kit': '^2.0.0' } }), 'utf-8');
+      fs.writeFileSync(path.join(svelteDir, 'svelte.config.js'), 'export default {};\n', 'utf-8');
+      fs.writeFileSync(path.join(svelteDir, 'src', 'routes', '+page.svelte'), '<h1>Hi</h1>\n', 'utf-8');
+      const svRes = await inspectProjectConfig(svelteDir);
+      expect(svRes.detected_stacks).toContain('react-frontend');
+      expect(svRes.standard_11x_readiness?.pillars.find((p) => p.id === 'ast_knowledge_graph')?.status).not.toBe('PRESENT');
+    });
   });
 });

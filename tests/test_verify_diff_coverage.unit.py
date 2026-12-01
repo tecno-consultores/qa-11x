@@ -958,4 +958,31 @@ def test_evasion_approved_exclusion_on_unmodified_previous_line(tmp_path: Path) 
     assert "src/ghost.py:2:" in findings[0]
 
 
+def test_svelte_productive_ext_and_config_exclusions(tmp_path: Path) -> None:
+    """Verifica que .svelte exige 100% diff coverage y excluye next/svelte.config."""
+    repo = _init_repo(tmp_path / "svelte_cov")
+    _write(repo, "src/Counter.svelte", "<script>\n  const base = 1;\n</script>\n")
+    _git(repo, "add", "src/Counter.svelte")
+    _git(repo, "commit", "-m", "base svelte")
+
+    _write(
+        repo,
+        "src/Counter.svelte",
+        "<script>\n  const base = 1;\n  const nextVal = base + 1;\n</script>\n",
+    )
+    _write(repo, "next.config.mjs", "export default {};\n")
+    _write(repo, "svelte.config.js", "export default {};\n")
+    _write(
+        repo,
+        "cov/lcov.info",
+        "TN:\nSF:src/Counter.svelte\nDA:2,1\nDA:3,1\nLF:2\nLH:2\nend_of_record\n",
+    )
+    rep = vdc.evaluate_diff_coverage(
+        vdc.DiffCoverageConfig(workspace=repo, base_ref="HEAD", reports_dir="cov")
+    )
+    assert rep.exit_code == vdc.EXIT_OK
+    assert [m.file_path for m in rep.file_metrics] == ["src/Counter.svelte"]
+
+
+
 

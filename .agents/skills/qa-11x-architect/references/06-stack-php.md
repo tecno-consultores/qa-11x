@@ -38,6 +38,9 @@ All execution MUST occur inside ephemeral Docker containers (`Rule Zero`) using 
 2. Verify schema synchronization against real ephemeral `postgres:17-alpine`:
    - Doctrine: `php bin/console doctrine:migrations:migrate --no-interaction && php bin/console doctrine:schema:validate`
    - Laravel: `php artisan migrate --force` + schema parity test asserting `FORCE ROW LEVEL SECURITY`.
+3. **Zero Orphan API Endpoints (`verify_no_orphan_api_endpoints.py` & `certify_11x_gate`):**
+   - **Laravel:** Audits `routes/api.php` (auto-prefixing `/api`), nested `Route::prefix(...)->group(...)` / `Route::group(['prefix' => ...])`, `Route::get|post|put|patch|delete|any|match`, and `Route::apiResource` / `Route::resource` (`only`/`except`, `PUT|PATCH` update parity), ignoring non-API HTML routes in `routes/web.php`.
+   - **Symfony:** Audits PHP 8 `#[Route]` attributes composing controller class-level prefixes with method-level attributes (`methods: [...]`), single-action `__invoke` controllers, and `config/routes.yaml` API definitions.
 
 ### D. DISA ASD STIG V6R5 & OWASP v4.2 Controls in PHP
 - **Unicode NFKC (`APSC-DV-002520`):** `\Normalizer::normalize($input, \Normalizer::FORM_KC)` (`ext-intl`).

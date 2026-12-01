@@ -46,6 +46,18 @@ const IGNORED_ENTRYPOINTS = new Set([
   'app.py',
   'app.ts',
   'setup.py',
+  'manage.py',
+  'wsgi.py',
+  'asgi.py',
+  'apps.py',
+  'admin.py',
+  'layout.tsx',
+  'layout.jsx',
+  'loading.tsx',
+  'error.tsx',
+  'not-found.tsx',
+  '+layout.svelte',
+  '+error.svelte',
   'limpieza.sh',
   'instalar-hooks.sh',
   'verify-v2.sh',
@@ -194,7 +206,7 @@ function resolveUnprefixedNodeStack(file: string, stacks: StackName[]): StackNam
   if (file.endsWith('.vue')) {
     return STACK_VUE3;
   }
-  if (file.endsWith('.tsx') || file.endsWith('.jsx')) {
+  if (file.endsWith('.tsx') || file.endsWith('.jsx') || file.endsWith('.svelte')) {
     return stacks.includes(STACK_REACT_FRONTEND) ? STACK_REACT_FRONTEND : STACK_VUE3;
   }
   const priorityHit = NODE_STACK_PRIORITY.find((s) => stacks.includes(s));
@@ -265,7 +277,7 @@ function resolveCandidateOrphan(
   if (file.endsWith('.py')) {
     return checkPythonOrphan(file, baseName, files, stacks);
   }
-  if (/\.(vue|ts|tsx|js|jsx)$/.test(file)) {
+  if (/\.(vue|svelte|ts|tsx|js|jsx)$/.test(file)) {
     return checkNodeOrphan(file, baseName, files, stacks);
   }
   if (file.endsWith('.sh')) {
@@ -529,28 +541,139 @@ interface EndpointLineParseInput {
 
 const ENDPOINT_DECLARATION_PATTERNS: readonly RegExp[] = [
   /@(?:router|app)\.(get|post|put|patch|delete)\(\s*["']([^"']*)["']/i,
-  /(?:router|app|fastify)\.(get|post|put|patch|delete)\(\s*["']([^"']*)["']/i,
+  /(?:router|app|fastify|server)\.(get|post|put|patch|delete)\(\s*["']([^"']*)["']/i,
   /@(Get|Post|Put|Patch|Delete)\(\s*["']([^"']*)["']\s*\)/i,
   /@(Get|Post|Put|Patch|Delete)\(\s*([^"'()\s]+)\s*\)/i,
   /@(Get|Post|Put|Patch|Delete)\(\s*\)/i,
+  /\bRoute::(get|post|put|patch|delete)\s*\(\s*["']([^"']*)["']/i,
 ];
 
-function matchEndpointDeclaration(lineStr: string): { methodStr: string; rawPath: string } | null {
-  for (const pattern of ENDPOINT_DECLARATION_PATTERNS) {
-    const match = pattern.exec(lineStr);
-    if (match) {
-      return {
-        methodStr: pickAt(match, 1).toUpperCase(),
-        rawPath: pickAt(match, 2, '/'),
-      };
+function trimBracketSegment(raw: string): string {
+  let start = 0;
+  while (start < raw.length && (raw[start] === '[' || raw[start] === '.')) start += 1;
+  let end = raw.length;
+  while (end > start && raw[end - 1] === ']') end -= 1;
+  return raw.slice(start, end);
+}
+
+function formatFsRouteSegment(seg: string): string {
+  if (seg.startsWith('[') && seg.endsWith(']')) {
+    return `{${pickAt(trimBracketSegment(seg).split('='), 0)}}`;
+  }
+  return seg;
+}
+
+function replaceAngleRouteParams(raw: string): string {
+  let out = '';
+  let cursor = 0;
+  while (cursor < raw.length) {
+    const open = raw.indexOf('<', cursor);
+    const close = open >= 0 ? raw.indexOf('>', open + 1) : -1;
+    if (open === -1 || close === -1) {
+      out += raw.slice(cursor);
+      break;
+    }
+    out += raw.slice(cursor, open);
+    const parts = raw.slice(open + 1, close).trim().split(':');
+    const name = parts[parts.length - 1] ?? '';
+    out += /^[A-Za-z_]\w*$/.test(name) ? `{${name}}` : raw.slice(open, close + 1);
+    cursor = close + 1;
+  }
+  return out;
+}
+
+function inferFsServerRoutePath(routeFile: string): string | null {
+  const parts = routeFile.replace(/\\/g, '/').split('/');
+  const last = parts[parts.length - 1] ?? '';
+  let rootIdx = -1;
+  if (/^route\.(ts|tsx|js|jsx)$/.test(last)) {
+    rootIdx = parts.indexOf('app');
+  } else if (last === '+server.ts' || last === '+server.js') {
+    rootIdx = parts.indexOf('routes');
+  }
+  if (rootIdx < 0 || rootIdx >= parts.length - 1) return null;
+  const segs = parts
+    .slice(rootIdx + 1, -1)
+    .filter((s) => !(s.startsWith('(') && s.endsWith(')')) && !s.startsWith('@'))
+    .map(formatFsRouteSegment);
+  return segs.length > 0 ? `/${segs.join('/')}` : '/';
+}
+
+function normalizeLaravelApiPath(rawP: string, routeFile: string): string {
+  const isLaravelApi = routeFile.replace(/\\/g, '/').endsWith('routes/api.php');
+  const leadPath = rawP.startsWith('/') ? rawP : `/${rawP}`;
+  return isLaravelApi && rawP !== '/api' && !rawP.startsWith('/api/') ? `/api${leadPath}` : rawP;
+}
+
+function findBraceExportedVerbInLine(lineStr: string): string | null {
+  if (!lineStr.includes('export') || /\bexport\s+type\b/.test(lineStr)) return null;
+  const openIdx = lineStr.indexOf('{');
+  const closeIdx = lineStr.indexOf('}', openIdx + 1);
+  if (openIdx < 0 || closeIdx < 0) return null;
+  return /\b(GET|POST|PUT|PATCH|DELETE)\b/.exec(lineStr.slice(openIdx + 1, closeIdx))?.[1] ?? null;
+}
+
+function matchLaravelChainedLine(
+  lineStr: string,
+  routeFile: string
+): { methodStr: string; rawPath: string } | null {
+  if (!lineStr.includes('Route::')) return null;
+  const chainM = /->\s*(get|post|put|patch|delete)\s*\(\s*["']([^"']*)["']/i.exec(lineStr);
+  if (!chainM) return null;
+  return {
+    methodStr: pickAt(chainM, 1).toUpperCase(),
+    rawPath: normalizeLaravelApiPath(pickAt(chainM, 2, '/'), routeFile),
+  };
+}
+
+function matchFrameworkLineEndpoint(
+  lineStr: string,
+  routeFile: string
+): { methodStr: string; rawPath: string } | null {
+  const fsPath = inferFsServerRoutePath(routeFile);
+  if (fsPath) {
+    const expM = /\bexport\s+(?:async\s+function|function|const|let)\s+(GET|POST|PUT|PATCH|DELETE)\b/.exec(lineStr);
+    if (expM) return { methodStr: pickAt(expM, 1).toUpperCase(), rawPath: fsPath };
+    const braceVerb = findBraceExportedVerbInLine(lineStr);
+    if (braceVerb) return { methodStr: braceVerb, rawPath: fsPath };
+  }
+  const lvChain = matchLaravelChainedLine(lineStr, routeFile);
+  if (lvChain) return lvChain;
+  const symM = /#\[Route\(\s*["']([^"']+)["']([^)]*)\)/.exec(lineStr);
+  if (symM) {
+    const methM = /\bmethods\s*:\s*\[\s*["'](GET|POST|PUT|PATCH|DELETE)["']/i.exec(pickAt(symM, 2));
+    return { methodStr: (methM?.[1] ?? 'GET').toUpperCase(), rawPath: pickAt(symM, 1) };
+  }
+  if (routeFile.endsWith('urls.py')) {
+    const djM = /\b(?:re_)?path\(\s*r?["']([^"']*api\/[^"']*)["']/i.exec(lineStr);
+    if (djM && !lineStr.includes('include(')) {
+      const cleanP = trimTrailingSlashes(replaceAngleRouteParams(pickAt(djM, 1)));
+      const withLead = cleanP.startsWith('/') ? cleanP : `/${cleanP}`;
+      return { methodStr: 'GET', rawPath: withLead || '/' };
     }
   }
   return null;
 }
 
+function matchEndpointDeclaration(
+  lineStr: string,
+  routeFile: string
+): { methodStr: string; rawPath: string } | null {
+  for (const pattern of ENDPOINT_DECLARATION_PATTERNS) {
+    const match = pattern.exec(lineStr);
+    if (match) {
+      return {
+        methodStr: pickAt(match, 1).toUpperCase(),
+        rawPath: normalizeLaravelApiPath(pickAt(match, 2, '/'), routeFile),
+      };
+    }
+  }
+  return matchFrameworkLineEndpoint(lineStr, routeFile);
+}
+
 function parseEndpointsFromLine(input: EndpointLineParseInput): UntestedApiEndpoint | null {
   const { lineStr, routerPrefix, routeFile, lineIndex, featureText } = input;
-  const matched = matchEndpointDeclaration(lineStr);
+  const matched = matchEndpointDeclaration(lineStr, routeFile);
   if (!matched) return null;
 
   const fullPath = resolveEndpointPath(matched.rawPath, routerPrefix);
@@ -608,7 +731,8 @@ export function findUntestedApiEndpoints(
   const routeFiles = files.filter(
     (f) =>
       !isNonProductionCandidate(f) &&
-      (/(?:routers?|api|routes|controllers)/i.test(f) ||
+      (/(?:routers?|api|routes|controllers?)/i.test(f) ||
+        f.endsWith('urls.py') ||
         f === 'main.py' ||
         f === 'fastapi/src/main.py' ||
         f === 'src/main.py' ||
@@ -675,13 +799,38 @@ function findViewUnitTestFile(
   return grouped?.[0];
 }
 
+function isAuditViewFile(relPath: string): boolean {
+  if (isNonProductionCandidate(relPath)) return false;
+  if (/(?:views|pages)\/.*?\.(?:vue|tsx|jsx|svelte)$/.test(relPath)) return true;
+  const parts = relPath.replace(/\\/g, '/').split('/');
+  const last = parts[parts.length - 1] ?? '';
+  if ((last === 'page.tsx' || last === 'page.jsx') && parts.slice(0, -1).includes('app')) {
+    return true;
+  }
+  return last === '+page.svelte' && parts.slice(0, -1).includes('routes');
+}
+
+function resolveViewLookupBaseName(viewFile: string): string {
+  const baseName = path.basename(viewFile).replace(/\.[^.]+$/, '');
+  if (baseName !== 'page' && baseName !== '+page') {
+    return baseName;
+  }
+  const parts = path.dirname(viewFile).replace(/\\/g, '/').split('/');
+  for (let i = parts.length - 1; i >= 0; i -= 1) {
+    const seg = parts[i] ?? '';
+    if (seg === 'app' || seg === 'routes' || seg === 'src') break;
+    if (!(seg.startsWith('(') && seg.endsWith(')'))) {
+      return trimBracketSegment(seg) || 'index';
+    }
+  }
+  return 'index';
+}
+
 export function findUntestedUiViews(
   projectPath: string,
   files: string[]
 ): UntestedUiView[] {
-  const viewFiles = files.filter(
-    (f) => !isNonProductionCandidate(f) && /(?:views|pages)\/.*?\.(?:vue|tsx|jsx)$/.test(f)
-  );
+  const viewFiles = files.filter(isAuditViewFile);
   if (viewFiles.length === 0) return [];
 
   const unitTexts: Array<readonly [string, string]> = files
@@ -706,7 +855,7 @@ export function findUntestedUiViews(
 
   const untestedViews: UntestedUiView[] = [];
   for (const viewFile of viewFiles) {
-    const baseName = path.basename(viewFile).replace(/\.[^.]+$/, '');
+    const baseName = resolveViewLookupBaseName(viewFile);
     const lowerName = baseName.toLowerCase();
     const matchedUnit = findViewUnitTestFile(viewFile, lowerName, unitTexts);
     const hasUnit = matchedUnit !== undefined;

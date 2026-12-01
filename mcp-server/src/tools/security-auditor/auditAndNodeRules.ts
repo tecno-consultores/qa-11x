@@ -7,8 +7,11 @@ import type { SecurityFinding } from '../../types.js';
 import { reportDebugCatchError } from '../../utils/diagnosticFormatter.js';
 import { SEC_11_REF, UI_11X_02_REF, isTestFilePath } from './shared.js';
 
+const UI_GEOMETRY_EXTS = new Set(['.vue', '.svelte', '.tsx', '.jsx', '.html']);
+
 export function checkUi11x01VisualGeometry(relPath: string, lines: string[]): SecurityFinding[] {
-  if (!relPath.endsWith('.vue') && !relPath.endsWith('.tsx') && !relPath.endsWith('.jsx') && !relPath.endsWith('.html')) {
+  const dotIdx = relPath.lastIndexOf('.');
+  if (dotIdx < 0 || !UI_GEOMETRY_EXTS.has(relPath.slice(dotIdx))) {
     return [];
   }
   const findings: SecurityFinding[] = [];
@@ -180,8 +183,15 @@ function checkCatchAllDomainElse(relPath: string, lines: string[]): SecurityFind
   return findings;
 }
 
+const UI_INTERVAL_EXTS = new Set(['.vue', '.svelte', '.tsx', '.jsx']);
+const UI_DUAL_REFRESH_EXTS = new Set(['.vue', '.svelte', '.tsx', '.jsx', '.ts']);
+
 function checkUncleanedSetInterval(relPath: string, lines: string[]): SecurityFinding[] {
-  if (!relPath.endsWith('.vue') && !relPath.endsWith('.tsx') && !relPath.endsWith('.jsx')) {
+  const dotIdx = relPath.lastIndexOf('.');
+  const isUiFile =
+    (dotIdx >= 0 && UI_INTERVAL_EXTS.has(relPath.slice(dotIdx))) ||
+    relPath.endsWith('.component.ts');
+  if (!isUiFile) {
     return [];
   }
   const fullContent = lines.join('\n');
@@ -197,9 +207,9 @@ function checkUncleanedSetInterval(relPath: string, lines: string[]): SecurityFi
       file: relPath,
       line: lineIdx + 1,
       message:
-        'Uso de setInterval() en componente UI sin limpieza correspondiente con clearInterval() en onUnmounted / useEffect.',
+        'Uso de setInterval() en componente UI sin limpieza correspondiente con clearInterval() en onUnmounted / useEffect / onDestroy / ngOnDestroy.',
       remediation:
-        'Almacenar el identificador del intervalo y limpiarlo con clearInterval() dentro de onUnmounted (Vue 3) o en el retorno de useEffect (React).',
+        'Almacenar el identificador del intervalo y limpiarlo con clearInterval() dentro de onUnmounted (Vue 3), retorno de useEffect/$effect (React/Svelte) o ngOnDestroy (Angular).',
     },
   ];
 }
@@ -208,12 +218,8 @@ export function checkUi11x02DualRefreshAndSemanticElse(
   relPath: string,
   lines: string[]
 ): SecurityFinding[] {
-  if (
-    !relPath.endsWith('.vue') &&
-    !relPath.endsWith('.tsx') &&
-    !relPath.endsWith('.jsx') &&
-    !relPath.endsWith('.ts')
-  ) {
+  const dotIdx = relPath.lastIndexOf('.');
+  if (dotIdx < 0 || !UI_DUAL_REFRESH_EXTS.has(relPath.slice(dotIdx))) {
     return [];
   }
   if (isTestFilePath(relPath)) return [];

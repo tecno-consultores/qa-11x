@@ -8,6 +8,9 @@ All notable changes to the `@sinfallas/mcp-qa-11x` npm package and MCP server ar
 
 ## [Unreleased]
 
+### Added
+- **Zero-New-Image Multi-Framework Quick Wins (`src/tools/certifyFrameworkParity.ts`, `certify-gate.ts`, `inspect-project.ts`, `quickstart.ts`, `composeFallback.ts`, `coverageHarvest.ts`, `clean-workspace.ts`, `coreSecRules.ts`, `auditAndNodeRules.ts`, `dockerPlaywrightSsrRules.ts`, `test-pyramid/*`, `ecosystem-specs/*`):** Added end-to-end detection, UI/API/ORM orphan certification (`certify_11x_gate`), 13-layer pyramid auditing (`audit_test_pyramid_gaps`), XSS & SSR hydration auditing (`SEC-06`, `UI-11X-01..02`, `QA-SSR-HYDRATION-01` in `audit_security_stig_owasp`), ephemeral Compose & nested coverage fallbacks (`run_ephemeral_qa`), Level-1 `.angular`/`.svelte-kit` cache cleanup (`clean_workspace_11x`), and reverse-spec extraction (`analyze_ecosystem_specs`) for Angular (`angular.json`, `*.component.ts`, `ng test --watch=false --code-coverage`, `coverage/<app>/lcov.info`, `bypassSecurityTrust*`, `@angular/ssr`), Next.js App Router (`next.config.*`, dynamic `[id]/page.tsx`, `app/**/route.ts` incl. destructured `export const { GET, POST }`, RSC browser-global checks), SvelteKit (`+page.svelte`, `+server.ts`, `{@html}`, top-level SSR globals & `{#if localStorage}`), Django / DRF (`manage.py`, multi-hop `urls.py`, multi-router `DefaultRouter`, `ViewSets`, `as_view({...})`, `apps.py` + `models.Model` vs `migrations/*.py`), and Laravel / Symfony (`routes/api.php`, fluent chains, nested prefix groups, singular & plural `Route::apiResource(s)`, PHP 8 `#[Route]` class/method/`__invoke`, `config/routes.yaml`).
+
 ### Fixed
 - **CRITICAL `CVE-2026-137199` Remediation (`pnpm-workspace.yaml`, `pnpm-lock.yaml`):** Upgraded transitive dependency `cross-spawn` from `7.0.6` to `7.1.2` via pnpm workspace `overrides` (and `minimumReleaseAgeExclude` for `cross-spawn@7.1.2`), restoring `0 HIGH / 0 CRITICAL` in Trivy FS scans.
 

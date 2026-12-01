@@ -43,6 +43,19 @@ import {
   validateBilingualRoadmapFiles,
   validateSingleRoadmapFile,
 } from './certifyHelpers.js';
+import {
+  type CertifyBackendRoute,
+  evaluateDjangoOrmParity,
+  extractDjangoRoutesFromProject,
+  extractFullstackJsFileRoutes,
+  extractPhpRoutesEnhanced,
+  extractSymfonyYamlRoutes,
+  hasUnitTestForUiComponent,
+  isFullstackServerRouteFile,
+  isMultiFrameworkUiComponent,
+  isMultiFrameworkUiUnitFile,
+  stripJsCommentsPreserveLines,
+} from './certifyFrameworkParity.js';
 
 const GATE_STATUS_PASSED: GateCheckStatus = 'PASSED';
 const GATE_STATUS_FAILED: GateCheckStatus = 'FAILED';
@@ -166,6 +179,8 @@ function skipWhitespace(text: string, idx: number): number {
 }
 
 const REACT_FRONTEND_DIR = 'react-frontend';
+const FRONTEND_DIR = 'frontend';
+const PACKAGE_JSON_FILE = 'package.json';
 
 interface JsonScopeFrame {
   type: 'object' | 'array';
@@ -374,86 +389,21 @@ function checkJsonIntegrity(projectPath: string): GateCheckOutcome {
   return buildCheckOutcome(blockers.length === 0 ? GATE_STATUS_PASSED : GATE_STATUS_FAILED, blockers);
 }
 
-function isUiTestFile(fileName: string): boolean {
-  return /\.(unit|spec|test|e2e)\.(ts|tsx|js|jsx)$/i.test(fileName);
-}
-
-function isUiUnitTestFile(fileName: string): boolean {
-  return /\.(unit|spec|test)\.(ts|tsx|js|jsx)$/i.test(fileName) && !/\.e2e\./i.test(fileName);
-}
-
-const EXEMPT_REACT_UI_BASENAMES = new Set(['main.tsx', 'main.jsx', 'index.tsx', 'index.jsx']);
-const REACT_HOOK_FILE_RE = /^use[A-Z0-9_].*\.(tsx|jsx)$/;
-
-function isExemptReactUiFile(fileName: string): boolean {
-  return EXEMPT_REACT_UI_BASENAMES.has(fileName) || REACT_HOOK_FILE_RE.test(fileName);
-}
-
-function isUiComponentFile(fileName: string): boolean {
-  if (isUiTestFile(fileName) || isExemptReactUiFile(fileName)) return false;
-  return fileName.endsWith('.vue') || fileName.endsWith('.tsx') || fileName.endsWith('.jsx');
-}
-
-function hasUnitTestForComponent(
-  compFilePath: string,
-  allTestFiles: string[],
-  testContentsCache: Map<string, string>
-): boolean {
-  const file = path.basename(compFilePath);
-  const compDir = path.dirname(compFilePath);
-  const baseName = file.replace(/\.(vue|tsx|jsx)$/, '');
-  const camelName = pickAt(baseName, 0).toLowerCase() + baseName.slice(1);
-
-  const directCandidates = [
-    path.join(compDir, `${baseName}.unit.ts`),
-    path.join(compDir, `${baseName}.unit.tsx`),
-    path.join(compDir, `${baseName}.spec.ts`),
-    path.join(compDir, `${baseName}.test.ts`),
-    path.join(compDir, '__tests__', `${baseName}.unit.ts`),
-    path.join(compDir, '__tests__', `${baseName}.unit.tsx`),
-  ];
-  if (directCandidates.some((c) => fs.existsSync(c))) return true;
-
-  const expectedNames = new Set([
-    `${baseName}.unit.ts`,
-    `${baseName}.unit.tsx`,
-    `${camelName}.unit.ts`,
-    `${camelName}.unit.tsx`,
-    `${baseName}.spec.ts`,
-    `${baseName}.spec.tsx`,
-    `${baseName}.test.ts`,
-    `${baseName}.test.tsx`,
-  ]);
-  if (allTestFiles.some((tf) => expectedNames.has(path.basename(tf)))) return true;
-
-  for (const tf of allTestFiles) {
-    let content = testContentsCache.get(tf);
-    if (content === undefined) {
-      try {
-        content = fs.readFileSync(tf, 'utf8');
-      } catch (err: unknown) {
-        // Unreadable candidate test file safely yields empty text so remaining test files are inspected
-        reportDebugCatchError(`certifyGate.hasUnitTestForComponent(${tf})`, err);
-        content = '';
-      }
-      testContentsCache.set(tf, content);
-    }
-    if (content.includes(file) || content.includes(`'${baseName}'`) || content.includes(`"${baseName}"`)) {
-      return true;
-    }
-  }
-  return false;
-}
-
 function collectCandidateUiComponents(candidateRoots: readonly string[]): string[] {
   const visited = new Set<string>();
   const components: string[] = [];
   for (const rootDir of candidateRoots) {
     if (!fs.existsSync(rootDir)) continue;
-    for (const fullFile of collectFilesWithExtensions(rootDir, ['.vue', '.tsx', '.jsx'])) {
+    for (const fullFile of collectFilesWithExtensions(rootDir, [
+      '.vue',
+      '.tsx',
+      '.jsx',
+      '.svelte',
+      '.component.ts',
+    ])) {
       if (visited.has(fullFile)) continue;
       visited.add(fullFile);
-      if (isUiComponentFile(path.basename(fullFile))) {
+      if (isMultiFrameworkUiComponent(path.basename(fullFile))) {
         components.push(fullFile);
       }
     }
@@ -461,21 +411,35 @@ function collectCandidateUiComponents(candidateRoots: readonly string[]): string
   return components;
 }
 
-function checkOrphanUiComponents(projectPath: string): GateCheckOutcome {
-  const candidateRoots = [
+function resolveUiCandidateRoots(projectPath: string): string[] {
+  const roots = [
     path.join(projectPath, 'src', 'components'),
     path.join(projectPath, 'src', 'views'),
     path.join(projectPath, 'src', 'pages'),
-    path.join(projectPath, 'frontend', 'src'),
+    path.join(projectPath, 'src', 'routes'),
+    path.join(projectPath, 'src', 'lib'),
+    path.join(projectPath, 'src', 'app'),
+    path.join(projectPath, FRONTEND_DIR, 'src'),
     path.join(projectPath, 'vue3', 'src'),
     path.join(projectPath, REACT_FRONTEND_DIR, 'src'),
   ];
+  if (fs.existsSync(path.join(projectPath, PACKAGE_JSON_FILE))) {
+    roots.push(path.join(projectPath, 'app'));
+  }
+  if (fs.existsSync(path.join(projectPath, FRONTEND_DIR, PACKAGE_JSON_FILE))) {
+    roots.push(path.join(projectPath, FRONTEND_DIR, 'app'));
+  }
+  return roots;
+}
+
+function checkOrphanUiComponents(projectPath: string): GateCheckOutcome {
+  const candidateRoots = resolveUiCandidateRoots(projectPath);
   const testRoots = [
     ...candidateRoots,
     path.join(projectPath, 'tests'),
     path.join(projectPath, 'test'),
-    path.join(projectPath, 'frontend', 'tests'),
-    path.join(projectPath, 'frontend', 'test'),
+    path.join(projectPath, FRONTEND_DIR, 'tests'),
+    path.join(projectPath, FRONTEND_DIR, 'test'),
     path.join(projectPath, 'vue3', 'tests'),
     path.join(projectPath, 'vue3', 'test'),
     path.join(projectPath, REACT_FRONTEND_DIR, 'tests'),
@@ -490,14 +454,16 @@ function checkOrphanUiComponents(projectPath: string): GateCheckOutcome {
   const allTestFiles = Array.from(
     new Set(
       testRoots
-        .flatMap((r) => collectFilesWithExtensions(r, ['.ts', '.tsx', '.js', '.jsx']))
-        .filter((f) => isUiUnitTestFile(path.basename(f)))
+        .flatMap((r) =>
+          collectFilesWithExtensions(r, ['.ts', '.tsx', '.js', '.jsx', '.vue', '.svelte'])
+        )
+        .filter((f) => isMultiFrameworkUiUnitFile(path.basename(f)))
     )
   );
   const testContentsCache = new Map<string, string>();
   const blockers: string[] = [];
   for (const compFile of components) {
-    if (!hasUnitTestForComponent(compFile, allTestFiles, testContentsCache)) {
+    if (!hasUnitTestForUiComponent(compFile, allTestFiles, testContentsCache)) {
       blockers.push(`Componente UI huérfano sin prueba unitaria: ${path.relative(projectPath, compFile)}`);
     }
   }
@@ -595,50 +561,22 @@ function hasRouteParityIgnore(code: string, matchIndex: number): boolean {
   return prevLines.some((line) => line.includes('api-parity-ignore'));
 }
 
-function extractPhpRoutesFromCode(
-  code: string,
-  relFile: string
-): Array<{ verb: string; path: string; relFile: string; ignoredInParity: boolean }> {
-  const routes: Array<{ verb: string; path: string; relFile: string; ignoredInParity: boolean }> = [];
-  const laravelRegex = /\bRoute::(get|post|put|patch|delete)\s*\(\s*['"]([^'"]+)['"]/gi;
-  let m: RegExpExecArray | null;
-  while ((m = laravelRegex.exec(code)) !== null) {
-    routes.push({
-      verb: pickAt(m, 1).toUpperCase(),
-      path: normalizeSubRoute(pickAt(m, 2)),
-      relFile,
-      ignoredInParity: hasRouteParityIgnore(code, m.index),
-    });
-  }
-  const symfonyRegex = /#\[Route\(\s*['"]([^'"]+)['"]([^)]*)\)/gi;
-  while ((m = symfonyRegex.exec(code)) !== null) {
-    const routePath = normalizeSubRoute(pickAt(m, 1));
-    const attrTail = pickAt(m, 2);
-    const methodsMatch = /methods\s*:\s*\[([^\]]+)\]/i.exec(attrTail);
-    const extracted = methodsMatch?.[1]
-      ? Array.from(methodsMatch[1].matchAll(/['"]([A-Za-z]+)['"]/g), (entry) =>
-          pickAt(entry, 1).toUpperCase()
-        )
-      : [];
-    const verbs = extracted.length > 0 ? extracted : ['GET'];
-    const ignoredInParity = hasRouteParityIgnore(code, m.index);
-    for (const verb of verbs) {
-      routes.push({ verb, path: routePath, relFile, ignoredInParity });
-    }
-  }
-  return routes;
-}
-
 function extractBackendRoutesFromFile(
   projectPath: string,
   filePath: string
-): Array<{ verb: string; path: string; relFile: string; ignoredInParity: boolean }> {
+): CertifyBackendRoute[] {
   const code = fs.readFileSync(filePath, 'utf8');
   const relFile = path.relative(projectPath, filePath);
   if (filePath.endsWith('.php')) {
-    return extractPhpRoutesFromCode(code, relFile);
+    return extractPhpRoutesEnhanced(code, relFile);
   }
-  const routes: Array<{ verb: string; path: string; relFile: string; ignoredInParity: boolean }> = [];
+  if (filePath.endsWith('.yaml') || filePath.endsWith('.yml')) {
+    return path.basename(filePath).includes('routes') ? extractSymfonyYamlRoutes(code, relFile) : [];
+  }
+  if (isFullstackServerRouteFile(filePath)) {
+    return extractFullstackJsFileRoutes(code, relFile);
+  }
+  const routes: CertifyBackendRoute[] = [];
   const prefixMatch = /APIRouter\([^)]*prefix\s*=\s*['"]([^'"]+)['"]/.exec(code);
   const routerPrefix = prefixMatch?.[1] ? trimTrailingSlashes(prefixMatch[1]) : '';
   const hasV1Dir = filePath.split(path.sep).includes('v1');
@@ -658,7 +596,7 @@ function extractBackendRoutesFromFile(
   }
 
   if (!filePath.endsWith('.py')) {
-    const expressRegex = /\b(?:router|app)\.(get|post|put|patch|delete)\(\s*['"]([^'"]+)['"]/gi;
+    const expressRegex = /\b(?:router|app|fastify|server)\.(get|post|put|patch|delete)\(\s*['"]([^'"]+)['"]/gi;
     while ((m = expressRegex.exec(code)) !== null) {
       routes.push({
         verb: pickAt(m, 1).toUpperCase(),
@@ -689,7 +627,14 @@ function replaceFrontendInterpolations(url: string): string {
 
 function normalizeFrontendApiUrl(raw: string): string | null {
   let rawUrl = raw.replace(/\s+/g, '');
-  if (!rawUrl.startsWith('/api/v1') && !rawUrl.startsWith('api/v1') && !rawUrl.startsWith('/health')) {
+  const isApiUrl =
+    rawUrl === '/api' ||
+    rawUrl === 'api' ||
+    rawUrl.startsWith('/api/') ||
+    rawUrl.startsWith('api/') ||
+    rawUrl.startsWith('/health') ||
+    rawUrl.startsWith('/users/me');
+  if (!isApiUrl) {
     return null;
   }
   if (!rawUrl.startsWith('/')) rawUrl = `/${rawUrl}`;
@@ -724,23 +669,84 @@ function extractFetchCallsFromCode(
   return calls;
 }
 
+function skipBalancedGenericArgs(code: string, fromIdx: number): number {
+  let idx = fromIdx;
+  while (idx < code.length && /\s/.test(code[idx] ?? '')) idx += 1;
+  if (code[idx] !== '<') return idx;
+  let depth = 0;
+  while (idx < code.length) {
+    const ch = code[idx];
+    if (ch === '<') depth += 1;
+    else if (ch === '>') {
+      depth -= 1;
+      if (depth === 0) return idx + 1;
+    }
+    idx += 1;
+  }
+  return -1;
+}
+
+function readFirstQuotedCallArg(code: string, fromIdx: number): string | null {
+  const afterGen = skipBalancedGenericArgs(code, fromIdx);
+  if (afterGen < 0) return null;
+  const argM = /^\s*\(\s*(['"`])((?:\\.|(?!\1)[\s\S])*?)\1/.exec(code.slice(afterGen));
+  return argM?.[2] ?? null;
+}
+
+function collectTypedClientCalls(
+  code: string,
+  relFile: string
+): Array<{ verb: string; url: string; relFile: string }> {
+  const calls: Array<{ verb: string; url: string; relFile: string }> = [];
+  const headRe = /\b(?:http|httpClient|api|apiClient|axios)\.(get|post|put|patch|delete)\b/gi;
+  let m: RegExpExecArray | null;
+  while ((m = headRe.exec(code)) !== null) {
+    const rawArg = readFirstQuotedCallArg(code, m.index + m[0].length);
+    const cleanUrl = rawArg !== null ? normalizeFrontendApiUrl(rawArg) : null;
+    if (cleanUrl) calls.push({ verb: pickAt(m, 1).toUpperCase(), url: cleanUrl, relFile });
+  }
+  const reqRe = /\b(?:http|httpClient|api|apiClient|axios)\.request\b/gi;
+  while ((m = reqRe.exec(code)) !== null) {
+    const afterGen = skipBalancedGenericArgs(code, m.index + m[0].length);
+    if (afterGen < 0) continue;
+    const twoArgM =
+      /^\s*\(\s*(['"`])(GET|POST|PUT|PATCH|DELETE)\1\s*,\s*(['"`])((?:\\.|(?!\3)[\s\S])*?)\3/i.exec(
+        code.slice(afterGen)
+      );
+    const cleanUrl = twoArgM?.[4] !== undefined ? normalizeFrontendApiUrl(twoArgM[4]) : null;
+    if (cleanUrl && twoArgM?.[2]) {
+      calls.push({ verb: twoArgM[2].toUpperCase(), url: cleanUrl, relFile });
+    }
+  }
+  return calls;
+}
+
 function extractFrontendCallsFromFile(
   projectPath: string,
   filePath: string
 ): Array<{ verb: string; url: string; relFile: string }> {
-  const calls: Array<{ verb: string; url: string; relFile: string }> = [];
-  if (/\.(unit|spec|test|e2e)\.(ts|tsx|js|jsx)$/.test(filePath)) return calls;
-  const code = fs.readFileSync(filePath, 'utf8');
-  const relFile = path.relative(projectPath, filePath);
-  const callRegex = /\b(?:http|api|axios)\.(get|post|put|patch|delete)\b[^(\n]*\(\s*(['"`])((?:(?!\2)[^\n])+)\2/gi;
-  let m: RegExpExecArray | null;
-  while ((m = callRegex.exec(code)) !== null) {
-    const cleanUrl = normalizeFrontendApiUrl(pickAt(m, 3));
-    if (!cleanUrl) continue;
-    calls.push({ verb: pickAt(m, 1).toUpperCase(), url: cleanUrl, relFile });
+  if (
+    /\.(unit|spec|test|e2e)\.(ts|tsx|js|jsx|vue|svelte)$/.test(filePath) ||
+    isFullstackServerRouteFile(filePath)
+  ) {
+    return [];
   }
-  calls.push(...extractFetchCallsFromCode(code, relFile));
-  return calls;
+  const code = stripJsCommentsPreserveLines(fs.readFileSync(filePath, 'utf8'));
+  const relFile = path.relative(projectPath, filePath);
+  return [...collectTypedClientCalls(code, relFile), ...extractFetchCallsFromCode(code, relFile)];
+}
+
+function routeVerbAllowsCall(routeVerb: string, callVerb: string): boolean {
+  return routeVerb === '*' || routeVerb.split('|').includes(callVerb);
+}
+
+function matchesRouteWithOptionalTail(routePath: string, testUrl: string): boolean {
+  if (matchesRouteSegments(routePath, testUrl)) return true;
+  if (/\/\{[A-Za-z0-9_-]+\?\}$/.test(routePath)) {
+    const stripped = routePath.replace(/\/\{[A-Za-z0-9_-]+\?\}$/, '') || '/';
+    return matchesRouteSegments(stripped, testUrl);
+  }
+  return false;
 }
 
 function matchesAnyRoute(
@@ -750,8 +756,8 @@ function matchesAnyRoute(
 ): boolean {
   const testUrl = replaceFrontendInterpolations(url);
   for (const r of routes) {
-    if (r.verb !== verb) continue;
-    if (matchesRouteSegments(r.path, testUrl)) return true;
+    if (!routeVerbAllowsCall(r.verb, verb)) continue;
+    if (matchesRouteWithOptionalTail(r.path, testUrl)) return true;
   }
   return false;
 }
@@ -765,12 +771,13 @@ function isBackendRouteReferenced(
   const concreteSample = route.path
     .replace(/\{[^{}]+\}/g, 'test_param')
     .replace(/:\w+/g, 'test_param');
-  if (matchesAnyRoute(route.verb, concreteSample, whitelist)) return true;
+  const routeVerbs = route.verb === '*' ? ['GET'] : route.verb.split('|');
+  if (routeVerbs.some((v) => matchesAnyRoute(v, concreteSample, whitelist))) return true;
 
   for (const call of frontendCalls) {
-    if (call.verb !== route.verb) continue;
+    if (!routeVerbAllowsCall(route.verb, call.verb)) continue;
     const testCallUrl = replaceFrontendInterpolations(call.url);
-    if (matchesRouteSegments(route.path, testCallUrl)) return true;
+    if (matchesRouteWithOptionalTail(route.path, testCallUrl)) return true;
   }
   return false;
 }
@@ -805,46 +812,156 @@ function collectBackendRouteBlockers(
   return blockers;
 }
 
+function collectExtraBackendScanDirs(projectPath: string): string[] {
+  const dirs = [
+    path.join(projectPath, 'php', 'routes'),
+    path.join(projectPath, 'php', 'app'),
+    path.join(projectPath, 'php', 'config'),
+    path.join(projectPath, 'backend', 'routes'),
+    path.join(projectPath, 'backend', 'app'),
+    path.join(projectPath, 'backend', 'config'),
+  ];
+  if (
+    fs.existsSync(path.join(projectPath, 'composer.json')) ||
+    fs.existsSync(path.join(projectPath, 'routes', 'api.php'))
+  ) {
+    dirs.push(
+      path.join(projectPath, 'routes'),
+      path.join(projectPath, 'src'),
+      path.join(projectPath, 'app'),
+      path.join(projectPath, 'config')
+    );
+  }
+  if (fs.existsSync(path.join(projectPath, PACKAGE_JSON_FILE))) {
+    dirs.push(
+      path.join(projectPath, 'app'),
+      path.join(projectPath, 'src', 'app'),
+      path.join(projectPath, 'src', 'routes')
+    );
+  }
+  dirs.push(
+    path.join(projectPath, FRONTEND_DIR, 'app'),
+    path.join(projectPath, FRONTEND_DIR, 'src', 'app'),
+    path.join(projectPath, FRONTEND_DIR, 'src', 'routes')
+  );
+  return Array.from(new Set(dirs));
+}
+
+function collectApiParityFrontendDirs(projectPath: string, hasSubstackBackend: boolean): string[] {
+  const base = [
+    path.join(projectPath, 'vue3', 'src'),
+    path.join(projectPath, REACT_FRONTEND_DIR, 'src'),
+    path.join(projectPath, FRONTEND_DIR, 'src'),
+    path.join(projectPath, FRONTEND_DIR, 'app'),
+  ];
+  if (hasSubstackBackend || base.some((d) => fs.existsSync(d))) {
+    return base;
+  }
+  const rootDirs: string[] = [];
+  const hasPkg = fs.existsSync(path.join(projectPath, PACKAGE_JSON_FILE));
+  const rootSrc = path.join(projectPath, 'src');
+  if (
+    fs.existsSync(rootSrc) &&
+    (fs.existsSync(path.join(rootSrc, 'components')) ||
+      fs.existsSync(path.join(rootSrc, 'views')) ||
+      (hasPkg &&
+        ['pages', 'routes', 'lib', 'app'].some((sub) => fs.existsSync(path.join(rootSrc, sub)))))
+  ) {
+    rootDirs.push(rootSrc);
+  }
+  if (hasPkg && fs.existsSync(path.join(projectPath, 'app'))) {
+    rootDirs.push(path.join(projectPath, 'app'));
+  }
+  return rootDirs;
+}
+
+function dedupeCertifyRoutes(routes: readonly CertifyBackendRoute[]): CertifyBackendRoute[] {
+  const seen = new Set<string>();
+  const out: CertifyBackendRoute[] = [];
+  for (const r of routes) {
+    const key = `${r.verb}:${r.path}:${r.relFile}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      out.push(r);
+    }
+  }
+  return out;
+}
+
+function hasExtraBackendProjectMarker(projectPath: string): boolean {
+  return (
+    fs.existsSync(path.join(projectPath, 'routes', 'api.php')) ||
+    fs.existsSync(path.join(projectPath, 'php', 'routes', 'api.php')) ||
+    fs.existsSync(path.join(projectPath, 'manage.py'))
+  );
+}
+
+function shouldSkipOrphanApiCheck(params: {
+  onlyPhpWithoutRoutes: boolean;
+  backendCount: number;
+  frontendCount: number;
+  hasFrontendDir: boolean;
+  hasBackendMarker: boolean;
+}): boolean {
+  if (params.onlyPhpWithoutRoutes || (params.backendCount === 0 && params.frontendCount === 0)) {
+    return true;
+  }
+  if (params.backendCount > 0 && params.frontendCount === 0 && !params.hasFrontendDir) {
+    return true;
+  }
+  return params.frontendCount > 0 && params.backendCount === 0 && !params.hasBackendMarker;
+}
+
 function checkZeroOrphanApiEndpoints(projectPath: string): GateCheckOutcome {
   const phpSrcDir = path.join(projectPath, 'php', 'src');
-  const backendDirs = [
+  const substackBackendDirs = [
     path.join(projectPath, 'fastapi', 'src'),
     path.join(projectPath, 'node-backend', 'src'),
     phpSrcDir,
+  ];
+  const coreBackendDirs = [
+    ...substackBackendDirs,
     path.join(projectPath, 'backend', 'src'),
     path.join(projectPath, 'src', 'api'),
   ];
-  const frontendDirs = [
-    path.join(projectPath, 'vue3', 'src'),
-    path.join(projectPath, REACT_FRONTEND_DIR, 'src'),
-    path.join(projectPath, 'frontend', 'src'),
-  ];
+  const allBackendDirs = Array.from(
+    new Set([...coreBackendDirs, ...collectExtraBackendScanDirs(projectPath)])
+  );
+  const frontendDirs = collectApiParityFrontendDirs(
+    projectPath,
+    substackBackendDirs.some((d) => fs.existsSync(d))
+  );
 
-  const existingBackendDirs = backendDirs.filter((d) => fs.existsSync(d));
-  const hasBackendDir = existingBackendDirs.length > 0;
+  const existingCoreDirs = coreBackendDirs.filter((d) => fs.existsSync(d));
+  const hasBackendMarker =
+    existingCoreDirs.length > 0 || hasExtraBackendProjectMarker(projectPath);
   const hasFrontendDir = frontendDirs.some((d) => fs.existsSync(d));
-  const backendFiles = backendDirs.flatMap((d) =>
-    collectFilesWithExtensions(d, ['.py', '.ts', '.js', '.php'])
+  const backendFiles = allBackendDirs.flatMap((d) =>
+    collectFilesWithExtensions(d, ['.py', '.ts', '.tsx', '.js', '.jsx', '.php', '.yaml', '.yml'])
   );
   const frontendFiles = frontendDirs.flatMap((d) =>
-    collectFilesWithExtensions(d, ['.ts', '.tsx', '.vue', '.js', '.jsx'])
+    collectFilesWithExtensions(d, ['.ts', '.tsx', '.vue', '.svelte', '.js', '.jsx'])
   );
 
-  const backendRoutes = backendFiles.flatMap((f) => extractBackendRoutesFromFile(projectPath, f));
+  const backendRoutes = dedupeCertifyRoutes([
+    ...backendFiles.flatMap((f) => extractBackendRoutesFromFile(projectPath, f)),
+    ...extractDjangoRoutesFromProject(projectPath),
+  ]);
   const frontendCalls = frontendFiles.flatMap((f) => extractFrontendCallsFromFile(projectPath, f));
   const onlyPhpWithoutRoutes =
-    existingBackendDirs.length === 1 && existingBackendDirs[0] === phpSrcDir && backendRoutes.length === 0;
+    existingCoreDirs.length === 1 &&
+    existingCoreDirs[0] === phpSrcDir &&
+    backendRoutes.length === 0;
 
-  if (onlyPhpWithoutRoutes) {
-    return buildCheckOutcome(GATE_STATUS_SKIPPED);
-  }
-  if (backendRoutes.length === 0 && frontendCalls.length === 0) {
-    return buildCheckOutcome(GATE_STATUS_SKIPPED);
-  }
-  if (backendRoutes.length > 0 && frontendCalls.length === 0 && !hasFrontendDir) {
-    return buildCheckOutcome(GATE_STATUS_SKIPPED);
-  }
-  if (frontendCalls.length > 0 && backendRoutes.length === 0 && !hasBackendDir) {
+  if (
+    shouldSkipOrphanApiCheck({
+      onlyPhpWithoutRoutes,
+      backendCount: backendRoutes.length,
+      frontendCount: frontendCalls.length,
+      hasFrontendDir,
+      hasBackendMarker,
+    })
+  ) {
     return buildCheckOutcome(GATE_STATUS_SKIPPED);
   }
 
@@ -896,7 +1013,14 @@ function checkOrmParity(projectPath: string): GateCheckOutcome {
 
   const hasModels = modelPaths.some((p) => pathContainsSqlAlchemyModels(p));
   if (!hasModels) {
-    return buildCheckOutcome(GATE_STATUS_SKIPPED);
+    const djangoOrm = evaluateDjangoOrmParity(projectPath);
+    if (!djangoOrm.detected) {
+      return buildCheckOutcome(GATE_STATUS_SKIPPED);
+    }
+    return buildCheckOutcome(
+      djangoOrm.blockers.length === 0 ? GATE_STATUS_PASSED : GATE_STATUS_FAILED,
+      djangoOrm.blockers
+    );
   }
 
   const alembicPaths = [

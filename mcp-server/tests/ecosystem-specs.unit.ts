@@ -4664,5 +4664,118 @@ describe('Tool #20 analyze_ecosystem_specs & Zero-Footprint Multi-Project Revers
     expect(extractNodeEndpointMeta([], 0, '/x', false).access_policy).toBeUndefined();
     const pyBroken = extractPythonEndpointMeta(['@app.get("/x")', 'def broken_sig('], 0, '/x');
     expect(pyBroken.handler_name).toBe('broken_sig');
+
+    // Multi-framework Zero-New-Image Quick Wins: Django/DRF, Symfony, Next.js App Router, SvelteKit, Angular
+    const qwinWs = path.join(tmpRoot, 'quickwins-eco-ws');
+    writeFile(qwinWs, 'django-svc/manage.py', '#!/usr/bin/env python3\n');
+    writeFile(
+      qwinWs,
+      'django-svc/config/urls.py',
+      [
+        'from django.urls import include, path',
+        'from rest_framework.routers import DefaultRouter',
+        'router = DefaultRouter()',
+        "router.register('api/v1/tickets', TicketViewSet)",
+        "urlpatterns = [path('admin/', admin.site.urls), path('api/v1/', include('tickets.urls')), path('api/v1/ext/', include('external_pkg.urls')), path('^api/v1/items/<int:item_id>/$', item_detail), path('api/v1/raw/<123>/', raw_view)]",
+      ].join('\n')
+    );
+    writeFile(
+      qwinWs,
+      'django-svc/tickets/urls.py',
+      "from django.urls import path\nurlpatterns = [path('archive/', archive_view)]\n"
+    );
+    writeFile(qwinWs, 'symfony-svc/composer.json', '{"require":{"symfony/framework-bundle":"^7.0"}}');
+    writeFile(
+      qwinWs,
+      'symfony-svc/src/Controller/CatalogController.php',
+      [
+        '<?php',
+        "#[Route('/api/v1/catalog')]",
+        "#[IsGranted('ROLE_USER')]",
+        'final readonly class CatalogController {',
+        "  #[Route('/{id}', methods: ['GET'])]",
+        '  public function show() {}',
+        "  #[Route('/list')]",
+        '  public function index() {}',
+        '}',
+        "#[Route('/api/v1/eof-sym')]",
+      ].join('\n')
+    );
+    writeFile(qwinWs, 'next-portal/package.json', JSON.stringify({ dependencies: { next: '15.0.0' } }));
+    writeFile(qwinWs, 'next-portal/next.config.mjs', 'export default {};\n');
+    writeFile(
+      qwinWs,
+      'next-portal/app/route.ts',
+      'const helper = 1;\nexport type { T } from "./t";\nexport { type Ign, h as PUT };\nexport const { a: POST } = handlers;\nexport async function GET() {}\n'
+    );
+    writeFile(qwinWs, 'next-portal/app/page.tsx', 'export default function HomeIndex() {}\n');
+    writeFile(qwinWs, 'next-portal/app/api/v1/(grp)/@slot/notes/[id]/route.ts', 'export async function GET() {}\n');
+    writeFile(qwinWs, 'next-portal/app/api/v1/files/[...slug]/route.ts', 'export function GET() {}\n');
+    writeFile(qwinWs, 'next-portal/src/lib/route.ts', 'export function GET() {}\n');
+    writeFile(qwinWs, 'next-portal/app/notes/page.tsx', 'export default function NotesPage() {}\n');
+
+    writeFile(qwinWs, 'svelte-portal/package.json', JSON.stringify({ devDependencies: { '@sveltejs/kit': '^2.0.0' } }));
+    writeFile(qwinWs, 'svelte-portal/svelte.config.mjs', 'export default {};\n');
+    writeFile(qwinWs, 'svelte-portal/src/routes/+page.svelte', '<script>event.fetch("/api/v1/tickets");</script>\n');
+    writeFile(qwinWs, 'svelte-portal/src/routes/api/v1/pings/[slug=word]/+server.ts', 'export const POST = async () => {};\n');
+    writeFile(qwinWs, 'svelte-portal/src/routes/pings/+page.svelte', '<h1>Pings</h1>\n');
+
+    writeFile(
+      qwinWs,
+      'symfony-svc/routes/api.php',
+      [
+        '<?php',
+        "Route::prefix('v1')->group(function () {",
+        "  Route::get('/grouped-php', [GroupC::class, 'index']);",
+        '});',
+        "Route::prefix('v1')->post('/single-php', [SingleC::class, 'store']);",
+        "Route::middleware('auth')->apiResource('ledgers', LedgerC::class);",
+        "Route::prefix('v2')->apiResources(['audits' => AuditC::class]);",
+      ].join('\n')
+    );
+
+    writeFile(qwinWs, 'angular-web/package.json', JSON.stringify({ dependencies: { '@angular/core': '^19.0.0' } }));
+    writeFile(qwinWs, 'angular-web/angular.json', '{"version":1}\n');
+    writeFile(
+      qwinWs,
+      'angular-web/src/app/tickets/ticket-list.component.ts',
+      [
+        'export class TicketListComponent {',
+        '  load() {',
+        "    this.http.get<TicketDto>('/api/v1/tickets');",
+        "    this.httpClient.get('/api/v1/catalog/42');",
+        '  }',
+        '}',
+      ].join('\n')
+    );
+
+    const qwRes = await runAnalyzeEcosystemSpecs({
+      workspaceRoot: qwinWs,
+      outputDir: 'analisis-qw',
+      buildGraphs: false,
+    });
+    const qwInv = JSON.parse(
+      fs.readFileSync(path.join(qwinWs, qwRes.inventory_path), 'utf8')
+    ) as EcosystemInventoryDocument;
+    const djProj = qwInv.projects.find((p) => p.slug === 'django-svc');
+    expect(djProj?.endpoints.some((e) => e.framework === 'django' && e.normalized_path === '/api/v1/tickets/{param}')).toBe(true);
+    expect(djProj?.endpoints.some((e) => e.framework === 'django' && e.normalized_path === '/api/v1/items/{param}')).toBe(true);
+    expect(djProj?.endpoints.some((e) => e.framework === 'django' && e.normalized_path === '/api/v1/archive')).toBe(true);
+    const symProj = qwInv.projects.find((p) => p.slug === 'symfony-svc');
+    expect(symProj?.endpoints.some((e) => e.normalized_path === '/api/v1/catalog/{param}')).toBe(true);
+    expect(symProj?.endpoints.some((e) => e.normalized_path === '/api/v1/single-php')).toBe(true);
+    expect(symProj?.endpoints.some((e) => e.normalized_path === '/api/v2/audits/{param}')).toBe(true);
+    const nextProj = qwInv.projects.find((p) => p.slug === 'next-portal');
+    expect(nextProj?.endpoints.some((e) => e.framework === 'nextjs' && e.normalized_path === '/api/v1/notes/{param}')).toBe(true);
+    expect(nextProj?.endpoints.some((e) => e.framework === 'nextjs' && e.method === 'PUT' && e.normalized_path === '/')).toBe(true);
+    expect(nextProj?.endpoints.some((e) => e.framework === 'nextjs' && e.method === 'POST' && e.normalized_path === '/')).toBe(true);
+    expect(nextProj?.ui_views.some((v) => v.name === 'index')).toBe(true);
+    const svProj = qwInv.projects.find((p) => p.slug === 'svelte-portal');
+    expect(svProj?.endpoints.some((e) => e.framework === 'sveltekit' && e.normalized_path === '/api/v1/pings/{param}')).toBe(true);
+    expect(svProj?.ui_views.some((v) => v.name === 'index')).toBe(true);
+    const ngProj = qwInv.projects.find((p) => p.slug === 'angular-web');
+    expect(ngProj?.ui_views.some((v) => v.name === 'ticket-list')).toBe(true);
+    expect(qwInv.integration_edges.some((e) => e.consumer_slug === 'angular-web' && e.provider_slug === 'django-svc')).toBe(true);
+    expect(qwInv.integration_edges.some((e) => e.consumer_slug === 'angular-web' && e.provider_slug === 'symfony-svc')).toBe(true);
   });
 });

@@ -29,6 +29,7 @@ export const SCANNABLE_EXTS = new Set([
   '.mjs',
   '.cjs',
   '.vue',
+  '.svelte',
   '.html',
   '.sh',
   '.bash',
@@ -148,13 +149,14 @@ export const SSR_NPM_DEPS = new Set([
   'vite-ssg',
   '@vue/server-renderer',
   '@analogjs/platform',
+  '@angular/ssr',
   '@remix-run/node',
   '@remix-run/react',
   '@react-router/node',
   '@solidjs/start',
 ]);
 export const SSR_CONFIG_NAME_RE =
-  /(?:^|\/)(?:nuxt|astro|next)\.config\.(?:ts|js|mjs|cjs|mts)$|(?:^|\/)\.vitepress\/config\.(?:ts|js|mjs|mts)$/i;
+  /(?:^|\/)(?:nuxt|astro|next|svelte)\.config\.(?:ts|js|mjs|cjs|mts)$|(?:^|\/)\.vitepress\/config\.(?:ts|js|mjs|mts)$/i;
 export const SSR_THEME_MARKERS = [
   'prefers-color-scheme',
   'dataset.theme',

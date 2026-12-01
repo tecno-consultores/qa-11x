@@ -33,6 +33,7 @@ export const CANONICAL_IGNORED_DIRS: ReadonlySet<string> = new Set([
   '.next',
   '.output',
   '.svelte-kit',
+  '.angular',
 ]);
 
 export function isIgnoredScanDir(dirName: string): boolean {

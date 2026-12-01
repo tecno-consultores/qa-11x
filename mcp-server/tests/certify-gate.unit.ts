@@ -7,6 +7,17 @@ import * as path from 'path';
 import type { execFileSync } from 'child_process';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { certify11xGate } from '../src/tools/certify-gate.js';
+import {
+  evaluateDjangoOrmParity,
+  extractDjangoRoutesFromProject,
+  extractFullstackJsFileRoutes,
+  extractPhpRoutesEnhanced,
+  extractSymfonyYamlRoutes,
+  hasParityIgnoreNearIndex,
+  joinUrlPaths,
+  stripJsCommentsPreserveLines,
+  stripPhpCommentsPreserveLines,
+} from '../src/tools/certifyFrameworkParity.js';
 import { WorkspacePathValidationError } from '../src/security/workspacePathValidator.js';
 import { recordQaStageEvidence } from '../src/services/qa-evidence.js';
 import { CertifyGateInputSchema } from '../src/types.js';
@@ -940,5 +951,544 @@ describe('certify-gate', () => {
     );
     const passRes = await certify11xGate(tempDir, { requireLintEvidence: false });
     expect(passRes.check_statuses?.zero_orphan_ui_components).toBe('PASSED');
+  });
+
+  it('certifica rutas Laravel (routes/api.php, grupos, apiResource) y Symfony (#[Route] de clase/método/__invoke y routes.yaml)', async () => {
+    const phpDir = path.join(tempDir, 'php-fw-proj');
+    fs.mkdirSync(phpDir, { recursive: true });
+    setupNominalProject(phpDir);
+    fs.rmSync(path.join(phpDir, 'src'), { recursive: true, force: true });
+    fs.rmSync(path.join(phpDir, 'alembic'), { recursive: true, force: true });
+
+    fs.writeFileSync(path.join(phpDir, 'composer.json'), '{"require":{"laravel/framework":"^11.0"}}', 'utf8');
+    fs.mkdirSync(path.join(phpDir, 'routes'), { recursive: true });
+    fs.mkdirSync(path.join(phpDir, 'src', 'Controller'), { recursive: true });
+    fs.mkdirSync(path.join(phpDir, 'config'), { recursive: true });
+    fs.mkdirSync(path.join(phpDir, 'frontend', 'src'), { recursive: true });
+
+    fs.writeFileSync(
+      path.join(phpDir, 'routes', 'web.php'),
+      "<?php\nRoute::get('/login', fn() => []);\nRoute::get('/api/v2/hook', fn() => []);\n",
+      'utf8'
+    );
+    fs.writeFileSync(
+      path.join(phpDir, 'routes', 'api.php'),
+      [
+        '<?php',
+        '# comentario PHP simple',
+        "/* Route::get('/ignored', fn() => []); */",
+        "Route::prefix('v1')->group(function () {",
+        "  Route::get('/ping', fn() => 'a\\'b');",
+        "  Route::any('/echo', fn() => []);",
+        "  Route::match(['put', 'patch'], '/sync', fn() => []);",
+        "  Route::group(['prefix' => 'admin'], function () {",
+        "    Route::apiResource('orders', OrderController::class)->only(['index', 'update']);",
+        "    Route::resource('notes', NoteController::class)->except(['index', 'store', 'show', 'update']);",
+        '  });',
+        '});',
+        "Route::prefix('v2')->group(base_path('routes/v2.php'));",
+        '// api-parity-ignore',
+        "Route::get('/internal', fn() => []);",
+      ].join('\n'),
+      'utf8'
+    );
+    fs.writeFileSync(
+      path.join(phpDir, 'src', 'Controller', 'CatalogController.php'),
+      [
+        '<?php',
+        'use Symfony\\Component\\Routing\\Attribute\\Route;',
+        "#[Route('/api/v1/catalog')]",
+        'final readonly class CatalogController {',
+        "  #[Route('/{id}', methods: ['GET'])]",
+        '  public function show(string $id) {}',
+        "  #[Route(path: '/items', methods: 'POST|PUT')]",
+        '  public function save() {}',
+        "  #[Route(path: ['en' => '/localized'])]",
+        '  public function loc() {}',
+        '}',
+        "#[Route('/api/v1/invokable', methods: ['POST'])]",
+        'class InvokableController {',
+        '  public function __invoke() {}',
+        '}',
+      ].join('\n'),
+      'utf8'
+    );
+    fs.writeFileSync(
+      path.join(phpDir, 'config', 'routes.yaml'),
+      [
+        'web_home:',
+        '  path: /home',
+        '  controller: App\\Controller\\Home::index',
+        'api_yaml:',
+        '  path: /api/v1/yaml-check',
+        '  controller: App\\Controller\\Yaml::check',
+        '  methods: [GET, POST]',
+      ].join('\n'),
+      'utf8'
+    );
+    fs.writeFileSync(
+      path.join(phpDir, 'frontend', 'src', 'client.ts'),
+      [
+        "fetch('/api/v2/hook');",
+        "fetch('/api/v1/ping');",
+        "fetch('/api/v1/echo', { method: 'POST' });",
+        "fetch('/api/v1/sync', { method: 'PUT' });",
+        "fetch('/api/v1/sync', { method: 'PATCH' });",
+        "fetch('/api/v1/admin/orders');",
+        "fetch('/api/v1/admin/orders/5', { method: 'PATCH' });",
+        "fetch('/api/v1/admin/notes/9', { method: 'DELETE' });",
+        "fetch('/api/v1/catalog/10');",
+        "fetch('/api/v1/catalog/items', { method: 'POST' });",
+        "fetch('/api/v1/catalog/items', { method: 'PUT' });",
+        "fetch('/api/v1/catalog/localized');",
+        "fetch('/api/v1/invokable', { method: 'POST' });",
+        "fetch('/api/v1/yaml-check');",
+        "fetch('/api/v1/yaml-check', { method: 'POST' });",
+      ].join('\n'),
+      'utf8'
+    );
+    fs.writeFileSync(path.join(phpDir, 'frontend', 'src', 'Widget.vue'), '<template><div/></template>\n', 'utf8');
+    fs.writeFileSync(path.join(phpDir, 'frontend', 'src', 'Widget.unit.ts'), 'import "./Widget.vue";\n', 'utf8');
+
+    const res = await certify11xGate(phpDir, { requireLintEvidence: false });
+    expect(res.check_statuses?.zero_orphan_api_endpoints).toBe('PASSED');
+
+    expect(joinUrlPaths('', '')).toBe('/');
+    expect(joinUrlPaths('api/v1/', '/')).toBe('/api/v1');
+    expect(stripPhpCommentsPreserveLines('"unclosed')).toBe('"unclosed');
+    expect(stripPhpCommentsPreserveLines('/* unclosed\nline2')).toBe('           \n     ');
+    expect(stripPhpCommentsPreserveLines('// eof')).toBe('      ');
+    expect(hasParityIgnoreNearIndex('x = 1; // api-parity-ignore', 0)).toBe(true);
+    expect(extractSymfonyYamlRoutes('broken:\n  no_colon\n', 'config/routes.yaml')).toEqual([]);
+  });
+
+  it('certifica rutas Django/DRF (urls.py, DefaultRouter, ViewSets, @action) y paridad ORM Django (models.Model vs migrations)', async () => {
+    const djDir = path.join(tempDir, 'django-proj');
+    fs.mkdirSync(djDir, { recursive: true });
+    setupNominalProject(djDir);
+    fs.rmSync(path.join(djDir, 'src'), { recursive: true, force: true });
+    fs.rmSync(path.join(djDir, 'alembic'), { recursive: true, force: true });
+
+    fs.writeFileSync(path.join(djDir, 'manage.py'), '#!/usr/bin/env python3\n', 'utf8');
+    fs.mkdirSync(path.join(djDir, 'config'), { recursive: true });
+    fs.mkdirSync(path.join(djDir, 'billing'), { recursive: true });
+    fs.mkdirSync(path.join(djDir, 'frontend', 'src'), { recursive: true });
+
+    fs.writeFileSync(
+      path.join(djDir, 'config', 'urls.py'),
+      [
+        'from django.contrib import admin',
+        'from django.urls import include, path, re_path',
+        'import billing.views as bv',
+        'urlpatterns = [',
+        "  path('admin/', admin.site.urls),",
+        "  path('api/v1/', include('billing.urls')),",
+        "  re_path(r'^api/v1/files/(?P<slug>[\\w-]+)/<path:rest>$', bv.file_proxy),",
+        ']',
+      ].join('\n'),
+      'utf8'
+    );
+    fs.writeFileSync(
+      path.join(djDir, 'billing', 'views.py'),
+      [
+        'from rest_framework.decorators import action, api_view',
+        'from rest_framework.generics import ListCreateAPIView',
+        'from rest_framework.mixins import ListModelMixin',
+        'from rest_framework.views import APIView',
+        'from rest_framework.viewsets import GenericViewSet, ModelViewSet, ReadOnlyModelViewSet',
+        "@api_view(['GET', 'POST'])",
+        'def ping_fbv(request): return None',
+        "@api_view(['POST'])",
+        'def file_proxy(request, slug, rest): return None',
+        'class InvoiceViewSet(ModelViewSet):',
+        "  @action(detail=True, methods=['post'], url_path='approve')",
+        '  def approve_invoice(self, request, pk=None): return None',
+        '  @action(detail=False)',
+        '  def stats_summary(self, request): return None',
+        'class AuditViewSet(ReadOnlyModelViewSet):',
+        '  pass',
+        'class MixinOnlyViewSet(ListModelMixin, GenericViewSet):',
+        '  pass',
+        'class DirectReportView(APIView):',
+        '  def get(self, request): return None',
+        '  def delete(self, request): return None',
+        'class CustomerListCreate(ListCreateAPIView):',
+        '  pass',
+      ].join('\n'),
+      'utf8'
+    );
+    fs.writeFileSync(
+      path.join(djDir, 'billing', 'urls.py'),
+      [
+        'from django.urls import include, path',
+        'from rest_framework.routers import DefaultRouter',
+        'from . import views',
+        'router = DefaultRouter()',
+        "router.register('invoices', views.InvoiceViewSet)",
+        "router.register('audits', views.AuditViewSet)",
+        "router.register('mixins', views.MixinOnlyViewSet)",
+        'urlpatterns = [',
+        "  path('', include(router.urls)),",
+        "  path('ping/', views.ping_fbv),",
+        "  path('reports/<int:pk>/', views.DirectReportView.as_view()),",
+        "  path('customers/', views.CustomerListCreate.as_view()),",
+        "  path('raw/<123>/', views.ping_fbv), # api-parity-ignore",
+        ']',
+      ].join('\n'),
+      'utf8'
+    );
+    fs.writeFileSync(
+      path.join(djDir, 'billing', 'models.py'),
+      [
+        'from django.db import models',
+        'class AbstractBase(models.Model):',
+        '  class Meta:',
+        '    abstract = True',
+        'class Invoice(models.Model):',
+        '  pass',
+        'class Ledger(models.Model):',
+        '  class Meta:',
+        "    db_table = 'custom_ledger'",
+      ].join('\n'),
+      'utf8'
+    );
+    fs.writeFileSync(
+      path.join(djDir, 'frontend', 'src', 'api.ts'),
+      [
+        "fetch('/api/v1/files/q1/a/b.pdf', { method: 'POST' });",
+        "fetch('/api/v1/invoices');",
+        "fetch('/api/v1/invoices', { method: 'POST' });",
+        "fetch('/api/v1/invoices/1');",
+        "fetch('/api/v1/invoices/1', { method: 'PUT' });",
+        "fetch('/api/v1/invoices/1', { method: 'DELETE' });",
+        "fetch('/api/v1/invoices/1/approve', { method: 'POST' });",
+        "fetch('/api/v1/invoices/stats-summary');",
+        "fetch('/api/v1/audits');",
+        "fetch('/api/v1/audits/1');",
+        "fetch('/api/v1/mixins');",
+        "fetch('/api/v1/ping');",
+        "fetch('/api/v1/ping', { method: 'POST' });",
+        "fetch('/api/v1/reports/9');",
+        "fetch('/api/v1/reports/9', { method: 'DELETE' });",
+        "fetch('/api/v1/customers');",
+        "fetch('/api/v1/customers', { method: 'POST' });",
+      ].join('\n'),
+      'utf8'
+    );
+    fs.writeFileSync(path.join(djDir, 'frontend', 'src', 'App.vue'), '<template><div/></template>\n', 'utf8');
+    fs.writeFileSync(path.join(djDir, 'frontend', 'src', 'App.unit.ts'), 'import "./App.vue";\n', 'utf8');
+
+    const failOrm = await certify11xGate(djDir, { requireLintEvidence: false });
+    expect(failOrm.check_statuses?.zero_orphan_api_endpoints).toBe('PASSED');
+    expect(failOrm.check_statuses?.orm_alembic_parity).toBe('FAILED');
+
+    fs.mkdirSync(path.join(djDir, 'billing', 'migrations'), { recursive: true });
+    fs.writeFileSync(
+      path.join(djDir, 'billing', 'migrations', '0001_initial.py'),
+      [
+        'from django.db import migrations',
+        'class Migration(migrations.Migration):',
+        '  operations = [',
+        "    migrations.CreateModel(name='Invoice', fields=[]),",
+        "    migrations.CreateModel(name='Unmanaged', fields=[], options={'managed': False}),",
+        "    migrations.CreateModel(name='Ledger', fields=[]),",
+        "    migrations.AlterModelTable(name='Ledger', table='custom_ledger'),",
+        '  ]',
+      ].join('\n'),
+      'utf8'
+    );
+    const passAll = await certify11xGate(djDir, { requireLintEvidence: false });
+    expect(passAll.check_statuses?.orm_alembic_parity).toBe('PASSED');
+  });
+
+  it('certifica Next.js App Router (page.tsx/route.ts), SvelteKit (+page.svelte/+server.ts) y Angular (*.component.ts / httpClient<T>)', async () => {
+    const fsDir = path.join(tempDir, 'fullstack-modern-ui');
+    fs.mkdirSync(fsDir, { recursive: true });
+    setupNominalProject(fsDir);
+    fs.rmSync(path.join(fsDir, 'src'), { recursive: true, force: true });
+    fs.rmSync(path.join(fsDir, 'alembic'), { recursive: true, force: true });
+
+    fs.mkdirSync(path.join(fsDir, 'app', '(grp)', 'orders'), { recursive: true });
+    fs.mkdirSync(path.join(fsDir, 'app', '(grp)', 'billing'), { recursive: true });
+    fs.mkdirSync(path.join(fsDir, 'app', 'api', 'v1', '(core)', '@slot', 'orders', '[id]'), { recursive: true });
+    fs.mkdirSync(path.join(fsDir, 'app', 'api', 'v1', 'files', '[...slug]'), { recursive: true });
+    fs.mkdirSync(path.join(fsDir, 'app', 'api', 'v1', 'tags', '[[tag]]'), { recursive: true });
+    fs.mkdirSync(path.join(fsDir, 'src', 'routes', 'tasks'), { recursive: true });
+    fs.mkdirSync(path.join(fsDir, 'src', 'routes', 'api', 'v1', 'tasks', '[id=uuid]'), { recursive: true });
+    fs.mkdirSync(path.join(fsDir, 'src', 'app', 'users'), { recursive: true });
+    fs.mkdirSync(path.join(fsDir, 'tests'), { recursive: true });
+
+    fs.writeFileSync(path.join(fsDir, 'app', 'layout.tsx'), 'export default function L() { return null; }\n', 'utf8');
+    fs.writeFileSync(
+      path.join(fsDir, 'app', '(grp)', 'orders', 'page.tsx'),
+      "export default function Orders() { fetch('/api/v1/orders/1'); fetch('/api/v1/files/a/b'); fetch('/api/v1/tags'); return null; }\n",
+      'utf8'
+    );
+    fs.writeFileSync(path.join(fsDir, 'app', '(grp)', 'orders', 'page.test.tsx'), 'export {};\n', 'utf8');
+    fs.writeFileSync(path.join(fsDir, 'app', '(grp)', 'billing', 'page.tsx'), 'export default function B() { return null; }\n', 'utf8');
+
+    fs.writeFileSync(
+      path.join(fsDir, 'app', 'api', 'v1', '(core)', '@slot', 'orders', '[id]', 'route.ts'),
+      'export async function GET() {}\nexport const PUT = async () => {};\n',
+      'utf8'
+    );
+    fs.writeFileSync(path.join(fsDir, 'app', 'api', 'v1', 'files', '[...slug]', 'route.ts'), 'export function GET() {}\n', 'utf8');
+    fs.writeFileSync(path.join(fsDir, 'app', 'api', 'v1', 'tags', '[[tag]]', 'route.ts'), 'export function GET() {}\n', 'utf8');
+
+    fs.writeFileSync(path.join(fsDir, 'src', 'routes', '+layout.svelte'), '<slot />\n', 'utf8');
+    fs.writeFileSync(
+      path.join(fsDir, 'src', 'routes', 'tasks', '+page.svelte'),
+      "<script>fetch('/api/v1/tasks/abc', { method: 'PATCH' }); fetch('/api/v1/tasks/abc', { method: 'POST' });</script>\n",
+      'utf8'
+    );
+    fs.writeFileSync(path.join(fsDir, 'src', 'routes', 'tasks', '+page.spec.ts'), 'export {};\n', 'utf8');
+    fs.writeFileSync(
+      path.join(fsDir, 'src', 'routes', 'api', 'v1', 'tasks', '[id=uuid]', '+server.ts'),
+      'export const PATCH = async () => {};\nexport function fallback() {}\n',
+      'utf8'
+    );
+    fs.writeFileSync(
+      path.join(fsDir, 'src', 'app', 'users', 'user-list.component.ts'),
+      "export class UserListComponent { run(httpClient: any) { httpClient.put<OrderDto>('/api/v1/orders/1', {}); } }\n",
+      'utf8'
+    );
+
+    const orphanRes = await certify11xGate(fsDir, { requireLintEvidence: false });
+    expect(orphanRes.check_statuses?.zero_orphan_api_endpoints).toBe('PASSED');
+    expect(orphanRes.check_statuses?.zero_orphan_ui_components).toBe('FAILED');
+    expect(orphanRes.blockers.some((b) => b.includes('billing/page.tsx'))).toBe(true);
+    expect(orphanRes.blockers.some((b) => b.includes('user-list.component.ts'))).toBe(true);
+
+    fs.writeFileSync(path.join(fsDir, 'tests', 'BillingPage.unit.tsx'), 'import "../app/(grp)/billing/page";\n', 'utf8');
+    fs.writeFileSync(path.join(fsDir, 'tests', 'users.spec.ts'), 'TestBed.createComponent(UserListComponent);\n', 'utf8');
+
+    fs.mkdirSync(path.join(fsDir, 'frontend', 'app'), { recursive: true });
+    fs.writeFileSync(path.join(fsDir, 'frontend', 'package.json'), '{"name":"fe-sub"}\n', 'utf8');
+    fs.writeFileSync(path.join(fsDir, 'frontend', 'app', 'page.tsx'), 'export default function RootHome() { return null; }\n', 'utf8');
+    fs.writeFileSync(path.join(fsDir, 'frontend', 'app', 'index.unit.tsx'), 'import "./page";\n', 'utf8');
+
+    const cleanRes = await certify11xGate(fsDir, { requireLintEvidence: false });
+    expect(cleanRes.check_statuses?.zero_orphan_ui_components).toBe('PASSED');
+
+    // Direct parser edge cases for 100% diff line & branch coverage
+    expect(extractFullstackJsFileRoutes('export function GET() {}', 'src/lib/helper.ts')).toEqual([]);
+    expect(extractFullstackJsFileRoutes('export function GET() {}', 'app/route.ts')[0]?.path).toBe('/');
+    expect(extractFullstackJsFileRoutes('export function GET() {}', 'src/routes/+server.ts')[0]?.path).toBe('/');
+    const unclosedLaravel = extractPhpRoutesEnhanced(
+      "<?php\nRoute::prefix('/unclosed')->group(function () {\nRoute::get('/x', fn() => []);",
+      'routes/api.php'
+    );
+    expect(unclosedLaravel.some((r) => r.path === '/api/unclosed/x')).toBe(true);
+    const symEdges = extractPhpRoutesEnhanced(
+      [
+        '<?php',
+        "#[NotRoute('/ignored')]",
+        "#[Route(name: 'no_path')]",
+        "#[Route('/m-empty', methods: [])]",
+        "#[Route('/m-trace', methods: 'TRACE')]",
+        "#[Route('/m-pipe', methods: 'post|put')]",
+        'class InvEdgeController { public function __invoke() {} }',
+        "#[Route('/eof-attr')]",
+      ].join('\n'),
+      'src/Controller/EdgeController.php'
+    );
+    expect(symEdges.some((r) => r.path === '/m-empty' && r.verb === 'GET')).toBe(true);
+    expect(symEdges.some((r) => r.path === '/m-trace' && r.verb === 'GET')).toBe(true);
+    expect(symEdges.some((r) => r.path === '/m-pipe' && r.verb === 'POST')).toBe(true);
+  });
+
+  it('valida regresiones adversariales en Laravel fluido, Auth.js destructurado, [id]/page, Django multi-router/ORM y llamadas frontend comentadas/multilínea', async () => {
+    // 1. Laravel fluent chains, plural apiResources, YAML api-parity-ignore, JS comment strip & brace exports
+    const lvRoutes = extractPhpRoutesEnhanced(
+      [
+        '<?php',
+        '$notRoute->get("/ignored");',
+        "Route::prefix('v1')->post('/single', fn() => []);",
+        "Route::middleware('auth:sanctum')->group(function () { Route::get('/me', fn() => []); });",
+        "Route::middleware('api')->match(['put'], '/hook', fn() => []);",
+        "Route::middleware('api')->apiResource('tickets', TicketC::class)->only(['index']);",
+        "Route::prefix('v2')->apiResources(['invoices' => InvoiceC::class]);",
+      ].join('\n'),
+      'routes/api.php'
+    );
+    const lvPairs = lvRoutes.map((r) => `${r.verb} ${r.path}`);
+    expect(lvPairs).toContain('POST /api/v1/single');
+    expect(lvPairs).toContain('GET /api/me');
+    expect(lvPairs).toContain('PUT /api/hook');
+    expect(lvPairs).toContain('GET /api/tickets');
+    expect(lvPairs).toContain('DELETE /api/v2/invoices/{id}');
+
+    const yamlRoutes = extractSymfonyYamlRoutes(
+      [
+        '# api-parity-ignore',
+        '',
+        'ignored_route:',
+        '  path: /api/v1/ignored-yaml',
+        '  controller: App\\C::a',
+        'inline_ignored:',
+        '  path: /api/v1/inline-yaml # api-parity-ignore',
+        '  controller: App\\C::b',
+        '  empty_val:',
+      ].join('\n'),
+      'config/routes.yaml'
+    );
+    expect(yamlRoutes.every((r) => r.ignoredInParity)).toBe(true);
+
+    const strippedJs = stripJsCommentsPreserveLines(
+      '// export function DELETE() {}\n/* block\nexport function PATCH() {}\n*/\n<!-- html\n-->\nconst s = "a\\"b";\nexport type { GET } from "./t";\nexport function Fn() {}\nexport { type T, , orig as PUT };\nexport const { a: GET, POST } = handlers;\n'
+    );
+    expect(strippedJs).not.toContain('DELETE');
+    const authJsRoutes = extractFullstackJsFileRoutes(
+      '// export function DELETE() {}\nexport type { GET } from "./t";\nexport function Helper() {}\nexport { type T, , orig as PUT };\nexport const { a: GET, POST } = handlers;\n',
+      'app/api/auth/[...nextauth]/route.ts'
+    );
+    expect(authJsRoutes.map((r) => r.verb)).toEqual(['PUT', 'GET', 'POST']);
+
+    // 2. Dynamic [id]/page cross-domain isolation + multiline generic HTTP calls + commented HTTP calls
+    const dynDir = path.join(tempDir, 'adv-dyn-next');
+    fs.mkdirSync(dynDir, { recursive: true });
+    setupNominalProject(dynDir);
+    fs.mkdirSync(path.join(dynDir, 'app', 'orders', '[id]'), { recursive: true });
+    fs.mkdirSync(path.join(dynDir, 'app', 'users', '[id]'), { recursive: true });
+    fs.mkdirSync(path.join(dynDir, 'app', 'api', 'v1', 'orders'), { recursive: true });
+    fs.mkdirSync(path.join(dynDir, 'tests'), { recursive: true });
+    fs.writeFileSync(
+      path.join(dynDir, 'app', 'api', 'v1', 'orders', 'route.ts'),
+      'export const { GET, POST } = handlers;\n',
+      'utf8'
+    );
+    fs.writeFileSync(
+      path.join(dynDir, 'app', 'orders', '[id]', 'page.tsx'),
+      [
+        'export default function OrderIdPage(httpClient: { get: Function; request: Function }) {',
+        "  // httpClient.get('/api/v1/ghost-commented');",
+        '  /* httpClient.post("/api/v1/ghost-block"); */',
+        '  httpClient.get<',
+        '    Record<string, string>',
+        "  >('/api/v1/orders');",
+        "  httpClient.request<Record<string, unknown>>('POST', '/api/v1/orders');",
+        '  httpClient.get<Unclosed("/api/v1/ignored");',
+        '  httpClient.request<Unclosed("POST", "/api/v1/ignored");',
+        '  return null;',
+        '}',
+      ].join('\n'),
+      'utf8'
+    );
+    fs.writeFileSync(
+      path.join(dynDir, 'app', 'users', '[id]', 'page.tsx'),
+      'export default function UserIdPage() { return null; }\n',
+      'utf8'
+    );
+    fs.writeFileSync(
+      path.join(dynDir, 'tests', 'orders-id.test.tsx'),
+      'import "../app/orders/[id]/page";\n',
+      'utf8'
+    );
+
+    const dynGate = await certify11xGate(dynDir, { requireLintEvidence: false });
+    expect(dynGate.check_statuses?.zero_orphan_api_endpoints).toBe('PASSED');
+    expect(dynGate.check_statuses?.zero_orphan_ui_components).toBe('FAILED');
+    expect(dynGate.blockers.some((b) => b.includes('users/[id]/page.tsx'))).toBe(true);
+    expect(dynGate.blockers.some((b) => b.includes('orders/[id]/page.tsx'))).toBe(false);
+
+    fs.writeFileSync(path.join(dynDir, 'tests', 'UsersIdPage.unit.tsx'), 'export {};\n', 'utf8');
+    const dynClean = await certify11xGate(dynDir, { requireLintEvidence: false });
+    expect(dynClean.check_statuses?.zero_orphan_ui_components).toBe('PASSED');
+
+    // 3. Django multi-router, multi-hop include(), as_view({...}), apps.py label/name, RenameModel/DeleteModel/AlterModelTable/RunSQL
+    const djAdv = path.join(tempDir, 'dj-adv');
+    fs.mkdirSync(path.join(djAdv, 'config'), { recursive: true });
+    fs.mkdirSync(path.join(djAdv, 'api'), { recursive: true });
+    fs.mkdirSync(path.join(djAdv, 'billing', 'migrations'), { recursive: true });
+    fs.mkdirSync(path.join(djAdv, 'geo', 'migrations'), { recursive: true });
+    fs.writeFileSync(
+      path.join(djAdv, 'config', 'urls.py'),
+      "from django.urls import include, path\nurlpatterns = [path('api/', include('api.urls'))]\n",
+      'utf8'
+    );
+    fs.writeFileSync(
+      path.join(djAdv, 'api', 'urls.py'),
+      "from django.urls import include, path\nurlpatterns = [path('v2/', include('billing.urls'))]\n",
+      'utf8'
+    );
+    fs.writeFileSync(
+      path.join(djAdv, 'billing', 'views.py'),
+      'class OrderViewSet(ModelViewSet):\n    pass\nclass InvViewSet(ReadOnlyModelViewSet):\n    pass\n',
+      'utf8'
+    );
+    fs.writeFileSync(
+      path.join(djAdv, 'billing', 'urls.py'),
+      [
+        'from django.urls import include, path',
+        "r1.register('orders', OrderViewSet)",
+        "r2.register('invoices', InvViewSet)",
+        'urlpatterns = [',
+        "  path('sales/', include(r1.urls)),",
+        "  path('acct/', include(r2.urls)),",
+        "  path('inline/', OrderViewSet.as_view({'get': 'list', 'post': 'create'})),",
+        "  path('raw-ping/', raw_ping_view),",
+        ']',
+      ].join('\n'),
+      'utf8'
+    );
+    const djRoutes = extractDjangoRoutesFromProject(djAdv).map((r) => `${r.verb} ${r.path}`);
+    expect(djRoutes).toContain('POST /api/v2/sales/orders');
+    expect(djRoutes).toContain('GET /api/v2/acct/invoices');
+    expect(djRoutes).not.toContain('GET /api/v2/sales/invoices');
+    expect(djRoutes).toContain('POST /api/v2/inline');
+
+    fs.writeFileSync(
+      path.join(djAdv, 'billing', 'apps.py'),
+      "class BillingConfig:\n    name = 'apps.billing'\n    label = 'bill'\n",
+      'utf8'
+    );
+    fs.writeFileSync(
+      path.join(djAdv, 'billing', 'models.py'),
+      [
+        'from django.db import models',
+        'class Invoice(models.Model):',
+        '    pass',
+        'class Ledger(models.Model):',
+        '    class Meta:',
+        "        app_label = 'fin'",
+      ].join('\n'),
+      'utf8'
+    );
+    fs.writeFileSync(
+      path.join(djAdv, 'billing', 'migrations', '0001_initial.py'),
+      [
+        'operations = [',
+        "  migrations.CreateModel(name='Draft', fields=[]),",
+        "  migrations.CreateModel(name='Obsolete', fields=[]),",
+        "  migrations.RenameModel('Draft', 'Invoice'),",
+        "  migrations.DeleteModel('Obsolete'),",
+        "  migrations.CreateModel(name='Ledger', fields=[]),",
+        "  migrations.AlterModelTable(name='Ledger', table='fin_ledger'),",
+        ']',
+      ].join('\n'),
+      'utf8'
+    );
+    fs.writeFileSync(
+      path.join(djAdv, 'geo', 'apps.py'),
+      "class GeoConfig:\n    name = 'pkg.geo_sub'\n",
+      'utf8'
+    );
+    fs.writeFileSync(
+      path.join(djAdv, 'geo', 'models.py'),
+      "from django.contrib.gis.db import models\nclass Zone(models.Model):\n    class Meta:\n        db_table = 'geo_zones'\n",
+      'utf8'
+    );
+    fs.writeFileSync(
+      path.join(djAdv, 'geo', 'migrations', '0001_sql.py'),
+      [
+        'operations = [',
+        '  migrations.RunSQL("CREATE TABLE IF NOT EXISTS tmp_z (id int); CREATE TABLE raw_z (id int); DROP TABLE IF EXISTS tmp_z; DROP TABLE raw_z; CREATE TABLE old_z (id int); ALTER TABLE old_z RENAME TO geo_zones;"),',
+        ']',
+      ].join('\n'),
+      'utf8'
+    );
+    const ormParity = evaluateDjangoOrmParity(djAdv);
+    expect(ormParity.detected).toBe(true);
+    expect(ormParity.blockers).toEqual([]);
   });
 });

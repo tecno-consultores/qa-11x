@@ -118,7 +118,32 @@ export function harvestCoverageForStage(resolvedPath: string, stage: string): vo
   }
 }
 
-function buildCoverageCandidates(): CoverageHarvestCandidate[] {
+function collectNestedCoverageSubdirs(
+  resolvedPath: string,
+  subDir?: string
+): CoverageHarvestCandidate[] {
+  const covParentRel = subDir ? path.join(subDir, 'coverage') : 'coverage';
+  const covDir = path.join(resolvedPath, covParentRel);
+  if (!fs.existsSync(covDir) || !fs.statSync(covDir).isDirectory()) {
+    return [];
+  }
+  const lcovDest = subDir ? `${subDir}.info` : LCOV_INFO_NAME;
+  const xmlDest = subDir ? `${subDir}.xml` : 'node-cobertura.xml';
+  const found: CoverageHarvestCandidate[] = [];
+  for (const entry of fs.readdirSync(covDir, { withFileTypes: true })) {
+    if (!entry.isDirectory()) {
+      continue;
+    }
+    const nestedRel = path.join(covParentRel, entry.name);
+    found.push(
+      { srcRel: path.join(nestedRel, LCOV_INFO_NAME), destName: lcovDest, rewriteSubDir: subDir },
+      { srcRel: path.join(nestedRel, 'cobertura-coverage.xml'), destName: xmlDest }
+    );
+  }
+  return found;
+}
+
+function buildCoverageCandidates(resolvedPath: string): CoverageHarvestCandidate[] {
   const subdirCandidates = MONOREPO_COVERAGE_SUBDIRS.flatMap((subDir) => [
     { srcRel: path.join(subDir, COBERTURA_XML_NAME), destName: `${subDir}.xml` },
     { srcRel: path.join(subDir, 'build', 'logs', DIRECT_COBERTURA_NAME), destName: `${subDir}.xml` },
@@ -132,7 +157,11 @@ function buildCoverageCandidates(): CoverageHarvestCandidate[] {
       rewriteSubDir: subDir,
     },
   ]);
-  return [...ROOT_COVERAGE_CANDIDATES, ...subdirCandidates];
+  const nestedRoot = collectNestedCoverageSubdirs(resolvedPath);
+  const nestedSubdirs = MONOREPO_COVERAGE_SUBDIRS.flatMap((subDir) =>
+    collectNestedCoverageSubdirs(resolvedPath, subDir)
+  );
+  return [...ROOT_COVERAGE_CANDIDATES, ...subdirCandidates, ...nestedRoot, ...nestedSubdirs];
 }
 
 function readContainedCoverageFile(rootReal: string, candidatePath: string): string | null {
@@ -182,7 +211,7 @@ export function harvestCoverageReports(resolvedPath: string): string[] {
   const rootReal = fs.realpathSync(resolvedPath);
   const harvested: string[] = [];
   const seenDest = new Set<string>();
-  for (const item of buildCoverageCandidates()) {
+  for (const item of buildCoverageCandidates(resolvedPath)) {
     if (seenDest.has(item.destName)) {
       continue;
     }

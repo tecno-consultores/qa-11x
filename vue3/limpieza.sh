@@ -62,7 +62,7 @@ find "${tmp_base}" -maxdepth 1 -user "${CURRENT_UID}" \( -name 'qa-11x-last-fail
 
 rm -f ./ACTIVE_TASK.md ./*.tsbuildinfo .pnp .pnp.js .pnp.cjs .pnp.loader.mjs \
   .task_scratchpad.md .agents/*.scratchpad.md 2>/dev/null || true
-rm -rf .pnpm-store .turbo .nuxt .next .output .svelte-kit .vite .vite-ssg-temp .parcel-cache storybook-static \
+rm -rf .pnpm-store .turbo .nuxt .next .output .svelte-kit .angular .vite .vite-ssg-temp .parcel-cache storybook-static \
   playwright/.cache .nyc_output .stryker-tmp .lhcache .lighthouseci .eslintcache .stylelintcache .trivycache \
   karate.jar karate-*.jar .deepeval/ .promptfoo/ .agents/tmp/ 2>/dev/null || true
 
@@ -85,7 +85,7 @@ find . \( -name ".git" -o -name "node_modules" -o -name ".venv" -o -name "venv" 
 
 if command -v docker >/dev/null 2>&1; then
   docker run --rm --network none --restart=no --security-opt=no-new-privileges:true -v "${SCRIPT_DIR}:/work" alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab sh -c '
-    rm -rf /work/.pnpm-store /work/.turbo /work/.nuxt /work/.next /work/.output /work/.svelte-kit /work/.vite /work/.parcel-cache /work/storybook-static \
+    rm -rf /work/.pnpm-store /work/.turbo /work/.nuxt /work/.next /work/.output /work/.svelte-kit /work/.angular /work/.vite /work/.parcel-cache /work/storybook-static \
       /work/playwright/.cache /work/.nyc_output /work/.stryker-tmp /work/.lhcache /work/.lighthouseci \
       /work/.eslintcache /work/.stylelintcache /work/.trivycache /work/karate.jar /work/karate-*.jar \
       /work/.deepeval /work/.promptfoo 2>/dev/null || true

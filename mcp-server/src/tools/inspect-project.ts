@@ -109,6 +109,26 @@ function hasAnyPackageDep(
 }
 
 const REQUIREMENTS_TXT = 'requirements.txt';
+const MANAGE_PY = 'manage.py';
+const ANGULAR_JSON = 'angular.json';
+const SVELTE_OR_NEXT_CONFIG_FILES = [
+  'svelte.config.js',
+  'svelte.config.ts',
+  'svelte.config.mjs',
+  'next.config.js',
+  'next.config.ts',
+  'next.config.mjs',
+] as const;
+const FRONTEND_NODE_DEPS = [
+  'react',
+  'react-dom',
+  'next',
+  '@angular/core',
+  '@angular/cli',
+  '@analogjs/platform',
+  'svelte',
+  '@sveltejs/kit',
+];
 
 function inspectPythonStack(resolvedPath: string, detectedStacks: string[]): boolean {
   const candidates = [
@@ -128,9 +148,10 @@ function inspectPythonStack(resolvedPath: string, detectedStacks: string[]): boo
   for (const pyprojectPath of candidates) {
     if (!fs.existsSync(pyprojectPath)) continue;
     const content = fs.readFileSync(pyprojectPath, UTF8_ENCODING);
-    const stackToAdd = content.includes('fastapi') ? 'fastapi' : 'python';
+    const lower = content.toLowerCase();
+    const stackToAdd = lower.includes('fastapi') ? 'fastapi' : 'python';
     addDetectedStack(detectedStacks, stackToAdd);
-    if (AI_PYTHON_TOKENS.some((tok) => content.includes(tok))) {
+    if (AI_PYTHON_TOKENS.some((tok) => lower.includes(tok))) {
       addDetectedStack(detectedStacks, AI_EVALS_STACK);
     }
     if (content.includes('strict = true') || content.includes('strict=true')) {
@@ -142,6 +163,13 @@ function inspectPythonStack(resolvedPath: string, detectedStacks: string[]): boo
     if (!fs.existsSync(reqPath)) continue;
     const content = fs.readFileSync(reqPath, UTF8_ENCODING).toLowerCase();
     addDetectedStack(detectedStacks, content.includes('fastapi') ? 'fastapi' : 'python');
+  }
+
+  if (
+    fs.existsSync(path.join(resolvedPath, MANAGE_PY)) ||
+    fs.existsSync(path.join(resolvedPath, 'backend', MANAGE_PY))
+  ) {
+    addDetectedStack(detectedStacks, 'python');
   }
 
   return mypyStrict;
@@ -160,12 +188,18 @@ function detectAuxiliaryNodeDeps(
   }
 }
 
+function hasAngularOrSvelteConfig(baseDir: string): boolean {
+  if (fs.existsSync(path.join(baseDir, ANGULAR_JSON))) return true;
+  return SVELTE_OR_NEXT_CONFIG_FILES.some((cfg) => fs.existsSync(path.join(baseDir, cfg)));
+}
+
 function detectNodeFrameworks(
   packageJsonPath: string,
   detectedStacks: string[],
   isMobileDir = false
 ): void {
   if (!fs.existsSync(packageJsonPath)) return;
+  const baseDir = path.dirname(packageJsonPath);
   const content = fs.readFileSync(packageJsonPath, UTF8_ENCODING);
   const depNames = extractPackageDepNames(content);
   let matchedUiOrMobile = isMobileDir;
@@ -173,7 +207,7 @@ function detectNodeFrameworks(
     addDetectedStack(detectedStacks, 'vue3');
     matchedUiOrMobile = true;
   }
-  if (hasAnyPackageDep(content, depNames, ['react', 'next'])) {
+  if (hasAnyPackageDep(content, depNames, FRONTEND_NODE_DEPS) || hasAngularOrSvelteConfig(baseDir)) {
     addDetectedStack(detectedStacks, REACT_FRONTEND_STACK);
     matchedUiOrMobile = true;
   }
