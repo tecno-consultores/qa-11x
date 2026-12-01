@@ -39,6 +39,8 @@ const FLAG_REQUIRE_LINT = '--require-lint-evidence';
 const FLAG_NO_REQUIRE_LINT = '--no-require-lint-evidence';
 const FLAG_REQUIRE_UNIT = '--require-unit-evidence';
 const FLAG_NO_REQUIRE_UNIT = '--no-require-unit-evidence';
+const FLAG_REQUIRE_RED_GREEN = '--require-red-green-evidence';
+const FLAG_NO_REQUIRE_RED_GREEN = '--no-require-red-green-evidence';
 const FLAG_ALLOW_EXAMPLES = '--allow-unmerged-examples';
 const FLAG_RELEASE_GATE = '--release-gate';
 const FLAG_JUNIT_XML = '--junit-xml';
@@ -63,6 +65,7 @@ interface ParsedCertifyArgs {
   strict: boolean;
   requireLintEvidence: boolean;
   requireUnitEvidence: boolean;
+  requireRedGreenEvidence: boolean | undefined;
   allowUnmergedExamples: boolean;
   releaseGate: boolean;
   junitXmlPath: string | undefined;
@@ -82,6 +85,8 @@ const CERTIFY_KNOWN_FLAGS: readonly string[] = [
   FLAG_NO_REQUIRE_LINT,
   FLAG_REQUIRE_UNIT,
   FLAG_NO_REQUIRE_UNIT,
+  FLAG_REQUIRE_RED_GREEN,
+  FLAG_NO_REQUIRE_RED_GREEN,
   FLAG_ALLOW_EXAMPLES,
   FLAG_RELEASE_GATE,
   FLAG_JUNIT_XML,
@@ -110,6 +115,12 @@ const CERTIFY_BOOL_FLAGS: Readonly<Record<string, (state: ParsedCertifyArgs) => 
   },
   [FLAG_NO_REQUIRE_UNIT]: (state) => {
     state.requireUnitEvidence = false;
+  },
+  [FLAG_REQUIRE_RED_GREEN]: (state) => {
+    state.requireRedGreenEvidence = true;
+  },
+  [FLAG_NO_REQUIRE_RED_GREEN]: (state) => {
+    state.requireRedGreenEvidence = false;
   },
   [FLAG_ALLOW_EXAMPLES]: (state) => {
     state.allowUnmergedExamples = true;
@@ -192,6 +203,7 @@ function parseCertifyArgs(args: readonly string[]): ParsedCertifyArgs {
     strict: false,
     requireLintEvidence: true,
     requireUnitEvidence: true,
+    requireRedGreenEvidence: undefined,
     allowUnmergedExamples: false,
     releaseGate: false,
     junitXmlPath: undefined,
@@ -378,6 +390,9 @@ export async function runCertifyCli(
       strict: parsed.strict,
       requireLintEvidence: parsed.requireLintEvidence || parsed.strict,
       requireUnitEvidence: parsed.requireUnitEvidence || parsed.strict,
+      ...(parsed.requireRedGreenEvidence !== undefined
+        ? { requireRedGreenEvidence: parsed.requireRedGreenEvidence }
+        : {}),
       allowUnmergedExamples: parsed.allowUnmergedExamples,
       updateOptions: {
         homeDir: deps.homeDir,

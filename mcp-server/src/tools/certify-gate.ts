@@ -7,6 +7,7 @@ import * as path from 'path';
 import type { execFileSync } from 'child_process';
 import {
   checkLintEvidenceForDirtyCode,
+  checkRedGreenEvidenceForDirtyCode,
   checkUnitEvidenceForDirtyCode,
 } from '../services/qa-evidence.js';
 import {
@@ -66,6 +67,7 @@ function buildCheckOutcome(status: GateCheckStatus, blockers: string[] = []): Ga
 export interface CertifyGateOptions {
   requireLintEvidence?: boolean;
   requireUnitEvidence?: boolean;
+  requireRedGreenEvidence?: boolean;
   strict?: boolean;
   allowUnmergedExamples?: boolean;
   execFileSyncFn?: typeof execFileSync;
@@ -1611,7 +1613,7 @@ function collectSecurityOutcome(
 function mapCheckStatusesToBooleans(
   checkStatuses: Record<string, GateCheckStatus>
 ): CertifyGateResult['checks'] {
-  return {
+  const mapped: CertifyGateResult['checks'] = {
     zero_unmerged_examples: checkStatuses.zero_unmerged_examples === GATE_STATUS_PASSED,
     zero_secrets_exposed: checkStatuses.zero_secrets_exposed === GATE_STATUS_PASSED,
     json_integrity: checkStatuses.json_integrity === GATE_STATUS_PASSED,
@@ -1624,6 +1626,11 @@ function mapCheckStatusesToBooleans(
     security_stig_owasp_clean: checkStatuses.security_stig_owasp_clean === GATE_STATUS_PASSED,
     documentation_synced: checkStatuses.documentation_synced === GATE_STATUS_PASSED,
   };
+  if (checkStatuses.red_green_evidence_verified !== undefined) {
+    mapped.red_green_evidence_verified =
+      checkStatuses.red_green_evidence_verified === GATE_STATUS_PASSED;
+  }
+  return mapped;
 }
 
 /**
@@ -1672,12 +1679,32 @@ async function buildMissingDirCertifyResult(
   };
 }
 
+function evaluateOptionalRedGreenEvidence(
+  resolvedPath: string,
+  options: CertifyGateOptions | undefined,
+  tierCtx: CertifyTierContext
+): GateCheckOutcome | null {
+  const requireRedGreen =
+    options?.requireRedGreenEvidence ?? tierCtx.loadedConfig.requireRedGreenEvidence;
+  if (!requireRedGreen) {
+    return null;
+  }
+  if (!isTierAtLeast(tierCtx.effectiveTier, TIER_STANDARD)) {
+    return buildCheckOutcome(GATE_STATUS_SKIPPED);
+  }
+  return checkRedGreenEvidenceForDirtyCode(resolvedPath, options?.execFileSyncFn);
+}
+
 function evaluateDirtyCodeEvidences(
   resolvedPath: string,
   options: CertifyGateOptions | undefined,
-  effectiveTier: StandardTier
-): { readonly lintEvidence: GateCheckOutcome; readonly unitEvidence: GateCheckOutcome } {
-  const tierRequiresEvidence = isTierAtLeast(effectiveTier, TIER_STANDARD);
+  tierCtx: CertifyTierContext
+): {
+  readonly lintEvidence: GateCheckOutcome;
+  readonly unitEvidence: GateCheckOutcome;
+  readonly redGreenEvidence: GateCheckOutcome | null;
+} {
+  const tierRequiresEvidence = isTierAtLeast(tierCtx.effectiveTier, TIER_STANDARD);
   const requireLint = tierRequiresEvidence && (options?.requireLintEvidence ?? true);
   const requireUnit = tierRequiresEvidence && (options?.requireUnitEvidence ?? true);
   return {
@@ -1687,6 +1714,7 @@ function evaluateDirtyCodeEvidences(
     unitEvidence: requireUnit
       ? checkUnitEvidenceForDirtyCode(resolvedPath, options?.execFileSyncFn)
       : buildCheckOutcome(GATE_STATUS_SKIPPED),
+    redGreenEvidence: evaluateOptionalRedGreenEvidence(resolvedPath, options, tierCtx),
   };
 }
 
@@ -1698,6 +1726,8 @@ const SKIPPED_CHECK_REMEDIATIONS: Readonly<Record<string, string>> = Object.free
   orm_alembic_parity: 'Sin modelos SQLAlchemy/Alembic detectados en el workspace.',
   lint_evidence_verified: 'Sin cambios pendientes de código o verificación de evidencia lint desactivada; ejecuta `run_ephemeral_qa(stage="lint")`.',
   unit_evidence_verified: 'Sin cambios pendientes de código o verificación de evidencia unit desactivada; ejecuta `run_ephemeral_qa(stage="unit")`.',
+  red_green_evidence_verified:
+    'Sin cambios pendientes de código o tier starter; ejecuta `run_ephemeral_qa(stage="unit", expect_red=true)` seguido del fix y `run_ephemeral_qa(stage="unit")` en Docker.',
   zero_unmerged_examples: 'Omitido en repositorio fuente de blueprints (`allow_unmerged_examples=true`).',
 });
 
@@ -1739,6 +1769,17 @@ function evaluateStandardOnlyChecks(
   };
 }
 
+function appendOptionalRedGreenStatus(
+  checkStatuses: Record<string, GateCheckStatus>,
+  redGreenEvidence: GateCheckOutcome | null
+): string[] {
+  if (!redGreenEvidence) {
+    return [];
+  }
+  checkStatuses.red_green_evidence_verified = redGreenEvidence.status;
+  return redGreenEvidence.blockers;
+}
+
 export async function certify11xGate(
   projectPath: string,
   options?: CertifyGateOptions
@@ -1760,10 +1801,10 @@ export async function certify11xGate(
   const jsonCheck = checkJsonIntegrity(resolvedPath);
   const { orphanUi, orphanApi, ormCheck } = evaluateStandardOnlyChecks(resolvedPath, isStandardPlus);
   const astTopology = await checkAstTopology(resolvedPath, options, tierCtx.effectiveTier);
-  const { lintEvidence, unitEvidence } = evaluateDirtyCodeEvidences(
+  const { lintEvidence, unitEvidence, redGreenEvidence } = evaluateDirtyCodeEvidences(
     resolvedPath,
     options,
-    tierCtx.effectiveTier
+    tierCtx
   );
   const docCheck = checkDocumentationSync(resolvedPath, tierCtx);
 
@@ -1787,6 +1828,7 @@ export async function certify11xGate(
     security_stig_owasp_clean: securityBlockers.length === 0 ? GATE_STATUS_PASSED : GATE_STATUS_FAILED,
     documentation_synced: docCheck.status,
   };
+  const redGreenBlockers = appendOptionalRedGreenStatus(checkStatuses, redGreenEvidence);
 
   const skippedChecks = Object.entries(checkStatuses)
     .filter(([, status]) => status === GATE_STATUS_SKIPPED)
@@ -1805,6 +1847,7 @@ export async function certify11xGate(
     ...astTopology.blockers,
     ...lintEvidence.blockers,
     ...unitEvidence.blockers,
+    ...redGreenBlockers,
     ...securityBlockers,
     ...docCheck.blockers,
     ...strictBlockers,

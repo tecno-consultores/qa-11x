@@ -6,6 +6,16 @@ Todos los cambios notables de este proyecto se documentarán en este archivo.
 
 El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/), y este proyecto se adhiere a [Semantic Versioning](https://semver.org/lang/es/).
 
+## [Unreleased]
+
+### Añadido
+* **Compuerta Criptográfica Opt-In TDD `RED -> GREEN` (`qa-evidence.ts`, `qa11xConfig.ts`, `certify-gate.ts`, `coreToolsRegistry.ts`, `certify-cli.ts`, `commandCatalog.ts`, `types.ts`):** Vinculados los sellos `recordRedPhaseEvidence` en `.agents/.qa-evidence.json` a `head_sha` (incluyendo fallback `UNBORN_HEAD`) y añadido `checkRedGreenEvidenceForDirtyCode()` para verificar transiciones reales post-RED (`red.head_sha === HEAD`, `green.fingerprint === actual`, `green.fingerprint !== red.fingerprint`, `greenTs >= redTs`) en etapas elegibles (`unit`, `integration`, `ci`, `all`); conectada la exigencia opt-in (`false` por defecto, cero impacto en `--strict` por defecto) mediante `require_red_green_evidence` (MCP), `--require-red-green-evidence` / `--no-require-red-green-evidence` (CLI) y `"requireRedGreenEvidence"` en `.qa-11x.json`, cubierta con pruebas Vitest y Escenario Karate 62.
+
+### Cambiado
+* **Alineación `expect_red` en Fase 4 de Systematic Debugging (`.agents/skills/qa-11x-systematic-debugging/SKILL.md`, `tests/evals/test_skill_adherence.py`, `docs/ai-integration.{md,es.md}`, `mcp-server/README.{md,es.md}`):** Actualizada la Fase 4 para exigir `run_ephemeral_qa(stage="unit", expect_red=true)` al sellar la fase RED y documentada la verificación opt-in `RED -> GREEN` en las pruebas de adherencia de skills y documentación bilingüe.
+
+---
+
 ## [3.13.1] - 2026-11-29
 
 ### Añadido

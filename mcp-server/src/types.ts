@@ -251,6 +251,12 @@ export const CertifyGateInputSchema = z.object({
     .describe(
       'When true (default), requires fresh run_ephemeral_qa(stage=\'unit\'|\'ci\'|\'all\') evidence matching the current dirty code tree (verification-before-completion).'
     ),
+  require_red_green_evidence: z
+    .boolean()
+    .optional()
+    .describe(
+      'Optional opt-in TDD gate: when true (or enabled via .qa-11x.json requireRedGreenEvidence), requires a verified RED->GREEN transition (expect_red -> PASSED with distinct dirty-tree SHA-256 on the current HEAD) before certification.'
+    ),
   strict: z
     .boolean()
     .optional()
@@ -398,6 +404,7 @@ export interface Qa11xProjectConfigV3 {
   readonly governanceDocs: Readonly<Record<string, GovernanceDocDecision>>;
   readonly ruleZeroEphemeralDocker: true;
   readonly vibePrototypeDetected?: boolean;
+  readonly requireRedGreenEvidence?: boolean;
 }
 
 export type StandardPillarStatus = 'PRESENT' | 'PARTIAL' | 'MISSING' | 'PENDING_VERIFICATION';
@@ -733,6 +740,7 @@ export interface CertifyGateResult {
     ast_topology_clean?: boolean;
     lint_evidence_verified?: boolean;
     unit_evidence_verified?: boolean;
+    red_green_evidence_verified?: boolean;
     security_stig_owasp_clean: boolean;
     documentation_synced: boolean;
   };

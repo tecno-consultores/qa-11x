@@ -92,11 +92,11 @@ Once the single root cause is proven:
 1. **RED First (Unmocked Regression Test):**
    - Write or extend the failing regression test **before** applying the production fix.
    - Enforce **Anti-Mock Blindness & Anti-Silo Rules**: verify Module A mutation -> Module B `GET`/store propagation against the real DB/KeyDB engine without intermediate mocks, assert `write_audit_log` arguments and human-readable identities (zero raw UUID v4 strings), cover trimodal states (Virgin / Nominal / Degraded) or 3 clock phases when applicable, and include proportional Karate Labs `.feature` scenarios (injecting dynamic `Idempotency-Key` UUIDs) on `FULL_11X` API/UI flows.
-   - Run the targeted test in Docker and confirm **RED** for the exact isolated root cause.
+   - Run the targeted test in Docker via `run_ephemeral_qa(stage="unit", expect_red=true)` (exempt from `BREAKER-42`; blocks `[TDD-TAUTOLOGY]` if `0` tests fail; stamps `red_verified` bound to `head_sha` + tree SHA-256 in `.agents/.qa-evidence.json`) and confirm **RED** for the exact isolated root cause.
 2. **Surgical GREEN Fix:**
    - Apply the minimal root-cause fix respecting `CC <= 5` (Grade A), `SonarJS <= 15` (PHP cognitive `<= 9`), strict static typing (`mypy --strict`, `vue-tsc --noEmit`, ESLint `--max-warnings 0`, PHPStan max, ShellCheck/shfmt), `>= 95%` branch/line coverage, and `MSI >= 80%`.
    - Re-run the failing test and full stack QA suite in `sinfallas/*` containers until **100% GREEN** with zero warnings or skipped assertions.
 3. **AST Refresh, 10/10 Certification & QA-Escape Post-Mortem:**
    - Refresh AST graphs incrementally: `./scripts/actualizar-grafos-graphify.sh`.
-   - Sync documentation/`CHANGELOG.md` and `.agents/ACTIVE_TASK.md` (`<= 40` lines), run `make sync-governance` and `make certify` (`10/10` gates), and stop at a local `git commit` (`QA-GIT-GATE-01` — no `git push`).
+   - Sync documentation/`CHANGELOG.md` and `.agents/ACTIVE_TASK.md` (`<= 40` lines), run `make sync-governance` and `make certify` (`10/10` gates; optionally enforce cryptographic `RED -> GREEN` verification with `certify_11x_gate(require_red_green_evidence=true)`, `qa-11x certify --require-red-green-evidence`, or `"requireRedGreenEvidence": true` in `.qa-11x.json`), and stop at a local `git commit` (`QA-GIT-GATE-01` — no `git push`).
    - **QA-Escape Learning Loop:** Whenever the bug escaped prior tests into UAT or production, proactively emit `💡 Oportunidad de Mejora Detectada para el Estándar QA 11X` explaining which blind spot failed and invoke `propose_skill_evolution_pr` (or update `.agents/` + `docs/` + `security-auditor.ts` in this blueprint repository) so the escape class can never recur.

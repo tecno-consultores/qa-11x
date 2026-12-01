@@ -262,6 +262,7 @@ interface QaRedStageStamp {
   fingerprint: string;
   recorded_at: string;
   failed_count: number;
+  head_sha?: string;
 }
 
 interface QaEvidenceDocument {
@@ -286,16 +287,27 @@ function resolveSafeEvidenceTarget(root: string, relPath: string): string {
   return safePath;
 }
 
+function toCleanRecordMap<T>(raw: unknown): Record<string, T> | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return undefined;
+  }
+  const clean: Record<string, T> = Object.create(null) as Record<string, T>;
+  for (const [key, value] of Object.entries(raw as Record<string, T>)) {
+    if (key !== '__proto__' && key !== 'constructor' && key !== 'prototype') {
+      clean[key] = value;
+    }
+  }
+  return clean;
+}
+
 function readEvidenceDocument(evidencePath: string): QaEvidenceDocument {
   try {
     if (fs.existsSync(evidencePath)) {
       const parsed = JSON.parse(fs.readFileSync(evidencePath, 'utf8')) as Partial<QaEvidenceDocument>;
-      if (parsed && typeof parsed === 'object' && parsed.stages && typeof parsed.stages === 'object') {
-        const redMap =
-          parsed.red_verified && typeof parsed.red_verified === 'object'
-            ? { ...parsed.red_verified }
-            : undefined;
-        return { version: 1, stages: { ...parsed.stages }, ...(redMap ? { red_verified: redMap } : {}) };
+      const stages = toCleanRecordMap<QaStageStamp>(parsed?.stages);
+      if (stages) {
+        const redMap = toCleanRecordMap<QaRedStageStamp>(parsed.red_verified);
+        return { version: 1, stages, ...(redMap ? { red_verified: redMap } : {}) };
       }
     }
   } catch (err: unknown) {
@@ -311,22 +323,24 @@ export function recordRedPhaseEvidence(
   failedCount: number,
   execFileSyncFn: typeof execFileSync = execFileSync
 ): void {
-  if (failedCount <= 0) {
+  if (failedCount <= 0 || !RECORDABLE_STAGES.has(stage)) {
     return;
   }
   const state = computeCodeStateFingerprint(projectPath, execFileSyncFn);
   if (!state.gitRoot) {
     return;
   }
+  const evidencePath = resolveSafeEvidenceTarget(state.gitRoot, QA_EVIDENCE_REL_PATH);
   try {
-    const evidencePath = resolveSafeEvidenceTarget(state.gitRoot, QA_EVIDENCE_REL_PATH);
     fs.mkdirSync(path.dirname(evidencePath), { recursive: true });
     const doc = readEvidenceDocument(evidencePath);
+    const headSha = readHeadCommitOrFallback(state.gitRoot, execFileSyncFn);
     const nextRed = { ...(doc.red_verified ?? {}) };
     nextRed[stage] = {
       fingerprint: state.fingerprint ?? 'CLEAN_HEAD',
       recorded_at: new Date().toISOString(),
       failed_count: failedCount,
+      head_sha: headSha,
     };
     doc.red_verified = nextRed;
     fs.writeFileSync(evidencePath, JSON.stringify(doc, null, 2), 'utf8');
@@ -383,6 +397,181 @@ export function checkLintEvidenceForDirtyCode(
   execFileSyncFn: typeof execFileSync = execFileSync
 ): LintEvidenceCheckResult {
   return checkStageEvidenceForDirtyCode(projectPath, 'lint', execFileSyncFn);
+}
+
+const RED_GREEN_ELIGIBLE_STAGES = ['unit', 'integration', 'ci', 'all'] as const;
+
+interface RedGreenEvalContext {
+  readonly currentHeadSha: string;
+  readonly currentFingerprint: string;
+}
+
+function pickOwnRecord<T>(map: Record<string, T> | undefined, key: string): T | undefined {
+  if (!map || !Object.hasOwn(map, key)) {
+    return undefined;
+  }
+  return map[key];
+}
+
+function hasNonEmptyString(val: unknown): val is string {
+  return typeof val === 'string' && val.length > 0;
+}
+
+function hasValidFailedCount(val: unknown): boolean {
+  return typeof val === 'number' && Number.isFinite(val) && val >= 1;
+}
+
+function isGreenTimestampAfterRed(redIso: unknown, greenIso: unknown): boolean {
+  if (!hasNonEmptyString(redIso) || !hasNonEmptyString(greenIso)) {
+    return false;
+  }
+  const redTs = Date.parse(redIso);
+  const greenTs = Date.parse(greenIso);
+  return Number.isFinite(redTs) && Number.isFinite(greenTs) && greenTs >= redTs;
+}
+
+function isRedStampBoundToCurrentHead(
+  redStamp: QaRedStageStamp | undefined,
+  currentHeadSha: string
+): redStamp is QaRedStageStamp {
+  if (!redStamp || !hasNonEmptyString(redStamp.fingerprint)) {
+    return false;
+  }
+  return hasValidFailedCount(redStamp.failed_count) && redStamp.head_sha === currentHeadSha;
+}
+
+function hasDistinctFreshGreen(
+  redStamp: QaRedStageStamp,
+  greenStamp: QaStageStamp | undefined,
+  currentFingerprint: string
+): greenStamp is QaStageStamp {
+  return Boolean(
+    greenStamp &&
+      hasNonEmptyString(greenStamp.fingerprint) &&
+      greenStamp.fingerprint === currentFingerprint &&
+      greenStamp.fingerprint !== redStamp.fingerprint
+  );
+}
+
+function isValidRedGreenPair(
+  redStamp: QaRedStageStamp | undefined,
+  greenStamp: QaStageStamp | undefined,
+  ctx: RedGreenEvalContext
+): boolean {
+  if (!isRedStampBoundToCurrentHead(redStamp, ctx.currentHeadSha)) {
+    return false;
+  }
+  if (!hasDistinctFreshGreen(redStamp, greenStamp, ctx.currentFingerprint)) {
+    return false;
+  }
+  return isGreenTimestampAfterRed(redStamp.recorded_at, greenStamp.recorded_at);
+}
+
+function hasValidRedGreenTransition(
+  doc: QaEvidenceDocument,
+  ctx: RedGreenEvalContext
+): boolean {
+  const redMap = doc.red_verified;
+  if (!redMap) {
+    return false;
+  }
+  return RED_GREEN_ELIGIBLE_STAGES.some((stage) =>
+    isValidRedGreenPair(pickOwnRecord(redMap, stage), pickOwnRecord(doc.stages, stage), ctx)
+  );
+}
+
+function findFirstBoundRedStage(
+  redMap: Record<string, QaRedStageStamp> | undefined,
+  currentHeadSha: string
+): { stage: string; redStamp: QaRedStageStamp } | null {
+  if (!redMap) {
+    return null;
+  }
+  for (const stage of RED_GREEN_ELIGIBLE_STAGES) {
+    const stamp = pickOwnRecord(redMap, stage);
+    if (isRedStampBoundToCurrentHead(stamp, currentHeadSha)) {
+      return { stage, redStamp: stamp };
+    }
+  }
+  return null;
+}
+
+function describeBoundRedMismatch(
+  stage: string,
+  redStamp: QaRedStageStamp,
+  greenStamp: QaStageStamp | undefined,
+  currentFingerprint: string
+): string {
+  if (!greenStamp || greenStamp.fingerprint !== currentFingerprint) {
+    return `Fase RED registrada para stage="${stage}" en el HEAD actual, pero falta evidencia GREEN vigente para el árbol modificado. Ejecuta run_ephemeral_qa(stage="${stage}") en Docker tras aplicar el fix.`;
+  }
+  if (greenStamp.fingerprint === redStamp.fingerprint) {
+    return `Fase RED y GREEN de stage="${stage}" comparten el mismo fingerprint SHA-256 (sin cambio real de código entre RED y GREEN). Aplica el fix y vuelve a ejecutar run_ephemeral_qa(stage="${stage}").`;
+  }
+  return `Evidencia GREEN de stage="${stage}" no tiene timestamp posterior a la fase RED registrada. Re-ejecuta run_ephemeral_qa(stage="${stage}") tras confirmar RED.`;
+}
+
+function hasStaleRedStamp(
+  redMap: Record<string, QaRedStageStamp> | undefined,
+  currentHeadSha: string
+): boolean {
+  if (!redMap) {
+    return false;
+  }
+  return RED_GREEN_ELIGIBLE_STAGES.some((stage) => {
+    const stamp = pickOwnRecord(redMap, stage);
+    return Boolean(stamp && stamp.head_sha !== currentHeadSha);
+  });
+}
+
+function formatDirtyFilesLabel(codeFiles: readonly string[]): string {
+  const sampleFiles = codeFiles.slice(0, 3).join(', ');
+  const suffix = codeFiles.length > 3 ? ` (+${codeFiles.length - 3} más)` : '';
+  return `${sampleFiles}${suffix}`;
+}
+
+function classifyRedGreenFailure(
+  doc: QaEvidenceDocument,
+  ctx: RedGreenEvalContext,
+  filesLabel: string
+): string {
+  const bound = findFirstBoundRedStage(doc.red_verified, ctx.currentHeadSha);
+  if (bound) {
+    return describeBoundRedMismatch(
+      bound.stage,
+      bound.redStamp,
+      pickOwnRecord(doc.stages, bound.stage),
+      ctx.currentFingerprint
+    );
+  }
+  if (hasStaleRedStamp(doc.red_verified, ctx.currentHeadSha)) {
+    return `Sello TDD RED obsoleto (pertenece a otro commit o carece de head_sha) para el árbol modificado (${filesLabel}). Ejecuta run_ephemeral_qa(stage="unit", expect_red=true) en el HEAD actual antes de aplicar el fix.`;
+  }
+  return `Falta evidencia verificable TDD RED→GREEN para el árbol modificado (${filesLabel}). Ejecuta run_ephemeral_qa(stage="unit", expect_red=true), aplica el fix y verifica con run_ephemeral_qa(stage="unit") antes de certificar.`;
+}
+
+export function checkRedGreenEvidenceForDirtyCode(
+  projectPath: string,
+  execFileSyncFn: typeof execFileSync = execFileSync
+): LintEvidenceCheckResult {
+  const state = computeCodeStateFingerprint(projectPath, execFileSyncFn);
+  if (!state.gitRoot || !state.fingerprint) {
+    return { passed: false, status: 'SKIPPED', blockers: [] };
+  }
+  const evidencePath = resolveSafeEvidenceTarget(state.gitRoot, QA_EVIDENCE_REL_PATH);
+  const doc = readEvidenceDocument(evidencePath);
+  const ctx: RedGreenEvalContext = {
+    currentHeadSha: readHeadCommitOrFallback(state.gitRoot, execFileSyncFn),
+    currentFingerprint: state.fingerprint,
+  };
+  if (hasValidRedGreenTransition(doc, ctx)) {
+    return { passed: true, status: 'PASSED', blockers: [] };
+  }
+  return {
+    passed: false,
+    status: 'FAILED',
+    blockers: [classifyRedGreenFailure(doc, ctx, formatDirtyFilesLabel(state.codeFiles))],
+  };
 }
 
 export function checkUnitEvidenceForDirtyCode(

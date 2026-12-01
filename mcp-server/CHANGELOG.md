@@ -6,6 +6,11 @@
 
 All notable changes to the `@sinfallas/mcp-qa-11x` npm package and MCP server are documented in this file.
 
+## [Unreleased]
+
+### Added
+- **Opt-In Cryptographic TDD `RED -> GREEN` Evidence Gate (`qa-evidence.ts`, `qa11xConfig.ts`, `certify-gate.ts`, `coreToolsRegistry.ts`, `certify-cli.ts`, `commandCatalog.ts`, `types.ts`):** Bound `recordRedPhaseEvidence` stamps in `.agents/.qa-evidence.json` to `head_sha` (incl. `UNBORN_HEAD` fallback) and added `checkRedGreenEvidenceForDirtyCode()` enforcing real post-RED code transitions (`red.head_sha === HEAD`, `green.fingerprint === current`, `green.fingerprint !== red.fingerprint`, `greenTs >= redTs`) across `unit`/`integration`/`ci`/`all`; exposed opt-in control (`false` default, preserving `--strict` defaults) via `require_red_green_evidence` (MCP), `--require-red-green-evidence` / `--no-require-red-green-evidence` (CLI), and `.qa-11x.json` `"requireRedGreenEvidence"` (`tests/red-green-evidence.unit.ts`, Karate Scenario 62).
+
 ## [3.13.1] - 2026-11-29
 
 ### Added

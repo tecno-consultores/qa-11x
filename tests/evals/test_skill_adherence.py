@@ -107,6 +107,7 @@ REQUIRED_SKILL_CONTRACTS: Mapping[str, tuple[str, ...]] = {
         "Phase 2",
         "Phase 3",
         "Phase 4",
+        "expect_red",
         "QA-GIT-GATE-01",
     ),
     "qa-11x-screenplay-builder": ("Screenplay", "Actor", "Task", "Question"),

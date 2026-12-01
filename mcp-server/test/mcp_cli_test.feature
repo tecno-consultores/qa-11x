@@ -2128,6 +2128,28 @@ Feature: Validación BDD de Contratos y Comportamiento del MCP Server y CLI (@si
     * assert demoTape61.contains('blast-radius --git-signals')
     * match pkg.keywords contains ['mcp-server', 'ai-agents', 'claude-code', 'agent-skills', 'ast-blast-radius', 'ephemeral-docker', 'ai-slop']
 
+  Scenario: 62. Evidencia Criptográfica Opt-In RED->GREEN (.qa-evidence.json, head_sha, .qa-11x.json, CLI certify y SKILL debugging)
+    * def evSrc62 = karate.readAsString(mcpRoot + '/src/services/qa-evidence.ts')
+    * assert evSrc62.contains('checkRedGreenEvidenceForDirtyCode')
+    * assert evSrc62.contains('head_sha')
+    * def typesSrc62 = karate.readAsString(mcpRoot + '/src/types.ts')
+    * assert typesSrc62.contains('require_red_green_evidence')
+    * assert typesSrc62.contains('red_green_evidence_verified')
+    * def cfgSrc62 = karate.readAsString(mcpRoot + '/src/services/qa11xConfig.ts')
+    * assert cfgSrc62.contains('requireRedGreenEvidence')
+    * def certifySrc62 = karate.readAsString(mcpRoot + '/src/tools/certify-gate.ts')
+    * assert certifySrc62.contains('checkRedGreenEvidenceForDirtyCode')
+    * assert certifySrc62.contains('requireRedGreenEvidence')
+    * def cliCertify62 = karate.readAsString(mcpRoot + '/src/cli/certify-cli.ts')
+    * assert cliCertify62.contains('--require-red-green-evidence')
+    * assert cliCertify62.contains('--no-require-red-green-evidence')
+    * def catalogSrc62 = karate.readAsString(mcpRoot + '/src/cli/commandCatalog.ts')
+    * assert catalogSrc62.contains('--require-red-green-evidence')
+    * assert catalogSrc62.contains('--no-require-red-green-evidence')
+    * def debugSkill62 = karate.readAsString(repoRoot + '/.agents/skills/qa-11x-systematic-debugging/SKILL.md')
+    * assert debugSkill62.contains('expect_red=true')
+    * assert debugSkill62.contains('require_red_green_evidence')
+
 
 
 

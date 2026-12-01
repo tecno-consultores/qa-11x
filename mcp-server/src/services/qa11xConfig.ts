@@ -100,6 +100,7 @@ export interface LoadedQa11xConfig {
   readonly stacks: readonly string[];
   readonly governanceDocs: Readonly<Record<string, GovernanceDocDecision>>;
   readonly vibePrototypeDetected: boolean | undefined;
+  readonly requireRedGreenEvidence: boolean;
   readonly raw: Record<string, unknown> | null;
 }
 
@@ -210,6 +211,7 @@ export function readQa11xConfig(projectPath: string): LoadedQa11xConfig {
       stacks: [],
       governanceDocs: Object.freeze({}),
       vibePrototypeDetected: undefined,
+      requireRedGreenEvidence: false,
       raw: null,
     };
   }
@@ -227,6 +229,7 @@ export function readQa11xConfig(projectPath: string): LoadedQa11xConfig {
     governanceDocs: Object.freeze(parseGovernanceDocsMap(raw.governanceDocs)),
     vibePrototypeDetected:
       typeof raw.vibePrototypeDetected === 'boolean' ? raw.vibePrototypeDetected : undefined,
+    requireRedGreenEvidence: raw.requireRedGreenEvidence === true,
     raw,
   };
 }
@@ -238,8 +241,19 @@ export interface BuildQa11xConfigV3Input {
   readonly stacks: readonly string[];
   readonly governanceDocs?: Readonly<Record<string, GovernanceDocDecision>>;
   readonly vibePrototypeDetected?: boolean;
+  readonly requireRedGreenEvidence?: boolean;
   readonly existingRaw?: Record<string, unknown> | null;
   readonly force?: boolean;
+}
+
+function resolveOptionalRedGreenConfig(input: BuildQa11xConfigV3Input): boolean | undefined {
+  if (input.requireRedGreenEvidence !== undefined) {
+    return input.requireRedGreenEvidence;
+  }
+  if (!input.force && typeof input.existingRaw?.requireRedGreenEvidence === 'boolean') {
+    return input.existingRaw.requireRedGreenEvidence;
+  }
+  return undefined;
 }
 
 export function buildQa11xConfigV3Payload(input: BuildQa11xConfigV3Input): {
@@ -251,6 +265,7 @@ export function buildQa11xConfigV3Payload(input: BuildQa11xConfigV3Input): {
     ...(input.force ? {} : parseGovernanceDocsMap(input.existingRaw?.governanceDocs)),
     ...(input.governanceDocs ?? {}),
   };
+  const effectiveRequireRedGreen = resolveOptionalRedGreenConfig(input);
   const canonical: Qa11xProjectConfigV3 = {
     schemaVersion: QA_11X_CONFIG_SCHEMA_VERSION,
     tier: input.tier,
@@ -261,6 +276,9 @@ export function buildQa11xConfigV3Payload(input: BuildQa11xConfigV3Input): {
     ruleZeroEphemeralDocker: true,
     ...(input.vibePrototypeDetected !== undefined
       ? { vibePrototypeDetected: input.vibePrototypeDetected }
+      : {}),
+    ...(effectiveRequireRedGreen !== undefined
+      ? { requireRedGreenEvidence: effectiveRequireRedGreen }
       : {}),
   };
   const preservedExtras: Record<string, unknown> = {};
@@ -276,6 +294,7 @@ export function buildQa11xConfigV3Payload(input: BuildQa11xConfigV3Input): {
       'governanceDocs',
       'ruleZeroEphemeralDocker',
       'vibePrototypeDetected',
+      'requireRedGreenEvidence',
     ]);
     for (const [k, v] of Object.entries(input.existingRaw)) {
       if (!managedKeys.has(k)) {

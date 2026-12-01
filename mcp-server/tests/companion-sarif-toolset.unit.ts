@@ -387,9 +387,10 @@ describe('Companion MCPs, Federated SARIF, Rule Zero Blocker, expect_red & --too
     }
 
     const evDoc = JSON.parse(fs.readFileSync(path.join(projDir, QA_EVIDENCE_REL_PATH), 'utf8')) as {
-      red_verified?: Record<string, { failed_count: number }>;
+      red_verified?: Record<string, { failed_count: number; head_sha?: string }>;
     };
     expect(evDoc.red_verified?.unit?.failed_count).toBeGreaterThanOrEqual(1);
+    expect(evDoc.red_verified?.unit?.head_sha).toBeTruthy();
     recordRedPhaseEvidence(projDir, 'unit', 0, mockGitSync);
     expect(checkUnitEvidenceForDirtyCode(projDir, mockGitSync).status).toBe('FAILED');
 

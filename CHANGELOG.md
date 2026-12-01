@@ -6,6 +6,16 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+* **Opt-In Cryptographic TDD `RED -> GREEN` Evidence Gate (`qa-evidence.ts`, `qa11xConfig.ts`, `certify-gate.ts`, `coreToolsRegistry.ts`, `certify-cli.ts`, `commandCatalog.ts`, `types.ts`):** Bound `recordRedPhaseEvidence` stamps in `.agents/.qa-evidence.json` to `head_sha` (including `UNBORN_HEAD` fallback) and added `checkRedGreenEvidenceForDirtyCode()` verifying real post-RED code transitions (`red.head_sha === HEAD`, `green.fingerprint === current`, `green.fingerprint !== red.fingerprint`, `greenTs >= redTs`) across eligible stages (`unit`, `integration`, `ci`, `all`); wired opt-in enforcement (`false` by default, zero impact on `--strict` defaults) via `require_red_green_evidence` (MCP), `--require-red-green-evidence` / `--no-require-red-green-evidence` (CLI), and `.qa-11x.json` `"requireRedGreenEvidence"` with full Vitest and Karate Scenario 62 coverage.
+
+### Changed
+* **Systematic Debugging Phase 4 `expect_red` Alignment (`.agents/skills/qa-11x-systematic-debugging/SKILL.md`, `tests/evals/test_skill_adherence.py`, `docs/ai-integration.{md,es.md}`, `mcp-server/README.{md,es.md}`):** Updated Phase 4 to require `run_ephemeral_qa(stage="unit", expect_red=true)` for cryptographic RED stamping and documented opt-in `RED -> GREEN` certification enforcement across skill adherence tests and bilingual docs.
+
+---
+
 ## [3.13.1] - 2026-11-29
 
 ### Added

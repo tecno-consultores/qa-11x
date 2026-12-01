@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0.0",
   "blueprint_version": "3.13.1",
-  "generated_at_utc": "2026-11-30T02:26:13Z",
+  "generated_at_utc": "2026-12-01T01:26:05Z",
   "repository": "tecno-consultores/qa-11x",
   "default_branch": "main",
   "raw_base_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main",
@@ -1560,8 +1560,8 @@
       "path": ".agents/skills/qa-11x-systematic-debugging/SKILL.md",
       "target_name": ".agents/skills/qa-11x-systematic-debugging/SKILL.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "3dc189d0b5b63fe36098b1788d8134a978fac20339d428f90d1aad43756fca96",
-      "size_bytes": 11299
+      "sha256": "7d990cbda2b20ed07f04f008c6ea834d0f274d0ccf5f8e04314506ebacb490aa",
+      "size_bytes": 11735
     },
     {
       "path": ".agents/skills/qa-11x-vibe-rescue/SKILL.md",
@@ -1700,7 +1700,7 @@
       "path": "catalogs/skillsllm-manifest.json",
       "target_name": "catalogs/skillsllm-manifest.json",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "e36ed836a59d419eee5f9612639cbc360b84b395e9a5378eeda43e0b408171a5",
+      "sha256": "2cd1c74c6c2edf010cfd99240f8ea38fa10f583b6607204cdbc6fb45b391f559",
       "size_bytes": 11725
     },
     {

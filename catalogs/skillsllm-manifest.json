@@ -137,8 +137,8 @@
       "name": "qa-11x-systematic-debugging",
       "path": ".agents/skills/qa-11x-systematic-debugging/SKILL.md",
       "upstream_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/.agents/skills/qa-11x-systematic-debugging/SKILL.md",
-      "size_bytes": 11299,
-      "sha256": "3dc189d0b5b63fe36098b1788d8134a978fac20339d428f90d1aad43756fca96",
+      "size_bytes": 11735,
+      "sha256": "7d990cbda2b20ed07f04f008c6ea834d0f274d0ccf5f8e04314506ebacb490aa",
       "description": "Root-cause debugging and regression isolation sub-skill for Standard 11X. Use before applying any bug fix, test repair, flaky-test patch, Docker CrashLoop recovery, or BREAKER-42 circuit-breaker remediation."
     },
     {

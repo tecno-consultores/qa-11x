@@ -560,6 +560,20 @@ export const CLI_COMMAND_CATALOG: readonly CliSubcommandSpec[] = [
         },
       },
       {
+        long: '--require-red-green-evidence',
+        desc: {
+          en: 'Require cryptographic RED->GREEN TDD evidence (expect_red -> PASSED with code delta on current HEAD)',
+          es: 'Exige evidencia criptográfica TDD RED->GREEN (expect_red -> PASSED con delta de código en el HEAD actual)',
+        },
+      },
+      {
+        long: '--no-require-red-green-evidence',
+        desc: {
+          en: 'Opt out of RED->GREEN TDD evidence enforcement (overrides .qa-11x.json)',
+          es: 'Desactiva la exigencia de evidencia TDD RED->GREEN (anula .qa-11x.json)',
+        },
+      },
+      {
         long: '--allow-unmerged-examples',
         desc: {
           en: 'Skip unmerged root .example files verification',

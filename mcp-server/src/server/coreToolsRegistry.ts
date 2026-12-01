@@ -213,6 +213,9 @@ export function registerQaGovernanceTools(server: McpServer, fetcher: GitHubFetc
         await certify11xGate(safePath, {
           requireLintEvidence: args.require_lint_evidence,
           requireUnitEvidence: args.require_unit_evidence,
+          ...(args.require_red_green_evidence !== undefined
+            ? { requireRedGreenEvidence: args.require_red_green_evidence }
+            : {}),
           strict: args.strict,
           allowUnmergedExamples: args.allow_unmerged_examples,
           updateOptions: { fetcher },
