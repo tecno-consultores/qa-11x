@@ -81,36 +81,76 @@ export function isValidPathParamName(name: string): boolean {
   return PATH_PARAM_RE.test(name);
 }
 
-function extractSegmentParamName(segment: string): string | null {
-  if (segment.startsWith('{') && segment.endsWith('}')) {
-    const innerBody = segment.slice(1, -1);
-    const sepIdx = innerBody.search(/[:=]/);
-    const raw = sepIdx >= 0 ? innerBody.slice(0, sepIdx) : innerBody;
-    const name = cleanRouteParamToken(raw.trim());
-    return PATH_PARAM_RE.test(name) ? name : null;
+export interface BraceTokenSpan {
+  readonly start: number;
+  readonly end: number;
+  readonly body: string;
+}
+
+export function extractBraceTokens(segment: string): BraceTokenSpan[] {
+  const out: BraceTokenSpan[] = [];
+  let depth = 0;
+  let openIdx = -1;
+  for (let i = 0; i < segment.length; i += 1) {
+    const ch = segment[i];
+    if (ch === '{') {
+      if (depth === 0) openIdx = i;
+      depth += 1;
+    } else if (ch === '}' && depth > 0) {
+      depth -= 1;
+      if (depth === 0 && openIdx >= 0) {
+        out.push({ start: openIdx, end: i, body: segment.slice(openIdx + 1, i) });
+        openIdx = -1;
+      }
+    }
+  }
+  return out;
+}
+
+function extractBraceParamName(innerBody: string): string | null {
+  const sepIdx = innerBody.search(/[:=]/);
+  const raw = sepIdx >= 0 ? innerBody.slice(0, sepIdx) : innerBody;
+  const name = cleanRouteParamToken(raw.trim());
+  return PATH_PARAM_RE.test(name) ? name : null;
+}
+
+function extractBraceSegmentNames(segment: string): string[] {
+  const names: string[] = [];
+  for (const token of extractBraceTokens(segment)) {
+    const name = extractBraceParamName(token.body);
+    if (name) names.push(name);
+  }
+  return names;
+}
+
+function extractSegmentParamNames(segment: string): string[] {
+  if (segment.includes('{')) {
+    const braceNames = extractBraceSegmentNames(segment);
+    if (braceNames.length > 0) return braceNames;
   }
   if (segment.startsWith('<') && segment.endsWith('>')) {
     const innerBody = segment.slice(1, -1);
     const colonIdx = innerBody.lastIndexOf(':');
     const raw = colonIdx >= 0 ? innerBody.slice(colonIdx + 1) : innerBody;
     const name = cleanRouteParamToken(raw.trim());
-    return PATH_PARAM_RE.test(name) ? name : null;
+    return PATH_PARAM_RE.test(name) ? [name] : [];
   }
   if (segment.startsWith(':')) {
     const name = cleanRouteParamToken(segment.slice(1).trim());
-    return PATH_PARAM_RE.test(name) ? name : null;
+    return PATH_PARAM_RE.test(name) ? [name] : [];
   }
-  return null;
+  return [];
 }
 
 export function extractPathParams(routePath: string): string[] {
   const params: string[] = [];
   const seen = new Set<string>();
   for (const rawSeg of stripRouteQueryOrHash(routePath).split('/')) {
-    const name = extractSegmentParamName(rawSeg.trim());
-    if (name && !seen.has(name)) {
-      seen.add(name);
-      params.push(name);
+    for (const name of extractSegmentParamNames(rawSeg.trim())) {
+      if (!seen.has(name)) {
+        seen.add(name);
+        params.push(name);
+      }
     }
   }
   return params;

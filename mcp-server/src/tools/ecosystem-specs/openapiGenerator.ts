@@ -5,6 +5,7 @@ import * as path from 'node:path';
 import { writeTextAtomicSafe } from './atomicWriter.js';
 import {
   cleanRouteParamToken,
+  extractBraceTokens,
   isValidPathParamName,
   stripRouteQueryOrHash,
 } from './endpointMetadataExtractor.js';
@@ -115,21 +116,47 @@ function trimTrailingPathSlashes(raw: string): string {
   return raw.slice(0, end);
 }
 
-function mapPathSegmentToOpenApi(seg: string): string {
-  if (seg.startsWith('{') && seg.endsWith('}')) {
-    const body = seg.slice(1, -1);
-    const sepIdx = body.search(/[:=]/);
-    const rawInner = (sepIdx >= 0 ? body.slice(0, sepIdx) : body).trim();
-    return `{${sanitizePathParamName(rawInner)}}`;
+const NULL_UNION_TOKENS: ReadonlySet<string> = new Set(['None', 'null', 'undefined']);
+
+function allocateUniquePathParamName(baseName: string, usedNames: Set<string>): string {
+  if (!usedNames.has(baseName)) {
+    usedNames.add(baseName);
+    return baseName;
+  }
+  let suffix = 2;
+  while (usedNames.has(`${baseName}_${suffix}`)) suffix += 1;
+  const unique = `${baseName}_${suffix}`;
+  usedNames.add(unique);
+  return unique;
+}
+
+function mapBraceTokensInSegment(seg: string, usedNames: Set<string>): string {
+  const tokens = extractBraceTokens(seg);
+  if (tokens.length === 0) return seg;
+  let out = '';
+  let cursor = 0;
+  for (const tok of tokens) {
+    const sepIdx = tok.body.search(/[:=]/);
+    const rawInner = (sepIdx >= 0 ? tok.body.slice(0, sepIdx) : tok.body).trim();
+    const paramName = allocateUniquePathParamName(sanitizePathParamName(rawInner), usedNames);
+    out += `${seg.slice(cursor, tok.start)}{${paramName}}`;
+    cursor = tok.end + 1;
+  }
+  return out + seg.slice(cursor);
+}
+
+function mapPathSegmentToOpenApi(seg: string, usedNames: Set<string>): string {
+  if (seg.includes('{')) {
+    return mapBraceTokensInSegment(seg, usedNames);
   }
   if (seg.startsWith('<') && seg.endsWith('>')) {
     const body = seg.slice(1, -1);
     const colonIdx = body.lastIndexOf(':');
     const rawInner = (colonIdx >= 0 ? body.slice(colonIdx + 1) : body).trim();
-    return `{${sanitizePathParamName(rawInner)}}`;
+    return `{${allocateUniquePathParamName(sanitizePathParamName(rawInner), usedNames)}}`;
   }
   if (seg.startsWith(':') && seg.length > 1) {
-    return `{${sanitizePathParamName(seg.slice(1))}}`;
+    return `{${allocateUniquePathParamName(sanitizePathParamName(seg.slice(1)), usedNames)}}`;
   }
   return seg;
 }
@@ -138,19 +165,25 @@ function toOpenApiPathTemplate(rawPath: string): string {
   const withoutQuery = stripRouteQueryOrHash(rawPath).trim();
   if (!withoutQuery) return '/';
   const withLead = withoutQuery.startsWith('/') ? withoutQuery : `/${withoutQuery}`;
+  const usedNames = new Set<string>();
   const mapped = withLead
     .split('/')
-    .map(mapPathSegmentToOpenApi)
+    .map((seg) => mapPathSegmentToOpenApi(seg, usedNames))
     .join('/')
     .replace(/\/{2,}/g, '/');
   return trimTrailingPathSlashes(mapped);
 }
 
 function toPathHierarchyKey(openApiPath: string): string {
-  return openApiPath
-    .split('/')
-    .map((seg) => (seg.startsWith('{') && seg.endsWith('}') ? '{}' : seg))
-    .join('/');
+  const tokens = extractBraceTokens(openApiPath);
+  if (tokens.length === 0) return openApiPath;
+  let out = '';
+  let cursor = 0;
+  for (const tok of tokens) {
+    out += `${openApiPath.slice(cursor, tok.start)}{}`;
+    cursor = tok.end + 1;
+  }
+  return out + openApiPath.slice(cursor);
 }
 
 function assignCanonicalOpenApiPaths(
@@ -173,6 +206,23 @@ function assignCanonicalOpenApiPaths(
   return rows.map((row) => ({ ep: row.ep, openApiPath: row.cell.value }));
 }
 
+function splitTopLevelUnion(typeStr: string): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < typeStr.length; i += 1) {
+    const ch = typeStr[i];
+    if (ch === '<' || ch === '[' || ch === '(') depth += 1;
+    else if ((ch === '>' || ch === ']' || ch === ')') && depth > 0) depth -= 1;
+    else if (ch === '|' && depth === 0) {
+      parts.push(typeStr.slice(start, i).trim());
+      start = i + 1;
+    }
+  }
+  parts.push(typeStr.slice(start).trim());
+  return parts;
+}
+
 function unwrapNullableType(rawType: string): { readonly baseType: string; readonly nullable: boolean } {
   const trimmed = rawType.trim();
   if (trimmed.startsWith('?') && trimmed.length > 1) {
@@ -186,11 +236,12 @@ function unwrapNullableType(rawType: string): { readonly baseType: string; reado
   if (optInner) {
     return { baseType: optInner.trim(), nullable: true };
   }
-  if (/\|\s*(?:None|null|undefined)\b/.test(trimmed)) {
-    return { baseType: trimmed.replace(/\|\s*(?:None|null|undefined)\b/g, '').trim(), nullable: true };
-  }
-  if (/^(?:None|null|undefined)\s*\|/.test(trimmed)) {
-    return { baseType: trimmed.replace(/^(?:None|null|undefined)\s*\|/, '').trim(), nullable: true };
+  const unionParts = splitTopLevelUnion(trimmed);
+  if (unionParts.length > 1) {
+    const nonNull = unionParts.filter((p) => !NULL_UNION_TOKENS.has(p));
+    if (nonNull.length < unionParts.length) {
+      return { baseType: nonNull.join(' | '), nullable: true };
+    }
   }
   return { baseType: trimmed, nullable: false };
 }
@@ -320,15 +371,16 @@ function buildSyntheticValueForField(
   ctx: ModelSchemaBuildCtx,
   visited: ReadonlySet<string>
 ): unknown {
-  const { baseType } = unwrapNullableType(field.type);
-  const safeRef = sanitizeSchemaName(baseType);
-  const enumVals = ctx.enumValuesByName.get(baseType) ?? ctx.enumValuesByName.get(safeRef);
-  if (enumVals?.[0]) return enumVals[0];
+  const { baseType, nullable } = unwrapNullableType(field.type);
   if (unwrapListInnerType(baseType)) return [];
+  const safeRef = sanitizeSchemaName(baseType);
   const refModel = ctx.modelsBySchema.get(safeRef);
   if (refModel) {
-    return visited.has(safeRef) ? {} : buildSyntheticObjectForModel(refModel, ctx, visited);
+    if (visited.has(safeRef)) return nullable ? null : {};
+    return buildSyntheticObjectForModel(refModel, ctx, visited);
   }
+  const enumVals = ctx.enumValuesByName.get(baseType) ?? ctx.enumValuesByName.get(safeRef);
+  if (enumVals?.[0]) return enumVals[0];
   return buildSyntheticPrimitiveValue(baseType, field.name);
 }
 
@@ -400,29 +452,32 @@ function allocateOperationId(
   return unique;
 }
 
-function extractSegmentConstraint(seg: string): string | null {
-  if (seg.startsWith('{') && seg.endsWith('}')) {
-    const body = seg.slice(1, -1);
-    const colonIdx = body.indexOf(':');
-    if (colonIdx < 0) return '';
-    const rest = body.slice(colonIdx + 1);
-    const cutIdx = rest.search(/[=?]/);
-    return (cutIdx >= 0 ? rest.slice(0, cutIdx) : rest).trim().toLowerCase();
+function extractBraceConstraint(body: string): string {
+  const colonIdx = body.indexOf(':');
+  if (colonIdx < 0) return '';
+  const rest = body.slice(colonIdx + 1);
+  const cutIdx = rest.search(/[:=?]/);
+  return (cutIdx >= 0 ? rest.slice(0, cutIdx) : rest).trim().toLowerCase();
+}
+
+function extractSegmentConstraints(seg: string): string[] {
+  const braceTokens = seg.includes('{') ? extractBraceTokens(seg) : [];
+  if (braceTokens.length > 0) {
+    return braceTokens.map((tok) => extractBraceConstraint(tok.body));
   }
   if (seg.startsWith('<') && seg.endsWith('>')) {
     const body = seg.slice(1, -1);
     const colonIdx = body.indexOf(':');
-    return colonIdx >= 0 ? body.slice(0, colonIdx).trim().toLowerCase() : '';
+    return [colonIdx >= 0 ? body.slice(0, colonIdx).trim().toLowerCase() : ''];
   }
-  if (seg.startsWith(':') && seg.length > 1) return '';
-  return null;
+  if (seg.startsWith(':') && seg.length > 1) return [''];
+  return [];
 }
 
 function extractRouteConstraintsByPosition(rawPath: string): string[] {
   const out: string[] = [];
   for (const rawSeg of stripRouteQueryOrHash(rawPath).split('/')) {
-    const constraint = extractSegmentConstraint(rawSeg.trim());
-    if (constraint !== null) out.push(constraint);
+    out.push(...extractSegmentConstraints(rawSeg.trim()));
   }
   return out;
 }
@@ -443,21 +498,19 @@ function buildOperationParameters(
 ): Array<Record<string, unknown>> {
   const params: Array<Record<string, unknown>> = [];
   const constraints = extractRouteConstraintsByPosition(ep.path);
-  const seenPath = new Set<string>();
   let paramPos = 0;
   for (const seg of openApiPath.split('/')) {
-    if (!seg.startsWith('{') || !seg.endsWith('}')) continue;
-    const name = seg.slice(1, -1);
-    const constraint = constraints[paramPos];
-    paramPos += 1;
-    if (seenPath.has(name)) continue;
-    seenPath.add(name);
-    params.push({
-      name,
-      in: 'path',
-      required: true,
-      schema: resolveConstraintSchema(constraint),
-    });
+    if (!seg.includes('{')) continue;
+    for (const tok of extractBraceTokens(seg)) {
+      const constraint = constraints[paramPos];
+      paramPos += 1;
+      params.push({
+        name: tok.body,
+        in: 'path',
+        required: true,
+        schema: resolveConstraintSchema(constraint),
+      });
+    }
   }
   const seenQuery = new Set<string>();
   for (const rawQ of ep.query_params ?? []) {
@@ -561,9 +614,11 @@ export function buildOpenApi31Document(project: ProjectAnalysisRecord): {
   const modelsBySchema = new Map<string, DomainModelSymbol>(
     project.models.map((m) => [sanitizeSchemaName(m.name), m])
   );
-  const enumValuesByName = new Map<string, readonly string[]>(
-    project.enums.map((e) => [e.name, e.values])
-  );
+  const enumValuesByName = new Map<string, readonly string[]>();
+  for (const en of project.enums) {
+    enumValuesByName.set(en.name, en.values);
+    enumValuesByName.set(sanitizeSchemaName(en.name), en.values);
+  }
   const modelCtx: ModelSchemaBuildCtx = { knownSchemas, modelsBySchema, enumValuesByName };
   const schemas: Record<string, Record<string, unknown>> = {};
   for (const en of project.enums) {

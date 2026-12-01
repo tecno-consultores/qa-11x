@@ -7,10 +7,12 @@ import { reportDebugCatchError } from '../../utils/diagnosticFormatter.js';
 import { STATIC_OPENAPI_FILENAMES, STATIC_OPENAPI_SUBDIRS } from './apiDocsDetector.js';
 import { extractDotnetProviderArtifacts } from './dotnetExtractor.js';
 import {
+  extractBraceTokens,
   extractNodeEndpointMeta,
   extractOpenApiOpMeta,
   extractPhpEndpointMeta,
   extractPythonEndpointMeta,
+  stripRouteQueryOrHash,
 } from './endpointMetadataExtractor.js';
 import { stripTrailingSlashes } from './envExtractor.js';
 import { collectProjectSourceFiles, isSafeRegularFile } from './projectDiscovery.js';
@@ -36,10 +38,10 @@ const FW_NESTJS = 'nestjs';
 const FW_PHP = 'php';
 const FW_OPENAPI = 'openapi';
 
+const PARAM_PLACEHOLDER = '{param}';
 const TEMPLATE_PARAM_RE = /\$\{[^}]+\}/g;
-const BRACE_PARAM_RE = /\{[*?\w:]+\}/g;
-const ANGLE_PARAM_RE = /<[\w:]+>/g;
-const COLON_PARAM_RE = /:([A-Za-z_]\w*)(?=\/|$)/g;
+const ANGLE_PARAM_SEG_RE = /^<[A-Za-z0-9_:-]+>$/;
+const COLON_PARAM_SEG_RE = /^:[A-Za-z_][A-Za-z0-9_-]*\??$/;
 const MULTI_SLASH_RE = /\/{2,}/g;
 const FIRST_QUOTED_STR_RE = /['"]([^'"]*)['"]/;
 
@@ -105,26 +107,37 @@ export function joinRoutePaths(prefix: string, subPath: string): string {
   return combined.replace(MULTI_SLASH_RE, '/');
 }
 
-function stripRouteQueryOutsideBraces(rawPath: string): string {
-  let depth = 0;
-  for (let i = 0; i < rawPath.length; i += 1) {
-    const ch = rawPath[i];
-    if (ch === '{') depth += 1;
-    else if (ch === '}' && depth > 0) depth -= 1;
-    else if (depth === 0 && (ch === '?' || ch === '#')) return rawPath.slice(0, i);
+function replaceBraceSpansWithPlaceholder(seg: string): string {
+  const tokens = extractBraceTokens(seg);
+  if (tokens.length === 0) return seg;
+  let out = '';
+  let cursor = 0;
+  for (const tok of tokens) {
+    out += seg.slice(cursor, tok.start) + PARAM_PLACEHOLDER;
+    cursor = tok.end + 1;
   }
-  return rawPath;
+  return out + seg.slice(cursor);
+}
+
+function normalizePathSegment(seg: string): string {
+  if (seg.includes('{')) return replaceBraceSpansWithPlaceholder(seg);
+  if (ANGLE_PARAM_SEG_RE.test(seg) || COLON_PARAM_SEG_RE.test(seg)) {
+    return PARAM_PLACEHOLDER;
+  }
+  return seg;
 }
 
 export function normalizeEndpointPath(rawPath: string): string {
-  const withoutQuery = stripRouteQueryOutsideBraces(rawPath).trim();
+  const withoutQuery = stripRouteQueryOrHash(rawPath).trim();
   if (!withoutQuery) return '/';
-  const withLead = withoutQuery.startsWith('/') ? withoutQuery : `/${withoutQuery}`;
+  const withLead = (withoutQuery.startsWith('/') ? withoutQuery : `/${withoutQuery}`).replace(
+    TEMPLATE_PARAM_RE,
+    PARAM_PLACEHOLDER
+  );
   const parameterized = withLead
-    .replace(TEMPLATE_PARAM_RE, '{param}')
-    .replace(BRACE_PARAM_RE, '{param}')
-    .replace(ANGLE_PARAM_RE, '{param}')
-    .replace(COLON_PARAM_RE, '{param}')
+    .split('/')
+    .map(normalizePathSegment)
+    .join('/')
     .replace(MULTI_SLASH_RE, '/');
   return parameterized.length > 1 ? stripTrailingSlashes(parameterized) || '/' : parameterized;
 }

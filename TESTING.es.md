@@ -172,7 +172,7 @@ Alcance: **10 stacks hidratables** (`python`, `fastapi`, `node-backend`, `vue3`,
 * **Imagen Base:** `sinfallas/base-node-ionic:26` (Tags disponibles: `22`, `24`, `26` y `latest`)
 * **Métricas 11X Certificadas (`v3.13.1` / `QA-11X v3.13`):**
   * **Sentencias (Statements):** `99.89%` (`>= 95.0%`)
-  * **Ramas (Branches):** `96.57%` global (`>= 95.0%`, `95.17%` en alcance `ecosystem-specs/`)
+  * **Ramas (Branches):** `96.58%` global (`>= 95.0%`, `95.22%` en alcance `ecosystem-specs/`)
   * **Funciones (Functions):** `99.93%` (`>= 95.0%`)
   * **Líneas (Lines):** `99.89%` (`>= 95.0%`)
   * **Pruebas Unitarias y Protocolo en Vivo:** **862 pruebas pasando al 100%** (55 suites Vitest incluyendo `tests/red-green-evidence.unit.ts`, `tests/scorecard-formatter.unit.ts`, `tests/cli-uninstall.unit.ts`, `tests/hooks-and-plugins.unit.ts`, `tests/session-update-notifier.unit.ts`, `tests/ecosystem-specs.unit.ts`, `tests/hito33-wave2.unit.ts`, `tests/hito33-wave1.unit.ts`, `tests/v3-9-compliance-opencode-edge.unit.ts`, `tests/companion-sarif-toolset.unit.ts`, `tests/docker-guardrails.unit.ts`, `tests/audit-remediation-wave-c.unit.ts`, `tests/audit-hardening.unit.ts`, `tests/live-mcp-protocol.test.ts` sobre `InMemoryTransport` y `StdioClientTransport`, `tests/mobileBlueprint.test.ts`, `tests/path-real-resolver.unit.ts`, `tests/ide-config-paths.unit.ts`, `tests/cli-certify-audit.unit.ts`, `tests/cli-doctor-upgrade.unit.ts`, `tests/cli-dx-tools.unit.ts`, `tests/diff-blast-radius.unit.ts` con `git-signals`, `src/index.ts`, `QA-CLI-TTY-01`, `QA-DOCKER-LOOP-01`, `SEC-09` y `QA-SSR-HYDRATION-01`)
@@ -297,7 +297,7 @@ El script evalúa de forma secuencial e implacable 10 compuertas obligatorias:
     * `make -C mcp-server qa-example && make -C mcp-server qa-e2e` (o `./scripts/probar-mcp-example.sh`)
   * **Cobertura y Métricas Alcanzadas:**
     * **100% de aserciones aprobadas** (**862** pruebas Vitest distribuidas en **55 suites Vitest** + **63** escenarios Karate BDD incluyendo los **Escenarios 50–63** de contratos CLI, `git-signals`, `.claude-plugin/`, hook `SubagentStart`, `gemini-extension.json`, rutas IDE, `QA-DOCKER-LOOP-01`, Companion MCPs, SARIF 2.1.0, `expect_red`, `--toolset`, `server.json`, contratos de 28 agentes / `SEC-10`, Hito 33 tiers/gobernanza, `analyze_ecosystem_specs` v2.1.0 / `qa-11x-reverse-specs`, remediaciones del Hito 35, `uninstall` / deuda `qa-11x-ignore` / `Not checked:` 4 campos, Hito 36 Scorecard `--share`/`--badge` & visibilidad PR *sticky*, Escenario 62 compuerta criptográfica opt-in `RED -> GREEN` y Escenario 63 `analyze_ecosystem_specs` v2.1.0 OpenAPI 3.1 + `.NET/C#/MAUI` + Explorador de Impacto offline + **332** pruebas Python unitarias y Meta-QA + **29** AI Offline (4 live omitidas) + **129** BATS + **21** Vibe-Rescue + E2E real sobre `stdio`).
-    * **99.89% de cobertura de líneas/sentencias y 96.57% de cobertura de ramas** (`95.17%` en alcance `ecosystem-specs/`, superando el umbral de `>= 95%`).
+    * **99.89% de cobertura de líneas/sentencias y 96.58% de cobertura de ramas** (`95.22%` en alcance `ecosystem-specs/`, superando el umbral de `>= 95%`).
     * **99.93% de cobertura de funciones**.
     * **0 errores de ESLint (`--max-warnings 0`, `complexity <= 15`), SonarJS (Cognitiva `<= 15`) y TypeScript (`strict: true`)**.
 

@@ -98,7 +98,7 @@ header {
   min-height: 0;
 }
 .main-pane { position: relative; overflow: hidden; display: flex; flex-direction: column; min-width: 0; }
-.canvas-wrap { flex: 1; overflow: hidden; cursor: grab; position: relative; }
+.canvas-wrap { flex: 1; overflow: hidden; cursor: grab; position: relative; user-select: none; }
 .canvas-wrap.dragging { cursor: grabbing; }
 svg#impact-svg { width: 100%; height: 100%; display: block; }
 .table-wrap { flex: 1; overflow: auto; padding: 12px 16px; display: none; }
@@ -201,6 +201,7 @@ const EXPLORER_JS = `
     suppressClick: false,
     suppressClickTimer: null,
     copyResetTimer: null,
+    copyReqSeq: 0,
     dragDownX: 0,
     dragDownY: 0,
     dragStartX: 0,
@@ -343,12 +344,14 @@ const EXPLORER_JS = `
   }
 
   function copyMarkdownText(text, btn) {
+    const reqSeq = ++state.copyReqSeq;
     const done = () => {
+      if (reqSeq !== state.copyReqSeq || !btn.parentNode) return;
       clearCopyResetTimer();
       btn.textContent = 'Copiado al portapapeles';
       state.copyResetTimer = setTimeout(() => {
         state.copyResetTimer = null;
-        btn.textContent = COPY_BTN_LABEL;
+        if (btn.parentNode) btn.textContent = COPY_BTN_LABEL;
       }, 1600);
     };
     if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -401,6 +404,7 @@ const EXPLORER_JS = `
   }
 
   function renderDetailPanel(impact) {
+    state.copyReqSeq += 1;
     clearCopyResetTimer();
     const node = state.selectedId ? NODE_BY_ID.get(state.selectedId) : null;
     if (!node) {
@@ -636,7 +640,15 @@ const EXPLORER_JS = `
     state.scale = ev.deltaY < 0 ? Math.min(2.5, state.scale * 1.08) : Math.max(0.35, state.scale / 1.08);
     applyViewportTransform();
   }, { passive: false });
+  function stopDragging() {
+    state.dragging = false;
+    state.dragMoved = false;
+    state.dragStartedOnNode = false;
+    canvasWrap.classList.remove('dragging');
+  }
   canvasWrap.addEventListener('mousedown', (ev) => {
+    if (ev.button !== undefined && ev.button !== 0) return;
+    ev.preventDefault();
     clearSuppressClickTimer();
     state.suppressClick = false;
     state.dragging = true;
@@ -670,11 +682,9 @@ const EXPLORER_JS = `
         state.suppressClickTimer = null;
       }, 0);
     }
-    state.dragging = false;
-    state.dragMoved = false;
-    state.dragStartedOnNode = false;
-    canvasWrap.classList.remove('dragging');
+    stopDragging();
   });
+  window.addEventListener('blur', stopDragging);
   window.addEventListener('keydown', (ev) => {
     const activeTag = document.activeElement ? document.activeElement.tagName : '';
     if (ev.key === '/' && activeTag !== 'INPUT' && activeTag !== 'TEXTAREA' && activeTag !== 'SELECT') {

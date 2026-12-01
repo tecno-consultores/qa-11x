@@ -3116,8 +3116,13 @@ describe('Tool #20 analyze_ecosystem_specs & Zero-Footprint Multi-Project Revers
       '/api/orders/{id}',
       '/api/files/{slug}/{opt}',
       '/api/health/{check_id}/{seq}',
-      '/api/raw/{param}/{param}/{param}',
+      '/api/raw/{param}/{param_2}/{param_3}',
     ]);
+    expect(
+      (paths['/api/raw/{param}/{param_2}/{param_3}']?.post?.parameters as Array<{ name: string }>).map(
+        (p) => p.name
+      )
+    ).toEqual(['param', 'param_2', 'param_3']);
     expect(advOapi.endpointsCount).toBe(4);
     const getOrderParams = paths['/api/orders/{id}']?.get?.parameters as Array<{
       name: string;
@@ -3360,7 +3365,7 @@ describe('Tool #20 analyze_ecosystem_specs & Zero-Footprint Multi-Project Revers
   });
 
   it('enforces OpenAPI 3.1.0 path hierarchy deduplication, hyphenated/ASP.NET path params, model-ref examples, query deduplication, and YAML 1.2 signed/underscore quoting', () => {
-    // 1. extractPathParams handles hyphens, ASP.NET optional ?, catch-all *, route defaults, and query/hash stripping
+    // 1. extractPathParams & normalizeEndpointPath handle hyphens, mixed literal+template, ASP.NET optional ?, catch-all *, chained constraints, defaults, and query/hash stripping
     expect(extractPathParams('/api/items/{item-id}')).toEqual(['item-id']);
     expect(extractPathParams('/api/items/{id?}')).toEqual(['id']);
     expect(extractPathParams('/api/files/{*slug}/{**catch-all}')).toEqual(['slug', 'catch-all']);
@@ -3370,8 +3375,21 @@ describe('Tool #20 analyze_ecosystem_specs & Zero-Footprint Multi-Project Revers
       'opt-id',
       'ref-id',
     ]);
+    expect(extractPathParams('/api/files/{name}.json')).toEqual(['name']);
+    expect(extractPathParams('/api/reports/{year}-{month}.csv')).toEqual(['year', 'month']);
+    expect(extractPathParams('/api/items/{id:regex(^[0-9]{4}$)}')).toEqual(['id']);
+    expect(normalizeEndpointPath('/api/items/{item-id}')).toBe('/api/items/{param}');
+    expect(normalizeEndpointPath('/api/items/{id=1}')).toBe('/api/items/{param}');
+    expect(normalizeEndpointPath('/api/items/{id:int:min(1)}')).toBe('/api/items/{param}');
+    expect(normalizeEndpointPath('/api/items/{*catch-all}')).toBe('/api/items/{param}');
+    expect(normalizeEndpointPath('/api/items/:item-id')).toBe('/api/items/{param}');
+    expect(normalizeEndpointPath('/api/items/:id?/details')).toBe('/api/items/{param}/details');
+    expect(normalizeEndpointPath('/api/items/<int:item-id>')).toBe('/api/items/{param}');
+    expect(normalizeEndpointPath('/api/files/{name}.json')).toBe('/api/files/{param}.json');
+    expect(normalizeEndpointPath('/api/v1/items/actions:archive')).toBe('/api/v1/items/actions:archive');
+    expect(normalizeEndpointPath('/api/raw/{unclosed')).toBe('/api/raw/{unclosed');
 
-    // 2. YAML 1.2 / PyYAML scalar quoting for signed radix, underscore numbers, signed/fractional sexagesimal, and reserved '=' / '<<'
+    // 2. YAML 1.2 / PyYAML scalar quoting for signed radix, underscore numbers, signed/fractional sexagesimal, multi-space timestamps, and reserved '=' / '<<'
     const strictYaml = serializeToYaml({
       plusHex: '+0x10',
       minusHex: '-0x10',
@@ -3392,6 +3410,7 @@ describe('Tool #20 analyze_ecosystem_specs & Zero-Footprint Multi-Project Revers
       underFloat: '1_000.5',
       underSci: '1_000e5',
       shortDate: '2026-1-5',
+      multiSpaceTs: '2026-1-5  12:30:00',
       eqVal: '=',
       mergeKey: '<<',
       onlyLf: '\n',
@@ -3417,6 +3436,7 @@ describe('Tool #20 analyze_ecosystem_specs & Zero-Footprint Multi-Project Revers
     expect(strictYaml).toContain('underFloat: "1_000.5"');
     expect(strictYaml).toContain('underSci: "1_000e5"');
     expect(strictYaml).toContain('shortDate: "2026-1-5"');
+    expect(strictYaml).toContain('multiSpaceTs: "2026-1-5  12:30:00"');
     expect(strictYaml).toContain('eqVal: "="');
     expect(strictYaml).toContain('mergeKey: "<<"');
     expect(strictYaml).toContain('onlyLf: "\\n"');
@@ -3464,7 +3484,7 @@ describe('Tool #20 analyze_ecosystem_specs & Zero-Footprint Multi-Project Revers
         {
           project_slug: 'conformance-api',
           method: 'GET' as const,
-          path: '/api/orders/{id}',
+          path: '/api/orders/{id:int:min(1)}',
           normalized_path: '/api/orders/{param}',
           framework: 'aspnet-core',
           source_kind: 'code' as const,
@@ -3475,7 +3495,7 @@ describe('Tool #20 analyze_ecosystem_specs & Zero-Footprint Multi-Project Revers
         {
           project_slug: 'conformance-api',
           method: 'DELETE' as const,
-          path: '/api/orders/{orderId:guid}',
+          path: '/api/orders/{orderId:guid:required}',
           normalized_path: '/api/orders/{param}',
           framework: 'aspnet-core',
           source_kind: 'code' as const,
@@ -3517,12 +3537,62 @@ describe('Tool #20 analyze_ecosystem_specs & Zero-Footprint Multi-Project Revers
         {
           project_slug: 'conformance-api',
           method: 'GET' as const,
+          path: '/api/files/{name}.json',
+          normalized_path: '/api/files/{param}.json',
+          framework: 'aspnet-core',
+          source_kind: 'code' as const,
+          file: 'FilesController.cs',
+          line: 52,
+        },
+        {
+          project_slug: 'conformance-api',
+          method: 'DELETE' as const,
+          path: '/api/files/{file}.json',
+          normalized_path: '/api/files/{param}.json',
+          framework: 'aspnet-core',
+          source_kind: 'code' as const,
+          file: 'FilesController.cs',
+          line: 53,
+        },
+        {
+          project_slug: 'conformance-api',
+          method: 'GET' as const,
+          path: '/api/reports/{year:int}-{month:int}.csv',
+          normalized_path: '/api/reports/{param}-{param}.csv',
+          framework: 'fastapi',
+          source_kind: 'code' as const,
+          file: 'reports.py',
+          line: 54,
+        },
+        {
+          project_slug: 'conformance-api',
+          method: 'GET' as const,
+          path: '/api/tenants/{id}/users/{id}/logs/{id}',
+          normalized_path: '/api/tenants/{param}/users/{param}/logs/{param}',
+          framework: 'fastapi',
+          source_kind: 'code' as const,
+          file: 'tenants.py',
+          line: 55,
+        },
+        {
+          project_slug: 'conformance-api',
+          method: 'GET' as const,
+          path: '/api/raw/{unclosed',
+          normalized_path: '/api/raw/{unclosed',
+          framework: 'fastapi',
+          source_kind: 'code' as const,
+          file: 'raw.py',
+          line: 56,
+        },
+        {
+          project_slug: 'conformance-api',
+          method: 'GET' as const,
           path: '/',
           normalized_path: '/',
           framework: 'aspnet-core',
           source_kind: 'code' as const,
           file: 'RootController.cs',
-          line: 55,
+          line: 58,
         },
       ],
       models: [
@@ -3546,6 +3616,22 @@ describe('Tool #20 analyze_ecosystem_specs & Zero-Footprint Multi-Project Revers
         },
         {
           project_slug: 'conformance-api',
+          name: 'DualName',
+          kind: 'csharp-dto',
+          file: 'Models.cs',
+          line: 10,
+          fields: [{ name: 'code', type: 'int', required: true }],
+        },
+        {
+          project_slug: 'conformance-api',
+          name: 'CyclicNodeDto',
+          kind: 'csharp-dto',
+          file: 'Models.cs',
+          line: 11,
+          fields: [{ name: 'next', type: 'CyclicNodeDto', required: false }],
+        },
+        {
+          project_slug: 'conformance-api',
           name: 'OrderEnvelopeDto',
           kind: 'csharp-dto',
           file: 'Models.cs',
@@ -3556,10 +3642,30 @@ describe('Tool #20 analyze_ecosystem_specs & Zero-Footprint Multi-Project Revers
             { name: 'emptyRef', type: 'EmptyModelDto', required: false },
             { name: 'parent', type: 'OrderEnvelopeDto?', required: false },
             { name: 'count', type: 'Nullable<int>', required: false },
+            { name: 'tags', type: 'list[str | None]', required: true },
+            { name: 'notes', type: 'List<string | null> | null', required: false },
+            { name: 'either', type: 'string | number', required: true },
+            { name: 'dual', type: 'DualName', required: true },
+            { name: 'status', type: 'Order_Status', required: true },
           ],
         },
       ],
-      enums: [],
+      enums: [
+        {
+          project_slug: 'conformance-api',
+          name: 'Order/Status',
+          values: ['PENDING', 'PAID'],
+          file: 'Enums.cs',
+          line: 1,
+        },
+        {
+          project_slug: 'conformance-api',
+          name: 'DualName',
+          values: ['ENUM_A'],
+          file: 'Enums.cs',
+          line: 6,
+        },
+      ],
       consumer_calls: [],
       ui_views: [],
       env_vars: [],
@@ -3575,6 +3681,10 @@ describe('Tool #20 analyze_ecosystem_specs & Zero-Footprint Multi-Project Revers
       '/api/orders/{id}',
       '/api/widgets/{widgetId}',
       '/api/rel/{order_id}',
+      '/api/files/{name}.json',
+      '/api/reports/{year}-{month}.csv',
+      '/api/tenants/{id}/users/{id_2}/logs/{id_3}',
+      '/api/raw/{unclosed',
       '/',
     ]);
     // Every path template param has matching in:path param & deduplicated query params
@@ -3587,16 +3697,29 @@ describe('Tool #20 analyze_ecosystem_specs & Zero-Footprint Multi-Project Revers
       'query:page',
       'query:limit',
     ]);
-    // Merged /api/orders/{id} keeps GET and DELETE under single path hierarchy with canonical param name 'id' and UUID constraint
-    expect(paths['/api/orders/{id}']?.get).toBeDefined();
-    expect(paths['/api/orders/{id}']?.delete).toBeDefined();
-    const delOrderParams = paths['/api/orders/{id}']?.delete?.parameters as Array<{
-      name: string;
-      in: string;
-      schema: { type: string; format?: string };
-    }>;
-    expect(delOrderParams).toEqual([
+    // Merged /api/orders/{id} keeps GET (chained int:min(1)) and DELETE (chained guid:required) under single path hierarchy
+    expect(paths['/api/orders/{id}']?.get?.parameters).toEqual([
+      { name: 'id', in: 'path', required: true, schema: { type: 'integer' } },
+    ]);
+    expect(paths['/api/orders/{id}']?.delete?.parameters).toEqual([
       { name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } },
+    ]);
+    // Mixed literal+template paths merge hierarchies and emit all matching in:path parameters
+    expect(paths['/api/files/{name}.json']?.get?.parameters).toEqual([
+      { name: 'name', in: 'path', required: true, schema: { type: 'string' } },
+    ]);
+    expect(paths['/api/files/{name}.json']?.delete?.parameters).toEqual([
+      { name: 'name', in: 'path', required: true, schema: { type: 'string' } },
+    ]);
+    expect(paths['/api/reports/{year}-{month}.csv']?.get?.parameters).toEqual([
+      { name: 'year', in: 'path', required: true, schema: { type: 'integer' } },
+      { name: 'month', in: 'path', required: true, schema: { type: 'integer' } },
+    ]);
+    // Duplicate path param names within a single path are deduplicated per OpenAPI 3.1.0 §4.7.9
+    expect(paths['/api/tenants/{id}/users/{id_2}/logs/{id_3}']?.get?.parameters).toEqual([
+      { name: 'id', in: 'path', required: true, schema: { type: 'string' } },
+      { name: 'id_2', in: 'path', required: true, schema: { type: 'string' } },
+      { name: 'id_3', in: 'path', required: true, schema: { type: 'string' } },
     ]);
     // 3rd duplicate operationId hits while loop
     expect(paths['/api/widgets/{widgetId}']?.get?.operationId).toBe('dupOp_3');
@@ -3605,15 +3728,25 @@ describe('Tool #20 analyze_ecosystem_specs & Zero-Footprint Multi-Project Revers
     const relParams = paths['/api/rel/{order_id}']?.get?.parameters as Array<{ name: string }>;
     expect(relParams.map((p) => p.name)).toEqual(['order_id']);
 
-    // Model-referencing fields emit object values (not "sample_<field>") and handle cycles
+    // Generic inner unions keep array non-null & item nullable; model-referencing fields emit JSON Schema 2020-12 valid examples
     const schemas = (built.document.components as { schemas: Record<string, Record<string, unknown>> })
       .schemas;
+    const envelopeProps = schemas.OrderEnvelopeDto?.properties as Record<string, unknown>;
+    expect(envelopeProps.tags).toEqual({ type: 'array', items: { type: ['string', 'null'] } });
+    expect(envelopeProps.notes).toEqual({
+      type: ['array', 'null'],
+      items: { type: ['string', 'null'] },
+    });
+    expect(envelopeProps.either).toEqual({ type: 'string' });
     const envelopeExample = schemas.OrderEnvelopeDto?.example as Record<string, unknown>;
     expect(envelopeExample.customer).toEqual({ id: 1, email: 'sample_email' });
     expect(envelopeExample.backupCustomer).toEqual({ id: 1, email: 'sample_email' });
     expect(envelopeExample.emptyRef).toEqual({});
-    expect(envelopeExample.parent).toEqual({});
+    expect(envelopeExample.parent).toBeNull();
     expect(envelopeExample.count).toBe(1);
+    expect(envelopeExample.dual).toEqual({ code: 1 });
+    expect(envelopeExample.status).toBe('PENDING');
+    expect((schemas.CyclicNodeDto?.example as Record<string, unknown>).next).toEqual({});
 
     // generateProjectOpenApiContracts default mode (omitted) works atomically
     const outDir = path.join(tmpRoot, 'oapi-default-mode');
@@ -3762,6 +3895,7 @@ describe('Tool #20 analyze_ecosystem_specs & Zero-Footprint Multi-Project Revers
     interface FakeEvent {
       type: string;
       target?: FakeNode;
+      button?: number;
       clientX?: number;
       clientY?: number;
       deltaY?: number;
@@ -3858,6 +3992,7 @@ describe('Tool #20 analyze_ecosystem_specs & Zero-Footprint Multi-Project Revers
         return child;
       }
       replaceChildren(...nodes: FakeNode[]): void {
+        for (const old of this.children) old.parentNode = null;
         this.children = [];
         this._text = '';
         for (const n of nodes) this.appendChild(n);
@@ -4001,6 +4136,8 @@ describe('Tool #20 analyze_ecosystem_specs & Zero-Footprint Multi-Project Revers
 
     const copiedTexts: string[] = [];
     let failClipboard = false;
+    let deferredClipboardResolve: (() => void) | null = null;
+    let deferNextClipboard = false;
     let execCommandCount = 0;
 
     const fakeDoc = {
@@ -4039,6 +4176,12 @@ describe('Tool #20 analyze_ecosystem_specs & Zero-Footprint Multi-Project Revers
           writeText(text: string): Promise<void> {
             if (failClipboard) return Promise.reject(new Error('clipboard denied'));
             copiedTexts.push(text);
+            if (deferNextClipboard) {
+              deferNextClipboard = false;
+              return new Promise<void>((resolve) => {
+                deferredClipboardResolve = resolve;
+              });
+            }
             return Promise.resolve();
           },
         },
@@ -4094,8 +4237,18 @@ describe('Tool #20 analyze_ecosystem_specs & Zero-Footprint Multi-Project Revers
     expect(cx1).toBeLessThan(x1);
     expect(cx2).toBeGreaterThan(x2);
 
-    // 2. Empty-canvas drag MUST NOT swallow the next real click on a node card (sticky suppressClick regression test)
-    canvasWrap.dispatch('mousedown', { target: svgEl, clientX: 100, clientY: 100 });
+    // 2. Right-click ignored, blur cancels drag, and empty-canvas left-drag MUST NOT swallow next node click
+    expect(html).toContain('user-select: none');
+    const rightDown = canvasWrap.dispatch('mousedown', { target: svgEl, button: 2, clientX: 100, clientY: 100 });
+    expect(rightDown.prevented).toBeUndefined();
+    win.dispatch('mousemove', { clientX: 220, clientY: 220 });
+    expect(byId.get('svg-viewport')?.getAttribute('transform')).toBe('translate(24,24) scale(1)');
+    const leftDown = canvasWrap.dispatch('mousedown', { target: svgEl, button: 0, clientX: 100, clientY: 100 });
+    expect(leftDown.prevented).toBe(true);
+    win.dispatch('blur');
+    win.dispatch('mousemove', { clientX: 250, clientY: 250 });
+    expect(byId.get('svg-viewport')?.getAttribute('transform')).toBe('translate(24,24) scale(1)');
+    canvasWrap.dispatch('mousedown', { target: svgEl, button: 0, clientX: 100, clientY: 100 });
     win.dispatch('mousemove', { clientX: 180, clientY: 150 });
     expect(byId.get('svg-viewport')?.getAttribute('transform')).toBe('translate(104,74) scale(1)');
     win.dispatch('mouseup');
@@ -4160,14 +4313,30 @@ describe('Tool #20 analyze_ecosystem_specs & Zero-Footprint Multi-Project Revers
     expect(execCommandCount).toBeGreaterThanOrEqual(1);
     failClipboard = false;
 
-    // 5. Depth selector limits BFS hops & impact item click navigates
+    // 5. Depth selector limits BFS hops, stale async clipboard promise is ignored on panel switch, & impact item click navigates
     depthSelect.value = '1';
     depthSelect.dispatch('change');
     expect(detailBox.textContent).toContain('Upstream · Afectados (1)');
     expect(detailBox.textContent).toContain('Downstream · Dependencias (1)');
+    const staleBtn = findDescendants(detailBox, (n) => n.classList.contains('copy-btn'))[0];
+    deferNextClipboard = true;
+    staleBtn?.dispatch('click');
     const firstImpactItem = findDescendants(detailBox, (n) => n.classList.contains('impact-item'))[0];
     firstImpactItem?.dispatch('click');
     expect(detailBox.textContent).toContain('CashBoxPage.xaml.cs');
+    const newPanelCopyBtn = findDescendants(detailBox, (n) => n.classList.contains('copy-btn'))[0];
+    newPanelCopyBtn?.dispatch('click');
+    await Promise.resolve();
+    expect(newPanelCopyBtn?.textContent).toBe('Copiado al portapapeles');
+    // Late resolution of previous node's clipboard promise MUST NOT cancel or overwrite the active button!
+    if (deferredClipboardResolve) {
+      const resolveFn: () => void = deferredClipboardResolve;
+      resolveFn();
+      deferredClipboardResolve = null;
+    }
+    await Promise.resolve();
+    expect(staleBtn?.textContent).toBe('Copiar reporte de impacto (Markdown)');
+    expect(newPanelCopyBtn?.textContent).toBe('Copiado al portapapeles');
 
     // 6. SVG <-> Table tab switching & table row click
     tabTableBtn.dispatch('click');
@@ -4316,9 +4485,13 @@ describe('Tool #20 analyze_ecosystem_specs & Zero-Footprint Multi-Project Revers
     fs.symlinkSync(outsideTarget, path.join(edgeWs, 'net-edge', 'SymlinkSkip.sql'));
     fs.symlinkSync(outsideTarget, path.join(edgeWs, 'net-edge', 'appsettings.Symlink.json'));
 
-    // Python requirements.txt with flasgger at offset 0 and EOF without newline
+    // Python requirements.txt with flasgger at offset 0 and EOF without newline, plus fastapi!=0.100 vs fastapi-users
     writeFile(edgeWs, 'py-zero/requirements.txt', 'flasgger');
     expect(detectProjectApiDocs(path.join(edgeWs, 'py-zero')).runtime_frameworks).toEqual(['flasgger']);
+    writeFile(edgeWs, 'py-ne/requirements.txt', 'fastapi!=0.100.0\n');
+    expect(detectProjectApiDocs(path.join(edgeWs, 'py-ne')).runtime_frameworks).toEqual(['fastapi']);
+    writeFile(edgeWs, 'py-users/requirements.txt', 'fastapi-users==13.0.0\n');
+    expect(detectProjectApiDocs(path.join(edgeWs, 'py-users')).runtime_frameworks).toEqual([]);
 
     const edgeRes = await runAnalyzeEcosystemSpecs({
       workspaceRoot: edgeWs,

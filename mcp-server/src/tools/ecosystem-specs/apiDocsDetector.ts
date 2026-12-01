@@ -91,7 +91,6 @@ const CODE_FALLBACK_PATTERNS: ReadonlyArray<readonly [RegExp, string]> = [
 ];
 
 const SCALAR_DEP_RE = /^@scalar\/[a-z0-9-]+-api-reference$/i;
-const FASTAPI_PKG_RE = /(?:^|[\s"'[,;=<>~])fastapi(?=$|[\s"'[\],;=<>~])/i;
 const OPENAPI_URL_NONE_RE = /\bopenapi_url\s*=\s*None\b/;
 const FASTAPI_CTOR_RE = /\bFastAPI\s*\(/g;
 const DOTNET_SKIP_DIRS: ReadonlySet<string> = new Set(['obj', 'bin', 'tests', 'test', '__tests__']);
@@ -264,7 +263,7 @@ function scanSinglePythonManifest(
       col.evidence.add(`${sourceLabel}:${pkg}`);
     }
   }
-  return FASTAPI_PKG_RE.test(cleaned);
+  return hasPythonPkgToken(cleaned, 'fastapi');
 }
 
 function detectPythonManifestSwagger(

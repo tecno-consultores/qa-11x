@@ -172,7 +172,7 @@ Scope: **10 hydratable stacks** (`python`, `fastapi`, `node-backend`, `vue3`, `r
 * **Base Image:** `sinfallas/base-node-ionic:26` (Available tags: `22`, `24`, `26` and `latest`)
 * **Certified 11X Metrics (`v3.13.1` / `QA-11X v3.13`):**
   * **Statements:** `99.89%` (`>= 95.0%`)
-  * **Branches:** `96.57%` global (`>= 95.0%`, `95.17%` scoped `ecosystem-specs/`)
+  * **Branches:** `96.58%` global (`>= 95.0%`, `95.22%` scoped `ecosystem-specs/`)
   * **Functions:** `99.93%` (`>= 95.0%`)
   * **Lines:** `99.89%` (`>= 95.0%`)
   * **Unit & Live Protocol Tests:** **862 tests passing at 100%** (55 Vitest suites including `tests/red-green-evidence.unit.ts`, `tests/scorecard-formatter.unit.ts`, `tests/cli-uninstall.unit.ts`, `tests/hooks-and-plugins.unit.ts`, `tests/session-update-notifier.unit.ts`, `tests/ecosystem-specs.unit.ts`, `tests/hito33-wave2.unit.ts`, `tests/hito33-wave1.unit.ts`, `tests/v3-9-compliance-opencode-edge.unit.ts`, `tests/companion-sarif-toolset.unit.ts`, `tests/docker-guardrails.unit.ts`, `tests/audit-remediation-wave-c.unit.ts`, `tests/audit-hardening.unit.ts`, `tests/live-mcp-protocol.test.ts` over `InMemoryTransport` and `StdioClientTransport`, `tests/mobileBlueprint.test.ts`, `tests/path-real-resolver.unit.ts`, `tests/ide-config-paths.unit.ts`, `tests/cli-certify-audit.unit.ts`, `tests/cli-doctor-upgrade.unit.ts`, `tests/cli-dx-tools.unit.ts`, `tests/diff-blast-radius.unit.ts` with `git-signals`, `src/index.ts`, `QA-CLI-TTY-01`, `QA-DOCKER-LOOP-01`, `SEC-09`, and `QA-SSR-HYDRATION-01`)
@@ -297,7 +297,7 @@ The script sequentially and strictly evaluates 10 mandatory gates:
     * `make -C mcp-server qa-example && make -C mcp-server qa-e2e` (or `./scripts/probar-mcp-example.sh`)
   * **Coverage & Metrics Achieved:**
     * **100% assertions passed** (**862** Vitest tests across **55 Vitest suites** + **63** Karate BDD scenarios including **Scenarios 50–63** CLI, `git-signals`, `.claude-plugin/`, `SubagentStart` hook, `gemini-extension.json`, IDE config, `QA-DOCKER-LOOP-01`, Companion MCPs, SARIF 2.1.0, `expect_red`, `--toolset`, `server.json`, 28-agent / `SEC-10` contracts, Milestone 33 tiers/governance, `analyze_ecosystem_specs` v2.1.0 / `qa-11x-reverse-specs`, Milestone 35 remediations, `uninstall` / `qa-11x-ignore` debt / 4-field `Not checked:`, Milestone 36 `--share`/`--badge` Scorecard & sticky PR visibility, Scenario 62 opt-in cryptographic `RED -> GREEN` evidence gate, and Scenario 63 `analyze_ecosystem_specs` v2.1.0 OpenAPI 3.1 + `.NET/C#/MAUI` + offline Impact Explorer + **332** Python unit & Meta-QA tests + **29** Offline AI (4 live skipped) + **129** BATS + **21** Vibe-Rescue + live E2E over `stdio`).
-    * **99.89% line/statement coverage and 96.57% branch coverage** (`95.17%` scoped `ecosystem-specs/`, exceeding the `>= 95%` threshold).
+    * **99.89% line/statement coverage and 96.58% branch coverage** (`95.22%` scoped `ecosystem-specs/`, exceeding the `>= 95%` threshold).
     * **99.93% function coverage**.
     * **0 errors from ESLint (`--max-warnings 0`, `complexity <= 15`), SonarJS (Cognitive `<= 15`), and TypeScript (`strict: true`)**.
 
