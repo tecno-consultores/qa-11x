@@ -1282,4 +1282,41 @@ def test_adversarial_laravel_fluent_chains_destructured_exports_and_dynamic_page
     assert fw_mod._laravel_stmt_prefix(0, "", []) == ""
 
 
+def test_react_frontend_app_router_and_python_django_marker_parity(
+    tmp_path: Path,
+) -> None:
+    """Audita Next.js react-frontend/app/ sin src/ y marcador python/manage.py."""
+    api_mod = _load_mod("api_rf_app_dj", "verify_no_orphan_api_endpoints.py")
+
+    rf_next = tmp_path / "rf_next_app_only"
+    _write_files(
+        rf_next,
+        {
+            "react-frontend/package.json": '{"dependencies": {"next": "15.1.0"}}\n',
+            "react-frontend/app/api/v1/orders/route.ts": (
+                "export async function GET() { return Response.json([]); }\n"
+            ),
+            "react-frontend/app/orders/page.tsx": (
+                "export default function Orders() {\n"
+                "  fetch('/api/v1/orders');\n"
+                "  return null;\n"
+                "}\n"
+            ),
+        },
+    )
+    assert api_mod.main(rf_next, exit_skipped_code=20) == 0
+
+    py_dj = tmp_path / "py_django_marker"
+    _write_files(
+        py_dj,
+        {
+            "python/manage.py": "#!/usr/bin/env python3\n",
+            "react-frontend/src/api.ts": (
+                "export const load = () => fetch('/api/v1/missing');\n"
+            ),
+        },
+    )
+    assert api_mod.main(py_dj, exit_skipped_code=20) == 1
+
+
 

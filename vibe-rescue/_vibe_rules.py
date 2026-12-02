@@ -21,6 +21,10 @@ CLIENT_PATH_RE = re.compile(
     r"(?:^|/)(?:client|frontend|web|ui|components|pages|views)/",
     re.IGNORECASE,
 )
+CLIENT_COMPOUND_FILE_RE = re.compile(
+    r"\.(?:component\.ts|svelte\.[jt]s)$",
+    re.IGNORECASE,
+)
 CODE_EXTENSIONS = frozenset(
     {".ts", ".tsx", ".js", ".jsx", ".vue", ".svelte", ".py", ".php"}
 )
@@ -102,7 +106,10 @@ TS_STRICT_FALSE_RE = re.compile(r'"strict"\s*:\s*false')
 MUTATING_ROUTE_RE = re.compile(
     r"(?:@(?:app|router)\.(?:post|put|patch|delete)\s*\("
     r"|\b(?:app|router)\.(?:post|put|patch|delete)\s*\("
-    r"|export\s+async\s+function\s+(?:POST|PUT|PATCH|DELETE)\b)"
+    r"|export\s+async\s+function\s+(?:POST|PUT|PATCH|DELETE)\b"
+    r"|export\s+function\s+(?:POST|PUT|PATCH|DELETE)\b"
+    r"|export\s+const\s+(?:POST|PUT|PATCH|DELETE)\b[^=\n]{0,80}=\s*async\s*\("
+    r"|export\s+const\s+(?:POST|PUT|PATCH|DELETE)\b[^=\n]{0,80}=\s*\()"
 )
 IDEMPOTENCY_RE = re.compile(r"Idempotency-Key|idempotency_key", re.IGNORECASE)
 
@@ -359,15 +366,19 @@ def scan_sql_file(rel: str, raw_text: str, findings: list[AuditFinding]) -> None
             add_finding(findings, "VIBE-RLS-002", (rel, line_no), msg)
 
 
+def _is_client_source(rel_path: Path, rel: str) -> bool:
+    return (
+        rel_path.suffix in {".tsx", ".jsx", ".vue", ".svelte"}
+        or bool(CLIENT_COMPOUND_FILE_RE.search(rel))
+        or bool(CLIENT_PATH_RE.search(rel))
+    )
+
+
 def _scan_non_test_code(
     rel_path: Path, text: str, max_lines: int, findings: list[AuditFinding]
 ) -> None:
     rel, lines = rel_path.as_posix(), text.splitlines()
-    is_client = (
-        rel_path.suffix in {".tsx", ".jsx", ".vue", ".svelte"}
-        or bool(CLIENT_PATH_RE.search(rel))
-    )
-    if is_client and CLIENT_SERVICE_ROLE_RE.search(text):
+    if _is_client_source(rel_path, rel) and CLIENT_SERVICE_ROLE_RE.search(text):
         msg = "Uso de service_role/supabaseAdmin en capa cliente"
         loc = (rel, find_line(lines, CLIENT_SERVICE_ROLE_RE))
         add_finding(findings, "VIBE-RLS-002", loc, msg)

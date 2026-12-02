@@ -92,6 +92,9 @@ const MUTATING_ROUTE_PATTERNS: readonly RegExp[] = [
   /@(?:app|router)\.(?:post|put|patch|delete)\s*\(/,
   /\b(?:app|router)\.(?:post|put|patch|delete)\s*\(/,
   /export\s+async\s+function\s+(?:POST|PUT|PATCH|DELETE)\b/,
+  /export\s+function\s+(?:POST|PUT|PATCH|DELETE)\b/,
+  /export\s+const\s+(?:POST|PUT|PATCH|DELETE)\b[^=\n]{0,80}=\s*async\s*\(/,
+  /export\s+const\s+(?:POST|PUT|PATCH|DELETE)\b[^=\n]{0,80}=\s*\(/,
 ];
 const IDEMPOTENCY_RE = /Idempotency-Key|idempotency_key/i;
 
@@ -606,10 +609,19 @@ interface NonTestCodeScanInput {
 }
 
 const CLIENT_LAYER_PATH_RE = /(?:^|\/)(?:client|frontend|web|ui|components|pages|views)\//i;
+const CLIENT_COMPOUND_FILE_RE = /\.(?:component\.ts|svelte\.[jt]s)$/i;
+
+function isClientSourceFile(rel: string, ext: string): boolean {
+  return (
+    CLIENT_CODE_EXTENSIONS.has(ext) ||
+    CLIENT_COMPOUND_FILE_RE.test(rel) ||
+    CLIENT_LAYER_PATH_RE.test(rel)
+  );
+}
 
 function scanNonTestCode(input: NonTestCodeScanInput): void {
   const { rel, ext, text, lines, maxLines, findings } = input;
-  const isClient = CLIENT_CODE_EXTENSIONS.has(ext) || CLIENT_LAYER_PATH_RE.test(rel);
+  const isClient = isClientSourceFile(rel, ext);
   if (isClient && CLIENT_SERVICE_ROLE_RE.test(text)) {
     addFinding(findings, {
       ruleId: VIBE_RULE_RLS,

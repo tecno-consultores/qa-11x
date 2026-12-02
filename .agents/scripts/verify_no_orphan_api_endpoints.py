@@ -1102,6 +1102,7 @@ def _detect_frontend_dirs(repo_root: Path) -> list[Path]:
         for d in (
             repo_root / "vue3" / "src",
             repo_root / "react-frontend" / "src",
+            repo_root / "react-frontend" / "app",
             repo_root / "frontend" / "src",
             repo_root / "frontend" / "app",
         )
@@ -1121,6 +1122,7 @@ def _has_backend_dir(repo_root: Path) -> bool:
         repo_root / "routes" / "api.php",
         repo_root / "php" / "routes" / "api.php",
         repo_root / "manage.py",
+        repo_root / "python" / "manage.py",
         repo_root / "src" / "main.py",
     )
     return any(d.exists() for d in candidates)
@@ -1466,6 +1468,14 @@ def _dedupe_backend_routes(routes: list[_BackendRoute]) -> list[_BackendRoute]:
     return out
 
 
+def _collect_react_fe_dirs(repo_root: Path) -> list[Path]:
+    candidates = (
+        repo_root / "react-frontend" / "src",
+        repo_root / "react-frontend" / "app",
+    )
+    return [d for d in candidates if d.exists()]
+
+
 def _collect_generic_fe_dirs(repo_root: Path) -> list[Path]:
     fe_dirs = [
         d
@@ -1474,9 +1484,7 @@ def _collect_generic_fe_dirs(repo_root: Path) -> list[Path]:
     ]
     if fe_dirs:
         return fe_dirs
-    if (repo_root / "vue3" / "src").exists() or (
-        repo_root / "react-frontend" / "src"
-    ).exists():
+    if (repo_root / "vue3" / "src").exists() or _collect_react_fe_dirs(repo_root):
         return []
     return _collect_root_fe_dirs(repo_root)
 
@@ -1557,7 +1565,7 @@ def _collect_stack_pairs(
             else [],
         )
     )
-    react_dir = repo_root / "react-frontend" / "src"
+    react_dirs = _collect_react_fe_dirs(repo_root)
     node_dir = repo_root / "node-backend" / "src"
     react_fs = _to_backend_routes(
         extract_fullstack_js_routes(repo_root / "react-frontend", repo_root)
@@ -1570,8 +1578,8 @@ def _collect_stack_pairs(
     pairs.append(
         (
             _dedupe_backend_routes([*node_routes, *react_fs]),
-            _extract_frontend_calls_from_dirs([react_dir], repo_root)
-            if react_dir.exists()
+            _extract_frontend_calls_from_dirs(react_dirs, repo_root)
+            if react_dirs
             else [],
         )
     )

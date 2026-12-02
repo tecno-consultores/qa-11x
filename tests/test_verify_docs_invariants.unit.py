@@ -2329,6 +2329,25 @@ class TestVerifyDocsInvariants(unittest.TestCase):
                 verify_docs.check_zero_new_image_framework_docs(root), []
             )
 
+            # Contradicción de mapeo legado (FastAPI/Django o Vue 3/SvelteKit)
+            (root / "AI_MASTER_PROMPT.md").write_text(
+                "* FastAPI / Django / DRF\n* Vue 3 / SvelteKit\n",
+                encoding="utf-8",
+            )
+            skill_p = root / ".agents" / "skills" / "qa-11x-reverse-specs" / "SKILL.md"
+            skill_p.parent.mkdir(parents=True, exist_ok=True)
+            skill_p.write_text(
+                "Operates across `fastapi` (incl. Django/DRF) "
+                "and `vue3` (incl. SvelteKit).\n",
+                encoding="utf-8",
+            )
+            drift_errs = verify_docs.check_zero_new_image_framework_docs(root)
+            self.assertEqual(len(drift_errs), 4)
+            self.assertTrue(any("AI_MASTER_PROMPT.md" in e for e in drift_errs))
+            self.assertTrue(
+                any("qa-11x-reverse-specs/SKILL.md" in e for e in drift_errs)
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

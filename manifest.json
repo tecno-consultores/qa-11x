@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0.0",
   "blueprint_version": "3.14.0",
-  "generated_at_utc": "2026-12-02T18:27:18Z",
+  "generated_at_utc": "2026-12-02T18:59:14Z",
   "repository": "tecno-consultores/qa-11x",
   "default_branch": "main",
   "raw_base_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main",
@@ -1078,9 +1078,9 @@
     "vibe-rescue": {
       "description": "Vibe-to-Enterprise Hardening (audit_vibe_prototype.py, VIBE-SEC-001..QA-005, PostgreSQL 17 RLS/WORM template)",
       "readme": "vibe-rescue/README.md",
-      "readme_sha256": "1a7c2c4f1847ccad0cb16365f2bafb3bb4c94c7267c4c2ba5c89863dc1bcecae",
+      "readme_sha256": "c2ce2d39b1dd9cf9240ae27d0d129f131f0a3c2b571e92f27c0003fc3064bf88",
       "readme_es": "vibe-rescue/README.es.md",
-      "readme_es_sha256": "384b8ef58edf662a76f5b32997f08ae9a16fbfdbada5dcd27634a8028d1364a3",
+      "readme_es_sha256": "5ad311fe1841ecef5317e7798797033834e09c4c1926602a2f1712c103ad66d8",
       "files": [
         {
           "path": "vibe-rescue/Makefile.example",
@@ -1093,8 +1093,8 @@
           "path": "vibe-rescue/_vibe_rules.py",
           "target_name": "_vibe_rules.py",
           "merge_strategy": "copy_or_overwrite",
-          "sha256": "9240493420c626b7f7fb3cbd551c7525ba345117ecbb9fbb7cb3e11c43f75b53",
-          "size_bytes": 17669
+          "sha256": "4b9ab9ed6dba26e9616d8a2018043da41183c11a20eacabe74513b824d8f7122",
+          "size_bytes": 18107
         },
         {
           "path": "vibe-rescue/audit_vibe_prototype.py",
@@ -1135,8 +1135,8 @@
           "path": "vibe-rescue/tests/test_audit_vibe_prototype.unit.py",
           "target_name": "tests/test_audit_vibe_prototype.unit.py",
           "merge_strategy": "copy_if_missing",
-          "sha256": "fc0f26bcc314a50557f73e685b28c848734199237a95c435390c6b96c597d80f",
-          "size_bytes": 19850
+          "sha256": "82a5fc8548907e7549e4e4331c74e796e2803fa3d506429a72a725c88f6f026d",
+          "size_bytes": 21663
         }
       ]
     },
@@ -1365,8 +1365,8 @@
       "path": "scripts/limpieza.sh",
       "target_name": "scripts/limpieza.sh",
       "merge_strategy": "overwrite_executable",
-      "sha256": "f9fd4fc113bec333de7d520739560977a29f2f210a2f23ec62c1ff1ec3a3f055",
-      "size_bytes": 18559
+      "sha256": "ec832589df867692a287b3e33f6dd346148c133c70439aa6ffb9e0d36d294498",
+      "size_bytes": 18809
     },
     {
       "path": "scripts/verificar-secretos.sh",
@@ -1486,8 +1486,8 @@
       "path": ".agents/scripts/_docs_invariants_catalogs.py",
       "target_name": ".agents/scripts/_docs_invariants_catalogs.py",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "5f2c2c0e3055798ba376f61656ec3add845a188a3b49966741e35ab84c23f9cc",
-      "size_bytes": 53441
+      "sha256": "e43485942b066686a8448241816232f90f44881ec5e1a458d393b1ba03724845",
+      "size_bytes": 54607
     },
     {
       "path": ".agents/scripts/_docs_invariants_config.py",
@@ -1647,8 +1647,8 @@
       "path": ".agents/scripts/verify_no_orphan_api_endpoints.py",
       "target_name": ".agents/scripts/verify_no_orphan_api_endpoints.py",
       "merge_strategy": "overwrite_executable",
-      "sha256": "b7282b8f02570a6353dce60a046d72107bd636fd494363699e7e38b58b68e575",
-      "size_bytes": 54800
+      "sha256": "58fea0d5dd696d30e4ac6c99540370aa43471eb47dd140273a23aeeeb160b0b2",
+      "size_bytes": 55082
     },
     {
       "path": ".agents/scripts/verify_roadmap_consistency.py",
@@ -1857,8 +1857,8 @@
       "path": ".agents/skills/qa-11x-vibe-rescue/SKILL.md",
       "target_name": ".agents/skills/qa-11x-vibe-rescue/SKILL.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "59283c9dd7417dec85c8b7c8d922fb148af406b9a1d7aa74b6f10186d01c07ef",
-      "size_bytes": 9778
+      "sha256": "a70f66a401d2ff988df034b365cefb74590724c6be02d591beeac10b38e23b4f",
+      "size_bytes": 9844
     },
     {
       "path": ".agents/skills/refactoring-ui/SKILL.md",
@@ -1990,7 +1990,7 @@
       "path": "catalogs/skillsllm-manifest.json",
       "target_name": "catalogs/skillsllm-manifest.json",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "30738ba4a35a4fec9d8340f89ee0b7395b2435426405d83a01838c55f713b3ec",
+      "sha256": "20bb02b40acfaeb7a33a93a203bd91fcb1310ac8204df59ac772b757faff00d5",
       "size_bytes": 12175
     },
     {

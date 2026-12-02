@@ -1491,4 +1491,70 @@ describe('certify-gate', () => {
     expect(ormParity.detected).toBe(true);
     expect(ormParity.blockers).toEqual([]);
   });
+
+  it('audita rutas full-stack Next.js/SvelteKit dentro de react-frontend/ y marcador Django en python/manage.py', async () => {
+    const rfNextDir = path.join(tempDir, 'react-frontend-nextjs-sub');
+    fs.mkdirSync(path.join(rfNextDir, 'react-frontend', 'app', 'api', 'v1', 'orders'), { recursive: true });
+    fs.mkdirSync(path.join(rfNextDir, 'react-frontend', 'app', 'orders'), { recursive: true });
+    fs.writeFileSync(
+      path.join(rfNextDir, 'react-frontend', 'package.json'),
+      JSON.stringify({ dependencies: { next: '^15.1.0' } }),
+      'utf8'
+    );
+    fs.writeFileSync(
+      path.join(rfNextDir, 'react-frontend', 'app', 'api', 'v1', 'orders', 'route.ts'),
+      'export async function GET() { return Response.json([]); }\n',
+      'utf8'
+    );
+    fs.writeFileSync(
+      path.join(rfNextDir, 'react-frontend', 'app', 'orders', 'page.tsx'),
+      "export default function Orders() { fetch('/api/v1/orders'); return null; }\n",
+      'utf8'
+    );
+    fs.writeFileSync(
+      path.join(rfNextDir, 'react-frontend', 'app', 'orders', 'page.test.tsx'),
+      'export {};\n',
+      'utf8'
+    );
+
+    const rfNextRes = await certify11xGate(rfNextDir, { requireLintEvidence: false });
+    expect(rfNextRes.check_statuses?.zero_orphan_ui_components).toBe('PASSED');
+    expect(rfNextRes.check_statuses?.zero_orphan_api_endpoints).toBe('PASSED');
+
+    const rfSvelteDir = path.join(tempDir, 'react-frontend-sveltekit-sub');
+    fs.mkdirSync(path.join(rfSvelteDir, 'react-frontend', 'src', 'routes', 'api', 'v1', 'tasks'), {
+      recursive: true,
+    });
+    fs.writeFileSync(
+      path.join(rfSvelteDir, 'react-frontend', 'src', 'routes', 'api', 'v1', 'tasks', '+server.ts'),
+      'export const GET = async () => new Response();\n',
+      'utf8'
+    );
+    fs.writeFileSync(
+      path.join(rfSvelteDir, 'react-frontend', 'src', 'routes', '+page.svelte'),
+      "<script>fetch('/api/v1/tasks');</script>\n",
+      'utf8'
+    );
+    fs.writeFileSync(
+      path.join(rfSvelteDir, 'react-frontend', 'src', 'routes', '+page.spec.ts'),
+      'export {};\n',
+      'utf8'
+    );
+
+    const rfSvelteRes = await certify11xGate(rfSvelteDir, { requireLintEvidence: false });
+    expect(rfSvelteRes.check_statuses?.zero_orphan_api_endpoints).toBe('PASSED');
+
+    const pyDjangoDir = path.join(tempDir, 'python-django-sub-marker');
+    fs.mkdirSync(path.join(pyDjangoDir, 'python'), { recursive: true });
+    fs.mkdirSync(path.join(pyDjangoDir, 'react-frontend', 'src'), { recursive: true });
+    fs.writeFileSync(path.join(pyDjangoDir, 'python', 'manage.py'), '#!/usr/bin/env python3\n', 'utf8');
+    fs.writeFileSync(
+      path.join(pyDjangoDir, 'react-frontend', 'src', 'client.ts'),
+      "export const load = () => fetch('/api/v1/missing-endpoint');\n",
+      'utf8'
+    );
+
+    const pyDjangoRes = await certify11xGate(pyDjangoDir, { requireLintEvidence: false });
+    expect(pyDjangoRes.check_statuses?.zero_orphan_api_endpoints).toBe('FAILED');
+  });
 });

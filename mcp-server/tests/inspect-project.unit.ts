@@ -560,6 +560,19 @@ strict=true
       fs.writeFileSync(path.join(djangoDir, 'manage.py'), '#!/usr/bin/env python3\n', 'utf-8');
       expect((await inspectProjectConfig(djangoDir)).detected_stacks).toContain('python');
 
+      const djangoSubDir = path.join(tmpDir, 'django-python-subdir');
+      fs.mkdirSync(path.join(djangoSubDir, 'python'), { recursive: true });
+      fs.mkdirSync(path.join(djangoSubDir, 'react-frontend'), { recursive: true });
+      fs.writeFileSync(path.join(djangoSubDir, 'python', 'manage.py'), '#!/usr/bin/env python3\n', 'utf-8');
+      fs.writeFileSync(
+        path.join(djangoSubDir, 'react-frontend', 'package.json'),
+        JSON.stringify({ dependencies: { next: '^15.1.0' } }),
+        'utf-8'
+      );
+      const hybridDj = await inspectProjectConfig(djangoSubDir);
+      expect(hybridDj.detected_stacks).toContain('python');
+      expect(hybridDj.detected_stacks).toContain('react-frontend');
+
       const angularDir = path.join(tmpDir, 'angular-workspace');
       fs.mkdirSync(angularDir, { recursive: true });
       fs.writeFileSync(path.join(angularDir, 'package.json'), JSON.stringify({ devDependencies: { typescript: '^5.8.0' } }), 'utf-8');

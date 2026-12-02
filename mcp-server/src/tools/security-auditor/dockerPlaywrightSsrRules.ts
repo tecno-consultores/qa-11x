@@ -333,11 +333,38 @@ function isStandalonePragmaComment(line: string): boolean {
   return STANDALONE_PRAGMA_COMMENT_RE.test(trimmed) && trimmed.includes(QA_SSR_HYDRATION_OK_PRAGMA);
 }
 
+const ANGULAR_PREHYDRATE_IF_RE = /(?:@if\s*\(|\*ngIf\s*=)/;
+
 function hasSveltePrehydrateIfLine(relPath: string, line: string): boolean {
-  if (!relPath.toLowerCase().endsWith('.svelte') || !line.includes('{#if ')) {
+  if (!relPath.toLowerCase().endsWith('.svelte') || !/\{#if\b/.test(line)) {
     return false;
   }
   return JSX_PREHYDRATE_STATE_MARKERS.some((m) => line.includes(m));
+}
+
+function hasAngularPrehydrateIfLine(relPath: string, line: string): boolean {
+  const lower = relPath.toLowerCase();
+  if (!lower.endsWith('.html') && !lower.endsWith('.component.ts')) {
+    return false;
+  }
+  return (
+    ANGULAR_PREHYDRATE_IF_RE.test(line) &&
+    JSX_PREHYDRATE_STATE_MARKERS.some((m) => line.includes(m))
+  );
+}
+
+function isPrehydrateBranchLine(
+  relPath: string,
+  lines: readonly string[],
+  idx: number
+): boolean {
+  const line = pickAt(lines, idx);
+  return (
+    SSR_PREHYDRATE_V_IF_PATTERNS.some((re) => re.test(line)) ||
+    hasJsxPrehydrateConditionalLine(relPath, lines, idx) ||
+    hasSveltePrehydrateIfLine(relPath, line) ||
+    hasAngularPrehydrateIfLine(relPath, line)
+  );
 }
 
 function inspectPrehydrateLinesInFile(relPath: string, content: string): SecurityFinding[] {
@@ -348,10 +375,7 @@ function inspectPrehydrateLinesInFile(relPath: string, content: string): Securit
     if (line.includes(QA_SSR_HYDRATION_OK_PRAGMA) || isStandalonePragmaComment(prev)) {
       continue;
     }
-    const isVuePrehydrate = SSR_PREHYDRATE_V_IF_PATTERNS.some((re) => re.test(line));
-    const isJsxPrehydrate = hasJsxPrehydrateConditionalLine(relPath, lines, i);
-    const isSveltePrehydrate = hasSveltePrehydrateIfLine(relPath, line);
-    if (isVuePrehydrate || isJsxPrehydrate || isSveltePrehydrate) {
+    if (isPrehydrateBranchLine(relPath, lines, i)) {
       findings.push({
         rule_id: QA_SSR_HYDRATION_RULE,
         severity: 'MEDIUM',
@@ -359,12 +383,19 @@ function inspectPrehydrateLinesInFile(relPath: string, content: string): Securit
         file: relPath,
         line: i + 1,
         message:
-          'Componente SSR/SSG ramifica el DOM inicial (v-if, {#if} o JSX condicional) según estado de cliente pre-hidratación (localStorage/dataset.theme/matchMedia), arriesgando Hydration Mismatch.',
-        remediation: `Renderizar ambas ramas con CSS (display: none / hidden dark:block) y sincronizar el estado reactivo en onMounted/useEffect (o eximir con ${QA_SSR_HYDRATION_OK_PRAGMA}).`,
+          'Componente SSR/SSG ramifica el DOM inicial (v-if, {#if}, @if/*ngIf o JSX condicional) según estado de cliente pre-hidratación (localStorage/dataset.theme/matchMedia), arriesgando Hydration Mismatch.',
+        remediation: `Renderizar ambas ramas con CSS (display: none / hidden dark:block) y sincronizar el estado reactivo en onMounted/useEffect/onMount/afterNextRender (o eximir con ${QA_SSR_HYDRATION_OK_PRAGMA}).`,
       });
     }
   }
   return findings;
+}
+
+function isPrehydrateTargetFile(relPath: string): boolean {
+  return (
+    /\.(?:vue|tsx|jsx|svelte|html)$/i.test(relPath) ||
+    relPath.toLowerCase().endsWith('.component.ts')
+  );
 }
 
 function inspectSsrPrehydrateBranching(
@@ -374,7 +405,7 @@ function inspectSsrPrehydrateBranching(
 ): SecurityFinding[] {
   const findings: SecurityFinding[] = [];
   for (const rel of scopeFiles) {
-    if (seenFiles.has(rel) || !isScopeProductionSource(rel) || !/\.(?:vue|tsx|jsx|svelte)$/i.test(rel)) {
+    if (seenFiles.has(rel) || !isScopeProductionSource(rel) || !isPrehydrateTargetFile(rel)) {
       continue;
     }
     seenFiles.add(rel);

@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { STACK_REGISTRY } from '../src/utils/stackRegistry.js';
 import {
   AUDIT_VIBE_PROTOTYPE_TOOL,
   DEFAULT_MAX_LINES,
@@ -619,5 +620,46 @@ describe('auditVibePrototype branch coverage & Docker/SQL/gitignore edge cases',
         (f) => f.ruleId === VIBE_RULE_RLS && f.file === 'src/routes/+page.svelte',
       ),
     ).toBe(true);
+  });
+
+  it('detecta supabaseAdmin/service_role en Angular *.component.ts y Svelte 5 *.svelte.ts, mutaciones SvelteKit export const POST y paridad stackRegistry', () => {
+    const ws = makeTempDir('qa11x-vibe-ng-svelte-runes-');
+    fs.mkdirSync(path.join(ws, 'src', 'app', 'users'), { recursive: true });
+    fs.mkdirSync(path.join(ws, 'src', 'lib'), { recursive: true });
+    fs.mkdirSync(path.join(ws, 'src', 'routes', 'api', 'orders'), { recursive: true });
+    fs.mkdirSync(path.join(ws, 'tests'), { recursive: true });
+    fs.writeFileSync(path.join(ws, 'tests', 'app.spec.ts'), 'export const ok = 1;\n', 'utf8');
+    fs.writeFileSync(
+      path.join(ws, 'src', 'app', 'users', 'users.component.ts'),
+      'export class UsersComponent { run() { return supabaseAdmin.from("users"); } }\n',
+      'utf8',
+    );
+    fs.writeFileSync(
+      path.join(ws, 'src', 'lib', 'session.svelte.ts'),
+      'export const key = "service_role";\n',
+      'utf8',
+    );
+    fs.writeFileSync(
+      path.join(ws, 'src', 'routes', 'api', 'orders', '+server.ts'),
+      'export const POST: RequestHandler = async ({ request }) => new Response(request.url);\n',
+      'utf8',
+    );
+    fs.writeFileSync(
+      path.join(ws, 'src', 'lib', 'methods.ts'),
+      'export const POST = "POST";\n',
+      'utf8',
+    );
+
+    const res = auditVibePrototype({ targetDir: '.' }, { workspaceRoot: ws });
+    expect(res.findings.some((f) => f.ruleId === VIBE_RULE_RLS && f.file === 'src/app/users/users.component.ts')).toBe(
+      true,
+    );
+    expect(res.findings.some((f) => f.ruleId === VIBE_RULE_RLS && f.file === 'src/lib/session.svelte.ts')).toBe(true);
+    expect(
+      res.findings.some((f) => f.ruleId === VIBE_RULE_TYPE && f.file === 'src/routes/api/orders/+server.ts'),
+    ).toBe(true);
+    expect(res.findings.some((f) => f.ruleId === VIBE_RULE_TYPE && f.file === 'src/lib/methods.ts')).toBe(false);
+    expect(STACK_REGISTRY['vibe-rescue'].sourceExtensions).toContain('.svelte');
+    expect(STACK_REGISTRY['vibe-rescue'].sourceExtensions).toContain('.php');
   });
 });

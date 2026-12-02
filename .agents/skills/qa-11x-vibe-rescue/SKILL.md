@@ -24,7 +24,7 @@ AI-generated prototypes frequently deliver strong visual layouts alongside sever
 1. **Map Before Touching (`Graphify AST-First`, `Rule Zero`):**
    - Generate the initial AST graph via `./scripts/actualizar-grafos-graphify.sh` and inspect high-fan-in hubs plus longitudinal Git history inside Docker (`docker run --rm --network none --security-opt=no-new-privileges:true -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$(pwd):/app:ro" -w /app sinfallas/base-python-uv:3.15 python3 .agents/scripts/inspect_blast_radius.py "<symbol>" --git-signals` or MCP `inspect_ast_blast_radius` with `include_git_signals: true`) to surface fix-weighted hotspots and cross-module temporal coupling.
 2. **Quarantine Client-Exposed Secrets:**
-   - Run `./scripts/verificar-secretos.sh` and scan client bundles (`VITE_*`, `NEXT_PUBLIC_*`, `REACT_APP_*`, committed `.env` files, hardcoded Supabase `service_role` keys, or raw bearer tokens).
+   - Run `./scripts/verificar-secretos.sh` and scan client bundles (`VITE_*`, `NEXT_PUBLIC_*`, `EXPO_PUBLIC_*`, `REACT_APP_*`, `NG_APP_*`, `PUBLIC_*`, committed `.env` files, hardcoded Supabase `service_role` keys, or raw bearer tokens).
    - Remove `.env` from Git index (`git rm --cached .env`), rotate leaked keys immediately, inject `.env.example` placeholders, and route privileged third-party calls exclusively through a server-side BFF/API protected by Vault AES-256-GCM and Pre-DNS Anti-SSRF (`qa-11x-devsecops-hardener`).
 3. **Pin Deterministic Lockfiles & Eliminate Unsafe Primitives:**
    - Generate strict lockfiles (`uv.lock`, `pnpm-lock.yaml`, `composer.lock`), remove unused scaffold packages, and purge `eval()`, `v-html`, `dangerouslySetInnerHTML`, `pickle`, `yaml.load`, and `shell=True`.
@@ -39,7 +39,7 @@ AI-generated prototypes frequently deliver strong visual layouts alongside sever
      - `tenant_id UUID NOT NULL` on every multi-tenant table + `ENABLE ROW LEVEL SECURITY` + `FORCE ROW LEVEL SECURITY` (verified via `pg_catalog.pg_class.relforcerowsecurity`).
      - Multi-transaction `AsyncSession` context persistence via `session.sync_session.info` + `@event.listens_for(..., "after_begin")` + scoped `SECURITY DEFINER` (`SET search_path = public`) functions for pre-auth lookups.
 2. **Versioned Migrations & Schema Parity (`Rule Zero`):**
-   - Capture ad-hoc prototype SQL changes into versioned Alembic migrations (`revision <= 32` chars) and certify against real `postgres:17-alpine` inside Docker (`sinfallas/base-python-uv:3.15 python3 .agents/scripts/verify_alembic_orm_parity.py`).
+   - Capture ad-hoc prototype SQL changes into versioned Alembic (`revision <= 32` chars) or Django `models.Model` migrations and certify against real `postgres:17-alpine` inside Docker (`sinfallas/base-python-uv:3.15 python3 .agents/scripts/verify_alembic_orm_parity.py`).
 3. **Service-Layer RBAC & Immutable Audit Trail:**
    - Enforce `claims["role"]` inside service functions (anti-`Depends()` bypass), wrap sensitive/MCP mutations behind `ApprovalRequest` (`AWAITING_APPROVAL`), and wire WORM `audit_logs` (`seq_num BIGINT` + `pg_advisory_xact_lock`, human-readable `actor_username`, zero raw UUID v4 strings).
 

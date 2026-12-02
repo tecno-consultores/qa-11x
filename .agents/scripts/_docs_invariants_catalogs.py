@@ -1487,6 +1487,23 @@ _ZERO_NEW_IMAGE_DOC_TARGETS: tuple[str, ...] = (
     "TESTING.md",
     "TESTING.es.md",
 )
+_LEGACY_MAPPING_DOC_TARGETS: tuple[str, ...] = (
+    "llms.txt",
+    "RESOURCES.md",
+    "RESOURCES.es.md",
+    "AI_MASTER_PROMPT.md",
+    "AI_MASTER_PROMPT.es.md",
+    ".agents/skills/qa-11x-reverse-specs/SKILL.md",
+)
+_LEGACY_MAPPING_FORBIDDEN: tuple[tuple[str, str], ...] = (
+    ("FastAPI / Django", "Django/DRF debe mapearse a python/, no a fastapi/"),
+    ("`fastapi` (incl. Django", "Django/DRF debe mapearse a python/, no a fastapi/"),
+    ("Vue 3 / SvelteKit", "SvelteKit debe mapearse a react-frontend/, no a vue3/"),
+    (
+        "`vue3` (incl. SvelteKit",
+        "SvelteKit debe mapearse a react-frontend/, no a vue3/",
+    ),
+)
 
 
 def _missing_frameworks_in_doc(rel: str, text: str) -> list[str]:
@@ -1499,8 +1516,23 @@ def _missing_frameworks_in_doc(rel: str, text: str) -> list[str]:
     ]
 
 
+def _check_legacy_framework_mapping(root: Path) -> list[str]:
+    errors: list[str] = []
+    for rel in _LEGACY_MAPPING_DOC_TARGETS:
+        doc = root / rel
+        if not doc.is_file():
+            continue
+        text = doc.read_text(encoding="utf-8")
+        errors.extend(
+            f"{rel}: mapeo legado contradictorio '{needle}' ({reason})."
+            for needle, reason in _LEGACY_MAPPING_FORBIDDEN
+            if needle in text
+        )
+    return errors
+
+
 def check_zero_new_image_framework_docs(root: Path) -> list[str]:
-    """Valida que los frameworks Zero-New-Image figuren en README y TESTING."""
+    """Valida presencia y mapeo coherente de frameworks Zero-New-Image."""
     marker = root / ".agents" / "scripts" / "_api_parity_frameworks.py"
     if not marker.is_file():
         return []
@@ -1511,4 +1543,5 @@ def check_zero_new_image_framework_docs(root: Path) -> list[str]:
             errors.extend(
                 _missing_frameworks_in_doc(rel, doc.read_text(encoding="utf-8"))
             )
+    errors.extend(_check_legacy_framework_mapping(root))
     return errors

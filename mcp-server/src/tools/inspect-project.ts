@@ -172,8 +172,11 @@ function inspectPythonStack(resolvedPath: string, detectedStacks: string[]): boo
   }
 
   if (
-    fs.existsSync(path.join(resolvedPath, MANAGE_PY)) ||
-    fs.existsSync(path.join(resolvedPath, 'backend', MANAGE_PY))
+    [
+      path.join(resolvedPath, MANAGE_PY),
+      path.join(resolvedPath, 'backend', MANAGE_PY),
+      path.join(resolvedPath, 'python', MANAGE_PY),
+    ].some((m) => fs.existsSync(m))
   ) {
     addDetectedStack(detectedStacks, 'python');
   }

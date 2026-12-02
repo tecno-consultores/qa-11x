@@ -261,10 +261,11 @@ if command -v docker >/dev/null 2>&1; then
            /workspace/mutants /workspace/.mutmut-cache \
            /workspace/karate.jar /workspace/karate-*.jar /workspace/.trivycache \
            /workspace/.deepeval /workspace/.promptfoo /workspace/.nyc_output \
+           /workspace/.nuxt /workspace/.next /workspace/.output /workspace/.svelte-kit /workspace/.angular \
            /workspace/.agents/.cache/tmp /workspace/*/.agents/.cache/tmp \
            /workspace/vibe-rescue/.pytest_cache /workspace/vibe-rescue/.mypy_cache /workspace/vibe-rescue/.ruff_cache \
            /workspace/backend/.pytest_cache /workspace/backend/.mypy_cache /workspace/backend/.ruff_cache \
-           /workspace/frontend/.vite \
+           /workspace/frontend/.vite /workspace/frontend/.nuxt /workspace/frontend/.next /workspace/frontend/.output /workspace/frontend/.svelte-kit /workspace/frontend/.angular \
            /workspace/fastapi/.pytest_cache /workspace/fastapi/.mypy_cache /workspace/fastapi/.ruff_cache \
            /workspace/vue3/.vite /workspace/vue3/.nuxt /workspace/vue3/.output \
            /workspace/react-frontend/.vite /workspace/react-frontend/.next /workspace/react-frontend/.svelte-kit /workspace/react-frontend/.angular \

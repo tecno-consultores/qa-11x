@@ -523,3 +523,53 @@ def test_angular_and_sveltekit_client_secret_and_cache_dirs(tmp_path: Path) -> N
     assert not any(
         f["file"].startswith((".svelte-kit/", ".angular/")) for f in rep["findings"]
     )
+
+
+def test_angular_component_svelte_runes_and_sveltekit_const_post(
+    tmp_path: Path,
+) -> None:
+    """Detecta VIBE-RLS-002 en *.component.ts/*.svelte.ts y POST en +server.ts."""
+    app = tmp_path / "ng_svelte_runes"
+    (app / "src" / "app" / "users").mkdir(parents=True)
+    (app / "src" / "lib").mkdir(parents=True)
+    (app / "src" / "routes" / "api" / "orders").mkdir(parents=True)
+    (app / "tests").mkdir(parents=True)
+    (app / "tests" / "ok.unit.py").write_text("assert True\n", encoding="utf-8")
+    (app / "src" / "app" / "users" / "users.component.ts").write_text(
+        'export class UsersComponent { run() { return supabaseAdmin.from("u"); } }\n',
+        encoding="utf-8",
+    )
+    (app / "src" / "lib" / "session.svelte.ts").write_text(
+        'export const key = "service_role";\n',
+        encoding="utf-8",
+    )
+    (app / "src" / "routes" / "api" / "orders" / "+server.ts").write_text(
+        "export const POST: RequestHandler = async ({ request }) => "
+        "new Response(request.url);\n",
+        encoding="utf-8",
+    )
+    (app / "src" / "lib" / "methods.ts").write_text(
+        'export const POST = "POST";\n',
+        encoding="utf-8",
+    )
+
+    rep = auditor.audit_prototype(app)
+    findings = rep["findings"]
+    assert any(
+        f["rule_id"] == "VIBE-RLS-002"
+        and f["file"] == "src/app/users/users.component.ts"
+        for f in findings
+    )
+    assert any(
+        f["rule_id"] == "VIBE-RLS-002" and f["file"] == "src/lib/session.svelte.ts"
+        for f in findings
+    )
+    assert any(
+        f["rule_id"] == "VIBE-TYPE-003"
+        and f["file"] == "src/routes/api/orders/+server.ts"
+        for f in findings
+    )
+    assert not any(
+        f["rule_id"] == "VIBE-TYPE-003" and f["file"] == "src/lib/methods.ts"
+        for f in findings
+    )

@@ -209,7 +209,7 @@ export const STACK_REGISTRY: Readonly<Record<RegisteredStackName, StackRegistryE
     label: 'Vibe-to-Enterprise Prototype Rescue Pipeline',
     pinnedImage: PINNED_BASE_IMAGES.pythonUv,
     primaryQaService: 'qa-vibe-rescue',
-    sourceExtensions: ['.py', '.ts', '.tsx', '.js', '.jsx', '.vue'],
+    sourceExtensions: ['.py', '.ts', '.tsx', '.js', '.jsx', '.vue', '.svelte', '.php'],
     testFileIndicators: ['test_*.py', '*.test.ts', '*.spec.ts'],
     coverageFormat: 'cobertura',
     level1CacheDirs: [CACHE_PYTEST, CACHE_RUFF, CACHE_MYPY, '.coverage'],

@@ -189,8 +189,8 @@
       "name": "qa-11x-vibe-rescue",
       "path": ".agents/skills/qa-11x-vibe-rescue/SKILL.md",
       "upstream_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/.agents/skills/qa-11x-vibe-rescue/SKILL.md",
-      "size_bytes": 9778,
-      "sha256": "59283c9dd7417dec85c8b7c8d922fb148af406b9a1d7aa74b6f10186d01c07ef",
+      "size_bytes": 9844,
+      "sha256": "a70f66a401d2ff988df034b365cefb74590724c6be02d591beeac10b38e23b4f",
       "description": "Prototype-to-enterprise hardening sub-skill for Standard 11X. Use whenever rescuing, auditing, or productionizing AI-generated scaffolds (Bolt.new, Lovable, v0, Replit Agent, or rapid vibe-coded prototypes) without breaking their UX."
     },
     {

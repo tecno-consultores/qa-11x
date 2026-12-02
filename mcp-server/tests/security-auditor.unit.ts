@@ -1795,5 +1795,58 @@ docker exec -e APP_ADMIN_PASSWORD="\${LOCAL_ADMIN_PASS}" api pytest tests/contra
       expect(ssrGlobalFiles).not.toContain('app/client/page.tsx');
       expect(ssrGlobalFiles).not.toContain('app/orders/error.tsx');
     });
+
+    it('QA-SSR-HYDRATION-01 detecta ramificación @if/*ngIf pre-hidratación en Angular SSR (.component.html y .component.ts)', async () => {
+      const ngBranchDir = path.join(tempDir, 'angular-ssr-branching');
+      fs.mkdirSync(path.join(ngBranchDir, 'src', 'app'), { recursive: true });
+      fs.writeFileSync(
+        path.join(ngBranchDir, 'package.json'),
+        JSON.stringify({ dependencies: { '@angular/ssr': '^19.0.0' } }),
+        'utf8'
+      );
+      fs.writeFileSync(
+        path.join(ngBranchDir, 'src', 'styles.css'),
+        '@media (prefers-color-scheme: dark) { body { color: #fff; } }\n',
+        'utf8'
+      );
+      fs.writeFileSync(
+        path.join(ngBranchDir, 'src', 'app', 'theme-toggle.component.html'),
+        [
+          '@if (localStorage.getItem("theme") === "dark") {',
+          '  <span>Dark</span>',
+          '}',
+          '<button *ngIf="document.documentElement.dataset.theme === \'dark\'">Toggle</button>',
+          '<!-- qa-ssr-hydration-ok -->',
+          '@if (window.matchMedia("(prefers-color-scheme: dark)").matches) { <span>Exempt</span> }',
+        ].join('\n'),
+        'utf8'
+      );
+      fs.writeFileSync(
+        path.join(ngBranchDir, 'src', 'app', 'inline-theme.component.ts'),
+        [
+          'export class InlineThemeComponent {',
+          '  static template = `<div *ngIf="localStorage.theme === \'dark\'">Inline</div>`;',
+          '}',
+        ].join('\n'),
+        'utf8'
+      );
+      fs.writeFileSync(
+        path.join(ngBranchDir, 'src', 'app', 'safe.component.html'),
+        '@if (isReady) { <span>Safe</span> }\n',
+        'utf8'
+      );
+
+      const res = await auditSecurityStigOwasp(ngBranchDir);
+      const hydrationFindings = res.findings.filter((f) => f.rule_id === 'QA-SSR-HYDRATION-01');
+      expect(
+        hydrationFindings.filter((f) => f.file === 'src/app/theme-toggle.component.html')
+      ).toHaveLength(2);
+      expect(
+        hydrationFindings.some((f) => f.file === 'src/app/inline-theme.component.ts')
+      ).toBe(true);
+      expect(
+        hydrationFindings.some((f) => f.file === 'src/app/safe.component.html')
+      ).toBe(false);
+    });
   });
 });

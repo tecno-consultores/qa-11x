@@ -662,3 +662,39 @@ EOF
   run grep -F "network rm net_orphan_1" "${log_file}"
   assert_success
 }
+
+@test "limpieza.sh: fallback Alpine limpia cachés SSR en raíz, frontend/, vue3/ (.nuxt) y react-frontend/ (.svelte-kit/.angular/.next) sin vue3/.svelte-kit" {
+  local ws="${BATS_TEST_TMPDIR}/limp_alpine_ws"
+  local bin_dir="${BATS_TEST_TMPDIR}/limp_alpine_bin"
+  local log_file="${BATS_TEST_TMPDIR}/limp_alpine.log"
+  local fake_home="${BATS_TEST_TMPDIR}/limp_alpine_home"
+  mkdir -p "${ws}/scripts" "${bin_dir}" "${fake_home}"
+  cp "${CLEAN_SCRIPT}" "${ws}/scripts/limpieza.sh"
+  chmod +x "${ws}/scripts/limpieza.sh"
+
+  cat >"${bin_dir}/docker" <<EOF
+#!/usr/bin/env bash
+printf '%s\n' "\$*" >>"${log_file}"
+exit 0
+EOF
+  chmod +x "${bin_dir}/docker"
+
+  run env HOME="${fake_home}" TMPDIR="${BATS_TEST_TMPDIR}" PATH="${bin_dir}:/usr/bin:/bin" LC_ALL=C "${ws}/scripts/limpieza.sh" --quiet
+  assert_success
+  run grep -F "/workspace/.next" "${log_file}"
+  assert_success
+  run grep -F "/workspace/.nuxt" "${log_file}"
+  assert_success
+  run grep -F "/workspace/.svelte-kit" "${log_file}"
+  assert_success
+  run grep -F "/workspace/.angular" "${log_file}"
+  assert_success
+  run grep -F "/workspace/frontend/.svelte-kit" "${log_file}"
+  assert_success
+  run grep -F "/workspace/vue3/.nuxt" "${log_file}"
+  assert_success
+  run grep -F "/workspace/react-frontend/.svelte-kit" "${log_file}"
+  assert_success
+  run grep -F "/workspace/vue3/.svelte-kit" "${log_file}"
+  assert_failure
+}

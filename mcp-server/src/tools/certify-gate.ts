@@ -429,11 +429,11 @@ function resolveUiCandidateRoots(projectPath: string): string[] {
     path.join(projectPath, 'vue3', 'src'),
     path.join(projectPath, REACT_FRONTEND_DIR, 'src'),
   ];
-  if (fs.existsSync(path.join(projectPath, PACKAGE_JSON_FILE))) {
-    roots.push(path.join(projectPath, 'app'));
-  }
-  if (fs.existsSync(path.join(projectPath, FRONTEND_DIR, PACKAGE_JSON_FILE))) {
-    roots.push(path.join(projectPath, FRONTEND_DIR, 'app'));
+  for (const sub of ['', FRONTEND_DIR, REACT_FRONTEND_DIR]) {
+    const baseDir = sub ? path.join(projectPath, sub) : projectPath;
+    if (fs.existsSync(path.join(baseDir, PACKAGE_JSON_FILE))) {
+      roots.push(path.join(baseDir, 'app'));
+    }
   }
   return roots;
 }
@@ -899,6 +899,9 @@ function collectExtraBackendScanDirs(projectPath: string): string[] {
     path.join(projectPath, FRONTEND_DIR, 'app'),
     path.join(projectPath, FRONTEND_DIR, 'src', 'app'),
     path.join(projectPath, FRONTEND_DIR, 'src', 'routes'),
+    path.join(projectPath, REACT_FRONTEND_DIR, 'app'),
+    path.join(projectPath, REACT_FRONTEND_DIR, 'src', 'app'),
+    path.join(projectPath, REACT_FRONTEND_DIR, 'src', 'routes'),
     path.join(projectPath, 'Controllers'),
     path.join(projectPath, 'src', 'main', 'java'),
     path.join(projectPath, 'src', 'main', 'kotlin'),
@@ -920,6 +923,7 @@ function collectApiParityFrontendDirs(projectPath: string, hasSubstackBackend: b
   const base = [
     path.join(projectPath, 'vue3', 'src'),
     path.join(projectPath, REACT_FRONTEND_DIR, 'src'),
+    path.join(projectPath, REACT_FRONTEND_DIR, 'app'),
     path.join(projectPath, FRONTEND_DIR, 'src'),
     path.join(projectPath, FRONTEND_DIR, 'app'),
     path.join(projectPath, 'flutter', 'lib'),
@@ -962,11 +966,14 @@ function dedupeCertifyRoutes(routes: readonly CertifyBackendRoute[]): CertifyBac
 }
 
 function hasExtraBackendProjectMarker(projectPath: string): boolean {
-  return (
-    fs.existsSync(path.join(projectPath, 'routes', 'api.php')) ||
-    fs.existsSync(path.join(projectPath, 'php', 'routes', 'api.php')) ||
-    fs.existsSync(path.join(projectPath, 'manage.py'))
-  );
+  const markers = [
+    path.join(projectPath, 'routes', 'api.php'),
+    path.join(projectPath, 'php', 'routes', 'api.php'),
+    path.join(projectPath, 'manage.py'),
+    path.join(projectPath, 'python', 'manage.py'),
+    path.join(projectPath, 'backend', 'manage.py'),
+  ];
+  return markers.some((marker) => fs.existsSync(marker));
 }
 
 function shouldSkipOrphanApiCheck(params: {
