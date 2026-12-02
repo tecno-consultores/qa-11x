@@ -326,7 +326,10 @@ def classify_suites(union_files: set[str]) -> dict[str, bool]:
         _matches_any_prefix(union_files, ("vue3/", "react-frontend/", "frontend/"))
         or linter_touched
     )
-    run_mobile = _matches_any_prefix(union_files, ("mobile-appium/",)) or linter_touched
+    run_mobile = (
+        _matches_any_prefix(union_files, ("mobile-appium/", "flutter/"))
+        or linter_touched
+    )
     run_backend = (
         _matches_any_prefix(
             union_files,
@@ -338,6 +341,10 @@ def classify_suites(union_files: set[str]) -> dict[str, bool]:
                 "bash-scripts/",
                 "backend/",
                 "vibe-rescue/",
+                "dotnet/",
+                "java/",
+                "go/",
+                "rust/",
             ),
         )
         or linter_touched

@@ -1762,7 +1762,7 @@ def _seed_nominal_catalog_repo(root: Path) -> tuple[dict[str, Any], dict[str, An
     )
     tools = [f"tool_{i:02d}" for i in range(20)]
     resources = [f"blueprint://res/{i:02d}" for i in range(13)]
-    blueprints = [{"id": f"bp_{i}", "path": f"bp_{i}"} for i in range(10)]
+    blueprints = [{"id": f"bp_{i}", "path": f"bp_{i}"} for i in range(15)]
 
     (root / "mcp-server").mkdir(parents=True, exist_ok=True)
     (root / "mcp-server" / "package.json").write_text(

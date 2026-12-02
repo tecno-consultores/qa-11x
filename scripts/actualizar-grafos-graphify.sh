@@ -8,7 +8,7 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
-IMAGE_NAME="sinfallas/remote-graphify@sha256:4723361a0f67ba8fe788b6860b539cdb740473a4dc8872da9a40b0dfffeb4aeb"
+IMAGE_NAME="sinfallas/remote-graphify@sha256:25519c837d7a772de97928565ea9765ad3b87230a7c2d5160dc3f87e6065692c"
 FORCE_ALL=false
 TARGET_STACK=""
 
@@ -92,7 +92,7 @@ stack_needs_update() {
   local newer_files
   newer_files=$(find "${target_dir}" -maxdepth 7 \
     \( -name node_modules -o -name .git -o -name dist -o -name coverage -o -name graphify-out -o -name .venv -o -name vendor -o -name .next -o -name .svelte-kit -o -name .angular \) -prune \
-    -o -type f \( -name '*.ts' -o -name '*.tsx' -o -name '*.js' -o -name '*.mjs' -o -name '*.cjs' -o -name '*.jsx' -o -name '*.py' -o -name '*.vue' -o -name '*.svelte' -o -name '*.php' -o -name '*.sh' \) \
+    -o -type f \( -name '*.ts' -o -name '*.tsx' -o -name '*.js' -o -name '*.mjs' -o -name '*.cjs' -o -name '*.jsx' -o -name '*.py' -o -name '*.vue' -o -name '*.svelte' -o -name '*.php' -o -name '*.sh' -o -name '*.cs' -o -name '*.java' -o -name '*.kt' -o -name '*.go' -o -name '*.dart' -o -name '*.rs' \) \
     -newer "${graph_file}" -print -quit 2>/dev/null || true)
   if [ -n "${newer_files}" ]; then
     return 0
@@ -167,7 +167,7 @@ is_active_code_stack() {
 }
 
 STACKS=()
-for s in fastapi python node-backend vue3 react-frontend php mcp-server ai-evals mobile-appium vibe-rescue bash-scripts backend frontend; do
+for s in fastapi python node-backend vue3 react-frontend php mcp-server ai-evals mobile-appium vibe-rescue bash-scripts dotnet java go flutter rust backend frontend; do
   if is_active_code_stack "${REPO_ROOT}/${s}"; then
     STACKS+=("${s}")
   fi

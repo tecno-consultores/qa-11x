@@ -126,16 +126,16 @@ if command -v docker >/dev/null 2>&1; then
     -not -path "*/node_modules/*" \
     -not -path "./docs/examples/*" \
     -not -path "./mcp-server/example/*" | while IFS= read -r compose_file; do
-    compose_dir="$(dirname "${compose_file}")"
-    compose_name="${compose_file##*/}"
-    (
-      cd "${compose_dir}" && (
-        docker compose --profile "*" -f "${compose_name}" down "${compose_down_flags[@]}" >/dev/null 2>&1 ||
-          docker compose -f "${compose_name}" down "${compose_down_flags[@]}" >/dev/null 2>&1 ||
-          true
+      compose_dir="$(dirname "${compose_file}")"
+      compose_name="${compose_file##*/}"
+      (
+        cd "${compose_dir}" && (
+          docker compose --profile "*" -f "${compose_name}" down "${compose_down_flags[@]}" >/dev/null 2>&1 ||
+            docker compose -f "${compose_name}" down "${compose_down_flags[@]}" >/dev/null 2>&1 ||
+            true
+        )
       )
-    )
-  done
+    done
 
   mapfile -t cleanup_cids < <(docker ps -aq --filter status=restarting --filter status=exited --filter status=created --filter status=dead 2>/dev/null || true)
   for cid in "${cleanup_cids[@]}"; do
@@ -316,16 +316,16 @@ if [ "${DOCKER_PRUNE}" = true ] && [ "${PRUNE_YES}" = true ] && command -v docke
     -not -path "*/node_modules/*" \
     -not -path "./docs/examples/*" \
     -not -path "./mcp-server/example/*" | while IFS= read -r compose_file; do
-    compose_dir="$(dirname "${compose_file}")"
-    compose_name="${compose_file##*/}"
-    (
-      cd "${compose_dir}" && (
-        docker compose --profile "*" -f "${compose_name}" down -v --rmi local --remove-orphans >/dev/null 2>&1 ||
-          docker compose -f "${compose_name}" down -v --rmi local --remove-orphans >/dev/null 2>&1 ||
-          true
+      compose_dir="$(dirname "${compose_file}")"
+      compose_name="${compose_file##*/}"
+      (
+        cd "${compose_dir}" && (
+          docker compose --profile "*" -f "${compose_name}" down -v --rmi local --remove-orphans >/dev/null 2>&1 ||
+            docker compose -f "${compose_name}" down -v --rmi local --remove-orphans >/dev/null 2>&1 ||
+            true
+        )
       )
-    )
-  done
+    done
 fi
 
 if [ -f "${REPO_ROOT}/.agents/limpieza.local.sh" ] && [ ! -L "${REPO_ROOT}/.agents/limpieza.local.sh" ]; then

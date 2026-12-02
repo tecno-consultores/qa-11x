@@ -35,8 +35,12 @@ if _SCRIPTS_DIR not in sys.path:
 
 from _api_parity_frameworks import (  # noqa: E402
     extract_django_routes_from_scope,
+    extract_dotnet_routes_from_scope,
     extract_fullstack_js_routes,
+    extract_go_routes_from_scope,
+    extract_java_routes_from_scope,
     extract_php_routes_from_scope,
+    extract_rust_routes_from_scope,
 )
 from _common import CANONICAL_IGNORED_DIRS  # noqa: E402
 
@@ -1474,6 +1478,17 @@ def _collect_generic_fe_dirs(repo_root: Path) -> list[Path]:
     return _collect_root_fe_dirs(repo_root)
 
 
+def _collect_polyglot_backend_routes(repo_root: Path) -> list[_BackendRoute]:
+    scope = repo_root / "backend" if (repo_root / "backend").is_dir() else repo_root
+    raw = [
+        *extract_dotnet_routes_from_scope(scope, repo_root),
+        *extract_java_routes_from_scope(scope, repo_root),
+        *extract_go_routes_from_scope(scope, repo_root),
+        *extract_rust_routes_from_scope(scope, repo_root),
+    ]
+    return _to_backend_routes(raw)
+
+
 def _collect_generic_framework_routes(repo_root: Path) -> list[_BackendRoute]:
     routes: list[_BackendRoute] = []
     for php_scope in (repo_root / "php", repo_root / "backend"):
@@ -1495,6 +1510,7 @@ def _collect_generic_framework_routes(repo_root: Path) -> list[_BackendRoute]:
         repo_root / "frontend" if (repo_root / "frontend").is_dir() else repo_root
     )
     routes.extend(_to_backend_routes(extract_fullstack_js_routes(fs_scope, repo_root)))
+    routes.extend(_collect_polyglot_backend_routes(repo_root))
     return routes
 
 

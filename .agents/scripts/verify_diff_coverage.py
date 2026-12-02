@@ -47,6 +47,18 @@ EVASION_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
         "codeCoverageIg" + "nore",
         re.compile(r"@codeCoverage" + r"Ignore(?:Start|End)?\b"),
     ),
+    (
+        "ExcludeFromCodeCoverage",
+        re.compile(r"\[\s*(?:[\w.]+\.)?ExcludeFromCodeCoverage(?:Attribute)?\b"),
+    ),
+    (
+        "dart coverage ignore",
+        re.compile(r"//\s*coverage:ignore-(?:line|file|start|end)\b", re.IGNORECASE),
+    ),
+    (
+        "rust coverage off",
+        re.compile(r"#\[\s*(?:cfg_attr\([^)]*,\s*)?coverage\s*\(\s*off\s*\)\s*\)?\]"),
+    ),
 )
 
 PRODUCTIVE_EXTENSIONS = frozenset(
@@ -62,6 +74,11 @@ PRODUCTIVE_EXTENSIONS = frozenset(
         ".svelte",
         ".php",
         ".sh",
+        ".cs",
+        ".java",
+        ".go",
+        ".dart",
+        ".rs",
     }
 )
 NON_PRODUCTIVE_DIR_SEGMENTS = frozenset(
@@ -79,18 +96,36 @@ NON_PRODUCTIVE_DIR_SEGMENTS = frozenset(
 )
 NON_PRODUCTIVE_BASENAME_RE = re.compile(
     r"^(?:test_.*\.py|.*_test\.py|.*\.(?:unit|test|spec|e2e)\.[^.]+|conftest\.py|"
-    r".*Test\.php|.*Tests?\.cs|.*Test\.java|.*_test\.go|.*_test\.dart|"
+    r".*Test\.php|.*Tests?\.cs|.*(?:Test|Tests|IT)\.java|.*_test\.go|.*_test\.dart|"
+    r".*_test\.rs|"
     r"(?:vitest|vite|next|svelte|playwright|eslint)\.config\.[^.]+|wdio\.conf\.[^.]+)$"
 )
 STANDARD_WORKSPACE_COVERAGE_REPORTS: tuple[str, ...] = (
     "coverage.xml",
     "coverage/lcov.info",
     "coverage/cobertura-coverage.xml",
+    "coverage/coverage.out",
+    "target/site/jacoco/jacoco.xml",
+    "build/reports/jacoco/test/jacocoTestReport.xml",
     "build/logs/cobertura.xml",
     "htmlcov/coverage.xml",
 )
 GENERIC_REPORT_STEMS = frozenset(
-    {"python", "cobertura", "node-cobertura", "php", "bash", "lcov", "coverage"}
+    {
+        "python",
+        "cobertura",
+        "node-cobertura",
+        "php",
+        "bash",
+        "lcov",
+        "coverage",
+        "jacoco",
+        "jacocotestreport",
+        "go",
+        "dotnet",
+        "rust",
+        "flutter",
+    }
 )
 VENDORED_QA11X_PATHS = frozenset(
     {
@@ -352,11 +387,151 @@ def parse_cobertura_xml(
     report_stem: str = "",
 ) -> None:
     root = _parse_xml_strict(raw_xml)
+    if root.tag == "report":
+        _parse_jacoco_root(root, workspace_root, cov_map, report_stem)
+        return
     sources = _extract_cobertura_sources(root)
     for class_elem in root.iter("class"):
         _record_cobertura_class(
             class_elem, workspace_root, cov_map, sources, report_stem
         )
+
+
+_JACOCO_DEFAULT_SOURCES: tuple[str, ...] = (
+    "src/main/java",
+    "src/main/kotlin",
+    "src",
+)
+_GO_COVER_LINE_RE = re.compile(
+    r"^(.+?):(\d+)\.\d+,(\d+)\.\d+\s+\d+\s+(\d+)\s*$"
+)
+_GO_MOD_MODULE_RE = re.compile(r"(?m)^\s*module\s+(\S+)")
+
+
+def _record_jacoco_line(file_cov: FileCoverageData, line_elem: ET.Element) -> None:
+    try:
+        line_num = int(line_elem.attrib["nr"])
+        ci = int(line_elem.attrib.get("ci", "0"))
+        mb = int(line_elem.attrib.get("mb", "0"))
+        cb = int(line_elem.attrib.get("cb", "0"))
+    except (KeyError, ValueError, TypeError) as exc:
+        raise SecurityValidationError(
+            f"Línea JaCoCo XML inválida: {line_elem.attrib!r}"
+        ) from exc
+    file_cov.merge_line(line_num, 1 if ci > 0 else 0)
+    if mb + cb > 0:
+        file_cov.merge_branch(line_num, cb, mb + cb)
+
+
+def _parse_jacoco_sourcefile(
+    pkg_name: str,
+    sf_elem: ET.Element,
+    workspace_root: Path,
+    cov_map: dict[str, FileCoverageData],
+    report_stem: str,
+) -> None:
+    sf_name = sf_elem.attrib.get("name", "").strip()
+    if not sf_name:
+        return
+    raw_path = f"{pkg_name}/{sf_name}" if pkg_name else sf_name
+    rel_path = normalize_reported_path(
+        raw_path, workspace_root, _JACOCO_DEFAULT_SOURCES, report_stem
+    )
+    if not rel_path:
+        return
+    file_cov = _get_or_create_cov(cov_map, rel_path)
+    for line_elem in sf_elem.findall("./line"):
+        _record_jacoco_line(file_cov, line_elem)
+
+
+def _parse_jacoco_root(
+    root: ET.Element,
+    workspace_root: Path,
+    cov_map: dict[str, FileCoverageData],
+    report_stem: str = "",
+) -> None:
+    for pkg_elem in root.findall("./package"):
+        pkg_name = pkg_elem.attrib.get("name", "").strip("/")
+        for sf_elem in pkg_elem.findall("./sourcefile"):
+            _parse_jacoco_sourcefile(
+                pkg_name, sf_elem, workspace_root, cov_map, report_stem
+            )
+
+
+def parse_jacoco_xml(
+    raw_xml: str,
+    workspace_root: Path,
+    cov_map: dict[str, FileCoverageData],
+    report_stem: str = "",
+) -> None:
+    root = _parse_xml_strict(raw_xml)
+    _parse_jacoco_root(root, workspace_root, cov_map, report_stem)
+
+
+def _read_go_module_prefix(workspace_root: Path) -> str:
+    go_mod = workspace_root / "go.mod"
+    if not go_mod.is_file():
+        return ""
+    try:
+        match = _GO_MOD_MODULE_RE.search(go_mod.read_text(encoding="utf-8"))
+        return match.group(1).strip("/") + "/" if match else ""
+    except OSError:
+        return ""
+
+
+def _resolve_go_cover_path(
+    raw_file: str, mod_prefix: str, workspace_root: Path, report_stem: str
+) -> str:
+    stripped = raw_file.strip()
+    if mod_prefix and stripped.startswith(mod_prefix):
+        stripped = stripped[len(mod_prefix) :]
+    rel = normalize_reported_path(stripped, workspace_root, (), report_stem)
+    if (workspace_root / rel).is_file():
+        return rel
+    parts = stripped.split("/")
+    for idx in range(1, len(parts)):
+        candidate = "/".join(parts[idx:])
+        if (workspace_root / candidate).is_file():
+            return candidate
+    return rel
+
+
+def _apply_go_cover_line(
+    line: str,
+    mod_prefix: str,
+    workspace_root: Path,
+    cov_map: dict[str, FileCoverageData],
+    report_stem: str,
+) -> None:
+    match = _GO_COVER_LINE_RE.match(line)
+    if not match:
+        return
+    rel_path = _resolve_go_cover_path(
+        match.group(1), mod_prefix, workspace_root, report_stem
+    )
+    if not rel_path:
+        return
+    start_ln, end_ln, hits = (
+        int(match.group(2)),
+        int(match.group(3)),
+        int(match.group(4)),
+    )
+    file_cov = _get_or_create_cov(cov_map, rel_path)
+    for line_no in range(start_ln, max(start_ln, end_ln) + 1):
+        file_cov.merge_line(line_no, hits)
+
+
+def parse_go_coverprofile(
+    raw_profile: str,
+    workspace_root: Path,
+    cov_map: dict[str, FileCoverageData],
+    report_stem: str = "",
+) -> None:
+    mod_prefix = _read_go_module_prefix(workspace_root)
+    for raw_line in raw_profile.splitlines():
+        line = raw_line.strip()
+        if line and not line.startswith("mode:"):
+            _apply_go_cover_line(line, mod_prefix, workspace_root, cov_map, report_stem)
 
 
 def _flush_lcov_branches(
@@ -462,6 +637,8 @@ def _load_single_report(
         parse_cobertura_xml(text, workspace_root, cov_map, safe_report.stem)
     elif safe_report.suffix == ".info":
         parse_lcov_info(text, workspace_root, cov_map, safe_report.stem)
+    elif safe_report.suffix == ".out" or safe_report.name.startswith("coverprofile"):
+        parse_go_coverprofile(text, workspace_root, cov_map, safe_report.stem)
 
 
 def load_coverage_reports(
@@ -824,13 +1001,22 @@ def _scan_file_evasions(
     return findings
 
 
+def _is_evasion_scan_skipped(rel_path: str) -> bool:
+    norm = _normalize_rel_path(rel_path)
+    return (
+        is_doc_file(norm)
+        or is_test_file(norm)
+        or norm.lower().endswith((".md", ".mdx"))
+    )
+
+
 def detect_diff_evasions(
     changes: dict[str, DiffFileChange], workspace_root: Path | None = None
 ) -> tuple[str, ...]:
     findings: list[str] = []
     file_cache: dict[str, list[str]] = {}
     for rel_path in sorted(changes):
-        if is_doc_file(rel_path) or is_test_file(rel_path):
+        if _is_evasion_scan_skipped(rel_path):
             continue
         findings.extend(
             _scan_file_evasions(

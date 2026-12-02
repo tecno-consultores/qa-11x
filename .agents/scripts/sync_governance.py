@@ -137,6 +137,46 @@ STACK_METADATA: dict[str, dict[str, str]] = {
         ),
         "readme": "vibe-rescue/README.md",
     },
+    "dotnet": {
+        "description": (
+            "C# / .NET 10-11 Backend APIs "
+            "(ASP.NET Core, EF Core, Roslyn latest-all, xUnit >= 95%, "
+            "Stryker.NET, PostgreSQL 17 RLS)"
+        ),
+        "readme": "dotnet/README.md",
+    },
+    "java": {
+        "description": (
+            "Java 21/25 Spring Boot APIs — Maven & Gradle "
+            "(Checkstyle/PMD CC <= 5, SpotBugs+FindSecBugs, JUnit 5, "
+            "JaCoCo >= 95%, PITest, Flyway/Liquibase)"
+        ),
+        "readme": "java/README.md",
+    },
+    "go": {
+        "description": (
+            "Go 1.26/1.27 Cloud-Native Services "
+            "(net/http, Gin, Echo, Chi, Fiber, golangci-lint/gosec, "
+            "govulncheck, go test -race >= 95%, gremlins, goose/migrate/sqlc)"
+        ),
+        "readme": "go/README.md",
+    },
+    "flutter": {
+        "description": (
+            "Flutter 3.50 / Dart Multiplatform Apps "
+            "(Dio, GoRouter, dart analyze, flutter test lcov >= 95%, "
+            "mutation_test, Appium Flutter Integration Driver)"
+        ),
+        "readme": "flutter/README.md",
+    },
+    "rust": {
+        "description": (
+            "Rust Stable Systems & APIs "
+            "(Axum, Actix-web, SQLx, Diesel, clippy -D warnings, "
+            "cargo-llvm-cov >= 95%, cargo-mutants, cargo-deny/audit)"
+        ),
+        "readme": "rust/README.md",
+    },
 }
 
 COMMON_FILE_PATHS: tuple[str, ...] = (

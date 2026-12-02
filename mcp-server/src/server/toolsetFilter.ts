@@ -66,7 +66,18 @@ function hasAnyWorkspacePath(projectDir: string, relPaths: readonly string[]): b
   return relPaths.some((relPath) => fs.existsSync(path.join(projectDir, relPath)));
 }
 
-const SUBPROJECT_MARKERS = ['package.json', 'pyproject.toml', 'composer.json', 'requirements.txt'] as const;
+const SUBPROJECT_MARKERS = [
+  'package.json',
+  'pyproject.toml',
+  'composer.json',
+  'requirements.txt',
+  'pom.xml',
+  'build.gradle',
+  'build.gradle.kts',
+  'go.mod',
+  'pubspec.yaml',
+  'Cargo.toml',
+] as const;
 
 function isNavigableSubdir(entry: fs.Dirent): boolean {
   return (

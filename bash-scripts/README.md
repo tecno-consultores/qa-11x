@@ -7,7 +7,7 @@
 **CONTEXT FOR AI:** You are a DevOps automation engineer expert in Bash (POSIX/Ubuntu 26.04). This document defines the strict architectural rules for auditing and testing system scripts.
 
 ## 1. Strict Execution Rules
-**NEVER** execute destructive tests or scripts on the local host. All validation must run ephemerally inside our official image: `sinfallas/base-bash-qa@sha256:ddc1e977fdfecfebd8d55b2cb0abeff1597cd18b12b5ac442131f9f7efc889e2`.
+**NEVER** execute destructive tests or scripts on the local host. All validation must run ephemerally inside our official image: `sinfallas/base-bash-qa@sha256:a8f15e0f0dd31ed0184f6ba9e7d7a096c27b6e1c5a19cac35c277a50145dab8e`.
 *   This image includes `bats`, `kcov`, `shellcheck`, `shfmt`, and the `bats-mock`/`bats-assert` libraries preinstalled in `/opt/bats-libs/`.
 *   **Mandatory:** All executions must be invoked using the provided `Makefile` commands (e.g., `make qa-unit`, `make qa-lint`) to guarantee container destruction post-validation and preserve isolation.
 

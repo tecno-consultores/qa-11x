@@ -8,7 +8,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 cd "${REPO_ROOT}"
 
-PY_DOCKER_IMAGE="${QA_PYTHON_IMAGE:-sinfallas/base-python-uv:3.15@sha256:b5323179c6278cef2775d870fdfb4628f19ec2567430de8774889867961018c4}"
+PY_DOCKER_IMAGE="${QA_PYTHON_IMAGE:-sinfallas/base-python-uv:3.15@sha256:74c174a5e7f7eaa76a37f76e299ef0262e072e2c892b15fd4b4273c6f7a6175d}"
 QA_DOCKERENV_FILE="${QA11X_DOCKERENV_PATH:-/.dockerenv}"
 
 STRICT_MODE=false
@@ -691,15 +691,15 @@ gate_06_ast_topology() {
           return 1
         }
       else
-        local graphify_img="${QA_GRAPHIFY_IMAGE:-sinfallas/remote-graphify@sha256:4723361a0f67ba8fe788b6860b539cdb740473a4dc8872da9a40b0dfffeb4aeb}"
+        local graphify_img="${QA_GRAPHIFY_IMAGE:-sinfallas/remote-graphify@sha256:25519c837d7a772de97928565ea9765ad3b87230a7c2d5160dc3f87e6065692c}"
         mkdir -p "${REPO_ROOT}/graphify-out"
         docker run --rm --network none --restart=no --security-opt=no-new-privileges:true --cap-drop=ALL \
           -u "$(id -u):$(id -g)" -e HOME=/tmp -e OLLAMA_BASE_URL="" \
           -v "${REPO_ROOT}:/app:ro" -v "${REPO_ROOT}/graphify-out:/app/graphify-out" -w /app \
           "${graphify_img}" sh -c "graphify extract . --code-only --allow-dedup-shrink && graphify cluster-only . && rm -rf graphify-out/cache graphify-out/20* graphify-out/.graphify_* graphify-out/.cloud-cta-shown" || {
-          printf '❌ [RULE-ZERO][AST-GRAPH] Falló la auto-construcción del grafo AST en contenedor Docker.\n' >&2
-          return 1
-        }
+            printf '❌ [RULE-ZERO][AST-GRAPH] Falló la auto-construcción del grafo AST en contenedor Docker.\n' >&2
+            return 1
+          }
       fi
       graph_found="$(find "${REPO_ROOT}" \
         \( -name node_modules -o -name .git -o -name dist -o -name .venv -o -name venv -o -name vendor -o -name target -o -name coverage -o -name mutants \) -prune \

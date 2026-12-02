@@ -22,12 +22,12 @@ Plantilla corporativa de automatización móvil **Nativa (iOS / Android)** e **H
 ```bash
 # Verificar OpenJDK 21, Android ADB, Appium 3 y drivers preinstalados sin modificar el árbol
 docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp \
-  sinfallas/base-mobile-appium:26@sha256:1bb9e70613a786008fe06c418a557aeaa5fe7c62b3db29a26b4e0ce86d3c6728 \
+  sinfallas/base-mobile-appium:26@sha256:0b2e17d0cd62ffcbc778172562469ef033726c2706ac43d27a8bf461f061b444 \
   sh -ec 'java -version && adb version && appium --version && appium driver list --installed'
 
 # Compilación estricta TypeScript (0 any, --erasableSyntaxOnly) + contrato Screenplay W3C
 docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -e NODE_PATH=/opt/qa11x/node_modules \
-  -v "$(pwd):/app:ro" -w /app sinfallas/base-mobile-appium:26@sha256:1bb9e70613a786008fe06c418a557aeaa5fe7c62b3db29a26b4e0ce86d3c6728 \
+  -v "$(pwd):/app:ro" -w /app sinfallas/base-mobile-appium:26@sha256:0b2e17d0cd62ffcbc778172562469ef033726c2706ac43d27a8bf461f061b444 \
   sh -ec 'tsc --strict --noImplicitAny --noUnusedLocals --noUnusedParameters \
   --noImplicitReturns --erasableSyntaxOnly --allowImportingTsExtensions \
   --target ES2023 --module NodeNext --moduleResolution NodeNext \
@@ -37,7 +37,7 @@ docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -e NODE_PATH=/opt/qa11x/node
 
 # Auditoría determinista de antipatrones UI (0 violaciones)
 docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -e PYTHONDONTWRITEBYTECODE=1 \
-  -v "$(pwd):/app:ro" -w /app sinfallas/base-python-uv:3.15@sha256:b5323179c6278cef2775d870fdfb4628f19ec2567430de8774889867961018c4 \
+  -v "$(pwd):/app:ro" -w /app sinfallas/base-python-uv:3.15@sha256:74c174a5e7f7eaa76a37f76e299ef0262e072e2c892b15fd4b4273c6f7a6175d \
   python3 .agents/scripts/lint_test_antipatterns.py mobile-appium
 ```
 
@@ -104,6 +104,6 @@ docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp \
   -e APPIUM_HOST=host.docker.internal \
   -e APPIUM_PORT=4723 \
   -e QA_MOBILE_ARTIFACT_DIR=/tmp/qa-11x-mobile-artifacts \
-  -v "$(pwd):/app:ro" -w /app sinfallas/base-mobile-appium:26@sha256:1bb9e70613a786008fe06c418a557aeaa5fe7c62b3db29a26b4e0ce86d3c6728 \
+  -v "$(pwd):/app:ro" -w /app sinfallas/base-mobile-appium:26@sha256:0b2e17d0cd62ffcbc778172562469ef033726c2706ac43d27a8bf461f061b444 \
   node --experimental-strip-types -e "import('./mobile-appium/wdio.conf.ts').then(m => console.log(m.buildMobileWdioConfig().profile))"
 ```

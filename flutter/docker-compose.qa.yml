@@ -1,0 +1,90 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)
+
+services:
+  pub-cache-init:
+    image: sinfallas/base-flutter:3.50@sha256:5372025650d3328ecc34e8fe6390244411fe30c63e5db8a681513ebff90e7785
+    pull_policy: if_not_present
+    mem_limit: 256m
+    restart: "no"
+    cpus: "${QA_INIT_CPU_LIMIT:-1.0}"
+    pids_limit: 64
+    network_mode: none
+    user: "0:0"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - FOWNER
+      - DAC_OVERRIDE
+    volumes:
+      - pub-cache:/pub-cache
+    command: ["sh", "-c", "chmod -R a+rwX /pub-cache && mkdir -p /pub-cache/hosted && chmod -R a+rwX /pub-cache"]
+
+  qa-flutter:
+    image: sinfallas/base-flutter:3.50@sha256:5372025650d3328ecc34e8fe6390244411fe30c63e5db8a681513ebff90e7785
+    hostname: flutter_qa
+    pull_policy: if_not_present
+    mem_limit: 3g
+    restart: "no"
+    cpus: "${QA_CPU_LIMIT:-2.0}"
+    pids_limit: 512
+    user: "${QA_UID:-1000}:${QA_GID:-1000}"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:rw,exec,nosuid,nodev
+    depends_on:
+      pub-cache-init:
+        condition: service_completed_successfully
+    environment:
+      HOME: /tmp
+      TZ: '${TZ:-UTC}'
+      PUB_CACHE: /pub-cache
+      QA_OFFLINE: '${QA_OFFLINE:-0}'
+    volumes:
+      - .:/workspace
+      - pub-cache:/pub-cache
+    working_dir: /workspace
+    command: bash -c "echo 'Contenedor QA Flutter 3.50 listo para dart format, dart analyze, flutter test --coverage, lcov y mutation_test'; sleep infinity"
+
+  mobile-appium:
+    image: sinfallas/base-mobile-appium:26@sha256:0b2e17d0cd62ffcbc778172562469ef033726c2706ac43d27a8bf461f061b444
+    hostname: flutter_mobile_appium
+    pull_policy: if_not_present
+    mem_limit: 2g
+    restart: "no"
+    cpus: "${QA_CPU_LIMIT:-2.0}"
+    pids_limit: 512
+    user: "${QA_UID:-1000}:${QA_GID:-1000}"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:rw,exec,nosuid,nodev
+    profiles:
+      - e2e
+    environment:
+      HOME: /tmp
+      TZ: '${TZ:-UTC}'
+      APPIUM_HOST: '${APPIUM_HOST:-127.0.0.1}'
+      APPIUM_PORT: '${APPIUM_PORT:-4723}'
+      FLUTTER_INTEGRATION_DRIVER: 'true'
+    volumes:
+      - .:/app
+    working_dir: /app
+    command: bash -c "echo 'Puente Appium Flutter Integration Driver listo'; sleep infinity"
+
+networks:
+  default:
+    driver: bridge
+
+volumes:
+  pub-cache:

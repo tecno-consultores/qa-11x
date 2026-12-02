@@ -50,6 +50,11 @@ const GRAPH_TRACKED_EXTS: ReadonlySet<string> = new Set([
   '.php',
   '.sh',
   '.cs',
+  '.java',
+  '.kt',
+  '.go',
+  '.dart',
+  '.rs',
 ]);
 
 const STRUCTURAL_RELATIONS: ReadonlySet<string> = new Set([
@@ -71,10 +76,15 @@ const SRC_ROOT_NAMES: ReadonlySet<string> = new Set([
 ]);
 
 const TEST_DIR_PATH_RE = /(?:^|\/)(?:tests?|__tests__|e2e)\//;
-const TEST_FILE_BASENAME_RE = /(?:\.(?:unit|spec|test|e2e)\.[cm]?[jt]sx?$|_test\.py$|Test\.php$)/;
+const TEST_FILE_BASENAME_PATTERNS: readonly RegExp[] = [
+  /\.(?:unit|spec|test|e2e)\.[cm]?[jt]sx?$/,
+  /_test\.(?:py|go|dart|rs)$/,
+  /Test\.php$/,
+  /Tests?\.(?:cs|java|kt)$/,
+];
 
 function isTestSourcePath(relPath: string): boolean {
-  if (TEST_DIR_PATH_RE.test(relPath) || TEST_FILE_BASENAME_RE.test(relPath)) {
+  if (TEST_DIR_PATH_RE.test(relPath) || TEST_FILE_BASENAME_PATTERNS.some((re) => re.test(relPath))) {
     return true;
   }
   const base = path.posix.basename(relPath);

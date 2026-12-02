@@ -43,7 +43,24 @@ IGNORED_DIRS: frozenset[str] = CANONICAL_IGNORED_DIRS - {"graphify-out"}
 _IGNORED_DIRS: frozenset[str] = IGNORED_DIRS
 FALLBACK_IGNORED_DIRS: frozenset[str] = CANONICAL_IGNORED_DIRS
 SOURCE_EXTENSIONS: frozenset[str] = frozenset(
-    {".py", ".ts", ".js", ".vue", ".tsx", ".jsx", ".php", ".sh", ".bats", ".feature"}
+    {
+        ".py",
+        ".ts",
+        ".js",
+        ".vue",
+        ".tsx",
+        ".jsx",
+        ".php",
+        ".sh",
+        ".bats",
+        ".feature",
+        ".cs",
+        ".java",
+        ".kt",
+        ".go",
+        ".dart",
+        ".rs",
+    }
 )
 CONTRACT_EXTENSIONS: frozenset[str] = frozenset({".feature", ".bats"})
 SELF_STRUCTURAL_RELATIONS: frozenset[str] = STRUCTURAL_AST_RELATIONS

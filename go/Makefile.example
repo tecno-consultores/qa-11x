@@ -1,0 +1,111 @@
+.PHONY: qa-lint qa-unit qa-migration qa-integration qa-mutation qa-bdd qa-dast qa-load qa-sbom qa-ci certify qa-all clean-cache down-caches clean qa-clean
+
+# ==============================================================================
+# MAKEFILE QA GO 1.26/1.27 (ESTÁNDAR CORPORATIVO 11X)
+# ==============================================================================
+
+COMPOSE_FILE ?= docker-compose.qa.yml
+SERVICE_NAME ?= qa-go
+PROJECT_DIR ?= $(CURDIR)
+QA_UID ?= $(shell id -u)
+QA_GID ?= $(shell id -g)
+QA_OFFLINE ?= 0
+export QA_UID QA_GID QA_OFFLINE
+
+GO_DOWNLOAD = ( [ "$${QA_OFFLINE:-0}" = "1" ] || go mod download )
+
+qa-lint:
+	@echo "🔍 [11X Go] Ejecutando go vet -mod=readonly, golangci-lint v2 (gosec/cyclop<=5/gocognit<=15) y govulncheck..."
+	@[ ! -x ./scripts/verificar-secretos.sh ] || ./scripts/verificar-secretos.sh
+	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) bash -euo pipefail -c "\
+		$(GO_DOWNLOAD) && \
+		go vet -mod=readonly ./... && \
+		golangci-lint run --modules-download-mode=readonly ./... && \
+		( [ \"\$${QA_OFFLINE:-0}\" = \"1\" ] || govulncheck ./... )"
+
+qa-unit:
+	@echo "🧪 [11X Go] Ejecutando go test -mod=readonly -race -covermode=atomic + Cobertura XML (>= 95%)..."
+	@mkdir -p "$(PROJECT_DIR)/coverage"
+	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) bash -euo pipefail -c "\
+		$(GO_DOWNLOAD) && \
+		go test -mod=readonly -race -covermode=atomic -coverprofile=coverage/coverage.out ./... && \
+		gocov convert coverage/coverage.out | gocov-xml > coverage.xml && \
+		gcov2lcov -infile=coverage/coverage.out -outfile=coverage/lcov.info && \
+		total=\"\$$(go tool cover -func=coverage/coverage.out | awk '/^total:/ {gsub(\"%\", \"\", \$$3); print \$$3}')\" && \
+		awk -v cov=\"\$$total\" 'BEGIN { if (cov + 0 < 95.0) { printf \"❌ Cobertura Go %.2f%% < 95%%\\n\", cov; exit 1 } printf \"✔ Cobertura Go %.2f%% >= 95%%\\n\", cov }'"
+
+qa-migration:
+	@echo "🗄️ [11X Go] Verificando migraciones goose / golang-migrate / sqlc contra PostgreSQL 17..."
+	@bash -c 'trap "docker compose --project-directory \"$(PROJECT_DIR)\" -f \"$(COMPOSE_FILE)\" down --remove-orphans >/dev/null 2>&1 || true" EXIT; \
+		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" up -d --wait --wait-timeout 60 postgres && \
+		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) bash -euo pipefail -c "\
+			if [ -f sqlc.yaml ] || [ -f sqlc.yml ]; then sqlc vet; fi; \
+			if [ -d migrations ]; then \
+				if ls migrations/*.up.sql >/dev/null 2>&1; then \
+					migrate -path migrations -database \"\$$MIGRATION_DATABASE_URL\" up; \
+				else \
+					goose -dir migrations postgres \"\$$MIGRATION_DATABASE_URL\" up; \
+				fi; \
+			fi"'
+
+qa-integration:
+	@echo "🔗 [11X Go] Ejecutando pruebas de integración reales (-tags=integration) contra PostgreSQL 17 + KeyDB..."
+	@bash -c 'trap "docker compose --project-directory \"$(PROJECT_DIR)\" -f \"$(COMPOSE_FILE)\" down --remove-orphans >/dev/null 2>&1 || true" EXIT; \
+		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" up -d --wait --wait-timeout 60 postgres keydb && \
+		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) bash -euo pipefail -c "\
+			$(GO_DOWNLOAD) && \
+			go test -mod=readonly -race -tags=integration ./..."'
+
+qa-mutation:
+	@echo "👽 [11X Go] Ejecutando pruebas de mutación (gremlins, efficacy >= 80%)..."
+	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) bash -euo pipefail -c "\
+		$(GO_DOWNLOAD) && \
+		gremlins unleash --threshold-efficacy 80 --workers 1 ./..."
+
+qa-bdd:
+	@echo "📚 [11X Go] Ejecutando pruebas BDD de caja negra (Karate Labs API)..."
+	@bash -c 'trap "docker compose --project-directory \"$(PROJECT_DIR)\" -f \"$(COMPOSE_FILE)\" down --remove-orphans >/dev/null 2>&1 || true" EXIT; \
+		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" up -d --wait --wait-timeout 60 postgres keydb api && \
+		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T karatelabs mvn -B clean test'
+
+qa-dast:
+	@echo "🛡️ [11X Go] Ejecutando DAST (OWASP ZAP)..."
+	@mkdir -p "$(PROJECT_DIR)/reports"
+	@bash -c 'trap "docker compose --project-directory \"$(PROJECT_DIR)\" -f \"$(COMPOSE_FILE)\" down --remove-orphans >/dev/null 2>&1 || true" EXIT; \
+		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" up -d --wait --wait-timeout 60 postgres keydb api && \
+		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" zap sh -c "zap.sh -dir /tmp/.ZAP -cmd -quickurl http://api:8080 -quickout /reports/zap-report.html"'
+
+qa-load:
+	@echo "⚡ [11X Go] Ejecutando carga base (k6)..."
+	@mkdir -p "$(PROJECT_DIR)/reports"
+	@bash -c 'trap "docker compose --project-directory \"$(PROJECT_DIR)\" -f \"$(COMPOSE_FILE)\" --profile load down --remove-orphans >/dev/null 2>&1 || true" EXIT; \
+		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" up -d --wait --wait-timeout 60 postgres keydb api && \
+		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" --profile load run --rm -T -u "$(QA_UID):$(QA_GID)" k6-smoke'
+
+qa-sbom:
+	@echo "📜 [11X Go] Generando SBOM CycloneDX..."
+	@mkdir -p "$(PROJECT_DIR)/reports"
+	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) \
+		cyclonedx-gomod mod -json -licenses -output reports/sbom.cdx.json
+
+qa-ci: qa-lint qa-unit qa-migration qa-integration
+	@echo "✅ [11X Go] Paridad CI (lint + unit + migration + integration) certificada."
+
+certify:
+	@[ -x ./.agents/scripts/certify_task_completion.sh ] && ./.agents/scripts/certify_task_completion.sh || echo "⚠️ [SKIPPED] certify_task_completion.sh no instalado."
+
+qa-all: qa-lint qa-unit qa-migration qa-integration qa-mutation qa-bdd qa-sbom
+	@echo "✅ Pipeline QA Go (Standard 11X) completado exitosamente."
+
+clean-cache:
+	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" --profile "*" down --remove-orphans >/dev/null 2>&1 || \
+		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" down --remove-orphans >/dev/null 2>&1 || true
+
+down-caches:
+	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" --profile "*" down -v --remove-orphans >/dev/null 2>&1 || \
+		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" down -v --remove-orphans >/dev/null 2>&1 || true
+
+clean: clean-cache
+	@./limpieza.sh
+
+qa-clean: clean

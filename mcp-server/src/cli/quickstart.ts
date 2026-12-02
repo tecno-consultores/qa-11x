@@ -73,6 +73,11 @@ export type QuickstartStackName =
   | typeof STACK_MOBILE_APPIUM
   | typeof STACK_AI_EVALS
   | typeof STACK_BASH_SCRIPTS
+  | 'dotnet'
+  | 'java'
+  | 'go'
+  | 'flutter'
+  | 'rust'
   | 'generic';
 
 export type QuickstartTier = StandardTier;
@@ -169,6 +174,11 @@ const SCAN_SUBDIRS: readonly string[] = Object.freeze([
   STACK_MOBILE_APPIUM,
   STACK_AI_EVALS,
   STACK_BASH_SCRIPTS,
+  'dotnet',
+  'java',
+  'go',
+  'flutter',
+  'rust',
   'scripts',
 ]);
 
@@ -457,6 +467,45 @@ function inspectPythonAtDir(dirPath: string, stacks: QuickstartStackName[]): voi
   }
 }
 
+function hasDotnetManifestInDir(dirPath: string): boolean {
+  try {
+    return fs.readdirSync(dirPath).some((entry) => {
+      const lower = entry.toLowerCase();
+      return lower.endsWith('.csproj') || lower.endsWith('.sln');
+    });
+  } catch (err: unknown) {
+    reportDebugCatchError(`quickstart.hasDotnetManifestInDir(${dirPath})`, err);
+    return false;
+  }
+}
+
+function hasJavaManifestInDir(dirPath: string): boolean {
+  return ['pom.xml', 'build.gradle', 'build.gradle.kts'].some((file) =>
+    fs.existsSync(path.join(dirPath, file))
+  );
+}
+
+function hasFlutterPubspecInDir(dirPath: string): boolean {
+  const pubspec = readTextSafe(path.join(dirPath, 'pubspec.yaml'));
+  if (pubspec === null) return false;
+  return pubspec.split(/\r?\n/).some((ln) => /^\s*flutter\s*:/.test(ln) || /sdk\s*:\s*flutter/i.test(ln));
+}
+
+function inspectPolyglotAtDir(dirPath: string, stacks: QuickstartStackName[]): void {
+  const checks: ReadonlyArray<readonly [QuickstartStackName, () => boolean]> = [
+    ['dotnet', () => hasDotnetManifestInDir(dirPath)],
+    ['java', () => hasJavaManifestInDir(dirPath)],
+    ['go', () => fs.existsSync(path.join(dirPath, 'go.mod'))],
+    ['flutter', () => hasFlutterPubspecInDir(dirPath)],
+    ['rust', () => fs.existsSync(path.join(dirPath, 'Cargo.toml'))],
+  ];
+  for (const [stack, check] of checks) {
+    if (check()) {
+      addUnique(stacks, stack);
+    }
+  }
+}
+
 function inspectDirectoryEntries(
   projectRoot: string,
   relDir: string,
@@ -469,6 +518,7 @@ function inspectDirectoryEntries(
   }
   inspectPythonAtDir(fullDir, stacks);
   inspectNodePackageAtDir(fullDir, stacks, vibeMarkers);
+  inspectPolyglotAtDir(fullDir, stacks);
 
   if (fs.existsSync(path.join(fullDir, 'composer.json'))) {
     addUnique(stacks, 'php');

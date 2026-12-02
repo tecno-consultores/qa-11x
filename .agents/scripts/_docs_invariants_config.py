@@ -106,7 +106,7 @@ MAX_ACTIVE_TASK_RULE_LINES = ACTIVE_TASK_RULE_MAX_LINES
 EXPECTED_SKILLS_COUNT = 12
 EXPECTED_TOOLS_COUNT = 20
 EXPECTED_RESOURCES_COUNT = 13
-EXPECTED_BLUEPRINTS_COUNT = 10
+EXPECTED_BLUEPRINTS_COUNT = 15
 EXPECTED_CALM_CONTROLS = 7
 EXPECTED_REF_CONTROLS = 22
 EXPECTED_SCANNER_RULES = 39
@@ -122,6 +122,11 @@ KNOWN_BLUEPRINT_STACKS: tuple[str, ...] = (
     "ai-evals",
     "mobile-appium",
     "vibe-rescue",
+    "dotnet",
+    "java",
+    "go",
+    "flutter",
+    "rust",
 )
 
 _NON_BLUEPRINT_TOP_DIRS = frozenset({
@@ -272,6 +277,11 @@ BILINGUAL_DOC_PAIRS: tuple[tuple[str, str], ...] = (
     ("mobile-appium/README.md", "mobile-appium/README.es.md"),
     ("ai-evals/README.md", "ai-evals/README.es.md"),
     ("vibe-rescue/README.md", "vibe-rescue/README.es.md"),
+    ("dotnet/README.md", "dotnet/README.es.md"),
+    ("java/README.md", "java/README.es.md"),
+    ("go/README.md", "go/README.es.md"),
+    ("flutter/README.md", "flutter/README.es.md"),
+    ("rust/README.md", "rust/README.es.md"),
 )
 
 DOC_TARGETS: tuple[str, ...] = (
@@ -357,6 +367,16 @@ DOC_TARGETS: tuple[str, ...] = (
     "mobile-appium/README.es.md",
     "vibe-rescue/README.md",
     "vibe-rescue/README.es.md",
+    "dotnet/README.md",
+    "dotnet/README.es.md",
+    "java/README.md",
+    "java/README.es.md",
+    "go/README.md",
+    "go/README.es.md",
+    "flutter/README.md",
+    "flutter/README.es.md",
+    "rust/README.md",
+    "rust/README.es.md",
 )
 
 BILINGUAL_TRIGGER_DOCS: tuple[str, ...] = (
@@ -451,6 +471,16 @@ INTERNAL_LINK_AUDIT_TARGETS: tuple[str, ...] = (
     "mobile-appium/README.es.md",
     "vibe-rescue/README.md",
     "vibe-rescue/README.es.md",
+    "dotnet/README.md",
+    "dotnet/README.es.md",
+    "java/README.md",
+    "java/README.es.md",
+    "go/README.md",
+    "go/README.es.md",
+    "flutter/README.md",
+    "flutter/README.es.md",
+    "rust/README.md",
+    "rust/README.es.md",
 )
 
 EXTERNAL_LINK_PREFIXES: tuple[str, ...] = (

@@ -1,0 +1,16 @@
+# Standard 11X Java (Maven & Gradle) gitignore
+target/
+build/
+.gradle/
+*.class
+*.jar
+*.war
+*.ear
+reports/
+.idea/
+*.iml
+.env
+.env.*
+!.env.example
+ACTIVE_TASK.md
+.task_scratchpad.md

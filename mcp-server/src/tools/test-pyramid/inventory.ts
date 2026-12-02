@@ -11,13 +11,18 @@ import type {
 import { pickAt } from '../../utils/diagnosticFormatter.js';
 import {
   STACK_BASH_SCRIPTS,
+  STACK_DOTNET,
   STACK_FASTAPI,
+  STACK_FLUTTER,
+  STACK_GO,
+  STACK_JAVA,
   STACK_NODE_BACKEND,
   STACK_AI_EVALS,
   STACK_MOBILE_APPIUM,
   STACK_PHP,
   STACK_PYTHON,
   STACK_REACT_FRONTEND,
+  STACK_RUST,
   STACK_VIBE_RESCUE,
   STACK_VUE3,
   readFileContentSafe,
@@ -61,6 +66,13 @@ const IGNORED_ENTRYPOINTS = new Set([
   'limpieza.sh',
   'instalar-hooks.sh',
   'verify-v2.sh',
+  'Program.cs',
+  'main.go',
+  'main.dart',
+  'main.rs',
+  'lib.rs',
+  'mod.rs',
+  'Application.java',
 ]);
 const VENDORED_CONSUMER_QA11X_SCRIPTS = new Set([
   'scripts/actualizar-grafos-graphify.sh',
@@ -72,7 +84,18 @@ const VENDORED_CONSUMER_QA11X_SCRIPTS = new Set([
   'scripts/limpieza.sh',
   'scripts/verificar-secretos.sh',
 ]);
-const SOURCE_DIR_PREFIXES = ['src/', 'app/', 'scripts/'] as const;
+const SOURCE_DIR_PREFIXES = [
+  'src/',
+  'app/',
+  'scripts/',
+  'lib/',
+  'pkg/',
+  'internal/',
+  'cmd/',
+  'Services/',
+  'Controllers/',
+  'Domain/',
+] as const;
 
 function isSourceCandidate(file: string, isUpstreamRepo = false): boolean {
   const norm = file.replace(/\\/g, '/');
@@ -150,6 +173,11 @@ const STACK_DIR_PREFIXES: ReadonlyArray<readonly [string, StackName]> = [
   [`${STACK_REACT_FRONTEND}/`, STACK_REACT_FRONTEND],
   ['php/', STACK_PHP],
   [`${STACK_BASH_SCRIPTS}/`, STACK_BASH_SCRIPTS],
+  ['dotnet/', STACK_DOTNET],
+  ['java/', STACK_JAVA],
+  ['go/', STACK_GO],
+  ['flutter/', STACK_FLUTTER],
+  ['rust/', STACK_RUST],
 ];
 
 const PYTHON_STACK_PRIORITY: readonly StackName[] = [
@@ -268,6 +296,39 @@ function checkPhpOrphan(
   };
 }
 
+function hasPolyglotUnitTest(files: string[], baseName: string, ext: string): boolean {
+  const lower = baseName.toLowerCase();
+  return files.some((f) => {
+    const fl = f.toLowerCase();
+    if (!fl.endsWith(ext)) return false;
+    return (
+      fl.includes(`${lower}_test${ext}`) ||
+      fl.includes(`${lower}test${ext}`) ||
+      fl.includes(`${lower}tests${ext}`)
+    );
+  });
+}
+
+function checkPolyglotOrphan(
+  file: string,
+  baseName: string,
+  files: string[]
+): OrphanSourceFile | null {
+  const extTable: ReadonlyArray<readonly [string, StackName, string]> = [
+    ['.cs', STACK_DOTNET, `tests/${baseName}Tests.cs`],
+    ['.java', STACK_JAVA, `src/test/java/${baseName}Test.java`],
+    ['.kt', STACK_JAVA, `src/test/kotlin/${baseName}Test.kt`],
+    ['.go', STACK_GO, `${path.dirname(file)}/${baseName}_test.go`],
+    ['.dart', STACK_FLUTTER, `test/${baseName}_test.dart`],
+    ['.rs', STACK_RUST, `tests/${baseName}_test.rs`],
+  ];
+  const matched = extTable.find(([ext]) => file.endsWith(ext));
+  if (!matched) return null;
+  const [ext, stack, expected] = matched;
+  if (hasPolyglotUnitTest(scopeFilesForCandidate(file, files), baseName, ext)) return null;
+  return { source_file: file, expected_unit_test: expected, stack };
+}
+
 function resolveCandidateOrphan(
   file: string,
   files: string[],
@@ -286,15 +347,20 @@ function resolveCandidateOrphan(
   if (file.endsWith('.php')) {
     return checkPhpOrphan(file, baseName, files);
   }
-  return null;
+  return checkPolyglotOrphan(file, baseName, files);
 }
 
-const UNIT_OR_BATS_TEST_RE =
-  /\.(?:unit|spec|test)\.[a-z0-9]+$|test\.php$|\.bats$|_test\.py$|(?:^|\/)test_[^/]+\.py$/i;
+const UNIT_OR_BATS_TEST_PATTERNS: readonly RegExp[] = [
+  /\.(?:unit|spec|test)\.[a-z0-9]+$/i,
+  /(?:test\.php|\.bats)$/i,
+  /_test\.(?:py|go|dart|rs)$/i,
+  /(?:^|\/)test_[^/]+\.py$/i,
+  /tests?\.(?:cs|java|kt)$/i,
+];
 
 function isUnitOrBatsTestFile(relPath: string): boolean {
   if (relPath.includes('.e2e.') || /(?:^|\/)e2e\//.test(relPath)) return false;
-  return UNIT_OR_BATS_TEST_RE.test(relPath);
+  return UNIT_OR_BATS_TEST_PATTERNS.some((re) => re.test(relPath));
 }
 
 function resolveIsolationScope(file: string): string {
@@ -427,6 +493,10 @@ function evaluateCandidateCoverage(
   return byName;
 }
 
+function hasInlineRustTests(projectPath: string, file: string): boolean {
+  return file.endsWith('.rs') && readFileContentSafe(projectPath, file).includes('#[cfg(test)]');
+}
+
 export function findOrphanSourceFiles(
   projectPath: string,
   files: string[],
@@ -438,7 +508,7 @@ export function findOrphanSourceFiles(
   const directlyCovered: string[] = [];
 
   for (const file of files) {
-    if (isCoveredBarrelFile(file, testCorpus)) {
+    if (isCoveredBarrelFile(file, testCorpus) || hasInlineRustTests(projectPath, file)) {
       directlyCovered.push(file);
     } else if (isSourceCandidate(file, isUpstreamRepo)) {
       const orphan = evaluateCandidateCoverage(file, files, stacks, testCorpus);
@@ -741,7 +811,8 @@ function isNonProductionCandidate(relPath: string): boolean {
     /(?:^|\/)(?:tests?|__tests__|e2e|fixtures)\//.test(norm) ||
     /\.(?:unit|spec|test|e2e)\.[a-z0-9]+$/i.test(norm) ||
     /(?:^|\/)test_[^/]+\.py$/i.test(norm) ||
-    /_test\.py$/i.test(norm)
+    /_test\.(?:py|go|dart|rs)$/i.test(norm) ||
+    /tests?\.(?:cs|java|kt)$/i.test(norm)
   );
 }
 

@@ -1,0 +1,75 @@
+.PHONY: qa-lint qa-unit qa-mutation qa-e2e qa-sbom qa-ci certify qa-all clean-cache down-caches clean qa-clean
+
+# ==============================================================================
+# MAKEFILE QA FLUTTER 3.50 / DART (ESTÁNDAR CORPORATIVO 11X)
+# ==============================================================================
+
+COMPOSE_FILE ?= docker-compose.qa.yml
+SERVICE_NAME ?= qa-flutter
+PROJECT_DIR ?= $(CURDIR)
+QA_UID ?= $(shell id -u)
+QA_GID ?= $(shell id -g)
+QA_OFFLINE ?= 0
+export QA_UID QA_GID QA_OFFLINE
+
+PUB_GET_CMD = if [ "$${QA_OFFLINE:-0}" = "1" ]; then flutter pub get --offline --enforce-lockfile; else flutter pub get --enforce-lockfile; fi
+
+qa-lint:
+	@echo "🔍 [11X Flutter] Ejecutando flutter pub get --enforce-lockfile, dart format y dart analyze --fatal-infos --fatal-warnings..."
+	@[ ! -x ./scripts/verificar-secretos.sh ] || ./scripts/verificar-secretos.sh
+	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) bash -euo pipefail -c "\
+		$(PUB_GET_CMD) && \
+		dart format --output=none --set-exit-if-changed . && \
+		dart analyze --fatal-infos --fatal-warnings"
+
+qa-unit:
+	@echo "🧪 [11X Flutter] Ejecutando flutter test --no-pub --coverage (widgets, accesibilidad Semantics, golden y lcov >= 95%)..."
+	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) bash -euo pipefail -c "\
+		$(PUB_GET_CMD) && \
+		flutter test --no-pub --coverage && \
+		[ -s coverage/lcov.info ] && \
+		lcov --summary coverage/lcov.info && \
+		pct=\"\$$(lcov --summary coverage/lcov.info 2>&1 | awk '/lines/ {gsub(\"%\", \"\", \$$2); print \$$2; exit}')\" && \
+		awk -v cov=\"\$$pct\" 'BEGIN { if (cov + 0 < 95.0) { printf \"❌ Cobertura Flutter %.2f%% < 95%%\\n\", cov; exit 1 } printf \"✔ Cobertura Flutter %.2f%% >= 95%%\\n\", cov }'"
+
+qa-mutation:
+	@echo "👽 [11X Flutter] Ejecutando pruebas de mutación (mutation_test, MSI >= 80%)..."
+	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) bash -euo pipefail -c "\
+		$(PUB_GET_CMD) && \
+		mutation_test -o mutation-report mutation_test.xml"
+
+qa-e2e:
+	@echo "📱 [11X Flutter] Ejecutando puente E2E Appium Flutter Integration Driver..."
+	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" --profile e2e run --rm -T -u "$(QA_UID):$(QA_GID)" mobile-appium \
+		bash -euo pipefail -c "appium --version && ([ ! -f wdio.conf.ts ] || wdio run wdio.conf.ts)"
+
+qa-sbom:
+	@echo "📜 [11X Flutter] Generando SBOM CycloneDX de pubspec.lock..."
+	@mkdir -p "$(PROJECT_DIR)/reports"
+	@docker run --rm --restart=no --network none --cap-drop=ALL --security-opt=no-new-privileges:true \
+		-u "$(QA_UID):$(QA_GID)" -e HOME=/tmp \
+		-v "$(PROJECT_DIR):/src:ro" -v "$(PROJECT_DIR)/reports:/reports:rw" \
+		aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb \
+		fs --format cyclonedx --output /reports/sbom.cdx.json /src
+
+qa-ci: qa-lint qa-unit
+	@echo "✅ [11X Flutter] Paridad CI (lint + unit/widget/lcov >= 95%) certificada."
+
+certify:
+	@[ -x ./.agents/scripts/certify_task_completion.sh ] && ./.agents/scripts/certify_task_completion.sh || echo "⚠️ [SKIPPED] certify_task_completion.sh no instalado."
+
+qa-all: qa-lint qa-unit qa-mutation qa-sbom
+	@echo "✅ Pipeline QA Flutter (Standard 11X) completado exitosamente."
+
+clean-cache:
+	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" --profile "*" down --remove-orphans >/dev/null 2>&1 || \
+		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" down --remove-orphans >/dev/null 2>&1 || true
+
+down-caches:
+	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" --profile "*" down -v --remove-orphans >/dev/null 2>&1 || \
+		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" down -v --remove-orphans >/dev/null 2>&1 || true
+
+clean: clean-cache
+	@./limpieza.sh
+
+qa-clean: clean

@@ -73,9 +73,15 @@ const ANALYZABLE_SOURCE_EXTS = new Set([
   '.svelte',
   '.php',
   '.sh',
+  '.cs',
+  '.java',
+  '.kt',
+  '.go',
+  '.dart',
+  '.rs',
 ]);
 
-const SPECIALIZED_STACK_NAMES = new Set(['ai-evals', 'vibe-rescue', 'mobile-appium']);
+const SPECIALIZED_STACK_NAMES = new Set(['ai-evals', 'vibe-rescue', 'mobile-appium', 'flutter']);
 const FRONTEND_STACK_NAMES = new Set(['vue3', 'react-frontend']);
 
 const IGNORED_SOURCE_DIRS = new Set([...CANONICAL_IGNORED_DIRS, 'docs', 'assets', 'propuestas']);

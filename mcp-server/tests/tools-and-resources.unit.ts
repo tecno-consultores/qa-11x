@@ -700,8 +700,8 @@ describe('Tools and Resources Integration Suite', () => {
       );
     });
 
-    it('serves blueprint://{stack}/readme for all 10 stacks including ai-evals, mobile-appium, and vibe-rescue with es fallback', async () => {
-      const allTenStacks = [
+    it('serves blueprint://{stack}/readme for all 15 stacks including polyglot ecosystems with es fallback', async () => {
+      const allFifteenStacks = [
         'python',
         'fastapi',
         'node-backend',
@@ -712,9 +712,14 @@ describe('Tools and Resources Integration Suite', () => {
         'mobile-appium',
         'ai-evals',
         'vibe-rescue',
+        'dotnet',
+        'java',
+        'go',
+        'flutter',
+        'rust',
       ];
-      const tenStacksRecord: Manifest['stacks'] = {};
-      for (const stack of allTenStacks) {
+      const fifteenStacksRecord: Manifest['stacks'] = {};
+      for (const stack of allFifteenStacks) {
         const enPath = `${stack}/README.md`;
         const enBody = `# ${stack} English Blueprint`;
         const esPath = `${stack}/README.es.md`;
@@ -738,7 +743,7 @@ describe('Tools and Resources Integration Suite', () => {
             readme_es_sha256: crypto.createHash('sha256').update(esBody).digest('hex'),
           };
         }
-        tenStacksRecord[stack] = {
+        fifteenStacksRecord[stack] = {
           description: `${stack} stack`,
           readme: enPath,
           readme_sha256: crypto.createHash('sha256').update(enBody).digest('hex'),
@@ -747,33 +752,36 @@ describe('Tools and Resources Integration Suite', () => {
         };
       }
 
-      const fullManifest: Manifest = { ...mockManifest, stacks: tenStacksRecord };
-      const tenFetcher = new GitHubFetcher({
-        cacheDir: path.join(tmpDir, 'cache-ten-stacks'),
+      const fullManifest: Manifest = { ...mockManifest, stacks: fifteenStacksRecord };
+      const fifteenFetcher = new GitHubFetcher({
+        cacheDir: path.join(tmpDir, 'cache-fifteen-stacks'),
         localOverridePath: localRepoDir,
       });
-      vi.spyOn(tenFetcher, 'fetchManifest').mockResolvedValue(fullManifest);
-      const tenResources = new BlueprintResources(tenFetcher);
+      vi.spyOn(fifteenFetcher, 'fetchManifest').mockResolvedValue(fullManifest);
+      const fifteenResources = new BlueprintResources(fifteenFetcher);
 
-      for (const stack of allTenStacks) {
-        const enRes = await tenResources.getStackReadmeResource(stack, 'en');
+      for (const stack of allFifteenStacks) {
+        const enRes = await fifteenResources.getStackReadmeResource(stack, 'en');
         expect(enRes.uri).toBe(`blueprint://${stack}/readme`);
         expect(enRes.text).toBe(`# ${stack} English Blueprint`);
       }
 
-      expect((await tenResources.getStackReadmeResource('ai-evals', 'es')).text).toBe(
+      expect((await fifteenResources.getStackReadmeResource('ai-evals', 'es')).text).toBe(
         '# ai-evals Blueprint Español'
       );
-      expect((await tenResources.getStackReadmeResource('vibe-rescue', 'es')).text).toBe(
+      expect((await fifteenResources.getStackReadmeResource('vibe-rescue', 'es')).text).toBe(
         '# vibe-rescue Blueprint Español'
       );
+      expect((await fifteenResources.getStackReadmeResource('rust', 'es')).text).toBe(
+        '# rust Blueprint Español'
+      );
       // mobile-appium has no Spanish mirror in fixture -> falls back cleanly to English README
-      expect((await tenResources.getStackReadmeResource('mobile-appium', 'es')).text).toBe(
+      expect((await fifteenResources.getStackReadmeResource('mobile-appium', 'es')).text).toBe(
         '# mobile-appium English Blueprint'
       );
 
-      await expect(tenResources.getStackReadmeResource('non-existent')).rejects.toThrow(
-        `Opciones válidas: ${allTenStacks.join(', ')}`
+      await expect(fifteenResources.getStackReadmeResource('non-existent')).rejects.toThrow(
+        `Opciones válidas: ${allFifteenStacks.join(', ')}`
       );
     });
 

@@ -168,7 +168,7 @@ describe('T5.1: Quickstart CLI & PR-Aware Composite GitHub Action', () => {
       expect(safeProfile.vibePrototypeDetected).toBe(false);
     });
 
-    it('aligns all 10 StackNameSchema stacks across quickstart profile and inspectProjectConfig', async () => {
+    it('aligns all 15 StackNameSchema stacks across quickstart profile and inspectProjectConfig', async () => {
       writeProjectFile(
         tmpDir,
         'package.json',
@@ -187,12 +187,17 @@ describe('T5.1: Quickstart CLI & PR-Aware Composite GitHub Action', () => {
       writeProjectFile(tmpDir, 'check.sh', '#!/usr/bin/env bash\necho ok\n');
       writeProjectFile(tmpDir, 'vibe-rescue/audit_vibe_prototype.py', '# audit\n');
       writeProjectFile(tmpDir, '.bolt/config.json', '{"template":"vite"}\n');
+      writeProjectFile(tmpDir, 'dotnet/App.csproj', '<Project Sdk="Microsoft.NET.Sdk.Web" />\n');
+      writeProjectFile(tmpDir, 'java/pom.xml', '<project><artifactId>demo</artifactId></project>\n');
+      writeProjectFile(tmpDir, 'go/go.mod', 'module example.com/demo\ngo 1.27\n');
+      writeProjectFile(tmpDir, 'flutter/pubspec.yaml', 'name: demo\ndependencies:\n  flutter:\n    sdk: flutter\n');
+      writeProjectFile(tmpDir, 'rust/Cargo.toml', '[package]\nname = "demo"\nversion = "0.1.0"\n');
 
       const quickstartProfile = detectProjectStackProfile(tmpDir);
       expect(quickstartProfile.vibePrototypeDetected).toBe(true);
       const inspectResult = await inspectProjectConfig(tmpDir);
 
-      expect(StackNameSchema.options).toHaveLength(10);
+      expect(StackNameSchema.options).toHaveLength(15);
       for (const stack of StackNameSchema.options) {
         expect(inspectResult.detected_stacks).toContain(stack);
       }

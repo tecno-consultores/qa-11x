@@ -25,13 +25,18 @@ import {
   PACKAGE_JSON,
   PHPSTAN_NEON,
   PYPROJECT_TOML,
+  STACK_DOTNET,
   STACK_FASTAPI,
+  STACK_FLUTTER,
+  STACK_GO,
+  STACK_JAVA,
   STACK_MOBILE_APPIUM,
   STACK_AI_EVALS,
   STACK_NODE_BACKEND,
   STACK_PHP,
   STACK_PYTHON,
   STACK_REACT_FRONTEND,
+  STACK_RUST,
   STACK_VIBE_RESCUE,
   STACK_VUE3,
   STATUS_COVERED,
@@ -72,6 +77,28 @@ function hasBashOrPhpLinterConfig(
   return { hasBash, hasPhp };
 }
 
+const DIRECTORY_BUILD_PROPS = 'Directory.Build.props';
+
+function detectPolyglotLinters(files: readonly string[], makefile: string): string[] {
+  const out: string[] = [];
+  if (files.some((f) => f.endsWith(DIRECTORY_BUILD_PROPS) || f.endsWith('.editorconfig'))) {
+    out.push('Roslyn analyzers (.NET Directory.Build.props / .editorconfig)');
+  }
+  if (files.some((f) => f.endsWith('checkstyle.xml') || f.endsWith('pmd-ruleset.xml'))) {
+    out.push('Checkstyle/PMD/SpotBugs configurado');
+  }
+  if (files.some((f) => f.endsWith('.golangci.yml') || f.endsWith('.golangci.yaml'))) {
+    out.push('golangci-lint configurado');
+  }
+  if (files.some((f) => f.endsWith('analysis_options.yaml'))) {
+    out.push('Flutter/Dart analysis_options.yaml configurado');
+  }
+  if (files.some((f) => f.endsWith('deny.toml')) || makefile.includes('clippy')) {
+    out.push('Rust clippy/cargo-deny configurado');
+  }
+  return out;
+}
+
 function detectLinterCapabilities(
   projectPath: string,
   files: string[]
@@ -99,6 +126,7 @@ function detectLinterCapabilities(
   if (hasNodeLinter) detected.push('eslint --max-warnings 0 en package.json');
   if (hasBashLinter) detected.push('shellcheck configurado');
   if (hasPhpLinter) detected.push('phpstan/psalm configurado');
+  detected.push(...detectPolyglotLinters(files, makefile));
 
   return { hasLinter: detected.length > 0, detected };
 }
@@ -267,30 +295,57 @@ interface StrictTypingStacksInput {
   readonly py: { passed: boolean; partial: boolean };
   readonly node: { passed: boolean; partial: boolean };
   readonly php: { passed: boolean; partial: boolean };
+  readonly polyglot: { passed: boolean; partial: boolean };
   readonly hasPython: boolean;
   readonly hasNode: boolean;
   readonly hasPhp: boolean;
+  readonly hasPolyglot: boolean;
+}
+
+function checkPolyglotTyping(
+  projectPath: string,
+  files: string[]
+): { passed: boolean; partial: boolean; evidence: string[] } {
+  const buildProps = readMergedConfigFiles(projectPath, files, [DIRECTORY_BUILD_PROPS]);
+  const golangci = readMergedConfigFiles(projectPath, files, ['.golangci.yml', '.golangci.yaml']);
+  const analysisOpt = readMergedConfigFiles(projectPath, files, ['analysis_options.yaml']);
+  const pmd = readMergedConfigFiles(projectPath, files, ['pmd-ruleset.xml', 'checkstyle.xml']);
+  const cargo = readMergedConfigFiles(projectPath, files, ['Cargo.toml', MAKEFILE_NAME]);
+  const checks: ReadonlyArray<readonly [boolean, string]> = [
+    [buildProps.includes('Nullable') && buildProps.includes('AnalysisLevel'), '.NET Nullable + AnalysisLevel'],
+    [golangci.includes('gocyclo') || golangci.includes('gocognit'), 'Go gocyclo/gocognit configurado'],
+    [analysisOpt.includes('strict-casts') || analysisOpt.includes('strict-raw-types'), 'Dart strict-casts/raw-types'],
+    [pmd.includes('CyclomaticComplexity') || pmd.includes('CognitiveComplexity'), 'Java Checkstyle/PMD complejidad'],
+    [cargo.includes('clippy') && (cargo.includes('-D warnings') || cargo.includes('deny')), 'Rust clippy -D warnings'],
+  ];
+  const evidence = checks.filter(([ok]) => ok).map(([, label]) => label);
+  return { passed: evidence.length > 0, partial: evidence.length > 0, evidence };
 }
 
 function collectStrictTypingMissingReqs(input: StrictTypingStacksInput): string[] {
-  const { py, node, php, hasPython, hasNode, hasPhp } = input;
+  const { py, node, php, polyglot, hasPython, hasNode, hasPhp, hasPolyglot } = input;
   const missingReqs: string[] = [];
   if (hasPython && !py.passed) missingReqs.push('Configurar mypy con strict = true y radon.');
   if (hasNode && !node.passed) missingReqs.push('Configurar tsconfig "strict": true y script typecheck.');
   if (hasPhp && !php.passed) missingReqs.push('Configurar phpstan.neon con level: max y tomasvotruba/cognitive-complexity.');
+  if (hasPolyglot && !polyglot.passed) {
+    missingReqs.push('Configurar tipado/complejidad estricta (.NET Directory.Build.props, Java PMD/Checkstyle, Go .golangci.yml, Dart analysis_options.yaml o Rust clippy).');
+  }
   return missingReqs;
 }
 
 function determineStrictTypingStatus(
   input: StrictTypingStacksInput
 ): { status: PyramidLayerStatus; missingReqs: string[] } {
-  const { py, node, php, hasPython, hasNode, hasPhp } = input;
-  const pyPassed = !hasPython || py.passed;
-  const nodePassed = !hasNode || node.passed;
-  const phpPassed = !hasPhp || php.passed;
-  const anyPartial = py.partial || node.partial || php.partial;
+  const { py, node, php, polyglot, hasPython, hasNode, hasPhp, hasPolyglot } = input;
+  const allPassed =
+    (!hasPython || py.passed) &&
+    (!hasNode || node.passed) &&
+    (!hasPhp || php.passed) &&
+    (!hasPolyglot || polyglot.passed);
+  const anyPartial = py.partial || node.partial || php.partial || polyglot.partial;
 
-  if (pyPassed && nodePassed && phpPassed && anyPartial) {
+  if (allPassed && anyPartial) {
     return { status: STATUS_COVERED, missingReqs: [] };
   }
   if (anyPartial) {
@@ -308,13 +363,16 @@ function determineStrictTypingStatus(
 function resolveStrictTypingLanguages(
   files: string[],
   stacks: StackName[]
-): { hasPython: boolean; hasNode: boolean; hasPhp: boolean } {
+): { hasPython: boolean; hasNode: boolean; hasPhp: boolean; hasPolyglot: boolean } {
   const hasPyFiles = files.some((f) => f.endsWith('.py') || f.endsWith(PYPROJECT_TOML));
   const hasNodeFiles = files.some(
     (f) => /\.(?:ts|tsx|js|jsx|vue|svelte)$/.test(f) || f.endsWith(PACKAGE_JSON)
   );
   const hasHybridStack =
     stacks.includes(STACK_AI_EVALS) || stacks.includes(STACK_VIBE_RESCUE);
+  const hasPolyglot = [STACK_DOTNET, STACK_JAVA, STACK_GO, STACK_FLUTTER, STACK_RUST].some((s) =>
+    stacks.includes(s)
+  );
   return {
     hasPython:
       stacks.includes(STACK_PYTHON) ||
@@ -327,6 +385,7 @@ function resolveStrictTypingLanguages(
       stacks.includes(STACK_MOBILE_APPIUM) ||
       (hasHybridStack && hasNodeFiles),
     hasPhp: stacks.includes(STACK_PHP),
+    hasPolyglot,
   };
 }
 
@@ -350,19 +409,22 @@ export function evaluateLayer02StrictTyping(
     };
   }
 
-  const { hasPython, hasNode, hasPhp } = resolveStrictTypingLanguages(files, stacks);
+  const { hasPython, hasNode, hasPhp, hasPolyglot } = resolveStrictTypingLanguages(files, stacks);
 
   const py = checkPythonTyping(projectPath, files);
   const node = checkNodeTyping(projectPath, files);
   const php = checkPhpTyping(projectPath, files);
+  const polyglot = checkPolyglotTyping(projectPath, files);
 
   const { status, missingReqs } = determineStrictTypingStatus({
     py,
     node,
     php,
+    polyglot,
     hasPython,
     hasNode,
     hasPhp,
+    hasPolyglot,
   });
 
   return {
@@ -371,7 +433,7 @@ export function evaluateLayer02StrictTyping(
     layer_name: 'Tipado Estricto y Complejidad Ciclomática/Cognitiva',
     status,
     applicable_stacks: applicable,
-    detected_evidence: [...py.evidence, ...node.evidence, ...php.evidence],
+    detected_evidence: [...py.evidence, ...node.evidence, ...php.evidence, ...polyglot.evidence],
     missing_requirements: missingReqs,
     recommended_blueprint_files: [BP_FASTAPI_PYPROJECT, BP_VUE3_TSCONFIG],
     make_target: MAKE_QA_LINT,
@@ -426,8 +488,13 @@ function isTestsDirUnitFile(file: string, stacks: readonly StackName[]): boolean
   );
 }
 
+const POLYGLOT_UNIT_TEST_RE =
+  /(?:Tests?\.cs|Tests?\.java|Tests?\.kt|_test\.go|_test\.dart|_test\.rs)$/i;
+
 function isUnitTestCandidateFile(file: string, stacks: StackName[]): boolean {
-  if (file.includes('.unit.') || file.endsWith('.bats')) return true;
+  if (file.includes('.unit.') || file.endsWith('.bats') || POLYGLOT_UNIT_TEST_RE.test(file)) {
+    return true;
+  }
   if (isFrontendStackUnitFile(file, stacks) || isTestsDirUnitFile(file, stacks)) return true;
   return (
     (stacks.includes(STACK_AI_EVALS) || file.startsWith(`${STACK_AI_EVALS}/`)) &&
@@ -443,6 +510,7 @@ interface CoverageConfigBundle {
   readonly pkgJson: string;
   readonly composer: string;
   readonly phpunitXml: string;
+  readonly polyglotBuild: string;
 }
 
 const COV_FAIL_UNDER_RE = /--cov-fail-under[= ]+([0-9.]+)/gi;
@@ -451,6 +519,8 @@ const MIN_COVERAGE_CLI_RE = /--min(?:-coverage)?[= ]+([0-9.]+)/gi;
 const VITEST_THRESHOLD_RE = /\b(?:lines|branches|statements|functions|thresholds)[ \t]*:[ \t]*([0-9.]+)/gi;
 const PKG_THRESHOLD_RE = /"(?:lines|branches|statements|functions)"[ \t]*:[ \t]*([0-9.]+)/gi;
 const PHPUNIT_THRESHOLD_RE = /\b(?:minCoverage|highLowerBound)="([0-9.]+)"/gi;
+const POLYGLOT_THRESHOLD_RE =
+  /(?:--fail-under-lines[= ]+|Threshold[= ]+|min_cov[= ]+|minimum>\s*0\.)([0-9.]+)/gi;
 
 const NODE_TEST_COV_RE = /--test-coverage-(?:lines|branches|functions)[= ]+([0-9.]+)/gi;
 const KCOV_THRESHOLD_RE = /(?:pct\s*>=\s*|kcov[^\n]*-l\s*\d+,)([0-9.]+)/gi;
@@ -478,11 +548,15 @@ function hasNumericThresholdAtLeast(content: string, patterns: readonly RegExp[]
 function hasCoverageThreshold95(cfg: CoverageConfigBundle): boolean {
   const checks: ReadonlyArray<readonly [string, readonly RegExp[]]> = [
     [cfg.pyproject, [COV_FAIL_UNDER_RE, PY_FAIL_UNDER_RE]],
-    [cfg.makefile, [COV_FAIL_UNDER_RE, MIN_COVERAGE_CLI_RE, NODE_TEST_COV_RE, KCOV_THRESHOLD_RE]],
+    [
+      cfg.makefile,
+      [COV_FAIL_UNDER_RE, MIN_COVERAGE_CLI_RE, NODE_TEST_COV_RE, KCOV_THRESHOLD_RE, POLYGLOT_THRESHOLD_RE],
+    ],
     [cfg.vitestConfig, [VITEST_THRESHOLD_RE]],
     [cfg.pkgJson, [PKG_THRESHOLD_RE, VITEST_THRESHOLD_RE, COV_FAIL_UNDER_RE, NODE_TEST_COV_RE]],
     [cfg.composer, [MIN_COVERAGE_CLI_RE]],
     [cfg.phpunitXml, [PHPUNIT_THRESHOLD_RE]],
+    [cfg.polyglotBuild, [POLYGLOT_THRESHOLD_RE]],
   ];
   return checks.some(([text, patterns]) => text.length > 0 && hasNumericThresholdAtLeast(text, patterns, 95));
 }
@@ -528,6 +602,12 @@ export function evaluateLayer03UnitIsolated(
     'phpunit.xml',
     'phpunit.xml.dist',
   ]);
+  const polyglotBuild = readMergedConfigFiles(projectPath, files, [
+    'pom.xml',
+    'build.gradle',
+    'build.gradle.kts',
+    DIRECTORY_BUILD_PROPS,
+  ]);
 
   const unitFiles = files.filter((f) => isUnitTestCandidateFile(f, stacks));
 
@@ -538,6 +618,7 @@ export function evaluateLayer03UnitIsolated(
     pkgJson,
     composer,
     phpunitXml,
+    polyglotBuild,
   });
 
   const detected: string[] = [];
@@ -588,7 +669,12 @@ export function evaluateLayer04OrmParity(
   stacks: StackName[]
 ): PyramidLayerAudit {
   const hasModels = files.some(
-    (f) => f.includes('models/') || f.endsWith('models.py') || f.endsWith('schema.prisma')
+    (f) =>
+      f.includes('models/') ||
+      f.endsWith('models.py') ||
+      f.endsWith('schema.prisma') ||
+      f.endsWith('schema.rs') ||
+      /(?:^|\/)(?:Entities|Models|Domain)\/[^/]+\.(?:cs|java|go|rs)$/i.test(f)
   );
 
   if (!hasModels) {
@@ -609,7 +695,8 @@ export function evaluateLayer04OrmParity(
     (f) =>
       f.includes('alembic/versions') ||
       f.includes('migrations/versions') ||
-      /(?:^|\/)migrations\/\d{4}_[^/]+\.py$/.test(f)
+      /(?:^|\/)migrations\/\d{4}_[^/]+\.py$/.test(f) ||
+      /(?:^|\/)(?:Migrations|migrations|db\/migration)\/[^/]+\.(?:cs|sql|xml|ya?ml)$/i.test(f)
   );
   const hasParityScript = files.some((f) => f.includes(VERIFY_ALEMBIC_ORM_PARITY));
   const dockerCompose = readMergedConfigFiles(projectPath, files, [DOCKER_COMPOSE_QA]);
@@ -631,7 +718,16 @@ export function evaluateLayer04OrmParity(
     layer_id: 'L04_ORM_MIGRATION_PARITY',
     layer_name: 'Paridad Real de Esquemas ORM y Migraciones (Anti-Mock Blindness)',
     status,
-    applicable_stacks: [STACK_FASTAPI, STACK_PYTHON, STACK_NODE_BACKEND, STACK_VIBE_RESCUE].filter((s) => stacks.includes(s)),
+    applicable_stacks: [
+      STACK_FASTAPI,
+      STACK_PYTHON,
+      STACK_NODE_BACKEND,
+      STACK_VIBE_RESCUE,
+      STACK_DOTNET,
+      STACK_JAVA,
+      STACK_GO,
+      STACK_RUST,
+    ].filter((s) => stacks.includes(s)),
     detected_evidence: detected,
     missing_requirements: missingReqs,
     recommended_blueprint_files: [
@@ -651,6 +747,10 @@ function resolveLayer05ApplicableStacks(
     STACK_NODE_BACKEND,
     STACK_VUE3,
     STACK_REACT_FRONTEND,
+    STACK_DOTNET,
+    STACK_JAVA,
+    STACK_GO,
+    STACK_RUST,
   ];
   if (
     stacks.includes(STACK_PHP) &&

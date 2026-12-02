@@ -1,0 +1,32 @@
+version: "2"
+
+linters:
+  enable:
+    - errcheck
+    - govet
+    - ineffassign
+    - staticcheck
+    - unused
+    - gosec
+    - cyclop
+    - gocognit
+    - funlen
+    - bodyclose
+    - noctx
+  settings:
+    cyclop:
+      max-complexity: 5
+    gocognit:
+      min-complexity: 15
+    funlen:
+      lines: 60
+      statements: 40
+    gosec:
+      confidence: medium
+  exclusions:
+    rules:
+      - path: _test\.go
+        linters:
+          - funlen
+          - cyclop
+          - gocognit

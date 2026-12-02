@@ -1,0 +1,31 @@
+# Blueprint QA C# / .NET 10–11 (Estándar 11X)
+
+> 🌐 **Idioma:** [🇺🇸 English (Canonical)](README.md) · **Español (Espejo 1:1)**
+
+Plantilla corporativa QA-11X para backends **C# / .NET 10 (LTS) y .NET 11 (STS)** (`ASP.NET Core`, `EF Core`, `xUnit`, `Coverlet`, `Stryker.NET`, PostgreSQL 17 RLS y KeyDB) bajo **Regla Cero** en Docker efímero no-root.
+
+## Imágenes Oficiales Pinneadas
+
+- **SDK y Runner QA:** `sinfallas/base-dotnet:11@sha256:d0dfabee0436166f59b17a5027135cc5be388ca75e925c9e7c0d80a16a9a5043` (`.NET 10 LTS` disponible en `sinfallas/base-dotnet:10@sha256:eeff2e67547e1788d406dcbf0d71014f487a37e3c2485ae0d664567ef4c91901`)
+- **BDD Caja Negra:** `sinfallas/karatelabs:2.1.4@sha256:f6e88a5936594eb2f64528b177f25a34f55ca21e8b3dac1a7c1d015d7c620465`
+- **Extracción AST:** `sinfallas/remote-graphify@sha256:25519c837d7a772de97928565ea9765ad3b87230a7c2d5160dc3f87e6065692c`
+- **Base de Datos y Caché:** `postgres:17-alpine` (RLS `NOBYPASSRLS`) y `eqalpha/keydb` (`--dir /tmp`, `read_only: true`)
+
+## Plantillas Incluidas
+
+- `docker-compose.qa.yml` — Compose endurecido no-root (`cap_drop: [ALL]`, `read_only: true`, caché NuGet aislada por proyecto, `TZ=${TZ:-UTC}`).
+- `Makefile.example` — `qa-lint`, `qa-unit` (Cobertura `>= 95%`), `qa-migration` (EF Core), `qa-integration`, `qa-mutation` (Stryker.NET `MSI >= 80%`), `qa-bdd`, `qa-dast`, `qa-load`, `qa-sbom`, `clean` (Nivel 1 sin `-v`), `down-caches` y soporte `QA_OFFLINE=1`.
+- `Directory.Build.props.example` — Exige `<TreatWarningsAsErrors>true</TreatWarningsAsErrors>`, `<Nullable>enable</Nullable>`, `<AnalysisLevel>latest-all</AnalysisLevel>` y `<RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>`.
+- `.editorconfig.example` — Eleva los analizadores Roslyn de seguridad del SDK (`CA2100`, `CA3001`, `SYSLIB0011`, `CA5350`, `CA5351`, `CA5394`, `CA1502`) a error de compilación.
+- `stryker-config.json.example` — Mutación segura en contenedor (`concurrency: 1`, `break: 80`).
+- `limpieza.sh` — Limpieza en 3 niveles con recuperación de UID mediante Alpine efímero.
+
+## Inicio Rápido
+
+```bash
+cp Makefile.example Makefile
+cp Directory.Build.props.example Directory.Build.props
+cp .editorconfig.example .editorconfig
+cp stryker-config.json.example stryker-config.json
+make qa-ci
+```

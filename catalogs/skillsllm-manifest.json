@@ -111,6 +111,31 @@
       "id": "vibe-rescue",
       "path": "vibe-rescue",
       "readme": "vibe-rescue/README.md"
+    },
+    {
+      "id": "dotnet",
+      "path": "dotnet",
+      "readme": "dotnet/README.md"
+    },
+    {
+      "id": "java",
+      "path": "java",
+      "readme": "java/README.md"
+    },
+    {
+      "id": "go",
+      "path": "go",
+      "readme": "go/README.md"
+    },
+    {
+      "id": "flutter",
+      "path": "flutter",
+      "readme": "flutter/README.md"
+    },
+    {
+      "id": "rust",
+      "path": "rust",
+      "readme": "rust/README.md"
     }
   ],
   "skills": [
@@ -119,8 +144,8 @@
       "name": "qa-11x-architect",
       "path": ".agents/skills/qa-11x-architect/SKILL.md",
       "upstream_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/.agents/skills/qa-11x-architect/SKILL.md",
-      "size_bytes": 12266,
-      "sha256": "2be89766d5c2e80d6ac75cb122a749d88d4ec4e4caaed858dfaf2743d155ebd0",
+      "size_bytes": 10774,
+      "sha256": "30473d3ce59377973f33d3f699685693372e6b961a53d65ededc41491c27a519",
       "description": "Master QA 11X & DevSecOps orchestrator (@sinfallas/mcp-qa-11x). Use whenever initializing or auditing QA in a repository, merging .example blueprints, writing or updating unit/BDD/mutation/E2E tests, enforcing STIG/OWASP controls, running ephemeral Docker QA, or certifying tasks before local commit."
     },
     {
@@ -137,8 +162,8 @@
       "name": "qa-11x-systematic-debugging",
       "path": ".agents/skills/qa-11x-systematic-debugging/SKILL.md",
       "upstream_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/.agents/skills/qa-11x-systematic-debugging/SKILL.md",
-      "size_bytes": 11735,
-      "sha256": "7d990cbda2b20ed07f04f008c6ea834d0f274d0ccf5f8e04314506ebacb490aa",
+      "size_bytes": 11783,
+      "sha256": "4f9f53a55b006382be6e0b0ba01153194d5a81e9562ddb8180150b060e876f22",
       "description": "Root-cause debugging and regression isolation sub-skill for Standard 11X. Use before applying any bug fix, test repair, flaky-test patch, Docker CrashLoop recovery, or BREAKER-42 circuit-breaker remediation."
     },
     {
@@ -173,8 +198,8 @@
       "name": "qa-11x-docker-certifier",
       "path": ".agents/skills/qa-11x-docker-certifier/SKILL.md",
       "upstream_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/.agents/skills/qa-11x-docker-certifier/SKILL.md",
-      "size_bytes": 15166,
-      "sha256": "74d816958778b26d445585850ac0e1af4ac50bf970bd719a86e1932a4cc8bb6d",
+      "size_bytes": 16495,
+      "sha256": "7ba6c6a70aa8895e6ff837bfc1d6502f12eeb317db37f5317d665b0ea0a7a775",
       "description": "Ephemeral Docker QA execution and certification sub-skill for Standard 11X. Use whenever running linters, typecheckers, unit/integration/mutation/E2E suites, accessibility checks, external SARIF scanners, or workspace cleanups under mandatory non-root Docker Rule Zero."
     },
     {
@@ -192,7 +217,7 @@
       "path": ".agents/skills/graphify-ast-navigator/SKILL.md",
       "upstream_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/.agents/skills/graphify-ast-navigator/SKILL.md",
       "size_bytes": 9712,
-      "sha256": "41f8bef3c68643c6b36041aeab060d1906ac82755c39fad074ce6781e75f9946",
+      "sha256": "2cbd4f44141ab6e1cec8c4b4e12123f0027b83699c74f6a0c9ec146da88265c6",
       "description": "AST knowledge graph navigation and topological boundary skill. Use whenever answering questions about project code or architecture (Code Q&A), tracing symbol callers/callees, computing pre-edit blast radius, or checking layer boundaries."
     },
     {
@@ -218,8 +243,8 @@
       "name": "qa-11x-reverse-specs",
       "path": ".agents/skills/qa-11x-reverse-specs/SKILL.md",
       "upstream_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/.agents/skills/qa-11x-reverse-specs/SKILL.md",
-      "size_bytes": 12482,
-      "sha256": "fd76dc6ff4bcab724801e420a4cd254c3d556cde73b74b83156cedc0ab907fe4",
+      "size_bytes": 12789,
+      "sha256": "8c21ffd489d0236a61da0855e15958ab4e6522efec97666e5d041589ef097c29",
       "description": "Multi-project reverse specifications, cross-project integration mapping, and functional/AST inconsistency reporting skill (@sinfallas/mcp-qa-11x). Use whenever documenting sibling client repositories (API, web, mobile) inside a container workspace into an isolated analysis folder without writing to source repos or running vulnerability audits."
     }
   ]

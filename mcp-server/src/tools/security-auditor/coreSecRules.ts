@@ -174,7 +174,126 @@ function checkGenericCommandAndDeserialization(line: string, relPath: string, li
   return null;
 }
 
-const SEC03_EXTS = ['.py', '.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.php'] as const;
+const SEC03_EXTS = [
+  '.py',
+  '.ts',
+  '.tsx',
+  '.mts',
+  '.cts',
+  '.js',
+  '.jsx',
+  '.mjs',
+  '.php',
+  '.java',
+  '.kt',
+  '.go',
+  '.rs',
+  '.cs',
+  '.dart',
+] as const;
+
+interface PolyglotRuleSpec {
+  readonly exts: readonly string[];
+  readonly pattern: RegExp;
+  readonly severity: 'CRITICAL' | 'HIGH';
+  readonly message: string;
+  readonly remediation: string;
+}
+
+const POLYGLOT_SEC03_RULES: readonly PolyglotRuleSpec[] = [
+  {
+    exts: ['.java', '.kt'],
+    pattern: /\bObjectInputStream\b|\bRuntime\.getRuntime\(\)\.exec\(/,
+    severity: 'CRITICAL',
+    message: 'Deserialización Java insegura (ObjectInputStream) o ejecución directa de proceso (Runtime.exec) detectada.',
+    remediation: 'Evitar ObjectInputStream sobre datos no confiables y usar ProcessBuilder con lista fija de argumentos.',
+  },
+  {
+    exts: ['.java', '.kt'],
+    pattern: /\.(?:executeQuery|executeUpdate)\([^)\r\n]{0,160}\+/,
+    severity: 'CRITICAL',
+    message: 'Concatenación dinámica de SQL en Statement.executeQuery/executeUpdate detectada.',
+    remediation: 'Usar PreparedStatement con parámetros enlazados (?).',
+  },
+  {
+    exts: ['.go'],
+    pattern: /\bexec\.Command\(\s*"(?:sh|bash)"\s*,\s*"-c"/,
+    severity: 'CRITICAL',
+    message: 'Ejecución de subshell (exec.Command("sh", "-c", ...)) detectada en Go.',
+    remediation: 'Invocar el binario directamente con exec.Command(bin, arg1, arg2) sin intérprete shell.',
+  },
+  {
+    exts: ['.go'],
+    pattern: /\.(?:Query|QueryRow|Exec)(?:Context)?\([^)\r\n]{0,160}fmt\.Sprintf\(/,
+    severity: 'CRITICAL',
+    message: 'Interpolación SQL con fmt.Sprintf dentro de Query/Exec detectada en Go.',
+    remediation: 'Usar consultas parametrizadas ($1, $2) en database/sql o sqlc.',
+  },
+  {
+    exts: ['.rs'],
+    pattern: /\bCommand::new\(\s*"(?:sh|bash)"\s*\)/,
+    severity: 'CRITICAL',
+    message: 'Invocación de shell (Command::new("sh"|"bash")) detectada en Rust.',
+    remediation: 'Ejecutar el binario objetivo directamente con Command::new(bin).arg(...).',
+  },
+  {
+    exts: ['.cs'],
+    pattern: /\bBinaryFormatter\b|\bFromSqlRaw\(\s*\$"/,
+    severity: 'CRITICAL',
+    message: 'Uso inseguro de BinaryFormatter o FromSqlRaw con interpolación detectado en C#/.NET.',
+    remediation: 'Usar System.Text.Json y FromSqlInterpolated / consultas parametrizadas EF Core.',
+  },
+  {
+    exts: ['.dart'],
+    pattern: /\bProcess\.run(?:Sync)?\([^)\r\n]*runInShell\s*:\s*true/,
+    severity: 'CRITICAL',
+    message: 'Invocación de Process.run con runInShell: true detectada en Dart/Flutter.',
+    remediation: 'Mantener runInShell: false y pasar argumentos explícitos en lista.',
+  },
+];
+
+function hasNearbyRustSafetyComment(lines: readonly string[], idx: number): boolean {
+  const start = Math.max(0, idx - 2);
+  for (let j = start; j <= idx; j += 1) {
+    if (pickAt(lines, j).includes('// SAFETY:')) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function checkPolyglotSec03Line(
+  relPath: string,
+  lines: readonly string[],
+  idx: number
+): SecurityFinding | null {
+  const line = pickAt(lines, idx);
+  for (const rule of POLYGLOT_SEC03_RULES) {
+    if (rule.exts.some((ext) => relPath.endsWith(ext)) && rule.pattern.test(line)) {
+      return {
+        rule_id: 'SEC-03',
+        severity: rule.severity,
+        stig_owasp_ref: APSC_DV_002510_REF,
+        file: relPath,
+        line: idx + 1,
+        message: rule.message,
+        remediation: rule.remediation,
+      };
+    }
+  }
+  if (relPath.endsWith('.rs') && /\bunsafe\s*\{/.test(line) && !hasNearbyRustSafetyComment(lines, idx)) {
+    return {
+      rule_id: 'SEC-03',
+      severity: 'HIGH',
+      stig_owasp_ref: APSC_DV_002510_REF,
+      file: relPath,
+      line: idx + 1,
+      message: 'Bloque unsafe { ... } en Rust sin comentario de invariante // SAFETY: documentado.',
+      remediation: 'Eliminar el bloque unsafe o justificar explícitamente el invariante de memoria con // SAFETY: justo encima.',
+    };
+  }
+  return null;
+}
 
 export function checkSec03CommandAndDeserialization(relPath: string, lines: string[]): SecurityFinding[] {
   if (relPath.endsWith('.example') || isTestFilePath(relPath) || isAuditorSelfDefinition(relPath)) {
@@ -184,14 +303,22 @@ export function checkSec03CommandAndDeserialization(relPath: string, lines: stri
     return [];
   }
   const isPhp = relPath.endsWith('.php');
+  const isPolyglot = ['.java', '.kt', '.go', '.rs', '.cs', '.dart'].some((ext) =>
+    relPath.endsWith(ext)
+  );
   const findings: SecurityFinding[] = [];
 
   for (const [i, line] of lines.entries()) {
     if (line.trim().startsWith('#') || line.trim().startsWith('//')) continue;
 
-    const finding = isPhp
-      ? checkPhpCommandAndDeserialization(line, relPath, i + 1)
-      : checkGenericCommandAndDeserialization(line, relPath, i + 1);
+    let finding: SecurityFinding | null;
+    if (isPhp) {
+      finding = checkPhpCommandAndDeserialization(line, relPath, i + 1);
+    } else if (isPolyglot) {
+      finding = checkPolyglotSec03Line(relPath, lines, i);
+    } else {
+      finding = checkGenericCommandAndDeserialization(line, relPath, i + 1);
+    }
 
     if (finding) {
       findings.push(finding);
@@ -254,11 +381,87 @@ function checkPyXxe(fileContent: string, relPath: string, lineNum: number): Secu
   return null;
 }
 
+const POLYGLOT_SEC04_PATTERNS: ReadonlyArray<{
+  readonly matchPath: (relPath: string) => boolean;
+  readonly pattern: RegExp;
+  readonly severity: 'CRITICAL' | 'HIGH';
+  readonly message: string;
+  readonly remediation: string;
+}> = [
+  {
+    matchPath: (p) => p.endsWith('.java') || p.endsWith('.kt'),
+    pattern: /MessageDigest\.getInstance\(\s*"(?:MD5|SHA-?1)"\s*\)/i,
+    severity: 'HIGH',
+    message: 'Algoritmo criptográfico roto (MD5/SHA-1) detectado en MessageDigest.getInstance.',
+    remediation: 'Migrar a SHA-256 / SHA-384 / Argon2id conforme a FIPS/DISA STIG.',
+  },
+  {
+    matchPath: (p) => p.endsWith('.go'),
+    pattern: /"crypto\/(?:md5|sha1)"|\bInsecureSkipVerify\s*:\s*true\b/,
+    severity: 'CRITICAL',
+    message: 'Criptografía débil (crypto/md5|sha1) o desactivación de verificación TLS (InsecureSkipVerify: true) en Go.',
+    remediation: 'Usar crypto/sha256 y mantener InsecureSkipVerify: false con CA verificada.',
+  },
+  {
+    matchPath: (p) => p.endsWith('.dart'),
+    pattern: /\bbadCertificateCallback\s*=[^;\r\n]{0,120}=>\s*true\b/,
+    severity: 'CRITICAL',
+    message: 'Bypass de verificación TLS (badCertificateCallback => true) detectado en Flutter/Dart.',
+    remediation: 'Eliminar badCertificateCallback => true y validar certificados con SecurityContext / certificate pinning.',
+  },
+  {
+    matchPath: (p) => path.basename(p) === 'Cargo.toml',
+    pattern: /^\s*(?:md-5|sha-1|des|ecb)\s*=/,
+    severity: 'HIGH',
+    message: 'Crate criptográfico obsoleto/roto (md-5 / sha-1 / des / ecb) declarado en Cargo.toml.',
+    remediation: 'Reemplazar por sha2 / aes-gcm / argon2 auditados con cargo-deny.',
+  },
+];
+
+function checkPolyglotSec04(relPath: string, lines: readonly string[]): SecurityFinding[] {
+  const findings: SecurityFinding[] = [];
+  const fullText = lines.join('\n');
+  if (
+    (relPath.endsWith('.java') || relPath.endsWith('.kt')) &&
+    fullText.includes('DocumentBuilderFactory.newInstance()') &&
+    !fullText.includes('disallow-doctype-decl')
+  ) {
+    findings.push({
+      rule_id: 'SEC-04',
+      severity: 'HIGH',
+      stig_owasp_ref: SEC_04_REF,
+      file: relPath,
+      line: Math.max(1, lines.findIndex((l) => l.includes('DocumentBuilderFactory.newInstance()')) + 1),
+      message: 'DocumentBuilderFactory.newInstance() en Java sin disallow-doctype-decl habilitado (XXE).',
+      remediation: 'Configurar setFeature("http://apache.org/xml/features/disallow-doctype-decl", true).',
+    });
+  }
+  for (const [i, line] of lines.entries()) {
+    if (line.trim().startsWith('//') || line.trim().startsWith('#')) continue;
+    for (const rule of POLYGLOT_SEC04_PATTERNS) {
+      if (rule.matchPath(relPath) && rule.pattern.test(line)) {
+        findings.push({
+          rule_id: 'SEC-04',
+          severity: rule.severity,
+          stig_owasp_ref: SEC_04_REF,
+          file: relPath,
+          line: i + 1,
+          message: rule.message,
+          remediation: rule.remediation,
+        });
+      }
+    }
+  }
+  return findings;
+}
+
 export function checkSec04Xxe(relPath: string, lines: string[]): SecurityFinding[] {
   if (isTestFilePath(relPath) || isAuditorSelfDefinition(relPath)) return [];
   const isPy = relPath.endsWith('.py');
   const isPhp = relPath.endsWith('.php');
-  if (!isPy && !isPhp) return [];
+  if (!isPy && !isPhp) {
+    return checkPolyglotSec04(relPath, lines);
+  }
   const findings: SecurityFinding[] = [];
 
   for (const [i, line] of lines.entries()) {
@@ -680,6 +883,20 @@ function inspectSec10Line(
       line: index + 1,
       message: 'Contraseña, API key o clave secreta en texto plano asignada directamente en el código.',
       remediation: 'Utilizar variables de entorno o almacén de secretos externo.',
+    };
+  }
+  if (
+    relPath.endsWith('.dart') &&
+    /\.setString\(\s*['"][^'"]*(?:token|password|passwd|secret|api_?key|jwt)[^'"]*['"]/i.test(line)
+  ) {
+    return {
+      rule_id: 'SEC-10',
+      severity: 'HIGH',
+      stig_owasp_ref: SEC_10_REF,
+      file: relPath,
+      line: index + 1,
+      message: 'Almacenamiento de credenciales/tokens sensibles en SharedPreferences sin cifrar detectado en Flutter/Dart.',
+      remediation: 'Almacenar tokens y secretos exclusivamente en flutter_secure_storage (Keystore/Keychain).',
     };
   }
   return null;

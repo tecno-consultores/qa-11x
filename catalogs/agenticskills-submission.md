@@ -48,7 +48,7 @@ Structured submission bundle ready for `https://agenticskills.io/submit` and `ht
 | 2 | `blueprint://core/philosophy` | `text/markdown` | 13-layer pyramid philosophy, Rule Zero, 10 Laws, 11 UAT rules |
 | 3 | `blueprint://security/disa-owasp-22` | `text/markdown` | 22 canonical DISA ASD STIG V6R5 & OWASP v4.2 reference controls (backed by 39 static scanner rules) |
 | 4 | `blueprint://database/postgres-rls-worm` | `text/markdown` | PostgreSQL 17 multi-transaction RLS + WORM `seq_num` chain |
-| 5 | `blueprint://{stack}/readme` | `text/markdown` | Operational QA guides across all 10 stack blueprints |
+| 5 | `blueprint://{stack}/readme` | `text/markdown` | Operational QA guides across all 15 stack blueprints |
 | 6 | `blueprint://ui/refactoring-ui/{topic}` | `text/markdown` | UI hierarchy, OKLCH WCAG 2.1 AA, and Anti-JSDOM geometry guides |
 | 7 | `blueprint://core/active-task-template` | `text/markdown` | Compact `ACTIVE_TASK.md.example` diary (`<= 40` lines) |
 | 8 | `blueprint://core/cleanup-script` | `text/x-shellscript` | Canonical rootless Docker `limpieza.sh` cleanup script |

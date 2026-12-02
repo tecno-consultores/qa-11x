@@ -341,6 +341,11 @@ const EXPECTED_STACKS = [
   'mobile-appium',
   'ai-evals',
   'vibe-rescue',
+  'dotnet',
+  'java',
+  'go',
+  'flutter',
+  'rust',
 ];
 
 function seedOfflineBlueprintDir(baseDir, version) {
@@ -638,7 +643,7 @@ try {
   const philoEs = await localClient.readResource({ uri: 'blueprint://core/philosophy?lang=es' });
   assert.ok(philoEs.contents[0].text.includes('Master Prompt QA 11X (ES)'));
 
-  for (const stack of ['fastapi', 'mobile-appium', 'ai-evals', 'vibe-rescue']) {
+  for (const stack of ['fastapi', 'mobile-appium', 'ai-evals', 'vibe-rescue', 'dotnet', 'java', 'go', 'flutter', 'rust']) {
     const bundleRes = await localClient.callTool({
       name: 'fetch_blueprint_bundle',
       arguments: { stack, include_common_and_agents: false, include_content: false },
@@ -656,4 +661,4 @@ EOF
 
 END_TS="$(date +%s)"
 ELAPSED_S=$((END_TS - START_TS))
-echo "✔ [verify-v2] Tarball ${TARBALL_NAME} | 20 tools / 13 resources (11 static + 2 templates) / 10 stacks / quickstart / TTY PASS (${ELAPSED_S}s)"
+echo "✔ [verify-v2] Tarball ${TARBALL_NAME} | 20 tools / 13 resources (11 static + 2 templates) / 15 stacks / quickstart / TTY PASS (${ELAPSED_S}s)"

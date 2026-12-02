@@ -6,7 +6,7 @@
 LC_ALL=C
 set -euo pipefail
 
-BASH_QA_IMAGE="${QA_BASH_IMAGE:-sinfallas/base-bash-qa@sha256:ddc1e977fdfecfebd8d55b2cb0abeff1597cd18b12b5ac442131f9f7efc889e2}"
+BASH_QA_IMAGE="${QA_BASH_IMAGE:-sinfallas/base-bash-qa@sha256:a8f15e0f0dd31ed0184f6ba9e7d7a096c27b6e1c5a19cac35c277a50145dab8e}"
 QA_DOCKERENV_FILE="${QA11X_DOCKERENV_PATH:-/.dockerenv}"
 WORK_ROOT="$(pwd -P)"
 

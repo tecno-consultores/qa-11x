@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mutations version="1.0">
+  <directories>
+    <directory recursive="true">lib</directory>
+  </directories>
+  <commands>
+    <command group="unit" expected-return="0">flutter test --no-pub</command>
+  </commands>
+  <threshold failure="80" warning="90"/>
+</mutations>

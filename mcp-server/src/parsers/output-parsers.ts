@@ -166,56 +166,63 @@ function parsePhpCoverage(clean: string): { detected: boolean; percent: number; 
   return { detected: true, percent, uncovered: [] };
 }
 
+const POLYGLOT_COVERAGE_PATTERNS: readonly RegExp[] = [
+  /total:\s+\(statements\)\s+([0-9.]+)%/i,
+  /coverage:\s+([0-9.]+)%\s+of\s+statements/i,
+  /\|\s*Total\s*\|\s*([0-9.]+)%/i,
+  /(?:Instruction|Line)\s+coverage:\s*([0-9.]+)%/i,
+  /\blines\.+:\s*([0-9.]+)%/i,
+];
+
+function parsePolyglotCoverage(
+  clean: string
+): { detected: boolean; percent: number; uncovered: QaCoverageFile[] } {
+  for (const pattern of POLYGLOT_COVERAGE_PATTERNS) {
+    const match = pattern.exec(clean);
+    if (match?.[1]) {
+      return { detected: true, percent: parseFloat(match[1]), uncovered: [] };
+    }
+  }
+  return { detected: false, percent: 0, uncovered: [] };
+}
+
+function buildCoverageSummary(
+  percent: number,
+  threshold: number,
+  uncovered: QaCoverageFile[]
+): QaCoverageSummary {
+  return {
+    detected: true,
+    percent: Math.round(percent * 100) / 100,
+    threshold,
+    passed: percent >= threshold,
+    uncovered_files: uncovered.slice(0, 20),
+  };
+}
+
 /**
- * Parsea métricas de cobertura de código (pytest-cov, vitest/v8, kcov).
+ * Parsea métricas de cobertura de código (pytest-cov, vitest/v8, kcov, Go, .NET, Java, Flutter, Rust).
  */
 export function parseCoverage(rawLog: string): QaCoverageSummary {
   const clean = stripAnsi(rawLog);
   const threshold = 95.0;
 
-  const vitest = parseVitestCoverage(clean);
-  if (vitest.detected) {
-    return {
-      detected: true,
-      percent: Math.round(vitest.percent * 100) / 100,
-      threshold,
-      passed: vitest.percent >= threshold,
-      uncovered_files: vitest.uncovered.slice(0, 20),
-    };
-  }
-
-  const pytest = parsePytestCoverage(clean);
-  if (pytest.detected) {
-    return {
-      detected: true,
-      percent: Math.round(pytest.percent * 100) / 100,
-      threshold,
-      passed: pytest.percent >= threshold,
-      uncovered_files: pytest.uncovered.slice(0, 20),
-    };
-  }
-
-  const php = parsePhpCoverage(clean);
-  if (php.detected) {
-    return {
-      detected: true,
-      percent: Math.round(php.percent * 100) / 100,
-      threshold,
-      passed: php.percent >= threshold,
-      uncovered_files: php.uncovered.slice(0, 20),
-    };
+  const parsers = [
+    parseVitestCoverage,
+    parsePytestCoverage,
+    parsePolyglotCoverage,
+    parsePhpCoverage,
+  ];
+  for (const parser of parsers) {
+    const parsed = parser(clean);
+    if (parsed.detected) {
+      return buildCoverageSummary(parsed.percent, threshold, parsed.uncovered);
+    }
   }
 
   const genericCoverageMatch = /(?:Total coverage|Cobertura kcov|Cobertura|Coverage):\s*([0-9.]+)%/i.exec(clean);
   if (genericCoverageMatch) {
-    const percent = parseFloat(pickAt(genericCoverageMatch, 1, '0'));
-    return {
-      detected: true,
-      percent: Math.round(percent * 100) / 100,
-      threshold,
-      passed: percent >= threshold,
-      uncovered_files: [],
-    };
+    return buildCoverageSummary(parseFloat(pickAt(genericCoverageMatch, 1, '0')), threshold, []);
   }
 
   return {
@@ -277,8 +284,32 @@ function parseBatsFailedItem(lines: string[], i: number): QaFailedTest {
   };
 }
 
+const POLYGLOT_FAILED_TEST_PATTERNS: ReadonlyArray<{
+  readonly pattern: RegExp;
+  readonly fallbackMsg: string;
+}> = [
+  { pattern: /^--- FAIL:\s+(\S+)/, fallbackMsg: 'Go test failed' },
+  { pattern: /^test\s+(\S+)\s+\.\.\.\s+FAILED$/, fallbackMsg: 'Rust test failed' },
+  { pattern: /^Failed\s+([^\s[]+)\s+\[/, fallbackMsg: '.NET xUnit/VSTest failed' },
+  { pattern: /^([A-Za-z0-9_.$-]+ > [^\r\n]{1,160}) FAILED$/, fallbackMsg: 'Java JUnit/Gradle test failed' },
+  { pattern: /^\d{2}:\d{2} \+\d+ -\d+: ([^\r\n]{1,160}) \[E\]$/, fallbackMsg: 'Flutter test failed' },
+];
+
+function parsePolyglotFailedLine(line: string): QaFailedTest | null {
+  for (const { pattern, fallbackMsg } of POLYGLOT_FAILED_TEST_PATTERNS) {
+    const match = pattern.exec(line);
+    if (match?.[1]) {
+      return {
+        test_name: match[1].trim(),
+        error_summary: fallbackMsg,
+      };
+    }
+  }
+  return null;
+}
+
 /**
- * Parsea pruebas fallidas de Pytest, Vitest y BATS-core.
+ * Parsea pruebas fallidas de Pytest, Vitest, BATS-core, Go, Rust, .NET, Java y Flutter.
  */
 export function parseFailedTests(rawLog: string): QaFailedTest[] {
   const clean = stripAnsi(rawLog);
@@ -292,12 +323,16 @@ export function parseFailedTests(rawLog: string): QaFailedTest[] {
     const line = rawLine.trim();
 
     if (line.startsWith('FAILED ')) {
-      const parsed = parsePytestFailedItem(lines, i);
-      failedTests.push(parsed.item);
+      failedTests.push(parsePytestFailedItem(lines, i).item);
     } else if (line.startsWith('FAIL ') || line.includes('FAIL  tests/')) {
       failedTests.push(parseVitestFailedItem(lines, i));
     } else if (line.startsWith('not ok ')) {
       failedTests.push(parseBatsFailedItem(lines, i));
+    } else {
+      const polyglot = parsePolyglotFailedLine(line);
+      if (polyglot) {
+        failedTests.push(polyglot);
+      }
     }
   }
 
@@ -494,6 +529,71 @@ function parsePhpstanIssue(line: string): QaLinterIssue | null {
   return null;
 }
 
+function parseGolangciIssue(line: string): QaLinterIssue | null {
+  const goIdx = line.indexOf('.go:');
+  if (goIdx <= 0 || !line.endsWith(')')) return null;
+  const openParen = line.lastIndexOf(' (');
+  if (openParen <= goIdx) return null;
+  const linter = line.slice(openParen + 2, -1);
+  if (!/^[a-z0-9_-]+$/.test(linter)) return null;
+  const head = line.slice(0, openParen);
+  const loc = /^([^:\s]+\.go):(\d+):/.exec(head);
+  if (!loc?.[1] || !loc[2]) return null;
+  const msg = head.slice(loc[0].length).replace(/^\d+:/, '').trim();
+  return msg ? { file: loc[1], line: parseInt(loc[2], 10), rule: `golangci-${linter}`, message: msg } : null;
+}
+
+function parseRoslynIssue(line: string): QaLinterIssue | null {
+  const csIdx = line.indexOf('.cs(');
+  if (csIdx <= 0) return null;
+  const closeIdx = line.indexOf('):', csIdx);
+  if (closeIdx <= csIdx) return null;
+  const file = line.slice(0, csIdx + 3).trim();
+  const lineStr = pickAt(line.slice(csIdx + 4, closeIdx).split(','), 0).trim();
+  if (!/^\d+$/.test(lineStr)) return null;
+  const body = line.slice(closeIdx + 2).trim();
+  const codeM = /^(?:error|warning) ([A-Z]{2,8}\d+): (.+)$/.exec(body);
+  if (!codeM?.[1] || !codeM[2]) return null;
+  return { file, line: parseInt(lineStr, 10), rule: `roslyn-${codeM[1]}`, message: codeM[2].trim() };
+}
+
+function parseDartAnalyzeIssue(line: string): QaLinterIssue | null {
+  const sep = line.includes(' • ') ? ' • ' : ' - ';
+  const parts = line.split(sep).map((p) => p.trim());
+  if (parts.length !== 4 || !/^(?:error|warning|info)$/i.test(pickAt(parts, 0))) return null;
+  const locParts = pickAt(parts, 2).split(':');
+  const file = pickAt(locParts, 0);
+  const lineTok = pickAt(locParts, 1);
+  const rule = pickAt(parts, 3);
+  if (!file.endsWith('.dart') || !/^\d+$/.test(lineTok) || !/^[a-z0-9_]+$/.test(rule)) return null;
+  return { file, line: parseInt(lineTok, 10), rule: `dart-${rule}`, message: pickAt(parts, 1) };
+}
+
+function parseJavaLinterIssue(line: string): QaLinterIssue | null {
+  if (!line.startsWith('[ERROR] ') && !line.startsWith('[WARN] ')) return null;
+  if (!line.endsWith(']')) return null;
+  const lastBr = line.lastIndexOf(' [');
+  if (lastBr <= 8) return null;
+  const rule = line.slice(lastBr + 2, -1);
+  if (!/^[A-Za-z0-9_.-]+$/.test(rule)) return null;
+  const body = line.slice(line.indexOf(' ') + 1, lastBr).trim();
+  const locM = /^([^:\s]+\.(?:java|kt)):\[(\d+)/.exec(body);
+  if (!locM?.[1] || !locM[2]) return null;
+  const closeBr = body.indexOf(']', locM[0].length);
+  if (closeBr < 0) return null;
+  const msg = body.slice(closeBr + 1).trim();
+  return msg ? { file: locM[1], line: parseInt(locM[2], 10), rule: `java-${rule}`, message: msg } : null;
+}
+
+function parsePolyglotSingleLineIssue(line: string): QaLinterIssue | null {
+  return (
+    parseGolangciIssue(line) ||
+    parseRoslynIssue(line) ||
+    parseDartAnalyzeIssue(line) ||
+    parseJavaLinterIssue(line)
+  );
+}
+
 function parseSingleLineIssue(line: string, currentFile = ''): QaLinterIssue | null {
   return (
     parseRadonIssue(line) ||
@@ -502,7 +602,8 @@ function parseSingleLineIssue(line: string, currentFile = ''): QaLinterIssue | n
     parseShellcheckGccIssue(line) ||
     parseEslintIssue(line, currentFile) ||
     parsePsalmIssue(line) ||
-    parsePhpstanIssue(line)
+    parsePhpstanIssue(line) ||
+    parsePolyglotSingleLineIssue(line)
   );
 }
 
@@ -559,6 +660,49 @@ function parseRuffFullBlocks(lines: readonly string[]): QaLinterIssue[] {
   return issues;
 }
 
+function parseRustDiagHeader(line: string): { rule: string; msg: string } | null {
+  const colonIdx = line.indexOf(': ');
+  if (colonIdx <= 0) return null;
+  const head = line.slice(0, colonIdx);
+  const msg = line.slice(colonIdx + 2).trim();
+  if (!msg) return null;
+  if (head === 'error' || head === 'warning') {
+    return { rule: `clippy-${head}`, msg };
+  }
+  const codeM = /^(?:error|warning)\[([A-Za-z0-9_:-]+)\]$/.exec(head);
+  return codeM?.[1] ? { rule: `rustc-${codeM[1]}`, msg } : null;
+}
+
+function parseRustClippyBlocks(lines: readonly string[]): QaLinterIssue[] {
+  const issues: QaLinterIssue[] = [];
+  let pendingRule = '';
+  let pendingMsg = '';
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    const loc = pendingMsg ? parseRuffFullLocation(line) : null;
+    if (loc && loc.file.endsWith('.rs')) {
+      issues.push({
+        file: loc.file,
+        line: loc.line,
+        rule: pendingRule || 'clippy-issue',
+        message: pendingMsg,
+      });
+      pendingRule = '';
+      pendingMsg = '';
+      continue;
+    }
+    const header = parseRustDiagHeader(line);
+    if (header) {
+      pendingRule = header.rule;
+      pendingMsg = header.msg;
+    } else if (!line) {
+      pendingRule = '';
+      pendingMsg = '';
+    }
+  }
+  return issues;
+}
+
 /**
  * Parsea problemas de linters y complejidad ciclomática / cognitiva.
  */
@@ -579,7 +723,11 @@ export function parseLinterAndComplexity(rawLog: string): QaLinterIssue[] {
     if (issue) issues.push(issue);
   }
 
-  issues.push(...parseRuffFullBlocks(lines), ...parseShellcheckBlocks(lines));
+  issues.push(
+    ...parseRuffFullBlocks(lines),
+    ...parseRustClippyBlocks(lines),
+    ...parseShellcheckBlocks(lines)
+  );
 
   return issues.slice(0, 25);
 }
@@ -640,29 +788,56 @@ export function parseSecurityAlerts(rawLog: string): QaSecurityAlerts {
   return { critical, high };
 }
 
+const MUTATION_SCORE_PATTERNS: readonly RegExp[] = [
+  /Mutation Score Indicator \(MSI\):\s*([0-9.]+)%/i,
+  /Mutation score:\s*([0-9.]+)%/i,
+  /The final mutation score is\s+([0-9.]+)\s*%/i,
+  /Generated\s+\d+\s+mutations\s+Killed\s+\d+\s+\(([0-9.]+)%\)/i,
+  /Mutation efficacy:\s*([0-9.]+)%/i,
+];
+
+const MUTATION_SURVIVED_PATTERNS: readonly RegExp[] = [
+  /Mutants survived:\s*(\d+)/i,
+  /survived:\s*(\d+)/i,
+  /\bLived:\s*(\d+)/i,
+  /\bUndetected:\s*(\d+)/i,
+  /\b(\d+)[ \t]+missed\b/i,
+  /\b(\d+)[ \t]+escaped/i,
+  /\b(\d+)[ \t]+mutants were not covered/i,
+];
+
+function matchFirstPattern(clean: string, patterns: readonly RegExp[]): RegExpExecArray | null {
+  for (const pattern of patterns) {
+    const found = pattern.exec(clean);
+    if (found) return found;
+  }
+  return null;
+}
+
+const CARGO_MUTANTS_RATIO_RE = /\b(\d+)[ \t]+caught,[ \t]+(\d+)[ \t]+missed\b/i;
+
+function computeMutationScore(clean: string, scoreMatch: RegExpExecArray | null): number {
+  if (scoreMatch) return parseFloat(pickAt(scoreMatch, 1, '0'));
+  const ratioMatch = CARGO_MUTANTS_RATIO_RE.exec(clean);
+  if (!ratioMatch) return 0;
+  const caught = parseInt(pickAt(ratioMatch, 1, '0'), 10);
+  const missed = parseInt(pickAt(ratioMatch, 2, '0'), 10);
+  const total = caught + missed;
+  return total > 0 ? (caught / total) * 100 : 0;
+}
+
 /**
- * Parsea resúmenes de pruebas de mutación (Mutmut y Stryker).
+ * Parsea resúmenes de pruebas de mutación (Mutmut, Stryker, PITest, gremlins, mutation_test, cargo-mutants).
  */
 export function parseMutation(rawLog: string): QaMutationSummary | null {
   const clean = stripAnsi(rawLog);
-
-  const scoreMatch =
-    /Mutation Score Indicator \(MSI\):\s*([0-9.]+)%/i.exec(clean) ||
-    /Mutation score:\s*([0-9.]+)%/i.exec(clean);
-
-  const survivedMatch =
-    /Mutants survived:\s*(\d+)/i.exec(clean) ||
-    /survived:\s*(\d+)/i.exec(clean) ||
-    /\b(\d+)[ \t]+escaped/i.exec(clean) ||
-    /\b(\d+)[ \t]+mutants were not covered/i.exec(clean);
-
+  const scoreMatch = matchFirstPattern(clean, MUTATION_SCORE_PATTERNS);
+  const survivedMatch = matchFirstPattern(clean, MUTATION_SURVIVED_PATTERNS);
   if (!scoreMatch && !survivedMatch) {
     return null;
   }
-
-  const mutationScore = scoreMatch ? parseFloat(pickAt(scoreMatch, 1, '0')) : 0;
+  const mutationScore = computeMutationScore(clean, scoreMatch);
   const mutantsSurvived = survivedMatch ? parseInt(pickAt(survivedMatch, 1, '0'), 10) : 0;
-
   return {
     mutation_score: Math.round(mutationScore * 100) / 100,
     mutants_survived: mutantsSurvived,
@@ -690,6 +865,11 @@ const MIGRATION_EVIDENCE_RE =
 const EXPLICIT_TEST_COUNT_RULES: ReadonlyArray<{ readonly pattern: RegExp; readonly sumTwoGroups?: true }> = [
   { pattern: /\bTests:?\s+(\d+)\s+failed\s*\|\s*(\d+)\s+passed\b/i, sumTwoGroups: true },
   { pattern: /\b(\d+)\s+failed,\s+(\d+)\s+passed\b/i, sumTwoGroups: true },
+  { pattern: /\b(?:Passed|Failed)!\s*-\s*Failed:\s*(\d+),\s*Passed:\s*(\d+)/i, sumTwoGroups: true },
+  { pattern: /\btest result:\s*(?:ok|FAILED)\.\s*(\d+)\s+passed;\s*(\d+)\s+failed/i, sumTwoGroups: true },
+  { pattern: /\bTests run:\s*(\d+),\s*Failures:/i },
+  { pattern: /^\d{2}:\d{2}\s+\+(\d+)\s+-(\d+):\s+Some tests failed\./m, sumTwoGroups: true },
+  { pattern: /^\d{2}:\d{2}\s+\+(\d+):\s+All tests passed!/m },
   { pattern: /\bTests:?\s+(\d+)\s+(?:passed|failed)\b/i },
   { pattern: /\bTests:\s*(\d+)\b/i },
   { pattern: /\bOK\s*\((\d+)\s+tests?\b/i },
@@ -745,6 +925,11 @@ export function parseTestsDetected(rawLog: string): QaTestsDetected {
   const tapOkMatches = clean.match(/^ok\s+\d+\b/gm);
   if (tapOkMatches && tapOkMatches.length > 0) {
     return { detected: true, count: tapOkMatches.length };
+  }
+
+  const goPassMatches = clean.match(/^--- (?:PASS|FAIL):/gm) ?? clean.match(/^ok\t\S+\t/gm);
+  if (goPassMatches && goPassMatches.length > 0) {
+    return { detected: true, count: goPassMatches.length };
   }
 
   return { detected: false, count: 0 };

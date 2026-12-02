@@ -46,9 +46,15 @@ import {
 import {
   type CertifyBackendRoute,
   evaluateDjangoOrmParity,
+  evaluatePolyglotOrmParity,
   extractDjangoRoutesFromProject,
+  extractDotnetRoutes,
+  extractFlutterHttpCalls,
   extractFullstackJsFileRoutes,
+  extractGoRoutes,
+  extractJavaSpringRoutes,
   extractPhpRoutesEnhanced,
+  extractRustRoutes,
   extractSymfonyYamlRoutes,
   hasUnitTestForUiComponent,
   isFullstackServerRouteFile,
@@ -432,6 +438,33 @@ function resolveUiCandidateRoots(projectPath: string): string[] {
   return roots;
 }
 
+function checkFlutterWidgetOrphans(projectPath: string): string[] | null {
+  const pubspecPath = path.join(projectPath, 'pubspec.yaml');
+  if (!fs.existsSync(pubspecPath)) return null;
+  const pubspec = fs.readFileSync(pubspecPath, 'utf8');
+  const isFlutter = pubspec
+    .split(/\r?\n/)
+    .some((ln) => /^\s*flutter\s*:/.test(ln) || /sdk\s*:\s*flutter/i.test(ln));
+  if (!isFlutter) return null;
+  const libDir = path.join(projectPath, 'lib');
+  if (!fs.existsSync(libDir)) return null;
+  const dartFiles = collectFilesWithExtensions(libDir, ['.dart']).filter(
+    (f) => path.basename(f) !== 'main.dart' && !f.endsWith('.g.dart') && !f.endsWith('.freezed.dart')
+  );
+  const widgets = dartFiles.filter((f) =>
+    /\bclass\s+[A-Z]\w*\s+extends\s+(?:StatelessWidget|StatefulWidget)\b/.test(fs.readFileSync(f, 'utf8'))
+  );
+  if (widgets.length === 0) return null;
+  const testFiles = collectFilesWithExtensions(path.join(projectPath, 'test'), ['_test.dart']);
+  const testText = testFiles.map((tf) => fs.readFileSync(tf, 'utf8')).join('\n');
+  return widgets
+    .filter((wf) => {
+      const stem = path.basename(wf, '.dart');
+      return !testFiles.some((tf) => path.basename(tf) === `${stem}_test.dart`) && !testText.includes(path.basename(wf));
+    })
+    .map((wf) => `Widget Flutter huérfano sin prueba unitaria/widget: ${path.relative(projectPath, wf)}`);
+}
+
 function checkOrphanUiComponents(projectPath: string): GateCheckOutcome {
   const candidateRoots = resolveUiCandidateRoots(projectPath);
   const testRoots = [
@@ -447,7 +480,8 @@ function checkOrphanUiComponents(projectPath: string): GateCheckOutcome {
   ];
 
   const components = collectCandidateUiComponents(candidateRoots);
-  if (components.length === 0) {
+  const flutterBlockers = checkFlutterWidgetOrphans(projectPath);
+  if (components.length === 0 && flutterBlockers === null) {
     return buildCheckOutcome(GATE_STATUS_SKIPPED);
   }
 
@@ -461,7 +495,7 @@ function checkOrphanUiComponents(projectPath: string): GateCheckOutcome {
     )
   );
   const testContentsCache = new Map<string, string>();
-  const blockers: string[] = [];
+  const blockers: string[] = [...(flutterBlockers ?? [])];
   for (const compFile of components) {
     if (!hasUnitTestForUiComponent(compFile, allTestFiles, testContentsCache)) {
       blockers.push(`Componente UI huérfano sin prueba unitaria: ${path.relative(projectPath, compFile)}`);
@@ -561,12 +595,30 @@ function hasRouteParityIgnore(code: string, matchIndex: number): boolean {
   return prevLines.some((line) => line.includes('api-parity-ignore'));
 }
 
+function extractPolyglotBackendRoutes(
+  filePath: string,
+  code: string,
+  relFile: string
+): CertifyBackendRoute[] | null {
+  if (filePath.endsWith('.cs')) return extractDotnetRoutes(code, relFile);
+  if (filePath.endsWith('.java') || filePath.endsWith('.kt')) {
+    return extractJavaSpringRoutes(code, relFile);
+  }
+  if (filePath.endsWith('.go')) return extractGoRoutes(code, relFile);
+  if (filePath.endsWith('.rs')) return extractRustRoutes(code, relFile);
+  return null;
+}
+
 function extractBackendRoutesFromFile(
   projectPath: string,
   filePath: string
 ): CertifyBackendRoute[] {
   const code = fs.readFileSync(filePath, 'utf8');
   const relFile = path.relative(projectPath, filePath);
+  const polyglot = extractPolyglotBackendRoutes(filePath, code, relFile);
+  if (polyglot !== null) {
+    return polyglot;
+  }
   if (filePath.endsWith('.php')) {
     return extractPhpRoutesEnhanced(code, relFile);
   }
@@ -727,12 +779,16 @@ function extractFrontendCallsFromFile(
 ): Array<{ verb: string; url: string; relFile: string }> {
   if (
     /\.(unit|spec|test|e2e)\.(ts|tsx|js|jsx|vue|svelte)$/.test(filePath) ||
+    filePath.endsWith('_test.dart') ||
     isFullstackServerRouteFile(filePath)
   ) {
     return [];
   }
-  const code = stripJsCommentsPreserveLines(fs.readFileSync(filePath, 'utf8'));
   const relFile = path.relative(projectPath, filePath);
+  if (filePath.endsWith('.dart')) {
+    return extractFlutterHttpCalls(fs.readFileSync(filePath, 'utf8'), relFile);
+  }
+  const code = stripJsCommentsPreserveLines(fs.readFileSync(filePath, 'utf8'));
   return [...collectTypedClientCalls(code, relFile), ...extractFetchCallsFromCode(code, relFile)];
 }
 
@@ -842,8 +898,21 @@ function collectExtraBackendScanDirs(projectPath: string): string[] {
   dirs.push(
     path.join(projectPath, FRONTEND_DIR, 'app'),
     path.join(projectPath, FRONTEND_DIR, 'src', 'app'),
-    path.join(projectPath, FRONTEND_DIR, 'src', 'routes')
+    path.join(projectPath, FRONTEND_DIR, 'src', 'routes'),
+    path.join(projectPath, 'Controllers'),
+    path.join(projectPath, 'src', 'main', 'java'),
+    path.join(projectPath, 'src', 'main', 'kotlin'),
+    path.join(projectPath, 'cmd'),
+    path.join(projectPath, 'internal'),
+    path.join(projectPath, 'pkg'),
+    path.join(projectPath, 'dotnet', 'src'),
+    path.join(projectPath, 'java', 'src'),
+    path.join(projectPath, 'go'),
+    path.join(projectPath, 'rust', 'src')
   );
+  if (fs.existsSync(path.join(projectPath, 'Cargo.toml'))) {
+    dirs.push(path.join(projectPath, 'src'));
+  }
   return Array.from(new Set(dirs));
 }
 
@@ -853,7 +922,11 @@ function collectApiParityFrontendDirs(projectPath: string, hasSubstackBackend: b
     path.join(projectPath, REACT_FRONTEND_DIR, 'src'),
     path.join(projectPath, FRONTEND_DIR, 'src'),
     path.join(projectPath, FRONTEND_DIR, 'app'),
+    path.join(projectPath, 'flutter', 'lib'),
   ];
+  if (fs.existsSync(path.join(projectPath, 'pubspec.yaml'))) {
+    base.push(path.join(projectPath, 'lib'));
+  }
   if (hasSubstackBackend || base.some((d) => fs.existsSync(d))) {
     return base;
   }
@@ -937,10 +1010,24 @@ function checkZeroOrphanApiEndpoints(projectPath: string): GateCheckOutcome {
     existingCoreDirs.length > 0 || hasExtraBackendProjectMarker(projectPath);
   const hasFrontendDir = frontendDirs.some((d) => fs.existsSync(d));
   const backendFiles = allBackendDirs.flatMap((d) =>
-    collectFilesWithExtensions(d, ['.py', '.ts', '.tsx', '.js', '.jsx', '.php', '.yaml', '.yml'])
+    collectFilesWithExtensions(d, [
+      '.py',
+      '.ts',
+      '.tsx',
+      '.js',
+      '.jsx',
+      '.php',
+      '.yaml',
+      '.yml',
+      '.cs',
+      '.java',
+      '.kt',
+      '.go',
+      '.rs',
+    ])
   );
   const frontendFiles = frontendDirs.flatMap((d) =>
-    collectFilesWithExtensions(d, ['.ts', '.tsx', '.vue', '.svelte', '.js', '.jsx'])
+    collectFilesWithExtensions(d, ['.ts', '.tsx', '.vue', '.svelte', '.js', '.jsx', '.dart'])
   );
 
   const backendRoutes = dedupeCertifyRoutes([
@@ -1014,12 +1101,19 @@ function checkOrmParity(projectPath: string): GateCheckOutcome {
   const hasModels = modelPaths.some((p) => pathContainsSqlAlchemyModels(p));
   if (!hasModels) {
     const djangoOrm = evaluateDjangoOrmParity(projectPath);
-    if (!djangoOrm.detected) {
+    if (djangoOrm.detected) {
+      return buildCheckOutcome(
+        djangoOrm.blockers.length === 0 ? GATE_STATUS_PASSED : GATE_STATUS_FAILED,
+        djangoOrm.blockers
+      );
+    }
+    const polyglotOrm = evaluatePolyglotOrmParity(projectPath);
+    if (!polyglotOrm.detected) {
       return buildCheckOutcome(GATE_STATUS_SKIPPED);
     }
     return buildCheckOutcome(
-      djangoOrm.blockers.length === 0 ? GATE_STATUS_PASSED : GATE_STATUS_FAILED,
-      djangoOrm.blockers
+      polyglotOrm.blockers.length === 0 ? GATE_STATUS_PASSED : GATE_STATUS_FAILED,
+      polyglotOrm.blockers
     );
   }
 
@@ -1208,7 +1302,7 @@ interface RawGraphLink {
 }
 
 const UI_SOURCE_PATH_RE =
-  /(?:(?:^|\/)(?:components|views|pages)\/)|(?:\.(?:vue|tsx|jsx|svelte|component\.ts)$)/;
+  /(?:(?:^|\/)(?:components|views|pages|screens|widgets)\/)|(?:\.(?:vue|tsx|jsx|svelte|component\.ts|dart)$)/;
 
 function isUiToDbLink(srcRef: string, tgtRef: string): boolean {
   const src = srcRef.replace(/\\/g, '/').toLowerCase();

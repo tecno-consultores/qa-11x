@@ -21,7 +21,12 @@
         "bash-scripts",
         "ai-evals",
         "mobile-appium",
-        "vibe-rescue"
+        "vibe-rescue",
+        "dotnet",
+        "java",
+        "go",
+        "flutter",
+        "rust"
       ]
     },
     {

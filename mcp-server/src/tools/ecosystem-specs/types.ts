@@ -31,6 +31,10 @@ export const SUPPORTED_ECOSYSTEM_STACKS = [
   'ai-evals',
   'vibe-rescue',
   'dotnet',
+  'java',
+  'go',
+  'flutter',
+  'rust',
 ] as const;
 
 export type EcosystemStack = (typeof SUPPORTED_ECOSYSTEM_STACKS)[number];

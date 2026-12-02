@@ -36,11 +36,11 @@ inputs:
   python-image:
     description: 'Ephemeral non-root Python container image for Rule Zero checks'
     required: false
-    default: 'sinfallas/base-python-uv:3.15@sha256:b5323179c6278cef2775d870fdfb4628f19ec2567430de8774889867961018c4'
+    default: 'sinfallas/base-python-uv:3.15@sha256:74c174a5e7f7eaa76a37f76e299ef0262e072e2c892b15fd4b4273c6f7a6175d'
   node-image:
     description: 'Ephemeral non-root Node container image for Rule Zero checks'
     required: false
-    default: 'sinfallas/base-node-ionic:26@sha256:275f3d8bbfef87f4e836e4f77d92c0d199821154079b050eaef53ce33ae6de60'
+    default: 'sinfallas/base-node-ionic:26@sha256:4d5e0875682fc64f5063940093a24c422968662fe79a4555fb42fd4ecf1686a4'
   comment-on-pr:
     description: 'Create or update a sticky PR comment with the QA-11X gate summary (requires pull-requests: write). Defaults to false to preserve contents: read.'
     required: false
@@ -257,7 +257,7 @@ runs:
               -e OLLAMA_BASE_URL="" \
               -v "$(pwd):/app" \
               -w /app \
-              sinfallas/remote-graphify@sha256:4723361a0f67ba8fe788b6860b539cdb740473a4dc8872da9a40b0dfffeb4aeb \
+              sinfallas/remote-graphify@sha256:25519c837d7a772de97928565ea9765ad3b87230a7c2d5160dc3f87e6065692c \
               sh -c "graphify extract . --code-only --allow-dedup-shrink && graphify cluster-only . && rm -rf graphify-out/cache graphify-out/20* graphify-out/.graphify_* graphify-out/.cloud-cta-shown"; then
               echo "::warning::Graphify AST extraction unavailable; using fallback AST handling." >&2
             fi

@@ -19,14 +19,14 @@ docker run --rm \
   -e COMPOSER_CACHE_DIR=/tmp/composer-cache \
   -v "$(pwd):/var/www" \
   -w /var/www \
-  sinfallas/basephpcomposer:8.5@sha256:56ff6d2dbf8b13833555b56ddc517bf520506b669c235026bb23224b212f0208 \
+  sinfallas/basephpcomposer:8.5@sha256:bda4ae43b0cf51369a0cb580e37f588eb24a4946bc1a629b3a3b2484809329ec \
   sh -c 'php -d allow_url_fopen=1 "$(command -v composer)" run-script qa:unit'
 ```
 
-* **For PHP, Linting, PHPStan (`max`), Psalm, PHPUnit/Pest (`PCOV`), and Mutation (`Infection`):** `sinfallas/basephpcomposer:8.5@sha256:56ff6d2dbf8b13833555b56ddc517bf520506b669c235026bb23224b212f0208` (pin explicit SHA-256 digests when selecting `8.2`–`8.5` variants; run `./scripts/actualizar-grafos-graphify.sh php` and `python3 .agents/scripts/inspect_blast_radius.py "<symbol>"` before editing).
+* **For PHP, Linting, PHPStan (`max`), Psalm, PHPUnit/Pest (`PCOV`), and Mutation (`Infection`):** `sinfallas/basephpcomposer:8.5@sha256:bda4ae43b0cf51369a0cb580e37f588eb24a4946bc1a629b3a3b2484809329ec` (pin explicit SHA-256 digests when selecting `8.2`–`8.5` variants; run `./scripts/actualizar-grafos-graphify.sh php` and `python3 .agents/scripts/inspect_blast_radius.py "<symbol>"` before editing).
 * **For Real Persistence & Multi-Tenant Isolation (Anti-Mock Blindness):** `postgres:17-alpine@sha256:d3244e8ce3f165ee3c93d9c4a4b1d0fe48b3a89e2287b717fdcbbde92d405065` with application role `NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS`.
 * **For Idempotency, Concurrent Sessions & Multi-Threaded Caching:** `eqalpha/keydb:6.3.4`.
-* **For API Black-Box BDD Tests:** `sinfallas/karatelabs:2.1.4@sha256:81acf71cbd419df09540dadb6b083999045d8971ccc633be8f97f42ac76e58a0` (injecting `Idempotency-Key` on every mutation).
+* **For API Black-Box BDD Tests:** `sinfallas/karatelabs:2.1.4@sha256:f6e88a5936594eb2f64528b177f25a34f55ca21e8b3dac1a7c1d015d7c620465` (injecting `Idempotency-Key` on every mutation).
 * **For Declarative Load Tests & SLOs:** `grafana/k6:2.4.0@sha256:d41bb79cd8de5a7ad619b53570e3712633e8bff0937010a5c6c57a4747e7a276`.
 * **For Dynamic Security (DAST) & Chaos:** `zaproxy/zap-stable:2.15.0`, `gaiaadm/pumba:0.10.1`, and `prom/prometheus:v2.55.1`.
 

@@ -28,6 +28,12 @@ const NODE_BACKEND_STACK = 'node-backend';
 const MOBILE_APPIUM_STACK = 'mobile-appium';
 const AI_EVALS_STACK = 'ai-evals';
 const VIBE_RESCUE_STACK = 'vibe-rescue';
+const DOTNET_STACK = 'dotnet';
+const JAVA_STACK = 'java';
+const GO_STACK = 'go';
+const FLUTTER_STACK = 'flutter';
+const RUST_STACK = 'rust';
+const JAVA_MANIFEST_NAMES = new Set(['pom.xml', 'build.gradle', 'build.gradle.kts']);
 const WDIO_CONF_TS = 'wdio.conf.ts';
 const WDIO_CONF_JS = 'wdio.conf.js';
 const PROMPTFOO_YAML = 'promptfooconfig.yaml';
@@ -394,6 +400,57 @@ function inspectPhpStack(ctx: PhpStackContext): void {
   }
 }
 
+function isDotnetArtifact(relPath: string): boolean {
+  const lower = relPath.toLowerCase();
+  return lower.endsWith('.csproj') || lower.endsWith('.sln') || lower.endsWith('.cs');
+}
+
+function isJavaArtifact(relPath: string): boolean {
+  const base = path.posix.basename(relPath);
+  const lower = relPath.toLowerCase();
+  return JAVA_MANIFEST_NAMES.has(base) || lower.endsWith('.java') || lower.endsWith('.kt');
+}
+
+function isGoArtifact(relPath: string): boolean {
+  return path.posix.basename(relPath) === 'go.mod' || relPath.toLowerCase().endsWith('.go');
+}
+
+function isRustArtifact(relPath: string): boolean {
+  return path.posix.basename(relPath) === 'Cargo.toml' || relPath.toLowerCase().endsWith('.rs');
+}
+
+function isFlutterPubspec(projectPath: string, relPath: string): boolean {
+  if (path.posix.basename(relPath) !== 'pubspec.yaml') {
+    return false;
+  }
+  try {
+    const raw = fs.readFileSync(path.join(projectPath, relPath), UTF8_ENCODING);
+    return raw.split(/\r?\n/).some((ln) => /^\s*flutter\s*:/.test(ln) || /sdk\s*:\s*flutter/i.test(ln));
+  } catch (err: unknown) {
+    reportDebugCatchError(`inspectProject.isFlutterPubspec(${relPath})`, err);
+    return false;
+  }
+}
+
+function inspectPolyglotEcosystemStacks(
+  resolvedPath: string,
+  files: string[],
+  detectedStacks: string[]
+): void {
+  const detectors: ReadonlyArray<readonly [string, (relPath: string) => boolean]> = [
+    [DOTNET_STACK, isDotnetArtifact],
+    [JAVA_STACK, isJavaArtifact],
+    [GO_STACK, isGoArtifact],
+    [FLUTTER_STACK, (f) => isFlutterPubspec(resolvedPath, f)],
+    [RUST_STACK, isRustArtifact],
+  ];
+  for (const [stack, matcher] of detectors) {
+    if (files.some(matcher)) {
+      addDetectedStack(detectedStacks, stack);
+    }
+  }
+}
+
 function collectMissing11xFiles(resolvedPath: string): string[] {
   const checkList: string[] = [
     'docker-compose.qa.yml',
@@ -553,6 +610,7 @@ export async function inspectProjectConfig(
   inspectMobileAppiumStack(resolvedPath, files, detectedStacks);
   inspectAiEvalsStack(resolvedPath, files, detectedStacks);
   inspectVibeRescueStack(resolvedPath, detectedStacks);
+  inspectPolyglotEcosystemStacks(resolvedPath, files, detectedStacks);
 
   const companionMcps = detectCompanionMcps(homeDir);
   const browserReadiness = evaluateBrowserTestingReadiness(

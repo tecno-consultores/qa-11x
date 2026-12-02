@@ -588,6 +588,37 @@ function hasAnyManifestInDirs(dirs: string[], fileNames: string[]): boolean {
   return dirs.some((dir) => fileNames.some((name) => fs.existsSync(path.join(dir, name))));
 }
 
+interface PolyglotLockPresence {
+  readonly hasGoMod: boolean;
+  readonly hasDotnetLock: boolean;
+  readonly hasCargoLock: boolean;
+  readonly hasPubspecLock: boolean;
+}
+
+function isUnfrozenPolyglotSegment(seg: string, locks: PolyglotLockPresence): boolean {
+  if (locks.hasGoMod && /\bgo\s+(?:build|test)\b/.test(seg) && !seg.includes('-mod=readonly')) {
+    return true;
+  }
+  if (locks.hasDotnetLock && /\bdotnet\s+restore\b/.test(seg) && !seg.includes('--locked-mode')) {
+    return true;
+  }
+  if (locks.hasCargoLock && /\bcargo\s+(?:build|test)\b/.test(seg) && !seg.includes('--locked')) {
+    return true;
+  }
+  return (
+    locks.hasPubspecLock &&
+    /\b(?:flutter|dart)\s+pub\s+get\b/.test(seg) &&
+    !seg.includes('--enforce-lockfile') &&
+    !seg.includes('--offline')
+  );
+}
+
+function hasUnfrozenPolyglotCommand(command: string, locks: PolyglotLockPresence): boolean {
+  return command
+    .split(/(?:&&|\|\||;)/)
+    .some((segment) => isUnfrozenPolyglotSegment(stripLeadingRunOptions(segment), locks));
+}
+
 function evaluateDockerfileLockViolation(
   command: string,
   hasPyManifest: boolean,
@@ -612,9 +643,18 @@ export function inspectDockerfileLockFile(
   const hasPyManifest = hasAnyManifestInDirs(searchDirs, ['pyproject.toml', 'uv.lock', 'requirements.lock']);
   const hasUvLock = hasAnyManifestInDirs(searchDirs, ['uv.lock']);
   const hasNodeManifest = hasAnyManifestInDirs(searchDirs, ['package.json']);
+  const polyglotLocks: PolyglotLockPresence = {
+    hasGoMod: hasAnyManifestInDirs(searchDirs, ['go.mod']),
+    hasDotnetLock: hasAnyManifestInDirs(searchDirs, ['packages.lock.json']),
+    hasCargoLock: hasAnyManifestInDirs(searchDirs, ['Cargo.lock']),
+    hasPubspecLock: hasAnyManifestInDirs(searchDirs, ['pubspec.lock']),
+  };
 
   for (const block of extractDockerfileRunBlocks(content)) {
-    if (evaluateDockerfileLockViolation(block.command, hasPyManifest, hasUvLock, hasNodeManifest)) {
+    if (
+      evaluateDockerfileLockViolation(block.command, hasPyManifest, hasUvLock, hasNodeManifest) ||
+      hasUnfrozenPolyglotCommand(block.command, polyglotLocks)
+    ) {
       findings.push({
         rule_id: QA_DOCKER_LOCK_01_RULE,
         severity: 'HIGH',
@@ -622,7 +662,7 @@ export function inspectDockerfileLockFile(
         file: rel,
         line: block.line,
         message:
-          'Dockerfile instala dependencias desde lista manual o sin bandera --frozen/--frozen-lockfile en lugar de usar el lockfile del proyecto, arriesgando ModuleNotFoundError en runtime.',
+          'Dockerfile instala dependencias desde lista manual o sin bandera de lockfile (--frozen / --frozen-lockfile / --locked / --locked-mode / -mod=readonly / --enforce-lockfile), arriesgando drift en runtime.',
         remediation: QA_DOCKER_LOCK_REMEDIATION,
       });
     }

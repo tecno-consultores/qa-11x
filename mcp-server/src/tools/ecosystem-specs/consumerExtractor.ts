@@ -5,6 +5,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { reportDebugCatchError } from '../../utils/diagnosticFormatter.js';
 import { extractDotnetConsumerArtifacts } from './dotnetExtractor.js';
+import { extractFlutterConsumerArtifacts } from './polyglotExtractors.js';
 import { extractUrlPathPrefix } from './envExtractor.js';
 import { collectProjectSourceFiles } from './projectDiscovery.js';
 import { joinRoutePaths, normalizeEndpointPath, toHttpVerb } from './providerExtractor.js';
@@ -688,6 +689,19 @@ export function extractProjectConsumerArtifacts(
     for (const pref of dotnetRes.basePrefixes) {
       state.basePrefixes.add(pref);
     }
+  }
+
+  if (project.stacks.includes('flutter')) {
+    const flutterRes = extractFlutterConsumerArtifacts(project, {
+      channel: state.channel,
+      defaultPrefix,
+      envPrefixByKey,
+      parseConsumerCallUrl,
+    });
+    for (const call of flutterRes.calls) {
+      pushCall(state, call);
+    }
+    state.views.push(...flutterRes.views);
   }
 
   return {

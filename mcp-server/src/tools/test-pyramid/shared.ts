@@ -62,6 +62,11 @@ export const STACK_PHP: StackName = 'php';
 export const STACK_MOBILE_APPIUM: StackName = 'mobile-appium';
 export const STACK_AI_EVALS: StackName = 'ai-evals';
 export const STACK_VIBE_RESCUE: StackName = 'vibe-rescue';
+export const STACK_DOTNET: StackName = 'dotnet';
+export const STACK_JAVA: StackName = 'java';
+export const STACK_GO: StackName = 'go';
+export const STACK_FLUTTER: StackName = 'flutter';
+export const STACK_RUST: StackName = 'rust';
 
 export const COMPOSER_JSON = 'composer.json';
 export const PHPSTAN_NEON = 'phpstan.neon';
@@ -77,6 +82,11 @@ export const ALL_STACKS: StackName[] = [
   STACK_MOBILE_APPIUM,
   STACK_AI_EVALS,
   STACK_VIBE_RESCUE,
+  STACK_DOTNET,
+  STACK_JAVA,
+  STACK_GO,
+  STACK_FLUTTER,
+  STACK_RUST,
 ];
 
 export const CODE_STACKS: StackName[] = [
@@ -89,9 +99,22 @@ export const CODE_STACKS: StackName[] = [
   STACK_MOBILE_APPIUM,
   STACK_AI_EVALS,
   STACK_VIBE_RESCUE,
+  STACK_DOTNET,
+  STACK_JAVA,
+  STACK_GO,
+  STACK_FLUTTER,
+  STACK_RUST,
 ];
 
-export const BACKEND_STACKS: StackName[] = [STACK_FASTAPI, STACK_NODE_BACKEND, STACK_PHP];
+export const BACKEND_STACKS: StackName[] = [
+  STACK_FASTAPI,
+  STACK_NODE_BACKEND,
+  STACK_PHP,
+  STACK_DOTNET,
+  STACK_JAVA,
+  STACK_GO,
+  STACK_RUST,
+];
 export const FRONTEND_STACKS: StackName[] = [STACK_VUE3, STACK_REACT_FRONTEND];
 
 export function readFileContentSafe(projectPath: string, relativePath: string): string {

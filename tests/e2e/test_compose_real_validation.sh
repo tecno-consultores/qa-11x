@@ -20,8 +20,8 @@ while IFS= read -r compose_file; do
   compose_count=$((compose_count + 1))
 done < <(find . -maxdepth 4 -name "docker-compose*.yml" -not -path "*/.git/*" -not -path "*/node_modules/*" | sort)
 
-if [ "${compose_count}" -lt 13 ]; then
-  echo "❌ Se esperaban >= 13 manifiestos docker-compose*.yml, encontrados: ${compose_count}" >&2
+if [ "${compose_count}" -lt 18 ]; then
+  echo "❌ Se esperaban >= 18 manifiestos docker-compose*.yml, encontrados: ${compose_count}" >&2
   exit 1
 fi
 echo "✔ [Compose Real 1/3] ${compose_count} manifiestos validados con docker compose config -q."
@@ -44,7 +44,7 @@ echo "✔ [Compose Real 2/3] PG17 + KeyDB healthcheck y vibe-rescue/templates/rl
 echo "🌐 [Compose Real 3/3] Verificando mcp-server/example/ (frontend lint/unit/build + live uvicorn/Vite proxy + Karate UI BDD + Playwright/Axe)..."
 EX_DIR="${REPO_ROOT}/mcp-server/example"
 EX_PROJ="qa11x_real_ex_$$"
-NODE_IMG="${QA_NODE_IMAGE:-sinfallas/base-node-ionic:26@sha256:275f3d8bbfef87f4e836e4f77d92c0d199821154079b050eaef53ce33ae6de60}"
+NODE_IMG="${QA_NODE_IMAGE:-sinfallas/base-node-ionic:26@sha256:4d5e0875682fc64f5063940093a24c422968662fe79a4555fb42fd4ecf1686a4}"
 PW_IMG="${QA_PLAYWRIGHT_IMAGE:-mcr.microsoft.com/playwright:v1.52.0-noble@sha256:a021500a801bab0611049217ffad6b9697d827205c15babb86a53bc1a61c02d5}"
 
 cleanup_ex() {
@@ -75,4 +75,4 @@ QA_UID="$(id -u)" QA_GID="$(id -g)" docker compose -p "${EX_PROJ}" --project-dir
 
 cleanup_ex
 trap - EXIT
-echo "✅ [Compose Real] 13 manifiestos + PG17/KeyDB/RLS + example/frontend (Vitest/Playwright+Axe/Karate UI) certificados."
+echo "✅ [Compose Real] ${compose_count} manifiestos + PG17/KeyDB/RLS + example/frontend (Vitest/Playwright+Axe/Karate UI) certificados."

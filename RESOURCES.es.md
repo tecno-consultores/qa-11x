@@ -8,7 +8,7 @@
 
 ## 1. Portadas, Inicio Rápido y Guías Multi-Agente
 
-* **`README.md`:** Portada primaria *English-First* con `quickstart` en 30 segundos, niveles progresivos (`starter` / `standard` / `enterprise`), matriz de 15 columnas × 12 entornos de pruebas, matriz Docker y escudo AI Evals.
+* **`README.md`:** Portada primaria *English-First* con `quickstart` en 30 segundos, niveles progresivos (`starter` / `standard` / `enterprise`), matriz de 15 columnas × 17 entornos de pruebas, matriz Docker y escudo AI Evals.
 * **[`README.es.md`](README.es.md):** Espejo 1:1 en español con la matriz completa de herramientas y puntos de entrada bilingües.
 * **[`.github/actions/qa-11x-pr-check/action.yml`](.github/actions/qa-11x-pr-check/action.yml):** Composite Action endurecida para Pull Requests con selección por Blast Radius AST y perfiles progresivos.
 * **[`mcp-server/README.es.md`](mcp-server/README.es.md) (`mcp-server/README.md`):** Documentación oficial bilingüe del paquete npm `@sinfallas/mcp-qa-11x` v3.14.0 (**20 herramientas**, **13 recursos** públicos incluyendo `session_flight_recorder` + `blueprint://skills/tactical-patterns-11x` en **v3.1** y `analyze_ecosystem_specs`, y 13 subcomandos CLI: `quickstart`, `install-skill`, `init-agents`, `reconcile-agents`, `tms-sync`, `doctor`, `upgrade`, `certify`, `audit`, `blast-radius`, `mcp-config`, `completion`, `uninstall`, protegidos con `promptGuard`, `TaskStateGuard` y la compuerta criptográfica opt-in `RED -> GREEN`).
@@ -24,7 +24,7 @@
 
 | Skill | Especialidad | Archivo |
 | :--- | :--- | :--- |
-| **`qa-11x-architect`** | Orquestador maestro (`<= 12 KB`, `10` refs incl. SDD/EARS), 3 vías proporcionales y 11 leyes UAT | [`SKILL.md`](.agents/skills/qa-11x-architect/SKILL.md) |
+| **`qa-11x-architect`** | Orquestador maestro (`<= 12 KB`, `15` refs incl. SDD/EARS y stacks políglotas), 3 vías proporcionales y 11 leyes UAT | [`SKILL.md`](.agents/skills/qa-11x-architect/SKILL.md) |
 | **`qa-11x-devsecops-hardener`** | Controles DISA ASD STIG V6R5, OWASP v4.2, PostgreSQL 17 RLS + WORM | [`SKILL.md`](.agents/skills/qa-11x-devsecops-hardener/SKILL.md) |
 | **`qa-11x-systematic-debugging`** | Protocolo determinista de 4 fases para causa raíz y locks RED-to-GREEN | [`SKILL.md`](.agents/skills/qa-11x-systematic-debugging/SKILL.md) |
 | **`qa-11x-screenplay-builder`** | Patrón Screenplay multi-rol, Self-Healing DOM y aserciones temporales | [`SKILL.md`](.agents/skills/qa-11x-screenplay-builder/SKILL.md) |
@@ -50,11 +50,12 @@
 
 ---
 
-## 3. Blueprints por Stack y Nicho (Matriz 13 Capas × 12 Entornos)
+## 3. Blueprints por Stack y Nicho (Matriz 13 Capas × 17 Entornos)
 
 * **Backend Python, FastAPI y Django/DRF:** [`fastapi/`](fastapi/README.es.md) ([`test_pact_consumer.py`](fastapi/tests/contracts/test_pact_consumer.py), [`smoke.k6.js`](fastapi/tests/load/smoke.k6.js)), [`python/`](python/README.es.md).
 * **Backend Node.js y PHP (Laravel/Symfony):** [`node-backend/`](node-backend/README.es.md) ([`provider.pact.test.ts`](node-backend/tests/contracts/provider.pact.test.ts)), [`php/`](php/README.es.md) (PHP 8.2–8.5).
-* **Frontend Vue 3, SvelteKit, React, Next.js App Router y Angular:** [`vue3/`](vue3/README.es.md) ([`Actor.ts`](vue3/tests/screenplay/Actor.ts), [`semanticLocator.ts`](vue3/tests/utils/semanticLocator.ts)), [`react-frontend/`](react-frontend/README.es.md) ([`Actor.ts`](react-frontend/tests/screenplay/Actor.ts), [`semanticLocator.ts`](react-frontend/tests/utils/semanticLocator.ts)).
+* **Backends Políglotas Enterprise y Sistemas:** [`dotnet/`](dotnet/README.es.md) (.NET 10/11, analizadores Roslyn, xUnit, Stryker.NET), [`java/`](java/README.es.md) (Java 21/25, Maven + Gradle, JaCoCo, PITest, SpotBugs), [`go/`](go/README.es.md) (Go 1.26/1.27, golangci-lint, govulncheck, go-mutesting), [`rust/`](rust/README.es.md) (Rust estable, clippy, cargo-llvm-cov, cargo-audit, cargo-mutants).
+* **Frontend/Móvil Vue 3, SvelteKit, React, Next.js App Router, Angular y Flutter:** [`vue3/`](vue3/README.es.md) ([`Actor.ts`](vue3/tests/screenplay/Actor.ts), [`semanticLocator.ts`](vue3/tests/utils/semanticLocator.ts)), [`react-frontend/`](react-frontend/README.es.md) ([`Actor.ts`](react-frontend/tests/screenplay/Actor.ts), [`semanticLocator.ts`](react-frontend/tests/utils/semanticLocator.ts)), [`flutter/`](flutter/README.es.md) (`sinfallas/base-flutter:3.50`, `flutter analyze`, `flutter test --coverage`, `dart_code_linter`).
 * **DevOps Bash & Móvil:** [`bash-scripts/`](bash-scripts/README.es.md), [`mobile-appium/`](mobile-appium/README.es.md) ([`wdio.conf.ts`](mobile-appium/wdio.conf.ts), [`MobileActor.ts`](mobile-appium/tests/screenplay/MobileActor.ts), respaldado por `sinfallas/base-mobile-appium:26` vía `make test-mobile-blueprints` y [`20_SPEC_PLAN_IMAGEN_BASE_DOCKER_MOBILE_APPIUM_26.es.md`](docs/specs/20_SPEC_PLAN_IMAGEN_BASE_DOCKER_MOBILE_APPIUM_26.es.md)).
 * **Evaluación de IA & Rescate Vibe:** [`ai-evals/`](ai-evals/README.es.md) ([`test_rag_faithfulness.py`](ai-evals/rag/test_rag_faithfulness.py), [`test_voice_websocket_latency.py`](ai-evals/voice-realtime/test_voice_websocket_latency.py), [`test_pdf_table_fidelity.py`](ai-evals/multimodal-ocr/test_pdf_table_fidelity.py), [`golden_from_traces.py`](ai-evals/golden_from_traces.py)), [`vibe-rescue/`](vibe-rescue/README.es.md) ([`audit_vibe_prototype.py`](vibe-rescue/audit_vibe_prototype.py) `VIBE-SEC-001..QA-005`, [`rls_hardening.sql`](vibe-rescue/templates/rls_hardening.sql)).
 
@@ -82,9 +83,15 @@
 ### Imágenes Docker Certificadas (`Rule Zero`, `Trivy HIGH/CRITICAL = 0`)
 
 * [sinfallas/base-python-uv](https://hub.docker.com/r/sinfallas/base-python-uv) (`3.11`..`3.15`, `latest` — `uv`, `ruff`, `mypy`, `pytest`, `deepeval`, `pact-python`, `tesseract-ocr`).
+* [sinfallas/base-python-poetry](https://hub.docker.com/r/sinfallas/base-python-poetry) (`3.15`, `latest` — no-root `USER 10001:10001`, Poetry, `ruff`, `mypy`, `pytest`, `bandit`).
 * [sinfallas/base-node-ionic](https://hub.docker.com/r/sinfallas/base-node-ionic) (`22`, `24`, `26`, `latest` — `pnpm`, `promptfoo`, `@finos/calm-cli`, `playwright`, `@axe-core/playwright`, `@pact-foundation/pact`).
 * [sinfallas/base-mobile-appium](https://hub.docker.com/r/sinfallas/base-mobile-appium) (`26`, `latest` — `Node.js 26`, `pnpm`, `OpenJDK 21`, `Android SDK/ADB`, `Appium 3`, `uiautomator2`, `xcuitest`, `WebdriverIO v9`).
 * [sinfallas/basephpcomposer](https://hub.docker.com/r/sinfallas/basephpcomposer) (`8.2`..`8.5`, `latest` — PHP-FPM `UID 1000`, `pcov`, `phpstan`, `psalm`, `pest`, `phpunit`, `infection`).
+* [sinfallas/base-dotnet](https://hub.docker.com/r/sinfallas/base-dotnet) (`10`, `11`, `latest` — SDK .NET, analizadores Roslyn `AnalysisLevel=latest-all`, Coverlet, Stryker.NET, CycloneDX).
+* [sinfallas/base-java](https://hub.docker.com/r/sinfallas/base-java) (`21`, `25`, `latest` — OpenJDK Temurin, Maven + Gradle, JaCoCo, PITest, SpotBugs, Checkstyle, PMD).
+* [sinfallas/base-go](https://hub.docker.com/r/sinfallas/base-go) (`1.26`, `1.27`, `latest` — toolchain Go, `golangci-lint`, `govulncheck`, `gosec`, `go-mutesting`, `cyclonedx-gomod`).
+* [sinfallas/base-flutter](https://hub.docker.com/r/sinfallas/base-flutter) (`3.50`, `stable`, `latest` — Flutter SDK, Dart analyzer, cobertura, `patrol_cli`).
+* [sinfallas/base-rust](https://hub.docker.com/r/sinfallas/base-rust) (`stable`, `latest` — `rustc`, `clippy`, `rustfmt`, `cargo-llvm-cov`, `cargo-audit`, `cargo-deny`, `cargo-mutants`, `cargo-cyclonedx`).
 * [sinfallas/karatelabs](https://hub.docker.com/r/sinfallas/karatelabs) (`2.1.4` — OpenJDK + Maven + Karate JUnit5).
 * [sinfallas/base-bash-qa](https://hub.docker.com/r/sinfallas/base-bash-qa) (`latest`), [sinfallas/remote-graphify](https://hub.docker.com/r/sinfallas/remote-graphify) (`latest`), [grafana/k6](https://hub.docker.com/r/grafana/k6) (`2.4.0`), `postgres:17-alpine`, `eqalpha/keydb@sha256:6537505c42355ca1f571276bddf83f5b750f760f07b2a185a676481791e388ac` (`v6.3.4` multi-arch), `aquasec/trivy:0.76.2`, `ghcr.io/zaproxy/zaproxy:stable`, `gaiaadm/pumba:0.10.1`, `prom/prometheus:v2.55.1`.
 

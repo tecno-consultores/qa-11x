@@ -4,7 +4,7 @@
 
 services:
   composer-cache-init:
-    image: ${PHP_IMAGE:-sinfallas/basephpcomposer:8.5@sha256:56ff6d2dbf8b13833555b56ddc517bf520506b669c235026bb23224b212f0208}
+    image: ${PHP_IMAGE:-sinfallas/basephpcomposer:8.5@sha256:bda4ae43b0cf51369a0cb580e37f588eb24a4946bc1a629b3a3b2484809329ec}
     pull_policy: if_not_present
     mem_limit: 256m
     restart: "no"
@@ -22,7 +22,7 @@ services:
       - DAC_OVERRIDE
     volumes:
       - composer-cache:/tmp/composer-cache
-    command: ["chmod", "-R", "a+rwX", "/tmp/composer-cache"]
+    command: ["sh", "-c", "chmod -R a+rwX /tmp/composer-cache && mkdir -p /tmp/composer-cache/files && chmod -R a+rwX /tmp/composer-cache"]
 
   postgres-qa:
     image: postgres:17-alpine@sha256:d3244e8ce3f165ee3c93d9c4a4b1d0fe48b3a89e2287b717fdcbbde92d405065
@@ -87,7 +87,7 @@ services:
       retries: 10
 
   qa-php:
-    image: ${PHP_IMAGE:-sinfallas/basephpcomposer:8.5@sha256:56ff6d2dbf8b13833555b56ddc517bf520506b669c235026bb23224b212f0208}
+    image: ${PHP_IMAGE:-sinfallas/basephpcomposer:8.5@sha256:bda4ae43b0cf51369a0cb580e37f588eb24a4946bc1a629b3a3b2484809329ec}
     pull_policy: if_not_present
     mem_limit: 2g
     restart: "no"
@@ -118,7 +118,7 @@ services:
     command: sh -c "echo 'Contenedor QA PHP listo (Rule Zero, aislado sin DB/KeyDB). Usa docker compose run --rm -T qa-php [comando]'; sleep infinity"
 
   php-api:
-    image: ${PHP_IMAGE:-sinfallas/basephpcomposer:8.5@sha256:56ff6d2dbf8b13833555b56ddc517bf520506b669c235026bb23224b212f0208}
+    image: ${PHP_IMAGE:-sinfallas/basephpcomposer:8.5@sha256:bda4ae43b0cf51369a0cb580e37f588eb24a4946bc1a629b3a3b2484809329ec}
     hostname: php_qa_api
     pull_policy: if_not_present
     mem_limit: 2g
@@ -164,7 +164,7 @@ services:
     command: sh -c '([ -f vendor/autoload.php ] || php -d allow_url_fopen=1 "$$(command -v composer)" install --no-interaction --prefer-dist -q) && if [ -d public ]; then php -d expose_php=0 -S 0.0.0.0:8000 -t public; else php -d expose_php=0 -S 0.0.0.0:8000; fi'
 
   karatelabs:
-    image: sinfallas/karatelabs:2.1.4@sha256:81acf71cbd419df09540dadb6b083999045d8971ccc633be8f97f42ac76e58a0
+    image: sinfallas/karatelabs:2.1.4@sha256:f6e88a5936594eb2f64528b177f25a34f55ca21e8b3dac1a7c1d015d7c620465
     pull_policy: if_not_present
     mem_limit: 2g
     restart: "no"

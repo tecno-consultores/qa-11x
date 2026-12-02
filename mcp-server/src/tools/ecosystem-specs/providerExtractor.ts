@@ -6,6 +6,7 @@ import * as path from 'node:path';
 import { pickAt, reportDebugCatchError } from '../../utils/diagnosticFormatter.js';
 import { STATIC_OPENAPI_FILENAMES, STATIC_OPENAPI_SUBDIRS } from './apiDocsDetector.js';
 import { extractDotnetProviderArtifacts } from './dotnetExtractor.js';
+import { extractPolyglotProviderArtifacts } from './polyglotExtractors.js';
 import {
   extractBraceTokens,
   extractNodeEndpointMeta,
@@ -1189,6 +1190,34 @@ function scanOpenApiSpecs(projectAbs: string, collector: ProviderCollector): voi
   }
 }
 
+function mergeExternalProviderResult(
+  collector: ProviderCollector,
+  res: {
+    readonly endpoints: readonly ProviderEndpoint[];
+    readonly models: readonly DomainModelSymbol[];
+    readonly enums: readonly DomainEnumSymbol[];
+  },
+  extraEnums: DomainEnumSymbol[]
+): void {
+  for (const ep of res.endpoints) pushEndpoint(collector, ep);
+  for (const model of res.models) pushModel(collector, model);
+  extraEnums.push(...res.enums);
+}
+
+function collectExtraStackProviders(
+  project: DiscoveredProject,
+  collector: ProviderCollector,
+  extraEnums: DomainEnumSymbol[]
+): void {
+  const helpers = { joinRoutePaths, normalizeEndpointPath, toHttpVerb };
+  if (project.stacks.includes('dotnet')) {
+    mergeExternalProviderResult(collector, extractDotnetProviderArtifacts(project, helpers), extraEnums);
+  }
+  if (['java', 'go', 'rust'].some((s) => project.stacks.includes(s as 'java' | 'go' | 'rust'))) {
+    mergeExternalProviderResult(collector, extractPolyglotProviderArtifacts(project, helpers), extraEnums);
+  }
+}
+
 export function extractProjectProviderArtifacts(project: DiscoveredProject): {
   readonly endpoints: ProviderEndpoint[];
   readonly models: DomainModelSymbol[];
@@ -1210,12 +1239,10 @@ export function extractProjectProviderArtifacts(project: DiscoveredProject): {
     }
   }
 
-  if (
-    project.stacks.includes('node-backend') ||
-    project.stacks.includes('vue3') ||
-    project.stacks.includes('react-frontend') ||
-    project.stacks.includes('mobile-appium')
-  ) {
+  const hasNodeStack = ['node-backend', 'vue3', 'react-frontend', 'mobile-appium'].some((s) =>
+    project.stacks.includes(s as 'node-backend')
+  );
+  if (hasNodeStack) {
     const nodeFiles = collectProjectSourceFiles(project.absPath, NODE_EXTS, false);
     const nodePrefixes = collectNodeProjectPrefixes(project.absPath, nodeFiles);
     for (const relFile of nodeFiles) {
@@ -1229,23 +1256,9 @@ export function extractProjectProviderArtifacts(project: DiscoveredProject): {
     }
   }
 
-  const dotnetEnums: DomainEnumSymbol[] = [];
-  if (project.stacks.includes('dotnet')) {
-    const dotnetRes = extractDotnetProviderArtifacts(project, {
-      joinRoutePaths,
-      normalizeEndpointPath,
-      toHttpVerb,
-    });
-    for (const ep of dotnetRes.endpoints) {
-      pushEndpoint(collector, ep);
-    }
-    for (const model of dotnetRes.models) {
-      pushModel(collector, model);
-    }
-    dotnetEnums.push(...dotnetRes.enums);
-  }
-
+  const extraEnums: DomainEnumSymbol[] = [];
+  collectExtraStackProviders(project, collector, extraEnums);
   scanOpenApiSpecs(project.absPath, collector);
   const { models, enums } = extractSchemasAndEnums(project, collector.models);
-  return { endpoints: collector.endpoints, models, enums: [...enums, ...dotnetEnums] };
+  return { endpoints: collector.endpoints, models, enums: [...enums, ...extraEnums] };
 }

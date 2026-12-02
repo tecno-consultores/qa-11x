@@ -4,10 +4,11 @@
 """
 test_stacks_hydration_smoke.unit.py — Smoke de Hidratación e Invariantes 11X.
 
-Valida determinísticamente que las 10 plantillas corporativas (vue3,
+Valida determinísticamente que las 15 plantillas corporativas (vue3,
 react-frontend, python, fastapi, php, node-backend, bash-scripts,
-mobile-appium, ai-evals, vibe-rescue), los scripts de automatización y
-manifest.json cumplan todos los contratos estructurales y de seguridad v3.2.
+mobile-appium, ai-evals, vibe-rescue, dotnet, java, go, flutter, rust),
+los scripts de automatización y manifest.json cumplan todos los contratos
+estructurales y de seguridad v3.14.
 """
 
 from __future__ import annotations
@@ -54,6 +55,11 @@ EXPECTED_STACKS = (
     "mobile-appium",
     "ai-evals",
     "vibe-rescue",
+    "dotnet",
+    "java",
+    "go",
+    "flutter",
+    "rust",
 )
 COMPOSE_ENABLED_STACKS = EXPECTED_STACKS
 
@@ -317,8 +323,8 @@ class TestStacksHydrationSmoke(unittest.TestCase):
         self.assertNotIn("type: 'chrome'", feature)
         self.assertIn("* string xmlText = response", feature)
 
-    def test_all_ten_stacks_exist_and_hydrate_cleanly(self) -> None:
-        """Verifica que los 10 stacks indexados hidraten sin colisiones."""
+    def test_all_fifteen_stacks_exist_and_hydrate_cleanly(self) -> None:
+        """Verifica que los 15 stacks indexados hidraten sin colisiones."""
         stacks = self.manifest.get("stacks", {})
         self.assertEqual(set(stacks.keys()), set(EXPECTED_STACKS))
         for stack_name in EXPECTED_STACKS:
@@ -607,9 +613,9 @@ class TestStacksHydrationSmoke(unittest.TestCase):
                 "pnpm-store-init:", compose_text, f"Falta pnpm-store-init en {folder}"
             )
             self.assertIn(
-                '["chmod", "-R", "a+rwX", "/pnpm"]',
+                "chmod -R a+rwX /pnpm && mkdir -p /pnpm/store && chmod -R a+rwX /pnpm",
                 compose_text,
-                f"Falta chmod -R a+rwX en {folder}",
+                f"Falta chmod+mkdir anti-reset copy-up en {folder}",
             )
             self.assertIn(
                 "pnpm_config_store_dir: /pnpm/store",
@@ -880,7 +886,7 @@ class TestStacksHydrationSmoke(unittest.TestCase):
             "sinfallas/karatelabs:2.1.4",
             (
                 "sinfallas/base-bash-qa@sha256:"
-                "ddc1e977fdfecfebd8d55b2cb0abeff1597cd18b12b5ac442131f9f7efc889e2"
+                "a8f15e0f0dd31ed0184f6ba9e7d7a096c27b6e1c5a19cac35c277a50145dab8e"
             ),
             "tests/*.unit.py",
             "tests/meta_qa/test_*.py",

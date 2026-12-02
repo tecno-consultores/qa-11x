@@ -1,0 +1,914 @@
+// SPDX-License-Identifier: MIT
+// Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)
+
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import {
+  ALL_STACK_NAMES,
+  PINNED_BASE_IMAGES,
+  STACK_REGISTRY,
+  getAllPrimaryQaServices,
+  getStackRegistryEntry,
+  isRegisteredStack,
+} from '../src/utils/stackRegistry.js';
+import {
+  HARDENED_DOCKER_RUN_FLAGS,
+  acquireDockerSlotSync,
+  buildHardenedDockerRunArgs,
+  readLinuxSysfsFileSafe,
+  resolveCurrentUidGid,
+  resolveOfflineMode,
+} from '../src/utils/dockerExec.js';
+import { cleanWorkspace11x } from '../src/tools/clean-workspace.js';
+import { inspectProjectConfig } from '../src/tools/inspect-project.js';
+import { detectProjectStackProfile } from '../src/cli/quickstart.js';
+import { evaluateStandard11xReadiness } from '../src/tools/standardReadiness.js';
+import { resolveAllowedToolNames } from '../src/server/toolsetFilter.js';
+import { resolveComposeDirectFallback } from '../src/tools/ephemeral-runner/composeFallback.js';
+import { harvestCoverageReports } from '../src/tools/ephemeral-runner/coverageHarvest.js';
+import { parseQaOutput } from '../src/parsers/output-parsers.js';
+import { auditTestPyramidGaps } from '../src/tools/test-pyramid-auditor.js';
+import {
+  evaluatePolyglotOrmParity,
+  extractDotnetRoutes,
+  extractFlutterHttpCalls,
+  extractGoRoutes,
+  extractJavaSpringRoutes,
+  extractRustRoutes,
+} from '../src/tools/certifyFrameworkParity.js';
+import { certify11xGate } from '../src/tools/certify-gate.js';
+import { auditSecurityStigOwasp } from '../src/tools/security-auditor.js';
+import { runAnalyzeEcosystemSpecs } from '../src/tools/analyzeEcosystemSpecs.js';
+import { extractFlutterConsumerArtifacts } from '../src/tools/ecosystem-specs/polyglotExtractors.js';
+
+function writeFile(root: string, rel: string, content: string): void {
+  const full = path.join(root, rel);
+  fs.mkdirSync(path.dirname(full), { recursive: true });
+  fs.writeFileSync(full, content, 'utf8');
+}
+
+describe('Wave 3 Polyglot Ecosystems (dotnet, java, go, flutter, rust)', () => {
+  let tmpDir: string;
+
+  beforeEach(() => {
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'qa11x-polyglot-'));
+  });
+
+  afterEach(() => {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  describe('stackRegistry & dockerExec primitives', () => {
+    it('exposes all 15 digest-pinned stacks and primary QA services', () => {
+      expect(ALL_STACK_NAMES).toHaveLength(15);
+      for (const stack of ALL_STACK_NAMES) {
+        expect(isRegisteredStack(stack)).toBe(true);
+        const entry = getStackRegistryEntry(stack);
+        expect(entry.id).toBe(stack);
+        expect(entry.pinnedImage).toMatch(/@sha256:[0-9a-f]{64}$/);
+        expect(entry.primaryQaService.length).toBeGreaterThan(2);
+      }
+      expect(isRegisteredStack('cobol')).toBe(false);
+      expect(isRegisteredStack('__proto__')).toBe(false);
+      expect(Object.keys(STACK_REGISTRY)).toHaveLength(15);
+      for (const img of Object.values(PINNED_BASE_IMAGES)) {
+        expect(img).toMatch(/@sha256:[0-9a-f]{64}$/);
+      }
+      const services = getAllPrimaryQaServices();
+      expect(services).toEqual(
+        expect.arrayContaining(['qa-dotnet', 'qa-java', 'qa-go', 'qa-flutter', 'qa-rust'])
+      );
+    });
+
+    it('builds hardened docker run args with offline, read-only tmpfs, env, mounts, and extraFlags', () => {
+      expect(resolveCurrentUidGid()).toMatch(/^\d+:\d+$/);
+      expect(resolveOfflineMode(true)).toBe(true);
+      expect(resolveOfflineMode(false)).toBe(false);
+      const prevOffline = process.env.QA_OFFLINE;
+      try {
+        process.env.QA_OFFLINE = '1';
+        expect(resolveOfflineMode()).toBe(true);
+        delete process.env.QA_OFFLINE;
+        expect(resolveOfflineMode()).toBe(false);
+      } finally {
+        if (prevOffline === undefined) delete process.env.QA_OFFLINE;
+        else process.env.QA_OFFLINE = prevOffline;
+      }
+
+      const args = buildHardenedDockerRunArgs({
+        image: PINNED_BASE_IMAGES.rust,
+        command: ['cargo', 'test', '--locked'],
+        mounts: ['/src:/app:ro'],
+        env: { RUST_BACKTRACE: '1' },
+        workdir: '/app',
+        offline: true,
+        readOnly: true,
+        tmpfsExec: true,
+        uidGid: '1000:1000',
+        extraFlags: ['--cpus=2'],
+      });
+      for (const flag of HARDENED_DOCKER_RUN_FLAGS) {
+        expect(args).toContain(flag);
+      }
+      expect(args).toContain('--network');
+      expect(args).toContain('none');
+      expect(args).toContain('--read-only');
+      expect(args).toContain('/tmp:rw,exec,nosuid,nodev');
+      expect(args).toContain('QA_OFFLINE=1');
+      expect(args).toContain('RUST_BACKTRACE=1');
+      expect(args).toContain('/src:/app:ro');
+      expect(args).toContain('--cpus=2');
+      expect(args.slice(-3)).toEqual(['cargo', 'test', '--locked']);
+
+      const noExecArgs = buildHardenedDockerRunArgs({
+        image: PINNED_BASE_IMAGES.go,
+        command: ['go', 'test', './...'],
+        offline: false,
+        readOnly: true,
+        tmpfsExec: false,
+      });
+      expect(noExecArgs).not.toContain('--network');
+      expect(noExecArgs).toContain('/tmp:rw,noexec,nosuid,nodev');
+    });
+
+    it('reads sysfs safely and enforces atomic docker slot locks with stale/corrupt recovery', () => {
+      const missingPath = path.join(tmpDir, 'nonexistent-sysfs');
+      expect(readLinuxSysfsFileSafe(missingPath)).toBeNull();
+      const validFile = path.join(tmpDir, 'temp');
+      fs.writeFileSync(validFile, '45000\n', 'utf8');
+      expect(readLinuxSysfsFileSafe(validFile)).toBe('45000\n');
+      expect(readLinuxSysfsFileSafe(tmpDir)).toBeNull();
+
+      const lockDir = path.join(tmpDir, 'locks');
+      const lease1 = acquireDockerSlotSync({ stage: 'unit', lockDir, maxSlots: 1 });
+      expect(lease1).not.toBeNull();
+      expect(lease1?.slot).toBe(1);
+      const blocked = acquireDockerSlotSync({ stage: 'lint', lockDir, maxSlots: 1 });
+      expect(blocked).toBeNull();
+      lease1?.release();
+      lease1?.release();
+
+      const staleLock = path.join(lockDir, 'qa-11x-docker-slot-1.lock');
+      fs.writeFileSync(staleLock, JSON.stringify({ pid: 9999999, stage: 'old' }), 'utf8');
+      const recovered = acquireDockerSlotSync({ stage: 'unit', lockDir, maxSlots: 1 });
+      expect(recovered).not.toBeNull();
+      recovered?.release();
+
+      fs.writeFileSync(staleLock, '{invalid-json', 'utf8');
+      const recoveredCorrupt = acquireDockerSlotSync({ stage: 'unit', lockDir, maxSlots: 1 });
+      expect(recoveredCorrupt).not.toBeNull();
+      if (recoveredCorrupt) {
+        fs.unlinkSync(recoveredCorrupt.lockPath);
+        recoveredCorrupt.release();
+      }
+
+      const prevSlots = process.env.QA_MAX_CONCURRENT_CONTAINERS;
+      try {
+        process.env.QA_MAX_CONCURRENT_CONTAINERS = 'invalid';
+        const envLease1 = acquireDockerSlotSync({ stage: 'env-default', lockDir });
+        expect(envLease1?.slot).toBe(1);
+        envLease1?.release();
+
+        process.env.QA_MAX_CONCURRENT_CONTAINERS = '2';
+        const s1 = acquireDockerSlotSync({ stage: 'env-1', lockDir });
+        const s2 = acquireDockerSlotSync({ stage: 'env-2', lockDir });
+        expect(s1?.slot).toBe(1);
+        expect(s2?.slot).toBe(2);
+        s1?.release();
+        s2?.release();
+      } finally {
+        if (prevSlots === undefined) delete process.env.QA_MAX_CONCURRENT_CONTAINERS;
+        else process.env.QA_MAX_CONCURRENT_CONTAINERS = prevSlots;
+      }
+
+      const roDir = path.join(tmpDir, 'ro-locks');
+      fs.mkdirSync(roDir, { recursive: true });
+      fs.chmodSync(roDir, 0o500);
+      try {
+        expect(() => acquireDockerSlotSync({ stage: 'ro', lockDir: roDir, maxSlots: 1 })).toThrow();
+      } finally {
+        fs.chmodSync(roDir, 0o700);
+      }
+    });
+  });
+
+  describe('cleanWorkspace11x Java/Rust target/ L1 vs L2 preservation', () => {
+    it('purges target/ build caches while preserving target/site/jacoco, pit-reports, and karate-reports', async () => {
+      writeFile(tmpDir, 'target/classes/App.class', 'bytecode');
+      writeFile(tmpDir, 'target/debug/app', 'bin');
+      writeFile(tmpDir, 'target/site/jacoco/jacoco.xml', '<report/>');
+      writeFile(tmpDir, 'target/pit-reports/mutations.xml', '<mutations/>');
+      writeFile(tmpDir, 'target/karate-reports/karate-summary.html', '<html/>');
+      writeFile(tmpDir, 'bin/Debug/App.dll', 'dll');
+      writeFile(tmpDir, 'obj/Debug/App.cache', 'obj');
+      writeFile(tmpDir, '.dart_tool/package_config.json', '{}');
+
+      const dry = await cleanWorkspace11x(tmpDir, true, false);
+      expect(dry.preserved_reports).toEqual(
+        expect.arrayContaining(['target/site/jacoco', 'target/pit-reports', 'target/karate-reports'])
+      );
+
+      const applied = await cleanWorkspace11x(tmpDir, false, false);
+      expect(fs.existsSync(path.join(tmpDir, 'target/classes'))).toBe(false);
+      expect(fs.existsSync(path.join(tmpDir, 'target/debug'))).toBe(false);
+      expect(fs.existsSync(path.join(tmpDir, 'target/site/jacoco/jacoco.xml'))).toBe(true);
+      expect(fs.existsSync(path.join(tmpDir, 'target/pit-reports/mutations.xml'))).toBe(true);
+      expect(fs.existsSync(path.join(tmpDir, 'target/karate-reports/karate-summary.html'))).toBe(true);
+      expect(fs.existsSync(path.join(tmpDir, 'bin'))).toBe(false);
+      expect(fs.existsSync(path.join(tmpDir, 'obj'))).toBe(false);
+      expect(fs.existsSync(path.join(tmpDir, '.dart_tool'))).toBe(false);
+      expect(applied.preserved_reports).toEqual(
+        expect.arrayContaining(['target/site/jacoco', 'target/pit-reports', 'target/karate-reports'])
+      );
+
+      await cleanWorkspace11x(tmpDir, false, false, { includeReports: true });
+      expect(fs.existsSync(path.join(tmpDir, 'target/site/jacoco'))).toBe(false);
+
+      const csprojOnlyDir = path.join(tmpDir, 'dotnet-csproj-only');
+      writeFile(csprojOnlyDir, 'App.csproj', '<Project />\n');
+      writeFile(csprojOnlyDir, 'bin/Release/App.dll', 'dll');
+      await cleanWorkspace11x(csprojOnlyDir, false, false);
+      expect(fs.existsSync(path.join(csprojOnlyDir, 'bin'))).toBe(false);
+
+      const nonDotnetBinDir = path.join(tmpDir, 'plain-bin');
+      writeFile(nonDotnetBinDir, 'bin/helper.sh', '#!/bin/sh\n');
+      await cleanWorkspace11x(nonDotnetBinDir, false, false);
+      expect(fs.existsSync(path.join(nonDotnetBinDir, 'bin/helper.sh'))).toBe(true);
+    });
+  });
+
+  describe('inspectProjectConfig, quickstart, standardReadiness, toolsetFilter', () => {
+    it('detects dotnet, java (Maven + Gradle), go, flutter, and rust individually', async () => {
+      const cases: ReadonlyArray<readonly [string, string, string, string]> = [
+        ['dotnet-svc', 'App.csproj', '<Project Sdk="Microsoft.NET.Sdk.Web" />', 'dotnet'],
+        ['java-mvn', 'pom.xml', '<project><artifactId>demo</artifactId></project>', 'java'],
+        ['java-gradle', 'build.gradle.kts', 'plugins { java }', 'java'],
+        ['go-svc', 'go.mod', 'module example.com/demo\ngo 1.27\n', 'go'],
+        ['flutter-app', 'pubspec.yaml', 'name: demo\ndependencies:\n  flutter:\n    sdk: flutter\n', 'flutter'],
+        ['rust-svc', 'Cargo.toml', '[package]\nname = "demo"\nversion = "0.1.0"\n', 'rust'],
+      ];
+
+      for (const [dirName, manifestFile, content, expectedStack] of cases) {
+        const proj = path.join(tmpDir, dirName);
+        writeFile(proj, manifestFile, content);
+        const inspected = await inspectProjectConfig(proj);
+        expect(inspected.detected_stacks).toContain(expectedStack);
+        const profile = detectProjectStackProfile(proj);
+        expect(profile.stacks).toContain(expectedStack);
+        const readiness = evaluateStandard11xReadiness(proj, inspected.detected_stacks, [manifestFile]);
+        expect(readiness.effective_tier).toBeDefined();
+        const allowedAuto = resolveAllowedToolNames('auto', proj);
+        expect(allowedAuto?.has('inspect_project_config')).toBe(true);
+      }
+
+      const unreadableProj = path.join(tmpDir, 'unreadable-edge');
+      const lockedSub = path.join(unreadableProj, 'backend');
+      fs.mkdirSync(lockedSub, { recursive: true });
+      writeFile(unreadableProj, 'pubspec.yaml', 'name: blocked\n');
+      const lockedPubspec = path.join(unreadableProj, 'pubspec.yaml');
+      fs.chmodSync(lockedSub, 0o000);
+      fs.chmodSync(lockedPubspec, 0o000);
+      try {
+        const edgeInspected = await inspectProjectConfig(unreadableProj);
+        expect(edgeInspected.detected_stacks).not.toContain('flutter');
+        const edgeProfile = detectProjectStackProfile(unreadableProj);
+        expect(edgeProfile.stacks).not.toContain('dotnet');
+      } finally {
+        fs.chmodSync(lockedSub, 0o700);
+        fs.chmodSync(lockedPubspec, 0o600);
+      }
+    });
+  });
+
+  describe('composeFallback & coverageHarvest for all 5 polyglot stacks', () => {
+    it('resolves direct compose commands for dotnet, java (Maven & Gradle), go, flutter, and rust', () => {
+      const stages = ['lint', 'unit', 'mutation'] as const;
+
+      const dn = path.join(tmpDir, 'dn');
+      writeFile(dn, 'docker-compose.qa.yml', 'services:\n  qa-dotnet:\n    image: x\n');
+      writeFile(dn, 'App.csproj', '<Project />\n');
+      for (const st of stages) {
+        const cmds = resolveComposeDirectFallback(dn, st);
+        expect(cmds?.length).toBeGreaterThan(0);
+      }
+
+      const jm = path.join(tmpDir, 'jm');
+      writeFile(jm, 'docker-compose.qa.yml', 'services:\n  qa-java:\n    image: x\n');
+      writeFile(jm, 'pom.xml', '<project/>\n');
+      for (const st of stages) {
+        const cmds = resolveComposeDirectFallback(jm, st);
+        expect(cmds?.[0]?.join(' ')).toContain('mvn');
+      }
+
+      const jg = path.join(tmpDir, 'jg');
+      writeFile(jg, 'docker-compose.qa.yml', 'services:\n  qa-java:\n    image: x\n');
+      writeFile(jg, 'build.gradle', 'plugins {}\n');
+      for (const st of stages) {
+        const cmds = resolveComposeDirectFallback(jg, st);
+        expect(cmds?.[0]?.join(' ')).toContain('gradle');
+      }
+
+      const goDir = path.join(tmpDir, 'go');
+      writeFile(goDir, 'docker-compose.qa.yml', 'services:\n  qa-go:\n    image: x\n');
+      writeFile(goDir, 'go.mod', 'module ex\n');
+      for (const st of stages) {
+        const cmds = resolveComposeDirectFallback(goDir, st);
+        expect(cmds?.length).toBeGreaterThan(0);
+      }
+
+      const flDir = path.join(tmpDir, 'fl');
+      writeFile(flDir, 'docker-compose.qa.yml', 'services:\n  qa-flutter:\n    image: x\n');
+      writeFile(flDir, 'pubspec.yaml', 'name: app\n');
+      for (const st of stages) {
+        const cmds = resolveComposeDirectFallback(flDir, st);
+        expect(cmds?.length).toBeGreaterThan(0);
+      }
+
+      const rsDir = path.join(tmpDir, 'rs');
+      writeFile(rsDir, 'docker-compose.qa.yml', 'services:\n  qa-rust:\n    image: x\n');
+      writeFile(rsDir, 'Cargo.toml', '[package]\nname="app"\n');
+      for (const st of stages) {
+        const cmds = resolveComposeDirectFallback(rsDir, st);
+        expect(cmds?.length).toBeGreaterThan(0);
+      }
+      expect(resolveComposeDirectFallback(dn, 'e2e')).toBeNull();
+
+      const execOnlyDir = path.join(tmpDir, 'exec-only-compose');
+      writeFile(execOnlyDir, 'docker-compose.qa.yml', 'services:\n  qa-dotnet:\n    image: x\n');
+      fs.chmodSync(execOnlyDir, 0o100);
+      try {
+        expect(resolveComposeDirectFallback(execOnlyDir, 'unit')).toBeNull();
+      } finally {
+        fs.chmodSync(execOnlyDir, 0o700);
+      }
+    });
+
+    it('harvests JaCoCo XML (stripping DOCTYPE report), Go coverprofile, Rust cobertura, and .NET TestResults', () => {
+      writeFile(
+        tmpDir,
+        'target/site/jacoco/jacoco.xml',
+        '<?xml version="1.0"?>\n<!DOCTYPE report PUBLIC "-//JACOCO//DTD Report 1.1//EN" "report.dtd">\n<report name="demo"/>\n'
+      );
+      writeFile(tmpDir, 'coverage.out', 'mode: set\nexample.com/app/main.go:10.1,12.2 1 1\n');
+      writeFile(tmpDir, 'coverage/cobertura.xml', '<coverage line-rate="0.98"/>\n');
+      writeFile(tmpDir, 'TestResults/run.trx', '<TestRun/>\n');
+      writeFile(
+        tmpDir,
+        'TestResults/a1b2c3/coverage.cobertura.xml',
+        '<coverage line-rate="0.97"/>\n'
+      );
+
+      const harvested = harvestCoverageReports(tmpDir);
+      expect(harvested.length).toBeGreaterThanOrEqual(4);
+
+      const cacheDir = path.join(tmpDir, '.agents', '.cache', 'coverage');
+      const jacocoCached = fs.readFileSync(path.join(cacheDir, 'java-jacoco.xml'), 'utf8');
+      expect(jacocoCached).not.toContain('<!DOCTYPE');
+      expect(jacocoCached).toContain('<report name="demo"/>');
+      expect(fs.existsSync(path.join(cacheDir, 'go-coverage.out'))).toBe(true);
+      expect(fs.existsSync(path.join(cacheDir, 'dotnet-cobertura.xml'))).toBe(true);
+    });
+  });
+
+  describe('output-parsers polyglot coverage, test counts, errors, and mutation scores', () => {
+    it('parses Go, Rust, .NET, Java, and Flutter QA outputs accurately', () => {
+      const goOut = [
+        'ok  \texample.com/app/pkg\t0.042s\tcoverage: 96.4% of statements',
+        '--- PASS: TestHealth (0.00s)',
+        '--- FAIL: TestBroken (0.01s)',
+        'pkg/handler.go:42:12: ineffectual assignment to err (ineffassign)',
+        'Mutation Score: 88.50%',
+      ].join('\n');
+      const goParsed = parseQaOutput(goOut, '', 'unit', { exitCode: 1 });
+      expect(goParsed.coverage.percent).toBe(96.4);
+      expect(goParsed.failed_tests.some((t) => t.test_name.includes('TestBroken'))).toBe(true);
+      expect(goParsed.mutation_summary?.mutation_score).toBe(88.5);
+      expect(goParsed.linter_and_complexity_issues.length).toBeGreaterThan(0);
+
+      const rustOut = [
+        'test result: FAILED. 14 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out',
+        'TOTAL 120 4 96.67%',
+        'error[E0308]: mismatched types',
+        ' --> src/main.rs:15:10',
+        'warning: unused variable `x`',
+        ' --> src/lib.rs:4:9',
+        '18 caught, 2 missed, 0 unviable',
+      ].join('\n');
+      const rustParsed = parseQaOutput(rustOut, '', 'unit', { exitCode: 1 });
+      expect(rustParsed.tests_detected).toBe(16);
+      expect(rustParsed.coverage.percent).toBe(96.67);
+      expect(
+        rustParsed.linter_and_complexity_issues.some((e) => (e.file ?? '').includes('src/main.rs'))
+      ).toBe(true);
+      expect(
+        rustParsed.linter_and_complexity_issues.some((e) => (e.file ?? '').includes('src/lib.rs'))
+      ).toBe(true);
+      expect(rustParsed.mutation_summary?.mutation_score).toBe(90);
+
+      const dotnetOut = [
+        'Passed!  - Failed:     0, Passed:    25, Skipped:     0, Total:    25',
+        '| Total | 97.2% | 95.1% | 100% |',
+        'Program.cs(12,5): error CA2100: Review SQL queries for security vulnerabilities',
+        'The final mutation score is 91.25 %',
+      ].join('\n');
+      const dotnetParsed = parseQaOutput(dotnetOut, '', 'unit', { exitCode: 0 });
+      expect(dotnetParsed.tests_detected).toBe(25);
+      expect(dotnetParsed.coverage.percent).toBe(97.2);
+      expect(dotnetParsed.mutation_summary?.mutation_score).toBe(91.25);
+
+      const javaOut = [
+        '[INFO] Tests run: 18, Failures: 1, Errors: 0, Skipped: 0',
+        'Total 95.8% instruction coverage',
+        '>> Generated 20 mutations Killed 17 (85%)',
+        '[ERROR] src/main/java/App.java:[10,5] (design) Class should be final. [FinalClass]',
+        '[WARN] src/main/java/Bad.kt:[22] Missing newline [NewlineAtEndOfFile]',
+        '[WARN] short [x]',
+        '[ERROR] src/main/java/App.java:[10,5] bad rule [bad!rule]',
+        '[ERROR] notjava.txt:[10,5] wrong ext [SomeRule]',
+        '[ERROR] src/main/java/App.java:[10 unclosed [SomeRule]',
+        '[ERROR] src/main/java/App.java:[10,5] [EmptyMsgRule]',
+      ].join('\n');
+      const javaParsed = parseQaOutput(javaOut, '', 'unit', { exitCode: 1 });
+      expect(javaParsed.tests_detected).toBe(18);
+      expect(javaParsed.mutation_summary?.mutation_score).toBe(85);
+      expect(
+        javaParsed.linter_and_complexity_issues.some((e) => e.rule === 'java-FinalClass')
+      ).toBe(true);
+
+      const flutterOut = [
+        '00:03 +12 -1: Some tests failed.',
+        '  error • Undefined name • lib/main.dart:14:7 • undefined_identifier',
+      ].join('\n');
+      const flutterParsed = parseQaOutput(flutterOut, '', 'unit', { exitCode: 1 });
+      expect(flutterParsed.tests_detected).toBe(13);
+      expect(flutterParsed.linter_and_complexity_issues.length).toBeGreaterThan(0);
+    });
+  });
+
+  describe('auditTestPyramidGaps across all 5 polyglot stacks', () => {
+    it('audits layers and detects orphan source files for dotnet, java, go, flutter, and rust', async () => {
+      const rustProj = path.join(tmpDir, 'rust-pyr');
+      writeFile(rustProj, 'Cargo.toml', '[package]\nname = "demo"\nversion = "0.1.0"\n');
+      writeFile(rustProj, 'deny.toml', '[advisories]\n');
+      writeFile(rustProj, 'src/billing.rs', 'pub fn total() -> i32 { 42 }\n');
+      writeFile(rustProj, 'src/auth.rs', 'pub fn ok() -> bool { true }\n#[cfg(test)]\nmod tests {}\n');
+      const rustAudit = await auditTestPyramidGaps(rustProj, 'rust');
+      const rustOrphans = rustAudit.missing_test_inventory.orphan_source_files.map((o) => o.source_file);
+      expect(rustAudit.detected_stacks).toContain('rust');
+      expect(rustOrphans).toContain('src/billing.rs');
+      expect(rustOrphans).not.toContain('src/auth.rs');
+
+      const goProj = path.join(tmpDir, 'go-pyr');
+      writeFile(goProj, 'go.mod', 'module example.com/demo\ngo 1.27\n');
+      writeFile(goProj, '.golangci.yml', 'version: "2"\n');
+      writeFile(goProj, 'pkg/calc.go', 'package pkg\nfunc Add(a, b int) int { return a + b }\n');
+      writeFile(goProj, 'pkg/calc_test.go', 'package pkg\nfunc TestAdd() {}\n');
+      writeFile(goProj, 'pkg/orphan.go', 'package pkg\nfunc Sub(a, b int) int { return a - b }\n');
+      const goAudit = await auditTestPyramidGaps(goProj, 'go');
+      const goOrphans = goAudit.missing_test_inventory.orphan_source_files.map((o) => o.source_file);
+      expect(goAudit.detected_stacks).toContain('go');
+      expect(goOrphans).toContain('pkg/orphan.go');
+      expect(goOrphans).not.toContain('pkg/calc.go');
+
+      const flProj = path.join(tmpDir, 'fl-pyr');
+      writeFile(flProj, 'pubspec.yaml', 'name: app\ndependencies:\n  flutter:\n    sdk: flutter\n');
+      writeFile(flProj, 'analysis_options.yaml', 'include: package:flutter_lints/flutter.yaml\n');
+      writeFile(flProj, 'lib/widgets/card.dart', 'class CardWidget {}\n');
+      const flAudit = await auditTestPyramidGaps(flProj, 'flutter');
+      const flOrphans = flAudit.missing_test_inventory.orphan_source_files.map((o) => o.source_file);
+      expect(flAudit.detected_stacks).toContain('flutter');
+      expect(flOrphans).toContain('lib/widgets/card.dart');
+
+      const dnProj = path.join(tmpDir, 'dn-pyr');
+      writeFile(dnProj, 'App.csproj', '<Project Sdk="Microsoft.NET.Sdk" />\n');
+      writeFile(
+        dnProj,
+        'Directory.Build.props',
+        '<Project><PropertyGroup><AnalysisLevel>latest-all</AnalysisLevel></PropertyGroup></Project>\n'
+      );
+      writeFile(dnProj, 'stryker-config.json', '{"stryker-config":{"thresholds":{"break":80}}}\n');
+      writeFile(dnProj, 'Services/OrderService.cs', 'public class OrderService {}\n');
+      const dnAudit = await auditTestPyramidGaps(dnProj, 'dotnet');
+      const dnOrphans = dnAudit.missing_test_inventory.orphan_source_files.map((o) => o.source_file);
+      expect(dnAudit.detected_stacks).toContain('dotnet');
+      expect(dnOrphans).toContain('Services/OrderService.cs');
+
+      const jvProj = path.join(tmpDir, 'jv-pyr');
+      writeFile(jvProj, 'pom.xml', '<project><plugins><plugin>pitest</plugin></plugins></project>\n');
+      writeFile(jvProj, 'checkstyle.xml', '<module name="Checker"/>\n');
+      writeFile(jvProj, 'src/main/java/com/acme/OrderService.java', 'class OrderService {}\n');
+      const jvAudit = await auditTestPyramidGaps(jvProj, 'java');
+      const jvOrphans = jvAudit.missing_test_inventory.orphan_source_files.map((o) => o.source_file);
+      expect(jvAudit.detected_stacks).toContain('java');
+      expect(jvOrphans).toContain('src/main/java/com/acme/OrderService.java');
+
+      const bareRust = path.join(tmpDir, 'bare-rust-pyr');
+      writeFile(bareRust, 'pyproject.toml', '[tool.mypy]\nstrict = true\n');
+      writeFile(bareRust, 'Cargo.toml', '[package]\nname = "bare"\nversion = "0.1.0"\n');
+      writeFile(bareRust, 'src/lib.rs', 'pub fn bare() -> i32 { 1 }\n');
+      const bareAudit = await auditTestPyramidGaps(bareRust);
+      const strictTypingLayer = bareAudit.layers_audit.find(
+        (l) => l.layer_id === 'L02_STRICT_TYPING_COMPLEXITY'
+      );
+      expect(strictTypingLayer?.status).toBe('PARTIAL');
+    });
+  });
+
+  describe('certifyFrameworkParity & certify11xGate polyglot routes, Flutter widgets & ORM parity', () => {
+    it('extracts .NET, Java Spring, Go, Rust routes, Flutter Dio calls, and audits EF Core / JPA / Diesel ORM parity', async () => {
+      const dnRoutes = extractDotnetRoutes(
+        `[Route("api/[controller]/[action]")]\npublic class OrdersController : ControllerBase {\n  [HttpGet("{id}")]\n  public IActionResult GetById(int id) => Ok();\n}\napp.MapPost("/api/v1/checkout", () => Results.Ok());\n`,
+        'Controllers/OrdersController.cs'
+      );
+      expect(dnRoutes.map((r) => `${r.verb} ${r.path}`)).toEqual(
+        expect.arrayContaining(['GET /api/orders/getbyid/{id}', 'POST /api/v1/checkout'])
+      );
+
+      const jvRoutes = extractJavaSpringRoutes(
+        `@RestController\n@RequestMapping("/api/v1/users")\nclass UserController {\n  @GetMapping("/{id}") public void get() {}\n  @PostMapping public void create() {}\n}\n`,
+        'UserController.java'
+      );
+      expect(jvRoutes.map((r) => `${r.verb} ${r.path}`)).toEqual(
+        expect.arrayContaining(['GET /api/v1/users/{id}', 'POST /api/v1/users'])
+      );
+
+      const goRoutes = extractGoRoutes(
+        `mux.HandleFunc("GET /api/v1/items", list)\nr.POST("/api/v1/items", create)\n`,
+        'routes.go'
+      );
+      expect(goRoutes.map((r) => `${r.verb} ${r.path}`)).toEqual(
+        expect.arrayContaining(['GET /api/v1/items', 'POST /api/v1/items'])
+      );
+
+      const rsRoutes = extractRustRoutes(
+        `#[get("/api/v1/nodes")] async fn list() {}\nRouter::new().route("/api/v1/nodes", post(create).delete(remove));\n`,
+        'src/routes.rs'
+      );
+      expect(rsRoutes.map((r) => `${r.verb} ${r.path}`)).toEqual(
+        expect.arrayContaining(['GET /api/v1/nodes', 'POST /api/v1/nodes', 'DELETE /api/v1/nodes'])
+      );
+
+      const flCalls = extractFlutterHttpCalls(
+        `await dio.get('/api/v1/nodes');\nawait client.post('api/v1/items');\n`,
+        'lib/api.dart'
+      );
+      expect(flCalls).toHaveLength(2);
+      expect(flCalls[1]?.url).toBe('/api/v1/items');
+
+      const ormBroken = path.join(tmpDir, 'orm-broken');
+      writeFile(
+        ormBroken,
+        'Data/AppDbContext.cs',
+        'public class AppDbContext { public DbSet<Order> Orders { get; set; } }\n'
+      );
+      writeFile(ormBroken, 'src/main/java/Order.java', '@Entity public class Order {}\n');
+      writeFile(ormBroken, 'src/schema.rs', 'diesel::table! { orders (id) { id -> Int4, } }\n');
+      const brokenOrmRes = evaluatePolyglotOrmParity(ormBroken);
+      expect(brokenOrmRes.detected).toBe(true);
+      expect(brokenOrmRes.blockers).toHaveLength(3);
+
+      writeFile(ormBroken, 'Migrations/20260101_Init.cs', 'public partial class Init {}\n');
+      writeFile(ormBroken, 'src/main/resources/db/migration/V1__init.sql', 'CREATE TABLE orders(id INT);\n');
+      const okOrmRes = evaluatePolyglotOrmParity(ormBroken);
+      expect(okOrmRes.detected).toBe(true);
+      expect(okOrmRes.blockers).toHaveLength(0);
+
+      const polyGate = path.join(tmpDir, 'poly-gate');
+      writeFile(polyGate, 'pubspec.yaml', 'name: app\ndependencies:\n  flutter:\n    sdk: flutter\n');
+      writeFile(polyGate, 'lib/widgets/orphan_screen.dart', 'class OrphanScreen extends StatelessWidget {}\n');
+      writeFile(polyGate, 'go.mod', 'module ex\ngo 1.27\n');
+      writeFile(polyGate, 'internal/routes.go', 'package main\nfunc reg(r Router) { r.GET("/api/v1/orphan-go", h) }\n');
+      writeFile(
+        polyGate,
+        'src/main/java/UserController.java',
+        '@RestController\n@RequestMapping("/api/v1/java")\nclass UserController {\n  @GetMapping("/list") void list() {}\n}\n'
+      );
+      writeFile(
+        polyGate,
+        'Controllers/OrdersController.cs',
+        '[Route("api/[controller]")]\nclass OrdersController { [HttpGet] public void List() {} }\n'
+      );
+      writeFile(polyGate, 'Cargo.toml', '[package]\nname = "ex"\nversion = "0.1.0"\n');
+      writeFile(
+        polyGate,
+        'src/routes.rs',
+        '#[get("/api/v1/orphan-rust")] async fn list() {}\n'
+      );
+      const cert = await certify11xGate(polyGate, { strict: false });
+      expect(cert.checks.zero_orphan_ui_components).toBe(false);
+      expect(cert.checks.zero_orphan_api_endpoints).toBe(false);
+    });
+  });
+
+  describe('auditSecurityStigOwasp polyglot rules (SEC-03, SEC-04, SEC-10, QA-DOCKER-LOCK-01)', () => {
+    it('detects polyglot RCE, weak crypto/TLS bypass, Flutter SharedPreferences secrets, Rust unsafe, and missing lock flags', async () => {
+      writeFile(
+        tmpDir,
+        'Bad.java',
+        [
+          'class Bad {',
+          '  void f(String q) throws Exception {',
+          '    new ObjectInputStream(in).readObject();',
+          '    Runtime.getRuntime().exec(cmd);',
+          '    MessageDigest.getInstance("MD5");',
+          '    DocumentBuilderFactory.newInstance();',
+          '  }',
+          '}',
+        ].join('\n')
+      );
+      writeFile(
+        tmpDir,
+        'bad.go',
+        [
+          'package main',
+          'import "crypto/md5"',
+          'func run() {',
+          '  _ = exec.Command("sh", "-c", userInput)',
+          '  _ = &tls.Config{InsecureSkipVerify: true}',
+          '  _ = md5.New()',
+          '}',
+        ].join('\n')
+      );
+      writeFile(
+        tmpDir,
+        'bad.rs',
+        [
+          'fn bad() {',
+          '  let _ = Command::new("sh").arg("-c").arg(cmd);',
+          '  unsafe { std::ptr::null::<u8>().read(); }',
+          '  // SAFETY: verified non-null invariant',
+          '  unsafe { safe_ffi(); }',
+          '}',
+        ].join('\n')
+      );
+      writeFile(
+        tmpDir,
+        'Bad.cs',
+        [
+          'class Bad {',
+          '  void Run() {',
+          '    var bf = new BinaryFormatter();',
+          '    ctx.Orders.FromSqlRaw($"SELECT * FROM Orders WHERE Id = {id}");',
+          '  }',
+          '}',
+        ].join('\n')
+      );
+      writeFile(
+        tmpDir,
+        'lib/bad.dart',
+        [
+          'void bad(SharedPreferences prefs, HttpClient client) {',
+          '  Process.run("sh", ["-c", input], runInShell: true);',
+          '  client.badCertificateCallback = (cert, host, port) => true;',
+          '  prefs.setString("auth_token", jwt);',
+          '}',
+        ].join('\n')
+      );
+      writeFile(tmpDir, 'Cargo.lock', 'version = 3\n');
+      writeFile(tmpDir, 'packages.lock.json', '{"version":1}\n');
+      writeFile(tmpDir, 'go.mod', 'module example.com/app\ngo 1.27\n');
+      writeFile(tmpDir, 'pubspec.lock', 'packages: {}\n');
+      writeFile(
+        tmpDir,
+        'Dockerfile',
+        [
+          'FROM sinfallas/base-rust:stable@sha256:f7ff83096f4243743a3844ec387122d73e5a1e60e155d0aa36df0780c2e3d68b',
+          'RUN cargo build --release',
+          'RUN dotnet restore',
+          'RUN go build ./...',
+          'RUN flutter pub get',
+        ].join('\n')
+      );
+
+      const report = await auditSecurityStigOwasp(tmpDir);
+      const ids = new Set(report.findings.map((f) => f.rule_id));
+      expect(ids.has('SEC-03')).toBe(true);
+      expect(ids.has('SEC-04')).toBe(true);
+      expect(ids.has('SEC-10')).toBe(true);
+      expect(ids.has('QA-DOCKER-LOCK-01')).toBe(true);
+      const rustUnsafeFindings = report.findings.filter(
+        (f) => f.rule_id === 'SEC-03' && f.file === 'bad.rs' && f.message.toLowerCase().includes('unsafe')
+      );
+      expect(rustUnsafeFindings).toHaveLength(1);
+    });
+  });
+
+  describe('analyze_ecosystem_specs polyglot extractors (Java, Go, Rust, Flutter, .NET)', () => {
+    it('extracts endpoints, models, enums, views, and cross-repo links across all 5 new ecosystems', async () => {
+      const ws = path.join(tmpDir, 'workspace');
+      const outDir = 'analysis-out';
+
+      writeFile(ws, 'java-orders/pom.xml', '<project><artifactId>java-orders</artifactId></project>\n');
+      writeFile(
+        ws,
+        'java-orders/src/main/java/com/acme/OrderController.java',
+        [
+          'package com.acme;',
+          '// Java Spring controller fixture',
+          '@RestController',
+          '@RequestMapping("/api/v1/orders")',
+          'public class OrderController {',
+          '  @GetMapping("/{id}")',
+          '  public OrderDto getOrder(@PathVariable String id) { return null; }',
+          '  @GetMapping("/{id}")',
+          '  public OrderDto dupOrder(@PathVariable String id) { return null; }',
+          '  @PostMapping',
+          '  public OrderDto createOrder() { return null; }',
+          '}',
+          '@Entity',
+          '@Table(name = "orders")',
+          'public class OrderEntity {',
+          '  private final Long id;',
+          '  private String status;',
+          '}',
+          'public class EmptyDto {',
+          '}',
+          'public class EmptyDto {',
+          '}',
+          'public enum OrderStatus { PENDING, PAID, CANCELLED }',
+          'public enum OrderStatus {',
+          '  PENDING,',
+          '  CLOSED;',
+          '}',
+        ].join('\n')
+      );
+
+      writeFile(ws, 'go-inventory/go.mod', 'module example.com/inventory\ngo 1.27\n');
+      writeFile(
+        ws,
+        'go-inventory/main.go',
+        [
+          'package main',
+          '// Go inventory handlers',
+          'type StockItem struct {',
+          '  ID string `json:"id"`',
+          '  Qty int `json:"qty"`',
+          '  Note *string',
+          '}',
+          'type EmptyStock struct {',
+          '}',
+          'func setup(r *gin.Engine) {',
+          '  mux.HandleFunc("GET /api/v1/health", healthCheck)',
+          '  r.GET("/api/v1/stock/:sku", getStock)',
+          '  r.POST("/api/v1/stock", reserveStock)',
+          '}',
+        ].join('\n')
+      );
+
+      writeFile(ws, 'rust-ledger/Cargo.toml', '[package]\nname = "rust-ledger"\nversion = "0.1.0"\n');
+      writeFile(
+        ws,
+        'rust-ledger/src/main.rs',
+        [
+          '// Rust ledger service',
+          '#[derive(Serialize)]',
+          'pub struct LedgerEntry {',
+          '  // field comment',
+          '  pub id: i64,',
+          '  pub(crate) notes: Option<String>,',
+          '  amount: i64,',
+          '}',
+          'struct EmptyLedger {',
+          '}',
+          'pub enum EntryKind { Debit, Credit }',
+          '#[get("/api/v1/ledger")]',
+          'async fn list_entries() {}',
+          'fn router() { Router::new().route("/api/v1/ledger/{id}", post(add_entry).delete(del_entry)); }',
+        ].join('\n')
+      );
+
+      writeFile(ws, 'web-vue/package.json', '{"name":"web-vue","dependencies":{"vue":"^3.5.0"}}\n');
+      writeFile(ws, 'web-vue/src/App.vue', '<template><div/></template>\n');
+      const lockedJava = path.join(ws, 'java-orders/src/main/java/com/acme/Locked.java');
+      writeFile(ws, 'java-orders/src/main/java/com/acme/Locked.java', 'class Locked {}\n');
+      fs.chmodSync(lockedJava, 0o000);
+
+      writeFile(ws, 'dotnet-billing/Billing.csproj', '<Project Sdk="Microsoft.NET.Sdk.Web" />\n');
+      writeFile(
+        ws,
+        'dotnet-billing/Controllers/InvoicesController.cs',
+        [
+          '[ApiController]',
+          '[Route("api/[controller]/[action]")]',
+          'public class InvoicesController : ControllerBase {',
+          '  [HttpGet("{id}")]',
+          '  public IActionResult Fetch(int id) => Ok();',
+          '}',
+        ].join('\n')
+      );
+
+      writeFile(
+        ws,
+        'flutter-mobile/pubspec.yaml',
+        'name: mobile_client\ndependencies:\n  flutter:\n    sdk: flutter\n  dio: ^5.0.0\n'
+      );
+      writeFile(
+        ws,
+        'flutter-mobile/lib/orders_screen.dart',
+        [
+          '// Flutter screen fixture',
+          'class OrdersScreen extends StatelessWidget {',
+          '  Future<void> load(Dio dio) async {',
+          '    final ref = dio.get;',
+          '    await dio.post(dynamicVar);',
+          "    await dio.get('/api/v1/orders/42');",
+          "    await dio.post('/api/v1/stock');",
+          "    await dio.get('/api/v1/ledger');",
+          '  }',
+          '}',
+          "final route = GoRoute(path: '/orders', builder: (_, __) => OrdersScreen());",
+        ].join('\n')
+      );
+
+      const nonFlutter = extractFlutterConsumerArtifacts(
+        {
+          slug: 'rust-only',
+          name: 'rust-only',
+          relativePath: 'rust-ledger',
+          absPath: path.join(ws, 'rust-ledger'),
+          stacks: ['rust'],
+          role: 'api',
+          hasOpenApi: false,
+          manifestFiles: ['Cargo.toml'],
+        },
+        {
+          channel: 'mobile',
+          defaultPrefix: '',
+          envPrefixByKey: new Map(),
+          parseConsumerCallUrl: () => null,
+        }
+      );
+      expect(nonFlutter.calls).toHaveLength(0);
+      expect(nonFlutter.views).toHaveLength(0);
+
+      let result;
+      try {
+        result = await runAnalyzeEcosystemSpecs({
+          workspaceRoot: ws,
+          outputDir: outDir,
+          buildGraphs: false,
+          detailLevel: 'deep',
+          generateSkeletons: false,
+          generateOpenApi: 'never',
+          generateImpactExplorer: false,
+        });
+      } finally {
+        fs.chmodSync(lockedJava, 0o600);
+      }
+
+      const invAbs = path.isAbsolute(result.inventory_path)
+        ? result.inventory_path
+        : path.join(ws, result.inventory_path);
+      const inv = JSON.parse(fs.readFileSync(invAbs, 'utf8')) as {
+        projects: Array<{
+          slug: string;
+          stacks: string[];
+          endpoints: Array<{ project_slug: string; method: string; normalized_path: string }>;
+          consumer_calls: Array<{ project_slug: string; method: string; normalized_path: string }>;
+          models: Array<{ name: string }>;
+          enums: Array<{ name: string }>;
+          ui_views: Array<{ name: string }>;
+        }>;
+      };
+
+      const bySlug = new Map(inv.projects.map((p) => [p.slug, p]));
+      expect(inv.projects.map((p) => p.slug).sort((a, b) => a.localeCompare(b))).toEqual([
+        'dotnet-billing',
+        'flutter-mobile',
+        'go-inventory',
+        'java-orders',
+        'rust-ledger',
+        'web-vue',
+      ]);
+      expect(
+        bySlug
+          .get('java-orders')
+          ?.endpoints.some((e) => e.method === 'GET' && e.normalized_path === '/api/v1/orders/{param}')
+      ).toBe(true);
+      expect(
+        bySlug
+          .get('go-inventory')
+          ?.endpoints.some((e) => e.method === 'POST' && e.normalized_path === '/api/v1/stock')
+      ).toBe(true);
+      expect(
+        bySlug
+          .get('rust-ledger')
+          ?.endpoints.some((e) => e.method === 'GET' && e.normalized_path === '/api/v1/ledger')
+      ).toBe(true);
+      expect(
+        bySlug
+          .get('dotnet-billing')
+          ?.endpoints.some((e) => e.normalized_path === '/api/invoices/fetch/{param}')
+      ).toBe(true);
+      expect(bySlug.get('flutter-mobile')?.consumer_calls.length ?? 0).toBeGreaterThanOrEqual(3);
+      expect(bySlug.get('java-orders')?.models.some((m) => m.name === 'OrderEntity')).toBe(true);
+      expect(bySlug.get('go-inventory')?.models.some((m) => m.name === 'StockItem')).toBe(true);
+      expect(bySlug.get('rust-ledger')?.models.some((m) => m.name === 'LedgerEntry')).toBe(true);
+      expect(bySlug.get('java-orders')?.enums.some((e) => e.name === 'OrderStatus')).toBe(true);
+      expect(bySlug.get('rust-ledger')?.enums.some((e) => e.name === 'EntryKind')).toBe(true);
+      expect(bySlug.get('flutter-mobile')?.ui_views.some((v) => v.name === 'OrdersScreen')).toBe(true);
+    });
+  });
+});

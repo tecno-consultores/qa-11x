@@ -1,0 +1,24 @@
+root = true
+
+[*.cs]
+indent_style = space
+indent_size = 4
+end_of_line = lf
+insert_final_newline = true
+charset = utf-8
+
+# SDK-native Roslyn security analyzers enforced as build errors (Standard 11X / D10)
+dotnet_diagnostic.CA2100.severity = error
+dotnet_diagnostic.CA3001.severity = error
+dotnet_diagnostic.SYSLIB0011.severity = error
+dotnet_diagnostic.CA5350.severity = error
+dotnet_diagnostic.CA5351.severity = error
+dotnet_diagnostic.CA5394.severity = error
+dotnet_diagnostic.CA5359.severity = error
+dotnet_diagnostic.CA5397.severity = error
+
+# Complexity & maintainability guardrails
+dotnet_diagnostic.CA1502.severity = error
+dotnet_diagnostic.CA1505.severity = warning
+dotnet_diagnostic.CA1506.severity = warning
+dotnet_diagnostic.IDE0005.severity = warning

@@ -1,0 +1,12 @@
+# Standard 11X Rust gitignore
+target/
+mutants.out/
+coverage/
+coverage.xml
+reports/
+**/*.rs.bk
+.env
+.env.*
+!.env.example
+ACTIVE_TASK.md
+.task_scratchpad.md

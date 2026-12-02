@@ -1,0 +1,14 @@
+# Standard 11X Flutter / Dart gitignore
+.dart_tool/
+.packages
+build/
+coverage/
+mutation-report/
+reports/
+.flutter-plugins
+.flutter-plugins-dependencies
+.env
+.env.*
+!.env.example
+ACTIVE_TASK.md
+.task_scratchpad.md

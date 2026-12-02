@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)
 
 import { z } from 'zod';
+import { ALL_STACK_NAMES } from './utils/stackRegistry.js';
 
 export interface ManifestFileEntry {
   path: string;
@@ -34,18 +35,7 @@ export interface Manifest {
   agent_governance_files: ManifestFileEntry[];
 }
 
-export const StackNameSchema = z.enum([
-  'python',
-  'fastapi',
-  'node-backend',
-  'vue3',
-  'react-frontend',
-  'bash-scripts',
-  'php',
-  'mobile-appium',
-  'ai-evals',
-  'vibe-rescue',
-]);
+export const StackNameSchema = z.enum(ALL_STACK_NAMES);
 export type StackName = z.infer<typeof StackNameSchema>;
 
 export const OutputLanguageModeSchema = z.enum(['auto', 'es', 'en']);

@@ -18,7 +18,7 @@ Instead of testing MCP tools solely through isolated unit tests, the [`run-examp
    - `blueprint://core/philosophy`
    - `blueprint://security/disa-owasp-22`
    - `blueprint://database/postgres-rls-worm`
-   - `blueprint://{stack}/readme` (`fastapi` and `vue3` among the 10 stacks)
+   - `blueprint://{stack}/readme` (`fastapi` and `vue3` among the 15 stacks)
    - `blueprint://ui/refactoring-ui/{topic}` (`hierarchy`)
    - `blueprint://core/active-task-template`
    - `blueprint://core/cleanup-script`

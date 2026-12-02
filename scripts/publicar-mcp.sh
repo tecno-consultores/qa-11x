@@ -18,8 +18,8 @@ SKIP_TESTS=false
 PUBLISH_REGISTRY=false
 REGISTRY_ONLY=false
 CLI_OTP=""
-IMAGE_NAME="sinfallas/base-node-ionic:26@sha256:275f3d8bbfef87f4e836e4f77d92c0d199821154079b050eaef53ce33ae6de60"
-PY_IMAGE_NAME="sinfallas/base-python-uv:3.15@sha256:b5323179c6278cef2775d870fdfb4628f19ec2567430de8774889867961018c4"
+IMAGE_NAME="sinfallas/base-node-ionic:26@sha256:4d5e0875682fc64f5063940093a24c422968662fe79a4555fb42fd4ecf1686a4"
+PY_IMAGE_NAME="sinfallas/base-python-uv:3.15@sha256:74c174a5e7f7eaa76a37f76e299ef0262e072e2c892b15fd4b4273c6f7a6175d"
 MCP_REGISTRY_URL="${MCP_REGISTRY_URL:-https://registry.modelcontextprotocol.io}"
 MCP_PUBLISHER_VERSION="v1.8.16"
 MCP_PUBLISHER_SHA256_AMD64="6e2f799550cf843c6fd3350498d56cc49be3dc0af1e6237eb0e6435c7a9d5c05"
@@ -380,7 +380,7 @@ for extra_file in lefthook.yml gemini-extension.json GEMINI_EXTENSION.md; do
     MCP_EXTRA_VOLS+=(-v "${REPO_ROOT}/${extra_file}:/${extra_file}:ro")
   fi
 done
-for dir in mobile-appium vibe-rescue .github architecture .agents hooks .claude-plugin fastapi python node-backend vue3 react-frontend php bash-scripts ai-evals; do
+for dir in mobile-appium vibe-rescue .github architecture .agents hooks .claude-plugin fastapi python node-backend vue3 react-frontend php bash-scripts ai-evals dotnet java go flutter rust; do
   if [ -d "${REPO_ROOT}/${dir}" ]; then
     MCP_EXTRA_VOLS+=(-v "${REPO_ROOT}/${dir}:/${dir}:ro")
   fi

@@ -50,7 +50,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="${QA11X_REPO_ROOT:-$(cd "${SCRIPT_DIR}/.." && pwd)}"
 CURRENT_UID="$(id -u)"
 CURRENT_GID="$(id -g)"
-PY_QA_IMAGE="${QA_PY_IMAGE:-sinfallas/base-python-uv:3.15@sha256:b5323179c6278cef2775d870fdfb4628f19ec2567430de8774889867961018c4}"
+PY_QA_IMAGE="${QA_PY_IMAGE:-sinfallas/base-python-uv:3.15@sha256:74c174a5e7f7eaa76a37f76e299ef0262e072e2c892b15fd4b4273c6f7a6175d}"
 
 run_example_backend_python_qa() {
   local example_root="$1"
@@ -133,7 +133,7 @@ if [ "${VERIFY_TARBALL_ONLY}" = true ]; then
     verify_tarball_cli
     exit $?
   fi
-  NODE_QA_IMAGE="${QA_NODE_IMAGE:-sinfallas/base-node-ionic:26@sha256:275f3d8bbfef87f4e836e4f77d92c0d199821154079b050eaef53ce33ae6de60}"
+  NODE_QA_IMAGE="${QA_NODE_IMAGE:-sinfallas/base-node-ionic:26@sha256:4d5e0875682fc64f5063940093a24c422968662fe79a4555fb42fd4ecf1686a4}"
   exec docker run --rm --network none --restart=no --security-opt=no-new-privileges:true \
     -u "${CURRENT_UID}:${CURRENT_GID}" \
     -e HOME=/tmp \

@@ -324,6 +324,124 @@ EOF
   done
 }
 
+@test "limpieza.sh stacks poliglotas (dotnet, java, go, flutter, rust): 3 niveles, preservacion target/ L2 y --docker-prune --yes" {
+  local poly_docker_log="${BATS_TEST_TMPDIR}/poly_docker.log"
+  cat >"${FAKE_BIN}/docker" <<EOF
+#!/usr/bin/env bash
+printf '%s\n' "\$*" >>"${poly_docker_log}"
+if [ "\${1:-}" = "compose" ] && [ "\${2:-}" = "--profile" ]; then
+  exit 1
+fi
+exit 0
+EOF
+  chmod +x "${FAKE_BIN}/docker"
+
+  for stack in dotnet java go flutter rust; do
+    stack_dir="${BATS_TEST_TMPDIR}/${stack}"
+    mkdir -p "${stack_dir}/graphify-out/cache" "${stack_dir}/.trivycache" \
+      "${stack_dir}/.agents/proposals" "${stack_dir}/.agents/backups" \
+      "${stack_dir}/reports" "${stack_dir}/coverage" "${stack_dir}/TestResults" \
+      "${stack_dir}/bin" "${stack_dir}/obj" "${stack_dir}/StrykerOutput" \
+      "${stack_dir}/.gradle" "${stack_dir}/target/classes" "${stack_dir}/target/site/jacoco" \
+      "${stack_dir}/target/pit-reports" "${stack_dir}/target/karate-reports" \
+      "${stack_dir}/build/tmp" "${stack_dir}/build/reports" \
+      "${stack_dir}/.gocache" "${stack_dir}/.golangci-cache" \
+      "${stack_dir}/.dart_tool" "${stack_dir}/mutation-report" \
+      "${stack_dir}/mutants.out"
+    cp "${REPO_ROOT}/${stack}/limpieza.sh" "${stack_dir}/limpieza.sh"
+    chmod +x "${stack_dir}/limpieza.sh"
+    echo "{}" >"${stack_dir}/graphify-out/graph.json"
+    echo "tmp" >"${stack_dir}/graphify-out/junk.tmp"
+    echo "rep" >"${stack_dir}/reports/r.txt"
+    echo "jac" >"${stack_dir}/target/site/jacoco/jacoco.xml"
+
+    run env HOME="${FAKE_HOME}" TMPDIR="${FAKE_TMP}" PATH="${FAKE_BIN}:/usr/bin:/bin" LC_ALL=C "${stack_dir}/limpieza.sh" --help
+    assert_success
+    assert_output --partial "--include-reports"
+
+    run env HOME="${FAKE_HOME}" TMPDIR="${FAKE_TMP}" PATH="${FAKE_BIN}:/usr/bin:/bin" LC_ALL=C "${stack_dir}/limpieza.sh" --opcion-invalida
+    assert_failure 1
+
+    run env HOME="${FAKE_HOME}" TMPDIR="${FAKE_TMP}" PATH="${FAKE_BIN}:/usr/bin:/bin" LC_ALL=C "${stack_dir}/limpieza.sh" --docker-prune --quiet
+    assert_failure 1
+
+    # Nivel 1: purga cachés técnicas, preserva reportes humanos (incl. target/site/jacoco en Java/Rust)
+    : >"${poly_docker_log}"
+    run env HOME="${FAKE_HOME}" TMPDIR="${FAKE_TMP}" PATH="${FAKE_BIN}:/usr/bin:/bin" LC_ALL=C "${stack_dir}/limpieza.sh" --quiet
+    assert_success
+    [ ! -d "${stack_dir}/.trivycache" ]
+    [ ! -f "${stack_dir}/graphify-out/junk.tmp" ]
+    [ -f "${stack_dir}/graphify-out/graph.json" ]
+    [ -d "${stack_dir}/reports" ]
+    case "${stack}" in
+      dotnet)
+        [ ! -d "${stack_dir}/bin" ]
+        [ ! -d "${stack_dir}/obj" ]
+        [ ! -d "${stack_dir}/StrykerOutput" ]
+        [ -d "${stack_dir}/TestResults" ]
+        ;;
+      java)
+        [ ! -d "${stack_dir}/.gradle" ]
+        [ ! -d "${stack_dir}/target/classes" ]
+        [ -f "${stack_dir}/target/site/jacoco/jacoco.xml" ]
+        [ -d "${stack_dir}/target/pit-reports" ]
+        [ -d "${stack_dir}/build/reports" ]
+        ;;
+      go)
+        [ ! -d "${stack_dir}/.gocache" ]
+        [ ! -d "${stack_dir}/.golangci-cache" ]
+        [ -d "${stack_dir}/coverage" ]
+        ;;
+      flutter)
+        [ ! -d "${stack_dir}/.dart_tool" ]
+        [ -d "${stack_dir}/coverage" ]
+        [ -d "${stack_dir}/mutation-report" ]
+        ;;
+      rust)
+        [ ! -d "${stack_dir}/mutants.out" ]
+        [ ! -d "${stack_dir}/target/classes" ]
+        [ -d "${stack_dir}/target/karate-reports" ]
+        [ -d "${stack_dir}/coverage" ]
+        ;;
+    esac
+    run grep -F -- "--rmi local" "${poly_docker_log}"
+    assert_failure
+
+    # Nivel 2: --include-reports purga reportes humanos preservando Nivel 3 e imágenes Docker
+    : >"${poly_docker_log}"
+    run env HOME="${FAKE_HOME}" TMPDIR="${FAKE_TMP}" PATH="${FAKE_BIN}:/usr/bin:/bin" LC_ALL=C "${stack_dir}/limpieza.sh" --include-reports --quiet
+    assert_success
+    [ ! -d "${stack_dir}/reports" ]
+    [ -d "${stack_dir}/.agents/proposals" ]
+    run grep -F -- "--rmi local" "${poly_docker_log}"
+    assert_failure
+
+    # Nivel 3: --deep purga estado persistente SIN --rmi local
+    : >"${poly_docker_log}"
+    run env HOME="${FAKE_HOME}" TMPDIR="${FAKE_TMP}" PATH="${FAKE_BIN}:/usr/bin:/bin" LC_ALL=C "${stack_dir}/limpieza.sh" --deep --quiet
+    assert_success
+    [ ! -d "${stack_dir}/.agents/proposals" ]
+    [ ! -d "${stack_dir}/.agents/backups" ]
+    run grep -F -- "--rmi local" "${poly_docker_log}"
+    assert_failure
+
+    # --docker-prune --yes aplica --rmi local + hook local no-symlink
+    printf 'printf "poly-hook-ok\\n" >"%s/.poly_hook_ran"\n' "${stack_dir}" >"${stack_dir}/.agents/limpieza.local.sh"
+    : >"${poly_docker_log}"
+    run env HOME="${FAKE_HOME}" TMPDIR="${FAKE_TMP}" PATH="${FAKE_BIN}:/usr/bin:/bin" LC_ALL=C "${stack_dir}/limpieza.sh" --docker-prune --yes
+    assert_success
+    run grep -F -- "--rmi local" "${poly_docker_log}"
+    assert_success
+    [ -f "${stack_dir}/.poly_hook_ran" ]
+    rm -f "${stack_dir}/.poly_hook_ran" "${stack_dir}/.agents/limpieza.local.sh"
+    printf 'printf "pwned"\n' >"${BATS_TEST_TMPDIR}/outside_poly_${stack}_hook.sh"
+    ln -s "${BATS_TEST_TMPDIR}/outside_poly_${stack}_hook.sh" "${stack_dir}/.agents/limpieza.local.sh"
+    run env HOME="${FAKE_HOME}" TMPDIR="${FAKE_TMP}" PATH="${FAKE_BIN}:/usr/bin:/bin" LC_ALL=C "${stack_dir}/limpieza.sh" --quiet
+    assert_success
+    [ ! -f "${stack_dir}/.poly_hook_ran" ]
+  done
+}
+
 @test "limpieza.sh: --deep desacoplado de poda Docker, --docker-prune fail-fast sin --yes y poda acotada al proyecto con --yes" {
   local docker_log="${BATS_TEST_TMPDIR}/limpieza_docker.log"
   : >"${docker_log}"

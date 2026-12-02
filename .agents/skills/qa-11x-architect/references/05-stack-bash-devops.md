@@ -8,7 +8,7 @@ This reference provides technical standards, testing directives, and ephemeral D
 
 ## 1. Zero-Contamination Runtime & Docker Environment
 
-All shell testing and linting MUST execute strictly inside `sinfallas/base-bash-qa@sha256:ddc1e977fdfecfebd8d55b2cb0abeff1597cd18b12b5ac442131f9f7efc889e2` (`Rule Zero`).
+All shell testing and linting MUST execute strictly inside `sinfallas/base-bash-qa@sha256:a8f15e0f0dd31ed0184f6ba9e7d7a096c27b6e1c5a19cac35c277a50145dab8e` (`Rule Zero`).
 - Preinstalled tools in image: `bats`, `kcov`, `shellcheck`, `shfmt`, and BATS libraries in `/opt/bats-libs/` (`bats-support`, `bats-assert`, `bats-mock`).
 - Never execute destructive or environment-altering scripts directly on the host machine.
 

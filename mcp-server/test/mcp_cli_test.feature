@@ -798,7 +798,7 @@ Feature: Validación BDD de Contratos y Comportamiento del MCP Server y CLI (@si
 
     * def mcpCompose = karate.readAsString(mcpRoot + '/docker-compose.qa.yml')
     * assert mcpCompose.contains('pnpm-store-init:')
-    * assert mcpCompose.contains('["chmod", "-R", "a+rwX", "/pnpm"]')
+    * assert mcpCompose.contains('chmod -R a+rwX /pnpm && mkdir -p /pnpm/store && chmod -R a+rwX /pnpm')
     * assert mcpCompose.contains('pnpm_config_store_dir: /pnpm/store')
     * assert mcpCompose.contains('user: "${QA_UID:-1000}:${QA_GID:-1000}"')
 
@@ -1005,7 +1005,7 @@ Feature: Validación BDD de Contratos y Comportamiento del MCP Server y CLI (@si
     * match skillsllm.mcp_capabilities.resources_count == 13
     * match skillsllm.mcp_capabilities.tools == '#[20]'
     * match skillsllm.mcp_capabilities.resources == '#[13]'
-    * match skillsllm.blueprints == '#[10]'
+    * match skillsllm.blueprints == '#[15]'
     * match skillsllm.skills == '#[12]'
     * def agenticskills = karate.readAsString(repoRoot + '/catalogs/agenticskills-submission.md')
     * assert agenticskills.contains(pkg.version)
@@ -1380,10 +1380,10 @@ Feature: Validación BDD de Contratos y Comportamiento del MCP Server y CLI (@si
     * assert readmeEs41.contains('QA11X_WORKSPACE_ROOTS')
     * assert readmeEs41.contains('dry_run` es `true` por defecto')
 
-  Scenario: 42. Contratos Fase 4 (F4.5-F4.7) — Manifiesto 10 Stacks, Descripciones en Ingles, SECURITY.md y Clarificacion 10 Stacks / 12 Entornos
-    * def expectedStacks42 = ['python', 'fastapi', 'node-backend', 'vue3', 'react-frontend', 'bash-scripts', 'php', 'mobile-appium', 'ai-evals', 'vibe-rescue']
+  Scenario: 42. Contratos Fase 4 (F4.5-F4.7) — Manifiesto 15 Stacks, Descripciones en Ingles, SECURITY.md y Clarificacion 15 Stacks / 17 Entornos
+    * def expectedStacks42 = ['python', 'fastapi', 'node-backend', 'vue3', 'react-frontend', 'bash-scripts', 'php', 'mobile-appium', 'ai-evals', 'vibe-rescue', 'dotnet', 'java', 'go', 'flutter', 'rust']
     * def stackKeys42 = karate.keysOf(manifest.stacks)
-    * match stackKeys42 == '#[10]'
+    * match stackKeys42 == '#[15]'
     * match stackKeys42 contains only expectedStacks42
 
     * def isValidStack42 =
@@ -1404,30 +1404,39 @@ Feature: Validación BDD de Contratos y Comportamiento del MCP Server y CLI (@si
       }
       """
     * def validStacks42 = karate.filter(expectedStacks42, isValidStack42)
-    * match validStacks42 == '#[10]'
+    * match validStacks42 == '#[15]'
 
     * def govPaths42 = karate.map(manifest.agent_governance_files, function(x) { return x.path })
     * match govPaths42 contains 'SECURITY.md'
     * match govPaths42 contains 'SECURITY.es.md'
 
     * def typesTs42 = karate.readAsString(mcpRoot + '/src/types.ts')
-    * assert typesTs42.includes("'ai-evals'") || typesTs42.includes('"ai-evals"')
-    * assert typesTs42.includes("'mobile-appium'") || typesTs42.includes('"mobile-appium"')
-    * assert typesTs42.includes("'vibe-rescue'") || typesTs42.includes('"vibe-rescue"')
+    * def registryTs42 = karate.readAsString(mcpRoot + '/src/utils/stackRegistry.ts')
+    * assert typesTs42.includes('ALL_STACK_NAMES')
+    * assert registryTs42.includes("'ai-evals'")
+    * assert registryTs42.includes("'mobile-appium'")
+    * assert registryTs42.includes("'vibe-rescue'")
+    * assert registryTs42.includes("'dotnet'")
+    * assert registryTs42.includes("'java'")
+    * assert registryTs42.includes("'go'")
+    * assert registryTs42.includes("'flutter'")
+    * assert registryTs42.includes("'rust'")
 
     * def govDoc42 = karate.readAsString(repoRoot + '/docs/05_ARQUITECTURA_Y_GOBERNANZA_AGENTES_IA.md')
-    * assert govDoc42.includes('12 matrix environments')
+    * assert govDoc42.includes('17 matrix environments')
     * assert govDoc42.includes('mobile-appium')
     * assert govDoc42.includes('ai-evals')
     * assert govDoc42.includes('vibe-rescue')
+    * assert govDoc42.includes('dotnet')
+    * assert govDoc42.includes('rust')
 
     * def testingDoc42 = karate.readAsString(repoRoot + '/TESTING.md')
-    * assert testingDoc42.includes('10 hydratable stacks')
-    * assert testingDoc42.includes('12 matrix environments')
+    * assert testingDoc42.includes('15 hydratable stacks')
+    * assert testingDoc42.includes('17 matrix environments')
 
     * def rootReadme42 = karate.readAsString(repoRoot + '/README.md')
-    * assert rootReadme42.includes('10 hydratable stacks')
-    * assert rootReadme42.includes('12 matrix environments')
+    * assert rootReadme42.includes('15 hydratable stacks')
+    * assert rootReadme42.includes('17 matrix environments')
 
   Scenario: 43. Contratos Fase 5 (F5.3, F5.6, F5.12, F5.13) — Conteos Dinamicos Runtime, Standard Edition Dinamico, D3 y 15 Etapas run_ephemeral_qa
     * def indexTs43 = readModule(mcpRoot + '/src/index.ts')
@@ -1449,13 +1458,13 @@ Feature: Validación BDD de Contratos y Comportamiento del MCP Server y CLI (@si
     * assert mcpReadmeEn43.contains('22 DISA ASD STIG V6R5 / OWASP v4.2 reference controls + 39 static scanner rules')
     * assert mcpReadmeEn43.contains('16 QA stages')
     * assert mcpReadmeEn43.contains('mutation`, `dast`, `e2e`, `perf`, `chaos`, `profile`, `all`')
-    * assert mcpReadmeEn43.contains('`mobile-appium`, `ai-evals`, and `vibe-rescue`')
+    * assert mcpReadmeEn43.contains('`mobile-appium`, `ai-evals`, `vibe-rescue`, `dotnet`, `java`, `go`, `flutter`, and `rust`')
 
     * def mcpReadmeEs43 = karate.readAsString(mcpRoot + '/README.es.md')
     * assert mcpReadmeEs43.contains('22 controles de referencia DISA ASD STIG V6R5 / OWASP v4.2 + 39 reglas del escáner estático')
     * assert mcpReadmeEs43.contains('16 etapas QA')
     * assert mcpReadmeEs43.contains('mutation`, `dast`, `e2e`, `perf`, `chaos`, `profile`, `all`')
-    * assert mcpReadmeEs43.contains('`mobile-appium`, `ai-evals` y `vibe-rescue`')
+    * assert mcpReadmeEs43.contains('`mobile-appium`, `ai-evals`, `vibe-rescue`, `dotnet`, `java`, `go`, `flutter` y `rust`')
 
   Scenario: 44. Contratos Fase 6 (F6.4, F6.6, F6.7, F6.16, F6.20, F6.25) — Purga agent-setup.en.md, Paridad Spec 19 ES->ES, docs/05_ARQUITECTURA y Metadatos CALM
     * def repoFsRoot44 = Files.exists(Paths.get('/repo/manifest.json')) ? '/repo' : '..'
@@ -1547,7 +1556,7 @@ Feature: Validación BDD de Contratos y Comportamiento del MCP Server y CLI (@si
     * assert Files.exists(Paths.get(repoFsRoot45 + '/mobile-appium/docker-compose.qa.yml'))
     * assert !Files.exists(Paths.get(repoFsRoot45 + '/mobile-appium/docker-compose.qa.yml.example'))
 
-    * def expectedStacks45 = ['python', 'fastapi', 'node-backend', 'vue3', 'react-frontend', 'bash-scripts', 'php', 'mobile-appium', 'ai-evals', 'vibe-rescue']
+    * def expectedStacks45 = ['python', 'fastapi', 'node-backend', 'vue3', 'react-frontend', 'bash-scripts', 'php', 'mobile-appium', 'ai-evals', 'vibe-rescue', 'dotnet', 'java', 'go', 'flutter', 'rust']
     * def stackReady45 =
       """
       function(s) {
@@ -1560,7 +1569,7 @@ Feature: Validación BDD de Contratos y Comportamiento del MCP Server y CLI (@si
       }
       """
     * def readyStacks45 = karate.filter(expectedStacks45, stackReady45)
-    * match readyStacks45 == '#[10]'
+    * match readyStacks45 == '#[15]'
 
     * def vueCompose45 = karate.readAsString(repoRoot + '/vue3/docker-compose.qa.yml')
     * assert vueCompose45.contains('nginxinc/nginx-unprivileged')
@@ -2178,11 +2187,24 @@ Feature: Validación BDD de Contratos y Comportamiento del MCP Server y CLI (@si
     * assert skill63.contains('impact-explorer.html')
     * assert skill63.contains('x-qa11x-inferred: true')
 
-
-
-
-
-
-
-
+  Scenario: 64. Ecosistemas Políglotas Wave 3 (dotnet, java, go, flutter, rust) — Registro Canónico, DockerExec, Extractores y 5 Referencias
+    * def repoFsRoot64 = Files.exists(Paths.get('/repo/manifest.json')) ? '/repo' : '..'
+    * def regSrc64 = karate.readAsString(mcpRoot + '/src/utils/stackRegistry.ts')
+    * assert regSrc64.contains('ALL_STACK_NAMES')
+    * assert regSrc64.contains('qa-dotnet')
+    * assert regSrc64.contains('qa-java')
+    * assert regSrc64.contains('qa-go')
+    * assert regSrc64.contains('qa-flutter')
+    * assert regSrc64.contains('qa-rust')
+    * def dockerExec64 = karate.readAsString(mcpRoot + '/src/utils/dockerExec.ts')
+    * assert dockerExec64.contains('buildHardenedDockerRunArgs')
+    * assert dockerExec64.contains('--cap-drop=ALL')
+    * def polyExt64 = karate.readAsString(mcpRoot + '/src/tools/ecosystem-specs/polyglotExtractors.ts')
+    * assert polyExt64.contains('extractPolyglotProviderArtifacts')
+    * assert polyExt64.contains('extractFlutterConsumerArtifacts')
+    * assert Files.exists(Paths.get(repoFsRoot64 + '/.agents/skills/qa-11x-architect/references/11-stack-dotnet.md'))
+    * assert Files.exists(Paths.get(repoFsRoot64 + '/.agents/skills/qa-11x-architect/references/12-stack-java.md'))
+    * assert Files.exists(Paths.get(repoFsRoot64 + '/.agents/skills/qa-11x-architect/references/13-stack-go.md'))
+    * assert Files.exists(Paths.get(repoFsRoot64 + '/.agents/skills/qa-11x-architect/references/14-stack-flutter.md'))
+    * assert Files.exists(Paths.get(repoFsRoot64 + '/.agents/skills/qa-11x-architect/references/15-stack-rust.md'))
 

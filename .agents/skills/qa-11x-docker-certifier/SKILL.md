@@ -40,7 +40,12 @@ This skill governs all tests, linters, audits, and cleanups in projects implemen
 | **Mobile (`mobile-appium/`)** | `tsc --strict --noEmit` + `node --test` + `Appium 3` / `WDIO` (`base-mobile-appium:26`) | **0 errors, `>= 95.0%` lines / `>= 95.0%` branches, Screenplay & deep-link guards** | `make qa-lint` / `qa-unit` / `qa-e2e` |
 | **AI Evals (`ai-evals/`)** | `Pytest` offline contracts + `DeepEval` / `Promptfoo` (Mode 2) | **100% `$0` offline CI + `Hallucination < 0.05` / OWASP LLM Top 10** | `make qa-unit` / `make audit-llm` |
 | **Vibe Rescue (`vibe-rescue/`)** | `audit_vibe_prototype.py` + `Pytest` (`sinfallas/base-python-uv:3.15`) | **`VIBE-SEC-001..QA-005`, `CC <= 5`, `>= 95.0%` cov, SQL `FORCE RLS` templates** | `make qa-lint` / `qa-audit-enforce` / `qa-unit` |
-| **Security & STIG (All 10 Stacks)** | `DISA ASD STIG V6R5` + `OWASP v4.2` + `Trivy` | Session timeouts (10m/15m), 3-fail lockout, `NFKC`, anti-XXE, WORM, SBOM, Trivy `HIGH/CRITICAL = 0` | `make qa-unit` / `make qa-dast` |
+| **Backend (`dotnet/` 10–11)** | `Roslyn` (`AnalysisLevel=latest-all`) + `xUnit/Coverlet` + `Stryker.NET` (`sinfallas/base-dotnet:11`) | **0 warnings, `>= 95.0%` Cobertura cov, `MSI >= 80%`, `--locked-mode`** | `make qa-lint` / `qa-unit` / `qa-mutation` |
+| **Backend (`java/` 21/25)** | `Checkstyle` + `PMD` + `SpotBugs/FindSecBugs` + `JaCoCo` + `PITest` (`sinfallas/base-java:25`, Maven & Gradle) | **0 errors, `>= 95.0%` JaCoCo cov, `MSI >= 80%`, CycloneDX SBOM** | `make qa-lint` / `qa-unit` / `qa-mutation` |
+| **Backend (`go/` 1.26/1.27)** | `golangci-lint` (`gocyclo`/`gocognit`/`gosec`) + `go test -race` + `gremlins` (`sinfallas/base-go:1.27`) | **0 issues, `>= 95.0%` coverprofile, `-mod=readonly`, `MSI >= 80%`** | `make qa-lint` / `qa-unit` / `qa-mutation` |
+| **Mobile (`flutter/` 3.50)** | `dart format` + `flutter analyze --fatal-infos` + `flutter test --coverage` + `mutation_test` (`sinfallas/base-flutter:3.50`) | **0 infos/warnings, `>= 95.0%` LCOV cov, `MSI >= 80%`, `flutter_secure_storage`** | `make qa-lint` / `qa-unit` / `qa-mutation` |
+| **Backend (`rust/` stable)** | `rustfmt` + `clippy -D warnings` + `cargo-llvm-cov` + `cargo-mutants` + `cargo-deny` (`sinfallas/base-rust:stable`) | **0 warnings, `>= 95.0%` Cobertura cov, `MSI >= 80%`, `--locked`** | `make qa-lint` / `qa-unit` / `qa-mutation` |
+| **Security & STIG (All 15 Stacks)** | `DISA ASD STIG V6R5` + `OWASP v4.2` + `Trivy` | Session timeouts (10m/15m), 3-fail lockout, `NFKC`, anti-XXE, WORM, SBOM, Trivy `HIGH/CRITICAL = 0` | `make qa-unit` / `make qa-dast` |
 
 ---
 

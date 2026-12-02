@@ -62,7 +62,7 @@ All execution runs inside ephemeral containers mapped to the operator's `UID:GID
   ```bash
   make test-ai-offline
   ```
-  Runs `ruff` (`CC <= 5`), `mypy --strict`, and `pytest --cov=ai-evals --cov=tests/evals --cov-fail-under=95` inside `sinfallas/base-python-uv:3.15@sha256:b5323179c6278cef2775d870fdfb4628f19ec2567430de8774889867961018c4` with `-u "$(id -u):$(id -g)" -e HOME=/tmp -e COVERAGE_FILE=/tmp/.coverage -e UV_CACHE_DIR=/tmp/uv-cache`.
+  Runs `ruff` (`CC <= 5`), `mypy --strict`, and `pytest --cov=ai-evals --cov=tests/evals --cov-fail-under=95` inside `sinfallas/base-python-uv:3.15@sha256:74c174a5e7f7eaa76a37f76e299ef0262e072e2c892b15fd4b4273c6f7a6175d` with `-u "$(id -u):$(id -g)" -e HOME=/tmp -e COVERAGE_FILE=/tmp/.coverage -e UV_CACHE_DIR=/tmp/uv-cache`.
 
 - **Standalone Consumer Blueprint:** Copy `Makefile.example` -> `Makefile`, keep `docker-compose.qa.yml` and `limpieza.sh`, and run `make qa-all`, `make audit-llm`, or `make clean` (non-root `${QA_UID:-1000}:${QA_GID:-1000}`).
 
@@ -77,7 +77,7 @@ All execution runs inside ephemeral containers mapped to the operator's `UID:GID
   export QA_LLM_MODEL="qwen3:8b"
   make audit-llm
   ```
-  Runs `deepeval` first (`QA_LLM_AUDIT_LIVE=1` or its legacy alias `RUN_LLM_AUDIT=1`) in `sinfallas/base-python-uv:3.15@sha256:b5323179c6278cef2775d870fdfb4628f19ec2567430de8774889867961018c4` and then `promptfoo eval` + `promptfoo redteam run -c promptfooconfig.yaml` (`PROMPTFOO_DISABLE_TELEMETRY=1`, `PROMPTFOO_DISABLE_REDTEAM_REMOTE_GENERATION=1`, routing `OPENAI_API_BASE` to `^openai:` and `OLLAMA_BASE_URL` to `^ollama:`) in `sinfallas/base-node-ionic:26@sha256:275f3d8bbfef87f4e836e4f77d92c0d199821154079b050eaef53ce33ae6de60`. If neither credentials nor a local URL are detected, it aborts immediately with exit code `2` without blocking `TTY` (`QA-CLI-TTY-01`).
+  Runs `deepeval` first (`QA_LLM_AUDIT_LIVE=1` or its legacy alias `RUN_LLM_AUDIT=1`) in `sinfallas/base-python-uv:3.15@sha256:74c174a5e7f7eaa76a37f76e299ef0262e072e2c892b15fd4b4273c6f7a6175d` and then `promptfoo eval` + `promptfoo redteam run -c promptfooconfig.yaml` (`PROMPTFOO_DISABLE_TELEMETRY=1`, `PROMPTFOO_DISABLE_REDTEAM_REMOTE_GENERATION=1`, routing `OPENAI_API_BASE` to `^openai:` and `OLLAMA_BASE_URL` to `^ollama:`) in `sinfallas/base-node-ionic:26@sha256:4d5e0875682fc64f5063940093a24c422968662fe79a4555fb42fd4ecf1686a4`. If neither credentials nor a local URL are detected, it aborts immediately with exit code `2` without blocking `TTY` (`QA-CLI-TTY-01`).
 
 ---
 

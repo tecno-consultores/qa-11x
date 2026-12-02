@@ -18,7 +18,7 @@ En lugar de evaluar las herramientas MCP únicamente con pruebas unitarias aisla
    - `blueprint://core/philosophy`
    - `blueprint://security/disa-owasp-22`
    - `blueprint://database/postgres-rls-worm`
-   - `blueprint://{stack}/readme` (`fastapi` y `vue3` entre los 10 stacks)
+   - `blueprint://{stack}/readme` (`fastapi` y `vue3` entre los 15 stacks)
    - `blueprint://ui/refactoring-ui/{topic}` (`hierarchy`)
    - `blueprint://core/active-task-template`
    - `blueprint://core/cleanup-script`

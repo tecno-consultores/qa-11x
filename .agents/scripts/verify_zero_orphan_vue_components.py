@@ -424,11 +424,76 @@ def _report_orphans(orphans: list[str], ui_count: int, unit_count: int) -> int:
     return 1
 
 
+_FLUTTER_WIDGET_RE = re.compile(
+    r"\bclass\s+([A-Z][A-Za-z0-9_]*)\s+extends\s+(?:Stateless|Stateful)Widget\b"
+)
+
+
+def _scan_flutter_widget_files(lib_dir: Path) -> list[tuple[Path, str]]:
+    widgets: list[tuple[Path, str]] = []
+    for dart_f in _iter_files([lib_dir]):
+        if dart_f.suffix != ".dart" or dart_f.name == "main.dart":
+            continue
+        match = _FLUTTER_WIDGET_RE.search(_read_unit_safe(str(dart_f)) or "")
+        if match:
+            widgets.append((dart_f, match.group(1)))
+    return widgets
+
+
+def _collect_flutter_widgets_and_tests(
+    repo_root: Path,
+) -> tuple[list[tuple[Path, str]], list[str]]:
+    lib_dir = repo_root / "lib"
+    if not ((repo_root / "pubspec.yaml").is_file() and lib_dir.is_dir()):
+        return [], []
+    widgets = _scan_flutter_widget_files(lib_dir)
+    test_dir = repo_root / "test"
+    tests = (
+        [str(p) for p in _iter_files([test_dir]) if p.name.endswith("_test.dart")]
+        if test_dir.is_dir()
+        else []
+    )
+    return widgets, tests
+
+
+def _is_flutter_widget_tested(
+    widget_file: Path, class_name: str, test_contents: list[str]
+) -> bool:
+    stem = widget_file.stem
+    return any(class_name in body or stem in body for body in test_contents)
+
+
+def _validate_flutter_widgets_if_present(repo_root: Path) -> int | None:
+    widgets, test_files = _collect_flutter_widgets_and_tests(repo_root)
+    if not widgets:
+        return None
+    test_contents = [_read_unit_safe(tf) or "" for tf in test_files]
+    orphans = [
+        os.path.relpath(str(wf), repo_root)
+        for wf, cls in widgets
+        if not _is_flutter_widget_tested(wf, cls, test_contents)
+    ]
+    if orphans:
+        return _report_orphans(orphans, len(widgets), len(test_files))
+    print(
+        f"✔ [UI Orphans] {len(widgets)} widgets Flutter / "
+        f"{len(test_files)} suites unitarias (0 huérfanos)."
+    )
+    return 0
+
+
+def _handle_no_js_frontend(repo_root: Path, exit_skipped_code: int) -> int:
+    flutter_rc = _validate_flutter_widgets_if_present(repo_root)
+    if flutter_rc is not None:
+        return flutter_rc
+    print("⚠️ SKIPPED [UI Orphans]: Sin directorio frontend activo.")
+    return exit_skipped_code
+
+
 def main(target_root: Path | None = None, exit_skipped_code: int = 0) -> int:
     repo_root = target_root or Path(__file__).resolve().parent.parent.parent
     if not _collect_frontend_roots(repo_root):
-        print("⚠️ SKIPPED [UI Orphans]: Sin directorio frontend activo.")
-        return exit_skipped_code
+        return _handle_no_js_frontend(repo_root, exit_skipped_code)
 
     groups, ui_files, unit_files = _collect_ui_and_unit_groups(repo_root)
     if not ui_files:

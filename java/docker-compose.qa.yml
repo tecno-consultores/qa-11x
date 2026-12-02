@@ -1,0 +1,261 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)
+
+services:
+  java-cache-init:
+    image: sinfallas/base-java:25@sha256:f142ea1f89f41b8d2cdae9d1d42bea4b57234a6929d8d8a6d86b47ea3de10edd
+    pull_policy: if_not_present
+    mem_limit: 256m
+    restart: "no"
+    cpus: "${QA_INIT_CPU_LIMIT:-1.0}"
+    pids_limit: 64
+    network_mode: none
+    user: "0:0"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - FOWNER
+      - DAC_OVERRIDE
+    volumes:
+      - m2-cache:/m2/repository
+      - gradle-cache:/gradle/cache
+    command: ["sh", "-c", "chmod -R a+rwX /m2/repository /gradle/cache && touch /m2/repository/.qa11x-init /gradle/cache/.qa11x-init && chmod -R a+rwX /m2/repository /gradle/cache"]
+
+  postgres:
+    image: postgres:17-alpine@sha256:d3244e8ce3f165ee3c93d9c4a4b1d0fe48b3a89e2287b717fdcbbde92d405065
+    hostname: postgres
+    pull_policy: if_not_present
+    mem_limit: 1g
+    restart: "no"
+    cpus: "${QA_CPU_LIMIT:-2.0}"
+    pids_limit: 256
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - SETUID
+      - SETGID
+      - DAC_OVERRIDE
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      TZ: '${TZ:-UTC}'
+      POSTGRES_DB: qa_db
+      POSTGRES_USER: qa_user
+      POSTGRES_PASSWORD: qa_password
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U qa_user -d qa_db"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+  keydb:
+    image: eqalpha/keydb@sha256:6537505c42355ca1f571276bddf83f5b750f760f07b2a185a676481791e388ac
+    hostname: keydb
+    pull_policy: if_not_present
+    mem_limit: 512m
+    restart: "no"
+    cpus: "${QA_CPU_LIMIT:-2.0}"
+    pids_limit: 256
+    user: "999:999"
+    read_only: true
+    cap_drop:
+      - ALL
+    tmpfs:
+      - /tmp:size=32M,noexec,nosuid,nodev
+    security_opt:
+      - no-new-privileges:true
+    command: >
+      keydb-server
+      --server-threads 2
+      --appendonly no
+      --save ""
+      --dir /tmp
+      --maxmemory 256mb
+      --maxmemory-policy volatile-lru
+    healthcheck:
+      test: ["CMD-SHELL", "keydb-cli ping | grep PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  qa-java:
+    image: sinfallas/base-java:25@sha256:f142ea1f89f41b8d2cdae9d1d42bea4b57234a6929d8d8a6d86b47ea3de10edd
+    hostname: java_qa
+    pull_policy: if_not_present
+    mem_limit: 3g
+    restart: "no"
+    cpus: "${QA_CPU_LIMIT:-2.0}"
+    pids_limit: 512
+    user: "${QA_UID:-1000}:${QA_GID:-1000}"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:rw,exec,nosuid,nodev
+    depends_on:
+      java-cache-init:
+        condition: service_completed_successfully
+    environment:
+      HOME: /tmp
+      TZ: '${TZ:-UTC}'
+      MAVEN_OPTS: '-Duser.home=/tmp -Dmaven.repo.local=/m2/repository'
+      GRADLE_USER_HOME: /gradle/cache
+      QA_OFFLINE: '${QA_OFFLINE:-0}'
+      SPRING_DATASOURCE_URL: 'jdbc:postgresql://postgres:5432/qa_db'
+      SPRING_DATASOURCE_USERNAME: 'app_user'
+      SPRING_DATASOURCE_PASSWORD: 'app_password'
+      FLYWAY_URL: 'jdbc:postgresql://postgres:5432/qa_db'
+      FLYWAY_USER: 'qa_user'
+      FLYWAY_PASSWORD: 'qa_password'
+      SPRING_DATA_REDIS_HOST: 'keydb'
+      SPRING_DATA_REDIS_PORT: '6379'
+    volumes:
+      - .:/workspace
+      - m2-cache:/m2/repository
+      - gradle-cache:/gradle/cache
+    working_dir: /workspace
+    command: bash -c "echo 'Contenedor QA Java 25 (Maven + Gradle) listo para Checkstyle, PMD, SpotBugs, JaCoCo y PITest'; sleep infinity"
+
+  api:
+    image: sinfallas/base-java:25@sha256:f142ea1f89f41b8d2cdae9d1d42bea4b57234a6929d8d8a6d86b47ea3de10edd
+    hostname: java_api
+    pull_policy: if_not_present
+    mem_limit: 2g
+    restart: "no"
+    cpus: "${QA_CPU_LIMIT:-2.0}"
+    pids_limit: 512
+    user: "${QA_UID:-1000}:${QA_GID:-1000}"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:rw,exec,nosuid,nodev
+    depends_on:
+      java-cache-init:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      keydb:
+        condition: service_healthy
+    environment:
+      HOME: /tmp
+      TZ: '${TZ:-UTC}'
+      MAVEN_OPTS: '-Duser.home=/tmp -Dmaven.repo.local=/m2/repository'
+      GRADLE_USER_HOME: /gradle/cache
+      SERVER_PORT: '8080'
+      SPRING_DATASOURCE_URL: 'jdbc:postgresql://postgres:5432/qa_db'
+      SPRING_DATASOURCE_USERNAME: 'app_user'
+      SPRING_DATASOURCE_PASSWORD: 'app_password'
+      SPRING_DATA_REDIS_HOST: 'keydb'
+      SPRING_DATA_REDIS_PORT: '6379'
+    volumes:
+      - .:/workspace
+      - m2-cache:/m2/repository
+      - gradle-cache:/gradle/cache
+    working_dir: /workspace
+    ports:
+      - "127.0.0.1:8080:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/actuator/health >/dev/null || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 30s
+    command: bash -c "if [ -f pom.xml ]; then exec mvn -B spring-boot:run; else exec gradle bootRun --no-daemon; fi"
+
+  karatelabs:
+    image: sinfallas/karatelabs:2.1.4@sha256:f6e88a5936594eb2f64528b177f25a34f55ca21e8b3dac1a7c1d015d7c620465
+    hostname: java_karate
+    pull_policy: if_not_present
+    mem_limit: 2g
+    restart: "no"
+    cpus: "${QA_CPU_LIMIT:-2.0}"
+    pids_limit: 512
+    user: "${QA_UID:-1000}:${QA_GID:-1000}"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      HOME: /tmp
+      TZ: '${TZ:-UTC}'
+      API_BASE_URL: ${API_BASE_URL:-http://api:8080}
+    depends_on:
+      api:
+        condition: service_healthy
+    volumes:
+      - ./test:/app/src/test/java/examples/test:ro
+    command: bash -c "echo 'Contenedor Karate listo para Spring Boot BDD'; sleep infinity"
+
+  zap:
+    image: zaproxy/zap-stable:2.15.0@sha256:8dc78e39fafc3281ac2cf54eab05c3ea02721a1ea58f1c135f981a57f4e218b1
+    hostname: java_zap
+    pull_policy: if_not_present
+    mem_limit: 2g
+    restart: "no"
+    cpus: "${QA_CPU_LIMIT:-2.0}"
+    pids_limit: 512
+    user: "${QA_UID:-1000}:${QA_GID:-1000}"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      HOME: /tmp
+      TZ: '${TZ:-UTC}'
+      _JAVA_OPTIONS: -Duser.home=/tmp
+    depends_on:
+      api:
+        condition: service_healthy
+    volumes:
+      - .:/zap/wrk:ro
+      - ./reports:/reports:rw
+    command: bash -c "echo 'Contenedor ZAP listo'; sleep infinity"
+
+  k6-smoke:
+    image: grafana/k6:2.4.0@sha256:d41bb79cd8de5a7ad619b53570e3712633e8bff0937010a5c6c57a4747e7a276
+    hostname: java_k6
+    pull_policy: if_not_present
+    mem_limit: 512m
+    restart: "no"
+    cpus: "${QA_CPU_LIMIT:-2.0}"
+    pids_limit: 256
+    user: "${QA_UID:-1000}:${QA_GID:-1000}"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:noexec,nosuid,nodev
+    profiles:
+      - load
+    environment:
+      HOME: /tmp
+      TZ: '${TZ:-UTC}'
+      API_BASE_URL: ${API_BASE_URL:-http://api:8080}
+    volumes:
+      - ./tests/load:/scripts:ro
+      - ./reports:/tmp/k6-reports:rw
+    depends_on:
+      api:
+        condition: service_healthy
+    command: ["run", "/scripts/smoke.k6.js"]
+
+networks:
+  default:
+    driver: bridge
+
+volumes:
+  m2-cache:
+  gradle-cache:

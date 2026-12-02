@@ -364,7 +364,7 @@ class TestVerifyDocsInvariants(unittest.TestCase):
         self.assertEqual(counts.skills, 12)
         self.assertEqual(counts.tools, 20)
         self.assertEqual(counts.resources, 13)
-        self.assertEqual(counts.blueprints, 10)
+        self.assertEqual(counts.blueprints, 15)
         self.assertEqual(counts.calm_controls, 7)
         self.assertEqual(counts.ref_controls, 22)
         self.assertEqual(counts.scanner_rules, 39)
@@ -414,14 +414,14 @@ class TestVerifyDocsInvariants(unittest.TestCase):
             (root / "docs" / "specs").mkdir(parents=True, exist_ok=True)
 
             # Casos válidos sin falsos positivos (sub-skills, 22 reference controls,
-            # 32+5=37, 12 environments, 10 stacks)
+            # 32+7=39, 17 environments, 15 stacks)
             (root / "README.md").write_text(
                 "# OK\n"
-                "Loads 10 specialized sub-skills and 9 sub-skills with "
+                "Loads 11 specialized sub-skills and 10 sub-skills with "
                 "SHA-256 skills.\n"
                 "Enforces 22 reference controls, 22 controls, "
                 "32+7=39 scanner rules.\n"
-                "Covers 12 environments, 7 controls (CALM), 10 stacks, "
+                "Covers 17 environments, 7 controls (CALM), 15 stacks, "
                 "Top 5 blueprints.\n"
                 "Historical: `18` MCP tools and `12` MCP resources, "
                 "12 core v1 tools, 7 v2.0/v3.1 tools.\n",
@@ -850,7 +850,7 @@ class TestVerifyDocsInvariants(unittest.TestCase):
                             "tools": ["t1"],
                             "resources": ["blueprint://one"],
                         },
-                        "blueprints": [{"id": f"b{i}"} for i in range(10)],
+                        "blueprints": [{"id": f"b{i}"} for i in range(15)],
                         "skills": [
                             {
                                 "id": "demo-skill",
@@ -877,7 +877,7 @@ class TestVerifyDocsInvariants(unittest.TestCase):
             errs_7 = verify_docs.check_global_catalogs_and_geo(root)
             self.assertTrue(
                 any(
-                    "manifest.json: se esperan 10 stacks (encontradas=7)" in e
+                    "manifest.json: se esperan 15 stacks (encontradas=7)" in e
                     for e in errs_7
                 )
             )
@@ -896,9 +896,9 @@ class TestVerifyDocsInvariants(unittest.TestCase):
             errs_type = verify_docs.check_global_catalogs_and_geo(root)
             self.assertTrue(any("encontradas=invalid" in e for e in errs_type))
 
-            # 2d. 10 stacks -> OK
+            # 2d. 15 stacks -> OK
             (root / "manifest.json").write_text(
-                json.dumps({"stacks": {f"s{i}": {} for i in range(10)}}),
+                json.dumps({"stacks": {f"s{i}": {} for i in range(15)}}),
                 encoding="utf-8",
             )
             self.assertEqual(verify_docs.check_global_catalogs_and_geo(root), [])

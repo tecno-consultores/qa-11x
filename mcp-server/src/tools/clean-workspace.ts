@@ -55,19 +55,37 @@ const TECHNICAL_CACHE_DIR_NAMES = [
   '.stylelintcache',
   '.pnpm-store',
   '.turbo',
+  '.dart_tool',
+  '.gradle',
+  'obj',
+  'StrykerOutput',
+  'mutants.out',
+  '.gocache',
+  '.golangci-cache',
   '.agents/tmp',
   '.agents/.cache/tmp',
 ];
 
 const BUILD_OUTPUT_DIR_NAMES = ['dist'];
 
+const TARGET_PRESERVED_REPORT_SUBPATHS = [
+  'site/jacoco',
+  'pit-reports',
+  'karate-reports',
+] as const;
+
 const HUMAN_REPORT_DIR_NAMES = [
   'reports',
   'htmlcov',
   'coverage',
   'coverage_report',
-  'target',
+  'target/site/jacoco',
+  'target/pit-reports',
+  'target/karate-reports',
   'test/target',
+  'TestResults',
+  'build/reports',
+  'mutation-report',
   'allure-results',
   'allure-report',
   '.allure',
@@ -145,6 +163,11 @@ const SCAN_SUBDIRS = [
   'ai-evals',
   'mobile-appium',
   'vibe-rescue',
+  'dotnet',
+  'java',
+  'go',
+  'flutter',
+  'rust',
   MCP_SERVER_DIR_NAME,
 ];
 
@@ -190,6 +213,47 @@ function collectExistingEntries(baseDir: string, names: readonly string[]): stri
   return found;
 }
 
+function collectNonPreservedSiteEntries(targetDir: string): string[] {
+  const siteDir = path.join(targetDir, 'site');
+  const siteStat = entryExistsNoFollow(siteDir);
+  if (!siteStat || siteStat.isSymbolicLink() || !siteStat.isDirectory()) return [];
+  const entries = fs.readdirSync(siteDir, { withFileTypes: true });
+  return entries
+    .filter((entry) => entry.name !== 'jacoco')
+    .map((entry) => path.join('target', 'site', entry.name));
+}
+
+function collectTargetBuildCacheEntries(baseDir: string): string[] {
+  const targetDir = path.join(baseDir, 'target');
+  const stat = entryExistsNoFollow(targetDir);
+  if (!stat || stat.isSymbolicLink() || !stat.isDirectory()) return [];
+
+  const hasPreservedReport = TARGET_PRESERVED_REPORT_SUBPATHS.some(
+    (sub) => entryExistsNoFollow(path.join(targetDir, sub)) !== undefined
+  );
+  if (!hasPreservedReport) return ['target'];
+
+  const results: string[] = [];
+  for (const entry of fs.readdirSync(targetDir, { withFileTypes: true })) {
+    if (entry.name === 'pit-reports' || entry.name === 'karate-reports') continue;
+    if (entry.name === 'site') {
+      results.push(...collectNonPreservedSiteEntries(targetDir));
+    } else {
+      results.push(path.join('target', entry.name));
+    }
+  }
+  return results;
+}
+
+function collectDotnetBinCacheEntries(baseDir: string): string[] {
+  const binStat = entryExistsNoFollow(path.join(baseDir, 'bin'));
+  if (!binStat || binStat.isSymbolicLink() || !binStat.isDirectory()) return [];
+  const hasDotnetMarker =
+    entryExistsNoFollow(path.join(baseDir, 'obj')) !== undefined ||
+    fs.readdirSync(baseDir).some((n) => n.endsWith('.csproj') || n.endsWith('.sln'));
+  return hasDotnetMarker ? ['bin'] : [];
+}
+
 function scanTechnicalArtifactsInDir(
   baseDir: string,
   options: { readonly deepPrune: boolean; readonly includeBuildDist: boolean }
@@ -201,6 +265,8 @@ function scanTechnicalArtifactsInDir(
   ];
   return [
     ...collectExistingEntries(baseDir, candidateDirs),
+    ...collectDotnetBinCacheEntries(baseDir),
+    ...collectTargetBuildCacheEntries(baseDir),
     ...collectExistingEntries(baseDir, TECHNICAL_CACHE_FILE_PATTERNS),
   ];
 }

@@ -7,6 +7,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { reportDebugCatchError } from '../../utils/diagnosticFormatter.js';
+import { readLinuxSysfsFileSafe } from '../../utils/dockerExec.js';
 import { execCommand } from './composeFallback.js';
 import { COMPOSE_QA_FILE, DOCKER_BINARY, type DockerGuardrailDeps } from './coverageHarvest.js';
 
@@ -294,8 +295,8 @@ function findThermalBreach(
 }
 
 function readAvailableMemPctSafe(meminfoPath: string): number | null {
-  if (!fs.existsSync(meminfoPath)) return null;
-  return parseMemAvailablePct(fs.readFileSync(meminfoPath, 'utf8'));
+  const raw = readLinuxSysfsFileSafe(meminfoPath);
+  return raw === null ? null : parseMemAvailablePct(raw);
 }
 
 function resolveHostGuardLimits(deps?: DockerGuardrailDeps): { minFreePct: number; maxTempC: number } {

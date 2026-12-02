@@ -1,0 +1,99 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)
+# Propósito: Script de limpieza y saneamiento para el entorno QA .NET 10/11 (Estándar 11X)
+
+LC_ALL=C
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cd "${SCRIPT_DIR}"
+
+QUIET=false
+INCLUDE_REPORTS=false
+DEEP_PRUNE=false
+DOCKER_PRUNE=false
+PRUNE_YES=false
+for arg in "$@"; do
+  case "${arg}" in
+    -h | --help)
+      echo "Uso: ./limpieza.sh [-q|--quiet] [--include-reports] [--deep] [--docker-prune] [-y|--yes]"
+      exit 0
+      ;;
+    -q | --quiet) QUIET=true ;;
+    --include-reports) INCLUDE_REPORTS=true ;;
+    --deep)
+      DEEP_PRUNE=true
+      INCLUDE_REPORTS=true
+      ;;
+    --docker-prune) DOCKER_PRUNE=true ;;
+    -y | --yes) PRUNE_YES=true ;;
+    *)
+      echo "❌ ERROR: Opción no reconocida en limpieza.sh: ${arg}" >&2
+      exit 1
+      ;;
+  esac
+done
+if [ "${DOCKER_PRUNE}" = true ]; then
+  if [ "${PRUNE_YES}" != true ]; then
+    echo "❌ [Clean 11X] --docker-prune rechazado: añade -y|--yes para confirmar la poda Docker." >&2
+    exit 1
+  fi
+  DEEP_PRUNE=true
+  INCLUDE_REPORTS=true
+fi
+
+if command -v docker >/dev/null 2>&1; then
+  down_flags=(--remove-orphans)
+  if [ "${DEEP_PRUNE}" = true ]; then
+    down_flags+=(-v)
+  fi
+  docker compose --profile "*" -f docker-compose.qa.yml down "${down_flags[@]}" >/dev/null 2>&1 ||
+    docker compose -f docker-compose.qa.yml down "${down_flags[@]}" >/dev/null 2>&1 || true
+fi
+
+CURRENT_UID="$(id -u)"
+CURRENT_GID="$(id -g)"
+rm -f ./ACTIVE_TASK.md .task_scratchpad.md .agents/*.scratchpad.md 2>/dev/null || true
+rm -rf StrykerOutput/ .trivycache/ .agents/tmp/ 2>/dev/null || true
+find . \( -name ".git" -o -name "packages" \) -prune \
+  -o -type d \( -name "bin" -o -name "obj" \) -prune -exec rm -rf {} + 2>/dev/null || true
+
+if [ "${INCLUDE_REPORTS}" = true ]; then
+  rm -f coverage.xml junit.xml zap-report.* sbom.cyclonedx.json sbom-*.cdx.json ./*.log 2>/dev/null || true
+  rm -rf TestResults/ reports/ target/ .agents/artifacts/ 2>/dev/null || true
+fi
+
+if [ -d "graphify-out" ]; then
+  find graphify-out/ -mindepth 1 -maxdepth 1 ! -name 'GRAPH_REPORT.md' ! -name 'graph.html' ! -name 'graph.json' ! -name 'manifest.json' -exec rm -rf {} + 2>/dev/null || true
+fi
+
+if command -v docker >/dev/null 2>&1; then
+  docker run --rm --network none --restart=no --security-opt=no-new-privileges:true -v "${SCRIPT_DIR}:/work" alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab sh -c '
+    rm -rf /work/StrykerOutput /work/.trivycache /work/.agents/tmp 2>/dev/null || true
+    find /work \( -name ".git" \) -prune -o -type d \( -name "bin" -o -name "obj" \) -prune -exec rm -rf {} + 2>/dev/null || true
+    if [ "$4" = "true" ]; then
+      rm -rf /work/TestResults /work/reports /work/target /work/.agents/artifacts /work/coverage.xml /work/*.log 2>/dev/null || true
+    fi
+    find /work \( -name ".git" \) -prune -o \( -user 0 -o -user 10001 -o ! -user "$1" -o ! -group "$2" \) -exec chown -h "$1:$2" {} + 2>/dev/null || true
+  ' _ "${CURRENT_UID}" "${CURRENT_GID}" "${DEEP_PRUNE}" "${INCLUDE_REPORTS}" >/dev/null 2>&1 || true
+fi
+
+if [ "${DEEP_PRUNE}" = true ]; then
+  rm -rf reports/ .agents/backups .agents/proposals .agents/.qa-evidence.json .agents/.cache/coverage .agents/.cache/sarif 2>/dev/null || true
+fi
+
+if [ "${DOCKER_PRUNE}" = true ] && command -v docker >/dev/null 2>&1; then
+  docker compose --profile "*" -f docker-compose.qa.yml down -v --rmi local --remove-orphans >/dev/null 2>&1 ||
+    docker compose -f docker-compose.qa.yml down -v --rmi local --remove-orphans >/dev/null 2>&1 || true
+fi
+
+if [ -f "${SCRIPT_DIR}/.agents/limpieza.local.sh" ] && [ ! -L "${SCRIPT_DIR}/.agents/limpieza.local.sh" ]; then
+  # shellcheck source=/dev/null
+  . "${SCRIPT_DIR}/.agents/limpieza.local.sh"
+fi
+
+if [ "${QUIET}" = false ]; then
+  echo "✔ [Clean .NET 11X] Contenedores, cachés y permisos saneados (UID ${CURRENT_UID}:${CURRENT_GID})."
+fi
+exit 0

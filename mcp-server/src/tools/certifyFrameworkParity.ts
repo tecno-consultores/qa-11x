@@ -1544,3 +1544,195 @@ export function evaluateDjangoOrmParity(projectPath: string): {
   }
   return { detected: totalModels > 0, blockers };
 }
+
+// ============================================================================
+// 🌐 Gate 5D & Gate 7B: Polyglot Routes (.NET, Java, Go, Rust, Flutter) & ORM
+// ============================================================================
+
+function parseDotnetControllerPrefix(cleaned: string): string {
+  const clsM = /\bclass\s+([A-Za-z_]\w*)Controller\b/.exec(cleaned);
+  const ctrlSlug = clsM?.[1] ? clsM[1].toLowerCase() : '';
+  const routeM = /\[Route\(\s*"([^"]+)"\s*\)\]/.exec(cleaned);
+  if (!routeM?.[1]) return ctrlSlug ? `/api/${ctrlSlug}` : '';
+  return routeM[1].replace(/\[controller\]/gi, ctrlSlug);
+}
+
+function findNextCsharpMethodName(cleaned: string, fromIdx: number): string {
+  const snippet = cleaned.slice(fromIdx, Math.min(cleaned.length, fromIdx + 300));
+  const parenIdx = snippet.indexOf('(');
+  if (parenIdx <= 0) return '';
+  const beforeParen = snippet.slice(0, parenIdx).trim();
+  const tokens = beforeParen.split(/\s+/);
+  const last = tokens[tokens.length - 1] ?? '';
+  return /^[A-Za-z_]\w*$/.test(last) ? last.toLowerCase() : '';
+}
+
+function readOptionalParenQuotedPath(text: string, fromIdx: number): string {
+  if (text[fromIdx] !== '(') return '';
+  const close = text.indexOf(')', fromIdx + 1);
+  if (close < 0) return '';
+  const qM = /"([^"]*)"/.exec(text.slice(fromIdx + 1, close));
+  return qM?.[1] ?? '';
+}
+
+export function extractDotnetRoutes(rawCode: string, relFile: string): CertifyBackendRoute[] {
+  const cleaned = stripJsCommentsPreserveLines(rawCode);
+  const routes: CertifyBackendRoute[] = [];
+  const ctrlPref = parseDotnetControllerPrefix(cleaned);
+  const attrRe = /\[Http(Get|Post|Put|Patch|Delete)\b/g;
+  let m: RegExpExecArray | null;
+  while ((m = attrRe.exec(cleaned)) !== null) {
+    const verb = pickAt(m, 1).toUpperCase();
+    const afterAttr = m.index + m[0].length;
+    const rawSub = readOptionalParenQuotedPath(cleaned, afterAttr);
+    const closeBr = cleaned.indexOf(']', afterAttr);
+    const baseJoined = rawSub.startsWith('/') ? rawSub : joinUrlPaths(ctrlPref, rawSub);
+    const resolved = baseJoined.replace(
+      /\[action\]/gi,
+      findNextCsharpMethodName(cleaned, closeBr >= 0 ? closeBr + 1 : afterAttr)
+    );
+    routes.push({ verb, path: resolved, relFile, ignoredInParity: hasParityIgnoreNearIndex(rawCode, m.index) });
+  }
+  const minRe = /\.Map(Get|Post|Put|Patch|Delete)\(\s*"([^"]+)"/g;
+  while ((m = minRe.exec(cleaned)) !== null) {
+    routes.push({
+      verb: pickAt(m, 1).toUpperCase(),
+      path: joinUrlPaths('', pickAt(m, 2)),
+      relFile,
+      ignoredInParity: hasParityIgnoreNearIndex(rawCode, m.index),
+    });
+  }
+  return routes;
+}
+
+export function extractJavaSpringRoutes(rawCode: string, relFile: string): CertifyBackendRoute[] {
+  const cleaned = stripJsCommentsPreserveLines(rawCode);
+  const reqIdx = cleaned.indexOf('@RequestMapping(');
+  const clsPref = reqIdx >= 0 ? readOptionalParenQuotedPath(cleaned, reqIdx + 15) : '';
+  const routes: CertifyBackendRoute[] = [];
+  const mapRe = /@(Get|Post|Put|Patch|Delete)Mapping\b/g;
+  let m: RegExpExecArray | null;
+  while ((m = mapRe.exec(cleaned)) !== null) {
+    const subPath = readOptionalParenQuotedPath(cleaned, m.index + m[0].length);
+    routes.push({
+      verb: pickAt(m, 1).toUpperCase(),
+      path: joinUrlPaths(clsPref, subPath),
+      relFile,
+      ignoredInParity: hasParityIgnoreNearIndex(rawCode, m.index),
+    });
+  }
+  return routes;
+}
+
+export function extractGoRoutes(rawCode: string, relFile: string): CertifyBackendRoute[] {
+  const cleaned = stripJsCommentsPreserveLines(rawCode);
+  const routes: CertifyBackendRoute[] = [];
+  const stdRe = /\.HandleFunc\(\s*"(GET|POST|PUT|PATCH|DELETE) ([^"]+)"/g;
+  let m: RegExpExecArray | null;
+  while ((m = stdRe.exec(cleaned)) !== null) {
+    routes.push({
+      verb: pickAt(m, 1).toUpperCase(),
+      path: joinUrlPaths('', pickAt(m, 2)),
+      relFile,
+      ignoredInParity: hasParityIgnoreNearIndex(rawCode, m.index),
+    });
+  }
+  const fwRe = /\.(GET|POST|PUT|PATCH|DELETE|Get|Post|Put|Patch|Delete)\(\s*"([^"]+)"/g;
+  while ((m = fwRe.exec(cleaned)) !== null) {
+    routes.push({
+      verb: pickAt(m, 1).toUpperCase(),
+      path: joinUrlPaths('', pickAt(m, 2)),
+      relFile,
+      ignoredInParity: hasParityIgnoreNearIndex(rawCode, m.index),
+    });
+  }
+  return routes;
+}
+
+export function extractRustRoutes(rawCode: string, relFile: string): CertifyBackendRoute[] {
+  const cleaned = stripJsCommentsPreserveLines(rawCode);
+  const routes: CertifyBackendRoute[] = [];
+  const actixRe = /#\[(get|post|put|patch|delete)\(\s*"([^"]+)"\s*\)\]/gi;
+  let m: RegExpExecArray | null;
+  while ((m = actixRe.exec(cleaned)) !== null) {
+    routes.push({
+      verb: pickAt(m, 1).toUpperCase(),
+      path: joinUrlPaths('', pickAt(m, 2)),
+      relFile,
+      ignoredInParity: hasParityIgnoreNearIndex(rawCode, m.index),
+    });
+  }
+  const axumRe = /\.route\(\s*"([^"]+)"\s*,\s*([^;\n]{1,120})/g;
+  while ((m = axumRe.exec(cleaned)) !== null) {
+    const routePath = joinUrlPaths('', pickAt(m, 1));
+    const expr = pickAt(m, 2);
+    const verbs = Array.from(expr.matchAll(/\b(get|post|put|patch|delete)\s*\(/gi), (vm) =>
+      pickAt(vm, 1).toUpperCase()
+    );
+    for (const verb of Array.from(new Set(verbs))) {
+      routes.push({ verb, path: routePath, relFile, ignoredInParity: hasParityIgnoreNearIndex(rawCode, m.index) });
+    }
+  }
+  return routes;
+}
+
+export function extractFlutterHttpCalls(
+  rawCode: string,
+  relFile: string
+): Array<{ verb: string; url: string; relFile: string }> {
+  const cleaned = stripJsCommentsPreserveLines(rawCode);
+  const calls: Array<{ verb: string; url: string; relFile: string }> = [];
+  const dioHeadRe = /\b(?:dio|client|api|_dio|_client)\.(get|post|put|patch|delete)\b/gi;
+  let m: RegExpExecArray | null;
+  while ((m = dioHeadRe.exec(cleaned)) !== null) {
+    const tail = cleaned.slice(m.index + m[0].length, m.index + m[0].length + 140);
+    const openP = tail.indexOf('(');
+    if (openP < 0) continue;
+    const urlM = /['"]([^'"\n]+)['"]/.exec(tail.slice(openP + 1));
+    const rawUrl = urlM?.[1]?.trim() ?? '';
+    if (rawUrl.startsWith('/api') || rawUrl.startsWith('api/') || rawUrl.startsWith('/health')) {
+      calls.push({
+        verb: pickAt(m, 1).toUpperCase(),
+        url: rawUrl.startsWith('/') ? rawUrl : `/${rawUrl}`,
+        relFile,
+      });
+    }
+  }
+  return calls;
+}
+
+function collectFilesByExtRecursive(rootDir: string, exts: readonly string[]): string[] {
+  const out: string[] = [];
+  const skip = new Set([...CANONICAL_IGNORED_DIRS, 'bin', 'obj', 'target', 'build', '.agents']);
+  const walk = (dir: string): void => {
+    for (const entry of listDirEntriesSafe(dir)) {
+      if (skip.has(entry.name)) continue;
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (entry.isFile() && exts.some((e) => entry.name.endsWith(e))) out.push(full);
+    }
+  };
+  walk(rootDir);
+  return out;
+}
+
+export function evaluatePolyglotOrmParity(projectPath: string): {
+  readonly detected: boolean;
+  readonly blockers: string[];
+} {
+  const files = collectFilesByExtRecursive(projectPath, ['.cs', '.java', '.kt', '.go', '.rs', '.sql', '.xml']);
+  const hasEfDbSet = files.some((f) => f.endsWith('.cs') && /\bDbSet\s*</.test(readUtf8Safe(f)));
+  const hasEfMig = files.some((f) => f.endsWith('.cs') && /(?:^|[/\\])Migrations[/\\]/.test(f));
+  const hasJpaEntity = files.some((f) => (f.endsWith('.java') || f.endsWith('.kt')) && /@Entity\b/.test(readUtf8Safe(f)));
+  const hasSqlMig = files.some((f) => /(?:db[/\\]migration|migrations)[/\\][^/\\]+\.(?:sql|xml)$/i.test(f));
+  const hasRustOrm = files.some((f) => f.endsWith('schema.rs') && readUtf8Safe(f).includes('diesel::table!'));
+
+  const checks: ReadonlyArray<readonly [boolean, boolean, string]> = [
+    [hasEfDbSet, hasEfMig, 'EF Core DbSet detectado sin directorio Migrations/ (.NET).'],
+    [hasJpaEntity, hasSqlMig, 'Entidad JPA @Entity detectada sin migraciones Flyway/Liquibase (Java).'],
+    [hasRustOrm, hasSqlMig, 'Esquema Diesel (schema.rs) detectado sin migraciones SQL (Rust).'],
+  ];
+  const detected = checks.some(([hasModel]) => hasModel);
+  const blockers = checks.filter(([hasModel, hasMig]) => hasModel && !hasMig).map(([, , msg]) => msg);
+  return { detected, blockers };
+}

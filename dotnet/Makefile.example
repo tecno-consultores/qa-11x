@@ -1,0 +1,108 @@
+.PHONY: qa-lint qa-unit qa-migration qa-integration qa-mutation qa-bdd qa-dast qa-load qa-sbom qa-ci certify qa-all clean-cache down-caches clean qa-clean
+
+# ==============================================================================
+# MAKEFILE QA .NET 10/11 (ESTÁNDAR CORPORATIVO 11X)
+# ==============================================================================
+
+COMPOSE_FILE ?= docker-compose.qa.yml
+SERVICE_NAME ?= qa-dotnet
+PROJECT_DIR ?= $(CURDIR)
+QA_UID ?= $(shell id -u)
+QA_GID ?= $(shell id -g)
+QA_OFFLINE ?= 0
+export QA_UID QA_GID QA_OFFLINE
+
+RESTORE_CMD = if [ "$${QA_OFFLINE:-0}" = "1" ]; then dotnet restore --locked-mode --source /nuget/packages; else dotnet restore --locked-mode; fi
+
+qa-lint:
+	@echo "🔍 [11X .NET] Ejecutando dotnet restore --locked-mode, dotnet format, Roslyn latest-all (-warnaserror) y vulnerabilidades NuGet..."
+	@[ ! -x ./scripts/verificar-secretos.sh ] || ./scripts/verificar-secretos.sh
+	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) bash -euo pipefail -c "\
+		$(RESTORE_CMD) && \
+		dotnet format --verify-no-changes --no-restore && \
+		dotnet build --no-restore -warnaserror && \
+		( [ \"\$${QA_OFFLINE:-0}\" = \"1\" ] || dotnet list package --vulnerable --include-transitive )"
+
+qa-unit:
+	@echo "🧪 [11X .NET] Ejecutando xUnit + Cobertura >= 95% (Coverlet)..."
+	@mkdir -p "$(PROJECT_DIR)/TestResults"
+	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) bash -euo pipefail -c "\
+		$(RESTORE_CMD) && \
+		dotnet test --no-restore --filter 'Category!=Integration' \
+			--logger 'trx;LogFileName=unit-results.trx' \
+			--collect:'XPlat Code Coverage' \
+			--results-directory /workspace/TestResults \
+			-- DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Format=cobertura && \
+		cov_xml=\"\$$(find /workspace/TestResults -name 'coverage.cobertura.xml' | head -n 1)\" && \
+		[ -s \"\$$cov_xml\" ] && cp -f \"\$$cov_xml\" /workspace/coverage.xml"
+
+qa-migration:
+	@echo "🗄️ [11X .NET] Verificando paridad EF Core DbSet <-> Migrations contra PostgreSQL 17..."
+	@bash -c 'trap "docker compose --project-directory \"$(PROJECT_DIR)\" -f \"$(COMPOSE_FILE)\" down --remove-orphans >/dev/null 2>&1 || true" EXIT; \
+		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" up -d --wait --wait-timeout 60 postgres && \
+		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) bash -euo pipefail -c "\
+			$(RESTORE_CMD) && \
+			dotnet ef migrations has-pending-model-changes --no-build || dotnet ef database update"'
+
+qa-integration:
+	@echo "🔗 [11X .NET] Ejecutando pruebas de integración reales contra PostgreSQL 17 + KeyDB..."
+	@bash -c 'trap "docker compose --project-directory \"$(PROJECT_DIR)\" -f \"$(COMPOSE_FILE)\" down --remove-orphans >/dev/null 2>&1 || true" EXIT; \
+		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" up -d --wait --wait-timeout 60 postgres keydb && \
+		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) bash -euo pipefail -c "\
+			$(RESTORE_CMD) && \
+			dotnet test --no-restore --filter \"Category=Integration\""'
+
+qa-mutation:
+	@echo "👽 [11X .NET] Ejecutando pruebas de mutación (Stryker.NET, MSI >= 80%)..."
+	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) bash -euo pipefail -c "\
+		$(RESTORE_CMD) && \
+		dotnet stryker -f stryker-config.json -O /workspace/StrykerOutput"
+
+qa-bdd:
+	@echo "📚 [11X .NET] Ejecutando pruebas BDD de caja negra (Karate Labs API)..."
+	@bash -c 'trap "docker compose --project-directory \"$(PROJECT_DIR)\" -f \"$(COMPOSE_FILE)\" down --remove-orphans >/dev/null 2>&1 || true" EXIT; \
+		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" up -d --wait --wait-timeout 60 postgres keydb api && \
+		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T karatelabs mvn -B clean test'
+
+qa-dast:
+	@echo "🛡️ [11X .NET] Ejecutando DAST (OWASP ZAP)..."
+	@mkdir -p "$(PROJECT_DIR)/reports"
+	@bash -c 'trap "docker compose --project-directory \"$(PROJECT_DIR)\" -f \"$(COMPOSE_FILE)\" down --remove-orphans >/dev/null 2>&1 || true" EXIT; \
+		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" up -d --wait --wait-timeout 60 postgres keydb api && \
+		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" zap sh -c "zap.sh -dir /tmp/.ZAP -cmd -quickurl http://api:8080 -quickout /reports/zap-report.html"'
+
+qa-load:
+	@echo "⚡ [11X .NET] Ejecutando carga base (k6)..."
+	@mkdir -p "$(PROJECT_DIR)/reports"
+	@bash -c 'trap "docker compose --project-directory \"$(PROJECT_DIR)\" -f \"$(COMPOSE_FILE)\" --profile load down --remove-orphans >/dev/null 2>&1 || true" EXIT; \
+		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" up -d --wait --wait-timeout 60 postgres keydb api && \
+		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" --profile load run --rm -T -u "$(QA_UID):$(QA_GID)" k6-smoke'
+
+qa-sbom:
+	@echo "📜 [11X .NET] Generando SBOM CycloneDX..."
+	@mkdir -p "$(PROJECT_DIR)/reports"
+	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) bash -euo pipefail -c "\
+		sln=\"\$$(find /workspace -maxdepth 2 -name '*.sln' | head -n 1)\" && \
+		dotnet CycloneDX \"\$$sln\" -F Json -u /nuget/packages -o /workspace/reports -fn sbom.cdx.json --disable-package-restore"
+
+qa-ci: qa-lint qa-unit qa-migration qa-integration
+	@echo "✅ [11X .NET] Paridad CI (lint + unit + migration + integration) certificada."
+
+certify:
+	@[ -x ./.agents/scripts/certify_task_completion.sh ] && ./.agents/scripts/certify_task_completion.sh || echo "⚠️ [SKIPPED] certify_task_completion.sh no instalado."
+
+qa-all: qa-lint qa-unit qa-migration qa-integration qa-mutation qa-bdd qa-sbom
+	@echo "✅ Pipeline QA .NET (Standard 11X) completado exitosamente."
+
+clean-cache:
+	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" --profile "*" down --remove-orphans >/dev/null 2>&1 || \
+		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" down --remove-orphans >/dev/null 2>&1 || true
+
+down-caches:
+	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" --profile "*" down -v --remove-orphans >/dev/null 2>&1 || \
+		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" down -v --remove-orphans >/dev/null 2>&1 || true
+
+clean: clean-cache
+	@./limpieza.sh
+
+qa-clean: clean

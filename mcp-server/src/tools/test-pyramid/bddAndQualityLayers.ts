@@ -258,6 +258,22 @@ export function evaluateLayer07BddUiKarate(
   };
 }
 
+function detectPolyglotMutationTools(
+  projectPath: string,
+  files: readonly string[],
+  makefile: string
+): string[] {
+  const javaBuild = readMergedConfigFiles(projectPath, files, ['pom.xml', 'build.gradle', 'build.gradle.kts']);
+  const hits: ReadonlyArray<readonly [boolean, string]> = [
+    [files.some((f) => f.endsWith('stryker-config.json')), 'Stryker.NET configurado (stryker-config.json)'],
+    [javaBuild.includes('pitest') || makefile.includes('pitest'), 'PITest configurado (Java)'],
+    [makefile.includes('gremlins') || files.some((f) => f.includes('gremlins')), 'gremlins configurado (Go)'],
+    [files.some((f) => f.endsWith('mutation_test.xml')) || makefile.includes('mutation_test'), 'mutation_test configurado (Flutter)'],
+    [makefile.includes('cargo mutants') || files.some((f) => f.endsWith('mutants.toml')), 'cargo-mutants configurado (Rust)'],
+  ];
+  return hits.filter(([ok]) => ok).map(([, label]) => label);
+}
+
 function detectMutationCapabilities(
   projectPath: string,
   files: string[]
@@ -272,13 +288,15 @@ function detectMutationCapabilities(
   const hasInfection =
     composer.includes('infection') ||
     files.some((f) => f.includes('infection.json5') || f.includes('infection.json'));
+  const polyglotTools = detectPolyglotMutationTools(projectPath, files, makefile);
   const hasTarget = makefile.includes('qa-mutation');
-  const hasTool = hasMutmut || hasStryker || hasInfection;
+  const hasTool = hasMutmut || hasStryker || hasInfection || polyglotTools.length > 0;
 
   const detected: string[] = [];
   if (hasMutmut) detected.push('Mutmut configurado en pyproject.toml');
   if (hasStryker) detected.push('Stryker configurado en package.json');
   if (hasInfection) detected.push('Infection configurado en composer.json/infection.json5');
+  detected.push(...polyglotTools);
   if (hasTarget) detected.push('Target qa-mutation en Makefile');
 
   return { hasTool, hasTarget, detected };

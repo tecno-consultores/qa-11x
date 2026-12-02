@@ -21,8 +21,17 @@ import {
 const SEC_PATH_TAG = '[SEC-PATH-01]';
 const TRAVERSAL_SEG_RE = /(?:^|[\\/])\.\.(?:[\\/]|$)/;
 const NON_SLUG_CHARS_RE = /[^a-z0-9._-]+/g;
-const TEST_FILE_SUFFIX_RE =
-  /(?:\.(?:unit|spec|test|e2e)\.[cm]?[jt]sx?$|(?:^|\/)test_[^/]+\.py$|_test\.py$|Test\.php$)/i;
+const TEST_FILE_SUFFIX_PATTERNS: readonly RegExp[] = [
+  /\.(?:unit|spec|test|e2e)\.[cm]?[jt]sx?$/i,
+  /(?:^|\/)test_[^/]+\.py$/i,
+  /_test\.(?:py|go|dart|rs)$/i,
+  /Test\.php$/i,
+  /Tests?\.(?:cs|java|kt)$/i,
+];
+
+function isProjectTestSuffix(rel: string): boolean {
+  return TEST_FILE_SUFFIX_PATTERNS.some((re) => re.test(rel));
+}
 
 const PACKAGE_JSON = 'package.json';
 const PYPROJECT_TOML = 'pyproject.toml';
@@ -49,6 +58,12 @@ const PROJECT_MANIFEST_FILES: readonly string[] = [
   'next.config.ts',
   'next.config.mjs',
   'manage.py',
+  'pom.xml',
+  'build.gradle',
+  'build.gradle.kts',
+  'go.mod',
+  'pubspec.yaml',
+  'Cargo.toml',
   ...STATIC_OPENAPI_FILENAMES,
 ];
 
@@ -94,6 +109,11 @@ const CODE_MARKER_EXTS: ReadonlySet<string> = new Set([
   '.sh',
   '.cs',
   '.xaml',
+  '.java',
+  '.kt',
+  '.go',
+  '.dart',
+  '.rs',
 ]);
 
 export function toPosixRel(baseDir: string, targetPath: string): string {
@@ -408,6 +428,35 @@ function detectDotnetStack(
   return { hasMobile, hasApi };
 }
 
+function detectPolyglotNativeStacks(
+  projectAbs: string,
+  stacks: EcosystemStack[]
+): { readonly hasMobile: boolean; readonly hasApi: boolean } {
+  let hasMobile = false;
+  let hasApi = false;
+  const javaRaw = `${safeReadUtf8(path.join(projectAbs, 'pom.xml'))}\n${safeReadUtf8(path.join(projectAbs, 'build.gradle'))}\n${safeReadUtf8(path.join(projectAbs, 'build.gradle.kts'))}`;
+  if (javaRaw.trim() || hasDirectExtension(projectAbs, '.java') || hasDirectExtension(projectAbs, '.kt')) {
+    addStack(stacks, 'java');
+    if (/spring-boot-starter-web|webflux|quarkus|micronaut|jax-rs/i.test(javaRaw)) hasApi = true;
+  }
+  const goMod = safeReadUtf8(path.join(projectAbs, 'go.mod'));
+  if (goMod || hasDirectExtension(projectAbs, '.go')) {
+    addStack(stacks, 'go');
+    if (/gin-gonic|labstack\/echo|go-chi\/chi|gofiber\/fiber|gorilla\/mux/i.test(goMod)) hasApi = true;
+  }
+  const pubspec = safeReadUtf8(path.join(projectAbs, 'pubspec.yaml'));
+  if (pubspec.split(/\r?\n/).some((ln) => /^\s*flutter\s*:/.test(ln) || /sdk\s*:\s*flutter/i.test(ln))) {
+    addStack(stacks, 'flutter');
+    hasMobile = true;
+  }
+  const cargoToml = safeReadUtf8(path.join(projectAbs, 'Cargo.toml'));
+  if (cargoToml || hasDirectExtension(projectAbs, '.rs')) {
+    addStack(stacks, 'rust');
+    if (/\b(?:axum|actix-web|rocket|warp|tonic)\b/i.test(cargoToml)) hasApi = true;
+  }
+  return { hasMobile, hasApi };
+}
+
 function resolveProjectRole(
   stacks: readonly EcosystemStack[],
   flags: { readonly hasMobile: boolean; readonly hasWeb: boolean; readonly hasApi: boolean },
@@ -469,15 +518,16 @@ function buildDiscoveredProject(
   const pyHasApi = detectPythonStacks(projectAbs, stacks);
   const nodeFlags = detectNodeAndMobileStacks(projectAbs, stacks);
   const dotnetFlags = detectDotnetStack(projectAbs, stacks);
+  const polyglotFlags = detectPolyglotNativeStacks(projectAbs, stacks);
   detectSecondaryStacks(projectAbs, stacks);
   const apiDocs = detectProjectApiDocs(projectAbs);
   const openApi = apiDocs.status === 'static_spec';
   const role = resolveProjectRole(
     stacks,
     {
-      hasMobile: nodeFlags.hasMobile || dotnetFlags.hasMobile,
+      hasMobile: nodeFlags.hasMobile || dotnetFlags.hasMobile || polyglotFlags.hasMobile,
       hasWeb: nodeFlags.hasWeb,
-      hasApi: nodeFlags.hasApi || dotnetFlags.hasApi || pyHasApi,
+      hasApi: nodeFlags.hasApi || dotnetFlags.hasApi || polyglotFlags.hasApi || pyHasApi,
     },
     openApi
   );
@@ -642,7 +692,7 @@ function recordCandidateSourceEntry(
     return;
   }
   const rel = toPosixRel(state.projectAbs, fullPath);
-  if (!state.includeTests && TEST_FILE_SUFFIX_RE.test(rel)) return;
+  if (!state.includeTests && isProjectTestSuffix(rel)) return;
   state.out.push(rel);
 }
 

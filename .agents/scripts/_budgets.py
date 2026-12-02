@@ -100,6 +100,11 @@ STACK_README_PATHS: frozenset[str] = frozenset(
             "mobile-appium",
             "ai-evals",
             "vibe-rescue",
+            "dotnet",
+            "java",
+            "go",
+            "flutter",
+            "rust",
         )
         for name in ("README.md", "README.es.md")
     }

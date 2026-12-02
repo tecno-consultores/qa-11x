@@ -254,6 +254,88 @@ function resolvePythonDirectCommands(
   return null;
 }
 
+function hasDotnetRootManifest(resolvedPath: string): boolean {
+  try {
+    return fs.readdirSync(resolvedPath).some((entry) => {
+      const lower = entry.toLowerCase();
+      return lower.endsWith('.csproj') || lower.endsWith('.sln');
+    });
+  } catch (err: unknown) {
+    reportDebugCatchError('ephemeralRunner.hasDotnetRootManifest', err);
+    return false;
+  }
+}
+
+function buildShellStageCommand(
+  primaryService: string,
+  uidGid: string,
+  stageCommands: Readonly<Record<string, string>>,
+  stage: string
+): string[][] | null {
+  const script = stageCommands[stage];
+  if (!script) {
+    return null;
+  }
+  return [[...buildComposeRunPrefix(primaryService, uidGid), 'sh', '-c', script]];
+}
+
+const DOTNET_STAGE_COMMANDS: Readonly<Record<string, string>> = {
+  lint: 'dotnet format --verify-no-changes && dotnet build --no-restore -warnaserror',
+  unit: 'dotnet test --no-restore --collect:"XPlat Code Coverage" --results-directory TestResults',
+  mutation: 'dotnet stryker',
+};
+
+const MAVEN_STAGE_COMMANDS: Readonly<Record<string, string>> = {
+  lint: 'mvn -B -o checkstyle:check pmd:check spotbugs:check',
+  unit: 'mvn -B -o test jacoco:report jacoco:check',
+  mutation: 'mvn -B -o pitest:mutationCoverage',
+};
+
+const GRADLE_STAGE_COMMANDS: Readonly<Record<string, string>> = {
+  lint: 'gradle --offline checkstyleMain pmdMain spotbugsMain',
+  unit: 'gradle --offline test jacocoTestReport jacocoTestCoverageVerification',
+  mutation: 'gradle --offline pitest',
+};
+
+const GO_STAGE_COMMANDS: Readonly<Record<string, string>> = {
+  lint: 'golangci-lint run ./...',
+  unit: 'mkdir -p coverage && go test -mod=readonly -race -coverprofile=coverage/coverage.out -covermode=atomic ./...',
+  mutation: 'gremlins unleash ./...',
+};
+
+const FLUTTER_STAGE_COMMANDS: Readonly<Record<string, string>> = {
+  lint: 'dart format --output=none --set-exit-if-changed . && flutter analyze --fatal-infos',
+  unit: 'flutter test --no-pub --coverage',
+  mutation: 'dart run mutation_test mutation_test.xml',
+};
+
+const RUST_STAGE_COMMANDS: Readonly<Record<string, string>> = {
+  lint: 'cargo fmt --all -- --check && cargo clippy --locked --all-targets -- -D warnings',
+  unit: 'mkdir -p coverage && cargo llvm-cov --locked --cobertura --output-path coverage/cobertura.xml --fail-under-lines 95',
+  mutation: 'cargo mutants --locked',
+};
+
+function resolvePolyglotDirectCommands(
+  resolvedPath: string,
+  primaryService: string,
+  stage: string,
+  uidGid: string
+): string[][] | null {
+  const hasGradle =
+    fs.existsSync(path.join(resolvedPath, 'build.gradle')) ||
+    fs.existsSync(path.join(resolvedPath, 'build.gradle.kts'));
+  const stackTable: ReadonlyArray<readonly [() => boolean, Readonly<Record<string, string>>]> = [
+    [() => hasDotnetRootManifest(resolvedPath), DOTNET_STAGE_COMMANDS],
+    [() => fs.existsSync(path.join(resolvedPath, 'pom.xml')), MAVEN_STAGE_COMMANDS],
+    [() => hasGradle, GRADLE_STAGE_COMMANDS],
+    [() => fs.existsSync(path.join(resolvedPath, 'go.mod')), GO_STAGE_COMMANDS],
+    [() => fs.existsSync(path.join(resolvedPath, 'pubspec.yaml')), FLUTTER_STAGE_COMMANDS],
+    [() => fs.existsSync(path.join(resolvedPath, 'Cargo.toml')), RUST_STAGE_COMMANDS],
+  ];
+  const matched = stackTable.find(([check]) => check());
+  return matched ? buildShellStageCommand(primaryService, uidGid, matched[1], stage) : null;
+}
+
 function resolveProfileDirectCommands(
   stage: string,
   services: readonly string[],
@@ -362,7 +444,7 @@ export function resolveComposeDirectFallback(
   if (hasPyManifest) {
     return resolvePythonDirectCommands(resolvedPath, primaryService, stage, uidGid);
   }
-  return null;
+  return resolvePolyglotDirectCommands(resolvedPath, primaryService, stage, uidGid);
 }
 
 export interface ExecCommandInput {

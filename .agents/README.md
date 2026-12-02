@@ -98,7 +98,7 @@ This directory implements the portable, open agent-governance layout across Goog
 
 1. **Google Antigravity:** Auto-loads `.agents/rules/` directives and hydrates `.agents/skills/` playbooks on demand.
 2. **Anthropic Claude Code / Claude Desktop:** Consumes `.agents/skills/` playbooks and `.agents/rules/` as contextual governance.
-3. **Nous Research Hermes Agent:** Natively compatible with terminal MCP workflows (`@sinfallas/mcp-qa-11x` exposing **20 MCP Tools** and **13 MCP Resources** across **10 stacks**).
+3. **Nous Research Hermes Agent:** Natively compatible with terminal MCP workflows (`@sinfallas/mcp-qa-11x` exposing **20 MCP Tools** and **13 MCP Resources** across **15 stacks**).
 4. **Cursor / Windsurf / Codex:** Reads root `AGENTS.md` and `.agents/rules/` automatically as contextual coding constraints.
 5. **Human Engineers:** Serves as a single auditable source of truth for test pyramids, security invariants, and release gates.
 

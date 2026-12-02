@@ -1,0 +1,12 @@
+{
+  "stryker-config": {
+    "concurrency": 1,
+    "mutation-level": "Standard",
+    "reporters": ["progress", "json", "cleartext"],
+    "thresholds": {
+      "high": 90,
+      "low": 80,
+      "break": 80
+    }
+  }
+}

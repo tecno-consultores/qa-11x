@@ -1300,7 +1300,7 @@ describe('ephemeral-runner', () => {
     }
   });
 
-  it('harvestCoverageReports purga <!DOCTYPE coverage ...> (1 o varias líneas) preservando <!ENTITY anti-XXE y valida sintaxis bash -n en los 10 stacks', () => {
+  it('harvestCoverageReports purga <!DOCTYPE coverage ...> (1 o varias líneas) preservando <!ENTITY anti-XXE y valida sintaxis bash -n en los 15 stacks', () => {
     expect(tokenizeCommandArgs("bash -c 'PS4='\\''kcov@ok'\\''' a\\ b sub\\docker-compose.qa.yml trailing\\")).toEqual([
       'bash',
       '-c',
@@ -1324,6 +1324,11 @@ describe('ephemeral-runner', () => {
       'mobile-appium',
       'ai-evals',
       'vibe-rescue',
+      'dotnet',
+      'java',
+      'go',
+      'flutter',
+      'rust',
     ];
     for (const stack of stacks) {
       const mk = fs.readFileSync(path.join(repoRoot, stack, 'Makefile.example'), 'utf8');

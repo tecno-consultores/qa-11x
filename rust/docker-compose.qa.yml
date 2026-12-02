@@ -1,0 +1,257 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)
+
+services:
+  cargo-cache-init:
+    image: sinfallas/base-rust:stable@sha256:f7ff83096f4243743a3844ec387122d73e5a1e60e155d0aa36df0780c2e3d68b
+    pull_policy: if_not_present
+    mem_limit: 256m
+    restart: "no"
+    cpus: "${QA_INIT_CPU_LIMIT:-1.0}"
+    pids_limit: 64
+    network_mode: none
+    user: "0:0"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - FOWNER
+      - DAC_OVERRIDE
+    volumes:
+      - cargo-cache:/cargo
+      - sccache-cache:/sccache
+    command: ["sh", "-c", "chmod -R a+rwX /cargo /sccache && mkdir -p /cargo/registry && touch /sccache/.qa11x-init && chmod -R a+rwX /cargo /sccache"]
+
+  postgres:
+    image: postgres:17-alpine@sha256:d3244e8ce3f165ee3c93d9c4a4b1d0fe48b3a89e2287b717fdcbbde92d405065
+    hostname: postgres
+    pull_policy: if_not_present
+    mem_limit: 1g
+    restart: "no"
+    cpus: "${QA_CPU_LIMIT:-2.0}"
+    pids_limit: 256
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - SETUID
+      - SETGID
+      - DAC_OVERRIDE
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      TZ: '${TZ:-UTC}'
+      POSTGRES_DB: qa_db
+      POSTGRES_USER: qa_user
+      POSTGRES_PASSWORD: qa_password
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U qa_user -d qa_db"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+  keydb:
+    image: eqalpha/keydb@sha256:6537505c42355ca1f571276bddf83f5b750f760f07b2a185a676481791e388ac
+    hostname: keydb
+    pull_policy: if_not_present
+    mem_limit: 512m
+    restart: "no"
+    cpus: "${QA_CPU_LIMIT:-2.0}"
+    pids_limit: 256
+    user: "999:999"
+    read_only: true
+    cap_drop:
+      - ALL
+    tmpfs:
+      - /tmp:size=32M,noexec,nosuid,nodev
+    security_opt:
+      - no-new-privileges:true
+    command: >
+      keydb-server
+      --server-threads 2
+      --appendonly no
+      --save ""
+      --dir /tmp
+      --maxmemory 256mb
+      --maxmemory-policy volatile-lru
+    healthcheck:
+      test: ["CMD-SHELL", "keydb-cli ping | grep PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  qa-rust:
+    image: sinfallas/base-rust:stable@sha256:f7ff83096f4243743a3844ec387122d73e5a1e60e155d0aa36df0780c2e3d68b
+    hostname: rust_qa
+    pull_policy: if_not_present
+    mem_limit: 4g
+    restart: "no"
+    cpus: "${QA_CPU_LIMIT:-2.0}"
+    pids_limit: 512
+    user: "${QA_UID:-1000}:${QA_GID:-1000}"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:rw,exec,nosuid,nodev
+    depends_on:
+      cargo-cache-init:
+        condition: service_completed_successfully
+    environment:
+      HOME: /tmp
+      TZ: '${TZ:-UTC}'
+      CARGO_HOME: /cargo
+      CARGO_TARGET_DIR: /workspace/target
+      RUSTC_WRAPPER: sccache
+      SCCACHE_DIR: /sccache
+      QA_OFFLINE: '${QA_OFFLINE:-0}'
+      DATABASE_URL: 'postgres://app_user:app_password@postgres:5432/qa_db'
+      MIGRATION_DATABASE_URL: 'postgres://qa_user:qa_password@postgres:5432/qa_db'
+      REDIS_URL: 'redis://keydb:6379/0'
+    volumes:
+      - .:/workspace
+      - cargo-cache:/cargo
+      - sccache-cache:/sccache
+    working_dir: /workspace
+    command: bash -c "echo 'Contenedor QA Rust Stable listo para clippy, llvm-cov, cargo-mutants, cargo-deny y cargo-audit'; sleep infinity"
+
+  api:
+    image: sinfallas/base-rust:stable@sha256:f7ff83096f4243743a3844ec387122d73e5a1e60e155d0aa36df0780c2e3d68b
+    hostname: rust_api
+    pull_policy: if_not_present
+    mem_limit: 2g
+    restart: "no"
+    cpus: "${QA_CPU_LIMIT:-2.0}"
+    pids_limit: 256
+    user: "${QA_UID:-1000}:${QA_GID:-1000}"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:rw,exec,nosuid,nodev
+    depends_on:
+      cargo-cache-init:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      keydb:
+        condition: service_healthy
+    environment:
+      HOME: /tmp
+      TZ: '${TZ:-UTC}'
+      CARGO_HOME: /cargo
+      CARGO_TARGET_DIR: /workspace/target
+      RUSTC_WRAPPER: sccache
+      SCCACHE_DIR: /sccache
+      PORT: '8080'
+      DATABASE_URL: 'postgres://app_user:app_password@postgres:5432/qa_db'
+      REDIS_URL: 'redis://keydb:6379/0'
+    volumes:
+      - .:/workspace
+      - cargo-cache:/cargo
+      - sccache-cache:/sccache
+    working_dir: /workspace
+    ports:
+      - "127.0.0.1:8080:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/health >/dev/null || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 30s
+    command: bash -c "exec cargo run --locked"
+
+  karatelabs:
+    image: sinfallas/karatelabs:2.1.4@sha256:f6e88a5936594eb2f64528b177f25a34f55ca21e8b3dac1a7c1d015d7c620465
+    hostname: rust_karate
+    pull_policy: if_not_present
+    mem_limit: 2g
+    restart: "no"
+    cpus: "${QA_CPU_LIMIT:-2.0}"
+    pids_limit: 512
+    user: "${QA_UID:-1000}:${QA_GID:-1000}"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      HOME: /tmp
+      TZ: '${TZ:-UTC}'
+      API_BASE_URL: ${API_BASE_URL:-http://api:8080}
+    depends_on:
+      api:
+        condition: service_healthy
+    volumes:
+      - ./test:/app/src/test/java/examples/test:ro
+    command: bash -c "echo 'Contenedor Karate listo para Axum/Actix BDD'; sleep infinity"
+
+  zap:
+    image: zaproxy/zap-stable:2.15.0@sha256:8dc78e39fafc3281ac2cf54eab05c3ea02721a1ea58f1c135f981a57f4e218b1
+    hostname: rust_zap
+    pull_policy: if_not_present
+    mem_limit: 2g
+    restart: "no"
+    cpus: "${QA_CPU_LIMIT:-2.0}"
+    pids_limit: 512
+    user: "${QA_UID:-1000}:${QA_GID:-1000}"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      HOME: /tmp
+      TZ: '${TZ:-UTC}'
+      _JAVA_OPTIONS: -Duser.home=/tmp
+    depends_on:
+      api:
+        condition: service_healthy
+    volumes:
+      - .:/zap/wrk:ro
+      - ./reports:/reports:rw
+    command: bash -c "echo 'Contenedor ZAP listo'; sleep infinity"
+
+  k6-smoke:
+    image: grafana/k6:2.4.0@sha256:d41bb79cd8de5a7ad619b53570e3712633e8bff0937010a5c6c57a4747e7a276
+    hostname: rust_k6
+    pull_policy: if_not_present
+    mem_limit: 512m
+    restart: "no"
+    cpus: "${QA_CPU_LIMIT:-2.0}"
+    pids_limit: 256
+    user: "${QA_UID:-1000}:${QA_GID:-1000}"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:noexec,nosuid,nodev
+    profiles:
+      - load
+    environment:
+      HOME: /tmp
+      TZ: '${TZ:-UTC}'
+      API_BASE_URL: ${API_BASE_URL:-http://api:8080}
+    volumes:
+      - ./tests/load:/scripts:ro
+      - ./reports:/tmp/k6-reports:rw
+    depends_on:
+      api:
+        condition: service_healthy
+    command: ["run", "/scripts/smoke.k6.js"]
+
+networks:
+  default:
+    driver: bridge
+
+volumes:
+  cargo-cache:
+  sccache-cache:

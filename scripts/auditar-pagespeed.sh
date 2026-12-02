@@ -41,5 +41,5 @@ exec docker run --rm --restart=no \
   -e PSI_URL \
   -v "${REPO_ROOT}:/app" \
   -w /app \
-  sinfallas/base-python-uv:3.15@sha256:b5323179c6278cef2775d870fdfb4628f19ec2567430de8774889867961018c4 \
+  sinfallas/base-python-uv:3.15@sha256:74c174a5e7f7eaa76a37f76e299ef0262e072e2c892b15fd4b4273c6f7a6175d \
   python3 "${TARGET_SCRIPT}" "$@"

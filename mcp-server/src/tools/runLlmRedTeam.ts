@@ -40,7 +40,7 @@ export const REDTEAM_CREDENTIAL_ENV_KEYS = [
 
 const STAGE_REDTEAM_ID = 'run_llm_red_team';
 const NODE_QA_IMAGE =
-  'sinfallas/base-node-ionic:26@sha256:275f3d8bbfef87f4e836e4f77d92c0d199821154079b050eaef53ce33ae6de60';
+  'sinfallas/base-node-ionic:26@sha256:4d5e0875682fc64f5063940093a24c422968662fe79a4555fb42fd4ecf1686a4';
 const REMEDIATION_TRAVERSAL =
   'Proporciona una ruta relativa contenida dentro del workspace sin saltos .. ni enlaces simbólicos externos.';
 const REMEDIATION_CREDENTIALS =

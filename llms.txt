@@ -15,11 +15,11 @@
 
 ## Core Architecture & Governance
 
-- [AGENTS.md](https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/AGENTS.md) (`AGENTS.md`) — Canonical governance directives (`11` scripts in `scripts/`, `31` files in `.agents/scripts/`, `33` files in `tests/`), 3-path routing (`DOCS_ONLY`, `MICRO_CHANGE`, `FULL_11X`), and High-IQ Token Economy.
+- [AGENTS.md](https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/AGENTS.md) (`AGENTS.md`) — Canonical governance directives (`11` scripts in `scripts/`, `31` files in `.agents/scripts/`, `34` files in `tests/`), 3-path routing (`DOCS_ONLY`, `MICRO_CHANGE`, `FULL_11X`), and High-IQ Token Economy.
 - [SECURITY.md](https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/SECURITY.md) (`SECURITY.md`) — Security policy, supported versions, and 35 defense-in-depth requirements (`DISA ASD STIG V6R5`, `OWASP v4.2`, `QA-DOCKER-LOOP-01`, and `QA-IGNORE-EXPIRED`).
 - [TESTING.md](https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/TESTING.md) (`TESTING.md`) — Live certification scoreboard, ephemeral Docker test suites, and coverage evidence.
 - [FAQ.md](https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/FAQ.md) (`FAQ.md`) — Operational FAQ covering Rule Zero, Thin-Repo mode, coverage gates, and troubleshooting.
-- [RESOURCES.md](https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/RESOURCES.md) (`RESOURCES.md`) — Master index of guides, 12 skills, 8 rules, 10 blueprints, Docker images, and catalogs.
+- [RESOURCES.md](https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/RESOURCES.md) (`RESOURCES.md`) — Master index of guides, 12 skills, 8 rules, 15 blueprints, Docker images, and catalogs.
 - [docs/01_ARQUITECTURA_PIRAMIDE_11X.md](https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/docs/01_ARQUITECTURA_PIRAMIDE_11X.md) (`docs/01_ARQUITECTURA_PIRAMIDE_11X.md`) — QA-11X v3.14 13-layer quality pyramid specification.
 - [docs/ARCHITECTURE_C4.md](https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/docs/ARCHITECTURE_C4.md) (`docs/ARCHITECTURE_C4.md`) — C4 architectural diagrams for the QA-11X ecosystem.
 - [docs/ai-integration.md](https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/docs/ai-integration.md) (`docs/ai-integration.md`) — MCP server integration and client configuration guide across AI coding assistants.
@@ -43,7 +43,7 @@
 - [mcp-server/src/utils/taskStateGuard.ts](https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/mcp-server/src/utils/taskStateGuard.ts) (`mcp-server/src/utils/taskStateGuard.ts`) — Bounded concurrency state machine (`AVAILABLE | BUSY | BROKEN`), `AbortController` timeouts, and 0-byte artifact cleanup.
 - **13 CLI Subcommands (`npx -y @sinfallas/mcp-qa-11x <cmd>`):** `quickstart`, `init-agents`, `install-skill`, `reconcile-agents`, `tms-sync`, `doctor` (alias: `status`), `upgrade` (alias: `cache-clean`), `certify`, `audit`, `blast-radius`, `mcp-config`, `completion`, `uninstall`.
 - **20 MCP Tools (`tools/list` — 12 core v1 + 6 v2.0 + v3.1 `session_flight_recorder` + `analyze_ecosystem_specs`):** `inspect_project_config`, `fetch_blueprint_bundle`, `bootstrap_or_merge_11x`, `inspect_ast_blast_radius`, `clean_workspace_11x`, `audit_security_stig_owasp`, `run_ephemeral_qa`, `certify_11x_gate`, `audit_test_pyramid_gaps`, `init_or_append_agents_md`, `propose_skill_evolution_pr`, `reconcile_agents_governance`, `validate_calm_architecture`, `evaluate_release_gate`, `evaluate_agent_trajectory`, `run_llm_red_team`, `audit_vibe_prototype`, `sync_enterprise_tms`, `session_flight_recorder`, `analyze_ecosystem_specs`.
-- **13 MCP Resources (`blueprint://*` — including v3.1 `blueprint://skills/tactical-patterns-11x`):** `blueprint://manifest`, `blueprint://core/philosophy`, `blueprint://security/disa-owasp-22`, `blueprint://database/postgres-rls-worm`, `blueprint://{stack}/readme` (`python`, `fastapi`, `node-backend`, `vue3`, `react-frontend`, `bash-scripts`, `php`, `mobile-appium`, `ai-evals`, `vibe-rescue`), `blueprint://ui/refactoring-ui/{topic}`, `blueprint://core/active-task-template`, `blueprint://core/cleanup-script`, `blueprint://core/roadmap-validator`, `blueprint://ai/evals-redteam`, `blueprint://mobile-appium/readme`, `blueprint://vibe-rescue/readme`, `blueprint://skills/tactical-patterns-11x`.
+- **13 MCP Resources (`blueprint://*` — including v3.1 `blueprint://skills/tactical-patterns-11x`):** `blueprint://manifest`, `blueprint://core/philosophy`, `blueprint://security/disa-owasp-22`, `blueprint://database/postgres-rls-worm`, `blueprint://{stack}/readme` (`python`, `fastapi`, `node-backend`, `vue3`, `react-frontend`, `bash-scripts`, `php`, `mobile-appium`, `ai-evals`, `vibe-rescue`, `dotnet`, `java`, `go`, `flutter`, `rust`), `blueprint://ui/refactoring-ui/{topic}`, `blueprint://core/active-task-template`, `blueprint://core/cleanup-script`, `blueprint://core/roadmap-validator`, `blueprint://ai/evals-redteam`, `blueprint://mobile-appium/readme`, `blueprint://vibe-rescue/readme`, `blueprint://skills/tactical-patterns-11x`.
 
 ## 12 Modular AI Agent Skills (`< 20 KB` each)
 
@@ -60,9 +60,9 @@
 - [tactical-patterns-11x](https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/.agents/skills/tactical-patterns-11x/SKILL.md) (`.agents/skills/tactical-patterns-11x/SKILL.md`, `<= 2.5 KB`) — JIT tactical design patterns on complexity/lint failures (`CC <= 5`, `SonarJS <= 15`, `max-params: 4`, offline Port/Adapter, Transactional Outbox).
 - [qa-11x-reverse-specs](https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/.agents/skills/qa-11x-reverse-specs/SKILL.md) (`.agents/skills/qa-11x-reverse-specs/SKILL.md`) — Zero-footprint multi-project reverse specifications, cross-project HTTP/`.env` contract mapping, and functional/AST inconsistency reporting without vulnerability audits.
 
-## 10 Production Blueprints
+## 15 Production Blueprints
 
-> Matrix scope: **10 hydratable stacks** below + `architecture/` (FINOS CALM topology) + `mcp-server/` (`@sinfallas/mcp-qa-11x`) = **12 matrix environments**.
+> Matrix scope: **15 hydratable stacks** below + `architecture/` (FINOS CALM topology) + `mcp-server/` (`@sinfallas/mcp-qa-11x`) = **17 matrix environments**.
 
 - [python/](https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/python/README.md) (`python/README.md`) — Standalone Python libraries and CLIs (`uv`, `ruff CC <= 5`, `mypy --strict`, `pytest >= 95%`, Hypothesis, Mutmut, Bandit).
 - [fastapi/](https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/fastapi/README.md) (`fastapi/README.md`) — Async FastAPI & Django/DRF services (`PostgreSQL 17` RLS + Alembic/Django migration parity, Pact V4 consumer, Grafana `k6` smoke, Karate API BDD).
@@ -74,6 +74,11 @@
 - [ai-evals/](https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/ai-evals/README.md) (`ai-evals/README.md`) — Dual-mode AI evals (RAG faithfulness, Promptfoo OWASP LLM Top 10, WebRTC voice latency, PDF/OCR `Decimal` tables, `golden_from_traces.py`).
 - [mobile-appium/](https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/mobile-appium/README.md) (`mobile-appium/README.md`) — Native & hybrid mobile QA (Appium 3 + WebdriverIO `wdio.conf.ts`, `MobileActor.ts` for Android, iOS, Ionic, React Native).
 - [vibe-rescue/](https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/vibe-rescue/README.md) (`vibe-rescue/README.md`) — Vibe-to-Enterprise hardening (`audit_vibe_prototype.py`, `VIBE-SEC-001..QA-005`, PostgreSQL 17 RLS/WORM template).
+- [dotnet/](https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/dotnet/README.md) (`dotnet/README.md`) — C# / .NET 10–11 backends (ASP.NET Core, EF Core, Roslyn `AnalysisLevel=latest-all`, xUnit + Coverlet `>= 95%`, Stryker.NET, `--locked-mode`).
+- [java/](https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/java/README.md) (`java/README.md`) — Java 21/25 Spring Boot backends (Maven & Gradle dual auto-detect, Checkstyle/PMD/SpotBugs/FindSecBugs, JaCoCo `>= 95%`, PITest, CycloneDX).
+- [go/](https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/go/README.md) (`go/README.md`) — Go 1.26/1.27 cloud-native services (`net/http`/Gin/Echo/Chi/Fiber, `golangci-lint`, `go test -race -mod=readonly >= 95%`, `gremlins`, `govulncheck`).
+- [flutter/](https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/flutter/README.md) (`flutter/README.md`) — Flutter 3.50 / Dart apps (Dio/GoRouter, `dart format`, `flutter analyze --fatal-infos`, `flutter test --coverage >= 95%`, `mutation_test`, Appium bridge).
+- [rust/](https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/rust/README.md) (`rust/README.md`) — Rust stable services (Axum/Actix-web, SQLx/Diesel, `rustfmt`, `clippy -D warnings`, `cargo-llvm-cov >= 95%`, `cargo-mutants`, `cargo-deny`).
 
 ## Global Catalogs & Native Extensions
 

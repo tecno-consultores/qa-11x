@@ -7,6 +7,7 @@ import type { execFile, execFileSync } from 'child_process';
 import { assertNoSymlinkSegments } from '../../security/pathRealResolver.js';
 import { resolveSafeChildPath } from '../../services/github-fetcher.js';
 import type { QaExecutionResult } from '../../types.js';
+import { getAllPrimaryQaServices } from '../../utils/stackRegistry.js';
 
 export interface DockerGuardrailDeps {
   readonly enabled?: boolean;
@@ -28,32 +29,43 @@ export const COMPOSE_QA_FILE = 'docker-compose.qa.yml';
 export const DOCKER_BINARY = 'docker';
 export const MAKE_BINARY = 'make';
 export const BASH_QA_IMAGE_PINNED =
-  'sinfallas/base-bash-qa@sha256:ddc1e977fdfecfebd8d55b2cb0abeff1597cd18b12b5ac442131f9f7efc889e2';
+  'sinfallas/base-bash-qa@sha256:a8f15e0f0dd31ed0184f6ba9e7d7a096c27b6e1c5a19cac35c277a50145dab8e';
 export const STATUS_FAILED = 'FAILED' as const;
 export const BREAKER_REMEDIATION =
   'BREAKER-42 ACTIVADO: Detén ediciones a ciegas, consulta inspect_ast_blast_radius(changed_since_ref) y aplica las 4 fases de qa-11x-systematic-debugging (--reset-state requiere intervención humana).';
 export const MAX_MAKE_DELEGATION_DEPTH = 3;
-export const PREFERRED_QA_SERVICES = [
-  'qa-php',
-  'qa-backend',
-  'qa-fastapi',
-  'qa-node-backend',
-  'qa-node',
-  'qa-frontend',
-  'qa-vue3',
-  'qa-mobile',
-  'qa-python',
-  'qa-bash',
-  'qa-evals',
-  'qa-vibe-rescue',
-  'mcp-server',
-];
+export const PREFERRED_QA_SERVICES = Array.from(
+  new Set([
+    'qa-php',
+    'qa-backend',
+    'qa-fastapi',
+    'qa-node-backend',
+    'qa-node',
+    'qa-frontend',
+    'qa-vue3',
+    'qa-mobile',
+    'qa-python',
+    'qa-bash',
+    'qa-evals',
+    'qa-vibe-rescue',
+    'qa-dotnet',
+    'qa-java',
+    'qa-go',
+    'qa-flutter',
+    'qa-rust',
+    'mcp-server',
+    ...getAllPrimaryQaServices(),
+  ])
+);
 export const COMPOSER_STAGE_SET = new Set(['lint', 'unit', 'mutation', 'sbom']);
 export const COVERAGE_STAGE_SET = new Set(['unit', 'ci', 'all']);
 export const MAKE_NOOP_FLAGS = new Set(['-s', '--silent', '--no-print-directory']);
 export const SHELL_CHAIN_TOKENS = new Set(['&&', '||', ';', '|']);
 const COBERTURA_XML_NAME = 'coverage.xml';
 const DIRECT_COBERTURA_NAME = 'cobertura.xml';
+const DOTNET_COBERTURA_NAME = 'coverage.cobertura.xml';
+const GO_COVERAGE_SRC_NAME = 'coverage.out';
+const GO_COVERAGE_DEST_NAME = 'go-coverage.out';
 const LCOV_INFO_NAME = 'lcov.info';
 const MONOREPO_COVERAGE_SUBDIRS = [
   'fastapi',
@@ -63,6 +75,11 @@ const MONOREPO_COVERAGE_SUBDIRS = [
   'mobile-appium',
   'ai-evals',
   'vibe-rescue',
+  'dotnet',
+  'java',
+  'go',
+  'flutter',
+  'rust',
   'backend',
   'mcp-server',
   'node-backend',
@@ -80,6 +97,15 @@ interface CoverageHarvestCandidate {
 const ROOT_COVERAGE_CANDIDATES: readonly CoverageHarvestCandidate[] = [
   { srcRel: COBERTURA_XML_NAME, destName: DIRECT_COBERTURA_NAME },
   { srcRel: path.join('coverage', 'cobertura-coverage.xml'), destName: 'node-cobertura.xml' },
+  { srcRel: path.join('coverage', DIRECT_COBERTURA_NAME), destName: 'rust-cobertura.xml' },
+  { srcRel: path.join('TestResults', DOTNET_COBERTURA_NAME), destName: 'dotnet-cobertura.xml' },
+  { srcRel: path.join('target', 'site', 'jacoco', 'jacoco.xml'), destName: 'java-jacoco.xml' },
+  {
+    srcRel: path.join('build', 'reports', 'jacoco', 'test', 'jacocoTestReport.xml'),
+    destName: 'java-jacoco.xml',
+  },
+  { srcRel: path.join('coverage', GO_COVERAGE_SRC_NAME), destName: GO_COVERAGE_DEST_NAME },
+  { srcRel: GO_COVERAGE_SRC_NAME, destName: GO_COVERAGE_DEST_NAME },
   { srcRel: path.join('build', 'logs', DIRECT_COBERTURA_NAME), destName: 'php.xml' },
   { srcRel: path.join('coverage', 'clover.xml'), destName: 'php.xml' },
   { srcRel: path.join('coverage_report', 'kcov-merged', DIRECT_COBERTURA_NAME), destName: 'bash.xml' },
@@ -143,9 +169,40 @@ function collectNestedCoverageSubdirs(
   return found;
 }
 
+function collectNestedTestResultsCoverage(
+  resolvedPath: string,
+  subDir?: string
+): CoverageHarvestCandidate[] {
+  const resultsRel = subDir ? path.join(subDir, 'TestResults') : 'TestResults';
+  const resultsDir = path.join(resolvedPath, resultsRel);
+  if (!fs.existsSync(resultsDir) || !fs.statSync(resultsDir).isDirectory()) {
+    return [];
+  }
+  const xmlDest = subDir ? `${subDir}-dotnet.xml` : 'dotnet-cobertura.xml';
+  const found: CoverageHarvestCandidate[] = [];
+  for (const entry of fs.readdirSync(resultsDir, { withFileTypes: true })) {
+    if (!entry.isDirectory()) {
+      continue;
+    }
+    found.push({
+      srcRel: path.join(resultsRel, entry.name, DOTNET_COBERTURA_NAME),
+      destName: xmlDest,
+    });
+  }
+  return found;
+}
+
 function buildCoverageCandidates(resolvedPath: string): CoverageHarvestCandidate[] {
   const subdirCandidates = MONOREPO_COVERAGE_SUBDIRS.flatMap((subDir) => [
     { srcRel: path.join(subDir, COBERTURA_XML_NAME), destName: `${subDir}.xml` },
+    { srcRel: path.join(subDir, 'coverage', DIRECT_COBERTURA_NAME), destName: `${subDir}.xml` },
+    { srcRel: path.join(subDir, 'TestResults', DOTNET_COBERTURA_NAME), destName: `${subDir}-dotnet.xml` },
+    { srcRel: path.join(subDir, 'target', 'site', 'jacoco', 'jacoco.xml'), destName: `${subDir}-jacoco.xml` },
+    {
+      srcRel: path.join(subDir, 'build', 'reports', 'jacoco', 'test', 'jacocoTestReport.xml'),
+      destName: `${subDir}-jacoco.xml`,
+    },
+    { srcRel: path.join(subDir, 'coverage', GO_COVERAGE_SRC_NAME), destName: `${subDir}-coverage.out` },
     { srcRel: path.join(subDir, 'build', 'logs', DIRECT_COBERTURA_NAME), destName: `${subDir}.xml` },
     { srcRel: path.join(subDir, 'coverage', 'clover.xml'), destName: `${subDir}.xml` },
     { srcRel: path.join(subDir, '.agents', '.cache', 'coverage', 'bash.xml'), destName: `${subDir}.xml` },
@@ -157,10 +214,14 @@ function buildCoverageCandidates(resolvedPath: string): CoverageHarvestCandidate
       rewriteSubDir: subDir,
     },
   ]);
-  const nestedRoot = collectNestedCoverageSubdirs(resolvedPath);
-  const nestedSubdirs = MONOREPO_COVERAGE_SUBDIRS.flatMap((subDir) =>
-    collectNestedCoverageSubdirs(resolvedPath, subDir)
-  );
+  const nestedRoot = [
+    ...collectNestedCoverageSubdirs(resolvedPath),
+    ...collectNestedTestResultsCoverage(resolvedPath),
+  ];
+  const nestedSubdirs = MONOREPO_COVERAGE_SUBDIRS.flatMap((subDir) => [
+    ...collectNestedCoverageSubdirs(resolvedPath, subDir),
+    ...collectNestedTestResultsCoverage(resolvedPath, subDir),
+  ]);
   return [...ROOT_COVERAGE_CANDIDATES, ...subdirCandidates, ...nestedRoot, ...nestedSubdirs];
 }
 
@@ -187,15 +248,18 @@ function rewriteLcovSubdirPrefix(content: string, subDir?: string): string {
     .replace(/^SF:src\//gm, `SF:${subDir}/src/`);
 }
 
-const SAFE_COBERTURA_DOCTYPE_RE = /<!DOCTYPE\s+coverage\s+[^\s[\]<>][^[\]<>]*>\r?\n?/gi;
+const SAFE_COBERTURA_DOCTYPE_RE = /<!DOCTYPE\s+(?:coverage|report)\s+[^\s[\]<>][^[\]<>]*>\r?\n?/gi;
 
 function sanitizeHarvestedCoveragePayload(
   content: string,
   destName: string,
   subDir?: string
 ): string {
-  if (!destName.endsWith('.xml')) {
+  if (destName.endsWith('.info')) {
     return rewriteLcovSubdirPrefix(content, subDir);
+  }
+  if (!destName.endsWith('.xml')) {
+    return content;
   }
   if (content.toUpperCase().includes('<!ENTITY')) {
     return content;

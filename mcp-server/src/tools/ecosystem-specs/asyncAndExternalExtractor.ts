@@ -26,6 +26,11 @@ const ALL_CODE_EXTS: ReadonlySet<string> = new Set([
   '.svelte',
   '.php',
   '.cs',
+  '.java',
+  '.kt',
+  '.go',
+  '.dart',
+  '.rs',
 ]);
 
 const PY_WS_ROUTE_RE = /@\w+\.websocket\(\s*['"]([^'"]+)['"]/;
@@ -194,10 +199,23 @@ function collectExternalHttpIntegrations(
     }));
 }
 
+const POLYGLOT_MANIFEST_FILES = [
+  'package.json',
+  'pyproject.toml',
+  'requirements.txt',
+  'composer.json',
+  'pom.xml',
+  'build.gradle',
+  'build.gradle.kts',
+  'go.mod',
+  'pubspec.yaml',
+  'Cargo.toml',
+] as const;
+
 function collectManifestSdkIntegrations(project: DiscoveredProject): ExternalIntegrationEntry[] {
   const out: ExternalIntegrationEntry[] = [];
   const seen = new Set<string>();
-  for (const manifest of ['package.json', 'pyproject.toml', 'requirements.txt', 'composer.json']) {
+  for (const manifest of POLYGLOT_MANIFEST_FILES) {
     const full = path.join(project.absPath, manifest);
     if (!isSafeRegularFile(full)) continue;
     let raw = '';

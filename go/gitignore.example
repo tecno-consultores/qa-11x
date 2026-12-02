@@ -1,0 +1,14 @@
+# Standard 11X Go gitignore
+bin/
+dist/
+coverage/
+coverage.xml
+*.out
+reports/
+.gocache/
+.golangci-cache/
+.env
+.env.*
+!.env.example
+ACTIVE_TASK.md
+.task_scratchpad.md

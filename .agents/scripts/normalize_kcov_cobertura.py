@@ -17,12 +17,17 @@ from typing import Any
 _STACKS: tuple[str, ...] = (
     "ai-evals",
     "bash-scripts",
+    "dotnet",
     "fastapi",
+    "flutter",
+    "go",
+    "java",
     "mobile-appium",
     "node-backend",
     "php",
     "python",
     "react-frontend",
+    "rust",
     "vibe-rescue",
     "vue3",
 )

@@ -36,14 +36,14 @@ El auditor CLI está modularizado en `audit_vibe_prototype.py` y `_vibe_rules.py
 docker run --rm -u "$(id -u):$(id -g)" \
   -e HOME=/tmp -e COVERAGE_FILE=/tmp/.coverage -e UV_CACHE_DIR=/tmp/uv-cache \
   -v "$(pwd):/app:ro" -w /app \
-  sinfallas/base-python-uv:3.15@sha256:b5323179c6278cef2775d870fdfb4628f19ec2567430de8774889867961018c4 \
+  sinfallas/base-python-uv:3.15@sha256:74c174a5e7f7eaa76a37f76e299ef0262e072e2c892b15fd4b4273c6f7a6175d \
   python3 vibe-rescue/audit_vibe_prototype.py --target /app --json
 
 # Generar bundle de remediación en un subdirectorio sin sobrescribir código existente
 docker run --rm -u "$(id -u):$(id -g)" \
   -e HOME=/tmp -e COVERAGE_FILE=/tmp/.coverage -e UV_CACHE_DIR=/tmp/uv-cache \
   -v "$(pwd):/app" -w /app \
-  sinfallas/base-python-uv:3.15@sha256:b5323179c6278cef2775d870fdfb4628f19ec2567430de8774889867961018c4 \
+  sinfallas/base-python-uv:3.15@sha256:74c174a5e7f7eaa76a37f76e299ef0262e072e2c892b15fd4b4273c6f7a6175d \
   python3 vibe-rescue/audit_vibe_prototype.py \
     --target /app --no-dry-run --emit-remediation qa11x-rescue --enforce
 ```

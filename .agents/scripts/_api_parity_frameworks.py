@@ -1293,3 +1293,219 @@ def extract_fullstack_js_routes(
             for verb, ln in _extract_exported_js_verbs(cleaned)
         )
     return routes
+
+
+# ============================================================================
+# 🌐 Extractores Políglotas (.NET, Java Spring Boot, Go, Rust) — Hitos 38-40
+# ============================================================================
+
+_CS_CLASS_RE = re.compile(r"\bclass\s+([A-Za-z_]\w*)")
+_CS_ROUTE_ATTR_RE = re.compile(r'\[\s*Route\s*\(\s*"([^"]*)"\s*\)\s*\]')
+_CS_HTTP_ATTR_RE = re.compile(
+    r'\[\s*Http(Get|Post|Put|Patch|Delete)\s*(?:\(\s*"([^"]*)"\s*\))?\s*\]'
+    r'(?:\s*\[[^\]]*\])*\s*(?:public|private|internal|protected)?'
+    r'(?:\s+(?:async|static|virtual|override|sealed))*\s+[\w<>?\[\],.\s]+\s+'
+    r'([A-Za-z_]\w*)\s*\(',
+    re.MULTILINE,
+)
+_CS_MINIMAL_GROUP_RE = re.compile(
+    r'\b(\w+)\s*=\s*\w+\.MapGroup\s*\(\s*"([^"]*)"\s*\)'
+)
+_CS_MINIMAL_MAP_RE = re.compile(
+    r'\b(\w+)\.Map(Get|Post|Put|Patch|Delete)\s*\(\s*"([^"]*)"'
+)
+
+_JAVA_CLASS_MAPPING_RE = re.compile(
+    r'@RequestMapping\s*\(\s*(?:value\s*=\s*|path\s*=\s*)?["{]([^"}\)]+)',
+)
+_JAVA_METHOD_MAPPING_RE = re.compile(
+    r'@(Get|Post|Put|Patch|Delete)Mapping\s*'
+    r'(?:\(\s*(?:(?:value|path)\s*=\s*)?"([^"]*)"[^)]*\))?'
+)
+_JAVA_REQ_METHOD_RE = re.compile(
+    r'@RequestMapping\s*\([^)]*?(?:value|path)\s*=\s*"([^"]*)"'
+    r'[^)]*?method\s*=\s*RequestMethod\.(GET|POST|PUT|PATCH|DELETE)',
+    re.DOTALL,
+)
+
+_GO_NET_HTTP_RE = re.compile(
+    r'\b\w+\.Handle(?:Func)?\s*\(\s*"([^"]+)"',
+)
+_GO_GROUP_RE = re.compile(
+    r'\b(\w+)\s*:?=\s*\w+\.(?:Group|Route)\s*\(\s*"([^"]*)"',
+)
+_GO_ROUTER_VERB_RE = re.compile(
+    r'\b(\w+)\.(GET|POST|PUT|PATCH|DELETE|Get|Post|Put|Patch|Delete)\s*\(\s*"([^"]*)"'
+)
+
+_RUST_ACTIX_ATTR_RE = re.compile(
+    r'#\[\s*(?:actix_web::)?(get|post|put|patch|delete)\s*\(\s*"([^"]*)"\s*\)\s*\]'
+)
+_RUST_AXUM_ROUTE_RE = re.compile(
+    r'\.route\s*\(\s*"([^"]+)"\s*,\s*([^;\n]+)'
+)
+_RUST_AXUM_VERB_RE = re.compile(
+    r'\b(?:routing::)?(get|post|put|patch|delete)\s*\('
+)
+_RUST_NEST_RE = re.compile(
+    r'(?:\.nest|web::scope)\s*\(\s*"([^"]+)"'
+)
+
+
+def _line_of_offset(text: str, pos: int) -> int:
+    return text[:pos].count("\n") + 1
+
+
+def _resolve_cs_tokens(raw_path: str, ctrl_name: str, action_name: str) -> str:
+    clean_ctrl = re.sub(r"Controller$", "", ctrl_name, flags=re.IGNORECASE)
+    resolved = re.sub(
+        r"\[controller\]", clean_ctrl.lower(), raw_path, flags=re.IGNORECASE
+    )
+    return re.sub(r"\[action\]", action_name.lower(), resolved, flags=re.IGNORECASE)
+
+
+def _extract_dotnet_controller_routes(
+    cleaned: str, rel_file: str
+) -> list[RawRouteTuple]:
+    cls_m = _CS_CLASS_RE.search(cleaned)
+    ctrl_name = cls_m.group(1) if cls_m else ""
+    prefix = ""
+    if cls_m:
+        head = cleaned[: cls_m.start()]
+        r_matches = list(_CS_ROUTE_ATTR_RE.finditer(head))
+        if r_matches:
+            prefix = r_matches[-1].group(1)
+    routes: list[RawRouteTuple] = []
+    for match in _CS_HTTP_ATTR_RE.finditer(cleaned):
+        verb = match.group(1).upper()
+        sub = match.group(2) or ""
+        action = match.group(3)
+        full = join_url_paths(prefix, sub)
+        resolved = _resolve_cs_tokens(full, ctrl_name, action)
+        ln = _line_of_offset(cleaned, match.start())
+        routes.append((verb, resolved, rel_file, ln, ln))
+    return routes
+
+
+def _extract_dotnet_minimal_routes(
+    cleaned: str, rel_file: str
+) -> list[RawRouteTuple]:
+    groups = {m.group(1): m.group(2) for m in _CS_MINIMAL_GROUP_RE.finditer(cleaned)}
+    routes: list[RawRouteTuple] = []
+    for match in _CS_MINIMAL_MAP_RE.finditer(cleaned):
+        recv, verb, sub = match.group(1), match.group(2).upper(), match.group(3)
+        full = join_url_paths(groups.get(recv, ""), sub)
+        ln = _line_of_offset(cleaned, match.start())
+        routes.append((verb, full, rel_file, ln, ln))
+    return routes
+
+
+def extract_dotnet_routes_from_scope(
+    scope_dir: Path, repo_root: Path
+) -> list[RawRouteTuple]:
+    routes: list[RawRouteTuple] = []
+    for fpath in _iter_filtered_files([scope_dir], (".cs",)):
+        cleaned = _strip_js_comments_keep_lines(
+            fpath.read_text(encoding="utf-8", errors="ignore")
+        )
+        rel_file = fpath.relative_to(repo_root).as_posix()
+        routes.extend(_extract_dotnet_controller_routes(cleaned, rel_file))
+        routes.extend(_extract_dotnet_minimal_routes(cleaned, rel_file))
+    return routes
+
+
+def _extract_java_class_prefix(cleaned: str) -> str:
+    cls_idx = cleaned.find("class ")
+    if cls_idx <= 0:
+        return ""
+    match = _JAVA_CLASS_MAPPING_RE.search(cleaned[:cls_idx])
+    return match.group(1).strip().strip('"') if match else ""
+
+
+def extract_java_routes_from_scope(
+    scope_dir: Path, repo_root: Path
+) -> list[RawRouteTuple]:
+    routes: list[RawRouteTuple] = []
+    for fpath in _iter_filtered_files([scope_dir], (".java", ".kt")):
+        cleaned = _strip_js_comments_keep_lines(
+            fpath.read_text(encoding="utf-8", errors="ignore")
+        )
+        if "@RestController" not in cleaned and "@Controller" not in cleaned:
+            continue
+        rel_file = fpath.relative_to(repo_root).as_posix()
+        prefix = _extract_java_class_prefix(cleaned)
+        for m in _JAVA_METHOD_MAPPING_RE.finditer(cleaned):
+            ln = _line_of_offset(cleaned, m.start())
+            full = join_url_paths(prefix, m.group(2) or "")
+            routes.append((m.group(1).upper(), full, rel_file, ln, ln))
+        for m in _JAVA_REQ_METHOD_RE.finditer(cleaned):
+            ln = _line_of_offset(cleaned, m.start())
+            full = join_url_paths(prefix, m.group(1))
+            routes.append((m.group(2).upper(), full, rel_file, ln, ln))
+    return routes
+
+
+def _parse_go_net_http_pattern(raw: str) -> tuple[str, str]:
+    parts = raw.strip().split(None, 1)
+    if len(parts) == 2 and parts[0].upper() in _HTTP_VERBS:
+        return parts[0].upper(), join_url_paths("", parts[1])
+    return "*", join_url_paths("", raw)
+
+
+def _extract_go_file_routes(cleaned: str, rel_file: str) -> list[RawRouteTuple]:
+    groups = {m.group(1): m.group(2) for m in _GO_GROUP_RE.finditer(cleaned)}
+    routes: list[RawRouteTuple] = []
+    for m in _GO_NET_HTTP_RE.finditer(cleaned):
+        verb, path_val = _parse_go_net_http_pattern(m.group(1))
+        ln = _line_of_offset(cleaned, m.start())
+        routes.append((verb, path_val, rel_file, ln, ln))
+    for m in _GO_ROUTER_VERB_RE.finditer(cleaned):
+        recv, verb, sub = m.group(1), m.group(2).upper(), m.group(3)
+        ln = _line_of_offset(cleaned, m.start())
+        full = join_url_paths(groups.get(recv, ""), sub)
+        routes.append((verb, full, rel_file, ln, ln))
+    return routes
+
+
+def extract_go_routes_from_scope(
+    scope_dir: Path, repo_root: Path
+) -> list[RawRouteTuple]:
+    routes: list[RawRouteTuple] = []
+    for fpath in _iter_filtered_files([scope_dir], (".go",)):
+        if fpath.name.endswith("_test.go"):
+            continue
+        cleaned = _strip_js_comments_keep_lines(
+            fpath.read_text(encoding="utf-8", errors="ignore")
+        )
+        rel_file = fpath.relative_to(repo_root).as_posix()
+        routes.extend(_extract_go_file_routes(cleaned, rel_file))
+    return routes
+
+
+def _extract_rust_file_routes(cleaned: str, rel_file: str) -> list[RawRouteTuple]:
+    nest_m = _RUST_NEST_RE.search(cleaned)
+    prefix = nest_m.group(1) if nest_m else ""
+    routes: list[RawRouteTuple] = []
+    for m in _RUST_ACTIX_ATTR_RE.finditer(cleaned):
+        ln = _line_of_offset(cleaned, m.start())
+        full = join_url_paths(prefix, m.group(2))
+        routes.append((m.group(1).upper(), full, rel_file, ln, ln))
+    for m in _RUST_AXUM_ROUTE_RE.finditer(cleaned):
+        ln = _line_of_offset(cleaned, m.start())
+        verbs = [v.upper() for v in _RUST_AXUM_VERB_RE.findall(m.group(2))] or ["GET"]
+        full = join_url_paths(prefix, m.group(1))
+        routes.extend((v, full, rel_file, ln, ln) for v in verbs)
+    return routes
+
+
+def extract_rust_routes_from_scope(
+    scope_dir: Path, repo_root: Path
+) -> list[RawRouteTuple]:
+    routes: list[RawRouteTuple] = []
+    for fpath in _iter_filtered_files([scope_dir], (".rs",)):
+        cleaned = _strip_js_comments_keep_lines(
+            fpath.read_text(encoding="utf-8", errors="ignore")
+        )
+        rel_file = fpath.relative_to(repo_root).as_posix()
+        routes.extend(_extract_rust_file_routes(cleaned, rel_file))
+    return routes

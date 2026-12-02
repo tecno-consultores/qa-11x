@@ -53,7 +53,7 @@ Execute every step sequentially before proposing any fix:
 
 Before writing a hypothesis, compare the broken path against working invariants in the repository:
 
-1. **Blueprint & Sibling Route Contrast:** Compare the failing implementation against canonical reference patterns across all 10 blueprint stacks (`python/`, `fastapi/`, `node-backend/`, `vue3/`, `react-frontend/`, `php/`, `bash-scripts/`, `ai-evals/`, `mobile-appium/`, `vibe-rescue/`) or `qa-11x-devsecops-hardener` (`references/stig_rls_vault.md`).
+1. **Blueprint & Sibling Route Contrast:** Compare the failing implementation against canonical reference patterns across all 15 blueprint stacks (`python/`, `fastapi/`, `node-backend/`, `vue3/`, `react-frontend/`, `php/`, `bash-scripts/`, `ai-evals/`, `mobile-appium/`, `vibe-rescue/`, `dotnet/`, `java/`, `go/`, `flutter/`, `rust/`) or `qa-11x-devsecops-hardener` (`references/stig_rls_vault.md`).
 2. **Recent Change Isolation (`git` Diff & Archeology):**
    - Run `git status -s`, `git diff`, or `git log -S "<symbol>" -p -n 3` to pinpoint the exact commit or schema drift that introduced the regression.
 3. **Deterministic Contract & Parity Validators (Ephemeral Container Execution):**

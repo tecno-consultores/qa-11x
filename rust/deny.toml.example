@@ -1,0 +1,30 @@
+# Standard 11X Rust supply-chain policy (cargo-deny)
+[advisories]
+ignore = []
+
+[licenses]
+allow = [
+  "MIT",
+  "Apache-2.0",
+  "Apache-2.0 WITH LLVM-exception",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "ISC",
+  "MPL-2.0",
+  "Unicode-3.0",
+  "Zlib",
+]
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+deny = [
+  { crate = "md-5", reason = "Broken cryptographic hash (DISA STIG / OWASP)" },
+  { crate = "sha-1", reason = "Broken cryptographic hash (DISA STIG / OWASP)" },
+  { crate = "des", reason = "Broken symmetric cipher (DISA STIG / OWASP)" },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

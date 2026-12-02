@@ -1,0 +1,16 @@
+# Standard 11X .NET gitignore
+bin/
+obj/
+TestResults/
+StrykerOutput/
+coverage.xml
+reports/
+.vs/
+*.user
+*.suo
+*.trx
+.env
+.env.*
+!.env.example
+ACTIVE_TASK.md
+.task_scratchpad.md

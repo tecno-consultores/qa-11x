@@ -492,6 +492,7 @@ interface ControllerFileState {
   readonly endpoints: ProviderEndpoint[];
   readonly seenEndpoints: Set<string>;
   classRouteResolved: string;
+  ctrlToken: string;
   classAuthGuards: string[];
   pending: PendingMethodAttrs;
   inController: boolean;
@@ -524,7 +525,9 @@ function emitControllerActionEndpoint(
   const combinedRawPath = rawTemplate.startsWith('/')
     ? rawTemplate
     : state.helpers.joinRoutePaths(state.classRouteResolved, rawTemplate);
-  const combinedPath = combinedRawPath.replace(/\[action\]/gi, parsedSig.handlerName.toLowerCase());
+  const combinedPath = combinedRawPath
+    .replace(/\[controller\]/gi, state.ctrlToken)
+    .replace(/\[action\]/gi, parsedSig.handlerName.toLowerCase());
   const pathParams = extractPathParams(combinedPath);
   const accessPolicy = buildDotnetAccessPolicy(
     state.classAuthGuards,
@@ -561,6 +564,7 @@ function scanControllerLine(
   if (ctrlM?.[1]) {
     state.inController = true;
     const ctrlToken = ctrlM[1].toLowerCase();
+    state.ctrlToken = ctrlToken;
     const classRouteTemplate = state.pending.routeTemplate ?? '';
     state.classRouteResolved = classRouteTemplate
       ? classRouteTemplate.replace(/\[controller\]/gi, ctrlToken)
@@ -906,6 +910,7 @@ export function extractDotnetProviderArtifacts(
       endpoints,
       seenEndpoints,
       classRouteResolved: '',
+      ctrlToken: '',
       classAuthGuards: [],
       pending: createEmptyPendingAttrs(),
       inController: false,
