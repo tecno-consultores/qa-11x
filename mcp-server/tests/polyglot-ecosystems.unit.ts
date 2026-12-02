@@ -806,6 +806,16 @@ describe('Wave 3 Polyglot Ecosystems (dotnet, java, go, flutter, rust)', () => {
       expect(sec.findings.filter((f) => f.file === 'src/file_level_tests.rs')).toHaveLength(0);
     });
 
+    const filterFindingsByFile = (
+      findings: ReadonlyArray<{ readonly file: string; readonly rule_id: string; readonly line: number }>,
+      file: string,
+      ruleId = 'SEC-03'
+    ): number[] =>
+      findings
+        .filter((f) => f.file === file && f.rule_id === ruleId)
+        .map((f) => f.line)
+        .sort((a, b) => a - b);
+
     it('fails closed on unclosed #[cfg(test)], scopes nested #![cfg(test)], and handles stacked/same-line edge cases', async () => {
       const rustProj = path.join(tmpDir, 'rust-hardened-cfg-test');
       const fakeTok = ['ghp', '_', 'C'.repeat(24)].join('');
@@ -902,17 +912,87 @@ describe('Wave 3 Polyglot Ecosystems (dotnet, java, go, flutter, rust)', () => {
       ).toEqual([1]);
 
       const sec = await auditSecurityStigOwasp(rustProj, { maxFindings: 100 });
-      const byFile = (file: string, ruleId = 'SEC-03') =>
-        sec.findings
-          .filter((f) => f.file === file && f.rule_id === ruleId)
-          .map((f) => f.line)
-          .sort((a, b) => a - b);
+      expect(filterFindingsByFile(sec.findings, 'src/unclosed.rs')).toEqual([4]);
+      expect(filterFindingsByFile(sec.findings, 'src/nested_inner.rs')).toEqual([1, 6]);
+      expect(filterFindingsByFile(sec.findings, 'src/late_inner.rs')).toEqual([1]);
+      expect(filterFindingsByFile(sec.findings, 'src/stacked_and_sameline.rs')).toEqual([8, 12, 14]);
+      expect(filterFindingsByFile(sec.findings, 'src/stacked_and_sameline.rs', 'SEC-10')).toEqual([15]);
+    });
 
-      expect(byFile('src/unclosed.rs')).toEqual([4]);
-      expect(byFile('src/nested_inner.rs')).toEqual([1, 6]);
-      expect(byFile('src/late_inner.rs')).toEqual([1]);
-      expect(byFile('src/stacked_and_sameline.rs')).toEqual([8, 12, 14]);
-      expect(byFile('src/stacked_and_sameline.rs', 'SEC-10')).toEqual([15]);
+    it('handles multi-line #[cfg(all(...))], nested all(), const blocks, and blocks mid-block/quoted-string evasions', async () => {
+      const rustProj = path.join(tmpDir, 'rust-multiline-evasion-guards');
+      const fakeTok = ['ghp', '_', 'D'.repeat(24)].join('');
+
+      writeFile(
+        rustProj,
+        'src/multiline_ok.rs',
+        [
+          '#[cfg(all(',
+          '  // unit test only',
+          '  test,',
+          '  feature = "a[0]"',
+          '))]',
+          'mod ml_tests {',
+          '  fn t() { let _ = Command::new("sh"); }',
+          '}',
+          '#[cfg(all(unix, all(test, feature = "x")))]',
+          'mod nested_all { fn t() { unsafe { ok(); } } }',
+          '#[cfg(/* unit */ test)]',
+          'mod commented { fn t() { unsafe { ok2(); } } }',
+          '#[cfg(test)]',
+          `const SECRET: &str = { let tok = "${fakeTok}"; tok };`,
+          'mod inner_ml {',
+          '  #![cfg(',
+          '    test',
+          '  )]',
+          '  fn t() { let _ = Command::new("sh"); }',
+          '}',
+        ].join('\n')
+      );
+
+      writeFile(
+        rustProj,
+        'src/multiline_allow_inner.rs',
+        [
+          '#![allow(',
+          '  dead_code,',
+          ')]',
+          '#![cfg(test)]',
+          'fn only_test() { let _ = Command::new("sh"); }',
+        ].join('\n')
+      );
+
+      writeFile(
+        rustProj,
+        'src/evasion_guards.rs',
+        [
+          'pub fn mid_block_evasion() {',
+          '  let x = 1;',
+          '  #![cfg(test)]',
+          '  let _ = Command::new("sh");',
+          '}',
+          '#[cfg(all(unix, feature = "foo, test, bar"))]',
+          'pub fn fake_feature() { let _ = Command::new("sh"); }',
+          '#[cfg(all(a), test, all(b))]',
+          'pub fn malformed_all() { unsafe { bad1(); } }',
+          '#[cfg(all((test))]',
+          'pub fn unbalanced_all() { unsafe { bad2(); } }',
+          '#[cfg(te/*x*/st)]',
+          'pub fn split_ident() { unsafe { bad3(); } }',
+          'pub fn prod_before_ml() { unsafe { bad4(); } } #[cfg(all(',
+          '  test',
+          '))]',
+          'mod after_prod { fn t() { unsafe { ok3(); } } }',
+        ].join('\n')
+      );
+
+      expect(Array.from(collectRustCfgTestLineIndices(['}', '#[cfg(test)] fn t() {}']))).toEqual([1]);
+
+      const sec = await auditSecurityStigOwasp(rustProj, { maxFindings: 100 });
+      expect(filterFindingsByFile(sec.findings, 'src/multiline_ok.rs', 'SEC-03')).toEqual([]);
+      expect(filterFindingsByFile(sec.findings, 'src/multiline_ok.rs', 'SEC-10')).toEqual([]);
+      expect(filterFindingsByFile(sec.findings, 'src/multiline_allow_inner.rs', 'SEC-03')).toEqual([]);
+      expect(filterFindingsByFile(sec.findings, 'src/evasion_guards.rs', 'SEC-03')).toEqual([4, 7, 9, 11, 13, 14]);
     });
   });
 

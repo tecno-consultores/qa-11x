@@ -6,8 +6,9 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { runCli } from '../src/cli.js';
 import { runCompletionCli } from '../src/cli/completion.js';
-import { parseLangArg, runInstallSkillCli } from '../src/cli/install-skill.js';
+import { parseAgentsArg, parseLangArg, runInstallSkillCli } from '../src/cli/install-skill.js';
 import {
   executeInitAgentsCli,
   initOrAppendAgentsMd,
@@ -490,6 +491,98 @@ describe('v2.18.0 i18n & Multi-Agent Targets (codex, windsurf, --lang auto|es|en
           delete process.env.QA_OUTPUT_LANG;
         } else {
           process.env.QA_OUTPUT_LANG = prevQaLang;
+        }
+      }
+    });
+
+    it('forwards --lang en / -l en through runCli reconcile-agents and localizes CLI error paths', async () => {
+      const recProj = path.join(tmpDir, 'cli-rec-proj');
+      fs.mkdirSync(recProj, { recursive: true });
+      const prevQaLang = process.env.QA_OUTPUT_LANG;
+      const prevRoots = process.env.QA11X_WORKSPACE_ROOTS;
+      process.env.QA11X_WORKSPACE_ROOTS = tmpDir;
+      delete process.env.QA_OUTPUT_LANG;
+      try {
+        // End-to-end runCli reconcile-agents with --lang en and -l en
+        const enLogs: string[] = [];
+        const enErrs: string[] = [];
+        const enRes = await runCli(['reconcile-agents', '--lang', 'en', '--dry-run', recProj], {
+          cwd: tmpDir,
+          log: (m) => enLogs.push(m),
+          errorLog: (m) => enErrs.push(m),
+        });
+        expect(enRes.exitCode).toBe(0);
+        expect(enErrs).toEqual([]);
+        expect(enLogs.join('\n')).toContain('duplicate section(s) pruned');
+
+        const shortLogs: string[] = [];
+        const shortRes = await runCli(['reconcile-agents', '-l', 'en', '--dry-run', recProj], {
+          cwd: tmpDir,
+          log: (m) => shortLogs.push(m),
+          errorLog: () => undefined,
+        });
+        expect(shortRes.exitCode).toBe(0);
+        expect(shortLogs.join('\n')).toContain('domain section(s) preserved');
+
+        // Mutual exclusion via runCli: English with --lang en, Spanish by default
+        const mutualEnErrs: string[] = [];
+        const mutualEn = await runCli(
+          ['reconcile-agents', '--lang', 'en', '--scan-workspaces', tmpDir, '--dir', recProj],
+          { cwd: tmpDir, log: () => undefined, errorLog: (m) => mutualEnErrs.push(m) }
+        );
+        expect(mutualEn.exitCode).toBe(1);
+        expect(mutualEnErrs.join('\n')).toContain('are mutually exclusive');
+
+        const mutualEsErrs: string[] = [];
+        const mutualEs = await runCli(
+          ['reconcile-agents', '--scan-workspaces', tmpDir, '--dir', recProj],
+          { cwd: tmpDir, log: () => undefined, errorLog: (m) => mutualEsErrs.push(m) }
+        );
+        expect(mutualEs.exitCode).toBe(1);
+        expect(mutualEsErrs.join('\n')).toContain('son mutuamente excluyentes');
+
+        // Invalid project directory via runCli / runReconcileAgentsCli: English with --lang en, Spanish default
+        const missingDir = path.join(tmpDir, 'does-not-exist-dir');
+        const invalidDirEn = await runCli(['reconcile-agents', '--lang', 'en', missingDir], {
+          cwd: tmpDir,
+          log: () => undefined,
+          errorLog: () => undefined,
+        });
+        expect(invalidDirEn.exitCode).toBe(1);
+        expect(invalidDirEn.errorMessage).toContain('Invalid project directory:');
+
+        const invalidDirEs = await runCli(['reconcile-agents', missingDir], {
+          cwd: tmpDir,
+          log: () => undefined,
+          errorLog: () => undefined,
+        });
+        expect(invalidDirEs.exitCode).toBe(1);
+        expect(invalidDirEs.errorMessage).toContain('Directorio de proyecto inválido:');
+
+        // parseAgentsArg with --lang en and missing --agents value
+        expect(() => parseAgentsArg(['--lang', 'en', '--agents'])).toThrow(
+          "Missing required value for option '--agents'."
+        );
+        expect(parseAgentsArg(['--agents', 'claude-code'])).toEqual(['claude-code']);
+
+        // QA_OUTPUT_LANG=en localizes invalid --lang errors in init-agents and install-skill
+        process.env.QA_OUTPUT_LANG = 'en';
+        expect(() => parseInitAgentsArgs(['--lang', 'fr'])).toThrow(
+          "Invalid language mode: 'fr'. Allowed values: auto, es, en."
+        );
+        expect(() => parseLangArg(['--lang', 'fr'])).toThrow(
+          "Invalid language mode: 'fr'. Allowed values: auto, es, en."
+        );
+      } finally {
+        if (prevQaLang === undefined) {
+          delete process.env.QA_OUTPUT_LANG;
+        } else {
+          process.env.QA_OUTPUT_LANG = prevQaLang;
+        }
+        if (prevRoots === undefined) {
+          delete process.env.QA11X_WORKSPACE_ROOTS;
+        } else {
+          process.env.QA11X_WORKSPACE_ROOTS = prevRoots;
         }
       }
     });

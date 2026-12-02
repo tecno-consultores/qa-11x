@@ -33,8 +33,9 @@ _CDATA_RE = re.compile(r"<!\[CDATA\[[\s\S]*?\]\]>")
 QUOTED_HEREDOC_RE = re.compile(
     r"""<<(-?)\s*(?:'([A-Za-z_][A-Za-z0-9_]*)'|"([A-Za-z_][A-Za-z0-9_]*)")"""
 )
-_RUST_CFG_ATTR_RE = re.compile(r"#(!?)\[\s*cfg\s*\(([^[\]]+?)\)\s*\]")
-_RUST_CFG_ALL_RE = re.compile(r"^all\s*\(([\s\S]*)\)$")
+_RUST_CFG_CALL_RE = re.compile(r"^cfg\s*\(")
+_RUST_ALL_CALL_RE = re.compile(r"^all\s*\(")
+_RUST_PAREN_DELTA: dict[str, int] = {"(": 1, ")": -1}
 _RUST_RAW_STR_RE = re.compile(r'(?:b|c)?r(#*)"')
 _RUST_CHAR_LIT_RE = re.compile(
     r"""b?'(?:\\(?:x[0-9a-fA-F]{2}|u\{[0-9a-fA-F_]+\}|.)|[^'\\])'"""
@@ -1196,35 +1197,60 @@ class _RustScanState:
     file_brace_depth: int = 0
     target_brace_depth: int = 0
     bracket_depth: int = 0
-    seen_top_level_code: bool = False
+    attr_depth: int = 0
+    attr_is_inner: bool = False
+    just_closed_block: bool = False
+    scope_has_code: list[bool] = field(default_factory=lambda: [False])
+    attr_buf: list[str] = field(default_factory=list)
+    attr_lines: list[int] = field(default_factory=list)
     pending_lines: list[int] = field(default_factory=list)
     test_lines: set[int] = field(default_factory=set)
     line_has_prod: bool = False
     line_closed_cfg: bool = False
 
 
-def _strip_nested_parens(text: str) -> str:
-    out: list[str] = []
+def _find_matching_paren(text: str, open_idx: int) -> int:
     depth = 0
-    for ch in text:
-        if ch == "(":
-            depth += 1
-        elif ch == ")":
-            depth = max(0, depth - 1)
-        elif depth == 0:
-            out.append(ch)
-    return "".join(out)
+    for idx in range(open_idx, len(text)):
+        depth += _RUST_PAREN_DELTA.get(text[idx], 0)
+        if depth == 0:
+            return idx
+    return -1
+
+
+def _unwrap_rust_call(text: str, pattern: re.Pattern[str]) -> str | None:
+    match = pattern.match(text)
+    if match is None or not text.endswith(")"):
+        return None
+    close_idx = _find_matching_paren(text, match.end() - 1)
+    if close_idx != len(text) - 1:
+        return None
+    return text[match.end() : close_idx]
+
+
+def _split_top_level_commas(text: str) -> list[str]:
+    parts: list[str] = []
+    start, depth = 0, 0
+    for idx, ch in enumerate(text):
+        if ch == "," and depth == 0:
+            parts.append(text[start:idx])
+            start = idx + 1
+        else:
+            depth = max(0, depth + _RUST_PAREN_DELTA.get(ch, 0))
+    parts.append(text[start:])
+    return parts
 
 
 def _is_rust_cfg_test_expr(expr: str) -> bool:
     cleaned = expr.strip()
     if cleaned == "test":
         return True
-    match = _RUST_CFG_ALL_RE.match(cleaned)
-    if match is None:
+    inner = _unwrap_rust_call(cleaned, _RUST_ALL_CALL_RE)
+    if inner is None:
         return False
-    inner = _strip_nested_parens(match.group(1))
-    return any(tok.strip() == "test" for tok in inner.split(","))
+    return any(
+        _is_rust_cfg_test_expr(part) for part in _split_top_level_commas(inner)
+    )
 
 
 def _consume_rust_block_comment(line: str, idx: int, state: _RustScanState) -> int:
@@ -1234,6 +1260,8 @@ def _consume_rust_block_comment(line: str, idx: int, state: _RustScanState) -> i
         return idx + 2
     if pair == "*/":
         state.block_comment_depth -= 1
+        if state.block_comment_depth == 0 and state.attr_depth > 0:
+            state.attr_buf.append(" ")
         return idx + 2
     return idx + 1
 
@@ -1256,31 +1284,42 @@ def _consume_rust_quoted(line: str, idx: int, state: _RustScanState) -> int:
     return idx + 1
 
 
-def _commit_rust_pending(state: _RustScanState) -> None:
+def _push_rust_brace(state: _RustScanState) -> None:
+    state.file_brace_depth += 1
+    state.scope_has_code.append(False)
+
+
+def _pop_rust_brace(state: _RustScanState) -> None:
+    state.file_brace_depth = max(0, state.file_brace_depth - 1)
+    if len(state.scope_has_code) > 1:
+        state.scope_has_code.pop()
+
+
+def _commit_rust_pending(state: _RustScanState, from_block: bool = False) -> None:
     state.test_lines.update(state.pending_lines)
     state.pending_lines.clear()
     state.cfg_mode = "idle"
     state.line_closed_cfg = True
+    state.just_closed_block = from_block
 
 
 def _mark_rust_prod_token(state: _RustScanState) -> None:
     state.line_has_prod = True
-    if state.file_brace_depth == 0:
-        state.seen_top_level_code = True
+    state.just_closed_block = False
+    state.scope_has_code[-1] = True
 
 
 _RUST_PENDING_BRACKET_DELTA: dict[str, int] = {"(": 1, "[": 1, ")": -1, "]": -1}
-_RUST_ATTR_BRACKET_DELTA: dict[str, int] = {"[": 1, "]": -1}
 
 
 def _apply_rust_pending_brace(ch: str, state: _RustScanState) -> None:
     if ch == "{":
-        state.file_brace_depth += 1
+        _push_rust_brace(state)
         if state.bracket_depth == 0:
             state.cfg_mode = "block"
             state.target_brace_depth = state.file_brace_depth - 1
         return
-    state.file_brace_depth = max(0, state.file_brace_depth - 1)
+    _pop_rust_brace(state)
     if state.bracket_depth == 0:
         state.pending_lines.clear()
         state.cfg_mode = "idle"
@@ -1298,21 +1337,30 @@ def _apply_rust_pending_delim(ch: str, state: _RustScanState) -> None:
 
 def _apply_rust_block_delim(ch: str, state: _RustScanState) -> None:
     if ch == "{":
-        state.file_brace_depth += 1
+        _push_rust_brace(state)
     elif ch == "}":
-        state.file_brace_depth = max(0, state.file_brace_depth - 1)
+        was_outer_block = state.cfg_mode == "block"
+        _pop_rust_brace(state)
         if state.file_brace_depth <= state.target_brace_depth:
-            _commit_rust_pending(state)
+            _commit_rust_pending(state, from_block=was_outer_block)
+
+
+def _apply_rust_idle_brace(ch: str, state: _RustScanState) -> None:
+    if ch == "{":
+        _push_rust_brace(state)
+    elif ch == "}":
+        _pop_rust_brace(state)
 
 
 def _apply_rust_idle_char(ch: str, state: _RustScanState) -> None:
     if ch in " \t\r":
         return
+    if ch == ";" and state.just_closed_block:
+        state.just_closed_block = False
+        state.line_closed_cfg = True
+        return
     _mark_rust_prod_token(state)
-    if ch == "{":
-        state.file_brace_depth += 1
-    elif ch == "}":
-        state.file_brace_depth = max(0, state.file_brace_depth - 1)
+    _apply_rust_idle_brace(ch, state)
 
 
 def _dispatch_rust_char(ch: str, state: _RustScanState) -> None:
@@ -1320,7 +1368,7 @@ def _dispatch_rust_char(ch: str, state: _RustScanState) -> None:
         _apply_rust_idle_char(ch, state)
     elif state.cfg_mode == "pending":
         _apply_rust_pending_delim(ch, state)
-    elif state.cfg_mode in ("block", "inner_block"):
+    else:
         _apply_rust_block_delim(ch, state)
 
 
@@ -1341,63 +1389,65 @@ def _match_rust_literal_start(
     return char_m.end() if char_m is not None else None
 
 
-def _find_rust_attr_body_start(line: str, idx: int) -> int | None:
+def _enter_rust_inner_cfg_test(state: _RustScanState) -> None:
+    if state.scope_has_code[-1]:
+        return
+    if state.file_brace_depth == 0:
+        state.cfg_mode = "file"
+        return
+    state.cfg_mode = "inner_block"
+    state.target_brace_depth = state.file_brace_depth - 1
+    state.pending_lines.extend(state.attr_lines)
+
+
+def _finalize_rust_attr(state: _RustScanState) -> None:
+    body = "".join(state.attr_buf).strip()
+    state.attr_buf.clear()
+    cfg_inner = _unwrap_rust_call(body, _RUST_CFG_CALL_RE)
+    if cfg_inner is not None and _is_rust_cfg_test_expr(cfg_inner):
+        if state.attr_is_inner:
+            _enter_rust_inner_cfg_test(state)
+        else:
+            state.cfg_mode = "pending"
+            state.bracket_depth = 0
+            state.pending_lines.extend(state.attr_lines)
+    state.attr_lines.clear()
+
+
+def _consume_rust_attr_char(ch: str, state: _RustScanState) -> None:
+    if ch == "[":
+        state.attr_depth += 1
+        state.attr_buf.append(ch)
+        return
+    if ch == "]":
+        state.attr_depth -= 1
+        if state.attr_depth == 0:
+            _finalize_rust_attr(state)
+            return
+    state.attr_buf.append(ch)
+
+
+def _try_start_rust_attr(line: str, idx: int, state: _RustScanState) -> int | None:
+    if state.cfg_mode != "idle" or state.attr_depth > 0 or line[idx] != "#":
+        return None
     if line.startswith("#[", idx):
+        state.attr_depth = 1
+        state.attr_is_inner = False
+        state.just_closed_block = False
         return idx + 2
     if line.startswith("#![", idx):
+        state.attr_depth = 1
+        state.attr_is_inner = True
+        state.just_closed_block = False
         return idx + 3
     return None
 
 
-def _advance_rust_attr_quoted(line: str, start: int) -> int:
-    pos, n = start, len(line)
-    while pos < n:
-        ch = line[pos]
-        if ch == "\\":
-            pos += 2
-            continue
-        pos += 1
-        if ch == '"':
-            return pos
-    return pos
-
-
-def _skip_rust_attr(line: str, idx: int) -> int | None:
-    pos = _find_rust_attr_body_start(line, idx)
-    if pos is None:
-        return None
-    depth, n = 1, len(line)
-    while pos < n and depth > 0:
-        ch = line[pos]
-        if ch == '"':
-            pos = _advance_rust_attr_quoted(line, pos + 1)
-            continue
-        depth += _RUST_ATTR_BRACKET_DELTA.get(ch, 0)
-        pos += 1
-    return pos if depth == 0 else None
-
-
-def _enter_rust_inner_cfg_test(state: _RustScanState) -> None:
-    if state.file_brace_depth == 0:
-        if not state.seen_top_level_code:
-            state.cfg_mode = "file"
-        return
-    state.cfg_mode = "inner_block"
-    state.target_brace_depth = state.file_brace_depth - 1
-
-
-def _try_enter_rust_cfg_at(line: str, idx: int, state: _RustScanState) -> int | None:
-    if state.cfg_mode != "idle" or line[idx] != "#":
-        return None
-    match = _RUST_CFG_ATTR_RE.match(line, idx)
-    if match is None or not _is_rust_cfg_test_expr(match.group(2)):
-        return _skip_rust_attr(line, idx)
-    if match.group(1) == "!":
-        _enter_rust_inner_cfg_test(state)
-    else:
-        state.cfg_mode = "pending"
-        state.bracket_depth = 0
-    return match.end()
+def _on_rust_literal_matched(state: _RustScanState) -> None:
+    if state.attr_depth > 0:
+        state.attr_buf.append('""')
+    elif state.cfg_mode == "idle":
+        _mark_rust_prod_token(state)
 
 
 def _consume_rust_literal_or_char(
@@ -1405,10 +1455,12 @@ def _consume_rust_literal_or_char(
 ) -> int:
     lit_end = _match_rust_literal_start(line, idx, state)
     if lit_end is not None:
-        if state.cfg_mode == "idle":
-            _mark_rust_prod_token(state)
+        _on_rust_literal_matched(state)
         return lit_end
-    _dispatch_rust_char(line[idx], state)
+    if state.attr_depth > 0:
+        _consume_rust_attr_char(line[idx], state)
+    else:
+        _dispatch_rust_char(line[idx], state)
     return idx + 1
 
 
@@ -1419,9 +1471,9 @@ def _consume_rust_code_token(line: str, idx: int, state: _RustScanState) -> int:
     if pair == "/*":
         state.block_comment_depth = 1
         return idx + 2
-    attr_end = _try_enter_rust_cfg_at(line, idx, state)
-    if attr_end is not None:
-        return attr_end
+    attr_start = _try_start_rust_attr(line, idx, state)
+    if attr_start is not None:
+        return attr_start
     return _consume_rust_literal_or_char(line, idx, state)
 
 
@@ -1438,7 +1490,16 @@ def _scan_rust_line_tokens(line: str, state: _RustScanState) -> None:
             idx = _consume_rust_code_token(line, idx, state)
 
 
+def _record_rust_open_attr_line(line_no: int, state: _RustScanState) -> None:
+    state.attr_buf.append("\n")
+    if not state.line_has_prod:
+        state.attr_lines.append(line_no)
+
+
 def _record_rust_line_outcome(line_no: int, state: _RustScanState) -> None:
+    if state.attr_depth > 0:
+        _record_rust_open_attr_line(line_no, state)
+        return
     if state.line_has_prod:
         return
     if state.cfg_mode != "idle":

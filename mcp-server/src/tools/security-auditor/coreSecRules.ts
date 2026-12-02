@@ -252,8 +252,9 @@ const POLYGLOT_SEC03_RULES: readonly PolyglotRuleSpec[] = [
   },
 ];
 
-const RUST_CFG_ATTR_RE = /^#(!?)\[\s*cfg\s*\(([^[\]]+)\)\s*\]/;
-const RUST_CFG_ALL_RE = /^all\s*\(([\s\S]*)\)$/;
+const RUST_CFG_CALL_RE = /^cfg\s*\(/;
+const RUST_ALL_CALL_RE = /^all\s*\(/;
+const RUST_PAREN_DELTA: Readonly<Record<string, number>> = { '(': 1, ')': -1 };
 const RUST_RAW_STR_RE = /^[bc]?r(#*)"/;
 const RUST_CHAR_LIT_RE = /^b?'(?:\\(?:x[0-9a-fA-F]{2}|u\{[0-9a-fA-F_]{1,8}\}|.)|[^'\\])'/;
 
@@ -267,35 +268,59 @@ interface RustScanState {
   fileBraceDepth: number;
   targetBraceDepth: number;
   bracketDepth: number;
-  seenTopLevelCode: boolean;
+  attrDepth: number;
+  attrIsInner: boolean;
+  justClosedBlock: boolean;
+  readonly scopeHasCode: boolean[];
+  readonly attrBuf: string[];
+  readonly attrLines: number[];
   readonly pendingLines: number[];
   readonly testLines: Set<number>;
   lineHasProd: boolean;
   lineClosedCfg: boolean;
 }
 
-function stripNestedParens(text: string): string {
-  let out = '';
+function findMatchingParen(text: string, openIdx: number): number {
   let depth = 0;
-  for (const ch of text) {
-    if (ch === '(') {
-      depth += 1;
-    } else if (ch === ')') {
-      depth = Math.max(0, depth - 1);
-    } else if (depth === 0) {
-      out += ch;
+  for (let idx = openIdx; idx < text.length; idx += 1) {
+    depth += RUST_PAREN_DELTA[text.charAt(idx)] ?? 0;
+    if (depth === 0) return idx;
+  }
+  return -1;
+}
+
+function unwrapRustCall(text: string, pattern: RegExp): string | null {
+  const match = pattern.exec(text);
+  if (!match || !text.endsWith(')')) return null;
+  const openIdx = pickAt(match, 0).length - 1;
+  const closeIdx = findMatchingParen(text, openIdx);
+  if (closeIdx !== text.length - 1) return null;
+  return text.slice(openIdx + 1, closeIdx);
+}
+
+function splitTopLevelCommas(text: string): string[] {
+  const parts: string[] = [];
+  let start = 0;
+  let depth = 0;
+  for (let idx = 0; idx < text.length; idx += 1) {
+    const ch = text.charAt(idx);
+    if (ch === ',' && depth === 0) {
+      parts.push(text.slice(start, idx));
+      start = idx + 1;
+    } else {
+      depth = Math.max(0, depth + (RUST_PAREN_DELTA[ch] ?? 0));
     }
   }
-  return out;
+  parts.push(text.slice(start));
+  return parts;
 }
 
 function isRustCfgTestExpr(expr: string): boolean {
   const cleaned = expr.trim();
   if (cleaned === 'test') return true;
-  const match = RUST_CFG_ALL_RE.exec(cleaned);
-  if (!match) return false;
-  const inner = stripNestedParens(pickAt(match, 1));
-  return inner.split(',').some((tok) => tok.trim() === 'test');
+  const inner = unwrapRustCall(cleaned, RUST_ALL_CALL_RE);
+  if (inner === null) return false;
+  return splitTopLevelCommas(inner).some((part) => isRustCfgTestExpr(part));
 }
 
 function consumeRustBlockComment(line: string, idx: number, state: RustScanState): number {
@@ -306,6 +331,9 @@ function consumeRustBlockComment(line: string, idx: number, state: RustScanState
   }
   if (pair === '*/') {
     state.blockCommentDepth -= 1;
+    if (state.blockCommentDepth === 0 && state.attrDepth > 0) {
+      state.attrBuf.push(' ');
+    }
     return idx + 2;
   }
   return idx + 1;
@@ -332,20 +360,32 @@ function consumeRustQuoted(line: string, idx: number, state: RustScanState): num
   return idx + 1;
 }
 
-function commitRustPending(state: RustScanState): void {
+function pushRustBrace(state: RustScanState): void {
+  state.fileBraceDepth += 1;
+  state.scopeHasCode.push(false);
+}
+
+function popRustBrace(state: RustScanState): void {
+  state.fileBraceDepth = Math.max(0, state.fileBraceDepth - 1);
+  if (state.scopeHasCode.length > 1) {
+    state.scopeHasCode.pop();
+  }
+}
+
+function commitRustPending(state: RustScanState, fromBlock = false): void {
   for (const ln of state.pendingLines) {
     state.testLines.add(ln);
   }
   state.pendingLines.length = 0;
   state.cfgMode = 'idle';
   state.lineClosedCfg = true;
+  state.justClosedBlock = fromBlock;
 }
 
 function markRustProdToken(state: RustScanState): void {
   state.lineHasProd = true;
-  if (state.fileBraceDepth === 0) {
-    state.seenTopLevelCode = true;
-  }
+  state.justClosedBlock = false;
+  state.scopeHasCode[state.scopeHasCode.length - 1] = true;
 }
 
 function applyRustPendingDelim(ch: string, state: RustScanState): void {
@@ -358,7 +398,7 @@ function applyRustPendingDelim(ch: string, state: RustScanState): void {
     return;
   }
   if (ch === '{') {
-    state.fileBraceDepth += 1;
+    pushRustBrace(state);
     if (state.bracketDepth === 0) {
       state.cfgMode = 'block';
       state.targetBraceDepth = state.fileBraceDepth - 1;
@@ -366,7 +406,7 @@ function applyRustPendingDelim(ch: string, state: RustScanState): void {
     return;
   }
   if (ch === '}') {
-    state.fileBraceDepth = Math.max(0, state.fileBraceDepth - 1);
+    popRustBrace(state);
     if (state.bracketDepth === 0) {
       state.pendingLines.length = 0;
       state.cfgMode = 'idle';
@@ -380,22 +420,28 @@ function applyRustPendingDelim(ch: string, state: RustScanState): void {
 
 function applyRustBlockDelim(ch: string, state: RustScanState): void {
   if (ch === '{') {
-    state.fileBraceDepth += 1;
+    pushRustBrace(state);
   } else if (ch === '}') {
-    state.fileBraceDepth = Math.max(0, state.fileBraceDepth - 1);
+    const wasOuterBlock = state.cfgMode === 'block';
+    popRustBrace(state);
     if (state.fileBraceDepth <= state.targetBraceDepth) {
-      commitRustPending(state);
+      commitRustPending(state, wasOuterBlock);
     }
   }
 }
 
 function applyRustIdleChar(ch: string, state: RustScanState): void {
   if (ch === ' ' || ch === '\t' || ch === '\r') return;
+  if (ch === ';' && state.justClosedBlock) {
+    state.justClosedBlock = false;
+    state.lineClosedCfg = true;
+    return;
+  }
   markRustProdToken(state);
   if (ch === '{') {
-    state.fileBraceDepth += 1;
+    pushRustBrace(state);
   } else if (ch === '}') {
-    state.fileBraceDepth = Math.max(0, state.fileBraceDepth - 1);
+    popRustBrace(state);
   }
 }
 
@@ -426,68 +472,64 @@ function matchRustLiteralStart(line: string, idx: number, state: RustScanState):
   return charMatch ? idx + pickAt(charMatch, 0).length : null;
 }
 
-function findRustAttrBodyStart(line: string, idx: number): number | null {
-  if (line.startsWith('#[', idx)) return idx + 2;
-  if (line.startsWith('#![', idx)) return idx + 3;
-  return null;
-}
-
-function advanceRustAttrQuoted(line: string, start: number): number {
-  let pos = start;
-  while (pos < line.length) {
-    const ch = line.charAt(pos);
-    if (ch === '\\') {
-      pos += 2;
-      continue;
-    }
-    pos += 1;
-    if (ch === '"') return pos;
-  }
-  return pos;
-}
-
-const RUST_ATTR_BRACKET_DELTA: Readonly<Record<string, number>> = { '[': 1, ']': -1 };
-
-function skipRustAttr(line: string, idx: number): number | null {
-  let pos = findRustAttrBodyStart(line, idx);
-  if (pos === null) return null;
-  let depth = 1;
-  while (pos < line.length && depth > 0) {
-    const ch = line.charAt(pos);
-    if (ch === '"') {
-      pos = advanceRustAttrQuoted(line, pos + 1);
-      continue;
-    }
-    depth += RUST_ATTR_BRACKET_DELTA[ch] ?? 0;
-    pos += 1;
-  }
-  return depth === 0 ? pos : null;
-}
-
 function enterRustInnerCfgTest(state: RustScanState): void {
+  if (state.scopeHasCode[state.scopeHasCode.length - 1]) return;
   if (state.fileBraceDepth === 0) {
-    if (!state.seenTopLevelCode) {
-      state.cfgMode = 'file';
-    }
+    state.cfgMode = 'file';
     return;
   }
   state.cfgMode = 'inner_block';
   state.targetBraceDepth = state.fileBraceDepth - 1;
+  state.pendingLines.push(...state.attrLines);
 }
 
-function tryEnterRustCfgAt(line: string, idx: number, state: RustScanState): number | null {
-  if (state.cfgMode !== 'idle' || line.charAt(idx) !== '#') return null;
-  const match = RUST_CFG_ATTR_RE.exec(line.slice(idx));
-  if (match && isRustCfgTestExpr(pickAt(match, 2))) {
-    if (pickAt(match, 1) === '!') {
+function finalizeRustAttr(state: RustScanState): void {
+  const body = state.attrBuf.join('').trim();
+  state.attrBuf.length = 0;
+  const cfgInner = unwrapRustCall(body, RUST_CFG_CALL_RE);
+  if (cfgInner !== null && isRustCfgTestExpr(cfgInner)) {
+    if (state.attrIsInner) {
       enterRustInnerCfgTest(state);
     } else {
       state.cfgMode = 'pending';
       state.bracketDepth = 0;
+      state.pendingLines.push(...state.attrLines);
     }
-    return idx + pickAt(match, 0).length;
   }
-  return skipRustAttr(line, idx);
+  state.attrLines.length = 0;
+}
+
+function consumeRustAttrChar(ch: string, state: RustScanState): void {
+  if (ch === '[') {
+    state.attrDepth += 1;
+    state.attrBuf.push(ch);
+    return;
+  }
+  if (ch === ']') {
+    state.attrDepth -= 1;
+    if (state.attrDepth === 0) {
+      finalizeRustAttr(state);
+      return;
+    }
+  }
+  state.attrBuf.push(ch);
+}
+
+function tryStartRustAttr(line: string, idx: number, state: RustScanState): number | null {
+  if (state.cfgMode !== 'idle' || state.attrDepth > 0 || line.charAt(idx) !== '#') return null;
+  if (line.startsWith('#[', idx)) {
+    state.attrDepth = 1;
+    state.attrIsInner = false;
+    state.justClosedBlock = false;
+    return idx + 2;
+  }
+  if (line.startsWith('#![', idx)) {
+    state.attrDepth = 1;
+    state.attrIsInner = true;
+    state.justClosedBlock = false;
+    return idx + 3;
+  }
+  return null;
 }
 
 function dispatchRustChar(ch: string, state: RustScanState): void {
@@ -495,7 +537,7 @@ function dispatchRustChar(ch: string, state: RustScanState): void {
     applyRustIdleChar(ch, state);
   } else if (state.cfgMode === 'pending') {
     applyRustPendingDelim(ch, state);
-  } else if (state.cfgMode === 'block' || state.cfgMode === 'inner_block') {
+  } else {
     applyRustBlockDelim(ch, state);
   }
 }
@@ -507,14 +549,22 @@ function consumeRustCodeToken(line: string, idx: number, state: RustScanState): 
     state.blockCommentDepth = 1;
     return idx + 2;
   }
-  const attrEnd = tryEnterRustCfgAt(line, idx, state);
-  if (attrEnd !== null) return attrEnd;
+  const attrStart = tryStartRustAttr(line, idx, state);
+  if (attrStart !== null) return attrStart;
   const litEnd = matchRustLiteralStart(line, idx, state);
   if (litEnd !== null) {
-    if (state.cfgMode === 'idle') markRustProdToken(state);
+    if (state.attrDepth > 0) {
+      state.attrBuf.push('""');
+    } else if (state.cfgMode === 'idle') {
+      markRustProdToken(state);
+    }
     return litEnd;
   }
-  dispatchRustChar(line.charAt(idx), state);
+  if (state.attrDepth > 0) {
+    consumeRustAttrChar(line.charAt(idx), state);
+  } else {
+    dispatchRustChar(line.charAt(idx), state);
+  }
   return idx + 1;
 }
 
@@ -543,7 +593,12 @@ export function collectRustCfgTestLineIndices(lines: readonly string[]): Set<num
     fileBraceDepth: 0,
     targetBraceDepth: 0,
     bracketDepth: 0,
-    seenTopLevelCode: false,
+    attrDepth: 0,
+    attrIsInner: false,
+    justClosedBlock: false,
+    scopeHasCode: [false],
+    attrBuf: [],
+    attrLines: [],
     pendingLines: [],
     testLines: new Set<number>(),
     lineHasProd: false,
@@ -555,6 +610,11 @@ export function collectRustCfgTestLineIndices(lines: readonly string[]): Set<num
     scanRustLineTokens(line, state);
     if (state.cfgMode === 'file') {
       return new Set(lines.keys());
+    }
+    if (state.attrDepth > 0) {
+      state.attrBuf.push('\n');
+      if (!state.lineHasProd) state.attrLines.push(i);
+      continue;
     }
     if (state.lineHasProd) continue;
     if (state.cfgMode !== 'idle') {

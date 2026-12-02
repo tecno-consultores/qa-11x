@@ -203,12 +203,13 @@ function parseProjectPathArg(args: string[]): string | undefined {
 // eslint-disable-next-line sonarjs/function-return-type -- AgentsTargetSpec intentionally unions 'auto' | 'all' modes with SupportedAiAgentId[]
 export function parseAgentsArg(args: string[]): AgentsTargetSpec | undefined {
   const allowed = new Set(['--agents', '-a']);
-  const formatMissing = createMissingInstallOptionFormatter('es');
+  const formatMissing = createMissingInstallOptionFormatter(resolveInstallErrorLang(args));
   let latestValue: string | undefined;
   for (let i = 0; i < args.length; i++) {
     const matched = matchFlagValue(args, i, allowed, formatMissing);
     if (matched) {
       latestValue = matched.value;
+      i += matched.consumed;
     }
   }
   return latestValue !== undefined ? parseAgentsOption(latestValue) : undefined;
@@ -233,7 +234,12 @@ export function parseLangArg(args: string[]): OutputLanguageMode {
   const rawLang = resolveRawLangInput(args);
   const selectedLang = rawLang.trim().toLowerCase();
   if (!VALID_LANG_MODES.has(selectedLang)) {
-    throw new Error(`Modo de idioma no válido: '${rawLang}'. Valores permitidos: auto, es, en.`);
+    const isEn = process.env.QA_OUTPUT_LANG?.trim().toLowerCase() === 'en';
+    throw new Error(
+      isEn
+        ? `Invalid language mode: '${rawLang}'. Allowed values: auto, es, en.`
+        : `Modo de idioma no válido: '${rawLang}'. Valores permitidos: auto, es, en.`
+    );
   }
   return selectedLang as OutputLanguageMode;
 }

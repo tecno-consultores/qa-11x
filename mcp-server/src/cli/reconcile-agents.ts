@@ -696,6 +696,7 @@ export function reconcileAgentsGovernance(options: {
   projectPath: string;
   dryRun?: boolean;
   pruneBridges?: boolean;
+  lang?: ResolvedCliLang;
 }): Promise<ReconcileAgentsResult> {
   return Promise.resolve().then(() => executeReconcileAgentsGovernance(options));
 }
@@ -775,10 +776,15 @@ function executeReconcileAgentsGovernance(options: {
   projectPath: string;
   dryRun?: boolean;
   pruneBridges?: boolean;
+  lang?: ResolvedCliLang;
 }): ReconcileAgentsResult {
   const resolvedPath = resolveSafeProjectPath(options.projectPath);
   if (!fs.existsSync(resolvedPath) || !fs.statSync(resolvedPath).isDirectory()) {
-    throw new Error(`Directorio de proyecto inválido: ${resolvedPath}`);
+    throw new Error(
+      options.lang === 'en'
+        ? `Invalid project directory: ${resolvedPath}`
+        : `Directorio de proyecto inválido: ${resolvedPath}`
+    );
   }
 
   const dryRun = options.dryRun ?? true;
@@ -1127,6 +1133,7 @@ export async function runReconcileAgentsCli(
     projectPath: parsed.projectPath,
     dryRun: parsed.dryRun,
     pruneBridges: parsed.pruneBridges,
+    lang: parsed.lang,
   });
   if (parsed.json) {
     log(JSON.stringify(result, null, 2));

@@ -395,6 +395,8 @@ const CLI_VALUE_FLAGS_BY_CMD: Readonly<Record<CliCommandName, ReadonlySet<string
     FLAG_PROJECT_PATH_SHORT,
     FLAG_DIR,
     '--scan-workspaces',
+    FLAG_LANG,
+    FLAG_LANG_SHORT,
   ]),
   [CMD_QUICKSTART]: new Set<string>(),
   [CMD_TMS_SYNC]: new Set<string>(),
@@ -774,16 +776,19 @@ function buildFinalParsedArgs(
   state: MutableParseState,
   cwd: string
 ): ParsedCliArgs {
+  const rawLangInput = state.rawLang ?? process.env.QA_OUTPUT_LANG;
   if (
     command === CMD_RECONCILE_AGENTS &&
     state.scanWorkspaces !== undefined &&
     state.explicitProjectPath
   ) {
+    const isEn = rawLangInput?.trim().toLowerCase() === 'en';
     throw new Error(
-      "Las opciones '--scan-workspaces' y '--project-path'/'--dir'/'-p' (o directorio posicional) son mutuamente excluyentes."
+      isEn
+        ? "Options '--scan-workspaces' and '--project-path'/'--dir'/'-p' (or positional directory) are mutually exclusive."
+        : "Las opciones '--scan-workspaces' y '--project-path'/'--dir'/'-p' (o directorio posicional) son mutuamente excluyentes."
     );
   }
-  const rawLangInput = state.rawLang ?? process.env.QA_OUTPUT_LANG;
   const explicitLang = rawLangInput !== undefined && rawLangInput !== 'undefined';
   const effectiveProjectPath =
     command === CMD_RECONCILE_AGENTS && state.scanWorkspaces !== undefined

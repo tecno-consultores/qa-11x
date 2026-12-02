@@ -683,3 +683,127 @@ class TestPolyglotDiffCoverage(unittest.TestCase):
             ),
             {2},
         )
+
+    def test_rust_cfg_test_scanner_multiline_nested_and_evasion_guards(self) -> None:
+        # Multi-line #[cfg(all(...))] with comments & brackets inside quoted strings
+        self.assertEqual(
+            diff_cov.find_rust_cfg_test_lines(
+                [
+                    "#[cfg(all(",
+                    "    // unit test only",
+                    "    test,",
+                    '    feature = "a[0]"',
+                    "))]",
+                    "mod tests {",
+                    "    fn t() {}",
+                    "}",
+                ]
+            ),
+            {1, 2, 3, 4, 5, 6, 7, 8},
+        )
+        # Multi-line inner #![allow(...)] before crate-level #![cfg(test)]
+        self.assertEqual(
+            diff_cov.find_rust_cfg_test_lines(
+                [
+                    "#![allow(",
+                    "    dead_code,",
+                    ")]",
+                    "#![cfg(test)]",
+                    "fn only_test() {}",
+                ]
+            ),
+            {1, 2, 3, 4, 5},
+        )
+        # Nested all(...) and inline block comment inside #[cfg(...)]
+        self.assertEqual(
+            diff_cov.find_rust_cfg_test_lines(
+                [
+                    '#[cfg(all(unix, all(test, feature = "x")))]',
+                    "mod nested_all { fn t() {} }",
+                    "#[cfg(/* unit */ test)]",
+                    "mod commented { fn t() {} }",
+                ]
+            ),
+            {1, 2, 3, 4},
+        )
+        # #[cfg(test)] const block initializer with trailing ';' stays excluded
+        self.assertEqual(
+            diff_cov.find_rust_cfg_test_lines(
+                [
+                    "#[cfg(test)]",
+                    'const FIXTURE: &str = { let x = "val"; x };',
+                    "pub fn prod() -> i32 { 1 }",
+                ]
+            ),
+            {1, 2},
+        )
+        # Multi-line #[cfg(test)] starting on a prod line keeps prod line enforced
+        self.assertEqual(
+            diff_cov.find_rust_cfg_test_lines(
+                [
+                    "pub fn prod() {} #[cfg(all(",
+                    "    test",
+                    "))]",
+                    "mod m { fn t() {} }",
+                ]
+            ),
+            {2, 3, 4},
+        )
+        # Multi-line inner #![cfg(...)] inside module scopes only to module
+        self.assertEqual(
+            diff_cov.find_rust_cfg_test_lines(
+                [
+                    "pub fn prod() -> i32 { 1 }",
+                    "mod inner {",
+                    "    #![cfg(",
+                    "        test",
+                    "    )]",
+                    "    fn t() {}",
+                    "}",
+                ]
+            ),
+            {3, 4, 5, 6, 7},
+        )
+        # SECURITY EVASION GUARDS:
+        # 1) Mid-block #![cfg(test)] after prod statement MUST fail closed
+        self.assertEqual(
+            diff_cov.find_rust_cfg_test_lines(
+                [
+                    "pub fn prod() {",
+                    "    let x = 1;",
+                    "    #![cfg(test)]",
+                    "    let secret = 42;",
+                    "}",
+                ]
+            ),
+            set(),
+        )
+        # 2) ", test," inside a quoted feature name MUST NOT fool cfg(all(...))
+        self.assertEqual(
+            diff_cov.find_rust_cfg_test_lines(
+                [
+                    '#[cfg(all(unix, feature = "foo, test, bar"))]',
+                    "pub fn prod_fake_test_feature() -> i32 { 1 }",
+                ]
+            ),
+            set(),
+        )
+        # 3) Malformed all(a), test, all(b) and unbalanced parens MUST fail closed
+        self.assertEqual(
+            diff_cov.find_rust_cfg_test_lines(
+                [
+                    "#[cfg(all(a), test, all(b))]",
+                    "pub fn prod_malformed() -> i32 { 1 }",
+                    "#[cfg(all((test))]",
+                    "pub fn prod_unbalanced() -> i32 { 2 }",
+                    "#[cfg(te/*x*/st)]",
+                    "pub fn prod_split_ident() -> i32 { 3 }",
+                ]
+            ),
+            set(),
+        )
+        # 4) Extra closing brace at root does not underflow scope stack
+        self.assertEqual(
+            diff_cov.find_rust_cfg_test_lines(["}", "#[cfg(test)] fn t() {}"]),
+            {2},
+        )

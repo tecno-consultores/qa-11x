@@ -76,7 +76,12 @@ function resolveLangOption(rawLang: string | undefined): OutputLanguageMode {
   const normalizedRaw = rawLang && rawLang !== 'undefined' ? rawLang : 'auto';
   const selectedLang = normalizedRaw.trim().toLowerCase();
   if (selectedLang !== 'auto' && selectedLang !== 'es' && selectedLang !== 'en') {
-    throw new Error(`Modo de idioma no válido: '${rawLang}'. Valores permitidos: auto, es, en.`);
+    const isEn = process.env.QA_OUTPUT_LANG?.trim().toLowerCase() === 'en';
+    throw new Error(
+      isEn
+        ? `Invalid language mode: '${rawLang}'. Allowed values: auto, es, en.`
+        : `Modo de idioma no válido: '${rawLang}'. Valores permitidos: auto, es, en.`
+    );
   }
   return selectedLang;
 }
