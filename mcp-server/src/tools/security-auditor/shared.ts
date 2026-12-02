@@ -834,10 +834,10 @@ export function collectFiles(dirPath: string, options?: AuditSecurityOptions): s
 export function isTestFilePath(relPath: string): boolean {
   const norm = stripExampleSuffix(relPath.replace(/\\/g, '/'));
   return (
-    /(^|\/)(tests?|__tests__|spec)\//i.test(norm) ||
+    /(^|\/)(tests?|__tests__|spec|[^/]+\.Tests?)\//i.test(norm) ||
     /\.(unit|spec|test|e2e)\.(py|ts|tsx|mts|js|jsx|mjs|cjs|php)$/i.test(norm) ||
     /(^|\/)test_[^/]+\.py$/i.test(norm) ||
-    norm.endsWith('Test.php') ||
+    /(?:Test\.php|Tests?\.cs|(?:Test|Tests|IT)\.java|_test\.(?:go|dart|rs))$/.test(norm) ||
     norm.endsWith('.bats')
   );
 }

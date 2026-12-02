@@ -34,6 +34,13 @@ export const CANONICAL_IGNORED_DIRS: ReadonlySet<string> = new Set([
   '.output',
   '.svelte-kit',
   '.angular',
+  '.dart_tool',
+  '.pub-cache',
+  '.gradle',
+  'obj',
+  'TestResults',
+  'StrykerOutput',
+  'mutants.out',
 ]);
 
 export function isIgnoredScanDir(dirName: string): boolean {

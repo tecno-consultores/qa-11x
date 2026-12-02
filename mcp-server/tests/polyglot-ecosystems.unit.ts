@@ -40,6 +40,8 @@ import {
 } from '../src/tools/certifyFrameworkParity.js';
 import { certify11xGate } from '../src/tools/certify-gate.js';
 import { auditSecurityStigOwasp } from '../src/tools/security-auditor.js';
+import { isTestFilePath } from '../src/tools/security-auditor/shared.js';
+import { CANONICAL_IGNORED_DIRS } from '../src/utils/ignoredDirs.js';
 import { runAnalyzeEcosystemSpecs } from '../src/tools/analyzeEcosystemSpecs.js';
 import { extractFlutterConsumerArtifacts } from '../src/tools/ecosystem-specs/polyglotExtractors.js';
 
@@ -297,18 +299,24 @@ describe('Wave 3 Polyglot Ecosystems (dotnet, java, go, flutter, rust)', () => {
       const jm = path.join(tmpDir, 'jm');
       writeFile(jm, 'docker-compose.qa.yml', 'services:\n  qa-java:\n    image: x\n');
       writeFile(jm, 'pom.xml', '<project/>\n');
-      for (const st of stages) {
-        const cmds = resolveComposeDirectFallback(jm, st);
-        expect(cmds?.[0]?.join(' ')).toContain('mvn');
-      }
+      expect(resolveComposeDirectFallback(jm, 'lint')?.[0]?.join(' ')).toContain('test-compile');
+      const jmUnit = resolveComposeDirectFallback(jm, 'unit')?.[0]?.join(' ') ?? '';
+      expect(jmUnit).toContain('mvn -B -o test jacoco:report');
+      expect(jmUnit).not.toContain('jacoco:check');
+      expect(resolveComposeDirectFallback(jm, 'mutation')?.[0]?.join(' ')).toContain(
+        'org.pitest:pitest-maven:mutationCoverage'
+      );
 
       const jg = path.join(tmpDir, 'jg');
       writeFile(jg, 'docker-compose.qa.yml', 'services:\n  qa-java:\n    image: x\n');
       writeFile(jg, 'build.gradle', 'plugins {}\n');
-      for (const st of stages) {
-        const cmds = resolveComposeDirectFallback(jg, st);
-        expect(cmds?.[0]?.join(' ')).toContain('gradle');
-      }
+      expect(resolveComposeDirectFallback(jg, 'lint')?.[0]?.join(' ')).toContain(
+        'compileJava compileTestJava check -x test'
+      );
+      const jgUnit = resolveComposeDirectFallback(jg, 'unit')?.[0]?.join(' ') ?? '';
+      expect(jgUnit).toContain('test jacocoTestReport');
+      expect(jgUnit).not.toContain('jacocoTestCoverageVerification');
+      expect(resolveComposeDirectFallback(jg, 'mutation')?.[0]?.join(' ')).toContain('pitest');
 
       const goDir = path.join(tmpDir, 'go');
       writeFile(goDir, 'docker-compose.qa.yml', 'services:\n  qa-go:\n    image: x\n');
@@ -321,18 +329,22 @@ describe('Wave 3 Polyglot Ecosystems (dotnet, java, go, flutter, rust)', () => {
       const flDir = path.join(tmpDir, 'fl');
       writeFile(flDir, 'docker-compose.qa.yml', 'services:\n  qa-flutter:\n    image: x\n');
       writeFile(flDir, 'pubspec.yaml', 'name: app\n');
-      for (const st of stages) {
-        const cmds = resolveComposeDirectFallback(flDir, st);
-        expect(cmds?.length).toBeGreaterThan(0);
-      }
+      expect(resolveComposeDirectFallback(flDir, 'lint')?.[0]?.join(' ')).toContain('dart analyze');
+      expect(resolveComposeDirectFallback(flDir, 'unit')?.[0]?.join(' ')).toContain('flutter test');
+      const flMut = resolveComposeDirectFallback(flDir, 'mutation')?.[0]?.join(' ') ?? '';
+      expect(flMut).toContain('mutation_test -o mutation-report mutation_test.xml');
+      expect(flMut).not.toContain('dart run mutation_test');
 
       const rsDir = path.join(tmpDir, 'rs');
       writeFile(rsDir, 'docker-compose.qa.yml', 'services:\n  qa-rust:\n    image: x\n');
       writeFile(rsDir, 'Cargo.toml', '[package]\nname="app"\n');
-      for (const st of stages) {
-        const cmds = resolveComposeDirectFallback(rsDir, st);
-        expect(cmds?.length).toBeGreaterThan(0);
-      }
+      expect(resolveComposeDirectFallback(rsDir, 'lint')?.[0]?.join(' ')).toContain('cargo clippy');
+      expect(resolveComposeDirectFallback(rsDir, 'unit')?.[0]?.join(' ')).toContain(
+        "RUSTC_WRAPPER='' cargo llvm-cov"
+      );
+      const rsMut = resolveComposeDirectFallback(rsDir, 'mutation')?.[0]?.join(' ') ?? '';
+      expect(rsMut).toContain('cargo mutants --jobs 1 --output mutants.out -- --locked');
+      expect(rsMut).not.toContain('cargo mutants --locked');
       expect(resolveComposeDirectFallback(dn, 'e2e')).toBeNull();
 
       const execOnlyDir = path.join(tmpDir, 'exec-only-compose');
@@ -909,6 +921,37 @@ describe('Wave 3 Polyglot Ecosystems (dotnet, java, go, flutter, rust)', () => {
       expect(bySlug.get('java-orders')?.enums.some((e) => e.name === 'OrderStatus')).toBe(true);
       expect(bySlug.get('rust-ledger')?.enums.some((e) => e.name === 'EntryKind')).toBe(true);
       expect(bySlug.get('flutter-mobile')?.ui_views.some((v) => v.name === 'OrdersScreen')).toBe(true);
+    });
+  });
+
+  describe('Polyglot test path & ignored build directory hygiene', () => {
+    it('recognizes test files and skips generated build/tool dirs across all 5 new ecosystems', async () => {
+      for (const testRel of [
+        'pkg/auth_test.go',
+        'Services/AuthTests.cs',
+        'Services/AuthTest.cs',
+        'Auth.Tests/Helper.cs',
+        'src/AuthTest.java',
+        'src/AuthTests.java',
+        'src/AuthIT.java',
+        'lib/widget_test.dart',
+        'src/auth_test.rs',
+      ]) {
+        expect(isTestFilePath(testRel)).toBe(true);
+      }
+      expect(isTestFilePath('pkg/auth.go')).toBe(false);
+      expect(isTestFilePath('Services/AuthService.cs')).toBe(false);
+
+      for (const dir of ['.dart_tool', '.pub-cache', '.gradle', 'obj', 'TestResults', 'StrykerOutput', 'mutants.out']) {
+        expect(CANONICAL_IGNORED_DIRS.has(dir)).toBe(true);
+      }
+
+      const proj = path.join(tmpDir, 'poly-test-ignore');
+      writeFile(proj, 'pkg/auth_test.go', 'package auth\nimport "os/exec"\nfunc TestX() { _ = exec.Command("sh", "-c", "ls") }\n');
+      writeFile(proj, 'obj/Debug/net11.0/Generated.cs', 'using System.Runtime.Serialization.Formatters.Binary; var x = new BinaryFormatter();\n');
+      writeFile(proj, 'mutants.out/lib.rs', 'fn bad() { unsafe { let _ = 1; } }\n');
+      const sec = await auditSecurityStigOwasp(proj);
+      expect(sec.findings.filter((f) => f.rule_id === 'SEC-03')).toHaveLength(0);
     });
   });
 });

@@ -12,33 +12,40 @@ QA_GID ?= $(shell id -g)
 QA_OFFLINE ?= 0
 export QA_UID QA_GID QA_OFFLINE
 
-MVN_FLAGS = -B -ntp $$([ "$${QA_OFFLINE:-0}" = "1" ] && printf -- "-o")
-GRADLE_FLAGS = --no-daemon $$([ "$${QA_OFFLINE:-0}" = "1" ] && printf -- "--offline")
+MVN_FLAGS := -B -ntp $(if $(filter 1 true,$(QA_OFFLINE)),-o,)
+GRADLE_FLAGS := --no-daemon $(if $(filter 1 true,$(QA_OFFLINE)),--offline,)
 
 qa-lint:
 	@echo "🔍 [11X Java] Ejecutando Checkstyle, PMD (CC <= 5), SpotBugs + FindSecBugs (-exitcode) [Maven/Gradle]..."
 	@[ ! -x ./scripts/verificar-secretos.sh ] || ./scripts/verificar-secretos.sh
-	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) bash -euo pipefail -c "\
+	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) bash -euo pipefail -c '\
 		if [ -f pom.xml ]; then \
 			mvn $(MVN_FLAGS) test-compile checkstyle:check pmd:check spotbugs:check; \
 			[ ! -d target/classes ] || spotbugs -textui -exitcode target/classes; \
 		elif [ -f build.gradle ] || [ -f build.gradle.kts ]; then \
-			gradle $(GRADLE_FLAGS) check -x test; \
+			gradle $(GRADLE_FLAGS) compileJava compileTestJava check -x test; \
 			[ ! -d build/classes/java/main ] || spotbugs -textui -exitcode build/classes/java/main; \
 		else \
-			echo '❌ No se encontró pom.xml ni build.gradle(.kts)' >&2; exit 1; \
-		fi"
+			echo "❌ No se encontró pom.xml ni build.gradle(.kts)" >&2; exit 1; \
+		fi'
 
 qa-unit:
 	@echo "🧪 [11X Java] Ejecutando JUnit 5 + JaCoCo >= 95% [Maven/Gradle]..."
-	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) bash -euo pipefail -c "\
+	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) bash -euo pipefail -c '\
 		if [ -f pom.xml ]; then \
-			mvn $(MVN_FLAGS) test jacoco:report jacoco:check; \
+			mvn $(MVN_FLAGS) test jacoco:report; \
+			jacoco_xml="target/site/jacoco/jacoco.xml"; \
 		elif [ -f build.gradle ] || [ -f build.gradle.kts ]; then \
-			gradle $(GRADLE_FLAGS) test jacocoTestReport jacocoTestCoverageVerification; \
+			gradle $(GRADLE_FLAGS) test jacocoTestReport; \
+			jacoco_xml="build/reports/jacoco/test/jacocoTestReport.xml"; \
 		else \
-			echo '❌ No se encontró pom.xml ni build.gradle(.kts)' >&2; exit 1; \
-		fi"
+			echo "❌ No se encontró pom.xml ni build.gradle(.kts)" >&2; exit 1; \
+		fi; \
+		[ -s "$$jacoco_xml" ] || { echo "❌ Reporte JaCoCo XML no encontrado en $$jacoco_xml" >&2; exit 1; }; \
+		line_tag="$$(grep -o "<counter type=\"LINE\" missed=\"[0-9]*\" covered=\"[0-9]*\"/>" "$$jacoco_xml" | tail -n 1)"; \
+		missed="$$(printf "%s" "$$line_tag" | sed -n "s/.*missed=\"\([0-9]*\)\".*/\1/p")"; \
+		covered="$$(printf "%s" "$$line_tag" | sed -n "s/.*covered=\"\([0-9]*\)\".*/\1/p")"; \
+		awk -v m="$${missed:-0}" -v c="$${covered:-0}" "BEGIN { tot = m + c; pct = (tot > 0) ? (c * 100.0 / tot) : 0.0; if (pct < 95.0) { printf \"❌ Cobertura Java %.2f%% < 95%%\\n\", pct; exit 1 } printf \"✔ Cobertura Java %.2f%% >= 95%%\\n\", pct }"'
 
 qa-migration:
 	@echo "🗄️ [11X Java] Verificando migraciones Flyway/Liquibase contra PostgreSQL 17..."
@@ -64,12 +71,12 @@ qa-integration:
 
 qa-mutation:
 	@echo "👽 [11X Java] Ejecutando pruebas de mutación (PITest, MSI >= 80%)..."
-	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) bash -euo pipefail -c "\
+	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) bash -euo pipefail -c '\
 		if [ -f pom.xml ]; then \
 			mvn $(MVN_FLAGS) org.pitest:pitest-maven:mutationCoverage; \
 		elif [ -f build.gradle ] || [ -f build.gradle.kts ]; then \
 			gradle $(GRADLE_FLAGS) pitest; \
-		fi"
+		fi'
 
 qa-bdd:
 	@echo "📚 [11X Java] Ejecutando pruebas BDD de caja negra (Karate Labs API)..."
@@ -94,12 +101,12 @@ qa-load:
 qa-sbom:
 	@echo "📜 [11X Java] Generando SBOM CycloneDX..."
 	@mkdir -p "$(PROJECT_DIR)/reports"
-	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) bash -euo pipefail -c "\
+	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) bash -euo pipefail -c '\
 		if [ -f pom.xml ]; then \
-			mvn -B -ntp org.cyclonedx:cyclonedx-maven-plugin:makeAggregateBom && cp -f target/bom.json reports/sbom.cdx.json; \
+			mvn $(MVN_FLAGS) org.cyclonedx:cyclonedx-maven-plugin:makeAggregateBom && cp -f target/bom.json reports/sbom.cdx.json; \
 		elif [ -f build.gradle ] || [ -f build.gradle.kts ]; then \
 			gradle $(GRADLE_FLAGS) cyclonedxBom; \
-		fi"
+		fi'
 
 qa-ci: qa-lint qa-unit qa-migration qa-integration
 	@echo "✅ [11X Java] Paridad CI (lint + unit + migration + integration) certificada."

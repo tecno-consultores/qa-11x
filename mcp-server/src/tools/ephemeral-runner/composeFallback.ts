@@ -286,33 +286,33 @@ const DOTNET_STAGE_COMMANDS: Readonly<Record<string, string>> = {
 };
 
 const MAVEN_STAGE_COMMANDS: Readonly<Record<string, string>> = {
-  lint: 'mvn -B -o checkstyle:check pmd:check spotbugs:check',
-  unit: 'mvn -B -o test jacoco:report jacoco:check',
-  mutation: 'mvn -B -o pitest:mutationCoverage',
+  lint: 'mvn -B -o test-compile checkstyle:check pmd:check spotbugs:check',
+  unit: 'mvn -B -o test jacoco:report',
+  mutation: 'mvn -B -o org.pitest:pitest-maven:mutationCoverage',
 };
 
 const GRADLE_STAGE_COMMANDS: Readonly<Record<string, string>> = {
-  lint: 'gradle --offline checkstyleMain pmdMain spotbugsMain',
-  unit: 'gradle --offline test jacocoTestReport jacocoTestCoverageVerification',
-  mutation: 'gradle --offline pitest',
+  lint: 'gradle --no-daemon --offline compileJava compileTestJava check -x test',
+  unit: 'gradle --no-daemon --offline test jacocoTestReport',
+  mutation: 'gradle --no-daemon --offline pitest',
 };
 
 const GO_STAGE_COMMANDS: Readonly<Record<string, string>> = {
-  lint: 'golangci-lint run ./...',
+  lint: 'golangci-lint run --modules-download-mode=readonly ./...',
   unit: 'mkdir -p coverage && go test -mod=readonly -race -coverprofile=coverage/coverage.out -covermode=atomic ./...',
-  mutation: 'gremlins unleash ./...',
+  mutation: 'gremlins unleash --threshold-efficacy 80 --workers 1 ./...',
 };
 
 const FLUTTER_STAGE_COMMANDS: Readonly<Record<string, string>> = {
-  lint: 'dart format --output=none --set-exit-if-changed . && flutter analyze --fatal-infos',
+  lint: 'dart format --output=none --set-exit-if-changed . && dart analyze --fatal-infos --fatal-warnings',
   unit: 'flutter test --no-pub --coverage',
-  mutation: 'dart run mutation_test mutation_test.xml',
+  mutation: 'mutation_test -o mutation-report mutation_test.xml',
 };
 
 const RUST_STAGE_COMMANDS: Readonly<Record<string, string>> = {
   lint: 'cargo fmt --all -- --check && cargo clippy --locked --all-targets -- -D warnings',
-  unit: 'mkdir -p coverage && cargo llvm-cov --locked --cobertura --output-path coverage/cobertura.xml --fail-under-lines 95',
-  mutation: 'cargo mutants --locked',
+  unit: "mkdir -p coverage && RUSTC_WRAPPER='' cargo llvm-cov --locked --cobertura --output-path coverage/cobertura.xml --fail-under-lines 95",
+  mutation: 'cargo mutants --jobs 1 --output mutants.out -- --locked',
 };
 
 function resolvePolyglotDirectCommands(

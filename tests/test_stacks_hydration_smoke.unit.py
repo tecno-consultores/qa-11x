@@ -1578,6 +1578,48 @@ class TestStacksHydrationSmoke(unittest.TestCase):
                 parsed = json.loads(proc.stdout)
                 self.assertIn("services", parsed, f"{rel}: JSON sin services")
 
+    def test_polyglot_makefiles_and_cache_init_hardening_contracts(self) -> None:
+        """Verifica Makefiles políglotas, cache-init sin DAC_OVERRIDE y example/."""
+        for stack in ("dotnet", "java", "go", "flutter", "rust"):
+            compose_data = _load_yaml_mapping(
+                (REPO_ROOT / stack / "docker-compose.qa.yml").read_text("utf-8")
+            )
+            services = compose_data["services"]
+            assert isinstance(services, dict)
+            init_services = [
+                (name, cfg)
+                for name, cfg in services.items()
+                if name.endswith("-init") and isinstance(cfg, dict)
+            ]
+            self.assertGreaterEqual(len(init_services), 1, f"{stack}: falta cache-init")
+            for name, cfg in init_services:
+                cap_add = cfg.get("cap_add", [])
+                self.assertNotIn(
+                    "DAC_OVERRIDE",
+                    cap_add,
+                    f"{stack}:{name} no debe requerir DAC_OVERRIDE",
+                )
+
+        rust_mk = (REPO_ROOT / "rust" / "Makefile.example").read_text("utf-8")
+        self.assertNotIn("cargo audit", rust_mk)
+        self.assertIn("cargo deny check advisories", rust_mk)
+
+        java_mk = (REPO_ROOT / "java" / "Makefile.example").read_text("utf-8")
+        self.assertNotIn("jacoco:check", java_mk)
+        self.assertIn("compileJava compileTestJava check -x test", java_mk)
+        self.assertIn("pct < 95.0", java_mk)
+
+        dotnet_mk = (REPO_ROOT / "dotnet" / "Makefile.example").read_text("utf-8")
+        self.assertIn("-p:NuGetAudit=false", dotnet_mk)
+        self.assertIn("rm -rf /workspace/TestResults/*", dotnet_mk)
+        self.assertIn("pct < 95.0", dotnet_mk)
+
+        example_mk = (REPO_ROOT / "mcp-server" / "example" / "Makefile").read_text(
+            "utf-8"
+        )
+        self.assertIn("init-pnpm-store:", example_mk)
+        self.assertIn("qa-lint-frontend: init-pnpm-store", example_mk)
+
 
 if __name__ == "__main__":
     unittest.main()

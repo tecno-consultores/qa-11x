@@ -396,13 +396,16 @@ function buildClientSnippet(
   return { client, kind: 'command', packageSpec: ctx.pkgSpec, command, snippet: command };
 }
 
-function parseExistingJsonDoc(targetPath: string): Record<string, unknown> | null {
+function parseExistingJsonDoc(
+  targetPath: string,
+  sectionKey: string = MCP_SERVERS_KEY
+): Record<string, unknown> | null {
   try {
     const parsed: unknown = JSON.parse(fs.readFileSync(targetPath, UTF8_ENCODING));
     if (!isPlainObject(parsed)) {
       return null;
     }
-    if (parsed[MCP_SERVERS_KEY] !== undefined && !isPlainObject(parsed[MCP_SERVERS_KEY])) {
+    if (parsed[sectionKey] !== undefined && !isPlainObject(parsed[sectionKey])) {
       return null;
     }
     return parsed;
@@ -520,10 +523,11 @@ function assertInstallPathsSafe(homeDir: string, relPath: string, targetPath: st
 function readExistingJsonOrThrow(
   relPath: string,
   targetPath: string,
-  homeDir: string
+  homeDir: string,
+  sectionKey: string = MCP_SERVERS_KEY
 ): { readonly existed: boolean; readonly existingDoc: Record<string, unknown> } {
   const existed = assertInstallPathsSafe(homeDir, relPath, targetPath);
-  const existingDoc = existed ? parseExistingJsonDoc(targetPath) : {};
+  const existingDoc = existed ? parseExistingJsonDoc(targetPath, sectionKey) : {};
   if (!existingDoc) {
     throw new Error(`JSON inválido existente en '${targetPath}'; se aborta para evitar corrupción.`);
   }
@@ -537,9 +541,7 @@ function prepareJsonClientInstall(
   ctx: SnippetTargetContext
 ): PlannedClientInstall {
   const { existed, existingDoc } = readExistingJsonOrThrow(relPath, targetPath, ctx.homeDir);
-  const existingServers = isPlainObject(existingDoc[MCP_SERVERS_KEY])
-    ? existingDoc[MCP_SERVERS_KEY]
-    : {};
+  const existingServers = (existingDoc[MCP_SERVERS_KEY] as Record<string, unknown> | undefined) ?? {};
   const mergedDoc = {
     ...existingDoc,
     [MCP_SERVERS_KEY]: {
@@ -562,8 +564,8 @@ function prepareOpenCodeClientInstall(
   targetPath: string,
   ctx: SnippetTargetContext
 ): PlannedClientInstall {
-  const { existed, existingDoc } = readExistingJsonOrThrow(relPath, targetPath, ctx.homeDir);
-  const existingMcp = isPlainObject(existingDoc.mcp) ? existingDoc.mcp : {};
+  const { existed, existingDoc } = readExistingJsonOrThrow(relPath, targetPath, ctx.homeDir, 'mcp');
+  const existingMcp = (existingDoc.mcp as Record<string, unknown> | undefined) ?? {};
   const mergedDoc: Record<string, unknown> = {
     ...(existingDoc.$schema === undefined ? { $schema: OPENCODE_SCHEMA_URL } : {}),
     ...existingDoc,
@@ -587,10 +589,14 @@ function prepareZedClientInstall(
   targetPath: string,
   ctx: SnippetTargetContext
 ): PlannedClientInstall {
-  const { existed, existingDoc } = readExistingJsonOrThrow(relPath, targetPath, ctx.homeDir);
-  const existingServers = isPlainObject(existingDoc[ZED_CONTEXT_SERVERS_KEY])
-    ? existingDoc[ZED_CONTEXT_SERVERS_KEY]
-    : {};
+  const { existed, existingDoc } = readExistingJsonOrThrow(
+    relPath,
+    targetPath,
+    ctx.homeDir,
+    ZED_CONTEXT_SERVERS_KEY
+  );
+  const existingServers =
+    (existingDoc[ZED_CONTEXT_SERVERS_KEY] as Record<string, unknown> | undefined) ?? {};
   const mergedDoc = {
     ...existingDoc,
     [ZED_CONTEXT_SERVERS_KEY]: {

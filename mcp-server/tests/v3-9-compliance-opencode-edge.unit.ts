@@ -415,16 +415,24 @@ describe('QA-11X v3.9.0 — Compliance Audit, AST Auto-Build, OpenCode, Email Te
       fs.chmodSync(qaCfg, 0o600);
     }
 
-    // 2. OpenCode mcp-config merge (official mcp["qa-11x"], non-object mcp, --toolset core, and invalid JSON abort)
+    // 2. OpenCode mcp-config merge (official mcp["qa-11x"], non-object mcp abort, missing mcp merge, --toolset core, and invalid JSON abort)
     const ocHome = path.join(tmpDir, 'oc-edge-home');
     const ocCfgPath = path.join(ocHome, '.config', 'opencode', 'opencode.json');
     fs.mkdirSync(path.dirname(ocCfgPath), { recursive: true });
     fs.writeFileSync(ocCfgPath, JSON.stringify({ mcp: 'not-an-object', custom: true }), 'utf-8');
-    const mergedNonObj = runMcpConfigCli(['--client', 'opencode', '--toolset', 'core', '--install'], {
+    const rejectedNonObj = runMcpConfigCli(['--client', 'opencode', '--toolset', 'core', '--install'], {
       homeDir: ocHome,
       platform: 'linux',
     });
-    expect(mergedNonObj.exitCode).toBe(0);
+    expect(rejectedNonObj.exitCode).toBe(1);
+    expect(fs.readFileSync(ocCfgPath, 'utf-8')).toContain('"not-an-object"');
+
+    fs.writeFileSync(ocCfgPath, JSON.stringify({ custom: true }), 'utf-8');
+    const mergedMissingMcp = runMcpConfigCli(['--client', 'opencode', '--toolset', 'core', '--install'], {
+      homeDir: ocHome,
+      platform: 'linux',
+    });
+    expect(mergedMissingMcp.exitCode).toBe(0);
     const parsedMerged = JSON.parse(fs.readFileSync(ocCfgPath, 'utf-8')) as {
       $schema?: string;
       custom?: boolean;
@@ -490,8 +498,10 @@ describe('QA-11X v3.9.0 — Compliance Audit, AST Auto-Build, OpenCode, Email Te
     fs.writeFileSync(zedCfg, JSON.stringify({ theme: 'One', context_servers: { other: { command: 'echo', args: [] } } }), 'utf-8');
     expect(runMcpConfigCli(['--client', 'zed', '--install'], { homeDir: multiHome, platform: 'linux' }).exitCode).toBe(0);
     expect(fs.readFileSync(zedCfg, 'utf-8')).toContain('"other"');
-    fs.writeFileSync(zedCfg, JSON.stringify({ context_servers: 'invalid' }), 'utf-8');
+    fs.writeFileSync(zedCfg, JSON.stringify({ theme: 'One' }), 'utf-8');
     expect(runMcpConfigCli(['--client', 'zed', '--install'], { homeDir: multiHome, platform: 'linux' }).exitCode).toBe(0);
+    fs.writeFileSync(zedCfg, JSON.stringify({ context_servers: 'invalid' }), 'utf-8');
+    expect(runMcpConfigCli(['--client', 'zed', '--install'], { homeDir: multiHome, platform: 'linux' }).exitCode).toBe(1);
     fs.writeFileSync(zedCfg, '{bad', 'utf-8');
     expect(runMcpConfigCli(['--client', 'zed', '--install'], { homeDir: multiHome, platform: 'linux' }).exitCode).toBe(1);
 

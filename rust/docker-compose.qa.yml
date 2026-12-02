@@ -18,7 +18,6 @@ services:
     cap_add:
       - CHOWN
       - FOWNER
-      - DAC_OVERRIDE
     volumes:
       - cargo-cache:/cargo
       - sccache-cache:/sccache

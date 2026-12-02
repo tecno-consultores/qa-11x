@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0.0",
   "blueprint_version": "3.14.0",
-  "generated_at_utc": "2026-12-02T13:23:24Z",
+  "generated_at_utc": "2026-12-02T14:12:40Z",
   "repository": "tecno-consultores/qa-11x",
   "default_branch": "main",
   "raw_base_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main",
@@ -168,15 +168,15 @@
           "path": "dotnet/Makefile.example",
           "target_name": "Makefile",
           "merge_strategy": "surgical_merge",
-          "sha256": "cd1c28fc13dd43a0ceaa98ffb513b604f1abe86345a2e96698be43295ac779fa",
-          "size_bytes": 7008
+          "sha256": "6135175897d4b7de7d941b955e85d2fd2fb9cb7143f08137b12ce61f803f617e",
+          "size_bytes": 7483
         },
         {
           "path": "dotnet/docker-compose.qa.yml",
           "target_name": "docker-compose.qa.yml",
           "merge_strategy": "copy_if_missing_or_update_qa",
-          "sha256": "ea2db52c50a11c3d11232fec792b760e674bdf0cf0a8c5bb1949476708152182",
-          "size_bytes": 7080
+          "sha256": "119b89c561be7225925483c108cd9f4975613b49818a8ab9c9fb0f3657260b5b",
+          "size_bytes": 7059
         },
         {
           "path": "dotnet/gitignore.example",
@@ -319,8 +319,8 @@
           "path": "flutter/Makefile.example",
           "target_name": "Makefile",
           "merge_strategy": "surgical_merge",
-          "sha256": "81b9ac72d066ac4e3c33320ffdcd16c1e479007093106244a712dbcaef0c69f0",
-          "size_bytes": 4149
+          "sha256": "b662ce5857de270073751044eb50330f1b31c4aa20b717801153510e775b5036",
+          "size_bytes": 4132
         },
         {
           "path": "flutter/analysis_options.yaml.example",
@@ -333,8 +333,8 @@
           "path": "flutter/docker-compose.qa.yml",
           "target_name": "docker-compose.qa.yml",
           "merge_strategy": "copy_if_missing_or_update_qa",
-          "sha256": "b7933d7b71dbdc6a6969641c6c04cd5249a2a3e1ccf1c9aaeb117c9ffd192cbf",
-          "size_bytes": 2527
+          "sha256": "b3ce3030a03e49c28683dcd1a22112ffaf78e8a21652d780607d1134f07e7508",
+          "size_bytes": 2506
         },
         {
           "path": "flutter/gitignore.example",
@@ -377,15 +377,15 @@
           "path": "go/Makefile.example",
           "target_name": "Makefile",
           "merge_strategy": "surgical_merge",
-          "sha256": "606e372bb5aa7decf96e8650384408718f9a09a80eb5c9cbc9dcd128ae776b16",
-          "size_bytes": 7023
+          "sha256": "4278e08a40fc1998e038606c377d9dc240654ffb645edfc0be77208d783c01fe",
+          "size_bytes": 7053
         },
         {
           "path": "go/docker-compose.qa.yml",
           "target_name": "docker-compose.qa.yml",
           "merge_strategy": "copy_if_missing_or_update_qa",
-          "sha256": "7c9d78e1619e32cc31d3e1012e91de8c86b6889a12b7f21696f4f7644b0b1b94",
-          "size_bytes": 6888
+          "sha256": "524b546bcf0811269c5af9e1f8b3d3e2815bd4f7320bdb3ce8159ed4e4738dc9",
+          "size_bytes": 6867
         },
         {
           "path": "go/gitignore.example",
@@ -414,8 +414,8 @@
           "path": "java/Makefile.example",
           "target_name": "Makefile",
           "merge_strategy": "surgical_merge",
-          "sha256": "5fe1c363ec1b2b25e0e5259a130abd98b92128a938fe5a266d7827de1b6dedb7",
-          "size_bytes": 7526
+          "sha256": "aece72d5c18ee73a56ece939303f29a80dddef97b0689c082cbf1d057490999d",
+          "size_bytes": 8265
         },
         {
           "path": "java/checkstyle.xml.example",
@@ -428,8 +428,8 @@
           "path": "java/docker-compose.qa.yml",
           "target_name": "docker-compose.qa.yml",
           "merge_strategy": "copy_if_missing_or_update_qa",
-          "sha256": "ee9033fd4ac5933856a87f460108a1383db854e98d742563a7a13eb7200b2cfe",
-          "size_bytes": 7404
+          "sha256": "8f1e6bc74e784722e3f276b9aa27f3dabf5a91416ea2c06eb8f78f636947b446",
+          "size_bytes": 7383
         },
         {
           "path": "java/gitignore.example",
@@ -1034,16 +1034,16 @@
     "rust": {
       "description": "Rust Stable Systems & APIs (Axum, Actix-web, SQLx, Diesel, clippy -D warnings, cargo-llvm-cov >= 95%, cargo-mutants, cargo-deny/audit)",
       "readme": "rust/README.md",
-      "readme_sha256": "f6d838d85419cbb8fa04842945fad3ee8b7baa6b15066e86ab0def94ee0fd6e0",
+      "readme_sha256": "5b650039e77ebfe0e26195bacc6c6684a879cbf51064b320bae91a84c4cc8c55",
       "readme_es": "rust/README.es.md",
-      "readme_es_sha256": "ef80a6d76774278109469f44b0c80ab2067f6f3e0e3df02d0873410644d25cc0",
+      "readme_es_sha256": "cf4ca076b461d04db19e22bd9a7696bc53ea83af3b68e02161f1ea1761616669",
       "files": [
         {
           "path": "rust/Makefile.example",
           "target_name": "Makefile",
           "merge_strategy": "surgical_merge",
-          "sha256": "294f23d97178441033c43e9fc2f2d0e1c232010a7dfa286b0f19c7e9df98a64c",
-          "size_bytes": 6984
+          "sha256": "e741eec8c18c14ce3fd83de28709d2cc7018d07d22078480bb1b9975abf02353",
+          "size_bytes": 7121
         },
         {
           "path": "rust/deny.toml.example",
@@ -1056,8 +1056,8 @@
           "path": "rust/docker-compose.qa.yml",
           "target_name": "docker-compose.qa.yml",
           "merge_strategy": "copy_if_missing_or_update_qa",
-          "sha256": "0e6c276ccbfb5588a4dabfe31ed258ad1386e947bdd0d6bf25a7e2dc71690974",
-          "size_bytes": 7024
+          "sha256": "cf5bf49f797ed18f52ff6fdbb40bd813a27b108412ac2345b30d39859f547007",
+          "size_bytes": 7003
         },
         {
           "path": "rust/gitignore.example",
@@ -1465,8 +1465,8 @@
       "path": ".agents/scripts/_budgets.py",
       "target_name": ".agents/scripts/_budgets.py",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "3f2d17ab76de07cd6d6f9ab169bca1fbdb69b5d798672afbbf2c32651c1b17d7",
-      "size_bytes": 2876
+      "sha256": "d1f8d8cfb9db304843fcbef3fe88d7d28848a40c0595e207d129557ce5b645a3",
+      "size_bytes": 3025
     },
     {
       "path": ".agents/scripts/_common.py",
@@ -1794,8 +1794,8 @@
       "path": ".agents/skills/qa-11x-architect/references/15-stack-rust.md",
       "target_name": ".agents/skills/qa-11x-architect/references/15-stack-rust.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "95d75f5e6e65e46d14460481f3e3b10c921d288bde8dbbc38c3db7b8c27073c2",
-      "size_bytes": 2330
+      "sha256": "626ba50178484dbbdba1c5c47ba6d9e81b7bcfaf69743cd3046106f5449930de",
+      "size_bytes": 2374
     },
     {
       "path": ".agents/skills/qa-11x-devsecops-hardener/SKILL.md",

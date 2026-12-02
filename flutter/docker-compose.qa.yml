@@ -18,7 +18,6 @@ services:
     cap_add:
       - CHOWN
       - FOWNER
-      - DAC_OVERRIDE
     volumes:
       - pub-cache:/pub-cache
     command: ["sh", "-c", "chmod -R a+rwX /pub-cache && mkdir -p /pub-cache/hosted && chmod -R a+rwX /pub-cache"]

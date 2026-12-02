@@ -7,6 +7,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { runCompletionCli } from '../src/cli/completion.js';
+import { runMcpConfigCli } from '../src/cli/mcp-config.js';
 import { detectProjectStackProfile } from '../src/cli/quickstart.js';
 import { runUninstallCli } from '../src/cli/uninstall.js';
 import { MAX_TIMEOUT_MS } from '../src/integrations/tms/types.js';
@@ -21,7 +22,11 @@ import { auditVibePrototype } from '../src/tools/auditVibePrototype.js';
 import { certify11xGate } from '../src/tools/certify-gate.js';
 import { extractDjangoRoutesFromProject } from '../src/tools/certifyFrameworkParity.js';
 import { runEphemeralQa } from '../src/tools/ephemeral-runner.js';
-import { acquireDockerSlotLock, runPreFlightDockerGuards } from '../src/tools/ephemeral-runner/dockerGuardrails.js';
+import {
+  acquireDockerSlotLock,
+  evaluateHostThermalAndMemoryGuard,
+  runPreFlightDockerGuards,
+} from '../src/tools/ephemeral-runner/dockerGuardrails.js';
 import {
   PINNED_CODEQL_SARIF_IMAGE,
   PINNED_SEMGREP_SARIF_IMAGE,
@@ -581,5 +586,33 @@ describe('Ola 0 Remediations — Active Bugs & Security Regression Suite', () =>
       platform: 'linux',
     });
     expect(secondGoose.output).toContain('"status": "unchanged"');
+
+    // OpenCode & Zed malformed section keys abort safely instead of silently clobbering user config
+    const cfgHome = mkTmp('qa-ola0-mcpcfg-');
+    const opencodePath = path.join(cfgHome, '.config', 'opencode', 'opencode.json');
+    const zedPath = path.join(cfgHome, '.config', 'zed', 'settings.json');
+    writeFile(opencodePath, JSON.stringify({ mcp: 'corrupted' }));
+    writeFile(zedPath, JSON.stringify({ context_servers: ['invalid'] }));
+    const ocRes = runMcpConfigCli(['--client', 'opencode', '--install'], {
+      homeDir: cfgHome,
+      platform: 'linux',
+    });
+    expect(ocRes.exitCode).toBe(1);
+    expect(fs.readFileSync(opencodePath, 'utf8')).toContain('"corrupted"');
+    const zedRes = runMcpConfigCli(['--client', 'zed', '--install'], {
+      homeDir: cfgHome,
+      platform: 'linux',
+    });
+    expect(zedRes.exitCode).toBe(1);
+    expect(fs.readFileSync(zedPath, 'utf8')).toContain('"invalid"');
+
+    // Missing /proc/meminfo returns safe non-blocked guard result (null meminfo branch)
+    const missingMem = evaluateHostThermalAndMemoryGuard({
+      platform: 'linux',
+      meminfoPath: path.join(cfgHome, 'nonexistent-meminfo'),
+      thermalBaseDir: path.join(cfgHome, 'nonexistent-thermal'),
+    });
+    expect(missingMem.blocked).toBe(false);
+    expect(missingMem.availableMemPct).toBeUndefined();
   });
 });

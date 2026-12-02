@@ -18,7 +18,6 @@ services:
     cap_add:
       - CHOWN
       - FOWNER
-      - DAC_OVERRIDE
     volumes:
       - gomod-cache:/go/pkg/mod
     command: ["sh", "-c", "chmod -R a+rwX /go/pkg/mod && mkdir -p /go/pkg/mod/cache && chmod -R a+rwX /go/pkg/mod"]

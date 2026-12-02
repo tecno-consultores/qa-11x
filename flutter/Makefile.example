@@ -12,31 +12,31 @@ QA_GID ?= $(shell id -g)
 QA_OFFLINE ?= 0
 export QA_UID QA_GID QA_OFFLINE
 
-PUB_GET_CMD = if [ "$${QA_OFFLINE:-0}" = "1" ]; then flutter pub get --offline --enforce-lockfile; else flutter pub get --enforce-lockfile; fi
+PUB_GET_CMD := $(if $(filter 1 true,$(QA_OFFLINE)),flutter pub get --offline --enforce-lockfile,flutter pub get --enforce-lockfile)
 
 qa-lint:
 	@echo "🔍 [11X Flutter] Ejecutando flutter pub get --enforce-lockfile, dart format y dart analyze --fatal-infos --fatal-warnings..."
 	@[ ! -x ./scripts/verificar-secretos.sh ] || ./scripts/verificar-secretos.sh
-	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) bash -euo pipefail -c "\
+	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) bash -euo pipefail -c '\
 		$(PUB_GET_CMD) && \
 		dart format --output=none --set-exit-if-changed . && \
-		dart analyze --fatal-infos --fatal-warnings"
+		dart analyze --fatal-infos --fatal-warnings'
 
 qa-unit:
 	@echo "🧪 [11X Flutter] Ejecutando flutter test --no-pub --coverage (widgets, accesibilidad Semantics, golden y lcov >= 95%)..."
-	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) bash -euo pipefail -c "\
+	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) bash -euo pipefail -c '\
 		$(PUB_GET_CMD) && \
 		flutter test --no-pub --coverage && \
 		[ -s coverage/lcov.info ] && \
 		lcov --summary coverage/lcov.info && \
-		pct=\"\$$(lcov --summary coverage/lcov.info 2>&1 | awk '/lines/ {gsub(\"%\", \"\", \$$2); print \$$2; exit}')\" && \
-		awk -v cov=\"\$$pct\" 'BEGIN { if (cov + 0 < 95.0) { printf \"❌ Cobertura Flutter %.2f%% < 95%%\\n\", cov; exit 1 } printf \"✔ Cobertura Flutter %.2f%% >= 95%%\\n\", cov }'"
+		pct="$$(lcov --summary coverage/lcov.info 2>&1 | awk "/lines/ {gsub(\"%\", \"\", \$$2); print \$$2; exit}")" && \
+		awk -v cov="$$pct" "BEGIN { if (cov + 0 < 95.0) { printf \"❌ Cobertura Flutter %.2f%% < 95%%\\n\", cov; exit 1 } printf \"✔ Cobertura Flutter %.2f%% >= 95%%\\n\", cov }"'
 
 qa-mutation:
 	@echo "👽 [11X Flutter] Ejecutando pruebas de mutación (mutation_test, MSI >= 80%)..."
-	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) bash -euo pipefail -c "\
+	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) bash -euo pipefail -c '\
 		$(PUB_GET_CMD) && \
-		mutation_test -o mutation-report mutation_test.xml"
+		mutation_test -o mutation-report mutation_test.xml'
 
 qa-e2e:
 	@echo "📱 [11X Flutter] Ejecutando puente E2E Appium Flutter Integration Driver..."

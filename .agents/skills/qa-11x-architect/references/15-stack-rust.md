@@ -8,7 +8,7 @@
 
 ## 2. Static Analysis, Memory Safety & STIG/OWASP Security
 - **Linting:** `cargo fmt --all -- --check` and `cargo clippy --all-targets --locked -- -D warnings`.
-- **Supply Chain:** `cargo deny --offline check bans licenses sources` (`deny.toml` banning `md-5`, `sha-1`, `des`, wildcards) and `cargo audit`. Consumer CI should enable CodeQL `rust`.
+- **Supply Chain:** `cargo deny check advisories bans licenses sources` (`--offline check bans licenses sources` when `QA_OFFLINE=1`, `deny.toml` banning `md-5`, `sha-1`, `des`, wildcards). Consumer CI should enable CodeQL `rust`.
 - **STIG / OWASP Rust Static Checks:**
   - Every `unsafe { ... }` block MUST have an adjacent `// SAFETY:` justification comment.
   - Flag broken cryptographic crates (`md-5`, `sha-1`, `des`, `ecb`), shell command injection (`Command::new("sh")` / `"bash"` with `-c`), and `.unwrap()` / `.expect()` on fallible runtime paths outside tests.

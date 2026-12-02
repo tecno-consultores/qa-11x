@@ -2,7 +2,7 @@
 
 > 🌐 **Idioma:** [🇺🇸 English (Canonical)](README.md) · **Español (Espejo 1:1)**
 
-Plantilla corporativa QA-11X para sistemas y APIs **Rust Stable** (`Axum`, `Actix-web`, `SQLx`, `Diesel`, `cargo clippy -D warnings`, `cargo-llvm-cov >= 95%`, `cargo-mutants >= 80%`, `cargo-deny`, `cargo-audit`, `sccache`, PostgreSQL 17 RLS y KeyDB) bajo **Regla Cero** en Docker efímero no-root.
+Plantilla corporativa QA-11X para sistemas y APIs **Rust Stable** (`Axum`, `Actix-web`, `SQLx`, `Diesel`, `cargo clippy -D warnings`, `cargo-llvm-cov >= 95%`, `cargo-mutants >= 80%`, `cargo-deny` advisories/bans/licenses/sources, `sccache`, PostgreSQL 17 RLS y KeyDB) bajo **Regla Cero** en Docker efímero no-root.
 
 ## Imágenes Oficiales Pinneadas
 
@@ -14,7 +14,7 @@ Plantilla corporativa QA-11X para sistemas y APIs **Rust Stable** (`Axum`, `Acti
 ## Plantillas Incluidas
 
 - `docker-compose.qa.yml` — Compose endurecido no-root (`cap_drop: [ALL]`, `read_only: true`, cachés `CARGO_HOME` y `SCCACHE_DIR` aisladas por proyecto, `TZ=${TZ:-UTC}`).
-- `Makefile.example` — Exige `--locked`, `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo llvm-cov --cobertura --fail-under-lines 95`, `cargo mutants`, `cargo deny check`, `cargo audit`, `cargo cyclonedx`, Karate BDD, `clean` (Nivel 1 depura compilación en `target/` preservando `target/karate-reports`), `down-caches` y `QA_OFFLINE=1`.
+- `Makefile.example` — Exige `--locked`, `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo llvm-cov --cobertura --fail-under-lines 95`, `cargo mutants`, `cargo deny check advisories bans licenses sources`, `cargo cyclonedx`, Karate BDD, `clean` (Nivel 1 depura compilación en `target/` preservando `target/karate-reports`), `down-caches` y `QA_OFFLINE=1`.
 - `deny.toml.example` — Exige licencias permitidas, bloquea comodines y crates criptográficos rotos (`md-5`, `sha-1`, `des`).
 - `limpieza.sh` — Limpieza en 3 niveles con recuperación de UID mediante Alpine efímero.
 

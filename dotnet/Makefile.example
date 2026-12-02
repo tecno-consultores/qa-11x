@@ -12,29 +12,33 @@ QA_GID ?= $(shell id -g)
 QA_OFFLINE ?= 0
 export QA_UID QA_GID QA_OFFLINE
 
-RESTORE_CMD = if [ "$${QA_OFFLINE:-0}" = "1" ]; then dotnet restore --locked-mode --source /nuget/packages; else dotnet restore --locked-mode; fi
+RESTORE_CMD := $(if $(filter 1 true,$(QA_OFFLINE)),dotnet restore --locked-mode --source /nuget/packages -p:NuGetAudit=false,dotnet restore --locked-mode)
+VULN_CMD := $(if $(filter 1 true,$(QA_OFFLINE)),true,dotnet list package --vulnerable --include-transitive)
 
 qa-lint:
 	@echo "🔍 [11X .NET] Ejecutando dotnet restore --locked-mode, dotnet format, Roslyn latest-all (-warnaserror) y vulnerabilidades NuGet..."
 	@[ ! -x ./scripts/verificar-secretos.sh ] || ./scripts/verificar-secretos.sh
-	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) bash -euo pipefail -c "\
+	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) bash -euo pipefail -c '\
 		$(RESTORE_CMD) && \
 		dotnet format --verify-no-changes --no-restore && \
 		dotnet build --no-restore -warnaserror && \
-		( [ \"\$${QA_OFFLINE:-0}\" = \"1\" ] || dotnet list package --vulnerable --include-transitive )"
+		$(VULN_CMD)'
 
 qa-unit:
 	@echo "🧪 [11X .NET] Ejecutando xUnit + Cobertura >= 95% (Coverlet)..."
 	@mkdir -p "$(PROJECT_DIR)/TestResults"
-	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) bash -euo pipefail -c "\
+	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) bash -euo pipefail -c '\
+		rm -rf /workspace/TestResults/* && \
 		$(RESTORE_CMD) && \
-		dotnet test --no-restore --filter 'Category!=Integration' \
-			--logger 'trx;LogFileName=unit-results.trx' \
-			--collect:'XPlat Code Coverage' \
+		dotnet test --no-restore --filter "Category!=Integration" \
+			--logger "trx;LogFileName=unit-results.trx" \
+			--collect:"XPlat Code Coverage" \
 			--results-directory /workspace/TestResults \
 			-- DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Format=cobertura && \
-		cov_xml=\"\$$(find /workspace/TestResults -name 'coverage.cobertura.xml' | head -n 1)\" && \
-		[ -s \"\$$cov_xml\" ] && cp -f \"\$$cov_xml\" /workspace/coverage.xml"
+		cov_xml="$$(find /workspace/TestResults -name coverage.cobertura.xml | head -n 1)" && \
+		[ -s "$$cov_xml" ] && cp -f "$$cov_xml" /workspace/coverage.xml && \
+		rate="$$(sed -n "s/.*line-rate=\"\([0-9.]*\)\".*/\1/p" /workspace/coverage.xml | head -n 1)" && \
+		awk -v r="$$rate" "BEGIN { pct = (r + 0) * 100.0; if (pct < 95.0) { printf \"❌ Cobertura .NET %.2f%% < 95%%\\n\", pct; exit 1 } printf \"✔ Cobertura .NET %.2f%% >= 95%%\\n\", pct }"'
 
 qa-migration:
 	@echo "🗄️ [11X .NET] Verificando paridad EF Core DbSet <-> Migrations contra PostgreSQL 17..."
@@ -50,13 +54,13 @@ qa-integration:
 		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" up -d --wait --wait-timeout 60 postgres keydb && \
 		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) bash -euo pipefail -c "\
 			$(RESTORE_CMD) && \
-			dotnet test --no-restore --filter \"Category=Integration\""'
+			dotnet test --no-restore --filter Category=Integration"'
 
 qa-mutation:
 	@echo "👽 [11X .NET] Ejecutando pruebas de mutación (Stryker.NET, MSI >= 80%)..."
-	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) bash -euo pipefail -c "\
+	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) bash -euo pipefail -c '\
 		$(RESTORE_CMD) && \
-		dotnet stryker -f stryker-config.json -O /workspace/StrykerOutput"
+		dotnet stryker -f stryker-config.json -O /workspace/StrykerOutput'
 
 qa-bdd:
 	@echo "📚 [11X .NET] Ejecutando pruebas BDD de caja negra (Karate Labs API)..."
@@ -81,9 +85,10 @@ qa-load:
 qa-sbom:
 	@echo "📜 [11X .NET] Generando SBOM CycloneDX..."
 	@mkdir -p "$(PROJECT_DIR)/reports"
-	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) bash -euo pipefail -c "\
-		sln=\"\$$(find /workspace -maxdepth 2 -name '*.sln' | head -n 1)\" && \
-		dotnet CycloneDX \"\$$sln\" -F Json -u /nuget/packages -o /workspace/reports -fn sbom.cdx.json --disable-package-restore"
+	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) bash -euo pipefail -c '\
+		target="$$(find /workspace -maxdepth 2 -name "*.sln" | head -n 1)"; \
+		if [ -z "$$target" ]; then target="$$(find /workspace -maxdepth 3 -name "*.csproj" | head -n 1)"; fi; \
+		[ -n "$$target" ] && dotnet CycloneDX "$$target" -F Json -u /nuget/packages -o /workspace/reports -fn sbom.cdx.json --disable-package-restore'
 
 qa-ci: qa-lint qa-unit qa-migration qa-integration
 	@echo "✅ [11X .NET] Paridad CI (lint + unit + migration + integration) certificada."

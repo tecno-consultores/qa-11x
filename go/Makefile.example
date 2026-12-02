@@ -12,27 +12,28 @@ QA_GID ?= $(shell id -g)
 QA_OFFLINE ?= 0
 export QA_UID QA_GID QA_OFFLINE
 
-GO_DOWNLOAD = ( [ "$${QA_OFFLINE:-0}" = "1" ] || go mod download )
+GO_DOWNLOAD := $(if $(filter 1 true,$(QA_OFFLINE)),true,go mod download)
+GO_VULN_CMD := $(if $(filter 1 true,$(QA_OFFLINE)),true,govulncheck ./...)
 
 qa-lint:
 	@echo "🔍 [11X Go] Ejecutando go vet -mod=readonly, golangci-lint v2 (gosec/cyclop<=5/gocognit<=15) y govulncheck..."
 	@[ ! -x ./scripts/verificar-secretos.sh ] || ./scripts/verificar-secretos.sh
-	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) bash -euo pipefail -c "\
+	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) bash -euo pipefail -c '\
 		$(GO_DOWNLOAD) && \
 		go vet -mod=readonly ./... && \
 		golangci-lint run --modules-download-mode=readonly ./... && \
-		( [ \"\$${QA_OFFLINE:-0}\" = \"1\" ] || govulncheck ./... )"
+		$(GO_VULN_CMD)'
 
 qa-unit:
 	@echo "🧪 [11X Go] Ejecutando go test -mod=readonly -race -covermode=atomic + Cobertura XML (>= 95%)..."
 	@mkdir -p "$(PROJECT_DIR)/coverage"
-	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) bash -euo pipefail -c "\
+	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) bash -euo pipefail -c '\
 		$(GO_DOWNLOAD) && \
 		go test -mod=readonly -race -covermode=atomic -coverprofile=coverage/coverage.out ./... && \
 		gocov convert coverage/coverage.out | gocov-xml > coverage.xml && \
 		gcov2lcov -infile=coverage/coverage.out -outfile=coverage/lcov.info && \
-		total=\"\$$(go tool cover -func=coverage/coverage.out | awk '/^total:/ {gsub(\"%\", \"\", \$$3); print \$$3}')\" && \
-		awk -v cov=\"\$$total\" 'BEGIN { if (cov + 0 < 95.0) { printf \"❌ Cobertura Go %.2f%% < 95%%\\n\", cov; exit 1 } printf \"✔ Cobertura Go %.2f%% >= 95%%\\n\", cov }'"
+		total="$$(go tool cover -func=coverage/coverage.out | awk "/^total:/ {gsub(\"%\", \"\", \$$3); print \$$3}")" && \
+		awk -v cov="$$total" "BEGIN { if (cov + 0 < 95.0) { printf \"❌ Cobertura Go %.2f%% < 95%%\\n\", cov; exit 1 } printf \"✔ Cobertura Go %.2f%% >= 95%%\\n\", cov }"'
 
 qa-migration:
 	@echo "🗄️ [11X Go] Verificando migraciones goose / golang-migrate / sqlc contra PostgreSQL 17..."
@@ -58,9 +59,9 @@ qa-integration:
 
 qa-mutation:
 	@echo "👽 [11X Go] Ejecutando pruebas de mutación (gremlins, efficacy >= 80%)..."
-	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) bash -euo pipefail -c "\
+	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) bash -euo pipefail -c '\
 		$(GO_DOWNLOAD) && \
-		gremlins unleash --threshold-efficacy 80 --workers 1 ./..."
+		gremlins unleash --threshold-efficacy 80 --workers 1 ./...'
 
 qa-bdd:
 	@echo "📚 [11X Go] Ejecutando pruebas BDD de caja negra (Karate Labs API)..."
