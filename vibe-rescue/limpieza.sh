@@ -61,12 +61,12 @@ rm -rf "${tmp_base}/qa-11x-last-failure.json" /tmp/qa-11x-last-failure.json \
 find "${tmp_base}" -maxdepth 1 -user "${CURRENT_UID}" \( -name 'qa-11x-last-failure.json' -o -name 'qa11x-certify.*' \) -exec rm -rf {} + 2>/dev/null || true
 
 rm -f ./ACTIVE_TASK.md .coverage .coverage.* .task_scratchpad.md .agents/*.scratchpad.md 2>/dev/null || true
-rm -rf .mypy_cache .pytest_cache .ruff_cache .uv/ .trivycache .agents/tmp/ .deepeval/ 2>/dev/null || true
+rm -rf .mypy_cache .pytest_cache .ruff_cache .uv/ .trivycache .agents/tmp/ 2>/dev/null || true
 
 if [ "${INCLUDE_REPORTS}" = true ]; then
   rm -f coverage.xml junit.xml trivy-results* sbom.cyclonedx.json sbom-*.cdx.json cbom.cyclonedx.json cbom-*.cdx.json \
     release-readiness.json release-readiness.md qa-11x-last-failure.json vibe-rescue-report.json ./*.log 2>/dev/null || true
-  rm -rf htmlcov/ reports/ .agents/artifacts/ 2>/dev/null || true
+  rm -rf htmlcov/ reports/ qa11x-rescue/ .agents/artifacts/ 2>/dev/null || true
 fi
 
 if [ -d "graphify-out" ]; then
@@ -81,9 +81,12 @@ find . \( -name ".git" -o -name "node_modules" -o -name ".venv" -o -name "venv" 
 if command -v docker >/dev/null 2>&1; then
   docker run --rm --network none --restart=no --security-opt=no-new-privileges:true -v "${SCRIPT_DIR}:/work" alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab sh -c '
     rm -rf /work/.coverage /work/.coverage.* /work/.mypy_cache /work/.pytest_cache \
-      /work/.ruff_cache /work/.uv /work/.trivycache /work/.deepeval 2>/dev/null || true
+      /work/.ruff_cache /work/.uv /work/.trivycache /work/.agents/tmp 2>/dev/null || true
     if [ "$4" = "true" ]; then
-      rm -rf /work/htmlcov /work/reports /work/.agents/artifacts /work/vibe-rescue-report.json 2>/dev/null || true
+      rm -rf /work/htmlcov /work/reports /work/qa11x-rescue /work/.agents/artifacts /work/vibe-rescue-report.json \
+        /work/coverage.xml /work/junit.xml /work/trivy-results* /work/sbom.cyclonedx.json /work/sbom-*.cdx.json \
+        /work/cbom.cyclonedx.json /work/cbom-*.cdx.json /work/release-readiness.json /work/release-readiness.md \
+        /work/qa-11x-last-failure.json /work/*.log 2>/dev/null || true
     fi
     if [ "$3" = "true" ]; then
       rm -rf /work/node_modules /work/.venv /work/venv /work/dist /work/prometheus_data 2>/dev/null || true
@@ -102,6 +105,11 @@ fi
 if [ "${DOCKER_PRUNE}" = true ] && command -v docker >/dev/null 2>&1; then
   docker compose --profile "*" -f docker-compose.qa.yml down -v --rmi local --remove-orphans >/dev/null 2>&1 ||
     docker compose -f docker-compose.qa.yml down -v --rmi local --remove-orphans >/dev/null 2>&1 || true
+fi
+
+if [ -f "${SCRIPT_DIR}/.agents/limpieza.local.sh" ] && [ ! -L "${SCRIPT_DIR}/.agents/limpieza.local.sh" ]; then
+  # shellcheck source=/dev/null
+  . "${SCRIPT_DIR}/.agents/limpieza.local.sh"
 fi
 
 if [ "${QUIET}" = false ]; then

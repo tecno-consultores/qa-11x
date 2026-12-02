@@ -163,7 +163,7 @@ The matrix covers **10 hydratable stacks** (`python`, `fastapi`, `node-backend`,
 Below is the corporate validation stack summarized across all **12 matrix environments** (**10 hydratable stacks** + `architecture/` + `mcp-server/`) and test type. `N/A` indicates test categories that do not apply due to the intrinsic nature of the environment (e.g. a standalone Python CLI, Bash script, or declarative architecture topology does not expose an HTTP server, so DAST and Chaos Engineering do not apply).
 
 <details>
-<summary>📊 Expand Full 12-Stack × 15-Layer Testing Tools Matrix</summary>
+<summary>📊 Expand Full 12-Stack × 13-Layer Testing Tools Matrix (15 Matrix Columns)</summary>
 
 | Environment | Linting / Formatting | Unit Tests / Mocking | Coverage | Dependency Audit | Static Security (SAST) | Mutation | BDD / Black-Box | Concurrency / Stress | Profiling / Complexity | DAST (Dynamic) | Chaos Engineering | Observability (Metrics) | IaC / Docker Audit | Local Git Hooks |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |

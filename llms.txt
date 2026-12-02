@@ -15,7 +15,7 @@
 
 ## Core Architecture & Governance
 
-- [AGENTS.md](https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/AGENTS.md) (`AGENTS.md`) — Canonical governance directives (`11` scripts in `scripts/`, `31` files in `.agents/scripts/`, `28` files in `tests/`), 3-path routing (`DOCS_ONLY`, `MICRO_CHANGE`, `FULL_11X`), and High-IQ Token Economy.
+- [AGENTS.md](https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/AGENTS.md) (`AGENTS.md`) — Canonical governance directives (`11` scripts in `scripts/`, `31` files in `.agents/scripts/`, `33` files in `tests/`), 3-path routing (`DOCS_ONLY`, `MICRO_CHANGE`, `FULL_11X`), and High-IQ Token Economy.
 - [SECURITY.md](https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/SECURITY.md) (`SECURITY.md`) — Security policy, supported versions, and 35 defense-in-depth requirements (`DISA ASD STIG V6R5`, `OWASP v4.2`, `QA-DOCKER-LOOP-01`, and `QA-IGNORE-EXPIRED`).
 - [TESTING.md](https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/TESTING.md) (`TESTING.md`) — Live certification scoreboard, ephemeral Docker test suites, and coverage evidence.
 - [FAQ.md](https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/FAQ.md) (`FAQ.md`) — Operational FAQ covering Rule Zero, Thin-Repo mode, coverage gates, and troubleshooting.
@@ -65,18 +65,20 @@
 > Matrix scope: **10 hydratable stacks** below + `architecture/` (FINOS CALM topology) + `mcp-server/` (`@sinfallas/mcp-qa-11x`) = **12 matrix environments**.
 
 - [python/](https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/python/README.md) (`python/README.md`) — Standalone Python libraries and CLIs (`uv`, `ruff CC <= 5`, `mypy --strict`, `pytest >= 95%`, Hypothesis, Mutmut, Bandit).
-- [fastapi/](https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/fastapi/README.md) (`fastapi/README.md`) — Async FastAPI services (`PostgreSQL 17` RLS + Alembic parity, Pact V4 consumer, Grafana `k6` smoke, Karate API BDD).
+- [fastapi/](https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/fastapi/README.md) (`fastapi/README.md`) — Async FastAPI & Django/DRF services (`PostgreSQL 17` RLS + Alembic/Django migration parity, Pact V4 consumer, Grafana `k6` smoke, Karate API BDD).
 - [node-backend/](https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/node-backend/README.md) (`node-backend/README.md`) — Node.js/TypeScript APIs (`ESLint --max-warnings 0`, Vitest `>= 95%`, Pact V4 provider verifier, Stryker, ZAP).
-- [vue3/](https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/vue3/README.md) (`vue3/README.md`) — Vue 3 + Vite frontends (Screenplay `Actor.ts`, Self-Healing DOM `semanticLocator.ts`, Vitest `>= 95%`, `@axe-core`, Lighthouse CI).
-- [react-frontend/](https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/react-frontend/README.md) (`react-frontend/README.md`) — React + Vite frontends (Screenplay `Actor.ts`, Self-Healing DOM `semanticLocator.ts`, RTL, Playwright, `@axe-core`).
-- [php/](https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/php/README.md) (`php/README.md`) — PHP 8.2–8.5 services (`PHP-CS-Fixer`, `PHPStan max`, `Psalm --taint-analysis`, `Pest`/`PHPUnit` + PCOV `>= 95%`, Infection).
+- [vue3/](https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/vue3/README.md) (`vue3/README.md`) — Vue 3 + Vite & SvelteKit frontends (Screenplay `Actor.ts`, Self-Healing DOM `semanticLocator.ts`, Vitest `>= 95%`, `@axe-core`, Lighthouse CI).
+- [react-frontend/](https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/react-frontend/README.md) (`react-frontend/README.md`) — React + Vite, Next.js App Router/RSC & Angular frontends (Screenplay `Actor.ts`, Self-Healing DOM `semanticLocator.ts`, RTL, Playwright, `@axe-core`).
+- [php/](https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/php/README.md) (`php/README.md`) — PHP 8.2–8.5, Laravel & Symfony services (`PHP-CS-Fixer`, `PHPStan max`, `Psalm --taint-analysis`, `Pest`/`PHPUnit` + PCOV `>= 95%`, Infection).
 - [bash-scripts/](https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/bash-scripts/README.md) (`bash-scripts/README.md`) — POSIX/Bash DevOps automation (`ShellCheck`, `shfmt`, `BATS-core`, `bats-mock`, `kcov >= 95%`).
 - [ai-evals/](https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/ai-evals/README.md) (`ai-evals/README.md`) — Dual-mode AI evals (RAG faithfulness, Promptfoo OWASP LLM Top 10, WebRTC voice latency, PDF/OCR `Decimal` tables, `golden_from_traces.py`).
 - [mobile-appium/](https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/mobile-appium/README.md) (`mobile-appium/README.md`) — Native & hybrid mobile QA (Appium 3 + WebdriverIO `wdio.conf.ts`, `MobileActor.ts` for Android, iOS, Ionic, React Native).
 - [vibe-rescue/](https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/vibe-rescue/README.md) (`vibe-rescue/README.md`) — Vibe-to-Enterprise hardening (`audit_vibe_prototype.py`, `VIBE-SEC-001..QA-005`, PostgreSQL 17 RLS/WORM template).
 
-## Global Catalogs
+## Global Catalogs & Native Extensions
 
+- [gemini-extension.json](https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/gemini-extension.json) (`gemini-extension.json` + `GEMINI_EXTENSION.md`) — Native Gemini CLI extension descriptor (`@sinfallas/mcp-qa-11x`).
+- [hooks/qa-11x-hooks.json](https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/hooks/qa-11x-hooks.json) (`hooks/qa-11x-hooks.json` + `.claude-plugin/plugin.json`) — Claude Code plugin & `SubagentStart` / `PreToolUse` anti-fan-out hooks.
 - [catalogs/qaskills-pack.json](https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/catalogs/qaskills-pack.json) (`catalogs/qaskills-pack.json`) — QASkills.sh / `@qaskills/cli` Skill Pack descriptor (`12` skills).
 - [catalogs/skillsllm-manifest.json](https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/catalogs/skillsllm-manifest.json) (`catalogs/skillsllm-manifest.json`) — SkillsLLM.com structured manifest (`12` skills, `20` tools, `13` resources, SHA-256 checksums).
 - [catalogs/agenticskills-submission.md](https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/catalogs/agenticskills-submission.md) (`catalogs/agenticskills-submission.md`) — AgenticSkills.io Skill Bundle + MCP Server + Workflow submission descriptor.

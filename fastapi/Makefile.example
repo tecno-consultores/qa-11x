@@ -1,4 +1,4 @@
-.PHONY: qa-lint qa-unit qa-migration qa-integration qa-contracts qa-load qa-perf qa-ci certify qa-mutation qa-bdd qa-dast qa-profile qa-chaos qa-observability qa-sbom qa-all clean-cache clean qa-clean
+.PHONY: qa-lint qa-unit qa-migration qa-integration qa-contracts qa-load qa-perf qa-ci certify qa-mutation qa-bdd qa-dast qa-profile qa-chaos qa-observability qa-sbom qa-all clean-cache down-caches clean qa-clean
 
 # ==============================================================================
 # MAKEFILE QA FASTAPI (ESTÁNDAR CORPORATIVO 11X)
@@ -35,33 +35,33 @@ qa-unit:
 qa-migration:
 	@echo "🗄️ [11X] Verificando paridad ORM vs Migraciones Alembic en Docker (Rule Zero)..."
 	@if [ -f .agents/scripts/verify_alembic_orm_parity.py ]; then docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" $(SERVICE_NAME) python3 .agents/scripts/verify_alembic_orm_parity.py; fi
-	@bash -c 'trap "docker compose --project-directory \"$(PROJECT_DIR)\" -f \"$(COMPOSE_FILE)\" down -v >/dev/null 2>&1 || true" EXIT; \
+	@bash -c 'trap "docker compose --project-directory \"$(PROJECT_DIR)\" -f \"$(COMPOSE_FILE)\" down --remove-orphans >/dev/null 2>&1 || true" EXIT; \
 		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" up -d --wait --wait-timeout 60 postgres && \
-		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" $(SERVICE_NAME) bash -c "\
-			uv sync --all-extras -q && \
+		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) bash -c "\
+			$(UV_SYNC_CMD) && \
 			DATABASE_URL=\"\$$MIGRATION_DATABASE_URL\" uv run alembic upgrade head && \
 			DATABASE_URL=\"\$$MIGRATION_DATABASE_URL\" uv run alembic check"'
 
 qa-integration:
 	@echo "🔗 [11X] Ejecutando Suite de Integración Efímera contra PostgreSQL 17 + KeyDB (Rule Zero)..."
-	@bash -c 'trap "docker compose --project-directory \"$(PROJECT_DIR)\" -f \"$(COMPOSE_FILE)\" down -v >/dev/null 2>&1 || true" EXIT; \
+	@bash -c 'trap "docker compose --project-directory \"$(PROJECT_DIR)\" -f \"$(COMPOSE_FILE)\" down --remove-orphans >/dev/null 2>&1 || true" EXIT; \
 		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" up -d --wait --wait-timeout 60 postgres keydb && \
-		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e COVERAGE_FILE=/tmp/.coverage -e PYTHONPATH=/app/src $(SERVICE_NAME) bash -c "\
-			uv sync --all-extras -q && \
+		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" -e COVERAGE_FILE=/tmp/.coverage -e PYTHONPATH=/app/src $(SERVICE_NAME) bash -c "\
+			$(UV_SYNC_CMD) && \
 			( [ ! -f alembic.ini ] || DATABASE_URL=\"\$$MIGRATION_DATABASE_URL\" uv run alembic upgrade head ) && \
 			{ uv run pytest -q --tb=short --no-cov -m integration; rc=\$$?; if [ \$$rc -eq 5 ]; then echo \"⚠️ [SKIPPED] 0 pruebas con marcador @pytest.mark.integration.\"; exit 0; fi; exit \$$rc; }"'
 
 qa-contracts:
 	@echo "🤝 [11X] Ejecutando Contratos Zero-Infra (Pact V4) en Docker (Rule Zero)..."
 	@mkdir -p "$(PROJECT_DIR)/pacts"
-	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e PACT_OUTPUT_DIR=/app/pacts -e PYTHONPATH=/app/src $(SERVICE_NAME) bash -c "\
-		uv sync --all-extras -q && \
+	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" -e PACT_OUTPUT_DIR=/app/pacts -e PYTHONPATH=/app/src $(SERVICE_NAME) bash -c "\
+		$(UV_SYNC_CMD) && \
 		uv run pytest -q --tb=short --no-cov tests/contracts/"
 
 qa-load:
 	@echo "⚡ [11X] Ejecutando Pruebas de Carga Base (k6 HTTP Smoke + Idempotency-Key Batch)..."
 	@mkdir -p "$(PROJECT_DIR)/reports"
-	@bash -c 'trap "docker compose --project-directory \"$(PROJECT_DIR)\" -f \"$(COMPOSE_FILE)\" --profile load down -v >/dev/null 2>&1 || true" EXIT; \
+	@bash -c 'trap "docker compose --project-directory \"$(PROJECT_DIR)\" -f \"$(COMPOSE_FILE)\" --profile load down --remove-orphans >/dev/null 2>&1 || true" EXIT; \
 		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" up -d --wait --wait-timeout 60 postgres keydb api && \
 		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" --profile load run --rm -T -u "$(QA_UID):$(QA_GID)" k6-smoke'
 
@@ -75,38 +75,38 @@ certify:
 
 qa-mutation:
 	@echo "👽 [11X] Ejecutando Pruebas de Mutación (Mutmut + Gate MSI >= 80%)..."
-	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e COVERAGE_FILE=/tmp/.coverage -e PYTHONPATH=/app/src $(SERVICE_NAME) bash -c "\
-		uv sync --all-extras -q && \
+	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" -e COVERAGE_FILE=/tmp/.coverage -e PYTHONPATH=/app/src $(SERVICE_NAME) bash -c "\
+		$(UV_SYNC_CMD) && \
 		uv run mutmut run && \
 		(uv run mutmut results --all true || uv run mutmut results) && \
 		( [ ! -f mutmut_gates.py ] || uv run python3 mutmut_gates.py )"
 
 qa-bdd:
 	@echo "📚 [11X] Ejecutando Pruebas BDD de Caja Negra (Karate Labs API)..."
-	@bash -c 'trap "docker compose --project-directory \"$(PROJECT_DIR)\" -f \"$(COMPOSE_FILE)\" down -v >/dev/null 2>&1 || true" EXIT; \
+	@bash -c 'trap "docker compose --project-directory \"$(PROJECT_DIR)\" -f \"$(COMPOSE_FILE)\" down --remove-orphans >/dev/null 2>&1 || true" EXIT; \
 		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" up -d --wait --wait-timeout 60 postgres keydb api && \
 		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T karatelabs mvn -B clean test'
 
 qa-dast:
 	@echo "🛡️ [11X] Ejecutando Auditoría Dinámica DAST (OWASP ZAP)..."
 	@mkdir -p "$(PROJECT_DIR)/reports"
-	@bash -c 'trap "docker compose --project-directory \"$(PROJECT_DIR)\" -f \"$(COMPOSE_FILE)\" down -v >/dev/null 2>&1 || true" EXIT; \
+	@bash -c 'trap "docker compose --project-directory \"$(PROJECT_DIR)\" -f \"$(COMPOSE_FILE)\" down --remove-orphans >/dev/null 2>&1 || true" EXIT; \
 		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" up -d --wait --wait-timeout 60 postgres keydb api && \
 		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e HOME=/tmp -e _JAVA_OPTIONS="-Duser.home=/tmp" zap sh -c "if [ -f /zap/wrk/zap.yaml ]; then zap.sh -dir /tmp/.ZAP -cmd -autorun /zap/wrk/zap.yaml; else zap.sh -dir /tmp/.ZAP -cmd -quickurl http://api:8000 -quickout /reports/zap-report.html; fi"'
 
 qa-profile:
 	@echo "🔥 [11X] Capturando Flamegraph py-spy sobre proceso uvicorn (reports/flamegraph.svg)..."
 	@mkdir -p "$(PROJECT_DIR)/reports"
-	@sh -c 'set -eu; trap "docker compose --project-directory \"$(PROJECT_DIR)\" -f \"$(COMPOSE_FILE)\" --profile profile down -v --remove-orphans >/dev/null 2>&1 || true" EXIT; \
+	@sh -c 'set -eu; trap "docker compose --project-directory \"$(PROJECT_DIR)\" -f \"$(COMPOSE_FILE)\" --profile profile down --remove-orphans >/dev/null 2>&1 || true" EXIT; \
 		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" --profile profile up -d --wait --wait-timeout 60 postgres keydb api; \
 		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" --profile profile run --rm -T profiler'
 
 qa-chaos:
 	@echo "💥 [11X] Ejecutando Ingeniería del Caos (Pumba + Prometheus + Locust)..."
 	@mkdir -p "$(PROJECT_DIR)/reports"
-	@bash -c 'trap "docker compose --project-directory \"$(PROJECT_DIR)\" -f \"$(COMPOSE_FILE)\" --profile chaos down -v >/dev/null 2>&1 || true" EXIT; \
+	@bash -c 'trap "docker compose --project-directory \"$(PROJECT_DIR)\" -f \"$(COMPOSE_FILE)\" --profile chaos down --remove-orphans >/dev/null 2>&1 || true" EXIT; \
 		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" up -d --wait --wait-timeout 60 postgres keydb api && \
-		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" --profile chaos up -d pumba prometheus && \
+		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" --profile chaos up -d --wait --wait-timeout 60 pumba prometheus && \
 		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" --profile chaos run --rm -T -u "$(QA_UID):$(QA_GID)" stress_test'
 
 qa-observability:
@@ -116,14 +116,18 @@ qa-observability:
 qa-sbom:
 	@echo "📜 [11X] Generando SBOM CycloneDX..."
 	@mkdir -p "$(PROJECT_DIR)/reports"
-	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" $(SERVICE_NAME) bash -c "uv sync --all-extras -q && uv run cyclonedx-py environment --of JSON -o reports/sbom.cdx.json"
+	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) bash -c "$(UV_SYNC_CMD) && uv run cyclonedx-py environment --of JSON -o reports/sbom.cdx.json"
 
 qa-all: qa-lint qa-unit qa-migration qa-integration qa-contracts qa-mutation qa-bdd
 	@echo "✅ Pipeline QA Backend (FastAPI 11X) completado exitosamente."
 
 clean-cache:
-	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" --profile "*" down -v >/dev/null 2>&1 || \
-		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" down -v >/dev/null 2>&1 || true
+	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" --profile "*" down --remove-orphans >/dev/null 2>&1 || \
+		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" down --remove-orphans >/dev/null 2>&1 || true
+
+down-caches:
+	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" --profile "*" down -v --remove-orphans >/dev/null 2>&1 || \
+		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" down -v --remove-orphans >/dev/null 2>&1 || true
 
 clean: clean-cache
 	@./limpieza.sh

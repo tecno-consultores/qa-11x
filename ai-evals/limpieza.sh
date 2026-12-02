@@ -82,9 +82,12 @@ find . \( -name ".git" -o -name "node_modules" -o -name ".venv" -o -name "venv" 
 if command -v docker >/dev/null 2>&1; then
   docker run --rm --network none --restart=no --security-opt=no-new-privileges:true -v "${SCRIPT_DIR}:/work" alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab sh -c '
     rm -rf /work/.coverage /work/.coverage.* /work/.mypy_cache /work/.pytest_cache \
-      /work/.ruff_cache /work/.uv /work/.deepeval /work/.promptfoo /work/.trivycache 2>/dev/null || true
+      /work/.ruff_cache /work/.uv /work/.deepeval /work/.promptfoo /work/.trivycache /work/.agents/tmp 2>/dev/null || true
     if [ "$4" = "true" ]; then
-      rm -rf /work/htmlcov /work/reports /work/.agents/artifacts /work/promptfoo-*results.json /work/deepeval-results.json 2>/dev/null || true
+      rm -rf /work/htmlcov /work/reports /work/.agents/artifacts /work/coverage.xml /work/junit.xml /work/trivy-results* \
+        /work/sbom.cyclonedx.json /work/sbom-*.cdx.json /work/cbom.cyclonedx.json /work/cbom-*.cdx.json \
+        /work/release-readiness.json /work/release-readiness.md /work/qa-11x-last-failure.json /work/*.log \
+        /work/promptfoo-*results.json /work/deepeval-results.json 2>/dev/null || true
     fi
     if [ "$3" = "true" ]; then
       rm -rf /work/node_modules /work/.venv /work/venv /work/dist /work/prometheus_data 2>/dev/null || true
@@ -103,6 +106,11 @@ fi
 if [ "${DOCKER_PRUNE}" = true ] && command -v docker >/dev/null 2>&1; then
   docker compose --profile "*" -f docker-compose.qa.yml down -v --rmi local --remove-orphans >/dev/null 2>&1 ||
     docker compose -f docker-compose.qa.yml down -v --rmi local --remove-orphans >/dev/null 2>&1 || true
+fi
+
+if [ -f "${SCRIPT_DIR}/.agents/limpieza.local.sh" ] && [ ! -L "${SCRIPT_DIR}/.agents/limpieza.local.sh" ]; then
+  # shellcheck source=/dev/null
+  . "${SCRIPT_DIR}/.agents/limpieza.local.sh"
 fi
 
 if [ "${QUIET}" = false ]; then

@@ -22,7 +22,7 @@ jobs:
   certify-11x-and-mcp-qa:
     name: Gate 10/10 & Ephemeral Docker QA (Rule Zero)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
 
     steps:
       - name: Checkout repository
@@ -31,8 +31,8 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Validate workflows, docs, version & CALM architecture
-        run: make lint-workflows && make lint-docs && make version-check && make validate-calm
+      - name: Validate workflows, docs, version & real CALM architecture (trimodal)
+        run: make lint-workflows && make lint-docs && make version-check && make validate-calm && make test-calm-real
 
       - name: Execute Bash ShellCheck, shfmt & BATS suites
         run: make shellcheck && make shfmt && make test-bats
@@ -43,11 +43,14 @@ jobs:
       - name: Execute offline AI & skill adherence contracts
         run: make test-ai-offline
 
-      - name: Execute MCP Server lint, build, unit & clean-room example E2E
-        run: make lint && make build && make test-mcp && make test-example
+      - name: Execute MCP Server lint, build, unit, clean-room example E2E & Karate BDD
+        run: make lint && make build && make test-mcp && make test-example && make test-karate
 
-      - name: Execute Karate Labs BDD contract suite
-        run: make test-karate
+      - name: Execute real Blueprints (Frontend/Backend/Mobile), Compose boot, Playwright+Axe & Scanners
+        run: make test-frontend-blueprints && make test-backend-blueprints && make test-mobile-blueprints && make test-compose-real && make test-impact-explorer-e2e && make test-real-scanners
+
+      - name: Execute Trivy IaC/FS audit & CycloneDX SBOM generation
+        run: make audit && make sbom
 
       - name: Cache Graphify AST graph
         id: cache-graph

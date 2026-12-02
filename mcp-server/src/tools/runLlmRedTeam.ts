@@ -18,6 +18,7 @@ import {
   formatPassQuietSummary,
   throwIfSignalAborted,
 } from '../utils/diagnosticFormatter.js';
+import { acquireDockerSlotLock } from './ephemeral-runner/dockerGuardrails.js';
 
 export const DEFAULT_PROMPTFOO_CONFIG_PATH = 'ai-evals/promptfooconfig.yaml';
 export const DEFAULT_REDTEAM_TIMEOUT_MS = 180_000;
@@ -755,6 +756,7 @@ function buildDockerPromptfooArgs(
   return [
     'run',
     '--rm',
+    '--restart=no',
     '--security-opt=no-new-privileges:true',
     '--cap-drop=ALL',
     '-u',
@@ -970,15 +972,25 @@ async function runLiveRedTeamAudit(ctx: LiveRedTeamContext): Promise<RedTeamExec
   if (!plan.ok) {
     return plan.failure;
   }
-  const runner = ctx.options.runner ?? defaultRedTeamCommandRunner;
-  const cmdResult = await runner(plan.spec);
-  return finalizeLiveRedTeam({
-    cmdResult,
-    dockerArgs: plan.spec.args,
-    relativePosix: plan.relativePosix,
-    durationMs: Date.now() - ctx.startedAt,
-    preflight: plan.preflight,
+  const slot = await acquireDockerSlotLock({
+    resolvedPath: plan.spec.cwd,
+    stage: 'run_llm_red_team',
+    timeoutMs: plan.spec.timeoutMs,
+    ...(ctx.options.signal ? { signal: ctx.options.signal } : {}),
   });
+  try {
+    const runner = ctx.options.runner ?? defaultRedTeamCommandRunner;
+    const cmdResult = await runner(plan.spec);
+    return finalizeLiveRedTeam({
+      cmdResult,
+      dockerArgs: plan.spec.args,
+      relativePosix: plan.relativePosix,
+      durationMs: Date.now() - ctx.startedAt,
+      preflight: plan.preflight,
+    });
+  } finally {
+    slot?.release();
+  }
 }
 
 export async function runLlmRedTeam(

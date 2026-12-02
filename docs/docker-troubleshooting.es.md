@@ -15,12 +15,15 @@ Al intentar ejecutar una prueba, recibes errores como `no space left on device` 
 Docker sigue almacenando en caché de forma agresiva: imágenes colgantes (Dangling images), bases de datos temporales de Prometheus o Redes Bridge no destruidas. Además, los **volúmenes de caché persistentes** (`pnpm-store`, `uv-cache` y `composer-cache`) pueden crecer descontroladamente con el tiempo.
 
 **La Solución:**
-Ejecutar la purga profunda que apagará todos los perfiles ocultos y destruirá los volúmenes (`down -v`) sin requerir privilegios `sudo` en el host:
+Ejecuta el saneamiento Nivel 1 (`./scripts/limpieza.sh` / `make clean` — preserva reportes humanos y volúmenes nombrados de caché para `QA_OFFLINE=1`), o destruye explícitamente los volúmenes nombrados (`down -v`) y cachés Nivel 3 sin requerir privilegios `sudo` en el host:
 
 ```bash
+# Nivel 1 (por defecto): cachés técnicas y contenedores huérfanos (preserva volúmenes de caché y reportes)
 ./scripts/limpieza.sh
-# O utiliza la meta del Makefile en tu proyecto:
-make clean-cache
+# Destruir explícitamente los volúmenes nombrados de caché (pnpm-store, uv-cache, composer-cache) en un stack:
+make down-caches
+# O ejecutar reseteo profundo Nivel 3 (sigue preservando imágenes Docker salvo --docker-prune --yes):
+./scripts/limpieza.sh --deep
 ```
 
 ---

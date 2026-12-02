@@ -307,27 +307,48 @@ EOF
     run grep -F -- "--rmi local" "${stack_docker_log}"
     assert_failure
 
-    # Solo --docker-prune --yes aplica --rmi local
+    # Solo --docker-prune --yes aplica --rmi local + hook local seguro (sin symlink)
+    printf 'printf "stack-hook-ok\\n" >"%s/.stack_hook_ran"\n' "${stack_dir}" >"${stack_dir}/.agents/limpieza.local.sh"
     : >"${stack_docker_log}"
     run env HOME="${FAKE_HOME}" TMPDIR="${FAKE_TMP}" PATH="${FAKE_BIN}:/usr/bin:/bin" LC_ALL=C "${stack_dir}/limpieza.sh" --docker-prune --yes --quiet
     assert_success
     run grep -F -- "--rmi local" "${stack_docker_log}"
     assert_success
+    [ -f "${stack_dir}/.stack_hook_ran" ]
+    rm -f "${stack_dir}/.stack_hook_ran" "${stack_dir}/.agents/limpieza.local.sh"
+    printf 'printf "pwned"\n' >"${BATS_TEST_TMPDIR}/outside_${stack}_hook.sh"
+    ln -s "${BATS_TEST_TMPDIR}/outside_${stack}_hook.sh" "${stack_dir}/.agents/limpieza.local.sh"
+    run env HOME="${FAKE_HOME}" TMPDIR="${FAKE_TMP}" PATH="${FAKE_BIN}:/usr/bin:/bin" LC_ALL=C "${stack_dir}/limpieza.sh" --quiet
+    assert_success
+    [ ! -f "${stack_dir}/.stack_hook_ran" ]
   done
 }
 
-@test "limpieza.sh: --deep desacoplado de docker system prune y --docker-prune exige --yes + --network none en alpine" {
+@test "limpieza.sh: --deep desacoplado de poda Docker, --docker-prune fail-fast sin --yes y poda acotada al proyecto con --yes" {
   local docker_log="${BATS_TEST_TMPDIR}/limpieza_docker.log"
   : >"${docker_log}"
   cat >"${FAKE_BIN}/docker" <<EOF
 #!/usr/bin/env bash
 printf '%s\n' "\$*" >>"${docker_log}"
+if [ "\${1:-}" = "compose" ] && [[ "\$*" == *"--rmi local"* ]]; then
+  exit 1
+fi
 exit 0
 EOF
   chmod +x "${FAKE_BIN}/docker"
 
-  mkdir -p "${FAKE_ROOT}/.agents/proposals" "${FAKE_ROOT}/mobile-appium/.pnpm-store"
+  mkdir -p "${FAKE_ROOT}/.agents/proposals" "${FAKE_ROOT}/mobile-appium/.pnpm-store" "${FAKE_ROOT}/fastapi"
   printf 'p\n' >"${FAKE_ROOT}/.agents/proposals/p.md"
+  printf 'services:\n  api:\n    image: alpine\n' >"${FAKE_ROOT}/fastapi/docker-compose.qa.yml"
+
+  # Fail-fast: --docker-prune sin --yes no borra nada ni ejecuta docker
+  : >"${docker_log}"
+  run env HOME="${FAKE_HOME}" TMPDIR="${FAKE_TMP}" PATH="${FAKE_BIN}:/usr/bin:/bin" LC_ALL=C "${FAKE_ROOT}/scripts/limpieza.sh" --docker-prune --quiet
+  assert_failure 1
+  assert_output --partial "--yes"
+  [ -d "${FAKE_ROOT}/.agents/proposals" ]
+  [ -d "${FAKE_ROOT}/mobile-appium/.pnpm-store" ]
+  [ ! -s "${docker_log}" ]
 
   run env HOME="${FAKE_HOME}" TMPDIR="${FAKE_TMP}" PATH="${FAKE_BIN}:/usr/bin:/bin" LC_ALL=C "${FAKE_ROOT}/scripts/limpieza.sh" --deep --quiet
   assert_success
@@ -335,21 +356,20 @@ EOF
   [ ! -d "${FAKE_ROOT}/mobile-appium/.pnpm-store" ]
   run grep -F "system prune" "${docker_log}"
   assert_failure
-
-  : >"${docker_log}"
-  run env HOME="${FAKE_HOME}" TMPDIR="${FAKE_TMP}" PATH="${FAKE_BIN}:/usr/bin:/bin" LC_ALL=C "${FAKE_ROOT}/scripts/limpieza.sh" --docker-prune --quiet
-  assert_failure 1
-  assert_output --partial "--yes"
-  run grep -F "system prune" "${docker_log}"
+  run grep -F -- "--rmi local" "${docker_log}"
   assert_failure
 
   : >"${docker_log}"
   run env HOME="${FAKE_HOME}" TMPDIR="${FAKE_TMP}" PATH="${FAKE_BIN}:/usr/bin:/bin" LC_ALL=C "${FAKE_ROOT}/scripts/limpieza.sh" --docker-prune --yes --quiet
   assert_success
-  run grep -F "system prune -af --volumes" "${docker_log}"
+  run grep -F -- "--rmi local" "${docker_log}"
   assert_success
+  run grep -F "system prune" "${docker_log}"
+  assert_failure
 
   run grep -F -- "--network none" "${FAKE_ROOT}/scripts/limpieza.sh"
+  assert_success
+  run grep -F -- "chown -hR" "${FAKE_ROOT}/scripts/limpieza.sh"
   assert_success
 }
 

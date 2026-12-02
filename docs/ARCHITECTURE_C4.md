@@ -61,7 +61,7 @@ flowchart LR
         Test["Ephemeral QA Container (Vitest / Pytest / Pest, SAST)"]
         DB["PostgreSQL 17 (Real Persistence, Alembic, RLS)"]
         KeyDB["Multi-Threaded KeyDB (In-Memory Cache, Rate Limit)"]
-        Karate["BDD / E2E Container (Karate 1.5.1 / Playwright)"]
+        Karate["BDD / E2E Container (Karate 2.1.4 / Playwright)"]
         Mobile["Mobile W3C Bridge (sinfallas/base-mobile-appium:26 / APPIUM_HOME)"]
         ZAP["DAST Container (OWASP ZAP Baseline)"]
         Pumba["Chaos Injector (Pumba --profile chaos)"]

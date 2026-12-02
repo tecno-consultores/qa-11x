@@ -12,10 +12,12 @@ services:
     cpus: "${QA_CPU_LIMIT:-2.0}"
     pids_limit: 256
     user: "${QA_UID:-1000}:${QA_GID:-1000}"
+    cap_drop:
+      - ALL
     security_opt:
       - no-new-privileges:true
     environment:
-      TZ: 'America/Caracas'
+      TZ: '${TZ:-UTC}'
       HOME: /tmp
       PYTHONDONTWRITEBYTECODE: '1'
       COVERAGE_FILE: '/tmp/.coverage'
@@ -41,10 +43,12 @@ services:
     profiles:
       - llm-live
     user: "${QA_UID:-1000}:${QA_GID:-1000}"
+    cap_drop:
+      - ALL
     security_opt:
       - no-new-privileges:true
     environment:
-      TZ: 'America/Caracas'
+      TZ: '${TZ:-UTC}'
       HOME: /tmp
       PROMPTFOO_DISABLE_TELEMETRY: '1'
       PROMPTFOO_DISABLE_REDTEAM_REMOTE_GENERATION: '1'

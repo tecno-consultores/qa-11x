@@ -125,8 +125,8 @@ PYCOV
     exit 0
     ;;
   *)
-    echo "Executed target \${TARGET}"
-    exit 0
+    echo "make: *** Target '\${TARGET}' requires real Docker execution (not shimmed)." >&2
+    exit 2
     ;;
 esac
 `;

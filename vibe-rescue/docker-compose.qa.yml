@@ -11,9 +11,12 @@ services:
     restart: "no"
     cpus: "${QA_CPU_LIMIT:-2.0}"
     pids_limit: 256
+    network_mode: none
     user: "${QA_UID:-1000}:${QA_GID:-1000}"
+    cap_drop:
+      - ALL
     environment:
-      TZ: 'America/Caracas'
+      TZ: '${TZ:-UTC}'
       HOME: /tmp
       PYTHONDONTWRITEBYTECODE: '1'
       COVERAGE_FILE: '/tmp/.coverage'

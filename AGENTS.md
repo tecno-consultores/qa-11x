@@ -26,7 +26,7 @@ All AI coding assistants and developers in this monorepo MUST enforce Level-11X 
 
 ## 2. Rule Zero: Mandatory Ephemeral Docker Execution
 
-Docker Engine is a **mandatory physical prerequisite** (`qa-11x doctor` fails hard if absent). **NEVER** run tests, migrations, compilers, linters, or SAST/SCA scanners (`semgrep`, `trivy`, `codeql`) directly on host OS. Unless delegated to a user-configured Companion MCP (`playwright`, `chrome-devtools`, `semgrep`, `serena`, `sonarqube`, `snyk`, `trivy`), execute exclusively in non-root ephemeral Docker (`Makefile` / `docker-compose.qa.yml` / `run_ephemeral_qa`) **serialized 1 container at a time** (`QA_MAX_CONCURRENT_CONTAINERS=1`; no parallel `docker run` fan-out; `--rm --restart=no --network none` offline; frozen lockfiles `uv sync --frozen` / `pnpm install --frozen-lockfile --prefer-offline` honoring `QA_OFFLINE=1`; `QA-DOCKER-LOOP-01`).
+Docker Engine is a **mandatory physical prerequisite** (`qa-11x doctor` fails hard if absent). **NEVER** run tests, migrations, compilers, linters, or SAST/SCA scanners (`semgrep`, `trivy`, `codeql`) directly on host OS. Unless delegated to a user-configured Companion MCP (`playwright`, `chrome-devtools`, `semgrep`, `serena`, `sonarqube`, `snyk`, `trivy`, `appium`), execute exclusively in non-root ephemeral Docker (`Makefile` / `docker-compose.qa.yml` / `run_ephemeral_qa`) **serialized 1 container at a time** (`QA_MAX_CONCURRENT_CONTAINERS=1`; no parallel `docker run` fan-out; `--rm --restart=no --network none` offline; frozen lockfiles `uv sync --frozen` / `pnpm install --frozen-lockfile --prefer-offline` honoring `QA_OFFLINE=1`; opt-in `RED -> GREEN` gate via `expect_red`/`require_red_green_evidence`; `QA-DOCKER-LOOP-01`).
 
 ---
 
@@ -47,11 +47,11 @@ Docker Engine is a **mandatory physical prerequisite** (`qa-11x doctor` fails ha
 
 ---
 
-## 4. Automation Scripts in `.agents/scripts/` (30 Gates & Utilities)
+## 4. Automation Scripts in `.agents/scripts/` (31 Gates & Utilities)
 
-> **Surface Inventory:** `11` scripts in `scripts/`, `31` files in `.agents/scripts/` (`30` Python total incl. `scripts/generar-manifiesto.py`), `28` files in `tests/`.
+> **Surface Inventory:** `11` scripts in `scripts/`, `31` files in `.agents/scripts/` (`30` Python total incl. `scripts/generar-manifiesto.py`), `33` files in `tests/`.
 
-`_budgets.py` (`8 KB` root `AGENTS.md` / `1.5 KB` connectors / `36 KB` rules cap), `_common.py` (ignore dirs, secret/leak patterns, atomic writes, `safe.directory`), `checkpoint_ctl.py`, `certify_task_completion.sh` (10-stage gate + ephemeral session), `bump_version_11x.py`, `sync_governance.py`, `verify_roadmap_consistency.py`, `verify_docs_invariants.py` (+ `_docs_invariants_{config,counts,bilingual,catalogs}.py`), `verify_alembic_orm_parity.py`, `verify_zero_orphan_vue_components.py`, `verify_no_orphan_api_endpoints.py`, `verify_json_no_duplicate_keys.py`, `inspect_blast_radius.py`, `select_tests_by_blast_radius.py`, `verify_topological_health.py` (`.agents/boundaries.json`, `--metrics`), `verify_diff_coverage.py`, `track_findings_state.py` (`BREAKER-42`), `generate_pr_verdict.py`, `lint_test_antipatterns.py`, `lint_workflows.py`, `lint_docs_gate.py`, `normalize_kcov_cobertura.py`, `compact_context_11x.py`, `release_readiness_gate.py`, `audit_pagespeed_insights.py`, `validate_calm_architecture.sh`.
+`_budgets.py` (`8 KB` root `AGENTS.md` / `1.5 KB` connectors / `36 KB` rules cap), `_common.py` (ignore dirs, secret/leak patterns, atomic writes, `safe.directory`), `_api_parity_frameworks.py`, `checkpoint_ctl.py`, `certify_task_completion.sh` (10-stage gate + ephemeral session), `bump_version_11x.py`, `sync_governance.py`, `verify_roadmap_consistency.py`, `verify_docs_invariants.py` (+ `_docs_invariants_{config,counts,bilingual,catalogs}.py`), `verify_alembic_orm_parity.py`, `verify_zero_orphan_vue_components.py`, `verify_no_orphan_api_endpoints.py`, `verify_json_no_duplicate_keys.py`, `inspect_blast_radius.py`, `select_tests_by_blast_radius.py`, `verify_topological_health.py` (`.agents/boundaries.json`, `--metrics`), `verify_diff_coverage.py`, `track_findings_state.py` (`BREAKER-42`), `generate_pr_verdict.py`, `lint_test_antipatterns.py`, `lint_workflows.py`, `lint_docs_gate.py`, `normalize_kcov_cobertura.py`, `compact_context_11x.py`, `release_readiness_gate.py`, `audit_pagespeed_insights.py`, `validate_calm_architecture.sh`.
 
 ---
 

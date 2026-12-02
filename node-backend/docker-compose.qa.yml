@@ -13,6 +13,12 @@ services:
     user: "0:0"
     security_opt:
       - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - FOWNER
+      - DAC_OVERRIDE
     volumes:
       - pnpm-store:/pnpm
     command: ["chmod", "-R", "a+rwX", "/pnpm"]
@@ -26,13 +32,15 @@ services:
     cpus: "${QA_CPU_LIMIT:-2.0}"
     pids_limit: 256
     user: "${QA_UID:-1000}:${QA_GID:-1000}"
+    cap_drop:
+      - ALL
     security_opt:
       - no-new-privileges:true
     depends_on:
       pnpm-store-init:
         condition: service_completed_successfully
     environment:
-      TZ: 'America/Caracas'
+      TZ: '${TZ:-UTC}'
       PORT: 3000
       HOME: /tmp
       PNPM_HOME: /pnpm
@@ -60,13 +68,15 @@ services:
     cpus: "${QA_CPU_LIMIT:-2.0}"
     pids_limit: 512
     user: "${QA_UID:-1000}:${QA_GID:-1000}"
+    cap_drop:
+      - ALL
     security_opt:
       - no-new-privileges:true
     depends_on:
       pnpm-store-init:
         condition: service_completed_successfully
     environment:
-      TZ: 'America/Caracas'
+      TZ: '${TZ:-UTC}'
       HOME: /tmp
       PNPM_HOME: /pnpm
       pnpm_config_store_dir: /pnpm/store
@@ -113,6 +123,8 @@ services:
     profiles:
       - dast
     user: "${QA_UID:-1000}:${QA_GID:-1000}"
+    cap_drop:
+      - ALL
     security_opt:
       - no-new-privileges:true
     environment:
@@ -164,6 +176,8 @@ services:
     restart: "no"
     cpus: "${QA_CPU_LIMIT:-2.0}"
     pids_limit: 256
+    cap_drop:
+      - ALL
     security_opt:
       - no-new-privileges:true
     profiles:
@@ -204,6 +218,8 @@ services:
     cpus: "${QA_CPU_LIMIT:-2.0}"
     pids_limit: 512
     user: "${QA_UID:-1000}:${QA_GID:-1000}"
+    cap_drop:
+      - ALL
     security_opt:
       - no-new-privileges:true
     profiles:
@@ -230,4 +246,3 @@ networks:
 
 volumes:
   pnpm-store:
-    name: node_backend_pnpm_store_cache

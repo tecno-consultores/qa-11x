@@ -76,7 +76,7 @@ make clean           # or make qa-clean
 # Inside individual stacks (e.g., fastapi/, vue3/), use:
 make clean-cache     # or make clean
 ```
-This purges temporary reports, test artifacts, and orphan caches using a hybrid strategy (local removal plus an ephemeral Docker fallback with container permissions), also cleaning named cache volumes (`pnpm-store` or `uv-cache`).
+This runs **Level-1 sanitization** (technical caches, orphan containers, and UID normalization via ephemeral Alpine fallback without `sudo`) while **preserving human-readable reports and named cache volumes** (`pnpm-store` / `uv-cache` for `QA_OFFLINE=1`). To remove reports or named cache volumes explicitly, run `./scripts/limpieza.sh --include-reports`, `./scripts/limpieza.sh --deep`, or `make down-caches` inside an individual stack (`--docker-prune --yes` is strictly human opt-in and project-scoped).
 
 ### Why do `scripts/limpieza.sh` and the `clean_workspace_11x` MCP tool no longer require `sudo`?
 Ephemeral containers under Rule Zero can create `root`-owned files inside bind-mounted volumes. Instead of forcing the user or agent to run destructive superuser commands on the host machine, cleanup launches an ultra-lightweight digest-pinned ephemeral Alpine Linux container (`alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab`) mounting the directory with internal `uid 0` (`--network none --security-opt=no-new-privileges:true`) to safely purge artifacts and return clean ownership to the unprivileged host user.

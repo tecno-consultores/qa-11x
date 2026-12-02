@@ -13,6 +13,12 @@ services:
     user: "0:0"
     security_opt:
       - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - FOWNER
+      - DAC_OVERRIDE
     volumes:
       - uv-cache:/tmp/uv-cache
     command: ["chmod", "-R", "a+rwX", "/tmp/uv-cache"]
@@ -26,11 +32,13 @@ services:
     cpus: "${QA_CPU_LIMIT:-2.0}"
     pids_limit: 256
     user: "${QA_UID:-1000}:${QA_GID:-1000}"
+    cap_drop:
+      - ALL
     security_opt:
       - no-new-privileges:true
     environment:
       HOME: /tmp
-      TZ: 'America/Caracas'
+      TZ: '${TZ:-UTC}'
       UV_CACHE_DIR: /tmp/uv-cache
       UV_PROJECT_ENVIRONMENT: /tmp/qa-venv
       DATABASE_URL: 'postgresql+asyncpg://app_user:app_password@postgres:5432/qa_db'
@@ -67,6 +75,13 @@ services:
     restart: "no"
     cpus: "${QA_CPU_LIMIT:-2.0}"
     pids_limit: 256
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - SETUID
+      - SETGID
+      - DAC_OVERRIDE
     security_opt:
       - no-new-privileges:true
     environment:
@@ -104,6 +119,7 @@ services:
       --server-threads 2
       --appendonly no
       --save ""
+      --dir /tmp
       --maxmemory 256mb
       --maxmemory-policy volatile-lru
     healthcheck:
@@ -121,6 +137,8 @@ services:
     cpus: "${QA_CPU_LIMIT:-2.0}"
     pids_limit: 256
     user: "${QA_UID:-1000}:${QA_GID:-1000}"
+    cap_drop:
+      - ALL
     security_opt:
       - no-new-privileges:true
     depends_on:
@@ -128,8 +146,8 @@ services:
         condition: service_completed_successfully
     environment:
       HOME: /tmp
-      TZ: 'America/Caracas'
-      UV_PYTHON_DOWNLOADS: 'true'
+      TZ: '${TZ:-UTC}'
+      UV_PYTHON_DOWNLOADS: 'false'
       UV_CACHE_DIR: /tmp/uv-cache
       UV_PROJECT_ENVIRONMENT: /tmp/qa-venv
       DATABASE_URL: 'postgresql+asyncpg://app_user:app_password@postgres:5432/qa_db'
@@ -178,6 +196,8 @@ services:
     cpus: "${QA_CPU_LIMIT:-2.0}"
     pids_limit: 512
     user: "${QA_UID:-1000}:${QA_GID:-1000}"
+    cap_drop:
+      - ALL
     security_opt:
       - no-new-privileges:true
     environment:
@@ -218,6 +238,8 @@ services:
     restart: "no"
     cpus: "${QA_CPU_LIMIT:-2.0}"
     pids_limit: 256
+    cap_drop:
+      - ALL
     security_opt:
       - no-new-privileges:true
     profiles:
@@ -289,6 +311,8 @@ services:
     cpus: "${QA_CPU_LIMIT:-2.0}"
     pids_limit: 512
     user: "${QA_UID:-1000}:${QA_GID:-1000}"
+    cap_drop:
+      - ALL
     security_opt:
       - no-new-privileges:true
     profiles:
@@ -353,4 +377,3 @@ networks:
 
 volumes:
   uv-cache:
-    name: fastapi_uv_cache

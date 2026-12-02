@@ -25,7 +25,7 @@ Esta especificación define la planificación técnica detallada para migrar tod
 | :--- | :--- | :--- | :--- |
 | **Puntos de Entrada Bilingües** | `README.md` ↔ `README.es.md`<br>`mcp-server/README.md` ↔ `mcp-server/README.es.md`<br>`docs/agent-setup.md` ↔ `docs/agent-setup.es.md` *(baseline pre-v3.0: `.en.md` vs `.md`)* | EN + ES | Normalizado en Fase A (stub heredado `docs/agent-setup.en.md` retirado en v3.1) |
 | **Artefactos Públicos Solo Inglés** | `catalogs/agenticskills-submission.md`, `mcp-server/package.json` | EN | Exclusivo registros internacionales |
-| **Gobernanza y Skills IA (`.agents/`)** | `AGENTS.md`, `.agents/README.md`, `8` `.agents/rules/*.md`, `12` `.agents/skills/*/SKILL.md` + `references/*.md` | EN (con diagnósticos CLI de `.agents/scripts/*` en ES) | Monolítico EN óptimo para LLM (~35% ahorro de tokens) |
+| **Gobernanza y Skills IA (`.agents/`)** | `AGENTS.md`, `GEMINI_EXTENSION.md`, `.agents/README.md`, `8` `.agents/rules/*.md`, `12` `.agents/skills/*/SKILL.md` + `references/*.md` | EN (con diagnósticos CLI de `.agents/scripts/*` en ES) | Monolítico EN óptimo para LLM (~35% ahorro de tokens) |
 | **Documentos Raíz (Baseline Pre-v3.0)** | `RESOURCES.md`, `TESTING.md`, `SECURITY.md`, `CONTRIBUTING.md`, `FAQ.md`, `AI_MASTER_PROMPT.md`, `ROADMAP.md`, `CHANGELOG.md`, `CODE_OF_CONDUCT.md` (plantilla), `mcp-server/CHANGELOG.md`, `mcp-server/example/README.md` | ES *(baseline pre-v3.0)* | Migrado a par EN+ES en Fase A (`v3.0.0`) |
 | **Manuales Maestros (Baseline Pre-v3.0 `docs/`)** | `docs/01_ARQUITECTURA_PIRAMIDE_11X.md`, `docs/02_BUENAS_PRACTICAS_PROGRAMACION_11X.md`, `docs/03_TIPOS_DE_PRUEBAS_Y_COMO_UTILIZARLOS.md`, `docs/04_GUIA_DESARROLLO_SEGURO_Y_MITIGACION_DE_VULNERABILIDADES.md`, `docs/05_ARQUITECTURA_Y_GOBERNANZA_AGENTES_IA.md` *(renumerado desde `01_` en v3.1)*, `docs/ai-integration.md`, `docs/ci-cd-pipelines.md`, `docs/docker-troubleshooting.md`, `docs/qa-philosophy.md`, `docs/ARCHITECTURE_C4.md` | ES *(baseline pre-v3.0)* | Migrado a par EN+ES en Fase C (`v3.0.0`) |
 | **Entornos y Arquitectura (Baseline Pre-v3.0 `<stack>/README.md`)** | `architecture/README.md`, `fastapi/README.md`, `vue3/README.md`, `react-frontend/README.md`, `node-backend/README.md`, `python/README.md`, `php/README.md`, `bash-scripts/README.md`, `ai-evals/README.md`, `mobile-appium/README.md`, `vibe-rescue/README.md` | ES *(baseline pre-v3.0)* | Migrado a par EN+ES en Fase B (`v3.0.0`) |
@@ -41,8 +41,8 @@ Esta especificación define la planificación técnica detallada para migrar tod
 ```
 
 ### Reglas de Diseño Lingüístico
-1. **Exención Explícita de `.agents/**` (Economía Cognitiva LLM) y Diagnósticos CLI en `.agents/scripts/*`:**
-   - Los archivos de directivas en `.agents/README.md`, `.agents/rules/*.md` y `.agents/skills/**` permanecen **exclusivamente en inglés técnico compacto** como fuente única de verdad para todos los LLMs (~35% de ahorro de ventana de contexto y cero riesgo de divergencia entre reglas gemelas).
+1. **Exención Explícita de `.agents/**` y Conectores (Economía Cognitiva LLM) y Diagnósticos CLI en `.agents/scripts/*`:**
+   - Los archivos de directivas y conectores Thin-Client (`AGENTS.md`, `GEMINI_EXTENSION.md`, `.agents/README.md`, `.agents/rules/*.md` y `.agents/skills/**`) permanecen **exclusivamente en inglés técnico compacto** como fuente única de verdad para todos los LLMs (~35% de ahorro de ventana de contexto y cero riesgo de divergencia entre reglas gemelas).
    - Las salidas de diagnóstico en terminal/`stderr` de `.agents/scripts/*` (y proyecciones humanas como `.agents/ACTIVE_TASK.md` / `PR_VERDICT.md`) permanecen intencionalmente en español para operadores humanos sin penalizar el presupuesto de tokens de los prompts.
    - Se mantiene el **Espejo Dinámico de Idioma**: el servidor MCP y los conectores responden e interactúan en el idioma del usuario (`--lang auto|es|en`), consumiendo instrucciones internas en inglés.
 2. **Normalización de `docs/agent-setup*`:**

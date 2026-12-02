@@ -258,7 +258,7 @@ La integración entre aplicaciones SPA (Vue 3, React) y APIs REST/WebSockets (Fa
   - Evitar ramificar la estructura HTML inicial (`v-if` en Vue o expresiones JSX/TSX condicionales fuera de `useEffect`) según `localStorage` o `dataset.theme` antes del montaje; renderizar ambas variantes por CSS (`display: none` / `hidden dark:block`) y sincronizar el estado reactivo en `onMounted` / `useEffect`.
   - En proyectos SSR/SSG con tematización dual, añadir en Playwright cobertura explícita para ambos esquemas (`'light'` y `'dark'` vía `browser.newContext({ colorScheme })` o `page.emulateMedia({ colorScheme })`) junto con listeners `console` y `pageerror` que fallen ante cualquier mensaje `/hydration/i` (auditado por `QA-SSR-HYDRATION-01` en `audit_security_stig_owasp`, eximible con `# qa-ssr-hydration-ok`).
 
-### 4.31. Ejecución Acotada No-Root de Mutación Stryker (`QA-STRYKER-CFG-01` — `Capa 6 Estándar 11X (L06 Mutación)` y `APSC-DV-003210`)
+### 4.31. Ejecución Acotada No-Root de Mutación Stryker (`QA-STRYKER-CFG-01` — `Capa 8 Estándar 11X (L08 Mutación)` y `APSC-DV-003210`)
 - **Riesgo:** Configurar Stryker Mutator sin `"ignoreStatic": true`, sin exclusiones `!src/**/*.{unit,spec,test}.*` en `mutate` o con `"concurrency" > 4` agota la memoria RAM/PIDs en contenedores CI efímeros provocando OOM kills, mientras que invocarlo bajo contenedores no-root sin shim `/tmp/qa-bin/ps` falla al descubrir procesos hijos en `qa-mutation`.
 - **Mitigación:**
   - Fijar `"ignoreStatic": true`, `"concurrency" <= 4` y exclusiones `!src/**/*.{unit,spec,test}.*` en `mutate` dentro de `stryker.conf.json(.example)` (`node-backend`, `vue3`, `react-frontend`) junto con `coverageAnalysis: "perTest"` (`QA-STRYKER-CFG-01`, eximible con `# qa-stryker-cfg-ok`).

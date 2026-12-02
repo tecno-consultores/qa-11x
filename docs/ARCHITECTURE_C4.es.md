@@ -61,7 +61,7 @@ flowchart LR
         Test["Contenedor QA Efímero (Vitest / Pytest / Pest, SAST)"]
         DB["PostgreSQL 17 (Persistencia Real, Alembic, RLS)"]
         KeyDB["KeyDB Multi-Hilo (Caché en Memoria, Rate Limit)"]
-        Karate["Contenedor BDD / E2E (Karate 1.5.1 / Playwright)"]
+        Karate["Contenedor BDD / E2E (Karate 2.1.4 / Playwright)"]
         Mobile["Mobile W3C Bridge (sinfallas/base-mobile-appium:26 / APPIUM_HOME)"]
         ZAP["Contenedor DAST (OWASP ZAP Baseline)"]
         Pumba["Inyector de Caos (Pumba --profile chaos)"]

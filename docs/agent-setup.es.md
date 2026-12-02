@@ -39,13 +39,13 @@ npx -y @sinfallas/mcp-qa-11x@latest install-skill --init-agents --lang en --agen
 | ID de Agente (`--agents`) | Asistente / Entorno | Categoría | Archivo Puente Generado | Alcance Verificado de Integración | Marcadores de Auto-Detección (`--agents auto`) |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `antigravity` | Google Antigravity IDE | IDE | `AGENTS.md` | Completo (Bridge + Skills Globales + Conector `$HOME` + `mcp-config`/`doctor`) | `.gemini`, `.idx` |
-| `claude-code` | Claude Code CLI | CLI | `CLAUDE.md` | Completo (Bridge + Skills Globales + Conector `$HOME` + `mcp-config`/`doctor` + Plugin) | `CLAUDE.md`, `.claude` |
+| `claude-code` | Claude Code CLI | CLI | `CLAUDE.md` | Completo (Bridge + Skills Globales + Conector `$HOME` + `mcp-config`/`doctor` + Plugin + `hooks/qa-11x-hooks.json` `SubagentStart`) | `CLAUDE.md`, `.claude` |
 | `claude-desktop` | Claude Desktop | Desktop | `AGENTS.md` | Bridge + `mcp-config`/`doctor` (JSON multi-OS) | `.mcp.json` |
 | `cursor` | Cursor IDE | IDE | `.cursor/rules/qa-11x.mdc` (*frontmatter* `.mdc`) | Completo (Bridge + Skills Globales + `mcp-config`/`doctor`) | `.cursor`, `.cursorrules` |
 | `windsurf` | Windsurf (Codeium) | IDE | `.windsurfrules` *(legado; `.windsurf/rules/` también compatible)* | Completo (Bridge + Skills Globales + `$HOME` `global_rules.md` + `mcp-config`/`doctor`) | `.windsurfrules`, `.windsurf`, `.codeium` |
 | `copilot` | GitHub Copilot (VS Code) | IDE | `.github/copilot-instructions.md` | Bridge + Skills Globales (`~/.copilot/skills`) + `mcp-config --client vscode` / `doctor` | `.github`, `.vscode` |
 | `codex` | OpenAI Codex CLI | CLI | `AGENTS.md` | Completo (Bridge + Skills Globales + Conector `$HOME` + TOML `mcp-config`/`doctor`) | `.codex` |
-| `gemini-cli` | Google Gemini CLI | CLI | `GEMINI.md` | Completo (Bridge + Skills Globales `~/.gemini/skills` + Conector `$HOME` + `mcp-config`/`doctor`) | `GEMINI.md`, `.gemini` |
+| `gemini-cli` | Google Gemini CLI | CLI | `GEMINI.md` | Completo (Bridge + Skills Globales `~/.gemini/skills` + Conector `$HOME` + `gemini-extension.json`/`GEMINI_EXTENSION.md` + `mcp-config`/`doctor`) | `GEMINI.md`, `.gemini` |
 | `gemini-code-assist` | Gemini Code Assist | IDE | `.gemini/styleguide.md` | Bridge + skills `.gemini/` compartidos y MCP del IDE | `.gemini` |
 | `cline` | Cline (VS Code / CLI) | IDE | `.clinerules` | Bridge + `mcp-config --client cline` / `doctor` (`cline_mcp_settings.json`) | `.clinerules`, `.cline` |
 | `roo-code` | Roo Code | IDE | `.roo/rules/qa-11x.md` | Bridge + `mcp-config --client roo-code` / `doctor` (`rooveterinaryinc.roo-cline`) | `.roo`, `.roorules` |

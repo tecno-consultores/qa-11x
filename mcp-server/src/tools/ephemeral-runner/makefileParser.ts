@@ -518,8 +518,10 @@ function buildSecretGuardDockerArgs(currentDir: string): string[] | null {
   return [
     'run',
     '--rm',
+    '--restart=no',
     '--network',
     'none',
+    '--cap-drop=ALL',
     '--security-opt=no-new-privileges:true',
     '-u',
     resolveHostUidGid(),

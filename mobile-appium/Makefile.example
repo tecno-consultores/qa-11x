@@ -1,4 +1,4 @@
-.PHONY: qa-lint qa-unit qa-ci certify qa-e2e qa-bridge qa-drivers qa-sbom qa-all clean-cache clean qa-clean
+.PHONY: qa-lint qa-unit qa-ci certify qa-e2e qa-bridge qa-drivers qa-sbom qa-all clean-cache down-caches clean qa-clean
 
 # ==============================================================================
 # MAKEFILE QA MOBILE / APPIUM 11X (sinfallas/base-mobile-appium:26)
@@ -10,7 +10,9 @@ BRIDGE_SERVICE ?= appium-bridge
 PROJECT_DIR ?= $(CURDIR)
 QA_UID ?= $(shell id -u)
 QA_GID ?= $(shell id -g)
-export QA_UID QA_GID
+QA_OFFLINE ?= 0
+PNPM_INSTALL_CMD = if [ -f pnpm-lock.yaml ]; then pnpm install --frozen-lockfile $$([ "$${QA_OFFLINE:-0}" = "1" ] && printf -- "--offline" || printf -- "--prefer-offline") --silent; else pnpm install --silent; fi
+export QA_UID QA_GID QA_OFFLINE
 
 qa-lint:
 	@echo "🔍 [11X] Verificando secretos, TypeScript estricto, auditoria de dependencias y linter Mobile/Appium..."
@@ -37,7 +39,7 @@ qa-bridge:
 
 qa-e2e:
 	@echo "📲 [11X] Ejecutando suite WebdriverIO v9 contra Appium Driver Bridge..."
-	@bash -c 'trap "docker compose --project-directory \"$(PROJECT_DIR)\" -f \"$(COMPOSE_FILE)\" --profile appium-live down -v >/dev/null 2>&1 || true" EXIT; \
+	@bash -c 'trap "docker compose --project-directory \"$(PROJECT_DIR)\" -f \"$(COMPOSE_FILE)\" --profile appium-live down --remove-orphans >/dev/null 2>&1 || true" EXIT; \
 		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" --profile appium-live up -d --wait --wait-timeout 60 $(BRIDGE_SERVICE) && \
 		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e APPIUM_HOST=$(BRIDGE_SERVICE) $(SERVICE_NAME) bash -c "wdio run wdio.conf.ts"'
 
@@ -51,10 +53,14 @@ qa-all: qa-lint qa-drivers qa-unit
 	@echo "✅ [11X] Pipeline QA Mobile Appium completado en contenedor efímero."
 
 clean-cache:
-	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" down -v >/dev/null 2>&1 || true
-	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" --profile appium-live down -v >/dev/null 2>&1 || true
+	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" --profile "*" down --remove-orphans >/dev/null 2>&1 || \
+		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" down --remove-orphans >/dev/null 2>&1 || true
+
+down-caches:
+	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" --profile "*" down -v --remove-orphans >/dev/null 2>&1 || \
+		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" down -v --remove-orphans >/dev/null 2>&1 || true
 
 clean: clean-cache
-	@if [ -x ./limpieza.sh ]; then ./limpieza.sh; else docker run --rm --network none --restart=no --security-opt=no-new-privileges:true alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab true; fi
+	@if [ -x ./limpieza.sh ]; then ./limpieza.sh; else docker run --rm --network none --restart=no --cap-drop=ALL --security-opt=no-new-privileges:true alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab true; fi
 
 qa-clean: clean

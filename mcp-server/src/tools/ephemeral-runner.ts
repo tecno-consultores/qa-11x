@@ -661,13 +661,13 @@ function maybeHandleDocsOnlyFastPath(
   stage: string,
   options?: RunEphemeralQaOptions
 ): QaExecutionResult | null {
-  if (!options?.skipIfDocsOnly || !isDocsOnlyWorkspaceChange(resolvedPath, options.execFileSyncFn)) {
-    return null;
+  if (options?.skipIfDocsOnly && isDocsOnlyWorkspaceChange(resolvedPath, options.execFileSyncFn)) {
+    const skipped = buildDocsOnlySkippedResult(stage);
+    return options.expectRed
+      ? applyExpectRedPhaseOutcome(resolvedPath, stage, skipped, options.execFileSyncFn)
+      : skipped;
   }
-  const skipped = buildDocsOnlySkippedResult(stage);
-  return options.expectRed
-    ? applyExpectRedPhaseOutcome(resolvedPath, stage, skipped, options.execFileSyncFn)
-    : skipped;
+  return null;
 }
 
 export async function runEphemeralQa(

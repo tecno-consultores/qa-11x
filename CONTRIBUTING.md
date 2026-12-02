@@ -17,10 +17,10 @@ To preserve consistency and effectiveness across these blueprints, every contrib
    * `sinfallas/base-node-ionic` (`22`, `24`, `26`, and `latest`) for Node.js/Vue 3/React, Promptfoo, `@finos/calm-cli`, and the MCP Server.
    * `sinfallas/base-mobile-appium` (`26` and `latest`) for Native & Hybrid Mobile W3C Bridge (`mobile-appium/`: Node.js 26, `pnpm`, OpenJDK 21, Android SDK/ADB, Appium 3, `uiautomator2`, `xcuitest`, WebdriverIO v9).
    * `sinfallas/basephpcomposer` (`8.2`, `8.3`, `8.4`, `8.5`, and `latest`) for PHP.
-   * `sinfallas/base-bash-qa` (digest-pinned `@sha256:2d1f579e...`) for Bash/DevOps.
+   * `sinfallas/base-bash-qa` (digest-pinned `@sha256:ddc1e977...`) for Bash/DevOps.
    * `sinfallas/karatelabs:2.1.4` for BDD/Black-Box contracts.
-   * `sinfallas/remote-graphify` (digest-pinned `@sha256:08aa6a6f...`) for AI Context Optimization (CLI-first AST analysis).
-   * *Note: Official third-party images are permitted strictly for peripheral sidecars (e.g. `prom/prometheus:v2.55.1`, `zaproxy/zap-stable:2.15.0`, `postgres:17-alpine`, `eqalpha/keydb@sha256:6537505c42355ca1f571276bddf83f5b750f760f07b2a185a676481791e388ac` (`v6.3.4` multi-arch), `mcr.microsoft.com/playwright:v1.52.0-noble`).*
+   * `sinfallas/remote-graphify` (digest-pinned `@sha256:4723361a...`) for AI Context Optimization (CLI-first AST analysis).
+   * *Note: Official third-party images are permitted strictly for peripheral sidecars (e.g. `prom/prometheus:v2.55.1`, `ghcr.io/zaproxy/zaproxy:stable`, `postgres:17-alpine`, `eqalpha/keydb@sha256:6537505c42355ca1f571276bddf83f5b750f760f07b2a185a676481791e388ac` (`v6.3.4` multi-arch), `mcr.microsoft.com/playwright:v1.52.0-noble`).*
    * **NON-ROOT UID & CACHE RULE:** When adding an image depending on a package manager (`uv`, `pnpm`, `composer`), you MUST declare named volumes compatible with any non-root host/CI UID (`-u "$(id -u):$(id -g)"`): e.g. `/tmp/uv-cache` with `UV_CACHE_DIR=/tmp/uv-cache` and `COVERAGE_FILE=/tmp/.coverage` in Python, or `pnpm-store:/pnpm` initialized by `pnpm-store-init` (`chmod -R a+rwX /pnpm`) alongside `HOME=/tmp` and `pnpm_config_store_dir=/pnpm/store` in `sinfallas/base-node-ionic:26` / `sinfallas/base-mobile-appium:26` (`uid=10001`).
 
 2. **Absolute Ephemerality & `Rule Zero`:** All test suites, linters, and validation scripts must execute inside ephemeral containers (`--rm`). Never execute tests directly on the host machine. Unit tests must never access the internet; mocking (`nock`, `pytest-mock`) is mandatory. For persistence and database schemas, **Anti-Mock Blindness** applies (mandatory verification against a real ephemeral database).

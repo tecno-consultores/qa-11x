@@ -76,7 +76,7 @@ make clean           # o make qa-clean
 # Dentro de cada stack individual (ej. fastapi/, vue3/), utiliza:
 make clean-cache     # o make clean
 ```
-Esto purga reportes temporales, artefactos de prueba y cachés huérfanas mediante una estrategia híbrida (eliminación local y fallback en Docker efímero con permisos internos de contenedor), limpiando también los volúmenes nombrados de caché (`pnpm-store` o `uv-cache`).
+Esto ejecuta el **saneamiento Nivel 1** (cachés técnicas, contenedores huérfanos y normalización UID mediante fallback efímero Alpine sin `sudo`), **preservando los reportes legibles por humanos y los volúmenes nombrados de caché** (`pnpm-store` / `uv-cache` para `QA_OFFLINE=1`). Para eliminar reportes o volúmenes nombrados de caché explícitamente, ejecuta `./scripts/limpieza.sh --include-reports`, `./scripts/limpieza.sh --deep` o `make down-caches` dentro de un stack individual (`--docker-prune --yes` es estrictamente opt-in humano y acotado al proyecto).
 
 ### ¿Por qué `scripts/limpieza.sh` y la herramienta MCP `clean_workspace_11x` ya no requieren `sudo`?
 Los contenedores efímeros bajo la Regla Cero suelen crear archivos propiedad de `root` en los volúmenes montados. En lugar de forzar al usuario o al agente a ejecutar comandos de superusuario destructivos en la máquina anfitriona, el saneamiento ejecuta un contenedor efímero ultraligero de Alpine Linux con digest fijado (`alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab`) montando el directorio con `uid 0` interno (`--network none --security-opt=no-new-privileges:true`) para purgar los artefactos de forma 100% segura y devolver el control limpio al usuario no privilegiado del host.

@@ -97,7 +97,7 @@ Modificar una función, ruta, esquema, CLI, skill o catálogo (`manifest.json`) 
 
 Para impedir la dilución silenciosa de pruebas en repositorios con alta cobertura histórica o regresiones en rutas nuevas, todo incremento de código productivo debe superar la compuerta determinista de **Cobertura Diferencial Multi-Stack**:
 
-- **Persistencia Efímera Segura de Reportes:** Antes de destruir los contenedores `--rm`, `make test-mcp`, `make test-py` y `run_ephemeral_qa` recolectan de forma contenida los reportes XML/LCOV (`python.xml`, `mcp-server.info`) dentro de `.agents/.cache/coverage/` (protegido en `.gitignore` y depurado por `./scripts/limpieza.sh`).
+- **Persistencia Efímera Segura de Reportes:** Antes de destruir los contenedores `--rm`, `make test-mcp`, `make test-py` y `run_ephemeral_qa` recolectan de forma contenida los reportes XML/LCOV (`python.xml`, `mcp-server.info`) dentro de `.agents/.cache/coverage/` (protegido en `.gitignore`, preservado en Nivel 1 `./scripts/limpieza.sh` para auditoría en `make certify`, y purgado solo en Nivel 3 `./scripts/limpieza.sh --deep`).
 - **Umbral Delta Estricto y Tolerancia Cero a Evasiones:** `.agents/scripts/verify_diff_coverage.py` (`make diff-cov`) exige `100%` de cobertura sobre líneas productivas nuevas o modificadas y `>= 90%` sobre sus ramas (`BRDA`/`condition-coverage`). Introducir marcadores de evasión (`# pragma: no cover`, `// v8 ignore`, `/* c8 ignore */`, `@codeCoverageIgnore`) sin justificación explícita `QA11X-APPROVED-EXCLUSION(<motivo>)` en la misma línea o la inmediatamente anterior bloquea con código `11`.
 - **Anti-XXE y Archivos Nuevos Sin Reporte:** Cualquier intento de XML externo (`<!DOCTYPE`/`<!ENTITY`), ruta fuera del workspace o archivo productivo nuevo ausente en los reportes emitidos detiene la certificación con código `12` (`Fast-Path DOCS_ONLY` omite con éxito controlado `0`).
 
@@ -324,7 +324,7 @@ Preservar el estado previo garantiza continuidad operativa en centros de monitor
 
 ---
 
-## 7. Alineación de Toolchain Node 26, pnpm 12, ESLint 9 y Karate 1.5.1 (Vue 3 / React / SSG)
+## 7. Alineación de Toolchain Node 26, pnpm 12, ESLint 9 y Karate 2.1.4 (Vue 3 / React / Angular / Next.js / SvelteKit / SSG)
 
 Al certificar proyectos frontend y Node.js dentro de las imágenes oficiales `sinfallas/base-node-ionic:26` (`Node v26.13+`, `pnpm 12.18+`) y `sinfallas/karatelabs:2.1.4`, deben respetarse nueve contratos de entorno para evitar falsos fallos de pipeline y preservar la seguridad Zero-Trust (`SEC-09`):
 

@@ -97,7 +97,7 @@ Modifying a function, route, schema, CLI, skill, or catalog (`manifest.json`) wi
 
 To prevent silent test dilution in repositories with high historical coverage or regressions in new paths, every production code increment must pass the deterministic **Multi-Stack Differential Coverage** gate:
 
-- **Safe Ephemeral Report Persistence:** Before tearing down `--rm` containers, `make test-mcp`, `make test-py`, and `run_ephemeral_qa` gather XML/LCOV reports (`python.xml`, `mcp-server.info`) in a contained location inside `.agents/.cache/coverage/` (protected by `.gitignore` and purged by `./scripts/limpieza.sh`).
+- **Safe Ephemeral Report Persistence:** Before tearing down `--rm` containers, `make test-mcp`, `make test-py`, and `run_ephemeral_qa` gather XML/LCOV reports (`python.xml`, `mcp-server.info`) in a contained location inside `.agents/.cache/coverage/` (protected by `.gitignore`, preserved in Level-1 `./scripts/limpieza.sh` so `make certify` can audit them, and purged only in Level-3 `./scripts/limpieza.sh --deep`).
 - **Strict Delta Threshold and Zero Tolerance for Evasions:** `.agents/scripts/verify_diff_coverage.py` (`make diff-cov`) enforces `100%` coverage on new or modified production lines and `>= 90%` on their branches (`BRDA`/`condition-coverage`). Introducing evasion markers (`# pragma: no cover`, `// v8 ignore`, `/* c8 ignore */`, `@codeCoverageIgnore`) without explicit `QA11X-APPROVED-EXCLUSION(<reason>)` justification on the same or immediately preceding line blocks with exit code `11`.
 - **Anti-XXE and Unreported New Files:** Any external XML attempt (`<!DOCTYPE`/`<!ENTITY`), path escaping the workspace, or new production file absent from emitted reports halts certification with exit code `12` (`DOCS_ONLY` Fast-Path skips cleanly with `0`).
 
@@ -324,7 +324,7 @@ Preserving prior state ensures operational continuity in monitoring centers and 
 
 ---
 
-## 7. Toolchain Alignment: Node 26, pnpm 12, ESLint 9, and Karate 1.5.1 (Vue 3 / React / SSG)
+## 7. Toolchain Alignment: Node 26, pnpm 12, ESLint 9, and Karate 2.1.4 (Vue 3 / React / Angular / Next.js / SvelteKit / SSG)
 
 When certifying frontend and Node.js projects inside the official `sinfallas/base-node-ionic:26` (`Node v26.13+`, `pnpm 12.18+`) and `sinfallas/karatelabs:2.1.4` images, nine environment contracts must be honored to avoid false pipeline failures and maintain Zero-Trust security (`SEC-09`):
 

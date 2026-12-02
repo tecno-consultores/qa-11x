@@ -25,6 +25,8 @@ export default defineConfig({
         'coverage/**',
         'dist/**',
         '**/*.d.ts',
+        'src/**/*.unit.{ts,js}',
+        'src/**/*.spec.{ts,js}',
         'test/**',
         'tests/**',
         'e2e/**',

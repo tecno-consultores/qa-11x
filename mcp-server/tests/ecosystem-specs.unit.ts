@@ -4088,6 +4088,7 @@ describe('Tool #20 analyze_ecosystem_specs & Zero-Footprint Multi-Project Revers
     const zoomInBtn = makeEl('button', 'zoom-in');
     const zoomOutBtn = makeEl('button', 'zoom-out');
     const zoomResetBtn = makeEl('button', 'zoom-reset');
+    const zoomFitBtn = makeEl('button', 'zoom-fit');
 
     // Deterministic fake timers for double-click copy timer race verification
     let nowMs = 0;
@@ -4207,6 +4208,8 @@ describe('Tool #20 analyze_ecosystem_specs & Zero-Footprint Multi-Project Revers
     expect(statusBar.textContent).toContain('4 cross-repo');
     const viewport = byId.get('svg-viewport');
     expect(viewport).toBeDefined();
+    expect(svgEl.getAttribute('viewBox')).toMatch(/^0 0 \d+ \d+$/);
+    expect(svgEl.getAttribute('preserveAspectRatio')).toBe('xMidYMin meet');
     const layerTitles = findDescendants(svgEl, (n) => n.tagName === 'TEXT').map((n) => n.textContent);
     expect(layerTitles).toEqual(
       expect.arrayContaining([
@@ -4381,10 +4384,51 @@ describe('Tool #20 analyze_ecosystem_specs & Zero-Footprint Multi-Project Revers
     crossCheck.dispatch('change');
     expect(statusBar.textContent).toContain('6/7 nodos');
 
+    // Keyboard accessibility (Enter / Space) on SVG node, impact list item, and table row
+    const firstSvgNode = findDescendants(svgEl, (n) => n.tagName === 'G' && Boolean(n.getAttribute('data-node-id')))[0];
+    expect(firstSvgNode?.getAttribute('tabindex')).toBe('0');
+    expect(firstSvgNode?.getAttribute('role')).toBe('button');
+    const svgKeyEv = firstSvgNode?.dispatch('keydown', { key: 'Enter' });
+    expect(svgKeyEv?.prevented).toBe(true);
+    const impactItemsForKey = findDescendants(detailBox, (n) => n.classList.contains('impact-item'));
+    if (impactItemsForKey[0]) {
+      expect(impactItemsForKey[0].tagName).toBe('BUTTON');
+      expect(impactItemsForKey[0].getAttribute('type')).toBe('button');
+      expect(impactItemsForKey[0].getAttribute('tabindex')).toBe('0');
+      impactItemsForKey[0].dispatch('click');
+    }
+    const tableRowForKey = findDescendants(tableBody, (n) => n.classList.contains('node-row'))[0];
+    expect(tableRowForKey?.getAttribute('tabindex')).toBe('0');
+    expect(tableRowForKey?.getAttribute('role')).toBe('button');
+    const rowKeyEv = tableRowForKey?.dispatch('keydown', { key: 'Enter' });
+    expect(rowKeyEv?.prevented).toBe(true);
+
+    // Real zoom assertions: intermediate factors + upper (2.5) and lower (0.35) clamping + fit + reset
+    const readScale = (): number => {
+      const tf = byId.get('svg-viewport')?.getAttribute('transform') ?? '';
+      const m = /scale\(([0-9.]+)\)/.exec(tf);
+      return m ? Number(m[1]) : Number.NaN;
+    };
+    zoomResetBtn.dispatch('click');
+    expect(readScale()).toBe(1);
     zoomInBtn.dispatch('click');
+    const scaleAfterIn = readScale();
+    expect(scaleAfterIn).toBeCloseTo(1.18, 4);
+    for (let i = 0; i < 12; i += 1) zoomInBtn.dispatch('click');
+    expect(readScale()).toBe(2.5);
+    zoomResetBtn.dispatch('click');
     zoomOutBtn.dispatch('click');
+    expect(readScale()).toBeCloseTo(1 / 1.18, 4);
+    for (let i = 0; i < 15; i += 1) zoomOutBtn.dispatch('click');
+    expect(readScale()).toBe(0.35);
+    zoomResetBtn.dispatch('click');
     canvasWrap.dispatch('wheel', { deltaY: -100 });
+    expect(readScale()).toBeCloseTo(1.08, 4);
     canvasWrap.dispatch('wheel', { deltaY: 100 });
+    expect(readScale()).toBeCloseTo(1, 4);
+    zoomInBtn.dispatch('click');
+    zoomFitBtn.dispatch('click');
+    expect(byId.get('svg-viewport')?.getAttribute('transform')).toBe('translate(24,24) scale(1)');
     zoomResetBtn.dispatch('click');
     expect(byId.get('svg-viewport')?.getAttribute('transform')).toBe('translate(24,24) scale(1)');
   });

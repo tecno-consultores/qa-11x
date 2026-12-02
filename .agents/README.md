@@ -39,9 +39,10 @@ This directory implements the portable, open agent-governance layout across Goog
 │   ├── refactoring-ui/                               # Visual hierarchy, discrete scales, OKLCH contrast, tabular-nums & WCAG 2.1 AA (SKILL.md + 9 references/)
 │   ├── tactical-patterns-11x/                        # Ultra-compact JIT tactical patterns <= 2.5 KB (CC <= 5, max-params: 4, Port/Adapter, Outbox)
 │   └── qa-11x-reverse-specs/                         # Zero-footprint multi-project reverse specs, HTTP/.env integration contracts & AST findings (no vuln audit)
-└── scripts/                                          # Deterministic automation gates & utilities (30 files: 6 internal _*.py helpers + 24 CLI scripts)
+└── scripts/                                          # Deterministic automation gates & utilities (31 files: 7 internal _*.py helpers + 24 CLI scripts)
     ├── _budgets.py                                   # Single-source cognitive budgets (incl. 36 KB rules cap) & AST blast-radius thresholds
     ├── _common.py                                    # Shared CANONICAL_IGNORED_DIRS, SECRET_PATTERNS, private-leak guards, atomic writes & safe.directory
+    ├── _api_parity_frameworks.py                     # Framework-specific route extractors (FastAPI/Django/DRF/Next.js/SvelteKit/Laravel/Symfony/Angular)
     ├── _docs_invariants_{config,counts,bilingual,catalogs}.py # Modular Spec 19, catalog, parity & leak-guard submodules for verify_docs_invariants.py
     ├── checkpoint_ctl.py                             # Atomic Flight Recorder controller (0600 JSON -> ACTIVE_TASK.md + live Git check)
     ├── verify_alembic_orm_parity.py                  # Strict ORM model vs. migration parity auditor (revision <= 32 chars)
@@ -108,7 +109,7 @@ This directory implements the portable, open agent-governance layout across Goog
 Versioning `.agents/` in Git is safe and recommended:
 - **Zero Secrets:** Contains only Markdown governance, JSON schemas, and deterministic Python/Bash gates—never tokens, passwords, or `.env` secrets.
 - **Reproducibility:** Ensures every contributor and CI run shares identical 11X quality thresholds (`>= 95%` coverage, `CC <= 5`, `0` Trivy HIGH/CRITICAL findings).
-- **Continuous Auditing:** All 29 Python governance scripts (`.agents/scripts/*.py` + `scripts/generar-manifiesto.py`) maintain 100% `ruff` (`CC <= 5`) and `mypy --strict` compliance, alongside `ShellCheck`/`shfmt` on Bash gates and `./scripts/verificar-secretos.sh`.
+- **Continuous Auditing:** All 30 Python governance scripts (`.agents/scripts/*.py` + `scripts/generar-manifiesto.py`) maintain 100% `ruff` (`CC <= 5`) and `mypy --strict` compliance, alongside `ShellCheck`/`shfmt` on Bash gates and `./scripts/verificar-secretos.sh`.
 
 ---
 

@@ -1761,7 +1761,7 @@ function mapCheckStatusesToBooleans(
 }
 
 /**
- * Tool 7: certify_11x_gate
+ * Tool 8: certify_11x_gate
  * Ejecuta todas las validaciones del estándar 11X sobre el proyecto destino
  * para certificar si cumple con la compuerta de cierre.
  */

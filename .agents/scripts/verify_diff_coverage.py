@@ -28,7 +28,7 @@ SAFE_GIT_REF_RE = re.compile(r"^[a-zA-Z0-9._/~^-]+$")
 HUNK_HEADER_RE = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
 CONDITION_COV_RE = re.compile(r"\((\d+)/(\d+)\)")
 APPROVED_EXCLUSION_RE = re.compile(r"QA11X-APPROVED-EXCLUSION\(\s*[^)\s][^)]*\)")
-CONTAINER_PREFIX_RE = re.compile(r"^(?:/app|/workspace|/repo)(?:/|$)")
+CONTAINER_PREFIX_RE = re.compile(r"^(?:/app|/workspace|/repo|/var/www)(?:/|$)")
 _CDATA_RE = re.compile(r"<!\[CDATA\[[\s\S]*?\]\]>")
 QUOTED_HEREDOC_RE = re.compile(
     r"""<<(-?)\s*(?:'([A-Za-z_][A-Za-z0-9_]*)'|"([A-Za-z_][A-Za-z0-9_]*)")"""
@@ -79,7 +79,15 @@ NON_PRODUCTIVE_DIR_SEGMENTS = frozenset(
 )
 NON_PRODUCTIVE_BASENAME_RE = re.compile(
     r"^(?:test_.*\.py|.*_test\.py|.*\.(?:unit|test|spec|e2e)\.[^.]+|conftest\.py|"
+    r".*Test\.php|.*Tests?\.cs|.*Test\.java|.*_test\.go|.*_test\.dart|"
     r"(?:vitest|vite|next|svelte|playwright|eslint)\.config\.[^.]+|wdio\.conf\.[^.]+)$"
+)
+STANDARD_WORKSPACE_COVERAGE_REPORTS: tuple[str, ...] = (
+    "coverage.xml",
+    "coverage/lcov.info",
+    "coverage/cobertura-coverage.xml",
+    "build/logs/cobertura.xml",
+    "htmlcov/coverage.xml",
 )
 GENERIC_REPORT_STEMS = frozenset(
     {"python", "cobertura", "node-cobertura", "php", "bash", "lcov", "coverage"}
@@ -460,10 +468,16 @@ def load_coverage_reports(
     workspace_root: Path, reports_dir: Path
 ) -> dict[str, FileCoverageData]:
     cov_map: dict[str, FileCoverageData] = {}
-    if not reports_dir.is_dir():
-        return cov_map
-    for report_file in sorted(reports_dir.iterdir()):
-        _load_single_report(report_file, workspace_root, cov_map)
+    loaded: set[Path] = set()
+    if reports_dir.is_dir():
+        for report_file in sorted(reports_dir.iterdir()):
+            _load_single_report(report_file, workspace_root, cov_map)
+            loaded.add(report_file.resolve())
+    for rel_candidate in STANDARD_WORKSPACE_COVERAGE_REPORTS:
+        cand = workspace_root / rel_candidate
+        if cand.is_file() and cand.resolve() not in loaded:
+            _load_single_report(cand, workspace_root, cov_map)
+            loaded.add(cand.resolve())
     return cov_map
 
 

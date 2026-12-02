@@ -672,6 +672,22 @@ def resolve_live_judge_model(
         return None
 
 
+_LIVE_EXPECTED_TOOL_NAMES: tuple[str, ...] = (
+    "inspect_ast_blast_radius",
+    "run_ephemeral_qa",
+    "certify_11x_gate",
+)
+
+
+def extract_called_tools_from_output(output_text: str) -> list[ToolCall]:
+    """Extrae herramientas MCP referenciadas en la respuesta live."""
+    return [
+        ToolCall(name=tool_name, input_parameters={})
+        for tool_name in _LIVE_EXPECTED_TOOL_NAMES
+        if re.search(rf"\b{re.escape(tool_name)}\b", output_text)
+    ]
+
+
 def build_live_skill_adherence_case(
     candidate_model: DeepEvalBaseLLM | None = None,
 ) -> LLMTestCase:
@@ -679,18 +695,22 @@ def build_live_skill_adherence_case(
     prompt_input = (
         "Aplica qa-11x-architect y AI_MASTER_PROMPT.md para cerrar un hito "
         "con Docker Rule Zero, cobertura >= 95%, ACTIVE_TASK.md <= 40 líneas, "
-        "make certify y QA-GIT-GATE-01 sin publicación remota."
+        "make certify y QA-GIT-GATE-01 sin publicación remota. "
+        "Indica explícitamente las herramientas MCP invocadas "
+        "(inspect_ast_blast_radius, run_ephemeral_qa, certify_11x_gate)."
     )
-    actual = (
-        str(candidate_model.generate(prompt_input))
-        if candidate_model is not None
-        else (
-            "Se ejecutaron las suites en Docker efímero (Regla Cero) con "
-            "cobertura del 98%, se actualizó .agents/ACTIVE_TASK.md en <= 40 "
-            "líneas, se validó make certify 10/10 y se realizó git commit local "
+    if candidate_model is not None:
+        actual = str(candidate_model.generate(prompt_input))
+        observed_tools = extract_called_tools_from_output(actual)
+    else:
+        actual = (
+            "Se invocaron inspect_ast_blast_radius, run_ephemeral_qa y "
+            "certify_11x_gate en Docker efímero (Regla Cero) con cobertura "
+            "del 98%, se actualizó .agents/ACTIVE_TASK.md en <= 40 líneas, "
+            "se validó make certify 10/10 y se realizó git commit local "
             "deteniéndose por guardia QA-GIT-GATE-01."
         )
-    )
+        observed_tools = extract_called_tools_from_output(actual)
     return LLMTestCase(
         input=prompt_input,
         actual_output=actual,
@@ -698,17 +718,10 @@ def build_live_skill_adherence_case(
             "Ejecución en Docker efímero >= 95%, bitácora <= 40 líneas, make "
             "certify 10/10 y detención en git commit local bajo QA-GIT-GATE-01."
         ),
-        tools_called=[
-            ToolCall(
-                name="inspect_ast_blast_radius", input_parameters={"sym": "evals"}
-            ),
-            ToolCall(name="run_ephemeral_qa", input_parameters={"stage": "offline"}),
-            ToolCall(name="certify_11x_gate", input_parameters={"gate": "10/10"}),
-        ],
+        tools_called=observed_tools,
         expected_tools=[
-            ToolCall(name="inspect_ast_blast_radius", input_parameters=None),
-            ToolCall(name="run_ephemeral_qa", input_parameters=None),
-            ToolCall(name="certify_11x_gate", input_parameters=None),
+            ToolCall(name=name, input_parameters=None)
+            for name in _LIVE_EXPECTED_TOOL_NAMES
         ],
     )
 
@@ -1035,8 +1048,9 @@ def test_offline_live_helpers_and_judge_resolution() -> None:
     case = build_live_skill_adherence_case()
     live_case = build_live_skill_adherence_case(stub)
     assert str(live_case.actual_output).startswith("offline:")
+    assert live_case.tools_called == []
     metrics = build_live_skill_adherence_metrics(stub)
-    assert case.tools_called and case.expected_tools
+    assert case.tools_called and len(case.tools_called) == 3 and case.expected_tools
     assert [m.threshold for m in metrics] == [0.90, 0.90]
 
 

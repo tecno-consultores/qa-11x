@@ -62,6 +62,10 @@ SH_STAGED=()
 MCP_TS_STAGED=()
 FASTAPI_PY_STAGED=()
 PYTHON_STACK_STAGED=()
+VUE3_STAGED=()
+REACT_STAGED=()
+NODE_STAGED=()
+PHP_STAGED=()
 for sfile in "${STAGED_FILES[@]+"${STAGED_FILES[@]}"}"; do
 	[ -f "${sfile}" ] || continue
 	case "${sfile}" in
@@ -82,6 +86,18 @@ for sfile in "${STAGED_FILES[@]+"${STAGED_FILES[@]}"}"; do
 				PY_STAGED+=("${sfile}")
 			fi
 			;;
+		vue3/*.js | vue3/*.ts | vue3/*.vue)
+			if [ -f "vue3/package.json" ]; then VUE3_STAGED+=("${sfile#vue3/}"); fi
+			;;
+		react-frontend/*.js | react-frontend/*.ts | react-frontend/*.tsx)
+			if [ -f "react-frontend/package.json" ]; then REACT_STAGED+=("${sfile#react-frontend/}"); fi
+			;;
+		node-backend/*.js | node-backend/*.ts)
+			if [ -f "node-backend/package.json" ]; then NODE_STAGED+=("${sfile#node-backend/}"); fi
+			;;
+		php/*.php)
+			if [ -f "php/composer.json" ]; then PHP_STAGED+=("${sfile#php/}"); fi
+			;;
 		mcp-server/src/*.ts | mcp-server/tests/*.ts)
 			MCP_TS_STAGED+=("${sfile#mcp-server/}")
 			;;
@@ -100,11 +116,27 @@ for sfile in "${STAGED_FILES[@]+"${STAGED_FILES[@]}"}"; do
 done
 if [ "${#FASTAPI_PY_STAGED[@]}" -gt 0 ] && [ -f "./fastapi/docker-compose.qa.yml" ]; then
 	(cd fastapi && QA_UID="$(id -u)" QA_GID="$(id -g)" docker compose -f docker-compose.qa.yml run --rm -T --entrypoint bash -u "$(id -u):$(id -g)" -e HOME=/tmp -e UV_CACHE_DIR=/tmp/uv-cache -e UV_PROJECT_ENVIRONMENT=/tmp/qa-venv -e RUFF_CACHE_DIR=/tmp/ruff-cache -e PYTHONDONTWRITEBYTECODE=1 -e QA_OFFLINE="${QA_OFFLINE:-0}" qa-backend \
-		-c 'UV_OFF=(); [ "${QA_OFFLINE:-0}" = "1" ] && UV_OFF=(--offline); uv sync "${UV_OFF[@]}" --all-extras -q && uv run --no-sync ruff check "$@" && uv run --no-sync ruff format --check "$@" && uv run --no-sync mypy --strict --cache-dir=/tmp/mypy "$@"' _ "${FASTAPI_PY_STAGED[@]}")
+		-c 'UV_FLAGS=(--all-extras -q); [ -f uv.lock ] && UV_FLAGS+=(--frozen); [ "${QA_OFFLINE:-0}" = "1" ] && UV_FLAGS+=(--offline); uv sync "${UV_FLAGS[@]}" && uv run --no-sync ruff check "$@" && uv run --no-sync ruff format --check "$@" && uv run --no-sync mypy --strict --cache-dir=/tmp/mypy "$@"' _ "${FASTAPI_PY_STAGED[@]}")
 fi
 if [ "${#PYTHON_STACK_STAGED[@]}" -gt 0 ] && [ -f "./python/docker-compose.qa.yml" ]; then
 	(cd python && QA_UID="$(id -u)" QA_GID="$(id -g)" docker compose -f docker-compose.qa.yml run --rm -T --entrypoint bash -u "$(id -u):$(id -g)" -e HOME=/tmp -e UV_CACHE_DIR=/tmp/uv-cache -e UV_PROJECT_ENVIRONMENT=/tmp/qa-venv -e RUFF_CACHE_DIR=/tmp/ruff-cache -e PYTHONDONTWRITEBYTECODE=1 -e PYTHONPATH=/app/src -e QA_OFFLINE="${QA_OFFLINE:-0}" qa-backend \
-		-c 'UV_OFF=(); [ "${QA_OFFLINE:-0}" = "1" ] && UV_OFF=(--offline); uv sync "${UV_OFF[@]}" --all-extras -q && uv run --no-sync ruff check "$@" && uv run --no-sync ruff format --check "$@" && uv run --no-sync mypy --strict --cache-dir=/tmp/mypy "$@"' _ "${PYTHON_STACK_STAGED[@]}")
+		-c 'UV_FLAGS=(--all-extras -q); [ -f uv.lock ] && UV_FLAGS+=(--frozen); [ "${QA_OFFLINE:-0}" = "1" ] && UV_FLAGS+=(--offline); uv sync "${UV_FLAGS[@]}" && uv run --no-sync ruff check "$@" && uv run --no-sync ruff format --check "$@" && uv run --no-sync mypy --strict --cache-dir=/tmp/mypy "$@"' _ "${PYTHON_STACK_STAGED[@]}")
+fi
+if [ "${#VUE3_STAGED[@]}" -gt 0 ] && [ -f "./vue3/docker-compose.qa.yml" ]; then
+	(cd vue3 && QA_UID="$(id -u)" QA_GID="$(id -g)" docker compose -f docker-compose.qa.yml run --rm -T -u "$(id -u):$(id -g)" -e HOME=/tmp -e pnpm_config_manage_package_manager_versions=false -e QA_OFFLINE="${QA_OFFLINE:-0}" qa-frontend \
+		bash -c 'PNPM_FLAGS=(--prefer-offline --silent); [ -f pnpm-lock.yaml ] && PNPM_FLAGS+=(--frozen-lockfile); [ "${QA_OFFLINE:-0}" = "1" ] && PNPM_FLAGS+=(--offline); pnpm install "${PNPM_FLAGS[@]}" && npx prettier --check "$@" && npx eslint --max-warnings 0 "$@"' _ "${VUE3_STAGED[@]}")
+fi
+if [ "${#REACT_STAGED[@]}" -gt 0 ] && [ -f "./react-frontend/docker-compose.qa.yml" ]; then
+	(cd react-frontend && QA_UID="$(id -u)" QA_GID="$(id -g)" docker compose -f docker-compose.qa.yml run --rm -T -u "$(id -u):$(id -g)" -e HOME=/tmp -e pnpm_config_manage_package_manager_versions=false -e QA_OFFLINE="${QA_OFFLINE:-0}" qa-frontend \
+		bash -c 'PNPM_FLAGS=(--prefer-offline --silent); [ -f pnpm-lock.yaml ] && PNPM_FLAGS+=(--frozen-lockfile); [ "${QA_OFFLINE:-0}" = "1" ] && PNPM_FLAGS+=(--offline); pnpm install "${PNPM_FLAGS[@]}" && npx prettier --check "$@" && npx eslint --max-warnings 0 "$@"' _ "${REACT_STAGED[@]}")
+fi
+if [ "${#NODE_STAGED[@]}" -gt 0 ] && [ -f "./node-backend/docker-compose.qa.yml" ]; then
+	(cd node-backend && QA_UID="$(id -u)" QA_GID="$(id -g)" docker compose -f docker-compose.qa.yml run --rm -T -u "$(id -u):$(id -g)" -e HOME=/tmp -e pnpm_config_manage_package_manager_versions=false -e QA_OFFLINE="${QA_OFFLINE:-0}" qa-node-backend \
+		bash -c 'PNPM_FLAGS=(--prefer-offline --silent); [ -f pnpm-lock.yaml ] && PNPM_FLAGS+=(--frozen-lockfile); [ "${QA_OFFLINE:-0}" = "1" ] && PNPM_FLAGS+=(--offline); pnpm install "${PNPM_FLAGS[@]}" && npx prettier --check "$@" && npx eslint --max-warnings 0 "$@"' _ "${NODE_STAGED[@]}")
+fi
+if [ "${#PHP_STAGED[@]}" -gt 0 ] && [ -f "./php/docker-compose.qa.yml" ]; then
+	(cd php && QA_UID="$(id -u)" QA_GID="$(id -g)" docker compose -f docker-compose.qa.yml run --rm -T -u "$(id -u):$(id -g)" qa-php \
+		sh -c 'php -d allow_url_fopen=1 "$(command -v composer)" --quiet run-script qa:lint')
 fi
 if [ "${#MCP_TS_STAGED[@]}" -gt 0 ] && [ -f "./mcp-server/package.json" ]; then
 	MCP_PRECOMMIT_VOLS=()
@@ -218,8 +250,11 @@ if [ -f "./ai-evals/rag/test_rag_faithfulness.py" ]; then
 			-e COVERAGE_FILE=/tmp/.coverage -e UV_CACHE_DIR=/tmp/uv-cache -e RUFF_CACHE_DIR=/tmp/ruff-cache -e DEEPEVAL_TELEMETRY_OPT_OUT=YES \
 			-v "$(pwd):/app:ro" -v "$(pwd)/.agents/.cache/coverage:/app/.agents/.cache/coverage" -w /app \
 			sinfallas/base-python-uv:3.15@sha256:b5323179c6278cef2775d870fdfb4628f19ec2567430de8774889867961018c4 \
-			bash -c "ruff check --select E,F,W,I,UP,B,C901 --config 'lint.mccabe.max-complexity=5' ai-evals tests/evals && MYPYPATH=ai-evals mypy --strict --cache-dir=/tmp/mypy ai-evals/golden_from_traces.py ai-evals/_llm_judge.py ai-evals/rag/test_rag_faithfulness.py ai-evals/voice-realtime/test_voice_websocket_latency.py ai-evals/multimodal-ocr/test_pdf_table_fidelity.py ai-evals/tests/test_golden_from_traces.py tests/evals/test_skill_adherence.py && PYTHONPATH=ai-evals pytest --cov=ai-evals --cov=tests/evals --cov-fail-under=95 --cov-report=xml:/app/.agents/.cache/coverage/ai-evals.xml ai-evals/rag/test_rag_faithfulness.py ai-evals/voice-realtime/test_voice_websocket_latency.py ai-evals/multimodal-ocr/test_pdf_table_fidelity.py ai-evals/tests/test_golden_from_traces.py tests/evals/test_skill_adherence.py -q"
+			bash -c "ruff check --select E,F,W,I,UP,B,C901 --config 'lint.mccabe.max-complexity=5' ai-evals tests/evals && MYPYPATH=ai-evals mypy --strict --cache-dir=/tmp/mypy ai-evals/golden_from_traces.py ai-evals/_llm_judge.py ai-evals/rag/test_rag_faithfulness.py ai-evals/voice-realtime/test_voice_websocket_latency.py ai-evals/multimodal-ocr/test_pdf_table_fidelity.py ai-evals/tests/test_golden_from_traces.py tests/evals/test_skill_adherence.py && PYTHONPATH=ai-evals pytest --cov=ai-evals --cov=tests/evals --cov-branch --cov-fail-under=95 --cov-report=xml:/app/.agents/.cache/coverage/ai-evals.xml ai-evals/rag/test_rag_faithfulness.py ai-evals/voice-realtime/test_voice_websocket_latency.py ai-evals/multimodal-ocr/test_pdf_table_fidelity.py ai-evals/tests/test_golden_from_traces.py tests/evals/test_skill_adherence.py -q"
 	fi
+fi
+if [ -f "./.agents/scripts/lint_workflows.py" ] && [ -d "./.github/workflows" ]; then
+	docker run --rm --network none --restart=no --security-opt=no-new-privileges:true -u "$(id -u):$(id -g)" -e HOME=/tmp -e PYTHONDONTWRITEBYTECODE=1 -v "$(pwd):/app:ro" -w /app sinfallas/base-python-uv:3.15@sha256:b5323179c6278cef2775d870fdfb4628f19ec2567430de8774889867961018c4 python3 .agents/scripts/lint_workflows.py --workspace /app
 fi
 if [ -f "./scripts/generar-manifiesto.py" ]; then
 	docker run --rm --network none --restart=no --security-opt=no-new-privileges:true -e COVERAGE_FILE=/tmp/.coverage -e UV_CACHE_DIR=/tmp/uv-cache -e RUFF_CACHE_DIR=/tmp/ruff-cache \
@@ -308,7 +343,7 @@ PYEOF
 )
 		export KCOV_RUNNER_PY
 		docker run --rm --network none --restart=no --cap-drop=ALL --security-opt=no-new-privileges:true -u "$(id -u):$(id -g)" -e HOME=/tmp -e _USER=qa -e KCOV_RUNNER_PY -v "$(pwd):/repo:ro" -v "$(pwd)/.agents/.cache/coverage:/cov-out" -w /repo sinfallas/base-bash-qa@sha256:ddc1e977fdfecfebd8d55b2cb0abeff1597cd18b12b5ac442131f9f7efc889e2 \
-			bash -c 'shopt -s nullglob; raw=(scripts/*.sh .agents/scripts/*.sh instalar-hooks.sh */limpieza.sh mcp-server/example/verify-v2.sh bash-scripts/*.sh); if [ "${#raw[@]}" -gt 0 ]; then mapfile -t lint_files < <(printf "%s\n" "${raw[@]}" | sort -u); shellcheck -x "${lint_files[@]}" && shfmt -i 2 -ci -d "${lint_files[@]}"; fi && /usr/bin/python3 -c "${KCOV_RUNNER_PY}"'
+			bash -c 'shopt -s nullglob; raw=(scripts/*.sh scripts/*.sh.example .agents/scripts/*.sh instalar-hooks.sh */limpieza.sh mcp-server/example/verify-v2.sh bash-scripts/*.sh); if [ "${#raw[@]}" -gt 0 ]; then mapfile -t lint_files < <(printf "%s\n" "${raw[@]}" | sort -u); shellcheck -x "${lint_files[@]}" && shfmt -i 2 -ci -d "${lint_files[@]}"; fi && /usr/bin/python3 -c "${KCOV_RUNNER_PY}"'
 	fi
 fi
 if [ -x "./.agents/scripts/validate_calm_architecture.sh" ]; then

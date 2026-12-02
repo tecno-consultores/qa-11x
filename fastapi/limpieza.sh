@@ -87,9 +87,12 @@ if command -v docker >/dev/null 2>&1; then
     rm -rf /work/.coverage /work/.coverage.* /work/.mypy_cache /work/.pytest_cache \
       /work/.ruff_cache /work/.hypothesis /work/.schemathesis /work/.tox /work/.nox \
       /work/.uv /work/.eggs /work/.benchmarks /work/mutants /work/.mutmut-cache \
-      /work/karate.jar /work/karate-*.jar /work/.trivycache /work/.deepeval /work/.promptfoo 2>/dev/null || true
+      /work/karate.jar /work/karate-*.jar /work/.trivycache /work/.deepeval /work/.promptfoo /work/.agents/tmp 2>/dev/null || true
     if [ "$4" = "true" ]; then
-      rm -rf /work/htmlcov /work/target /work/test/target /work/allure-results /work/allure-report /work/.allure /work/pacts /work/reports /work/.agents/artifacts 2>/dev/null || true
+      rm -rf /work/htmlcov /work/target /work/test/target /work/allure-results /work/allure-report /work/.allure /work/pacts /work/reports /work/.agents/artifacts \
+        /work/coverage.xml /work/junit.xml /work/trivy-results* /work/sbom.cyclonedx.json /work/sbom-*.cdx.json /work/cbom.cyclonedx.json /work/cbom-*.cdx.json \
+        /work/zap-report.* /work/chaos-report.* /work/k6-summary.json /work/k6-results.json /work/locust-report.html \
+        /work/release-readiness.json /work/release-readiness.md /work/qa-11x-last-failure.json /work/profile.svg /work/*.log 2>/dev/null || true
     fi
     if [ "$3" = "true" ]; then
       rm -rf /work/node_modules /work/.venv /work/venv /work/dist /work/prometheus_data 2>/dev/null || true
@@ -108,6 +111,11 @@ fi
 if [ "${DOCKER_PRUNE}" = true ] && command -v docker >/dev/null 2>&1; then
   docker compose --profile "*" -f docker-compose.qa.yml down -v --rmi local --remove-orphans >/dev/null 2>&1 ||
     docker compose -f docker-compose.qa.yml down -v --rmi local --remove-orphans >/dev/null 2>&1 || true
+fi
+
+if [ -f "${SCRIPT_DIR}/.agents/limpieza.local.sh" ] && [ ! -L "${SCRIPT_DIR}/.agents/limpieza.local.sh" ]; then
+  # shellcheck source=/dev/null
+  . "${SCRIPT_DIR}/.agents/limpieza.local.sh"
 fi
 
 if [ "${QUIET}" = false ]; then

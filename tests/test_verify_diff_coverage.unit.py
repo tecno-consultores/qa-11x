@@ -984,5 +984,39 @@ def test_svelte_productive_ext_and_config_exclusions(tmp_path: Path) -> None:
     assert [m.file_path for m in rep.file_metrics] == ["src/Counter.svelte"]
 
 
+def test_php_var_www_prefix_test_exclusion_and_workspace_autodiscovery(
+    tmp_path: Path,
+) -> None:
+    repo = _init_repo(tmp_path)
+    _write(repo, "src/Billing.php", "<?php\nreturn 1;\n")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-q", "-m", "init php")
+
+    _write(repo, "src/Billing.php", "<?php\n$total = 42;\nreturn $total;\n")
+    _write(repo, "src/BillingTest.php", "<?php\nfinal class BillingTest {}\n")
+    _write(
+        repo,
+        "build/logs/cobertura.xml",
+        (
+            '<?xml version="1.0"?>'
+            '<coverage line-rate="1.0" branch-rate="1.0">'
+            "<packages><package><classes>"
+            '<class filename="/var/www/src/Billing.php">'
+            "<lines>"
+            '<line number="2" hits="1"/>'
+            '<line number="3" hits="1"/>'
+            "</lines></class>"
+            "</classes></package></packages></coverage>"
+        ),
+    )
+
+    rep = vdc.evaluate_diff_coverage(
+        vdc.DiffCoverageConfig(workspace=repo, base_ref="HEAD")
+    )
+    assert rep.exit_code == vdc.EXIT_OK
+    assert [m.file_path for m in rep.file_metrics] == ["src/Billing.php"]
+
+
+
 
 

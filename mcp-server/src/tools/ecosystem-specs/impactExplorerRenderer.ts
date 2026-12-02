@@ -32,12 +32,13 @@ const EXPLORER_CSS = `
   --border: #334155;
   --text: #f1f5f9;
   --muted: #94a3b8;
-  --accent: #6366f1;
+  --accent: #4f46e5;
   --upstream: #f59e0b;
   --downstream: #10b981;
-  --cross: #ec4899;
+  --cross: #f472b6;
 }
 * { box-sizing: border-box; }
+:focus-visible { outline: 2px solid #818cf8; outline-offset: 2px; }
 body {
   margin: 0;
   font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -132,10 +133,13 @@ tr.node-row.downstream { background: rgba(16, 185, 129, 0.16); }
 .badge.up { border-color: var(--upstream); color: var(--upstream); }
 .badge.down { border-color: var(--downstream); color: var(--downstream); }
 .badge.cross { border-color: var(--cross); color: var(--cross); }
-.detail-section h3 { margin: 0 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+.detail-section h2 { margin: 0 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
 .impact-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .impact-item {
+  width: 100%;
+  text-align: left;
   background: var(--panel-alt);
+  color: var(--text);
   border: 1px solid var(--border);
   border-radius: 6px;
   padding: 6px 8px;
@@ -379,9 +383,19 @@ const EXPLORER_JS = `
     }
   }
 
+  function bindActivateKey(targetEl, handler) {
+    targetEl.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter' || ev.key === ' ' || ev.key === 'Spacebar') {
+        ev.preventDefault();
+        ev.stopPropagation();
+        handler();
+      }
+    });
+  }
+
   function renderImpactList(title, entriesMap, badgeClass) {
     const sec = el('div', { class: 'detail-section' });
-    sec.appendChild(el('h3', null, title + ' (' + entriesMap.size + ')'));
+    sec.appendChild(el('h2', null, title + ' (' + entriesMap.size + ')'));
     if (entriesMap.size === 0) {
       sec.appendChild(el('p', { class: 'citation' }, 'Sin elementos en el radio actual.'));
       return sec;
@@ -390,13 +404,20 @@ const EXPLORER_JS = `
     for (const [id, hop] of entriesMap.entries()) {
       const target = NODE_BY_ID.get(id);
       if (!target) continue;
-      const li = el('li', { class: 'impact-item' });
-      const top = el('div');
+      const li = el('li');
+      const btn = el('button', {
+        type: 'button',
+        class: 'impact-item',
+        tabindex: '0',
+        'aria-label': 'Seleccionar ' + target.label + ' (' + target.project_slug + '), hop ' + hop,
+      });
+      const top = el('span', { style: 'display:block' });
       top.appendChild(el('span', { class: 'badge ' + badgeClass }, 'hop ' + hop));
       top.appendChild(document.createTextNode(' ' + target.label + ' (' + target.project_slug + ')'));
-      li.appendChild(top);
-      li.appendChild(el('span', { class: 'citation' }, target.citation || target.id));
-      li.addEventListener('click', () => selectNode(target.id));
+      btn.appendChild(top);
+      btn.appendChild(el('span', { class: 'citation' }, target.citation || target.id));
+      btn.addEventListener('click', () => selectNode(target.id));
+      li.appendChild(btn);
       ul.appendChild(li);
     }
     sec.appendChild(ul);
@@ -409,7 +430,7 @@ const EXPLORER_JS = `
     const node = state.selectedId ? NODE_BY_ID.get(state.selectedId) : null;
     if (!node) {
       const hint = el('div');
-      hint.appendChild(el('h3', null, 'Inspección de Radio de Impacto'));
+      hint.appendChild(el('h2', null, 'Inspección de Radio de Impacto'));
       hint.appendChild(
         el(
           'p',
@@ -422,7 +443,7 @@ const EXPLORER_JS = `
     }
     const frag = document.createDocumentFragment();
     const head = el('div', { class: 'detail-section' });
-    head.appendChild(el('h3', null, 'Nodo Seleccionado'));
+    head.appendChild(el('h2', null, 'Nodo Seleccionado'));
     head.appendChild(el('div', { style: 'font-size:15px;font-weight:700;margin-bottom:6px' }, node.label));
     const badges = el('div', { style: 'display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px' });
     badges.appendChild(el('span', { class: 'badge' }, node.project_slug));
@@ -463,14 +484,17 @@ const EXPLORER_JS = `
       transform: 'translate(' + state.tx + ',' + state.ty + ') scale(' + state.scale + ')',
     });
 
+    let maxColHeight = 240;
     for (let layer = 0; layer < 5; layer += 1) {
       const x = layer * (colW + colGap);
+      const colHeight = Math.max(240, byLayer[layer].length * (cardH + rowGap) + 64);
+      if (colHeight > maxColHeight) maxColHeight = colHeight;
       viewport.appendChild(
         svgNode('rect', {
           x: x - 8,
           y: 0,
           width: colW,
-          height: Math.max(240, byLayer[layer].length * (cardH + rowGap) + 64),
+          height: colHeight,
           rx: 10,
           fill: '#111827',
           stroke: '#1e293b',
@@ -488,6 +512,10 @@ const EXPLORER_JS = `
         pos.set(node.id, { x: x + 4, y, cx: x + 4 + cardW / 2, cy: y + cardH / 2 });
       });
     }
+    const totalViewW = 5 * colW + 4 * colGap + 48;
+    const totalViewH = maxColHeight + 48;
+    svgEl.setAttribute('viewBox', '0 0 ' + totalViewW + ' ' + totalViewH);
+    svgEl.setAttribute('preserveAspectRatio', 'xMidYMin meet');
 
     const hasSel = Boolean(state.selectedId && visibleIds.has(state.selectedId));
     for (const e of EDGES) {
@@ -540,6 +568,10 @@ const EXPLORER_JS = `
 
       const g = svgNode('g', {
         'data-node-id': node.id,
+        tabindex: '0',
+        role: 'button',
+        'aria-label': node.label + ' (' + node.project_slug + ' · ' + node.kind + ')',
+        'aria-pressed': isSel ? 'true' : 'false',
         transform: 'translate(' + p.x + ',' + p.y + ')',
         opacity,
         style: 'cursor:pointer',
@@ -560,6 +592,7 @@ const EXPLORER_JS = `
         }
         selectNode(node.id);
       });
+      bindActivateKey(g, () => selectNode(node.id));
       viewport.appendChild(g);
     }
 
@@ -580,7 +613,12 @@ const EXPLORER_JS = `
       if (node.id === state.selectedId) cls.push('selected');
       else if (impact.upstream.has(node.id)) cls.push('upstream');
       else if (impact.downstream.has(node.id)) cls.push('downstream');
-      const tr = el('tr', { class: cls.join(' ') });
+      const tr = el('tr', {
+        class: cls.join(' '),
+        tabindex: '0',
+        role: 'button',
+        'aria-label': 'Seleccionar fila ' + node.label + ' (' + node.project_slug + ')',
+      });
       tr.appendChild(el('td', null, node.label));
       tr.appendChild(el('td', null, LAYER_TITLES[node.layer] || String(node.layer)));
       tr.appendChild(el('td', null, node.project_slug));
@@ -588,6 +626,7 @@ const EXPLORER_JS = `
       tr.appendChild(el('td', null, CROSS_NODE_IDS.has(node.id) ? 'Sí' : 'No'));
       tr.appendChild(el('td', { class: 'citation' }, node.citation || node.id));
       tr.addEventListener('click', () => selectNode(node.id));
+      bindActivateKey(tr, () => selectNode(node.id));
       frag.appendChild(tr);
     }
     tableBody.replaceChildren(frag);
@@ -634,6 +673,10 @@ const EXPLORER_JS = `
   document.getElementById('zoom-in').addEventListener('click', () => { state.scale = Math.min(2.5, state.scale * 1.18); applyViewportTransform(); });
   document.getElementById('zoom-out').addEventListener('click', () => { state.scale = Math.max(0.35, state.scale / 1.18); applyViewportTransform(); });
   document.getElementById('zoom-reset').addEventListener('click', () => { state.scale = 1; state.tx = 24; state.ty = 24; applyViewportTransform(); });
+  const zoomFitBtn = document.getElementById('zoom-fit');
+  if (zoomFitBtn) {
+    zoomFitBtn.addEventListener('click', () => { state.scale = 1; state.tx = 24; state.ty = 24; applyViewportTransform(); });
+  }
 
   canvasWrap.addEventListener('wheel', (ev) => {
     ev.preventDefault();
@@ -730,7 +773,7 @@ export function renderImpactExplorerHtml(graph: EcosystemImpactGraphDocument): s
     <button id="tab-table" class="tab-btn" type="button">Matriz / Tabla</button>
   </div>
 </header>
-<div class="toolbar">
+<section class="toolbar" aria-label="Controles de filtrado y zoom">
   <input id="search-input" type="search" placeholder="Buscar pantalla, endpoint, tabla... (atajo /)" aria-label="Buscar nodos" />
   <select id="project-filter" aria-label="Filtrar por proyecto"></select>
   <select id="kind-filter" aria-label="Filtrar por tipo"></select>
@@ -749,12 +792,13 @@ export function renderImpactExplorerHtml(graph: EcosystemImpactGraphDocument): s
     <button id="zoom-out" type="button" aria-label="Alejar">−</button>
     <button id="zoom-reset" type="button">100%</button>
     <button id="zoom-in" type="button" aria-label="Acercar">+</button>
+    <button id="zoom-fit" type="button" aria-label="Ajustar vista">Ajustar</button>
   </div>
-</div>
+</section>
 <div class="workspace">
   <main class="main-pane">
     <div id="canvas-wrap" class="canvas-wrap">
-      <svg id="impact-svg" role="img" aria-label="Grafo interactivo de impacto cross-repo en 5 capas"></svg>
+      <svg id="impact-svg" role="group" aria-label="Grafo interactivo de impacto cross-repo en 5 capas"></svg>
     </div>
     <div id="table-wrap" class="table-wrap">
       <table>
@@ -765,7 +809,7 @@ export function renderImpactExplorerHtml(graph: EcosystemImpactGraphDocument): s
       </table>
     </div>
   </main>
-  <aside id="detail-box" class="detail-pane"></aside>
+  <aside id="detail-box" class="detail-pane" aria-label="Panel de detalles e impacto"></aside>
 </div>
 <script id="qa11x-impact-data" type="application/json">${safeJson}</script>
 <script>${EXPLORER_JS}</script>

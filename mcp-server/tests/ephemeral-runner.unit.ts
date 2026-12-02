@@ -1205,16 +1205,16 @@ describe('ephemeral-runner', () => {
     // Validar los 10 <stack>/Makefile.example reales sin omitir silenciosamente
     const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
     const stackTargets: ReadonlyArray<readonly [string, readonly string[]]> = [
-      ['fastapi', ['qa-lint', 'qa-unit', 'qa-migration', 'qa-integration', 'qa-contracts', 'qa-load', 'qa-ci', 'qa-mutation', 'qa-bdd', 'qa-dast', 'qa-profile', 'qa-chaos', 'qa-observability', 'qa-sbom', 'qa-all', 'clean-cache']],
-      ['python', ['qa-lint', 'qa-unit', 'qa-ci', 'qa-mutation', 'qa-profile', 'qa-sbom', 'qa-load', 'qa-observability', 'qa-all', 'clean-cache']],
-      ['node-backend', ['qa-lint', 'qa-unit', 'qa-contracts', 'qa-e2e', 'qa-dast', 'qa-mutation', 'qa-sbom', 'qa-bdd', 'qa-stress', 'qa-chaos', 'qa-observability', 'qa-all', 'clean-cache']],
+      ['fastapi', ['qa-lint', 'qa-unit', 'qa-migration', 'qa-integration', 'qa-contracts', 'qa-load', 'qa-ci', 'qa-mutation', 'qa-bdd', 'qa-dast', 'qa-profile', 'qa-chaos', 'qa-observability', 'qa-sbom', 'qa-all', 'clean-cache', 'down-caches']],
+      ['python', ['qa-lint', 'qa-unit', 'qa-ci', 'qa-mutation', 'qa-profile', 'qa-sbom', 'qa-load', 'qa-observability', 'qa-all', 'clean-cache', 'down-caches']],
+      ['node-backend', ['qa-lint', 'qa-unit', 'qa-contracts', 'qa-e2e', 'qa-dast', 'qa-mutation', 'qa-sbom', 'qa-bdd', 'qa-stress', 'qa-chaos', 'qa-observability', 'qa-all', 'clean-cache', 'down-caches']],
       ['vue3', ['build-ui', 'qa-lint', 'qa-unit', 'qa-orphans', 'qa-mutation', 'qa-perf', 'qa-e2e', 'qa-bdd', 'qa-obs', 'qa-all', 'clean-cache', 'down-caches']],
       ['react-frontend', ['build-ui', 'qa-lint', 'qa-unit', 'qa-orphans', 'qa-mutation', 'qa-perf', 'qa-e2e', 'qa-bdd', 'qa-obs', 'qa-all', 'clean-cache', 'down-caches']],
-      ['php', ['qa-lint', 'qa-unit', 'qa-contracts', 'qa-bdd', 'qa-mutation', 'qa-dast', 'qa-load', 'qa-chaos', 'qa-observability', 'qa-sbom', 'clean-cache']],
-      ['mobile-appium', ['qa-lint', 'qa-unit', 'qa-sbom', 'qa-drivers', 'qa-bridge', 'qa-e2e', 'qa-all', 'clean-cache']],
-      ['bash-scripts', ['qa-lint', 'qa-unit', 'qa-observability', 'qa-all']],
-      ['ai-evals', ['qa-lint', 'qa-unit', 'qa-offline', 'qa-ci', 'qa-all', 'clean-cache']],
-      ['vibe-rescue', ['qa-lint', 'qa-audit', 'qa-audit-enforce', 'qa-unit', 'qa-ci', 'qa-all', 'clean-cache']],
+      ['php', ['qa-lint', 'qa-unit', 'qa-contracts', 'qa-bdd', 'qa-mutation', 'qa-dast', 'qa-load', 'qa-chaos', 'qa-observability', 'qa-sbom', 'clean-cache', 'down-caches']],
+      ['mobile-appium', ['qa-lint', 'qa-unit', 'qa-sbom', 'qa-drivers', 'qa-bridge', 'qa-e2e', 'qa-all', 'clean-cache', 'down-caches']],
+      ['bash-scripts', ['qa-lint', 'qa-unit', 'qa-observability', 'qa-all', 'clean-cache', 'down-caches']],
+      ['ai-evals', ['qa-lint', 'qa-unit', 'qa-offline', 'qa-ci', 'qa-all', 'clean-cache', 'down-caches']],
+      ['vibe-rescue', ['qa-lint', 'qa-audit', 'qa-audit-enforce', 'qa-unit', 'qa-ci', 'qa-all', 'clean-cache', 'down-caches']],
     ];
     for (const [stack, targets] of stackTargets) {
       const stackDir = path.join(repoRoot, stack);
@@ -1231,7 +1231,7 @@ describe('ephemeral-runner', () => {
     const failClosedTargets: ReadonlyArray<readonly [string, string]> = [
       ['php', 'qa-parity'],
       ['php', 'qa-all'],
-      ['bash-scripts', 'clean-cache'],
+      ['bash-scripts', 'clean'],
     ];
     for (const [stack, tgt] of failClosedTargets) {
       const stackDir = path.join(repoRoot, stack);

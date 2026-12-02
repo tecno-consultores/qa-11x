@@ -25,7 +25,7 @@ This specification defines the detailed technical roadmap for migrating all huma
 | :--- | :--- | :--- | :--- |
 | **Bilingual Entry Points** | `README.md` ↔ `README.es.md`<br>`mcp-server/README.md` ↔ `mcp-server/README.es.md`<br>`docs/agent-setup.md` ↔ `docs/agent-setup.es.md` *(pre-v3.0 baseline: `.en.md` vs `.md`)* | EN + ES | Normalized in Phase A (legacy `docs/agent-setup.en.md` stub retired in v3.1) |
 | **English-Only Public Artifacts** | `catalogs/agenticskills-submission.md`, `mcp-server/package.json` | EN | International registries only |
-| **AI Governance & Skills (`.agents/`)** | `AGENTS.md`, `.agents/README.md`, `8` `.agents/rules/*.md`, `12` `.agents/skills/*/SKILL.md` + `references/*.md` | EN (with `.agents/scripts/*` CLI diagnostics in ES) | Optimal monolingual EN for LLMs (~35% token savings) |
+| **AI Governance & Skills (`.agents/`)** | `AGENTS.md`, `GEMINI_EXTENSION.md`, `.agents/README.md`, `8` `.agents/rules/*.md`, `12` `.agents/skills/*/SKILL.md` + `references/*.md` | EN (with `.agents/scripts/*` CLI diagnostics in ES) | Optimal monolingual EN for LLMs (~35% token savings) |
 | **Root Documents (Pre-v3.0 Baseline)** | `RESOURCES.md`, `TESTING.md`, `SECURITY.md`, `CONTRIBUTING.md`, `FAQ.md`, `AI_MASTER_PROMPT.md`, `ROADMAP.md`, `CHANGELOG.md`, `CODE_OF_CONDUCT.md` (template), `mcp-server/CHANGELOG.md`, `mcp-server/example/README.md` | ES *(pre-v3.0 baseline)* | Migrated to EN+ES pairs in Phase A (`v3.0.0`) |
 | **Master Manuals (Pre-v3.0 `docs/` Baseline)** | `docs/01_ARQUITECTURA_PIRAMIDE_11X.md`, `docs/02_BUENAS_PRACTICAS_PROGRAMACION_11X.md`, `docs/03_TIPOS_DE_PRUEBAS_Y_COMO_UTILIZARLOS.md`, `docs/04_GUIA_DESARROLLO_SEGURO_Y_MITIGACION_DE_VULNERABILIDADES.md`, `docs/05_ARQUITECTURA_Y_GOBERNANZA_AGENTES_IA.md` *(renumbered from `01_` in v3.1)*, `docs/ai-integration.md`, `docs/ci-cd-pipelines.md`, `docs/docker-troubleshooting.md`, `docs/qa-philosophy.md`, `docs/ARCHITECTURE_C4.md` | ES *(pre-v3.0 baseline)* | Migrated to EN+ES pairs in Phase C (`v3.0.0`) |
 | **Stacks & Architecture (Pre-v3.0 `<stack>/README.md` Baseline)** | `architecture/README.md`, `fastapi/README.md`, `vue3/README.md`, `react-frontend/README.md`, `node-backend/README.md`, `python/README.md`, `php/README.md`, `bash-scripts/README.md`, `ai-evals/README.md`, `mobile-appium/README.md`, `vibe-rescue/README.md` | ES *(pre-v3.0 baseline)* | Migrated to EN+ES pairs in Phase B (`v3.0.0`) |
@@ -41,8 +41,8 @@ This specification defines the detailed technical roadmap for migrating all huma
 ```
 
 ### Linguistic Design Rules
-1. **Explicit `.agents/**` Exemption (LLM Cognitive Economy) and `.agents/scripts/*` CLI Diagnostics:**
-   - Directive files in `.agents/README.md`, `.agents/rules/*.md`, and `.agents/skills/**` remain **exclusively in compact technical English** as the single source of truth for all LLMs (~35% context-window savings and zero twin-rule drift risk).
+1. **Explicit `.agents/**` & Connector Exemption (LLM Cognitive Economy) and `.agents/scripts/*` CLI Diagnostics:**
+   - Directive and thin-client connector files (`AGENTS.md`, `GEMINI_EXTENSION.md`, `.agents/README.md`, `.agents/rules/*.md`, and `.agents/skills/**`) remain **exclusively in compact technical English** as the single source of truth for all LLMs (~35% context-window savings and zero twin-rule drift risk).
    - Terminal/`stderr` diagnostic outputs from `.agents/scripts/*` (and human-facing projections such as `.agents/ACTIVE_TASK.md` / `PR_VERDICT.md`) remain intentionally in Spanish for human operators without penalizing LLM prompt token budgets.
    - **Dynamic Language Mirroring** applies across runtime interfaces: the MCP server and connectors respond in the user's language (`--lang auto|es|en`) while consuming internal English directives.
 2. **Normalization of `docs/agent-setup*`:**

@@ -149,8 +149,8 @@ qa-e2e: build-ui
 
 qa-perf: build-ui
 	bash -c 'trap "docker compose --project-directory \"$(PROJECT_DIR)\" -f docker-compose.qa.yml down --remove-orphans >/dev/null 2>&1 || true" EXIT; \
-		docker compose --project-directory "$(PROJECT_DIR)" -f docker-compose.qa.yml up -d --wait ui-prod && \
-		docker compose --project-directory "$(PROJECT_DIR)" -f docker-compose.qa.yml run --rm -T -u "$(QA_UID):$(QA_GID)" -e HOME=/tmp ui-e2e bash -c "export CHROME_PATH=\$$(ls -d /ms-playwright/chromium-*/chrome-linux/chrome 2>/dev/null | head -n 1) && if [ -x ./node_modules/.bin/lhci ]; then ./node_modules/.bin/lhci autorun --config=lighthouserc.cjs; elif command -v pnpm >/dev/null 2>&1; then pnpm install --silent && pnpm run test:perf; else corepack pnpm install --silent && corepack pnpm run test:perf; fi"'
+		docker compose --project-directory "$(PROJECT_DIR)" -f docker-compose.qa.yml up -d --wait --wait-timeout 60 ui-prod && \
+		docker compose --project-directory "$(PROJECT_DIR)" -f docker-compose.qa.yml run --rm -T -u "$(QA_UID):$(QA_GID)" -e HOME=/tmp ui-e2e bash -c "export CHROME_PATH=\$$(ls -d /ms-playwright/chromium-*/chrome-linux/chrome 2>/dev/null | head -n 1) && if [ -x ./node_modules/.bin/lhci ]; then ./node_modules/.bin/lhci autorun --config=lighthouserc.cjs; elif command -v pnpm >/dev/null 2>&1; then pnpm install --frozen-lockfile --prefer-offline --silent && pnpm run test:perf; else corepack pnpm install --frozen-lockfile --prefer-offline --silent && corepack pnpm run test:perf; fi"'
 
 qa-psi:
 	@target_url="$${PSI_URL:-$(URL)}"; \
@@ -160,7 +160,10 @@ qa-psi:
 qa-all: qa-lint qa-orphans qa-unit qa-mutation qa-perf qa-e2e qa-bdd
 
 clean-cache:
-	docker compose --project-directory "$(PROJECT_DIR)" -f docker-compose.qa.yml down -v >/dev/null 2>&1 || true
+	docker compose --project-directory "$(PROJECT_DIR)" -f docker-compose.qa.yml down --remove-orphans >/dev/null 2>&1 || true
+
+down-caches:
+	docker compose --project-directory "$(PROJECT_DIR)" -f docker-compose.qa.yml down -v --remove-orphans >/dev/null 2>&1 || true
 
 clean: clean-cache
 	./limpieza.sh

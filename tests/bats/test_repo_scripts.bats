@@ -2580,3 +2580,76 @@ EOF
   grep -q "exec -i 112233445566 python3 /app/.agents/scripts/track_findings_state.py" "${docker_log}"
   grep -q "exec 112233445566 python3 /app/.agents/scripts/checkpoint_ctl.py" "${docker_log}"
 }
+
+@test "instalar-hooks.sh (Ola 1): ejecuta realmente pre-commit (Python/Vue/React/Node/PHP/Bash), commit-msg y pre-push generados" {
+  local work="${BATS_TEST_TMPDIR}/hooks_exec_ws"
+  local bin_dir="${BATS_TEST_TMPDIR}/hooks_exec_bin"
+  local docker_log="${BATS_TEST_TMPDIR}/hooks_exec_docker.log"
+  mkdir -p "${work}/scripts" "${work}/.github/workflows" "${work}/.agents/scripts" \
+    "${work}/vue3" "${work}/react-frontend" "${work}/node-backend" "${work}/php" "${work}/fastapi" "${bin_dir}"
+
+  cp "${REPO_ROOT}/instalar-hooks.sh" "${work}/instalar-hooks.sh"
+  chmod +x "${work}/instalar-hooks.sh"
+  printf '#!/usr/bin/env bash\nexit 0\n' >"${work}/scripts/verificar-secretos.sh"
+  printf '#!/usr/bin/env bash\nexit 0\n' >"${work}/scripts/auditar-infra.sh"
+  chmod +x "${work}/scripts/verificar-secretos.sh" "${work}/scripts/auditar-infra.sh"
+  printf 'name: ci\n' >"${work}/.github/workflows/ci.yml"
+  printf 'print("ok")\n' >"${work}/.agents/scripts/lint_workflows.py"
+  printf '{}' >"${work}/vue3/package.json"
+  printf 'services: {}\n' >"${work}/vue3/docker-compose.qa.yml"
+  printf '{}' >"${work}/react-frontend/package.json"
+  printf 'services: {}\n' >"${work}/react-frontend/docker-compose.qa.yml"
+  printf '{}' >"${work}/node-backend/package.json"
+  printf 'services: {}\n' >"${work}/node-backend/docker-compose.qa.yml"
+  printf '{}' >"${work}/php/composer.json"
+  printf 'services: {}\n' >"${work}/php/docker-compose.qa.yml"
+  printf '[project]\nname="x"\n' >"${work}/fastapi/pyproject.toml"
+  printf 'services: {}\n' >"${work}/fastapi/docker-compose.qa.yml"
+  printf 'services: {}\n' >"${work}/docker-compose.qa.yml"
+
+  cat >"${bin_dir}/docker" <<EOF
+#!/usr/bin/env bash
+printf '%s\n' "\$*" >>"${docker_log}"
+exit 0
+EOF
+  chmod +x "${bin_dir}/docker"
+
+  git -C "${work}" init -q
+  git -C "${work}" config user.email "qa@example.com"
+  git -C "${work}" config user.name "QA"
+  git -C "${work}" add .
+  git -C "${work}" commit -qm "chore: seed"
+
+  run env QA11X_REPO_ROOT="${work}" PATH="${bin_dir}:/usr/bin:/bin" LC_ALL=C bash "${work}/instalar-hooks.sh"
+  assert_success
+
+  # 1. Ejecutar commit-msg real: rechaza mensaje inválido y acepta Conventional Commit
+  printf 'bad commit message without prefix\n' >"${work}/msg_bad.txt"
+  run bash "${work}/.git/hooks/commit-msg" "${work}/msg_bad.txt"
+  assert_failure 1
+  printf 'feat(hooks): execute generated hooks in real git repo\n' >"${work}/msg_ok.txt"
+  run bash "${work}/.git/hooks/commit-msg" "${work}/msg_ok.txt"
+  assert_success
+
+  # 2. Ejecutar pre-commit real con archivos staged en Vue3, React, Node, PHP, FastAPI y Bash
+  printf 'export const v = 1;\n' >"${work}/vue3/app.ts"
+  printf 'export const r = 1;\n' >"${work}/react-frontend/app.tsx"
+  printf 'export const n = 1;\n' >"${work}/node-backend/app.ts"
+  printf '<?php echo 1;\n' >"${work}/php/index.php"
+  printf 'def f() -> int:\n    return 1\n' >"${work}/fastapi/app.py"
+  printf '#!/usr/bin/env bash\necho ok\n' >"${work}/scripts/demo.sh"
+  git -C "${work}" add vue3/app.ts react-frontend/app.tsx node-backend/app.ts php/index.php fastapi/app.py scripts/demo.sh
+
+  : >"${docker_log}"
+  (cd "${work}" && PATH="${bin_dir}:/usr/bin:/bin" LC_ALL=C bash "${work}/.git/hooks/pre-commit")
+  grep -Fq "qa-frontend" "${docker_log}"
+  grep -Fq "qa-node-backend" "${docker_log}"
+  grep -Fq "qa-php" "${docker_log}"
+  grep -Fq "qa-backend" "${docker_log}"
+  grep -Fq "shellcheck -x" "${docker_log}"
+
+  # 3. Ejecutar pre-push real y verificar que invoca lint_workflows.py
+  : >"${docker_log}"
+  (cd "${work}" && PATH="${bin_dir}:/usr/bin:/bin" LC_ALL=C bash "${work}/.git/hooks/pre-push")
+  grep -Fq "lint_workflows.py" "${docker_log}"
+}

@@ -27,7 +27,6 @@
     "phpstan/phpstan": "^2.1",
     "phpstan/phpstan-strict-rules": "^2.0",
     "phpunit/phpunit": "^11.5",
-    "roave/security-advisories": "dev-latest",
     "tomasvotruba/cognitive-complexity": "^1.0",
     "vimeo/psalm": "^6.0"
   },

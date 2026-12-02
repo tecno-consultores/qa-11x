@@ -300,7 +300,11 @@ EOF
   chmod +x "${work}/.agents/scripts/validate_calm_architecture.sh"
   _populate_minimal_bin "${bin_dir}"
   if ! _install_calm_real_node_and_cli_stub "${bin_dir}"; then
-    skip "Node.js real no disponible en esta imagen; cobertura completa de los 14 códigos CALM ejecutada en NODE_IMG (mcp-server/tests/calm.test.ts)"
+    # En sinfallas/base-bash-qa (sin node), verificar fail-closed cuando QA_IN_CONTAINER=1 sin node
+    # (la suite trimodal 7/7 contra Node.js y @finos/calm-cli reales corre en tests/e2e/test_calm_trimodal_real.sh)
+    run env QA_IN_CONTAINER=1 PATH="${bin_dir}" LC_ALL=C bash "${work}/.agents/scripts/validate_calm_architecture.sh" architecture/qa-11x.calm.json
+    assert_failure
+    return 0
   fi
 
   # 1. Virgen (archivo inexistente)

@@ -15,12 +15,15 @@ When attempting to run a test suite, you receive errors such as `no space left o
 Docker caches aggressively: dangling images, temporary Prometheus databases, or undestroyed bridge networks accumulate over time. In addition, **persistent cache volumes** (`pnpm-store`, `uv-cache`, and `composer-cache`) can grow unchecked over time.
 
 **The Solution:**
-Run the deep purge that shuts down all hidden profiles and removes volumes (`down -v`) without requiring `sudo` privileges on the host:
+Run Level-1 sanitization (`./scripts/limpieza.sh` / `make clean` — preserves human reports and named cache volumes for `QA_OFFLINE=1`), or explicitly purge named cache volumes (`down -v`) and Level-3 caches without requiring `sudo` privileges on the host:
 
 ```bash
+# Level 1 (default): technical caches & orphan containers (preserves cache volumes & reports)
 ./scripts/limpieza.sh
-# Or use the Makefile target in your project:
-make clean-cache
+# Explicitly destroy named cache volumes (pnpm-store, uv-cache, composer-cache) in a stack:
+make down-caches
+# Or run Level-3 deep reset (still preserves Docker images unless --docker-prune --yes is passed):
+./scripts/limpieza.sh --deep
 ```
 
 ---

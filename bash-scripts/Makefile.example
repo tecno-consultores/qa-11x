@@ -1,4 +1,4 @@
-.PHONY: qa-lint qa-unit qa-ci certify qa-observability qa-all clean-cache clean qa-clean
+.PHONY: qa-lint qa-unit qa-ci certify qa-observability qa-all clean-cache down-caches clean qa-clean
 
 # Variables
 COMPOSE_FILE ?= docker-compose.qa.yml
@@ -24,7 +24,7 @@ qa-unit:
 
 qa-observability:
 	@echo "📈 [11X] Levantando observabilidad (Prometheus + Pushgateway)..."
-	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" --profile observability up -d prometheus pushgateway
+	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" --profile observability up -d --wait --wait-timeout 60 prometheus pushgateway
 
 qa-ci: qa-lint qa-unit
 	@echo "✅ [11X] Paridad Pre-Push 1:1 con CI (lint + unit Bash) certificada."
@@ -36,9 +36,12 @@ qa-all: qa-lint qa-unit
 	@echo "✅ Pipeline QA Bash completado."
 
 clean-cache:
-	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" --profile "*" down -v >/dev/null 2>&1 || \
-		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" down -v >/dev/null 2>&1 || true
-	@rm -rf coverage_report/ 2>/dev/null || true
+	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" --profile "*" down --remove-orphans >/dev/null 2>&1 || \
+		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" down --remove-orphans >/dev/null 2>&1 || true
+
+down-caches:
+	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" --profile "*" down -v --remove-orphans >/dev/null 2>&1 || \
+		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" down -v --remove-orphans >/dev/null 2>&1 || true
 
 clean: clean-cache
 	@./limpieza.sh

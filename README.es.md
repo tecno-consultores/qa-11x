@@ -163,7 +163,7 @@ La matriz abarca **10 stacks hidratables** (`python`, `fastapi`, `node-backend`,
 A continuación se resume el stack de validación corporativo a lo largo de los **12 entornos de matriz** (**10 stacks hidratables** + `architecture/` + `mcp-server/`) por tipo de prueba. Se indica `N/A` en las pruebas que no aplican por la naturaleza intrínseca del entorno (ej. un script *standalone* de Python o Bash o una topología estática no levanta servidores HTTP, por ende no se le aplica DAST ni Ingeniería del Caos).
 
 <details>
-<summary>📊 Desplegar Matriz Completa de Herramientas (12 Entornos × 15 Capas)</summary>
+<summary>📊 Desplegar Matriz Completa de Herramientas (12 Entornos × 13 Capas / 15 Columnas)</summary>
 
 | Entorno | Linting / Formateo | Pruebas Unitarias / Mocking | Cobertura | Auditoría de Dependencias | Seguridad Estática (SAST) | Mutación | BDD / Caja Negra | Concurrencia / Estrés | Profiling / Complejidad | DAST (Dinámica) | Ingeniería del Caos | Observabilidad (Métricas) | Auditoría IaC / Docker | Git Hooks Locales |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |

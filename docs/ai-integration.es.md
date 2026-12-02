@@ -4,13 +4,13 @@
 
 Este documento detalla cómo evolucionar de una interacción manual a un flujo de trabajo automatizado, donde los agentes de Inteligencia Artificial ingieren, aplican y ejecutan los *blueprints* de QA de forma autónoma.
 
-> **Requisito Obligatorio de Docker (`Rule Zero`):** Toda máquina o entorno de agentes que ejecute `qa-11x` DEBE tener un demonio Docker activo (`qa-11x doctor` lo aplica como bloqueante duro). `inspect_project_config` autodetecta MCPs compañeros instalados (`semgrep`, `serena`, `playwright`, `trivy`, `appium`) para delegación en vivo e ingiere `.agents/.cache/sarif/*.sarif` generados dentro de contenedores efímeros no-root (`--rm --restart=no --network none`) serializados bajo `QA_MAX_CONCURRENT_CONTAINERS=1`.
+> **Requisito Obligatorio de Docker (`Rule Zero`):** Toda máquina o entorno de agentes que ejecute `qa-11x` DEBE tener un demonio Docker activo (`qa-11x doctor` lo aplica como bloqueante duro). `inspect_project_config` autodetecta MCPs compañeros instalados (`playwright`, `chrome-devtools`, `semgrep`, `serena`, `sonarqube`, `snyk`, `trivy`, `appium`) para delegación en vivo e ingiere `.agents/.cache/sarif/*.sarif` generados dentro de contenedores efímeros no-root (`--rm --restart=no --network none`) serializados bajo `QA_MAX_CONCURRENT_CONTAINERS=1`.
 
 ## 1. Ingestión de Reglas mediante MCP (Model Context Protocol)
 Para que un agente comprenda las restricciones corporativas en tiempo real, los *blueprints* deben exponerse como recursos dinámicos.
 
 * **El Concepto:** Evita darle a la IA acceso irrestricto de lectura a todo tu disco duro. Usa un servidor MCP para exponer únicamente las reglas y el código que necesita de forma comprimida.
-* **Ejemplo Práctico 1 (Navegación AST Bidireccional CLI-First sin Demonios):** En lugar de leer archivos completos a ciegas o levantar servidores HTTP persistentes en el puerto 8080, el ecosistema extrae e indexa el grafo de conocimiento AST bajo demanda con `sinfallas/remote-graphify` (fijada por digest `@sha256:08aa6a6f...`) y lo consulta vía CLI o MCP (`stdio`):
+* **Ejemplo Práctico 1 (Navegación AST Bidireccional CLI-First sin Demonios):** En lugar de leer archivos completos a ciegas o levantar servidores HTTP persistentes en el puerto 8080, el ecosistema extrae e indexa el grafo de conocimiento AST bajo demanda con `sinfallas/remote-graphify` (fijada por digest `@sha256:4723361a...`) y lo consulta vía CLI o MCP (`stdio`):
 
 ```bash
   # 1. Extraer/actualizar incrementalmente graphify-out/{graph.json,GRAPH_REPORT.md}
@@ -108,10 +108,13 @@ npx -y @sinfallas/mcp-qa-11x@latest upgrade [--cache-only] [--dry-run]  # alias:
 npx -y @sinfallas/mcp-qa-11x@latest mcp-config --client <id> [--print|--install] [--pin-version]
 npx -y @sinfallas/mcp-qa-11x@latest completion <fish|bash|zsh>
 
-# Compuertas CI/CD headless (certificación de 11 puntos, auditoría SARIF v2.1.0 y enrutamiento diferencial AST):
-npx -y @sinfallas/mcp-qa-11x@latest certify [dir] [--strict] [--release-gate] [--junit-xml <ruta>] [--json]
+# Compuertas CI/CD headless (11 verificaciones base + RED->GREEN criptográfico opt-in, auditoría SARIF v2.1.0 y enrutamiento diferencial AST):
+npx -y @sinfallas/mcp-qa-11x@latest certify [dir] [--strict] [--require-red-green-evidence] [--release-gate] [--junit-xml <ruta>] [--json]
 npx -y @sinfallas/mcp-qa-11x@latest audit [dir] --mode <security|pyramid|vibe|calm|all> [--sarif|--json] [--fail-on high]
 npx -y @sinfallas/mcp-qa-11x@latest blast-radius [simbolo] [--changed-since origin/main] [--git-signals] [--auto-build] [--json]
+
+# Desinstalación limpia de conectores/cachés QA-11X (13.º subcomando CLI; soporta --scope project|global|all):
+npx -y @sinfallas/mcp-qa-11x@latest uninstall [--scope project|global|all] [--dry-run] [--yes]
 
 # Levantar el servidor MCP directamente sobre stdio (invocado por clientes IA; en TTY interactiva sincroniza skills y sale con 0, o usa --stdio):
 npx -y @sinfallas/mcp-qa-11x@latest [--stdio]

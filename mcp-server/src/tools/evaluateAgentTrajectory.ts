@@ -15,6 +15,7 @@ import {
   pickAt,
   throwIfSignalAborted,
 } from '../utils/diagnosticFormatter.js';
+import { acquireDockerSlotLock } from './ephemeral-runner/dockerGuardrails.js';
 
 export const DEFAULT_TRAJECTORY_TEST_PATH = 'ai-evals/rag/test_rag_faithfulness.py';
 export const MIN_TRAJECTORY_SCORE = 0.9;
@@ -896,6 +897,7 @@ function buildDockerPytestArgs(
   return [
     'run',
     '--rm',
+    '--restart=no',
     '--security-opt=no-new-privileges:true',
     '--cap-drop=ALL',
     '-u',
@@ -1084,9 +1086,19 @@ async function evaluateLiveTrajectory(
   if (!plan.ok) {
     return plan.failure;
   }
-  const runner = options.runner ?? defaultLiveCommandRunner;
-  const cmdResult = await runner(plan.spec);
-  return finalizeLiveTrajectory(cmdResult, plan.spec.args, Date.now() - startedAt);
+  const slot = await acquireDockerSlotLock({
+    resolvedPath: plan.spec.cwd,
+    stage: STAGE_TRAJECTORY_ID,
+    timeoutMs: plan.spec.timeoutMs,
+    ...(options.signal ? { signal: options.signal } : {}),
+  });
+  try {
+    const runner = options.runner ?? defaultLiveCommandRunner;
+    const cmdResult = await runner(plan.spec);
+    return finalizeLiveTrajectory(cmdResult, plan.spec.args, Date.now() - startedAt);
+  } finally {
+    slot?.release();
+  }
 }
 
 export async function evaluateAgentTrajectory(

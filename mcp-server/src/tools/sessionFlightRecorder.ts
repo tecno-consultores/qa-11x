@@ -816,8 +816,10 @@ function buildPythonInvocation(input: PythonInvocationInput): {
     cliArgs: [
       'run',
       '--rm',
+      '--restart=no',
       '--network',
       'none',
+      '--cap-drop=ALL',
       '--security-opt=no-new-privileges:true',
       '-u',
       `${uid}:${gid}`,

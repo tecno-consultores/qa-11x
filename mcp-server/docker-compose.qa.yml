@@ -36,7 +36,7 @@ services:
       pnpm-store-init:
         condition: service_completed_successfully
     environment:
-      TZ: 'America/Caracas'
+      TZ: '${TZ:-UTC}'
       HOME: /tmp
       PNPM_HOME: /pnpm
       pnpm_config_store_dir: /pnpm/store
@@ -71,4 +71,3 @@ services:
 
 volumes:
   pnpm-store:
-    name: mcp_qa_pnpm_store

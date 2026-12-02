@@ -88,10 +88,12 @@ if command -v docker >/dev/null 2>&1; then
     rm -rf /work/.pnpm-store /work/.turbo /work/.nuxt /work/.next /work/.output /work/.svelte-kit /work/.angular /work/.vite /work/.parcel-cache /work/storybook-static \
       /work/playwright/.cache /work/.nyc_output /work/.stryker-tmp /work/.lhcache /work/.lighthouseci \
       /work/.eslintcache /work/.stylelintcache /work/.trivycache /work/karate.jar /work/karate-*.jar \
-      /work/.deepeval /work/.promptfoo 2>/dev/null || true
+      /work/.deepeval /work/.promptfoo /work/.agents/tmp 2>/dev/null || true
     if [ "$4" = "true" ]; then
       rm -rf /work/test-results /work/playwright-report /work/blob-report /work/cypress/videos /work/cypress/screenshots /work/nginx-logs \
         /work/target /work/test/target /work/coverage /work/lhci-reports /work/psi-reports \
+        /work/coverage.xml /work/junit.xml /work/trivy-results* /work/sbom.cyclonedx.json /work/sbom-*.cdx.json /work/cbom.cyclonedx.json /work/cbom-*.cdx.json \
+        /work/psi-report.json /work/release-readiness.json /work/release-readiness.md /work/qa-11x-last-failure.json /work/*.log \
         /work/allure-results /work/allure-report /work/.allure /work/reports /work/.agents/artifacts 2>/dev/null || true
     fi
     if [ "$3" = "true" ]; then
@@ -110,6 +112,11 @@ fi
 if [ "${DOCKER_PRUNE}" = true ] && command -v docker >/dev/null 2>&1; then
   docker compose --profile "*" -f docker-compose.qa.yml down -v --rmi local --remove-orphans >/dev/null 2>&1 ||
     docker compose -f docker-compose.qa.yml down -v --rmi local --remove-orphans >/dev/null 2>&1 || true
+fi
+
+if [ -f "${SCRIPT_DIR}/.agents/limpieza.local.sh" ] && [ ! -L "${SCRIPT_DIR}/.agents/limpieza.local.sh" ]; then
+  # shellcheck source=/dev/null
+  . "${SCRIPT_DIR}/.agents/limpieza.local.sh"
 fi
 
 if [ "${QUIET}" = false ]; then

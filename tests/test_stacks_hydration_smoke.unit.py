@@ -579,7 +579,14 @@ class TestStacksHydrationSmoke(unittest.TestCase):
         )
         root_makefile = (REPO_ROOT / "Makefile").read_text(encoding="utf-8")
         self.assertIn('-u "$$(id -u):$$(id -g)"', root_makefile)
-        self.assertIn("pnpm install --frozen-lockfile --prefer-offline", root_makefile)
+        self.assertIn(
+            "PNPM_OFFLINE_FLAG := "
+            "$(if $(filter 1,$(QA_OFFLINE)),--offline,--prefer-offline)",
+            root_makefile,
+        )
+        self.assertIn(
+            "pnpm install --frozen-lockfile $(PNPM_OFFLINE_FLAG)", root_makefile
+        )
         mcp_makefile = (REPO_ROOT / "mcp-server" / "Makefile").read_text(
             encoding="utf-8"
         )
@@ -689,7 +696,6 @@ class TestStacksHydrationSmoke(unittest.TestCase):
             fake_repo / ".turbo",
             fake_repo / ".deepeval",
             fake_repo / ".promptfoo",
-            fake_repo / "mcp-server" / "example" / "frontend" / "dist",
             fake_repo / "mcp-server" / "example" / "frontend" / "node_modules",
             fake_repo / ".DS_Store",
             fake_repo / "src" / "Thumbs.db",
@@ -829,6 +835,10 @@ class TestStacksHydrationSmoke(unittest.TestCase):
                 (fake_repo / ".agents" / "proposals" / "draft.md").is_file()
             )
 
+            self.assertTrue(
+                (fake_repo / "mcp-server" / "example" / "frontend" / "dist").exists(),
+                "Limpieza normal (Nivel 1) debe preservar dist/ (purga solo en --deep)",
+            )
             proc_deep = subprocess.run(
                 [str(fake_repo / "scripts" / "limpieza.sh"), "--quiet", "--deep"],
                 cwd=fake_repo,
@@ -838,6 +848,9 @@ class TestStacksHydrationSmoke(unittest.TestCase):
                 check=False,
             )
             self.assertEqual(proc_deep.returncode, 0, msg=proc_deep.stderr)
+            self.assertFalse(
+                (fake_repo / "mcp-server" / "example" / "frontend" / "dist").exists()
+            )
             self.assertFalse((fake_repo / ".agents" / "proposals").exists())
             self.assertFalse((fake_repo / ".agents" / ".cache" / "coverage").exists())
             self.assertTrue(

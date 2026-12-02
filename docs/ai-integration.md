@@ -4,13 +4,13 @@
 
 This document details how to evolve from manual interaction into an automated workflow where Artificial Intelligence agents ingest, enforce, and execute the QA blueprints autonomously.
 
-> **Mandatory Docker Requirement (`Rule Zero`):** Every workstation or agent sandbox running `qa-11x` MUST have an operational Docker daemon (`qa-11x doctor` enforces this as a hard blocker). `inspect_project_config` discovers installed Companion MCPs (`semgrep`, `serena`, `playwright`, `trivy`, `appium`) for live delegation and ingests `.agents/.cache/sarif/*.sarif` generated inside serialized (`QA_MAX_CONCURRENT_CONTAINERS=1`) non-root ephemeral containers (`--rm --restart=no --network none`).
+> **Mandatory Docker Requirement (`Rule Zero`):** Every workstation or agent sandbox running `qa-11x` MUST have an operational Docker daemon (`qa-11x doctor` enforces this as a hard blocker). `inspect_project_config` discovers installed Companion MCPs (`playwright`, `chrome-devtools`, `semgrep`, `serena`, `sonarqube`, `snyk`, `trivy`, `appium`) for live delegation and ingests `.agents/.cache/sarif/*.sarif` generated inside serialized (`QA_MAX_CONCURRENT_CONTAINERS=1`) non-root ephemeral containers (`--rm --restart=no --network none`).
 
 ## 1. Rule Ingestion via MCP (Model Context Protocol)
 For an agent to understand corporate constraints in real time, blueprints must be exposed as dynamic resources.
 
 * **The Concept:** Avoid giving the AI unrestricted read access across your entire disk. Use an MCP server to expose only the rules and code it needs in compressed form.
-* **Practical Example 1 (Daemonless CLI-First Bidirectional AST Navigation):** Instead of reading full files blindly or keeping persistent HTTP servers running on port 8080, the ecosystem extracts and indexes the AST knowledge graph on demand with `sinfallas/remote-graphify` (digest-pinned `@sha256:08aa6a6f...`) and queries it via CLI or MCP (`stdio`):
+* **Practical Example 1 (Daemonless CLI-First Bidirectional AST Navigation):** Instead of reading full files blindly or keeping persistent HTTP servers running on port 8080, the ecosystem extracts and indexes the AST knowledge graph on demand with `sinfallas/remote-graphify` (digest-pinned `@sha256:4723361a...`) and queries it via CLI or MCP (`stdio`):
 
 ```bash
   # 1. Extract/incrementally refresh graphify-out/{graph.json,GRAPH_REPORT.md}
@@ -108,10 +108,13 @@ npx -y @sinfallas/mcp-qa-11x@latest upgrade [--cache-only] [--dry-run]  # alias:
 npx -y @sinfallas/mcp-qa-11x@latest mcp-config --client <id> [--print|--install] [--pin-version]
 npx -y @sinfallas/mcp-qa-11x@latest completion <fish|bash|zsh>
 
-# Headless CI/CD gates (11-check certification, SARIF v2.1.0 audit & AST differential PR routing):
-npx -y @sinfallas/mcp-qa-11x@latest certify [dir] [--strict] [--release-gate] [--junit-xml <path>] [--json]
+# Headless CI/CD gates (11 core checks + opt-in cryptographic RED->GREEN, SARIF v2.1.0 audit & AST differential PR routing):
+npx -y @sinfallas/mcp-qa-11x@latest certify [dir] [--strict] [--require-red-green-evidence] [--release-gate] [--junit-xml <path>] [--json]
 npx -y @sinfallas/mcp-qa-11x@latest audit [dir] --mode <security|pyramid|vibe|calm|all> [--sarif|--json] [--fail-on high]
 npx -y @sinfallas/mcp-qa-11x@latest blast-radius [symbol] [--changed-since origin/main] [--git-signals] [--auto-build] [--json]
+
+# Clean removal of QA-11X connectors/caches (13th CLI subcommand; supports --scope project|global|all):
+npx -y @sinfallas/mcp-qa-11x@latest uninstall [--scope project|global|all] [--dry-run] [--yes]
 
 # Start the MCP server directly over stdio (invoked by AI clients; on interactive TTY syncs skills and exits 0, or use --stdio):
 npx -y @sinfallas/mcp-qa-11x@latest [--stdio]

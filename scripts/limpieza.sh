@@ -38,6 +38,15 @@ for arg in "$@"; do
   esac
 done
 
+if [ "${DOCKER_PRUNE}" = true ]; then
+  if [ "${PRUNE_YES}" != true ]; then
+    echo "❌ [Clean 11X] --docker-prune rechazado: añade --yes para confirmar la poda Docker acotada al proyecto." >&2
+    exit 1
+  fi
+  DEEP_CLEAN=true
+  INCLUDE_REPORTS=true
+fi
+
 clean_scope_dir() {
   local dir="$1"
   local preserve_dist="${2:-false}"
@@ -94,10 +103,9 @@ clean_scope_dir() {
 
   if [ "${DEEP_CLEAN}" = true ]; then
     rm -rf "${dir}/prometheus_data" 2>/dev/null || true
-  fi
-
-  if [ "${preserve_dist}" != "true" ]; then
-    rm -rf "${dir}/dist" 2>/dev/null || true
+    if [ "${preserve_dist}" != "true" ]; then
+      rm -rf "${dir}/dist" 2>/dev/null || true
+    fi
   fi
 
   if [ -d "${dir}/graphify-out" ]; then
@@ -109,6 +117,10 @@ clean_scope_dir() {
 
 # 1. Detener contenedores efímeros, perfiles Compose y huérfanos clean-room (excluyendo fixtures semilla de example/)
 if command -v docker >/dev/null 2>&1; then
+  compose_down_flags=(--remove-orphans)
+  if [ "${DEEP_CLEAN}" = true ]; then
+    compose_down_flags+=(-v)
+  fi
   find . -maxdepth 3 -name "docker-compose*.yml" \
     -not -path "*/.git/*" \
     -not -path "*/node_modules/*" \
@@ -118,8 +130,8 @@ if command -v docker >/dev/null 2>&1; then
     compose_name="${compose_file##*/}"
     (
       cd "${compose_dir}" && (
-        docker compose --profile "*" -f "${compose_name}" down --remove-orphans -v >/dev/null 2>&1 ||
-          docker compose -f "${compose_name}" down --remove-orphans -v >/dev/null 2>&1 ||
+        docker compose --profile "*" -f "${compose_name}" down "${compose_down_flags[@]}" >/dev/null 2>&1 ||
+          docker compose -f "${compose_name}" down "${compose_down_flags[@]}" >/dev/null 2>&1 ||
           true
       )
     )
@@ -252,12 +264,12 @@ if command -v docker >/dev/null 2>&1; then
            /workspace/.agents/.cache/tmp /workspace/*/.agents/.cache/tmp \
            /workspace/vibe-rescue/.pytest_cache /workspace/vibe-rescue/.mypy_cache /workspace/vibe-rescue/.ruff_cache \
            /workspace/backend/.pytest_cache /workspace/backend/.mypy_cache /workspace/backend/.ruff_cache \
-           /workspace/frontend/dist /workspace/frontend/.vite \
+           /workspace/frontend/.vite \
            /workspace/fastapi/.pytest_cache /workspace/fastapi/.mypy_cache /workspace/fastapi/.ruff_cache \
-           /workspace/vue3/dist /workspace/vue3/.vite /workspace/vue3/.svelte-kit /workspace/vue3/.output \
-           /workspace/react-frontend/dist /workspace/react-frontend/.vite /workspace/react-frontend/.next /workspace/react-frontend/.angular \
-           /workspace/node-backend/dist /workspace/node-backend/.clinic \
-           /workspace/python/.pytest_cache /workspace/python/.mypy_cache /workspace/python/.ruff_cache /workspace/python/dist \
+           /workspace/vue3/.vite /workspace/vue3/.svelte-kit /workspace/vue3/.output \
+           /workspace/react-frontend/.vite /workspace/react-frontend/.next /workspace/react-frontend/.angular \
+           /workspace/node-backend/.clinic \
+           /workspace/python/.pytest_cache /workspace/python/.mypy_cache /workspace/python/.ruff_cache \
            /workspace/php/.phpunit.cache /workspace/php/.psalm \
            /workspace/bash-scripts/.bats-battery 2>/dev/null || true
     if [ "$3" = "true" ]; then
@@ -275,12 +287,14 @@ if command -v docker >/dev/null 2>&1; then
              /workspace/bash-scripts/coverage_report /workspace/bash-scripts/target /workspace/bash-scripts/test/target 2>/dev/null || true
     fi
     if [ "$4" = "true" ]; then
-      rm -rf /workspace/prometheus_data /workspace/*/prometheus_data 2>/dev/null || true
+      rm -rf /workspace/prometheus_data /workspace/*/prometheus_data \
+             /workspace/frontend/dist /workspace/vue3/dist /workspace/react-frontend/dist \
+             /workspace/node-backend/dist /workspace/python/dist 2>/dev/null || true
     fi
     find /workspace \( -name ".git" -o -name "node_modules" \) -prune -o -type d \( -name "__pycache__" -o -name "*.egg-info" \) -prune -exec rm -rf {} + 2>/dev/null || true
     find /workspace \( -name ".git" -o -name "node_modules" \) -prune -o -type f \( -name "*.py[cod]" -o -name ".DS_Store" -o -name "Thumbs.db" -o -name "*.swp" -o -name "*.swo" -o -name "*~" -o -name "*.orig" -o -name "*.rej" -o -name "*.bak" \) -exec rm -f {} + 2>/dev/null || true
-    chown -R "$1:$2" /workspace/src /workspace/tests /workspace/test /workspace/scripts /workspace/docs /workspace/mcp-server /workspace/.agents /workspace/graphify-out /workspace/*/graphify-out 2>/dev/null || true
-    find /workspace \( -name ".git" -o -name "node_modules" \) -prune -o \( -user 0 -o -user 10001 \) -exec chown "$1:$2" {} + 2>/dev/null || true
+    chown -hR "$1:$2" /workspace/src /workspace/tests /workspace/test /workspace/scripts /workspace/docs /workspace/mcp-server /workspace/.agents /workspace/graphify-out /workspace/*/graphify-out 2>/dev/null || true
+    find /workspace \( -name ".git" -o -name "node_modules" \) -prune -o \( -user 0 -o -user 10001 \) -exec chown -h "$1:$2" {} + 2>/dev/null || true
   ' _ "${CURRENT_UID}" "${CURRENT_GID}" "${INCLUDE_REPORTS}" "${DEEP_CLEAN}" >/dev/null 2>&1 || true
 fi
 
@@ -296,13 +310,22 @@ if [ "${DEEP_CLEAN}" = true ]; then
     -exec rm -f {} + 2>/dev/null || true
 fi
 
-if [ "${DOCKER_PRUNE}" = true ]; then
-  if [ "${PRUNE_YES}" = true ] && command -v docker >/dev/null 2>&1; then
-    docker system prune -af --volumes >/dev/null 2>&1 || true
-  elif [ "${PRUNE_YES}" != true ]; then
-    echo "❌ [Clean 11X] --docker-prune rechazado: añade --yes para confirmar la poda global de Docker en el host." >&2
-    exit 1
-  fi
+if [ "${DOCKER_PRUNE}" = true ] && [ "${PRUNE_YES}" = true ] && command -v docker >/dev/null 2>&1; then
+  find . -maxdepth 3 -name "docker-compose*.yml" \
+    -not -path "*/.git/*" \
+    -not -path "*/node_modules/*" \
+    -not -path "./docs/examples/*" \
+    -not -path "./mcp-server/example/*" | while IFS= read -r compose_file; do
+    compose_dir="$(dirname "${compose_file}")"
+    compose_name="${compose_file##*/}"
+    (
+      cd "${compose_dir}" && (
+        docker compose --profile "*" -f "${compose_name}" down -v --rmi local --remove-orphans >/dev/null 2>&1 ||
+          docker compose -f "${compose_name}" down -v --rmi local --remove-orphans >/dev/null 2>&1 ||
+          true
+      )
+    )
+  done
 fi
 
 if [ -f "${REPO_ROOT}/.agents/limpieza.local.sh" ] && [ ! -L "${REPO_ROOT}/.agents/limpieza.local.sh" ]; then

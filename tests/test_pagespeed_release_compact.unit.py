@@ -952,3 +952,56 @@ def test_release_gate_empty_or_null_telemetry_and_psi_atomic_cleanup(
     with pytest.raises(OSError, match="replace failed"):
         psi._persist_report_if_requested(opts, {"status": "SKIPPED"})
     assert list((tmp_path / "out").glob("*.tmp")) == []
+
+
+def test_psi_default_http_fetcher_against_real_loopback_server_and_timeout() -> None:
+    """Ejercita _default_http_fetcher real en 127.0.0.1 (200, 503, timeout)."""
+    import http.server
+    import threading
+    import urllib.error
+
+    release_slow = threading.Event()
+
+    class _Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            if self.path == "/ok":
+                body = b'{"lighthouseResult":{}}'
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(body)
+                return
+            if self.path == "/err":
+                self.send_response(503)
+                self.end_headers()
+                self.wfile.write(b"unavailable")
+                return
+            release_slow.wait(timeout=5.0)
+            self.send_response(200)
+            self.end_headers()
+
+        def log_message(self, _fmt: str, *_args: object) -> None:
+            return
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
+    port = int(server.server_address[1])
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        status_ok, body_ok = psi._default_http_fetcher(f"http://127.0.0.1:{port}/ok", 5)
+        assert status_ok == 200
+        assert "lighthouseResult" in body_ok
+
+        status_err, body_err = psi._default_http_fetcher(
+            f"http://127.0.0.1:{port}/err", 5
+        )
+        assert status_err == 503
+        assert "unavailable" in body_err
+
+        with pytest.raises((TimeoutError, urllib.error.URLError)):
+            psi._default_http_fetcher(f"http://127.0.0.1:{port}/slow", 1)
+    finally:
+        release_slow.set()
+        server.shutdown()
+        server.server_close()
+

@@ -14,9 +14,9 @@ Validation and execution MUST occur inside ephemeral Docker containers without l
 | :--- | :--- | :--- | :--- |
 | **API / Test Runner** | `sinfallas/base-python-uv:3.15` | Internal / Ephemeral | Pytest, Ruff, Mypy, Bandit, Radon, Py-spy |
 | **Relational Database** | `postgres:17-alpine` | `5432:5432` | Real PostgreSQL schema parity & Alembic migrations |
-| **In-Memory Store & Cache** | `eqalpha/keydb:6.3.4` | `6379:6379` | Multi-threaded KeyDB (`server-threads 4`) |
+| **In-Memory Store & Cache** | `eqalpha/keydb@sha256:6537505c42355ca1f571276bddf83f5b750f760f07b2a185a676481791e388ac` (`v6.3.4`) | `6379:6379` | Multi-threaded KeyDB (`server-threads 4`, `--dir /tmp`) |
 | **Black-Box REST BDD** | `sinfallas/karatelabs:2.1.4` | Target: `http://api:8000` | Automated Gherkin HTTP test suite (`test/api_test.feature`) |
-| **Dynamic Security (DAST)** | `zaproxy/zap-stable:2.15.0` | Target: `http://api:8000` | OWASP ZAP Baseline vulnerability scan |
+| **Dynamic Security (DAST)** | `ghcr.io/zaproxy/zaproxy:stable` | Target: `http://api:8000` | OWASP ZAP Baseline vulnerability scan |
 | **Chaos Injection** | `gaiaadm/pumba:0.10.1` | Docker Socket | Network latency (Jitter), packet drop & netem faults |
 | **RED Observability** | `prom/prometheus:v2.55.1` | `9090:9090` | Real-time monitoring of `/metrics` |
 
@@ -185,53 +185,56 @@ qa-migration:
 	bash -c 'if [ -f .agents/scripts/verify_alembic_orm_parity.py ]; then \
 		docker compose --project-directory "$(PROJECT_DIR)" -f docker-compose.qa.yml run --rm -T -u "$(QA_UID):$(QA_GID)" qa-backend python3 .agents/scripts/verify_alembic_orm_parity.py; \
 	else \
-		trap "docker compose --project-directory \"$(PROJECT_DIR)\" -f \"$(COMPOSE_FILE)\" down -v >/dev/null 2>&1 || true" EXIT; \
-		docker compose --project-directory "$(PROJECT_DIR)" -f docker-compose.qa.yml up -d --wait postgres && \
+		trap "docker compose --project-directory \"$(PROJECT_DIR)\" -f \"$(COMPOSE_FILE)\" down --remove-orphans >/dev/null 2>&1 || true" EXIT; \
+		docker compose --project-directory "$(PROJECT_DIR)" -f docker-compose.qa.yml up -d --wait --wait-timeout 60 postgres && \
 		docker compose --project-directory "$(PROJECT_DIR)" -f docker-compose.qa.yml run --rm -T -u "$(QA_UID):$(QA_GID)" qa-backend bash -c "\
-			uv sync --all-extras -q && DATABASE_URL=\"\$$MIGRATION_DATABASE_URL\" uv run alembic upgrade head && DATABASE_URL=\"\$$MIGRATION_DATABASE_URL\" uv run alembic check"; \
+			uv sync --frozen --all-extras -q && DATABASE_URL=\"\$$MIGRATION_DATABASE_URL\" uv run alembic upgrade head && DATABASE_URL=\"\$$MIGRATION_DATABASE_URL\" uv run alembic check"; \
 	fi'
 
 qa-integration:
-	bash -c 'trap "docker compose --project-directory \"$(PROJECT_DIR)\" -f docker-compose.qa.yml down -v >/dev/null 2>&1 || true" EXIT; \
-		docker compose --project-directory "$(PROJECT_DIR)" -f docker-compose.qa.yml up -d --wait postgres keydb && \
-		docker compose --project-directory "$(PROJECT_DIR)" -f docker-compose.qa.yml run --rm -T -u "$(QA_UID):$(QA_GID)" -e COVERAGE_FILE=/tmp/.coverage -e PYTHONPATH=/app qa-backend bash -c "uv sync --all-extras -q && ([ ! -f alembic.ini ] || DATABASE_URL=\"\$$MIGRATION_DATABASE_URL\" uv run alembic upgrade head) && { uv run pytest -q --tb=short --import-mode=importlib --no-cov -m integration; rc=\$$?; [ \$$rc -eq 5 ] && exit 0 || exit \$$rc; }"'
+	bash -c 'trap "docker compose --project-directory \"$(PROJECT_DIR)\" -f docker-compose.qa.yml down --remove-orphans >/dev/null 2>&1 || true" EXIT; \
+		docker compose --project-directory "$(PROJECT_DIR)" -f docker-compose.qa.yml up -d --wait --wait-timeout 60 postgres keydb && \
+		docker compose --project-directory "$(PROJECT_DIR)" -f docker-compose.qa.yml run --rm -T -u "$(QA_UID):$(QA_GID)" -e COVERAGE_FILE=/tmp/.coverage -e PYTHONPATH=/app qa-backend bash -c "uv sync --frozen --all-extras -q && ([ ! -f alembic.ini ] || DATABASE_URL=\"\$$MIGRATION_DATABASE_URL\" uv run alembic upgrade head) && { uv run pytest -q --tb=short --import-mode=importlib --no-cov -m integration; rc=\$$?; [ \$$rc -eq 5 ] && exit 0 || exit \$$rc; }"'
 
 qa-contracts:
 	mkdir -p "$(PROJECT_DIR)/pacts"
-	docker compose --project-directory "$(PROJECT_DIR)" -f docker-compose.qa.yml run --rm -T -u "$(QA_UID):$(QA_GID)" -e PACT_OUTPUT_DIR=/app/pacts -e PYTHONPATH=/app qa-backend bash -c "uv sync --all-extras -q && uv run pytest -q --tb=short --no-cov tests/contracts/"
+	docker compose --project-directory "$(PROJECT_DIR)" -f docker-compose.qa.yml run --rm -T -u "$(QA_UID):$(QA_GID)" -e PACT_OUTPUT_DIR=/app/pacts -e PYTHONPATH=/app qa-backend bash -c "uv sync --frozen --all-extras -q && uv run pytest -q --tb=short --no-cov tests/contracts/"
 
 qa-load:
 	mkdir -p "$(PROJECT_DIR)/reports"
-	bash -c 'trap "docker compose --project-directory \"$(PROJECT_DIR)\" -f docker-compose.qa.yml --profile load down -v >/dev/null 2>&1 || true" EXIT; \
-		docker compose --project-directory "$(PROJECT_DIR)" -f docker-compose.qa.yml up -d --wait postgres keydb api && \
+	bash -c 'trap "docker compose --project-directory \"$(PROJECT_DIR)\" -f docker-compose.qa.yml --profile load down --remove-orphans >/dev/null 2>&1 || true" EXIT; \
+		docker compose --project-directory "$(PROJECT_DIR)" -f docker-compose.qa.yml up -d --wait --wait-timeout 60 postgres keydb api && \
 		docker compose --project-directory "$(PROJECT_DIR)" -f docker-compose.qa.yml --profile load run --rm -T -u "$(QA_UID):$(QA_GID)" k6-smoke'
 
 qa-ci: qa-lint qa-unit qa-migration qa-integration qa-contracts
 
 qa-bdd:
-	bash -c 'trap "docker compose --project-directory \"$(PROJECT_DIR)\" -f docker-compose.qa.yml down -v >/dev/null 2>&1 || true" EXIT; \
-		docker compose --project-directory "$(PROJECT_DIR)" -f docker-compose.qa.yml up -d --wait postgres keydb api && \
+	bash -c 'trap "docker compose --project-directory \"$(PROJECT_DIR)\" -f docker-compose.qa.yml down --remove-orphans >/dev/null 2>&1 || true" EXIT; \
+		docker compose --project-directory "$(PROJECT_DIR)" -f docker-compose.qa.yml up -d --wait --wait-timeout 60 postgres keydb api && \
 		docker compose --project-directory "$(PROJECT_DIR)" -f docker-compose.qa.yml run --rm -T karatelabs mvn -B clean test'
 
 qa-mutation:
-	docker compose --project-directory "$(PROJECT_DIR)" -f docker-compose.qa.yml run --rm -T -u "$(QA_UID):$(QA_GID)" qa-backend bash -c "uv sync --all-extras -q && uv run mutmut run && uv run mutmut results"
+	docker compose --project-directory "$(PROJECT_DIR)" -f docker-compose.qa.yml run --rm -T -u "$(QA_UID):$(QA_GID)" qa-backend bash -c "uv sync --frozen --all-extras -q && uv run mutmut run && uv run mutmut results"
 
 qa-dast:
-	bash -c 'trap "docker compose --project-directory \"$(PROJECT_DIR)\" -f docker-compose.qa.yml down -v >/dev/null 2>&1 || true" EXIT; \
-		docker compose --project-directory "$(PROJECT_DIR)" -f docker-compose.qa.yml up -d --wait postgres keydb api && \
+	bash -c 'trap "docker compose --project-directory \"$(PROJECT_DIR)\" -f docker-compose.qa.yml down --remove-orphans >/dev/null 2>&1 || true" EXIT; \
+		docker compose --project-directory "$(PROJECT_DIR)" -f docker-compose.qa.yml up -d --wait --wait-timeout 60 postgres keydb api && \
 		docker compose --project-directory "$(PROJECT_DIR)" -f docker-compose.qa.yml run --rm -T -u "$(QA_UID):$(QA_GID)" -e HOME=/tmp zap zap-baseline.py -t http://api:8000 -r zap-report.html'
 
 qa-chaos:
 	mkdir -p "$(PROJECT_DIR)/reports"
-	bash -c 'trap "docker compose --project-directory \"$(PROJECT_DIR)\" -f docker-compose.qa.yml --profile chaos --profile load down -v >/dev/null 2>&1 || true" EXIT; \
-		docker compose --project-directory "$(PROJECT_DIR)" -f docker-compose.qa.yml up -d --wait postgres keydb api && \
-		docker compose --project-directory "$(PROJECT_DIR)" -f docker-compose.qa.yml --profile chaos up -d pumba prometheus && \
+	bash -c 'trap "docker compose --project-directory \"$(PROJECT_DIR)\" -f docker-compose.qa.yml --profile chaos --profile load down --remove-orphans >/dev/null 2>&1 || true" EXIT; \
+		docker compose --project-directory "$(PROJECT_DIR)" -f docker-compose.qa.yml up -d --wait --wait-timeout 60 postgres keydb api && \
+		docker compose --project-directory "$(PROJECT_DIR)" -f docker-compose.qa.yml --profile chaos up -d --wait-timeout 60 pumba prometheus && \
 		docker compose --project-directory "$(PROJECT_DIR)" -f docker-compose.qa.yml --profile load run --rm -T -u "$(QA_UID):$(QA_GID)" -e K6_P95_MS=900 k6-smoke'
 
 qa-all: qa-lint qa-unit qa-migration qa-integration qa-contracts qa-mutation qa-bdd
 
 clean-cache:
-	docker compose --project-directory "$(PROJECT_DIR)" -f docker-compose.qa.yml down -v >/dev/null 2>&1 || true
+	docker compose --project-directory "$(PROJECT_DIR)" -f docker-compose.qa.yml down --remove-orphans >/dev/null 2>&1 || true
+
+down-caches:
+	docker compose --project-directory "$(PROJECT_DIR)" -f docker-compose.qa.yml down -v --remove-orphans >/dev/null 2>&1 || true
 
 clean: clean-cache
 	./limpieza.sh

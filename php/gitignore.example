@@ -4,6 +4,7 @@ vendor/
 .php-cs-fixer.cache
 .psalm/
 coverage/
+build/logs/
 .coverage
 .coverage.*
 htmlcov/
