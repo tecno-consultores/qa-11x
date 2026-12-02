@@ -4,6 +4,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { ReconcileAgentsResult } from '../../types.js';
+import type { ResolvedCliLang } from '../cliArgHelpers.js';
 import { isGitWorktreeDirty } from './repoHygiene.js';
 
 const SKIP_SCAN_DIRS = new Set(['node_modules', '.git', '.venv', 'venv', 'dist', 'vendor']);
@@ -46,6 +47,7 @@ export interface WorkspaceScanOptions {
   readonly allowDirty: boolean;
   readonly pruneBridges: boolean;
   readonly json: boolean;
+  readonly lang?: ResolvedCliLang;
   readonly log: (message: string) => void;
   readonly deps: WorkspaceScanDeps;
 }
@@ -138,7 +140,11 @@ export async function scanWorkspacesForReconcile(
 ): Promise<WorkspaceScanReport> {
   const resolvedRoot = path.resolve(options.rootDir);
   if (!fs.existsSync(resolvedRoot) || !fs.statSync(resolvedRoot).isDirectory()) {
-    throw new Error(`Directorio raíz de workspaces inválido: ${resolvedRoot}`);
+    throw new Error(
+      options.lang === 'en'
+        ? `Invalid workspaces root directory: ${resolvedRoot}`
+        : `Directorio raíz de workspaces inválido: ${resolvedRoot}`
+    );
   }
   const dryRun = !options.apply;
   const repoPaths: string[] = [];

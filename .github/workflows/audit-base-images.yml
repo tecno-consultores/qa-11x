@@ -25,6 +25,11 @@ on:
       - '*/composer.json*'
       - 'ai-evals/**'
       - 'vibe-rescue/**'
+      - 'dotnet/**'
+      - 'java/**'
+      - 'go/**'
+      - 'flutter/**'
+      - 'rust/**'
 
 permissions:
   contents: read
@@ -210,6 +215,47 @@ jobs:
             -e HOME=/tmp \
             sinfallas/base-mobile-appium:26@sha256:0b2e17d0cd62ffcbc778172562469ef033726c2706ac43d27a8bf461f061b444 \
             sh -ec 'test "$(id -u)" = "10001" && java -version && adb version && node --version && pnpm --version && appium --version && appium driver list --installed --json'
+
+  smoke-polyglot-base-images:
+    name: Polyglot Base Image Smoke (${{ matrix.stack }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - stack: dotnet
+            image: 'sinfallas/base-dotnet:11@sha256:d0dfabee0436166f59b17a5027135cc5be388ca75e925c9e7c0d80a16a9a5043'
+            cmd: 'test "$(id -u)" = "10001" && dotnet --version && dotnet format --version && dotnet ef --version && dotnet stryker --help >/dev/null && dotnet CycloneDX --help >/dev/null'
+          - stack: java
+            image: 'sinfallas/base-java:25@sha256:f142ea1f89f41b8d2cdae9d1d42bea4b57234a6929d8d8a6d86b47ea3de10edd'
+            cmd: 'test "$(id -u)" = "10001" && java -version && mvn -v && GRADLE_USER_HOME=/tmp/gradle gradle --version && spotbugs -version'
+          - stack: go
+            image: 'sinfallas/base-go:1.27@sha256:73927141b6bcf25b6cc6c40de9c91e036a9870dd578af42951f229446664b84b'
+            cmd: 'test "$(id -u)" = "10001" && go version && golangci-lint --version && govulncheck -version && gremlins --version && sqlc version && sqlc compile --help >/dev/null && goose -version && migrate -version && cyclonedx-gomod version'
+          - stack: flutter
+            image: 'sinfallas/base-flutter:3.50@sha256:5372025650d3328ecc34e8fe6390244411fe30c63e5db8a681513ebff90e7785'
+            cmd: 'test "$(id -u)" = "10001" && flutter --version --suppress-analytics && dart --version && lcov --version && command -v mutation_test'
+          - stack: rust
+            image: 'sinfallas/base-rust:stable@sha256:f7ff83096f4243743a3844ec387122d73e5a1e60e155d0aa36df0780c2e3d68b'
+            cmd: 'test "$(id -u)" = "10001" && rustc --version && cargo --version && cargo clippy --version && cargo fmt --version && cargo llvm-cov --version && cargo mutants --version && cargo deny --version && cargo cyclonedx --version && sccache --version'
+
+    steps:
+      - name: Verify non-root offline read-only runtime (UID 10001)
+        env:
+          TARGET_IMAGE: ${{ matrix.image }}
+          SMOKE_CMD: ${{ matrix.cmd }}
+        run: |
+          docker run --rm --restart=no \
+            --network none \
+            --read-only \
+            --tmpfs /tmp:rw,exec,nosuid,nodev \
+            --cap-drop=ALL \
+            --security-opt=no-new-privileges:true \
+            --user 10001:10001 \
+            -e HOME=/tmp \
+            "${TARGET_IMAGE}" \
+            sh -ec "${SMOKE_CMD}"
 
   codeql-security-analysis:
     name: CodeQL Security Analysis (${{ matrix.language }})

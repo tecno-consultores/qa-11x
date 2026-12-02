@@ -3,7 +3,12 @@
 
 import * as path from 'node:path';
 import { pickAt } from '../utils/diagnosticFormatter.js';
-import { hasHelpFlag, matchFlagValue } from './cliArgHelpers.js';
+import {
+  type ResolvedCliLang,
+  extractValidatedLangFlag,
+  hasHelpFlag,
+  matchFlagValue,
+} from './cliArgHelpers.js';
 import { renderSubcommandHelpText, resolveCliHelpLang } from './commandCatalog.js';
 import {
   CONNECTOR_START_MARKER,
@@ -76,14 +81,28 @@ function resolveLangOption(rawLang: string | undefined): OutputLanguageMode {
   return selectedLang;
 }
 
-function formatMissingInitFlag(flag: string): string {
-  return `Falta el valor requerido para la opción '${flag}'.`;
+function resolveInitErrorLang(args: readonly string[]): ResolvedCliLang {
+  try {
+    return extractValidatedLangFlag(args, {
+      defaultLang: 'es',
+      env: { QA_OUTPUT_LANG: process.env.QA_OUTPUT_LANG },
+    }).resolvedLang;
+  } catch {
+    return 'es';
+  }
+}
+
+function createMissingInitFlagFormatter(isEn: boolean): (flag: string) => string {
+  return isEn
+    ? (flag: string) => `Missing required value for option '${flag}'.`
+    : (flag: string) => `Falta el valor requerido para la opción '${flag}'.`;
 }
 
 interface InitAgentsCliParseState {
   projectPath: string;
   hasPositionalDir: boolean;
   dryRun: boolean;
+  readonly isEn: boolean;
   rawLang: string | undefined;
   rawAgents: string | undefined;
   rawTier: string | undefined;
@@ -147,18 +166,26 @@ function parseCsvListOption(raw: string): string[] {
     .filter((entry) => entry.length > 0);
 }
 
-function parseBilingualMirrorsOption(raw: string): { value: BilingualMirrorsMode } {
+function parseBilingualMirrorsOption(raw: string, isEn: boolean): { value: BilingualMirrorsMode } {
   const norm = raw.trim().toLowerCase();
   if (norm === 'auto') return { value: 'auto' };
   if (norm === 'true' || norm === '1' || norm === 'yes') return { value: true };
   if (norm === 'false' || norm === '0' || norm === 'no') return { value: false };
-  throw new Error(`Valor inválido para --bilingual-mirrors: '${raw}'. Use auto, true o false.`);
+  throw new Error(
+    isEn
+      ? `Invalid value for --bilingual-mirrors: '${raw}'. Use auto, true, or false.`
+      : `Valor inválido para --bilingual-mirrors: '${raw}'. Use auto, true o false.`
+  );
 }
 
-function parseTierOption(raw: string): StandardTier {
+function parseTierOption(raw: string, isEn: boolean): StandardTier {
   const parsed = parseStandardTier(raw);
   if (parsed === null) {
-    throw new Error(`Tier no válido: '${raw}'. Valores permitidos: starter, standard, enterprise.`);
+    throw new Error(
+      isEn
+        ? `Invalid tier: '${raw}'. Allowed values: starter, standard, enterprise.`
+        : `Tier no válido: '${raw}'. Valores permitidos: starter, standard, enterprise.`
+    );
   }
   return parsed;
 }
@@ -168,8 +195,9 @@ function matchInitAgentsValueFlag(
   index: number,
   state: InitAgentsCliParseState
 ): number | null {
+  const formatMissing = createMissingInitFlagFormatter(state.isEn);
   for (const spec of INIT_AGENTS_VALUE_FLAG_HANDLERS) {
-    const matched = matchFlagValue(args, index, spec.flags, formatMissingInitFlag);
+    const matched = matchFlagValue(args, index, spec.flags, formatMissing);
     if (matched) {
       spec.assign(state, matched.value);
       return matched.consumed;
@@ -180,10 +208,18 @@ function matchInitAgentsValueFlag(
 
 function assignInitAgentsPositional(arg: string, state: InitAgentsCliParseState): number {
   if (arg.startsWith('-')) {
-    throw new Error(`Opción CLI desconocida en init-agents: '${arg}'. Ejecuta con --help para ver las opciones válidas.`);
+    throw new Error(
+      state.isEn
+        ? `Unknown CLI option in init-agents: '${arg}'. Run with --help to view valid options.`
+        : `Opción CLI desconocida en init-agents: '${arg}'. Ejecuta con --help para ver las opciones válidas.`
+    );
   }
   if (state.hasPositionalDir) {
-    throw new Error(`Argumento posicional inesperado en init-agents: '${arg}'.`);
+    throw new Error(
+      state.isEn
+        ? `Unexpected positional argument in init-agents: '${arg}'.`
+        : `Argumento posicional inesperado en init-agents: '${arg}'.`
+    );
   }
   state.projectPath = arg;
   state.hasPositionalDir = true;
@@ -237,6 +273,7 @@ export function parseInitAgentsArgs(
     projectPath: defaultCwd,
     hasPositionalDir: false,
     dryRun: false,
+    isEn: resolveInitErrorLang(args) === 'en',
     rawLang: process.env.QA_OUTPUT_LANG,
     rawAgents: undefined,
     rawTier: undefined,
@@ -255,7 +292,7 @@ export function parseInitAgentsArgs(
     dryRun: state.dryRun,
     ...(hasExplicitLang ? { lang: resolveLangOption(state.rawLang) } : {}),
     ...(state.rawAgents !== undefined ? { agents: parseAgentsOption(state.rawAgents) } : {}),
-    ...(state.rawTier !== undefined ? { tier: parseTierOption(state.rawTier) } : {}),
+    ...(state.rawTier !== undefined ? { tier: parseTierOption(state.rawTier, state.isEn) } : {}),
     ...(state.rawGovernanceDocs !== undefined
       ? { governanceDocs: parseCsvListOption(state.rawGovernanceDocs) }
       : {}),
@@ -263,7 +300,7 @@ export function parseInitAgentsArgs(
       ? { declineGovernanceDocs: parseCsvListOption(state.rawDeclineGovernanceDocs) }
       : {}),
     ...(state.rawBilingualMirrors !== undefined
-      ? { bilingualMirrors: parseBilingualMirrorsOption(state.rawBilingualMirrors).value }
+      ? { bilingualMirrors: parseBilingualMirrorsOption(state.rawBilingualMirrors, state.isEn).value }
       : {}),
   };
 }
@@ -282,30 +319,45 @@ function logInitAgentsBanner(
   if (quietBanner) {
     return;
   }
+  const isEn = opts.lang === 'en';
   log(DIVIDER);
-  log('   🔗 Conector AGENTS.md QA 11X (Node.js / MCP CLI)                   ');
+  log(
+    isEn
+      ? '   🔗 QA 11X AGENTS.md Connector (Node.js / MCP CLI)                  '
+      : '   🔗 Conector AGENTS.md QA 11X (Node.js / MCP CLI)                   '
+  );
   log(`${DIVIDER}\n`);
-  log(`📍 Proyecto objetivo: ${opts.projectPath}`);
-  log(`🌐 Política de idioma (--lang): ${opts.lang}`);
+  log(isEn ? `📍 Target project: ${opts.projectPath}` : `📍 Proyecto objetivo: ${opts.projectPath}`);
+  log(isEn ? `🌐 Language policy (--lang): ${opts.lang}` : `🌐 Política de idioma (--lang): ${opts.lang}`);
   if (opts.dryRun) {
-    log('🔍 Modo Simulación (--dry-run): no se escribirán cambios en disco.\n');
+    log(
+      isEn
+        ? '🔍 Dry-Run Mode (--dry-run): no changes will be written to disk.\n'
+        : '🔍 Modo Simulación (--dry-run): no se escribirán cambios en disco.\n'
+    );
   }
 }
 
 function logInitAgentsSummary(
   log: (msg: string) => void,
   quietBanner: boolean | undefined,
-  result: InitOrAppendAgentsMdResult
+  result: InitOrAppendAgentsMdResult,
+  lang: OutputLanguageMode = 'auto'
 ): void {
   if (quietBanner) {
     return;
   }
-  const stacksMsg = result.detected_stacks.join(', ') || 'ninguno';
-  log(`✔ Stacks detectados: ${stacksMsg}`);
-  log(`✔ Archivo destino: ${result.agents_md_path}`);
-  log(`✔ Acción ejecutada: ${result.action}`);
+  const isEn = lang === 'en';
+  const stacksMsg = result.detected_stacks.join(', ') || (isEn ? 'none' : 'ninguno');
+  log(isEn ? `✔ Detected stacks: ${stacksMsg}` : `✔ Stacks detectados: ${stacksMsg}`);
+  log(isEn ? `✔ Target file: ${result.agents_md_path}` : `✔ Archivo destino: ${result.agents_md_path}`);
+  log(isEn ? `✔ Action executed: ${result.action}` : `✔ Acción ejecutada: ${result.action}`);
   log(DIVIDER);
-  log('   ✅ Proceso de Conexión Finalizado Exitosamente                     ');
+  log(
+    isEn
+      ? '   ✅ Connection Process Completed Successfully                       '
+      : '   ✅ Proceso de Conexión Finalizado Exitosamente                     '
+  );
   log(`${DIVIDER}\n`);
 }
 
@@ -342,7 +394,7 @@ export async function executeInitAgentsCli(
     ...(bilingualMirrors !== undefined ? { bilingualMirrors } : {}),
   });
 
-  logInitAgentsSummary(log, deps.quietBanner, result);
+  logInitAgentsSummary(log, deps.quietBanner, result, lang ?? 'auto');
   return result;
 }
 

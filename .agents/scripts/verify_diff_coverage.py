@@ -13,7 +13,7 @@ import re
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -32,6 +32,12 @@ CONTAINER_PREFIX_RE = re.compile(r"^(?:/app|/workspace|/repo|/var/www)(?:/|$)")
 _CDATA_RE = re.compile(r"<!\[CDATA\[[\s\S]*?\]\]>")
 QUOTED_HEREDOC_RE = re.compile(
     r"""<<(-?)\s*(?:'([A-Za-z_][A-Za-z0-9_]*)'|"([A-Za-z_][A-Za-z0-9_]*)")"""
+)
+_RUST_CFG_ATTR_RE = re.compile(r"#(!?)\[\s*cfg\s*\(([^[\]]+?)\)\s*\]")
+_RUST_CFG_ALL_RE = re.compile(r"^all\s*\(([\s\S]*)\)$")
+_RUST_RAW_STR_RE = re.compile(r'(?:b|c)?r(#*)"')
+_RUST_CHAR_LIT_RE = re.compile(
+    r"""b?'(?:\\(?:x[0-9a-fA-F]{2}|u\{[0-9a-fA-F_]+\}|.)|[^'\\])'"""
 )
 
 EVASION_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
@@ -913,9 +919,7 @@ def is_doc_file(rel_path: str) -> bool:
     norm = _normalize_rel_path(rel_path).lower()
     if norm.startswith(_GOVERNANCE_MD_PREFIXES):
         return False
-    if norm.endswith((".md", ".mdx")):
-        return True
-    return False
+    return norm.endswith((".md", ".mdx"))
 
 
 def is_test_file(rel_path: str) -> bool:
@@ -1018,9 +1022,12 @@ def detect_diff_evasions(
     for rel_path in sorted(changes):
         if _is_evasion_scan_skipped(rel_path):
             continue
+        effective = _filter_rust_cfg_test_change(
+            rel_path, changes[rel_path], workspace_root
+        )
         findings.extend(
             _scan_file_evasions(
-                rel_path, changes[rel_path].added_lines, workspace_root, file_cache
+                rel_path, effective.added_lines, workspace_root, file_cache
             )
         )
     return tuple(findings)
@@ -1180,6 +1187,300 @@ def _filter_sh_heredoc_change(
     )
 
 
+@dataclass
+class _RustScanState:
+    block_comment_depth: int = 0
+    in_string: bool = False
+    raw_hashes: int | None = None
+    cfg_mode: str = "idle"
+    file_brace_depth: int = 0
+    target_brace_depth: int = 0
+    bracket_depth: int = 0
+    seen_top_level_code: bool = False
+    pending_lines: list[int] = field(default_factory=list)
+    test_lines: set[int] = field(default_factory=set)
+    line_has_prod: bool = False
+    line_closed_cfg: bool = False
+
+
+def _strip_nested_parens(text: str) -> str:
+    out: list[str] = []
+    depth = 0
+    for ch in text:
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth = max(0, depth - 1)
+        elif depth == 0:
+            out.append(ch)
+    return "".join(out)
+
+
+def _is_rust_cfg_test_expr(expr: str) -> bool:
+    cleaned = expr.strip()
+    if cleaned == "test":
+        return True
+    match = _RUST_CFG_ALL_RE.match(cleaned)
+    if match is None:
+        return False
+    inner = _strip_nested_parens(match.group(1))
+    return any(tok.strip() == "test" for tok in inner.split(","))
+
+
+def _consume_rust_block_comment(line: str, idx: int, state: _RustScanState) -> int:
+    pair = line[idx : idx + 2]
+    if pair == "/*":
+        state.block_comment_depth += 1
+        return idx + 2
+    if pair == "*/":
+        state.block_comment_depth -= 1
+        return idx + 2
+    return idx + 1
+
+
+def _consume_rust_raw_string(
+    line: str, idx: int, raw_hashes: int, state: _RustScanState
+) -> int:
+    closing = '"' + ("#" * raw_hashes)
+    if line.startswith(closing, idx):
+        state.raw_hashes = None
+        return idx + len(closing)
+    return idx + 1
+
+
+def _consume_rust_quoted(line: str, idx: int, state: _RustScanState) -> int:
+    if line[idx] == "\\":
+        return idx + 2
+    if line[idx] == '"':
+        state.in_string = False
+    return idx + 1
+
+
+def _commit_rust_pending(state: _RustScanState) -> None:
+    state.test_lines.update(state.pending_lines)
+    state.pending_lines.clear()
+    state.cfg_mode = "idle"
+    state.line_closed_cfg = True
+
+
+def _mark_rust_prod_token(state: _RustScanState) -> None:
+    state.line_has_prod = True
+    if state.file_brace_depth == 0:
+        state.seen_top_level_code = True
+
+
+_RUST_PENDING_BRACKET_DELTA: dict[str, int] = {"(": 1, "[": 1, ")": -1, "]": -1}
+_RUST_ATTR_BRACKET_DELTA: dict[str, int] = {"[": 1, "]": -1}
+
+
+def _apply_rust_pending_brace(ch: str, state: _RustScanState) -> None:
+    if ch == "{":
+        state.file_brace_depth += 1
+        if state.bracket_depth == 0:
+            state.cfg_mode = "block"
+            state.target_brace_depth = state.file_brace_depth - 1
+        return
+    state.file_brace_depth = max(0, state.file_brace_depth - 1)
+    if state.bracket_depth == 0:
+        state.pending_lines.clear()
+        state.cfg_mode = "idle"
+
+
+def _apply_rust_pending_delim(ch: str, state: _RustScanState) -> None:
+    delta = _RUST_PENDING_BRACKET_DELTA.get(ch)
+    if delta is not None:
+        state.bracket_depth = max(0, state.bracket_depth + delta)
+    elif ch in "{}":
+        _apply_rust_pending_brace(ch, state)
+    elif state.bracket_depth == 0 and ch == ";":
+        _commit_rust_pending(state)
+
+
+def _apply_rust_block_delim(ch: str, state: _RustScanState) -> None:
+    if ch == "{":
+        state.file_brace_depth += 1
+    elif ch == "}":
+        state.file_brace_depth = max(0, state.file_brace_depth - 1)
+        if state.file_brace_depth <= state.target_brace_depth:
+            _commit_rust_pending(state)
+
+
+def _apply_rust_idle_char(ch: str, state: _RustScanState) -> None:
+    if ch in " \t\r":
+        return
+    _mark_rust_prod_token(state)
+    if ch == "{":
+        state.file_brace_depth += 1
+    elif ch == "}":
+        state.file_brace_depth = max(0, state.file_brace_depth - 1)
+
+
+def _dispatch_rust_char(ch: str, state: _RustScanState) -> None:
+    if state.cfg_mode == "idle":
+        _apply_rust_idle_char(ch, state)
+    elif state.cfg_mode == "pending":
+        _apply_rust_pending_delim(ch, state)
+    elif state.cfg_mode in ("block", "inner_block"):
+        _apply_rust_block_delim(ch, state)
+
+
+def _match_rust_literal_start(
+    line: str, idx: int, state: _RustScanState
+) -> int | None:
+    if line[idx] == '"':
+        state.in_string = True
+        return idx + 1
+    prev_is_ident = idx > 0 and (line[idx - 1].isalnum() or line[idx - 1] == "_")
+    if prev_is_ident:
+        return None
+    raw_m = _RUST_RAW_STR_RE.match(line, idx)
+    if raw_m is not None:
+        state.raw_hashes = len(raw_m.group(1))
+        return raw_m.end()
+    char_m = _RUST_CHAR_LIT_RE.match(line, idx)
+    return char_m.end() if char_m is not None else None
+
+
+def _find_rust_attr_body_start(line: str, idx: int) -> int | None:
+    if line.startswith("#[", idx):
+        return idx + 2
+    if line.startswith("#![", idx):
+        return idx + 3
+    return None
+
+
+def _advance_rust_attr_quoted(line: str, start: int) -> int:
+    pos, n = start, len(line)
+    while pos < n:
+        ch = line[pos]
+        if ch == "\\":
+            pos += 2
+            continue
+        pos += 1
+        if ch == '"':
+            return pos
+    return pos
+
+
+def _skip_rust_attr(line: str, idx: int) -> int | None:
+    pos = _find_rust_attr_body_start(line, idx)
+    if pos is None:
+        return None
+    depth, n = 1, len(line)
+    while pos < n and depth > 0:
+        ch = line[pos]
+        if ch == '"':
+            pos = _advance_rust_attr_quoted(line, pos + 1)
+            continue
+        depth += _RUST_ATTR_BRACKET_DELTA.get(ch, 0)
+        pos += 1
+    return pos if depth == 0 else None
+
+
+def _enter_rust_inner_cfg_test(state: _RustScanState) -> None:
+    if state.file_brace_depth == 0:
+        if not state.seen_top_level_code:
+            state.cfg_mode = "file"
+        return
+    state.cfg_mode = "inner_block"
+    state.target_brace_depth = state.file_brace_depth - 1
+
+
+def _try_enter_rust_cfg_at(line: str, idx: int, state: _RustScanState) -> int | None:
+    if state.cfg_mode != "idle" or line[idx] != "#":
+        return None
+    match = _RUST_CFG_ATTR_RE.match(line, idx)
+    if match is None or not _is_rust_cfg_test_expr(match.group(2)):
+        return _skip_rust_attr(line, idx)
+    if match.group(1) == "!":
+        _enter_rust_inner_cfg_test(state)
+    else:
+        state.cfg_mode = "pending"
+        state.bracket_depth = 0
+    return match.end()
+
+
+def _consume_rust_literal_or_char(
+    line: str, idx: int, state: _RustScanState
+) -> int:
+    lit_end = _match_rust_literal_start(line, idx, state)
+    if lit_end is not None:
+        if state.cfg_mode == "idle":
+            _mark_rust_prod_token(state)
+        return lit_end
+    _dispatch_rust_char(line[idx], state)
+    return idx + 1
+
+
+def _consume_rust_code_token(line: str, idx: int, state: _RustScanState) -> int:
+    pair = line[idx : idx + 2]
+    if pair == "//":
+        return len(line)
+    if pair == "/*":
+        state.block_comment_depth = 1
+        return idx + 2
+    attr_end = _try_enter_rust_cfg_at(line, idx, state)
+    if attr_end is not None:
+        return attr_end
+    return _consume_rust_literal_or_char(line, idx, state)
+
+
+def _scan_rust_line_tokens(line: str, state: _RustScanState) -> None:
+    idx, n = 0, len(line)
+    while idx < n and state.cfg_mode != "file":
+        if state.block_comment_depth > 0:
+            idx = _consume_rust_block_comment(line, idx, state)
+        elif state.raw_hashes is not None:
+            idx = _consume_rust_raw_string(line, idx, state.raw_hashes, state)
+        elif state.in_string:
+            idx = _consume_rust_quoted(line, idx, state)
+        else:
+            idx = _consume_rust_code_token(line, idx, state)
+
+
+def _record_rust_line_outcome(line_no: int, state: _RustScanState) -> None:
+    if state.line_has_prod:
+        return
+    if state.cfg_mode != "idle":
+        state.pending_lines.append(line_no)
+    elif state.line_closed_cfg:
+        state.test_lines.add(line_no)
+
+
+def find_rust_cfg_test_lines(lines: Sequence[str]) -> set[int]:
+    """Devuelve números de línea (1-based) dentro de bloques #[cfg(test)] en Rust."""
+    state = _RustScanState()
+    for line_no, line in enumerate(lines, start=1):
+        state.line_has_prod = False
+        state.line_closed_cfg = False
+        _scan_rust_line_tokens(line, state)
+        if state.cfg_mode == "file":
+            return set(range(1, len(lines) + 1))
+        _record_rust_line_outcome(line_no, state)
+    return state.test_lines
+
+
+def _filter_rust_cfg_test_change(
+    rel_path: str, change: DiffFileChange, workspace_root: Path | None
+) -> DiffFileChange:
+    if workspace_root is None or not rel_path.endswith(".rs"):
+        return change
+    full_path = workspace_root / rel_path
+    if not full_path.is_file():
+        return change
+    raw_lines = full_path.read_text(encoding="utf-8", errors="replace").splitlines()
+    ignored = find_rust_cfg_test_lines(raw_lines)
+    if not ignored:
+        return change
+    return DiffFileChange(
+        path=change.path,
+        is_new_file=change.is_new_file,
+        added_lines={
+            ln: txt for ln, txt in change.added_lines.items() if ln not in ignored
+        },
+    )
+
+
 def _evaluate_file_metrics(
     changes: dict[str, DiffFileChange],
     cov_map: dict[str, FileCoverageData],
@@ -1192,6 +1493,9 @@ def _evaluate_file_metrics(
             continue
         effective_change = _filter_sh_heredoc_change(
             rel_path, changes[rel_path], workspace_root
+        )
+        effective_change = _filter_rust_cfg_test_change(
+            rel_path, effective_change, workspace_root
         )
         delta = _evaluate_productive_file(
             rel_path, effective_change, cov_map.get(rel_path)

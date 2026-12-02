@@ -40,6 +40,7 @@ import {
 } from '../src/tools/certifyFrameworkParity.js';
 import { certify11xGate } from '../src/tools/certify-gate.js';
 import { auditSecurityStigOwasp } from '../src/tools/security-auditor.js';
+import { collectRustCfgTestLineIndices } from '../src/tools/security-auditor/coreSecRules.js';
 import { isTestFilePath } from '../src/tools/security-auditor/shared.js';
 import { CANONICAL_IGNORED_DIRS } from '../src/utils/ignoredDirs.js';
 import { runAnalyzeEcosystemSpecs } from '../src/tools/analyzeEcosystemSpecs.js';
@@ -704,6 +705,214 @@ describe('Wave 3 Polyglot Ecosystems (dotnet, java, go, flutter, rust)', () => {
         (f) => f.rule_id === 'SEC-03' && f.file === 'bad.rs' && f.message.toLowerCase().includes('unsafe')
       );
       expect(rustUnsafeFindings).toHaveLength(1);
+    });
+
+    it('excludes inline Rust #[cfg(test)] blocks in SEC-03 and SEC-10 while enforcing production code and edge cases', async () => {
+      const rustProj = path.join(tmpDir, 'rust-inline-cfg-test');
+      const fakeTok = ['ghp', '_', 'B'.repeat(24)].join('');
+      const prodLines = [
+        'pub fn prod_before() {',
+        '  let r = r#"',
+        '#[cfg(test)]',
+        'mod fake_inside_raw_string {',
+        '"#;',
+        '  let _ = r;',
+        '  unsafe { prod_raw_ptr(); }',
+        '}',
+        '',
+        '#[cfg(not(test))]',
+        'pub fn prod_not_test() {',
+        '  let _ = Command::new("sh").arg("-c").arg("id");',
+        '}',
+        '',
+        '#[cfg(any(test, feature = "dev"))]',
+        'pub fn prod_any_cfg() {',
+        '  unsafe { any_ptr(); }',
+        '}',
+        '',
+        '#[cfg(test)]',
+        'mod external_tests;',
+        '',
+        '#[cfg(test)]',
+        'const TEST_ARR: [u8; 4] = [0; 4];',
+        '',
+        'pub fn prod_after_semi() {',
+        `  let tok = "${fakeTok}";`,
+        '  let _ = tok;',
+        '}',
+        '',
+        '#[cfg(test)]',
+        '#[allow(clippy::unwrap_used)]',
+        'mod tests {',
+        '  fn helper<\'a>(x: &\'a str) -> &\'a str {',
+        '    let q = "escaped \\" } brace";',
+        '    let raw = r##"raw } "##;',
+        "    let c1 = '}';",
+        "    let c2 = '\\'';",
+        '    /* outer /* nested } comment */ still comment } */',
+        '    // line comment with }',
+        '    let _ = (q, raw, c1, c2);',
+        '    let _ = Command::new("sh").arg("-c").arg("echo test");',
+        '    unsafe { std::ptr::null::<u8>().read(); }',
+        `    let test_tok = "${fakeTok}";`,
+        '    let _ = test_tok;',
+        '    x',
+        '  }',
+        '}',
+        '',
+        '#[cfg(all(unix, not(windows), test))]',
+        'fn inline_test_fn() {',
+        '  unsafe { all_test_only(); }',
+        '}',
+        '',
+        'pub fn prod_after_block() {',
+        '  let _foo_r = 1;',
+        '  unsafe { after_block_ptr(); }',
+        '}',
+      ];
+      writeFile(rustProj, 'src/lib.rs', prodLines.join('\n'));
+      writeFile(
+        rustProj,
+        'src/file_level_tests.rs',
+        [
+          '#![cfg(test)]',
+          'fn test_only_file() {',
+          '  unsafe { file_wide_test(); }',
+          `  let tok = "${fakeTok}";`,
+          '  let _ = tok;',
+          '}',
+        ].join('\n')
+      );
+
+      const fileWideIndices = collectRustCfgTestLineIndices([
+        '#![cfg(test)]',
+        'fn f() {}',
+      ]);
+      expect(Array.from(fileWideIndices)).toEqual([0, 1]);
+
+      const sec = await auditSecurityStigOwasp(rustProj, { maxFindings: 100 });
+      const libFindings = sec.findings.filter((f) => f.file === 'src/lib.rs');
+      const sec03Lines = libFindings
+        .filter((f) => f.rule_id === 'SEC-03')
+        .map((f) => f.line)
+        .sort((a, b) => a - b);
+      const sec10Lines = libFindings.filter((f) => f.rule_id === 'SEC-10').map((f) => f.line);
+
+      // Production findings MUST still trigger (lines 7, 12, 17, 57 for SEC-03 and line 27 for SEC-10)
+      expect(sec03Lines).toEqual([7, 12, 17, 57]);
+      expect(sec10Lines).toEqual([27]);
+
+      // Entire #![cfg(test)] file produces 0 SEC-03 / SEC-10 findings
+      expect(sec.findings.filter((f) => f.file === 'src/file_level_tests.rs')).toHaveLength(0);
+    });
+
+    it('fails closed on unclosed #[cfg(test)], scopes nested #![cfg(test)], and handles stacked/same-line edge cases', async () => {
+      const rustProj = path.join(tmpDir, 'rust-hardened-cfg-test');
+      const fakeTok = ['ghp', '_', 'C'.repeat(24)].join('');
+
+      // 1. Unclosed #[cfg(test)] fails closed so production code below is still flagged
+      writeFile(
+        rustProj,
+        'src/unclosed.rs',
+        [
+          '#[cfg(test)]',
+          'mod broken {',
+          '  fn t() {}',
+          'pub fn prod_hidden() { unsafe { danger(); } }',
+        ].join('\n')
+      );
+
+      // 2. Nested #![cfg(test)] scopes ONLY to enclosing module, never outer production code
+      writeFile(
+        rustProj,
+        'src/nested_inner.rs',
+        [
+          'pub fn prod_before() { unsafe { before_ptr(); } }',
+          'mod inner {',
+          '  #![cfg(test)]',
+          '  fn ok_in_test() { unsafe { test_ptr(); } }',
+          '}',
+          'pub fn prod_after() { let _ = Command::new("sh"); }',
+        ].join('\n')
+      );
+
+      // 3. Late top-level #![cfg(test)] appended after production code fails closed
+      writeFile(
+        rustProj,
+        'src/late_inner.rs',
+        [
+          'pub fn prod_first() { let r#type = 1; let _ = r#type; unsafe { late_ptr(); } }',
+          '#[allow(',
+          '  dead_code',
+          ')]',
+          '#[doc = "unclosed',
+          '#![cfg(test)]',
+        ].join('\n')
+      );
+
+      // 4. Stacked attributes, inline comments, nested brackets in attr strings, attributed secret, and same-line prod bypass checks
+      writeFile(
+        rustProj,
+        'src/stacked_and_sameline.rs',
+        [
+          '// SPDX',
+          '#[allow(dead_code)] #[my_attr([1, 2])] #[doc = "[x] \\"y\\""] #[cfg(test)] mod stacked_tests {',
+          '  fn t() { unsafe { ok_stacked(); } }',
+          '} // end stacked',
+          '/* comment */ #[cfg(all ( test , unix ))] #[my_attr({a})] mod spaced_tests {',
+          '  fn t() { let _ = Command::new("sh"); }',
+          '}',
+          '#[cfg(test)] fn one_line_test() {} pub fn prod_same_line() { unsafe { same_line_ptr(); } }',
+          '#[cfg(test)]',
+          'mod closed_then_prod {',
+          '  fn t() { unsafe { ok_inside(); } }',
+          '} pub fn prod_after_close() { let _ = Command::new("sh"); }',
+          '#[cfg_attr(test, allow(dead_code))]',
+          'pub fn prod_cfg_attr() { unsafe { cfg_attr_ptr(); } }',
+          `#[allow(dead_code)] const LEAKED: &str = "${fakeTok}";`,
+          'mod outer {',
+          '  #[cfg(test)]',
+          '  mod inner_cfg {',
+          '    fn t() { unsafe { ok_nested_mod(); } }',
+          '  }',
+          '  #[cfg(test)]',
+          '}',
+        ].join('\n')
+      );
+
+      // Top-level #![cfg(test)] after comments + inner attributes excludes full file
+      expect(
+        Array.from(
+          collectRustCfgTestLineIndices([
+            '// SPDX',
+            '#![allow(unused)]',
+            '#![cfg(test)]',
+            'fn only_test() {}',
+          ])
+        )
+      ).toEqual([0, 1, 2, 3]);
+      // Standalone single-line #[cfg(test)] item after string literal line
+      expect(
+        Array.from(
+          collectRustCfgTestLineIndices([
+            'const S: &str = "hi";',
+            '#[cfg(test)] fn helper() {}',
+          ])
+        )
+      ).toEqual([1]);
+
+      const sec = await auditSecurityStigOwasp(rustProj, { maxFindings: 100 });
+      const byFile = (file: string, ruleId = 'SEC-03') =>
+        sec.findings
+          .filter((f) => f.file === file && f.rule_id === ruleId)
+          .map((f) => f.line)
+          .sort((a, b) => a - b);
+
+      expect(byFile('src/unclosed.rs')).toEqual([4]);
+      expect(byFile('src/nested_inner.rs')).toEqual([1, 6]);
+      expect(byFile('src/late_inner.rs')).toEqual([1]);
+      expect(byFile('src/stacked_and_sameline.rs')).toEqual([8, 12, 14]);
+      expect(byFile('src/stacked_and_sameline.rs', 'SEC-10')).toEqual([15]);
     });
   });
 

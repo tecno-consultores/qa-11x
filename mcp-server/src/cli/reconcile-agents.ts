@@ -6,9 +6,10 @@ import * as path from 'node:path';
 import { CONNECTOR_START_MARKER, CONNECTOR_END_MARKER } from './init-agents-md.js';
 import { resolveSafeProjectPath } from '../security/workspacePathValidator.js';
 import {
+  type ResolvedCliLang,
+  extractValidatedLangFlag,
   hasHelpFlag,
   resolveCliProjectPath,
-  stripValidatedLangFlags,
 } from './cliArgHelpers.js';
 import { renderSubcommandHelpText, resolveCliHelpLang } from './commandCatalog.js';
 import { pickAt } from '../utils/diagnosticFormatter.js';
@@ -875,22 +876,29 @@ function executeReconcileAgentsGovernance(options: {
   };
 }
 
+function formatMissingReconcileFlag(flag: string, isEn: boolean): string {
+  return isEn
+    ? `Missing required value for option '${flag}'.`
+    : `Falta el valor requerido para la opción '${flag}'.`;
+}
+
 function readNamedFlagValue(
   args: readonly string[],
   index: number,
-  arg: string,
-  flagNames: readonly string[]
+  flagNames: readonly string[],
+  isEn: boolean
 ): { value: string; step: number } | null {
+  const arg = pickAt(args, index);
   for (const flag of flagNames) {
     if (arg.startsWith(`${flag}=`)) {
       const inlineValue = arg.slice(flag.length + 1).trim();
-      if (!inlineValue) throw new Error(`Falta el valor requerido para la opción '${flag}'.`);
+      if (!inlineValue) throw new Error(formatMissingReconcileFlag(flag, isEn));
       return { value: inlineValue, step: 0 };
     }
     if (arg === flag) {
       const nextValue = args[index + 1]?.trim();
       if (!nextValue || nextValue.startsWith('-')) {
-        throw new Error(`Falta el valor requerido para la opción '${flag}'.`);
+        throw new Error(formatMissingReconcileFlag(flag, isEn));
       }
       return { value: nextValue, step: 1 };
     }
@@ -912,6 +920,7 @@ export interface ParsedReconcileAgentsArgs {
   readonly apply?: boolean;
   readonly allowDirty?: boolean;
   readonly json?: boolean;
+  readonly lang?: ResolvedCliLang;
 }
 
 interface MutableReconcileParseState {
@@ -924,6 +933,7 @@ interface MutableReconcileParseState {
   apply: boolean;
   allowDirty: boolean;
   json: boolean;
+  readonly isEn: boolean;
 }
 
 const RECONCILE_BOOL_FLAGS: Readonly<Record<string, (s: MutableReconcileParseState) => void>> =
@@ -945,6 +955,34 @@ const RECONCILE_BOOL_FLAGS: Readonly<Record<string, (s: MutableReconcileParseSta
     },
   });
 
+function assignReconcilePositional(trimmedArg: string, state: MutableReconcileParseState): number {
+  if (!trimmedArg) {
+    throw new Error(
+      state.isEn
+        ? 'Empty positional argument in reconcile-agents: provide a valid directory path.'
+        : 'Argumento posicional vacío en reconcile-agents: indica una ruta de directorio válida.'
+    );
+  }
+  if (trimmedArg.startsWith('-')) {
+    throw new Error(
+      state.isEn
+        ? `Unknown CLI option in reconcile-agents: '${trimmedArg}'. Run with --help to view valid options.`
+        : `Opción CLI desconocida en reconcile-agents: '${trimmedArg}'. Ejecuta con --help para ver las opciones válidas.`
+    );
+  }
+  if (state.hasPositionalDir) {
+    throw new Error(
+      state.isEn
+        ? `Unexpected positional argument in reconcile-agents: '${trimmedArg}'.`
+        : `Argumento posicional inesperado en reconcile-agents: '${trimmedArg}'.`
+    );
+  }
+  state.projectPath = trimmedArg;
+  state.hasPositionalDir = true;
+  state.hasExplicitProjectPath = true;
+  return 0;
+}
+
 function applyReconcileToken(
   args: readonly string[],
   index: number,
@@ -958,35 +996,18 @@ function applyReconcileToken(
     boolHandler(state);
     return 0;
   }
-  const pathOpt = readNamedFlagValue(args, index, arg, ['--project-path', '--dir', '-p']);
+  const pathOpt = readNamedFlagValue(args, index, ['--project-path', '--dir', '-p'], state.isEn);
   if (pathOpt) {
     state.projectPath = pathOpt.value;
     state.hasExplicitProjectPath = true;
     return pathOpt.step;
   }
-  const scanOpt = readNamedFlagValue(args, index, arg, ['--scan-workspaces']);
+  const scanOpt = readNamedFlagValue(args, index, ['--scan-workspaces'], state.isEn);
   if (scanOpt) {
     state.scanWorkspaces = scanOpt.value;
     return scanOpt.step;
   }
-  const trimmedArg = arg.trim();
-  if (!trimmedArg) {
-    throw new Error(
-      'Argumento posicional vacío en reconcile-agents: indica una ruta de directorio válida.'
-    );
-  }
-  if (trimmedArg.startsWith('-')) {
-    throw new Error(
-      `Opción CLI desconocida en reconcile-agents: '${trimmedArg}'. Ejecuta con --help para ver las opciones válidas.`
-    );
-  }
-  if (state.hasPositionalDir) {
-    throw new Error(`Argumento posicional inesperado en reconcile-agents: '${trimmedArg}'.`);
-  }
-  state.projectPath = trimmedArg;
-  state.hasPositionalDir = true;
-  state.hasExplicitProjectPath = true;
-  return 0;
+  return assignReconcilePositional(arg.trim(), state);
 }
 
 export function parseReconcileAgentsArgs(
@@ -1000,6 +1021,11 @@ export function parseReconcileAgentsArgs(
       help: true,
     };
   }
+  const { cleanArgs: normalizedArgs, resolvedLang } = extractValidatedLangFlag(args, {
+    defaultLang: 'es',
+    env: { QA_OUTPUT_LANG: process.env.QA_OUTPUT_LANG },
+  });
+  const isEn = resolvedLang === 'en';
   const state: MutableReconcileParseState = {
     projectPath: defaultCwd,
     hasExplicitProjectPath: false,
@@ -1009,14 +1035,16 @@ export function parseReconcileAgentsArgs(
     apply: false,
     allowDirty: false,
     json: false,
+    isEn,
   };
-  const normalizedArgs = stripValidatedLangFlags(args);
   for (let i = 0; i < normalizedArgs.length; i++) {
     i += applyReconcileToken(normalizedArgs, i, state);
   }
   if (state.scanWorkspaces !== undefined && state.hasExplicitProjectPath) {
     throw new Error(
-      "Las opciones '--scan-workspaces' y '--project-path'/'--dir'/'-p' (o directorio posicional) son mutuamente excluyentes."
+      isEn
+        ? "Options '--scan-workspaces' and '--project-path'/'--dir'/'-p' (or positional directory) are mutually exclusive."
+        : "Las opciones '--scan-workspaces' y '--project-path'/'--dir'/'-p' (o directorio posicional) son mutuamente excluyentes."
     );
   }
   const resolvedScanWorkspaces =
@@ -1035,7 +1063,38 @@ export function parseReconcileAgentsArgs(
     ...(state.apply ? { apply: true } : {}),
     ...(state.allowDirty ? { allowDirty: true } : {}),
     ...(state.json ? { json: true } : {}),
+    ...(isEn ? { lang: 'en' as const } : {}),
   };
+}
+
+function logReconcileCliSummary(
+  log: (message: string) => void,
+  result: ReconcileAgentsResult,
+  isEn: boolean
+): void {
+  log(
+    isEn
+      ? `✔ [Reconcile 11X] ${result.removed_duplicate_sections_count} duplicate section(s) pruned, ${result.preserved_domain_sections_count} domain section(s) preserved.`
+      : `✔ [Reconcile 11X] ${result.removed_duplicate_sections_count} sección(es) duplicada(s) podada(s), ${result.preserved_domain_sections_count} sección(es) de dominio preservada(s).`
+  );
+  if (result.domain_rules_file) {
+    log(
+      isEn
+        ? `ℹ Domain rules isolated at: ${result.domain_rules_file}`
+        : `ℹ Reglas de dominio aisladas en: ${result.domain_rules_file}`
+    );
+  }
+  if (result.backup_dir) {
+    log(
+      isEn
+        ? `ℹ Backup created at: ${result.backup_dir}`
+        : `ℹ Respaldo creado en: ${result.backup_dir}`
+    );
+  }
+  for (const adv of result.advisories ?? []) log(`⚠️ ${adv}`);
+  for (const cmd of result.suggested_git_commands ?? []) {
+    log(isEn ? `💡 Suggested (read-only): ${cmd}` : `💡 Sugerido (solo lectura): ${cmd}`);
+  }
 }
 
 export async function runReconcileAgentsCli(
@@ -1055,6 +1114,7 @@ export async function runReconcileAgentsCli(
       allowDirty: Boolean(parsed.allowDirty),
       pruneBridges: Boolean(parsed.pruneBridges),
       json: Boolean(parsed.json),
+      lang: parsed.lang,
       log,
       deps: {
         isUpstreamRepo: isUpstreamBlueprintsRepo,
@@ -1072,11 +1132,5 @@ export async function runReconcileAgentsCli(
     log(JSON.stringify(result, null, 2));
     return;
   }
-  log(
-    `✔ [Reconcile 11X] ${result.removed_duplicate_sections_count} sección(es) duplicada(s) podada(s), ${result.preserved_domain_sections_count} sección(es) de dominio preservada(s).`
-  );
-  if (result.domain_rules_file) log(`ℹ Reglas de dominio aisladas en: ${result.domain_rules_file}`);
-  if (result.backup_dir) log(`ℹ Respaldo creado en: ${result.backup_dir}`);
-  for (const adv of result.advisories ?? []) log(`⚠️ ${adv}`);
-  for (const cmd of result.suggested_git_commands ?? []) log(`💡 Sugerido (solo lectura): ${cmd}`);
+  logReconcileCliSummary(log, result, parsed.lang === 'en');
 }

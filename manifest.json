@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0.0",
   "blueprint_version": "3.14.0",
-  "generated_at_utc": "2026-12-02T14:12:40Z",
+  "generated_at_utc": "2026-12-02T15:26:31Z",
   "repository": "tecno-consultores/qa-11x",
   "default_branch": "main",
   "raw_base_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main",
@@ -168,8 +168,8 @@
           "path": "dotnet/Makefile.example",
           "target_name": "Makefile",
           "merge_strategy": "surgical_merge",
-          "sha256": "6135175897d4b7de7d941b955e85d2fd2fb9cb7143f08137b12ce61f803f617e",
-          "size_bytes": 7483
+          "sha256": "597c6f5b3473d38e4bc741d1357dd8f600d8cb9ceb70491c15173dc946320ed3",
+          "size_bytes": 7533
         },
         {
           "path": "dotnet/docker-compose.qa.yml",
@@ -377,8 +377,8 @@
           "path": "go/Makefile.example",
           "target_name": "Makefile",
           "merge_strategy": "surgical_merge",
-          "sha256": "4278e08a40fc1998e038606c377d9dc240654ffb645edfc0be77208d783c01fe",
-          "size_bytes": 7053
+          "sha256": "d8a3d419ec33c02dc91d1a4ecc4c4e6f605efc4fd7d03f2b63bad93af66f08c8",
+          "size_bytes": 7057
         },
         {
           "path": "go/docker-compose.qa.yml",
@@ -1626,8 +1626,8 @@
       "path": ".agents/scripts/verify_diff_coverage.py",
       "target_name": ".agents/scripts/verify_diff_coverage.py",
       "merge_strategy": "overwrite_executable",
-      "sha256": "8f55015bc66f806fcf95be94c02f5291ccd90388a40cf4bede44e7a1f8db4aab",
-      "size_bytes": 44988
+      "sha256": "715763dfba4632fde88db5b612bfaa253c4e7db5d1bb902db1cfdc980fe97819",
+      "size_bytes": 54583
     },
     {
       "path": ".agents/scripts/verify_docs_invariants.py",

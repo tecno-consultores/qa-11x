@@ -102,14 +102,19 @@ const INSTALL_SKILL_KNOWN_FLAGS: readonly string[] = [
 
 function resolveInstallErrorLang(args: readonly string[]): ResolvedCliLang {
   try {
-    return extractValidatedLangFlag(args, { defaultLang: 'es' }).resolvedLang;
+    return extractValidatedLangFlag(args, {
+      defaultLang: 'es',
+      env: { QA_OUTPUT_LANG: process.env.QA_OUTPUT_LANG },
+    }).resolvedLang;
   } catch {
     return 'es';
   }
 }
 
-function formatMissingInstallOption(flag: string): string {
-  return `Falta el valor requerido para la opción '${flag}'.`;
+function createMissingInstallOptionFormatter(lang: ResolvedCliLang): (flag: string) => string {
+  return lang === 'en'
+    ? (flag: string) => `Missing required value for option '${flag}'.`
+    : (flag: string) => `Falta el valor requerido para la opción '${flag}'.`;
 }
 
 function formatInstallUnknownOption(arg: string, lang: ResolvedCliLang): string {
@@ -134,7 +139,12 @@ function validateSingleInstallToken(
   if (INSTALL_SKILL_BOOL_FLAGS.has(arg)) {
     return 0;
   }
-  const valFlag = matchFlagValue(args, index, INSTALL_SKILL_VALUE_FLAGS, formatMissingInstallOption);
+  const valFlag = matchFlagValue(
+    args,
+    index,
+    INSTALL_SKILL_VALUE_FLAGS,
+    createMissingInstallOptionFormatter(lang)
+  );
   if (valFlag) {
     return valFlag.consumed;
   }
@@ -170,9 +180,10 @@ function validateAndParseInstallSkillArgs(args: string[]): InstallSkillCliOption
 
 function findLastFlagValue(args: readonly string[], flags: readonly string[]): string | undefined {
   const allowed = new Set(flags);
+  const formatMissing = createMissingInstallOptionFormatter('es');
   let found: string | undefined;
   for (let i = 0; i < args.length; i++) {
-    const matched = matchFlagValue(args, i, allowed, formatMissingInstallOption);
+    const matched = matchFlagValue(args, i, allowed, formatMissing);
     if (matched) {
       found = matched.value;
       i += matched.consumed;
@@ -192,9 +203,10 @@ function parseProjectPathArg(args: string[]): string | undefined {
 // eslint-disable-next-line sonarjs/function-return-type -- AgentsTargetSpec intentionally unions 'auto' | 'all' modes with SupportedAiAgentId[]
 export function parseAgentsArg(args: string[]): AgentsTargetSpec | undefined {
   const allowed = new Set(['--agents', '-a']);
+  const formatMissing = createMissingInstallOptionFormatter('es');
   let latestValue: string | undefined;
   for (let i = 0; i < args.length; i++) {
-    const matched = matchFlagValue(args, i, allowed, formatMissingInstallOption);
+    const matched = matchFlagValue(args, i, allowed, formatMissing);
     if (matched) {
       latestValue = matched.value;
     }
@@ -398,6 +410,7 @@ interface WriteDownloadedSkillsInput {
   readonly workspaceCwd: string;
   readonly homeDir: string;
   readonly log: (message: string) => void;
+  readonly isEn?: boolean;
 }
 
 function validateSkillDestDir(dest: string, workspaceCwd: string, homeDir: string): string {
@@ -422,6 +435,7 @@ function writeDownloadedSkills(input: WriteDownloadedSkillsInput): void {
     workspaceCwd,
     homeDir,
     log,
+    isEn = false,
   } = input;
   for (const dest of destDirs) {
     const confinementRoot = validateSkillDestDir(dest, workspaceCwd, homeDir);
@@ -436,7 +450,11 @@ function writeDownloadedSkills(input: WriteDownloadedSkillsInput): void {
     }
     pruneRetiredFilesInCanonicalSkillDirs(dest, manifestRelSkillPaths, confinementRoot);
     writeVersionStamp(dest, blueprintVersion, undefined, confinementRoot);
-    log(`✅ Skills instaladas con éxito en: ${dest}`);
+    log(
+      isEn
+        ? `✅ Skills installed successfully in: ${dest}`
+        : `✅ Skills instaladas con éxito en: ${dest}`
+    );
   }
 }
 
@@ -495,11 +513,17 @@ async function mergeExistingScriptEntry(
   }
 }
 
+interface ScriptWriteContext {
+  readonly cwd: string;
+  readonly log: (message: string) => void;
+  readonly isEn: boolean;
+}
+
 function protectCustomRepoScript(
   fullPath: string,
   targetRel: string,
   content: string,
-  log: (message: string) => void
+  ctx: Pick<ScriptWriteContext, 'log' | 'isEn'>
 ): boolean {
   if (!targetRel.startsWith('scripts/') || !fs.existsSync(fullPath)) {
     return false;
@@ -513,8 +537,10 @@ function protectCustomRepoScript(
   assertNotSymlinkPath(incomingPath);
   fs.writeFileSync(incomingPath, content, UTF8);
   fs.chmodSync(incomingPath, 0o600);
-  log(
-    `⚠️ [Scripts 11X] '${targetRel}' tiene personalizaciones locales y se preservó; revisa '${targetRel}.11x-incoming' (usa .agents/limpieza.local.sh para extensiones persistentes).`
+  ctx.log(
+    ctx.isEn
+      ? `⚠️ [Scripts 11X] '${targetRel}' has local customizations and was preserved; review '${targetRel}.11x-incoming' (use .agents/limpieza.local.sh for persistent extensions).`
+      : `⚠️ [Scripts 11X] '${targetRel}' tiene personalizaciones locales y se preservó; revisa '${targetRel}.11x-incoming' (usa .agents/limpieza.local.sh para extensiones persistentes).`
   );
   return true;
 }
@@ -546,22 +572,21 @@ async function handleSpecialScriptStrategy(
 }
 
 async function writeScriptEntry(
-  cwd: string,
+  ctx: ScriptWriteContext,
   entry: ManifestFileEntry,
-  content: string,
-  log: (message: string) => void
+  content: string
 ): Promise<void> {
   const targetRel = entry.target_name || entry.path;
-  const fullPath = resolveSafeChildPath(cwd, targetRel);
-  assertNoSymlinkSegments(cwd, targetRel);
+  const fullPath = resolveSafeChildPath(ctx.cwd, targetRel);
+  assertNoSymlinkSegments(ctx.cwd, targetRel);
   const parentDir = path.dirname(fullPath);
   if (!fs.existsSync(parentDir)) {
     fs.mkdirSync(parentDir, { recursive: true });
   }
-  if (await handleSpecialScriptStrategy(cwd, entry, fullPath, content)) {
+  if (await handleSpecialScriptStrategy(ctx.cwd, entry, fullPath, content)) {
     return;
   }
-  if (protectCustomRepoScript(fullPath, targetRel, content, log)) {
+  if (protectCustomRepoScript(fullPath, targetRel, content, ctx)) {
     return;
   }
   writeScriptWithBak(fullPath, content);
@@ -581,24 +606,27 @@ function selectScriptEntries(manifest: Manifest): ManifestFileEntry[] {
 }
 
 async function installIncludedScripts(
-  cwd: string,
+  ctx: ScriptWriteContext,
   manifest: Manifest,
-  fetcher: GitHubFetcher,
-  log: (message: string) => void = console.log
+  fetcher: GitHubFetcher
 ): Promise<void> {
   const scriptEntries = selectScriptEntries(manifest);
   if (scriptEntries.length === 0) {
     return;
   }
 
-  assertNoSymlinkSegments(cwd, path.join(AGENTS_DIR_NAME, 'scripts'));
+  assertNoSymlinkSegments(ctx.cwd, path.join(AGENTS_DIR_NAME, 'scripts'));
   for (const entry of scriptEntries) {
     const content = await fetcher.fetchFileContent(entry.path, entry.sha256);
-    await writeScriptEntry(cwd, entry, content, log);
+    await writeScriptEntry(ctx, entry, content);
   }
-  assertNoSymlinkSegments(cwd, AGENTS_DIR_NAME);
-  writeVersionStamp(path.join(cwd, AGENTS_DIR_NAME), manifest.blueprint_version, undefined, cwd);
-  log(`✔ [Scripts 11X] ${scriptEntries.length} scripts y archivos comunes instalados [0o755].`);
+  assertNoSymlinkSegments(ctx.cwd, AGENTS_DIR_NAME);
+  writeVersionStamp(path.join(ctx.cwd, AGENTS_DIR_NAME), manifest.blueprint_version, undefined, ctx.cwd);
+  ctx.log(
+    ctx.isEn
+      ? `✔ [Scripts 11X] ${scriptEntries.length} scripts and common files installed [0o755].`
+      : `✔ [Scripts 11X] ${scriptEntries.length} scripts y archivos comunes instalados [0o755].`
+  );
 }
 
 interface DryRunPlanContext {
@@ -612,20 +640,48 @@ interface DryRunPlanContext {
   readonly log: (message: string) => void;
 }
 
+interface DryRunTextLabels {
+  readonly planTitle: (version: string) => string;
+  readonly dests: (count: number, joined: string) => string;
+  readonly skillFiles: (count: number) => string;
+  readonly connector: (agent: string, dest: string) => string;
+  readonly scripts: (count: number) => string;
+  readonly agentsMd: (action: string, dest: string) => string;
+}
+
+const DRY_RUN_LABELS: Readonly<Record<'en' | 'es', DryRunTextLabels>> = {
+  en: {
+    planTitle: (v) => `🔍 [DRY-RUN] install-skill plan (v${v}):`,
+    dests: (n, joined) => `  - Skill destinations (${n}): ${joined}`,
+    skillFiles: (n) => `  - Planned skill files: ${n}`,
+    connector: (agent, dest) => `  - Would update global connector (${agent}) at ${dest}`,
+    scripts: (n) => `  - Planned scripts/common files: ${n}`,
+    agentsMd: (action, dest) => `  - Planned AGENTS.md (${action}) at ${dest}`,
+  },
+  es: {
+    planTitle: (v) => `🔍 [DRY-RUN] Plan install-skill (v${v}):`,
+    dests: (n, joined) => `  - Destinos de skills (${n}): ${joined}`,
+    skillFiles: (n) => `  - Archivos de skills planificados: ${n}`,
+    connector: (agent, dest) => `  - Actualizaría conector global (${agent}) en ${dest}`,
+    scripts: (n) => `  - Scripts/archivos comunes planificados: ${n}`,
+    agentsMd: (action, dest) => `  - AGENTS.md planificado (${action}) en ${dest}`,
+  },
+};
+
 async function executeDryRunPlan(ctx: DryRunPlanContext): Promise<void> {
   const { opts, cwd, homeDir, inHomeDir, destDirs, skillCount, manifest, log } = ctx;
-  log(`🔍 [DRY-RUN] Plan install-skill (v${manifest.blueprint_version}):`);
-  log(`  - Destinos de skills (${destDirs.length}): ${destDirs.join(', ')}`);
-  log(`  - Archivos de skills planificados: ${skillCount}`);
+  const labels = DRY_RUN_LABELS[opts.lang === 'en' ? 'en' : 'es'];
+  log(labels.planTitle(manifest.blueprint_version));
+  log(labels.dests(destDirs.length, destDirs.join(', ')));
+  log(labels.skillFiles(skillCount));
   const connectorPlans = syncGlobalAgentConnectors(homeDir, true, opts.explicitLang, opts.targetArg);
   for (const entry of connectorPlans) {
     if (entry.updated) {
-      log(`  - Actualizaría conector global (${entry.agent}) en ${entry.path}`);
+      log(labels.connector(entry.agent, entry.path));
     }
   }
   if (!inHomeDir && opts.includeScripts) {
-    const plannedScripts = selectScriptEntries(manifest);
-    log(`  - Scripts/archivos comunes planificados: ${plannedScripts.length}`);
+    log(labels.scripts(selectScriptEntries(manifest).length));
   }
   if (!inHomeDir && opts.initAgents) {
     const initPlan = await initOrAppendAgentsMd({
@@ -634,7 +690,7 @@ async function executeDryRunPlan(ctx: DryRunPlanContext): Promise<void> {
       ...(opts.explicitLang !== undefined ? { lang: opts.explicitLang } : {}),
       ...(opts.agents !== undefined ? { agents: opts.agents } : {}),
     });
-    log(`  - AGENTS.md planificado (${initPlan.action}) en ${initPlan.agents_md_path}`);
+    log(labels.agentsMd(initPlan.action, initPlan.agents_md_path));
   }
 }
 
@@ -664,8 +720,11 @@ async function runPreReconcileIfEnabled(
   }
   const recRes = await reconcileAgentsGovernance({ projectPath: cwd, dryRun: opts.dryRun });
   const recPrefix = opts.dryRun ? '🔍 [DRY-RUN Reconcile 11X]' : '✔ [Reconcile 11X]';
+  const isEn = opts.lang === 'en';
   log(
-    `${recPrefix} ${recRes.removed_duplicate_sections_count} sección(es) duplicada(s) podada(s), ${recRes.preserved_domain_sections_count} sección(es) de dominio preservada(s).`
+    isEn
+      ? `${recPrefix} ${recRes.removed_duplicate_sections_count} duplicate section(s) pruned, ${recRes.preserved_domain_sections_count} domain section(s) preserved.`
+      : `${recPrefix} ${recRes.removed_duplicate_sections_count} sección(es) duplicada(s) podada(s), ${recRes.preserved_domain_sections_count} sección(es) de dominio preservada(s).`
   );
 }
 
@@ -696,7 +755,12 @@ async function runOptionalInitAgentsHook(
     ...(opts.explicitLang !== undefined ? { lang: opts.explicitLang } : {}),
     ...(opts.agents !== undefined ? { agents: opts.agents } : {}),
   });
-  log(`✔ [AGENTS.md] Conector procesado (${initResult.action}) en ${initResult.agents_md_path}`);
+  const isEn = opts.lang === 'en';
+  log(
+    isEn
+      ? `✔ [AGENTS.md] Connector processed (${initResult.action}) at ${initResult.agents_md_path}`
+      : `✔ [AGENTS.md] Conector procesado (${initResult.action}) en ${initResult.agents_md_path}`
+  );
 }
 
 async function runProjectInstallHooks(params: {
@@ -706,12 +770,12 @@ async function runProjectInstallHooks(params: {
   readonly resolvedFetcher: GitHubFetcher;
   readonly log: (message: string) => void;
 }): Promise<void> {
+  const isEn = params.opts.lang === 'en';
   if (params.opts.includeScripts) {
     await installIncludedScripts(
-      params.cwd,
+      { cwd: params.cwd, log: params.log, isEn },
       params.manifest,
-      params.resolvedFetcher,
-      params.log
+      params.resolvedFetcher
     );
   }
   await runOptionalInitAgentsHook(params.opts, params.cwd, params.log);
@@ -721,7 +785,9 @@ async function runProjectInstallHooks(params: {
     const consolidated = consolidateLooseBackups(params.cwd, false, backupDir);
     if (consolidated.consolidatedBackups.length > 0) {
       params.log(
-        `✔ [Reconcile 11X] ${consolidated.consolidatedBackups.length} respaldo(s) suelto(s) consolidado(s) en ${backupDir}.`
+        isEn
+          ? `✔ [Reconcile 11X] ${consolidated.consolidatedBackups.length} loose backup(s) consolidated in ${backupDir}.`
+          : `✔ [Reconcile 11X] ${consolidated.consolidatedBackups.length} respaldo(s) suelto(s) consolidado(s) en ${backupDir}.`
       );
     }
   }
@@ -741,7 +807,9 @@ async function applyPostSkillInstallSteps(params: {
   const wantsProjectFiles = opts.includeScripts || opts.initAgents || opts.reconcile;
   if (inHomeDir && wantsProjectFiles) {
     log(
-      `ℹ️ [Modo Global $HOME] Omitiendo escritura de archivos de proyecto (AGENTS.md, scripts/, .agents/, lefthook.yml) en el directorio personal (${homeDir}).`
+      opts.lang === 'en'
+        ? `ℹ️ [Global $HOME Mode] Skipping project file writes (AGENTS.md, scripts/, .agents/, lefthook.yml) in home directory (${homeDir}).`
+        : `ℹ️ [Modo Global $HOME] Omitiendo escritura de archivos de proyecto (AGENTS.md, scripts/, .agents/, lefthook.yml) en el directorio personal (${homeDir}).`
     );
     return;
   }
@@ -749,14 +817,19 @@ async function applyPostSkillInstallSteps(params: {
 }
 
 async function loadManifestSkillEntries(
-  resolvedFetcher: GitHubFetcher
+  resolvedFetcher: GitHubFetcher,
+  isEn = false
 ): Promise<{ readonly manifest: Manifest; readonly skillEntries: ManifestFileEntry[] }> {
   const manifest = await resolvedFetcher.fetchManifest();
   const skillEntries = manifest.agent_governance_files.filter((f) =>
     f.path.startsWith(SKILLS_PREFIX)
   );
   if (skillEntries.length === 0) {
-    throw new Error('No se encontraron archivos de skills en manifest.json.');
+    throw new Error(
+      isEn
+        ? 'No skill files found in manifest.json.'
+        : 'No se encontraron archivos de skills en manifest.json.'
+    );
   }
   return { manifest, skillEntries };
 }
@@ -779,6 +852,7 @@ export async function runInstallSkillCli(
   }
 
   const opts = validateAndParseInstallSkillArgs(args);
+  const isEn = opts.lang === 'en';
   const errorLang = resolveInstallErrorLang(args);
   assertValidSkillTarget(opts.targetArg, errorLang);
   const resolvedFetcher = fetcher || new GitHubFetcher();
@@ -788,7 +862,7 @@ export async function runInstallSkillCli(
   const inHomeDir = isHomeDirectory(homeDir, cwd);
 
   const destDirs = resolveDestinationDirs(opts.targetArg, homeDir, cwd, errorLang);
-  const { manifest, skillEntries } = await loadManifestSkillEntries(resolvedFetcher);
+  const { manifest, skillEntries } = await loadManifestSkillEntries(resolvedFetcher, isEn);
   await runPreReconcileIfEnabled(opts, cwd, inHomeDir, log);
 
   if (opts.dryRun) {
@@ -807,7 +881,11 @@ export async function runInstallSkillCli(
 
   const downloadedFiles = await fetchVerifiedSkillFiles(resolvedFetcher, skillEntries);
   const manifestRelSkillPaths = new Set(downloadedFiles.map((item) => item.relSkillPath));
-  log(`✔ [Skills 11X] ${downloadedFiles.length} archivos verificados con SHA-256 (DISA STIG V-222513).`);
+  log(
+    isEn
+      ? `✔ [Skills 11X] ${downloadedFiles.length} files verified with SHA-256 (DISA STIG V-222513).`
+      : `✔ [Skills 11X] ${downloadedFiles.length} archivos verificados con SHA-256 (DISA STIG V-222513).`
+  );
   writeDownloadedSkills({
     destDirs,
     files: downloadedFiles,
@@ -816,6 +894,7 @@ export async function runInstallSkillCli(
     workspaceCwd: cwd,
     homeDir,
     log,
+    isEn,
   });
   await applyPostSkillInstallSteps({ opts, cwd, homeDir, inHomeDir, manifest, resolvedFetcher, log });
 }

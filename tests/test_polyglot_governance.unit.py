@@ -369,3 +369,317 @@ class TestPolyglotDiffCoverage(unittest.TestCase):
             added_lines={15: "Never abuse `[ExcludeFromCodeCoverage]`."},
         )
         self.assertEqual(diff_cov.detect_diff_evasions({gov_md: gov_change}), ())
+
+    def test_rust_inline_cfg_test_blocks_excluded_while_prod_enforced(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            rust_lines = [
+                "pub fn prod_before() -> i32 {",
+                '  let raw = r#"',
+                "#[cfg(test)]",
+                "mod fake_raw {",
+                '"#;',
+                "  let _ = raw;",
+                "  1",
+                "}",
+                "",
+                "#[cfg(not(test))]",
+                "pub fn prod_not_test() -> i32 { 2 }",
+                "",
+                '#[cfg(any(test, feature = "dev"))]',
+                "pub fn prod_any() -> i32 { 3 }",
+                "",
+                "#[cfg(test)]",
+                "mod external_tests;",
+                "",
+                "#[cfg(test)]",
+                "const TEST_ARR: [u8; 4] = [0; 4];",
+                "",
+                "pub fn prod_after_semi() -> i32 { 4 }",
+                "",
+                "#[cfg(test)]",
+                "#[allow(dead_code)]",
+                "mod tests {",
+                "  #[coverage(off)]",
+                "  fn helper<'a>(s: &'a str) -> &'a str {",
+                '    let q = "escaped \\" } brace";',
+                '    let r = r##"raw } "##;',
+                "    let c1 = '}';",
+                "    let c2 = '\\'';",
+                "    /* outer /* nested } */ still } */",
+                "    // line comment }",
+                "    let _ = (q, r, c1, c2);",
+                "    s",
+                "  }",
+                "}",
+                "",
+                "#[cfg(all(unix, not(windows), test))]",
+                "fn inline_all_test() { let _ = 1; }",
+                "",
+                "pub fn prod_after_block() -> i32 { 5 }",
+            ]
+            _write(root, "src/lib.rs", "\n".join(rust_lines) + "\n")
+            ignored = diff_cov.find_rust_cfg_test_lines(rust_lines)
+
+            # Inline test items are excluded
+            for test_ln in (16, 17, 19, 20, 24, 25, 26, 27, 35, 38, 40, 41):
+                self.assertIn(test_ln, ignored)
+            # Production code before, inside raw string, cfg(not(test)), cfg(any),
+            # after semi & after block MUST remain enforced
+            for prod_ln in (1, 3, 7, 11, 14, 22, 43):
+                self.assertNotIn(prod_ln, ignored)
+
+            # File-level #![cfg(test)] excludes every line
+            self.assertEqual(
+                diff_cov.find_rust_cfg_test_lines(["#![cfg(test)]", "fn a() {}"]),
+                {1, 2},
+            )
+
+            # Diff touching ONLY #[cfg(test)] lines produces no missing-report
+            # failure and no evasion
+            only_test_change = diff_cov.DiffFileChange(
+                path="src/lib.rs",
+                is_new_file=False,
+                added_lines={
+                    27: "  #[coverage(off)]",
+                    35: "    let _ = (q, r, c1, c2);",
+                },
+            )
+            self.assertEqual(
+                diff_cov.detect_diff_evasions(
+                    {"src/lib.rs": only_test_change}, workspace_root=root
+                ),
+                (),
+            )
+            metrics, missing = diff_cov._evaluate_file_metrics(
+                {"src/lib.rs": only_test_change}, {}, workspace_root=root
+            )
+            self.assertEqual(metrics, [])
+            self.assertEqual(missing, [])
+
+            # Diff touching production code + #[coverage(off)] outside
+            # #[cfg(test)] IS still caught
+            prod_change = diff_cov.DiffFileChange(
+                path="src/lib.rs",
+                is_new_file=False,
+                added_lines={
+                    22: "pub fn prod_after_semi() -> i32 { 4 }",
+                    43: "#[coverage(off)] pub fn prod_after_block() -> i32 { 5 }",
+                },
+            )
+            self.assertGreater(
+                len(
+                    diff_cov.detect_diff_evasions(
+                        {"src/lib.rs": prod_change}, workspace_root=root
+                    )
+                ),
+                0,
+            )
+            prod_metrics, prod_missing = diff_cov._evaluate_file_metrics(
+                {"src/lib.rs": prod_change}, {}, workspace_root=root
+            )
+            self.assertEqual(prod_missing, ["src/lib.rs"])
+            self.assertEqual(prod_metrics[0].total_lines, 2)
+
+            # Edge cases: non-existent .rs file and .rs file without #[cfg(test)]
+            # return change unchanged
+            missing_rs = diff_cov.DiffFileChange(
+                path="src/missing.rs", is_new_file=True, added_lines={1: "fn x() {}"}
+            )
+            self.assertIs(
+                diff_cov._filter_rust_cfg_test_change(
+                    "src/missing.rs", missing_rs, root
+                ),
+                missing_rs,
+            )
+            _write(root, "src/plain.rs", "pub fn plain() -> i32 { 1 }\n")
+            plain_rs = diff_cov.DiffFileChange(
+                path="src/plain.rs",
+                is_new_file=True,
+                added_lines={1: "pub fn plain() -> i32 { 1 }"},
+            )
+            self.assertIs(
+                diff_cov._filter_rust_cfg_test_change("src/plain.rs", plain_rs, root),
+                plain_rs,
+            )
+
+    def _assert_polyglot_makefile_parity(self, repo_root: Path) -> None:
+        dotnet_mk = (repo_root / "dotnet" / "Makefile.example").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("dotnet build --no-restore &&", dotnet_mk)
+        self.assertIn(
+            "dotnet ef migrations has-pending-model-changes --no-build &&", dotnet_mk
+        )
+        self.assertIn("dotnet ef database update --no-build", dotnet_mk)
+        self.assertNotIn("|| dotnet ef database update", dotnet_mk)
+
+        go_mk = (repo_root / "go" / "Makefile.example").read_text(encoding="utf-8")
+        self.assertIn("sqlc compile", go_mk)
+        self.assertNotIn("sqlc vet", go_mk)
+
+    def test_ci_workflows_and_root_docs_polyglot_parity(self) -> None:
+        repo_root = Path(__file__).resolve().parent.parent
+        audit_wf = (
+            repo_root / ".github" / "workflows" / "audit-base-images.yml"
+        ).read_text(encoding="utf-8")
+        required_audit_tokens = (
+            "dotnet/**",
+            "java/**",
+            "go/**",
+            "flutter/**",
+            "rust/**",
+            "smoke-polyglot-base-images:",
+            "--read-only",
+            "--network none",
+            "--cap-drop=ALL",
+            "--user 10001:10001",
+            "GRADLE_USER_HOME=/tmp/gradle",
+            "base-dotnet:11",
+            "base-java:25",
+            "base-go:1.27",
+            "base-flutter:3.50",
+            "base-rust:stable",
+        )
+        for token in required_audit_tokens:
+            self.assertIn(token, audit_wf)
+
+        self._assert_polyglot_makefile_parity(repo_root)
+
+        ci_wf = (repo_root / ".github" / "workflows" / "qa-11x-ci.yml").read_text(
+            encoding="utf-8"
+        )
+        for ext_glob in (
+            "'**/*.cs'",
+            "'**/*.java'",
+            "'**/*.go'",
+            "'**/*.dart'",
+            "'**/*.rs'",
+        ):
+            self.assertIn(ext_glob, ci_wf)
+
+        for doc_name in (
+            "CONTRIBUTING.md",
+            "CONTRIBUTING.es.md",
+            "TESTING.md",
+            "TESTING.es.md",
+        ):
+            doc_txt = (repo_root / doc_name).read_text(encoding="utf-8")
+            self.assertNotIn("ddc1e977", doc_txt)
+            self.assertNotIn("4723361a", doc_txt)
+            self.assertIn("@sha256:a8f15e0f...", doc_txt)
+
+    def test_rust_cfg_test_scanner_fail_closed_and_hardening_edge_cases(self) -> None:
+        # Unclosed #[cfg(test)] fails closed (never hides following production code)
+        self.assertEqual(
+            diff_cov.find_rust_cfg_test_lines(
+                [
+                    "#[cfg(test)]",
+                    "mod broken {",
+                    "  fn t() {}",
+                    "pub fn prod_hidden() -> i32 { 1 }",
+                ]
+            ),
+            set(),
+        )
+        # Stray '}' while pending fails closed
+        self.assertEqual(
+            diff_cov.find_rust_cfg_test_lines(["mod m {", "#[cfg(test)]", "}"]),
+            set(),
+        )
+        # Nested #![cfg(test)] scopes ONLY to enclosing module, never outer prod
+        self.assertEqual(
+            diff_cov.find_rust_cfg_test_lines(
+                [
+                    "pub fn prod_before() -> i32 { 1 }",
+                    "mod inner {",
+                    "    #![cfg(test)]",
+                    "    fn helper() { let _ = 1; }",
+                    "}",
+                    "pub fn prod_after() -> i32 { 2 }",
+                ]
+            ),
+            {3, 4, 5},
+        )
+        # Top-level #![cfg(test)] allowed after comments/attrs, rejected after prod
+        self.assertEqual(
+            diff_cov.find_rust_cfg_test_lines(
+                ["// SPDX", "#![allow(unused)]", "#![cfg(test)]", "fn t() {}"]
+            ),
+            {1, 2, 3, 4},
+        )
+        self.assertEqual(
+            diff_cov.find_rust_cfg_test_lines(
+                ["pub fn prod_first() -> i32 { 1 }", "#![cfg(test)]"]
+            ),
+            set(),
+        )
+        # Stacked attributes (with strings/nested brackets) & inline block comments
+        stacked_hdr = (
+            '#[allow(dead_code)] #[my_attr([1, 2])] '
+            '#[doc = "[x] \\"y\\""] #[cfg(test)] mod tests {'
+        )
+        self.assertEqual(
+            diff_cov.find_rust_cfg_test_lines(
+                [stacked_hdr, "    fn t() {}", "} // end tests"]
+            ),
+            {1, 2, 3},
+        )
+        spaced_hdr = (
+            "/* test */ #[cfg(all ( test , unix ))] "
+            "#[my_attr({a})] mod tests {"
+        )
+        self.assertEqual(
+            diff_cov.find_rust_cfg_test_lines([spaced_hdr, "    fn t() {}", "}"]),
+            {1, 2, 3},
+        )
+        # Unclosed attribute or raw ident '#' falls back cleanly; cfg_attr stays prod
+        self.assertEqual(
+            diff_cov.find_rust_cfg_test_lines(
+                [
+                    "let r#type = 1;",
+                    "#[allow(",
+                    "    dead_code",
+                    ")]",
+                    '#[doc = "unclosed',
+                    "#[cfg_attr(test, allow(dead_code))]",
+                    "pub fn prod() -> i32 { 1 }",
+                ]
+            ),
+            set(),
+        )
+        # Single-line #[cfg(test)] + prod code on same line, or prod after closing '}'
+        self.assertEqual(
+            diff_cov.find_rust_cfg_test_lines(
+                [
+                    "#[cfg(test)] fn helper() {} pub fn prod_bypass() -> i32 { 1 }",
+                    "#[cfg(test)]",
+                    "mod t {",
+                    "    fn x() {}",
+                    "} pub fn prod_after_close() -> i32 { 2 }",
+                ]
+            ),
+            {2, 3, 4},
+        )
+        # #[cfg(test)] nested inside a non-test outer module
+        self.assertEqual(
+            diff_cov.find_rust_cfg_test_lines(
+                [
+                    "mod outer {",
+                    "    pub fn prod() -> i32 { 1 }",
+                    "    #[cfg(test)]",
+                    "    mod inner_tests {",
+                    "        fn t() {}",
+                    "    }",
+                    "}",
+                ]
+            ),
+            {3, 4, 5, 6},
+        )
+        # Single-line standalone #[cfg(test)] item without prod code on same line
+        self.assertEqual(
+            diff_cov.find_rust_cfg_test_lines(
+                ['const S: &str = "hi";', "#[cfg(test)] fn helper() {}"]
+            ),
+            {2},
+        )

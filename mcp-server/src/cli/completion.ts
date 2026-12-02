@@ -4,9 +4,11 @@
 import { pickAt } from '../utils/diagnosticFormatter.js';
 import {
   type CliCommandOutput,
+  type ResolvedCliLang,
+  createMissingFlagErrorFormatter,
+  extractValidatedLangFlag,
   hasHelpFlag,
   matchFlagValue,
-  stripValidatedLangFlags,
 } from './cliArgHelpers.js';
 import {
   type CliFlagSpec,
@@ -187,9 +189,17 @@ function buildZshCompletion(): string {
 
 const COMPLETION_VALUE_FLAGS = new Set(['--shell']);
 
-function assignShellValue(current: string | undefined, value: string): string {
+function assignShellValue(
+  current: string | undefined,
+  value: string,
+  isEn: boolean
+): string {
   if (current !== undefined) {
-    throw new Error(`Argumento posicional inesperado en completion: '${value}'.`);
+    throw new Error(
+      isEn
+        ? `Unexpected positional argument in completion: '${value}'.`
+        : `Argumento posicional inesperado en completion: '${value}'.`
+    );
   }
   return value;
 }
@@ -197,24 +207,36 @@ function assignShellValue(current: string | undefined, value: string): string {
 function consumeCompletionToken(
   args: readonly string[],
   index: number,
-  state: { shell?: string }
+  state: { shell?: string; readonly lang: ResolvedCliLang }
 ): number {
   const arg = pickAt(args, index);
-  const shellMatch = matchFlagValue(args, index, COMPLETION_VALUE_FLAGS);
+  const isEn = state.lang === 'en';
+  const shellMatch = matchFlagValue(
+    args,
+    index,
+    COMPLETION_VALUE_FLAGS,
+    createMissingFlagErrorFormatter(state.lang)
+  );
   if (shellMatch) {
-    state.shell = assignShellValue(state.shell, shellMatch.value);
+    state.shell = assignShellValue(state.shell, shellMatch.value, isEn);
     return shellMatch.consumed;
   }
   if (arg.startsWith('-')) {
-    throw new Error(`Opción desconocida en completion: '${arg}'.`);
+    throw new Error(
+      isEn
+        ? `Unknown option in completion: '${arg}'.`
+        : `Opción desconocida en completion: '${arg}'.`
+    );
   }
-  state.shell = assignShellValue(state.shell, arg);
+  state.shell = assignShellValue(state.shell, arg, isEn);
   return 0;
 }
 
-function parseShellArg(args: readonly string[]): string | undefined {
-  const cleanArgs = stripValidatedLangFlags(args);
-  const state: { shell?: string } = {};
+function parseShellArg(
+  cleanArgs: readonly string[],
+  lang: ResolvedCliLang
+): string | undefined {
+  const state: { shell?: string; readonly lang: ResolvedCliLang } = { lang };
   for (let i = 0; i < cleanArgs.length; i += 1) {
     i += consumeCompletionToken(cleanArgs, i, state);
   }
@@ -232,10 +254,12 @@ export function runCompletionCli(args: readonly string[]): CliCommandOutput {
       output: renderSubcommandHelpText('completion', resolveCliHelpLang(args)),
     };
   }
-  const hasExplicitLang = args.some((tok) => tok === '--lang' || tok.startsWith('--lang='));
-  const errLang = hasExplicitLang ? resolveCliHelpLang(args) : 'es';
   try {
-    const rawShell = parseShellArg(args);
+    const { cleanArgs, resolvedLang: errLang } = extractValidatedLangFlag(args, {
+      defaultLang: 'es',
+      env: { QA_OUTPUT_LANG: process.env.QA_OUTPUT_LANG },
+    });
+    const rawShell = parseShellArg(cleanArgs, errLang);
     if (!rawShell) {
       return {
         exitCode: 1,

@@ -711,7 +711,7 @@ describe('T2.8: 28 AI Agents Declarative Catalog, --lang es|en & Thin-Repo Bridg
         );
         await runInstallSkillCli(['--target=workspace', '--dry-run', '--init-agents'], fetcher);
         expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('[DRY-RUN Reconcile 11X]'));
-        expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('Scripts/archivos comunes planificados'));
+        expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('Planned scripts/common files'));
         expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('AGENTS.md planificado'));
 
         // Global $HOME mode via runCli (cwd === homeDir, --init-agents --include-scripts --reconcile & --dry-run)

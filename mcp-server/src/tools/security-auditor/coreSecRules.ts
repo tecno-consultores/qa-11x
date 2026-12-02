@@ -252,6 +252,320 @@ const POLYGLOT_SEC03_RULES: readonly PolyglotRuleSpec[] = [
   },
 ];
 
+const RUST_CFG_ATTR_RE = /^#(!?)\[\s*cfg\s*\(([^[\]]+)\)\s*\]/;
+const RUST_CFG_ALL_RE = /^all\s*\(([\s\S]*)\)$/;
+const RUST_RAW_STR_RE = /^[bc]?r(#*)"/;
+const RUST_CHAR_LIT_RE = /^b?'(?:\\(?:x[0-9a-fA-F]{2}|u\{[0-9a-fA-F_]{1,8}\}|.)|[^'\\])'/;
+
+type RustCfgMode = 'idle' | 'pending' | 'block' | 'inner_block' | 'file';
+
+interface RustScanState {
+  blockCommentDepth: number;
+  inString: boolean;
+  rawHashes: number | null;
+  cfgMode: RustCfgMode;
+  fileBraceDepth: number;
+  targetBraceDepth: number;
+  bracketDepth: number;
+  seenTopLevelCode: boolean;
+  readonly pendingLines: number[];
+  readonly testLines: Set<number>;
+  lineHasProd: boolean;
+  lineClosedCfg: boolean;
+}
+
+function stripNestedParens(text: string): string {
+  let out = '';
+  let depth = 0;
+  for (const ch of text) {
+    if (ch === '(') {
+      depth += 1;
+    } else if (ch === ')') {
+      depth = Math.max(0, depth - 1);
+    } else if (depth === 0) {
+      out += ch;
+    }
+  }
+  return out;
+}
+
+function isRustCfgTestExpr(expr: string): boolean {
+  const cleaned = expr.trim();
+  if (cleaned === 'test') return true;
+  const match = RUST_CFG_ALL_RE.exec(cleaned);
+  if (!match) return false;
+  const inner = stripNestedParens(pickAt(match, 1));
+  return inner.split(',').some((tok) => tok.trim() === 'test');
+}
+
+function consumeRustBlockComment(line: string, idx: number, state: RustScanState): number {
+  const pair = line.slice(idx, idx + 2);
+  if (pair === '/*') {
+    state.blockCommentDepth += 1;
+    return idx + 2;
+  }
+  if (pair === '*/') {
+    state.blockCommentDepth -= 1;
+    return idx + 2;
+  }
+  return idx + 1;
+}
+
+function consumeRustRawString(
+  line: string,
+  idx: number,
+  rawHashes: number,
+  state: RustScanState
+): number {
+  const closing = `"${'#'.repeat(rawHashes)}`;
+  if (line.startsWith(closing, idx)) {
+    state.rawHashes = null;
+    return idx + closing.length;
+  }
+  return idx + 1;
+}
+
+function consumeRustQuoted(line: string, idx: number, state: RustScanState): number {
+  const ch = line.charAt(idx);
+  if (ch === '\\') return idx + 2;
+  if (ch === '"') state.inString = false;
+  return idx + 1;
+}
+
+function commitRustPending(state: RustScanState): void {
+  for (const ln of state.pendingLines) {
+    state.testLines.add(ln);
+  }
+  state.pendingLines.length = 0;
+  state.cfgMode = 'idle';
+  state.lineClosedCfg = true;
+}
+
+function markRustProdToken(state: RustScanState): void {
+  state.lineHasProd = true;
+  if (state.fileBraceDepth === 0) {
+    state.seenTopLevelCode = true;
+  }
+}
+
+function applyRustPendingDelim(ch: string, state: RustScanState): void {
+  if (ch === '(' || ch === '[') {
+    state.bracketDepth += 1;
+    return;
+  }
+  if (ch === ')' || ch === ']') {
+    state.bracketDepth = Math.max(0, state.bracketDepth - 1);
+    return;
+  }
+  if (ch === '{') {
+    state.fileBraceDepth += 1;
+    if (state.bracketDepth === 0) {
+      state.cfgMode = 'block';
+      state.targetBraceDepth = state.fileBraceDepth - 1;
+    }
+    return;
+  }
+  if (ch === '}') {
+    state.fileBraceDepth = Math.max(0, state.fileBraceDepth - 1);
+    if (state.bracketDepth === 0) {
+      state.pendingLines.length = 0;
+      state.cfgMode = 'idle';
+    }
+    return;
+  }
+  if (state.bracketDepth === 0 && ch === ';') {
+    commitRustPending(state);
+  }
+}
+
+function applyRustBlockDelim(ch: string, state: RustScanState): void {
+  if (ch === '{') {
+    state.fileBraceDepth += 1;
+  } else if (ch === '}') {
+    state.fileBraceDepth = Math.max(0, state.fileBraceDepth - 1);
+    if (state.fileBraceDepth <= state.targetBraceDepth) {
+      commitRustPending(state);
+    }
+  }
+}
+
+function applyRustIdleChar(ch: string, state: RustScanState): void {
+  if (ch === ' ' || ch === '\t' || ch === '\r') return;
+  markRustProdToken(state);
+  if (ch === '{') {
+    state.fileBraceDepth += 1;
+  } else if (ch === '}') {
+    state.fileBraceDepth = Math.max(0, state.fileBraceDepth - 1);
+  }
+}
+
+function isAsciiIdentChar(ch: string): boolean {
+  return (
+    (ch >= 'a' && ch <= 'z') ||
+    (ch >= 'A' && ch <= 'Z') ||
+    (ch >= '0' && ch <= '9') ||
+    ch === '_'
+  );
+}
+
+function matchRustLiteralStart(line: string, idx: number, state: RustScanState): number | null {
+  if (line.charAt(idx) === '"') {
+    state.inString = true;
+    return idx + 1;
+  }
+  if (idx > 0 && isAsciiIdentChar(line.charAt(idx - 1))) {
+    return null;
+  }
+  const rest = line.slice(idx);
+  const rawMatch = RUST_RAW_STR_RE.exec(rest);
+  if (rawMatch) {
+    state.rawHashes = pickAt(rawMatch, 1).length;
+    return idx + pickAt(rawMatch, 0).length;
+  }
+  const charMatch = RUST_CHAR_LIT_RE.exec(rest);
+  return charMatch ? idx + pickAt(charMatch, 0).length : null;
+}
+
+function findRustAttrBodyStart(line: string, idx: number): number | null {
+  if (line.startsWith('#[', idx)) return idx + 2;
+  if (line.startsWith('#![', idx)) return idx + 3;
+  return null;
+}
+
+function advanceRustAttrQuoted(line: string, start: number): number {
+  let pos = start;
+  while (pos < line.length) {
+    const ch = line.charAt(pos);
+    if (ch === '\\') {
+      pos += 2;
+      continue;
+    }
+    pos += 1;
+    if (ch === '"') return pos;
+  }
+  return pos;
+}
+
+const RUST_ATTR_BRACKET_DELTA: Readonly<Record<string, number>> = { '[': 1, ']': -1 };
+
+function skipRustAttr(line: string, idx: number): number | null {
+  let pos = findRustAttrBodyStart(line, idx);
+  if (pos === null) return null;
+  let depth = 1;
+  while (pos < line.length && depth > 0) {
+    const ch = line.charAt(pos);
+    if (ch === '"') {
+      pos = advanceRustAttrQuoted(line, pos + 1);
+      continue;
+    }
+    depth += RUST_ATTR_BRACKET_DELTA[ch] ?? 0;
+    pos += 1;
+  }
+  return depth === 0 ? pos : null;
+}
+
+function enterRustInnerCfgTest(state: RustScanState): void {
+  if (state.fileBraceDepth === 0) {
+    if (!state.seenTopLevelCode) {
+      state.cfgMode = 'file';
+    }
+    return;
+  }
+  state.cfgMode = 'inner_block';
+  state.targetBraceDepth = state.fileBraceDepth - 1;
+}
+
+function tryEnterRustCfgAt(line: string, idx: number, state: RustScanState): number | null {
+  if (state.cfgMode !== 'idle' || line.charAt(idx) !== '#') return null;
+  const match = RUST_CFG_ATTR_RE.exec(line.slice(idx));
+  if (match && isRustCfgTestExpr(pickAt(match, 2))) {
+    if (pickAt(match, 1) === '!') {
+      enterRustInnerCfgTest(state);
+    } else {
+      state.cfgMode = 'pending';
+      state.bracketDepth = 0;
+    }
+    return idx + pickAt(match, 0).length;
+  }
+  return skipRustAttr(line, idx);
+}
+
+function dispatchRustChar(ch: string, state: RustScanState): void {
+  if (state.cfgMode === 'idle') {
+    applyRustIdleChar(ch, state);
+  } else if (state.cfgMode === 'pending') {
+    applyRustPendingDelim(ch, state);
+  } else if (state.cfgMode === 'block' || state.cfgMode === 'inner_block') {
+    applyRustBlockDelim(ch, state);
+  }
+}
+
+function consumeRustCodeToken(line: string, idx: number, state: RustScanState): number {
+  const pair = line.slice(idx, idx + 2);
+  if (pair === '//') return line.length;
+  if (pair === '/*') {
+    state.blockCommentDepth = 1;
+    return idx + 2;
+  }
+  const attrEnd = tryEnterRustCfgAt(line, idx, state);
+  if (attrEnd !== null) return attrEnd;
+  const litEnd = matchRustLiteralStart(line, idx, state);
+  if (litEnd !== null) {
+    if (state.cfgMode === 'idle') markRustProdToken(state);
+    return litEnd;
+  }
+  dispatchRustChar(line.charAt(idx), state);
+  return idx + 1;
+}
+
+function scanRustLineTokens(line: string, state: RustScanState): void {
+  let idx = 0;
+  while (idx < line.length && state.cfgMode !== 'file') {
+    if (state.blockCommentDepth > 0) {
+      idx = consumeRustBlockComment(line, idx, state);
+    } else if (state.rawHashes !== null) {
+      idx = consumeRustRawString(line, idx, state.rawHashes, state);
+    } else if (state.inString) {
+      idx = consumeRustQuoted(line, idx, state);
+    } else {
+      idx = consumeRustCodeToken(line, idx, state);
+    }
+  }
+}
+
+/** Returns 0-based line indices inside inline Rust `#[cfg(test)]` items (or full file for top-level `#![cfg(test)]`). */
+export function collectRustCfgTestLineIndices(lines: readonly string[]): Set<number> {
+  const state: RustScanState = {
+    blockCommentDepth: 0,
+    inString: false,
+    rawHashes: null,
+    cfgMode: 'idle',
+    fileBraceDepth: 0,
+    targetBraceDepth: 0,
+    bracketDepth: 0,
+    seenTopLevelCode: false,
+    pendingLines: [],
+    testLines: new Set<number>(),
+    lineHasProd: false,
+    lineClosedCfg: false,
+  };
+  for (const [i, line] of lines.entries()) {
+    state.lineHasProd = false;
+    state.lineClosedCfg = false;
+    scanRustLineTokens(line, state);
+    if (state.cfgMode === 'file') {
+      return new Set(lines.keys());
+    }
+    if (state.lineHasProd) continue;
+    if (state.cfgMode !== 'idle') {
+      state.pendingLines.push(i);
+    } else if (state.lineClosedCfg) {
+      state.testLines.add(i);
+    }
+  }
+  return state.testLines;
+}
+
 function hasNearbyRustSafetyComment(lines: readonly string[], idx: number): boolean {
   const start = Math.max(0, idx - 2);
   for (let j = start; j <= idx; j += 1) {
@@ -295,6 +609,10 @@ function checkPolyglotSec03Line(
   return null;
 }
 
+function isSingleLineComment(trimmed: string, isRust: boolean): boolean {
+  return trimmed.startsWith('//') || (!isRust && trimmed.startsWith('#'));
+}
+
 export function checkSec03CommandAndDeserialization(relPath: string, lines: string[]): SecurityFinding[] {
   if (relPath.endsWith('.example') || isTestFilePath(relPath) || isAuditorSelfDefinition(relPath)) {
     return [];
@@ -303,13 +621,16 @@ export function checkSec03CommandAndDeserialization(relPath: string, lines: stri
     return [];
   }
   const isPhp = relPath.endsWith('.php');
+  const isRust = relPath.endsWith('.rs');
   const isPolyglot = ['.java', '.kt', '.go', '.rs', '.cs', '.dart'].some((ext) =>
     relPath.endsWith(ext)
   );
+  const rustTestLines = isRust ? collectRustCfgTestLineIndices(lines) : null;
   const findings: SecurityFinding[] = [];
 
   for (const [i, line] of lines.entries()) {
-    if (line.trim().startsWith('#') || line.trim().startsWith('//')) continue;
+    if (rustTestLines?.has(i)) continue;
+    if (isSingleLineComment(line.trim(), isRust)) continue;
 
     let finding: SecurityFinding | null;
     if (isPhp) {
@@ -916,10 +1237,12 @@ export function checkSec10Secrets(
   ) {
     return [];
   }
+  const isRust = relPath.endsWith('.rs');
+  const rustTestLines = isRust ? collectRustCfgTestLineIndices(lines) : null;
   const findings: SecurityFinding[] = [];
   for (const [i, line] of lines.entries()) {
-    const trimmed = line.trim();
-    if (trimmed.startsWith('#') || trimmed.startsWith('//')) continue;
+    if (rustTestLines?.has(i)) continue;
+    if (isSingleLineComment(line.trim(), isRust)) continue;
     const finding = inspectSec10Line(relPath, lines, line, i);
     if (finding) findings.push(finding);
   }
