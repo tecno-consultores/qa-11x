@@ -1153,6 +1153,7 @@ const LAZY_CLI_HANDLERS: Readonly<Record<LazySubcommand, LazyCliHandler>> = Obje
     return await runCertifyCli(tail, {
       cwd: deps.cwd,
       homeDir: deps.homeDir,
+      fetcher: deps.fetcher,
       fetchFn: deps.fetchFn,
       isStdoutTty: deps.isStdoutTty,
       noColor: deps.noColor,

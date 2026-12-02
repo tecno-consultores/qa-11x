@@ -46,6 +46,7 @@ const GRAPH_TRACKED_EXTS: ReadonlySet<string> = new Set([
   '.cjs',
   '.py',
   '.vue',
+  '.svelte',
   '.php',
   '.sh',
   '.cs',
@@ -342,7 +343,7 @@ function incrementMap(map: Map<string, number>, key: string): void {
   map.set(key, (map.get(key) ?? 0) + 1);
 }
 
-function computePercentileAndMedian(
+export function computePercentileAndMedian(
   nodeCounts: ReadonlyMap<string, number>,
   scores: readonly number[]
 ): { readonly p90: number; readonly medianNodes: number } {
@@ -350,12 +351,15 @@ function computePercentileAndMedian(
   const p90Idx = Math.floor(0.9 * (sortedScores.length - 1));
   const p90 = Number(sortedScores[p90Idx]);
   const sortedNodes = Array.from(nodeCounts.values()).sort((a, b) => a - b);
+  if (sortedNodes.length === 0) {
+    return { p90: Number.isFinite(p90) ? p90 : 0, medianNodes: 0 };
+  }
   const mid = Math.floor(sortedNodes.length / 2);
   const medianNodes =
     sortedNodes.length % 2 === 1
       ? Number(sortedNodes[mid])
       : (Number(sortedNodes[mid - 1]) + Number(sortedNodes[mid])) / 2;
-  return { p90, medianNodes };
+  return { p90: Number.isFinite(p90) ? p90 : 0, medianNodes };
 }
 
 function buildGodModulesList(

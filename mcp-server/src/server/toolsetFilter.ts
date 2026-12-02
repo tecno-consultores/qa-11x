@@ -29,13 +29,14 @@ const VALID_TOOLSET_MODES = new Set<string>(['core', 'auto', 'full']);
 
 /** Validates and normalizes --toolset / QA_11X_TOOLSET mode (defaults to 'full'). */
 export function parseToolsetMode(raw?: string): ToolsetMode {
-  const normalized = (raw ?? process.env.QA_11X_TOOLSET ?? 'full').trim().toLowerCase();
+  const effectiveRaw = raw ?? process.env.QA_11X_TOOLSET ?? 'full';
+  const normalized = effectiveRaw.trim().toLowerCase();
   if (!normalized) {
     return 'full';
   }
   if (!VALID_TOOLSET_MODES.has(normalized)) {
     throw new Error(
-      `Modo --toolset inválido: '${raw}'. Valores permitidos: core | auto | full.`
+      `Modo --toolset inválido: '${effectiveRaw}'. Valores permitidos: core | auto | full.`
     );
   }
   return normalized as ToolsetMode;
@@ -115,13 +116,27 @@ function hasMultipleSubprojects(projectDir: string): boolean {
   }
 }
 
+function hasRealVibeScaffoldDir(projectDir: string, dirName: string, connectorFile: string): boolean {
+  const dirPath = path.join(projectDir, dirName);
+  if (!fs.existsSync(dirPath)) return false;
+  if (!fs.statSync(dirPath).isDirectory()) return true;
+  const entries = fs.readdirSync(dirPath);
+  return entries.length === 0 || entries.some((entry) => entry !== connectorFile);
+}
+
 function detectAutoExtensionTools(projectDir: string): string[] {
   const extra: string[] = [];
   const pkgText = safeReadPkgText(projectDir);
   const pyText = safeReadPyprojectText(projectDir);
   const loadedCfg = readQa11xConfig(projectDir);
 
-  if (hasAnyWorkspacePath(projectDir, ['.bolt', '.lovable']) || pkgText.includes('lovable-tagger')) {
+  if (
+    hasRealVibeScaffoldDir(projectDir, '.bolt', 'prompt') ||
+    hasRealVibeScaffoldDir(projectDir, '.lovable', 'rules.md') ||
+    hasRealVibeScaffoldDir(projectDir, '.v0', 'rules.md') ||
+    hasAnyWorkspacePath(projectDir, ['.replit', 'replit.nix']) ||
+    pkgText.includes('lovable-tagger')
+  ) {
     extra.push('audit_vibe_prototype');
   }
   if (

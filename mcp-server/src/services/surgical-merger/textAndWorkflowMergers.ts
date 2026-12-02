@@ -154,7 +154,7 @@ export function mergeMakefileContent(
   const exampleBlocks = normalizedExample.split(/\n(?=[a-zA-Z0-9_.-]+:(?!=))/);
   let appendedBlocks = '';
 
-  if (missingHeaderVars.length > 0 && existingTargets.has('.PHONY')) {
+  if (missingHeaderVars.length > 0) {
     appendedBlocks += `\n# --- Variables base QA 11X Blueprints ---\n${missingHeaderVars.join('\n')}\n`;
   }
 

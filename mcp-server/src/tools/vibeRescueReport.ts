@@ -17,9 +17,9 @@ export const MINIMAL_FIX_BY_RULE: Readonly<Record<VibeRuleId, string>> = {
   'VIBE-TYPE-003':
     'Activar strict: true, reemplazar any/@ts-ignore por esquemas Zod/Pydantic estrictos y exigir Idempotency-Key.',
   'VIBE-ARCH-004':
-    'Dividir módulos monolíticos (>500L) en capas cohesivas con complejidad ciclomática CC <= 5 y Dockerfile no-root fijado.',
+    'Dividir módulos monolíticos (>500L) en capas cohesivas con complejidad ciclomática CC <= 5.',
   'VIBE-QA-005':
-    'Añadir pruebas en Docker no-root >=95% cobertura y reemplazar esperas fijas (sleep/waitForTimeout) por aserciones por condición.',
+    'Añadir pruebas en Docker no-root fijado (@sha256:) >=95% cobertura y reemplazar esperas fijas (sleep/waitForTimeout) por aserciones por condición.',
 };
 
 export const SKIP_IMPACT_BY_RULE: Readonly<Record<VibeRuleId, string>> = {
@@ -30,9 +30,9 @@ export const SKIP_IMPACT_BY_RULE: Readonly<Record<VibeRuleId, string>> = {
   'VIBE-TYPE-003':
     'Payloads sin validar, mass assignment y duplicación de mutaciones en reintentos de red.',
   'VIBE-ARCH-004':
-    'Deuda estructural inmanejable, contenedores privilegiados como root o builds no reproducibles.',
+    'Deuda estructural inmanejable y acoplamiento elevado que dispara regresiones al modificar el dominio.',
   'VIBE-QA-005':
-    'Regresiones silenciosas, cobertura falsa y pruebas E2E intermitentes (flaky) en CI.',
+    'Regresiones silenciosas, cobertura falsa, contenedores privilegiados como root o builds no reproducibles y E2E intermitentes (flaky).',
 };
 
 export interface ScanCoverageStats {

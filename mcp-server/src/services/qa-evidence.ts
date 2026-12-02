@@ -317,6 +317,12 @@ function readEvidenceDocument(evidencePath: string): QaEvidenceDocument {
   return { version: 1, stages: {} };
 }
 
+function writeEvidenceAtomically(evidencePath: string, payload: string): void {
+  const tmpPath = `${evidencePath}.${process.pid}.${Date.now()}.tmp`;
+  fs.writeFileSync(tmpPath, payload, { encoding: 'utf8', mode: 0o600 });
+  fs.renameSync(tmpPath, evidencePath);
+}
+
 export function recordRedPhaseEvidence(
   projectPath: string,
   stage: string,
@@ -343,7 +349,7 @@ export function recordRedPhaseEvidence(
       head_sha: headSha,
     };
     doc.red_verified = nextRed;
-    fs.writeFileSync(evidencePath, JSON.stringify(doc, null, 2), 'utf8');
+    writeEvidenceAtomically(evidencePath, JSON.stringify(doc, null, 2));
   } catch (err: unknown) {
     reportDebugCatchError('qaEvidence.recordRedPhaseEvidence', err);
   }
@@ -379,7 +385,7 @@ export function recordQaStageEvidence(
       doc.stages.unit = stampValue;
       doc.stages.integration = stampValue;
     }
-    fs.writeFileSync(evidencePath, JSON.stringify(doc, null, 2), 'utf8');
+    writeEvidenceAtomically(evidencePath, JSON.stringify(doc, null, 2));
   } catch (err: unknown) {
     // Read-only mounted workspaces cannot persist ephemeral cache stamps; emit debug trace only
     reportDebugCatchError('qaEvidence.recordQaStageEvidence', err);

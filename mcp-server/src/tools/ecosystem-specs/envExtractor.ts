@@ -30,6 +30,7 @@ const ENV_CODE_EXTS: ReadonlySet<string> = new Set([
   '.mjs',
   '.cjs',
   '.vue',
+  '.svelte',
   '.py',
   '.php',
 ]);

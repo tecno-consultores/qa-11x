@@ -2506,3 +2506,77 @@ EOF
   assert_failure 1
   assert_output --partial "cycle detected"
 }
+
+@test "certify_task_completion.sh monta .agents :rw en sesion efimera para BREAKER-42 y checkpoint_ctl en host" {
+  local work="${BATS_TEST_TMPDIR}/certify-host-rw"
+  local bin_dir="${BATS_TEST_TMPDIR}/bin-host-rw"
+  local docker_log="${BATS_TEST_TMPDIR}/docker-rw.log"
+  mkdir -p "${work}/.agents/scripts" "${work}/scripts" "${bin_dir}"
+
+  cp "${REPO_ROOT}/.agents/scripts/certify_task_completion.sh" "${work}/.agents/scripts/"
+  cp "${REPO_ROOT}/.agents/scripts/track_findings_state.py" "${work}/.agents/scripts/"
+  cp "${REPO_ROOT}/.agents/scripts/_common.py" "${work}/.agents/scripts/"
+  cp "${REPO_ROOT}/.agents/scripts/_budgets.py" "${work}/.agents/scripts/"
+  cp "${REPO_ROOT}/.agents/scripts/checkpoint_ctl.py" "${work}/.agents/scripts/"
+  chmod +x "${work}/.agents/scripts/certify_task_completion.sh"
+
+  cat >"${work}/scripts/verificar-secretos.sh" <<'EOF'
+#!/usr/bin/env bash
+echo "SECRET_LEAK_LINE=1" >&2
+exit 1
+EOF
+  chmod +x "${work}/scripts/verificar-secretos.sh"
+
+  cat >"${bin_dir}/docker" <<EOF
+#!/usr/bin/env bash
+printf '%s\n' "\$*" >>"${docker_log}"
+if [ "\$1" = "run" ] && printf '%s\n' "\$*" | grep -q "sleep 600"; then
+  if ! printf '%s\n' "\$*" | grep -Fq "${work}/.agents:/app/.agents:rw"; then
+    echo "missing .agents rw mount" >&2
+    exit 1
+  fi
+  printf '112233445566\n'
+  exit 0
+fi
+if [ "\$1" = "rm" ]; then
+  exit 0
+fi
+if [ "\$1" = "exec" ]; then
+  shift
+  while [ "\$#" -gt 0 ] && [ "\$1" != "python3" ]; do shift; done
+  if [ "\${1:-}" = "python3" ]; then
+    shift
+    translated=()
+    for a in "\$@"; do
+      case "\$a" in
+        /app) translated+=("${work}") ;;
+        /app/*) translated+=("${work}/\${a#/app/}") ;;
+        *) translated+=("\$a") ;;
+      esac
+    done
+    exec /usr/bin/python3 "\${translated[@]}"
+  fi
+fi
+exit 0
+EOF
+  chmod +x "${bin_dir}/docker"
+
+  local r1=0 r2=0 r3=0
+  run env QA11X_DOCKERENV_PATH="/nonexistent/.dockerenv" PATH="${bin_dir}:${PATH}" LC_ALL=C bash "${work}/.agents/scripts/certify_task_completion.sh"
+  r1="${status}"
+  [ "${r1}" -eq 1 ]
+
+  run env QA11X_DOCKERENV_PATH="/nonexistent/.dockerenv" PATH="${bin_dir}:${PATH}" LC_ALL=C bash "${work}/.agents/scripts/certify_task_completion.sh"
+  r2="${status}"
+  [ "${r2}" -eq 1 ]
+
+  run env QA11X_DOCKERENV_PATH="/nonexistent/.dockerenv" PATH="${bin_dir}:${PATH}" LC_ALL=C bash "${work}/.agents/scripts/certify_task_completion.sh"
+  r3="${status}"
+  [ "${r3}" -eq 42 ]
+
+  [ -f "${work}/.agents/.cache/certify_state.json" ]
+  grep -Fq "${work}/.agents:/app/.agents:rw" "${docker_log}"
+  grep -Fq "${work}/.agents/scripts:/app/.agents/scripts:ro" "${docker_log}"
+  grep -q "exec -i 112233445566 python3 /app/.agents/scripts/track_findings_state.py" "${docker_log}"
+  grep -q "exec 112233445566 python3 /app/.agents/scripts/checkpoint_ctl.py" "${docker_log}"
+}

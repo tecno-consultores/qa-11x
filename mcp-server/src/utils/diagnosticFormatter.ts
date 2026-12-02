@@ -175,7 +175,8 @@ export function pickAt(
   index: number,
   fallback = ''
 ): string {
-  return items[index] ?? fallback;
+  const resolvedIndex = index < 0 ? items.length + index : index;
+  return items[resolvedIndex] ?? fallback;
 }
 
 function dedupeConsecutiveLines(lines: readonly string[]): string[] {

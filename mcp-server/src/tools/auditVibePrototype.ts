@@ -675,8 +675,7 @@ function isUnpinnedDockerImage(imageRef: string, stageAliases: ReadonlySet<strin
   if (DOCKER_FROM_LATEST_RE.test(lower)) {
     return true;
   }
-  const lastSegment = imageRef.split('/').pop() ?? imageRef;
-  return !imageRef.includes('@') && !lastSegment.includes(':');
+  return !lower.includes('@sha256:');
 }
 
 function scanDockerfile(
@@ -973,6 +972,16 @@ function scanPrototypeFiles(
   return { findings, envKeys, stats };
 }
 
+function resolveRequestedRemediationSubdir(
+  remediationSubdir: string | undefined,
+  dryRun: boolean
+): string | undefined {
+  if (remediationSubdir !== undefined) {
+    return remediationSubdir;
+  }
+  return dryRun ? undefined : 'qa11x-rescue';
+}
+
 export function auditVibePrototype(
   args: AuditVibePrototypeArgs = {},
   options: AuditVibePrototypeOptions = {},
@@ -994,8 +1003,9 @@ export function auditVibePrototype(
   let emitDir: string | undefined;
   try {
     targetReal = resolveContainedTargetDir(rawTarget, workspaceRoot);
-    if (args.remediationSubdir !== undefined) {
-      emitDir = resolveContainedSubdir(args.remediationSubdir, targetReal);
+    const requestedSubdir = resolveRequestedRemediationSubdir(args.remediationSubdir, dryRun);
+    if (requestedSubdir !== undefined) {
+      emitDir = resolveContainedSubdir(requestedSubdir, targetReal);
     }
   } catch (err: unknown) {
     return buildSecurityErrorResult(rawTarget, dryRun, err);

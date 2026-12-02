@@ -651,14 +651,14 @@ function validateRequiredGovernance(doc: JsonRecord, ctx: GovernanceValidationCo
   }
   const rawControls = doc.controls;
   if (!isPlainRecord(rawControls)) {
-    if (ctx.enforceQa11xSelf) {
-      ctx.violations.push({
-        code: 'MISSING_REQUIRED_CONTROL',
-        subject: 'controls',
-        message: 'El documento CALM debe declarar el objeto controls con los 7 controles QA-11X.',
-        remediation: REMEDIATION_CONTROL,
-      });
-    }
+    ctx.violations.push({
+      code: 'MISSING_REQUIRED_CONTROL',
+      subject: 'controls',
+      message: ctx.enforceQa11xSelf
+        ? 'El documento CALM debe declarar el objeto controls con los 7 controles QA-11X.'
+        : 'El documento CALM debe declarar el objeto controls con al menos un control de gobernanza.',
+      remediation: REMEDIATION_CONTROL,
+    });
     return 0;
   }
   validateControlsMap(rawControls, ctx.violations, ctx.enforceQa11xSelf);

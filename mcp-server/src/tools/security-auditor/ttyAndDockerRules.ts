@@ -224,6 +224,12 @@ export function splitShellTokens(text: string): string[] {
   while (i < text.length) {
     const ch = pickAt(text, i);
     const sepLen = shellSeparatorLength(text, i);
+    if (ch === '#' && current.length === 0) {
+      const nlIdx = text.indexOf('\n', i);
+      if (nlIdx < 0) break;
+      i = nlIdx + 1;
+      continue;
+    }
     if (ch === "'" || ch === '"') {
       const span = readQuotedSpan(text, i, ch);
       current += span.chunk;

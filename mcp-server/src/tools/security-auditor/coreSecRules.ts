@@ -90,15 +90,15 @@ function checkPhpCommandAndDeserialization(line: string, relPath: string, lineNu
       remediation: 'Pasar ["allowed_classes" => false] o limitar a clases seguras en unserialize().',
     };
   }
-  if (/(?:shell_exec|passthru|system)\s*\(/.test(line)) {
+  if (/(?<!->|::)\b(?:shell_exec|passthru|system|eval|exec|proc_open|popen)\s*\(/.test(line)) {
     return {
       rule_id: 'SEC-03',
       severity: 'CRITICAL',
       stig_owasp_ref: APSC_DV_002510_REF,
       file: relPath,
       line: lineNum,
-      message: 'Ejecución insegura de comandos del sistema detectada en PHP.',
-      remediation: 'Evitar invocar el shell del sistema o utilizar Symfony Process con argumentos sanitizados.',
+      message: 'Ejecución insegura de comandos o código dinámico detectada en PHP.',
+      remediation: 'Evitar eval()/exec()/proc_open()/popen()/shell_exec() o utilizar Symfony Process con argumentos sanitizados.',
     };
   }
   return null;
@@ -374,6 +374,16 @@ export function checkSec06XssPrototypePollution(relPath: string, lines: string[]
   }
   const findings: SecurityFinding[] = [];
   for (const [i, line] of lines.entries()) {
+    const trimmed = line.trimStart();
+    if (
+      trimmed.startsWith('//') ||
+      trimmed.startsWith('/*') ||
+      trimmed.startsWith('*') ||
+      trimmed.startsWith('<!--') ||
+      trimmed.startsWith('#')
+    ) {
+      continue;
+    }
     const hit = checkSec06Line(relPath, line, i + 1);
     if (hit !== null) {
       findings.push(hit);

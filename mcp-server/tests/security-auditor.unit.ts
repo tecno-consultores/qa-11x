@@ -1193,11 +1193,11 @@ docker exec -e APP_ADMIN_PASSWORD="\${LOCAL_ADMIN_PASS}" api pytest tests/contra
       );
 
       const defaultAudit = await auditSecurityStigOwasp(exDir);
-      expect(defaultAudit.total_files_scanned).toBe(0);
+      expect(defaultAudit.total_files_scanned).toBe(1);
       expect(defaultAudit.findings.some((f) => f.rule_id === 'QA-DOCKER-LOCK-01')).toBe(false);
 
       const withExamples = await auditSecurityStigOwasp(exDir, { includeExamples: true });
-      expect(withExamples.total_files_scanned).toBe(2);
+      expect(withExamples.total_files_scanned).toBe(3);
       expect(withExamples.findings.some((f) => f.rule_id === 'SEC-03')).toBe(true);
       expect(withExamples.findings.some((f) => f.rule_id === 'QA-DOCKER-LOCK-01')).toBe(true);
     });

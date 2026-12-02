@@ -1207,13 +1207,16 @@ interface RawGraphLink {
   reverse_import?: boolean;
 }
 
+const UI_SOURCE_PATH_RE =
+  /(?:(?:^|\/)(?:components|views|pages)\/)|(?:\.(?:vue|tsx|jsx|svelte|component\.ts)$)/;
+
 function isUiToDbLink(srcRef: string, tgtRef: string): boolean {
   const src = srcRef.replace(/\\/g, '/').toLowerCase();
   const tgt = tgtRef.replace(/\\/g, '/').toLowerCase();
   if (GRAPH_TEST_PATH_RE.test(src) || GRAPH_TEST_PATH_RE.test(tgt)) {
     return false;
   }
-  const isUiSource = src.includes('components/') || src.includes('views/') || src.endsWith('.vue');
+  const isUiSource = UI_SOURCE_PATH_RE.test(src);
   const isDbTarget = tgt.includes('models/') || tgt.includes('models.py') || tgt.includes('alembic/');
   const isDomainToApi =
     /(?:^|\/)(?:src\/)?(?:models|schemas|core|domain|services)\//.test(src) &&

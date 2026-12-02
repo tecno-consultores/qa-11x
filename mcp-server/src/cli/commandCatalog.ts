@@ -682,8 +682,8 @@ export const CLI_COMMAND_CATALOG: readonly CliSubcommandSpec[] = [
         long: '--max-findings',
         argLabel: '<n>',
         desc: {
-          en: 'Maximum findings reported per engine (default: 50)',
-          es: 'Máximo de hallazgos reportados por motor (por defecto: 50)',
+          en: 'Maximum findings reported per engine (default: unlimited)',
+          es: 'Máximo de hallazgos reportados por motor (por defecto: sin límite)',
         },
       },
       {
@@ -1070,7 +1070,7 @@ function formatFlagLeftColumn(spec: CliFlagSpec): string {
   return spec.argLabel ? `${joined} ${spec.argLabel}` : joined;
 }
 
-/** Renders contextual help for any of the 12 canonical subcommands in EN or ES. */
+/** Renders contextual help for any of the 13 canonical subcommands in EN or ES. */
 export function renderSubcommandHelpText(
   name: CanonicalSubcommandName,
   lang: HelpLang = 'en'

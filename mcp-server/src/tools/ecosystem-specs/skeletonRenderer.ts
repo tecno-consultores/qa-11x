@@ -43,10 +43,15 @@ function formatApiDocsDetails(proj: ProjectAnalysisRecord): string {
   return '';
 }
 
+function escapeMermaidLabel(value: string): string {
+  return escapePipe(value).replaceAll('"', '&quot;').replaceAll('\r', ' ').replaceAll('\n', ' ');
+}
+
 function appendSummaryTopologyAndArtifacts(doc: EcosystemInventoryDocument, lines: string[]): void {
   lines.push('', '## 2. Ecosystem Architecture Topology', '', MERMAID_OPEN, 'flowchart LR');
   for (const p of doc.projects) {
-    lines.push(`  ${sanitizeMermaidId(p.slug)}["${p.slug} (${p.role})"]`);
+    const projectLabel = escapeMermaidLabel(`${p.slug} (${p.role})`);
+    lines.push(`  ${sanitizeMermaidId(p.slug)}["${projectLabel}"]`);
   }
   const seenPairs = new Set<string>();
   for (const e of doc.integration_edges) {
@@ -57,7 +62,7 @@ function appendSummaryTopologyAndArtifacts(doc: EcosystemInventoryDocument, line
   }
   for (const sh of doc.shared_integration_edges) {
     const shNodeId = sanitizeMermaidId(`shared_${sh.kind}_${sh.resource_name}`);
-    lines.push(`  ${shNodeId}[("${escapePipe(sh.resource_name)}")]`);
+    lines.push(`  ${shNodeId}[("${escapeMermaidLabel(sh.resource_name)}")]`);
     for (const projSlug of sh.projects) {
       lines.push(`  ${sanitizeMermaidId(projSlug)} -.->|${sh.kind}| ${shNodeId}`);
     }
@@ -170,7 +175,7 @@ function appendErDiagramSection(doc: EcosystemInventoryDocument, lines: string[]
     for (const model of proj.models) {
       for (const rel of model.relations ?? []) {
         hasErEdge = true;
-        lines.push(`  ${sanitizeMermaidId(model.name)} ${relationMermaidArrow(rel.kind)} ${sanitizeMermaidId(rel.target)} : "${rel.field ?? rel.kind}"`);
+        lines.push(`  ${sanitizeMermaidId(model.name)} ${relationMermaidArrow(rel.kind)} ${sanitizeMermaidId(rel.target)} : "${escapeMermaidLabel(rel.field ?? rel.kind)}"`);
       }
     }
   }

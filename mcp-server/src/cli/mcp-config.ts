@@ -564,8 +564,8 @@ function prepareOpenCodeClientInstall(
 ): PlannedClientInstall {
   const { existed, existingDoc } = readExistingJsonOrThrow(relPath, targetPath, ctx.homeDir);
   const existingMcp = isPlainObject(existingDoc.mcp) ? existingDoc.mcp : {};
-  const mergedDoc = {
-    $schema: typeof existingDoc.$schema === 'string' ? existingDoc.$schema : OPENCODE_SCHEMA_URL,
+  const mergedDoc: Record<string, unknown> = {
+    ...(existingDoc.$schema === undefined ? { $schema: OPENCODE_SCHEMA_URL } : {}),
     ...existingDoc,
     mcp: {
       ...existingMcp,

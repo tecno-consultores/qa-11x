@@ -285,6 +285,17 @@ describe('Companion MCPs, Federated SARIF, Rule Zero Blocker, expect_red & --too
       cb(null, '', '');
     }) as unknown as typeof execFile;
 
+    // Missing local Semgrep ruleset offline -> BLOCKED (never passes invalid --config off)
+    const blockedNoRules = await runExternalSarifScannerInDocker(projDir, {
+      scanner: 'semgrep',
+      execFileFn: mockExecOk,
+      guardrails: { lockDir: path.join(tmpRoot, 'locks'), maxConcurrent: 1, platform: 'darwin' },
+    });
+    expect(blockedNoRules.status).toBe('BLOCKED');
+    expect(blockedNoRules.summary).toContain('--config off');
+    expect(capturedCalls).toHaveLength(0);
+
+    writeText(path.join(projDir, '.semgrep.yml'), 'rules: []\n');
     const semgrepRes = await runExternalSarifScannerInDocker(projDir, {
       scanner: 'semgrep',
       execFileFn: mockExecOk,
@@ -293,7 +304,14 @@ describe('Companion MCPs, Federated SARIF, Rule Zero Blocker, expect_red & --too
     expect(semgrepRes.status).toBe('PASSED');
     expect(capturedCalls[0]?.bin).toBe('docker');
     expect(capturedCalls[0]?.args).toEqual(
-      expect.arrayContaining(['--rm', '--restart=no', '--network', 'none', PINNED_SEMGREP_SARIF_IMAGE])
+      expect.arrayContaining([
+        '--rm',
+        '--restart=no',
+        '--network',
+        'none',
+        '--cap-drop=ALL',
+        PINNED_SEMGREP_SARIF_IMAGE,
+      ])
     );
 
     const trivyRes = await runExternalSarifScannerInDocker(projDir, {
@@ -303,6 +321,9 @@ describe('Companion MCPs, Federated SARIF, Rule Zero Blocker, expect_red & --too
     });
     expect(trivyRes.status).toBe('PASSED');
     expect(capturedCalls[1]?.args).toContain(PINNED_TRIVY_SARIF_IMAGE);
+    expect(capturedCalls[1]?.args).toEqual(
+      expect.arrayContaining(['--cap-drop=ALL', '--scanners', 'misconfig,secret', '--offline-scan'])
+    );
 
     // Pre-flight thermal/memory block -> BLOCKED (exit 75)
     const memLowFile = path.join(tmpRoot, 'meminfo');

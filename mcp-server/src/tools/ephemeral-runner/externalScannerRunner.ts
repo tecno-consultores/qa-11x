@@ -24,8 +24,10 @@ export type ExternalSarifScanner = 'semgrep' | 'trivy' | 'codeql';
 
 export const PINNED_TRIVY_SARIF_IMAGE =
   'aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb';
-export const PINNED_SEMGREP_SARIF_IMAGE = 'semgrep/semgrep:1.119.0';
-export const PINNED_CODEQL_SARIF_IMAGE = 'mcr.microsoft.com/cstsectools/codeql-container:2.20.3';
+export const PINNED_SEMGREP_SARIF_IMAGE =
+  'semgrep/semgrep:1.119.0@sha256:f552de9f1ad268552aaea0487a9c1694eb08071b01ff3e51fbdb02420ce828a6';
+export const PINNED_CODEQL_SARIF_IMAGE =
+  'mcr.microsoft.com/cstsectools/codeql-container@sha256:0fd52101e30652e0998be85f6e09ac59534c6f40cebb670acd77b78869c45bc2';
 
 const DEFAULT_TIMEOUT_SECONDS = 300;
 const DEFAULT_CODEQL_DB_REL = '.agents/.cache/codeql-db';
@@ -107,14 +109,17 @@ function resolveSafeTrivyCacheDir(resolvedRoot: string, explicitCacheDir?: strin
   return safePath;
 }
 
-function resolveDefaultSemgrepConfig(resolvedRoot: string): string {
+function resolveDefaultSemgrepConfig(resolvedRoot: string): string | null {
   if (fs.existsSync(path.join(resolvedRoot, '.semgrep'))) {
     return '/workspace/.semgrep';
   }
   if (fs.existsSync(path.join(resolvedRoot, '.semgrep.yml'))) {
     return '/workspace/.semgrep.yml';
   }
-  return 'off';
+  if (fs.existsSync(path.join(resolvedRoot, '.semgrep.yaml'))) {
+    return '/workspace/.semgrep.yaml';
+  }
+  return null;
 }
 
 function buildBaseDockerArgs(resolvedRoot: string, sarifDir: string): string[] {
@@ -127,6 +132,7 @@ function buildBaseDockerArgs(resolvedRoot: string, sarifDir: string): string[] {
     '--cpus=2',
     '--memory=2g',
     '--pids-limit=256',
+    '--cap-drop=ALL',
     '--security-opt=no-new-privileges:true',
     '-u',
     resolveHostUidGid(),
@@ -141,68 +147,119 @@ function buildBaseDockerArgs(resolvedRoot: string, sarifDir: string): string[] {
   ];
 }
 
+interface BuiltScannerArgs {
+  readonly ok: boolean;
+  readonly args: string[];
+  readonly blockedReason?: string;
+}
+
+function buildSemgrepScannerArgs(
+  args: string[],
+  image: string,
+  resolvedRoot: string,
+  options: RunExternalSarifScannerOptions
+): BuiltScannerArgs {
+  let configTarget = resolveDefaultSemgrepConfig(resolvedRoot);
+  if (options.rulesRelDir) {
+    const safeRules = resolveSafeCacheTarget(resolvedRoot, options.rulesRelDir);
+    args.push('-v', `${safeRules}:/rules:ro`);
+    configTarget = '/rules';
+  }
+  if (!configTarget) {
+    return {
+      ok: false,
+      args: [],
+      blockedReason:
+        '[SARIF:semgrep] Modo offline (--network none) requiere .semgrep, .semgrep.yml, .semgrep.yaml o rulesRelDir local (no se pasa --config off).',
+    };
+  }
+  args.push(
+    image,
+    'semgrep',
+    'scan',
+    '--config',
+    configTarget,
+    '--sarif',
+    '--sarif-output=/sarif-out/semgrep.sarif',
+    '--metrics=off',
+    '/workspace'
+  );
+  return { ok: true, args };
+}
+
+function buildTrivyScannerArgs(
+  args: string[],
+  image: string,
+  resolvedRoot: string,
+  options: RunExternalSarifScannerOptions
+): BuiltScannerArgs {
+  const cacheDir = resolveSafeTrivyCacheDir(resolvedRoot, options.trivyCacheDir);
+  const hasOfflineVulnDb =
+    cacheDir !== null && fs.existsSync(path.join(cacheDir, 'db', 'trivy.db'));
+  if (cacheDir) {
+    args.push('-v', `${cacheDir}:/tmp/trivy-cache:rw`, '-e', 'TRIVY_CACHE_DIR=/tmp/trivy-cache');
+  }
+  args.push(image, 'fs', '.');
+  if (hasOfflineVulnDb) {
+    args.push('--scanners', 'vuln,misconfig,secret', '--offline-scan', '--skip-db-update');
+  } else {
+    args.push('--scanners', 'misconfig,secret', '--offline-scan');
+  }
+  args.push(
+    '--format',
+    'sarif',
+    '--output',
+    '/sarif-out/trivy.sarif',
+    '--severity',
+    'HIGH,CRITICAL'
+  );
+  return { ok: true, args };
+}
+
+function buildCodeqlScannerArgs(
+  args: string[],
+  image: string,
+  resolvedRoot: string,
+  options: RunExternalSarifScannerOptions
+): BuiltScannerArgs {
+  const dbRel = options.codeqlDbRelPath ?? DEFAULT_CODEQL_DB_REL;
+  assertNoSymlinkSegments(resolvedRoot, dbRel);
+  const dbAbs = resolveSafeCacheTarget(resolvedRoot, dbRel);
+  if (!fs.existsSync(dbAbs)) {
+    return {
+      ok: false,
+      args: [],
+      blockedReason: `[SARIF:codeql] Base de datos CodeQL no encontrada en '${dbRel}'; créala primero antes de ejecutar database analyze.`,
+    };
+  }
+  args.push(
+    '-v',
+    `${dbAbs}:/codeql-db:rw`,
+    image,
+    'database',
+    'analyze',
+    '/codeql-db',
+    '--format=sarif-latest',
+    '--output=/sarif-out/codeql.sarif'
+  );
+  return { ok: true, args };
+}
+
 function buildScannerDockerArgs(
   resolvedRoot: string,
   sarifDir: string,
   options: RunExternalSarifScannerOptions
-): string[] {
+): BuiltScannerArgs {
   const args = buildBaseDockerArgs(resolvedRoot, sarifDir);
   const image = resolveScannerImage(options.scanner, options.image);
 
   if (options.scanner === 'semgrep') {
-    let configTarget = resolveDefaultSemgrepConfig(resolvedRoot);
-    if (options.rulesRelDir) {
-      const safeRules = resolveSafeCacheTarget(resolvedRoot, options.rulesRelDir);
-      args.push('-v', `${safeRules}:/rules:ro`);
-      configTarget = '/rules';
-    }
-    args.push(
-      image,
-      'semgrep',
-      'scan',
-      '--config',
-      configTarget,
-      '--sarif',
-      '--sarif-output=/sarif-out/semgrep.sarif',
-      '--metrics=off',
-      '/workspace'
-    );
-    return args;
+    return buildSemgrepScannerArgs(args, image, resolvedRoot, options);
   }
-
   if (options.scanner === 'trivy') {
-    const cacheDir = resolveSafeTrivyCacheDir(resolvedRoot, options.trivyCacheDir);
-    if (cacheDir) {
-      args.push('-v', `${cacheDir}:/tmp/trivy-cache:rw`, '-e', 'TRIVY_CACHE_DIR=/tmp/trivy-cache');
-    }
-    args.push(
-      image,
-      'fs',
-      '.',
-      '--offline-scan',
-      '--skip-db-update',
-      '--format',
-      'sarif',
-      '--output',
-      '/sarif-out/trivy.sarif',
-      '--severity',
-      'HIGH,CRITICAL'
-    );
-    return args;
+    return buildTrivyScannerArgs(args, image, resolvedRoot, options);
   }
-
-  const dbRel = options.codeqlDbRelPath ?? DEFAULT_CODEQL_DB_REL;
-  assertNoSymlinkSegments(resolvedRoot, dbRel);
-  const normalizedDb = dbRel.replace(/\\/g, '/').replace(/^\.\//, '');
-  args.push(
-    image,
-    'database',
-    'analyze',
-    `/workspace/${normalizedDb}`,
-    '--format=sarif-latest',
-    '--output=/sarif-out/codeql.sarif'
-  );
-  return args;
+  return buildCodeqlScannerArgs(args, image, resolvedRoot, options);
 }
 
 function buildBlockedOutcome(
@@ -265,7 +322,16 @@ export async function runExternalSarifScannerInDocker(
 
   const startTime = Date.now();
   try {
-    const commandArgs = buildScannerDockerArgs(resolvedRoot, sarifDir, options);
+    const builtArgs = buildScannerDockerArgs(resolvedRoot, sarifDir, options);
+    if (!builtArgs.ok) {
+      return buildBlockedOutcome(
+        options.scanner,
+        sarifPath,
+        2,
+        builtArgs.blockedReason ?? '[SARIF] Configuración local inválida.'
+      );
+    }
+    const commandArgs = builtArgs.args;
     const executor = options.execFileFn ?? defaultExecFile;
     const execRes = await execCommand({
       executor,

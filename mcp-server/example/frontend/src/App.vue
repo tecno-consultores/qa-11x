@@ -1,8 +1,6 @@
 <!-- SPDX-License-Identifier: MIT -->
 <template>
-  <main>
-    <DevicesDashboard />
-  </main>
+  <DevicesDashboard />
 </template>
 
 <script setup lang="ts">

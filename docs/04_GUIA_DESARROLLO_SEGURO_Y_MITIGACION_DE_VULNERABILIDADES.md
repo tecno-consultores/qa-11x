@@ -74,8 +74,8 @@
 | `QA-STRYKER-CFG-01` | Missing `"ignoreStatic": true`, missing `!src/**/*.{unit,spec,test}.*` exclusions in `mutate`, or excessive `"concurrency" > 4` in `stryker.conf.json(.example)` causing container OOMs (`Makefile.example` wires `/tmp/qa-bin/ps` shim) | `docs/02` §8 and `SECURITY.md` §4.31 |
 | `SEC-WS-PUBSUB-01` | Unscoped Redis/KeyDB WebSocket PubSub channels without `tenant_id` or missing guaranteed `pubsub.aclose()`/`close()` inside `finally:` causing pool leaks under sequential E2E runs | Pattern 1 and `SECURITY.md` §4.32 |
 | `QA-DOCKER-LOOP-01` | Unbounded `restart: always|unless-stopped|on-failure` in QA/test/deploy Compose, `docker run` without `--rm`, `up --wait` without `--wait-timeout`, parallel multi-service `compose build` without `COMPOSE_PARALLEL_LIMIT=1`, or `deploy*.sh` omitting `docker-compose.qa.yml` teardown | `docs/02` §5.1 and `SECURITY.md` §4.33 |
-| `QA-IGNORE-EXPIRED` | Inline `qa-11x-ignore` suppression carrying an invalid or expired `expires:YYYY-MM-DD` date (`MEDIUM`, `HIGH` confidence) | Pattern 18 and `SECURITY.md` §4.35 |
-| `QA-IGNORE-NO-TRIGGER` | Inline `qa-11x-ignore` suppression lacking both a ticket/reference (`ticket:...`/`ref:...`) and an expiration (`expires:YYYY-MM-DD`) when `--strict-ignore-triggers` / `strict_ignore_triggers` is enabled (`LOW`, `HIGH` confidence) | Pattern 18 and `SECURITY.md` §4.35 |
+| `QA-IGNORE-EXPIRED` | Inline `qa-11x-ignore` suppression carrying an invalid or expired `expires=YYYY-MM-DD` date (`MEDIUM`, `HIGH` confidence) | Pattern 18 and `SECURITY.md` §4.35 |
+| `QA-IGNORE-NO-TRIGGER` | Inline `qa-11x-ignore` suppression lacking both a ticket/reference (`ticket=...`/`ref=...`) and an expiration (`expires=YYYY-MM-DD`) when `--strict-ignore-triggers` / `strict_ignore_triggers` is enabled (`LOW`, `HIGH` confidence) | Pattern 18 and `SECURITY.md` §4.35 |
 
 ---
 

@@ -88,11 +88,18 @@ ensure_py_session() {
     return 0
   fi
   PY_SESSION_TRIED=1
+  local -a session_mounts=(-v "${REPO_ROOT}:/app:ro")
+  if [ -d "${REPO_ROOT}/.agents" ] && [ -w "${REPO_ROOT}/.agents" ]; then
+    session_mounts+=(-v "${REPO_ROOT}/.agents:/app/.agents:rw")
+    if [ -d "${REPO_ROOT}/.agents/scripts" ]; then
+      session_mounts+=(-v "${REPO_ROOT}/.agents/scripts:/app/.agents/scripts:ro")
+    fi
+  fi
   local cid
   cid="$(docker run --rm --network none --security-opt=no-new-privileges:true -d \
     --restart=no --cpus=2 --memory=2g --pids-limit=256 \
     -u "$(id -u):$(id -g)" -e HOME=/tmp -e PYTHONDONTWRITEBYTECODE=1 \
-    -v "${REPO_ROOT}:/app:ro" -w /app "${PY_DOCKER_IMAGE}" sleep 600 2>/dev/null | head -n 1 || true)"
+    "${session_mounts[@]}" -w /app "${PY_DOCKER_IMAGE}" sleep 600 2>/dev/null | head -n 1 || true)"
   if [[ "${cid}" =~ ^[0-9a-f]{12,64}$ ]]; then
     PY_SESSION_CID="${cid}"
     printf '%s\n' "${cid}" >"${PY_SESSION_CID_FILE}"
@@ -166,7 +173,7 @@ run_py_rule_zero() {
   fi
 
   local -a docker_cmd=(
-    docker run --rm --network none --restart=no --security-opt=no-new-privileges:true
+    docker run --rm --network none --restart=no --security-opt=no-new-privileges:true --cap-drop=ALL
   )
   if [ "${use_stdin}" = "true" ]; then
     docker_cmd+=(-i)

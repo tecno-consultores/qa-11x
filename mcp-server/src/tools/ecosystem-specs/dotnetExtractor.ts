@@ -521,9 +521,10 @@ function emitControllerActionEndpoint(
   const parsedSig = parseControllerMethodSignature(lines, sigIdx, state.pending.producesModel);
   if (!parsedSig) return;
   const rawTemplate = state.pending.httpTemplate || state.pending.routeTemplate || '';
-  const combinedPath = rawTemplate.startsWith('/')
+  const combinedRawPath = rawTemplate.startsWith('/')
     ? rawTemplate
     : state.helpers.joinRoutePaths(state.classRouteResolved, rawTemplate);
+  const combinedPath = combinedRawPath.replace(/\[action\]/gi, parsedSig.handlerName.toLowerCase());
   const pathParams = extractPathParams(combinedPath);
   const accessPolicy = buildDotnetAccessPolicy(
     state.classAuthGuards,

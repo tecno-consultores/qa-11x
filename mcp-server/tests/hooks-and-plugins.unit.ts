@@ -229,13 +229,17 @@ describe('SubagentStart hook & native extension manifests (Wave 2)', () => {
 
       const timeoutOut: string[] = [];
       const streamTimeout = makeStream();
-      mod.runSubagentGuard({
-        stdin: streamTimeout,
-        exit: (c) => codes.push(c),
-        write: (s) => timeoutOut.push(s),
-        timeoutMs: 15,
+      await new Promise<void>((resolve) => {
+        mod.runSubagentGuard({
+          stdin: streamTimeout,
+          exit: (c) => codes.push(c),
+          write: (s) => {
+            timeoutOut.push(s);
+            resolve();
+          },
+          timeoutMs: 15,
+        });
       });
-      await new Promise((r) => setTimeout(r, 40));
       expect(timeoutOut.length).toBe(1);
     } finally {
       if (prevHooks === undefined) delete process.env.QA_11X_HOOKS;

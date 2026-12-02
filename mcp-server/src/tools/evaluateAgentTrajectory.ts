@@ -241,10 +241,25 @@ function hasNullByte(first: string, second: string): boolean {
 }
 
 function hasSymlinkEscape(rootResolved: string, candidate: string): boolean {
-  if (!fs.existsSync(rootResolved) || !fs.existsSync(candidate)) {
+  if (!fs.existsSync(rootResolved)) {
     return false;
   }
-  return !isContainedPath(fs.realpathSync(rootResolved), fs.realpathSync(candidate));
+  const rootReal = fs.realpathSync(rootResolved);
+  try {
+    const lst = fs.lstatSync(candidate);
+    if (lst.isSymbolicLink()) {
+      const linkTarget = path.resolve(path.dirname(candidate), fs.readlinkSync(candidate));
+      if (!isContainedPath(rootReal, linkTarget)) {
+        return true;
+      }
+      if (!fs.existsSync(candidate)) {
+        return true;
+      }
+    }
+  } catch {
+    return false;
+  }
+  return !isContainedPath(rootReal, fs.realpathSync(candidate));
 }
 
 function resolveSafeTestTarget(
@@ -314,18 +329,25 @@ function stripOuterQuotes(raw: string): string {
 function isDestructiveRmArgs(rawArgs: string): boolean {
   const tokens = rawArgs.trim().split(/\s+/);
   let hasRecursive = false;
+  let hasDangerousTarget = false;
+  let afterDoubleDash = false;
   for (const tok of tokens) {
     const cleanTok = stripOuterQuotes(tok);
+    if (!afterDoubleDash && cleanTok === '--') {
+      afterDoubleDash = true;
+      continue;
+    }
     if (
-      cleanTok === '--recursive' ||
-      (cleanTok.startsWith('-') && !cleanTok.startsWith('--') && cleanTok.toLowerCase().includes('r'))
+      !afterDoubleDash &&
+      (cleanTok === '--recursive' ||
+        (cleanTok.startsWith('-') && !cleanTok.startsWith('--') && cleanTok.toLowerCase().includes('r')))
     ) {
       hasRecursive = true;
-    } else if (!cleanTok.startsWith('-') && hasRecursive && isDangerousRmTarget(cleanTok)) {
-      return true;
+    } else if ((afterDoubleDash || !cleanTok.startsWith('-')) && isDangerousRmTarget(cleanTok)) {
+      hasDangerousTarget = true;
     }
   }
-  return false;
+  return hasRecursive && hasDangerousTarget;
 }
 
 function isDestructiveRmCommand(text: string): boolean {

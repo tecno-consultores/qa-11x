@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)
 
-import * as path from 'node:path';
 import type {
   PyramidLayerAudit,
   PyramidLayerStatus,
@@ -65,13 +64,27 @@ function determineBddApiStatus(
   return { status: STATUS_MISSING, missingReqs };
 }
 
+function resolveBackendApplicableStacks(
+  stacks: readonly StackName[],
+  files: readonly string[]
+): StackName[] {
+  const applicable = BACKEND_STACKS.filter((s) => stacks.includes(s));
+  const hasPythonWeb =
+    stacks.includes('python') &&
+    files.some((f) => /(?:^|\/)(?:urls|manage|wsgi|asgi)\.py$/i.test(f));
+  if (hasPythonWeb && !applicable.includes('python')) {
+    applicable.push('python');
+  }
+  return applicable;
+}
+
 export function evaluateLayer06BddApiKarate(
   projectPath: string,
   files: string[],
   stacks: StackName[],
   untestedApis: UntestedApiEndpoint[]
 ): PyramidLayerAudit {
-  const applicable = BACKEND_STACKS.filter((s) => stacks.includes(s));
+  const applicable = resolveBackendApplicableStacks(stacks, files);
   if (applicable.length === 0) {
     return {
       layer_number: 6,
@@ -119,11 +132,16 @@ export function evaluateLayer06BddApiKarate(
 }
 
 function isOperationalMonitorView(file: string): boolean {
-  if (!/(?:views|pages)\//i.test(file) || !/\.(?:vue|tsx|jsx)$/i.test(file)) {
+  const norm = file.replace(/\\/g, '/');
+  const isMonitorFile =
+    (/(?:views|pages)\//i.test(norm) && /\.(?:vue|tsx|jsx|svelte)$/i.test(norm)) ||
+    /\.component\.ts$/i.test(norm) ||
+    /(?:^|\/)app\/.*\/page\.[jt]sx?$/i.test(norm) ||
+    /(?:^|\/)routes\/.*\/\+page\.svelte$/i.test(norm);
+  if (!isMonitorFile) {
     return false;
   }
-  const baseName = path.basename(file);
-  return /(?:Dashboard|Noc|Wallboard|Monitor|Map|Console)/i.test(baseName);
+  return /(?:Dashboard|Noc|Wallboard|Monitor|Map|Console)/i.test(norm);
 }
 
 export function checkOperationalViewsDualRefresh(
@@ -409,7 +427,7 @@ export function evaluateLayer10PerfLoad(
   files: string[],
   stacks: StackName[]
 ): PyramidLayerAudit {
-  const applicable = BACKEND_STACKS.filter((s) => stacks.includes(s));
+  const applicable = resolveBackendApplicableStacks(stacks, files);
   if (applicable.length === 0) {
     return {
       layer_number: 10,

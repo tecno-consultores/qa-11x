@@ -263,6 +263,22 @@ function resolveSafeWorkspaceFile(
   return checkContainedExistingFile(workspaceRoot, candidatePath, reasons);
 }
 
+function isDanglingOrEscapingSymlink(rootResolved: string, candidateResolved: string): boolean {
+  if (!fs.existsSync(rootResolved)) return false;
+  try {
+    const lst = fs.lstatSync(candidateResolved);
+    if (!lst.isSymbolicLink()) return false;
+    const rootRealCheck = fs.realpathSync(rootResolved);
+    const linkTarget = path.resolve(
+      path.dirname(candidateResolved),
+      fs.readlinkSync(candidateResolved)
+    );
+    return !isContainedPath(rootRealCheck, linkTarget) || !fs.existsSync(candidateResolved);
+  } catch {
+    return false;
+  }
+}
+
 function checkContainedExistingFile(
   workspaceRoot: string,
   candidatePath: string,
@@ -276,6 +292,16 @@ function checkContainedExistingFile(
       metric: 'path',
       actual: candidatePath,
       message: `La ruta '${candidatePath}' escapa los límites del workspace.`,
+    });
+    return null;
+  }
+
+  if (isDanglingOrEscapingSymlink(rootResolved, candidateResolved)) {
+    pushSecurityReason(reasons, {
+      code: CODE_PATH_TRAVERSAL,
+      metric: 'path',
+      actual: candidatePath,
+      message: `Enlace simbólico colgante o fuera del workspace detectado en '${candidatePath}'.`,
     });
     return null;
   }

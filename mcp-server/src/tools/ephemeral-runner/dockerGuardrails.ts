@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)
 
 import { type execFile, execFileSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -106,9 +107,16 @@ function readLockPid(lockPath: string): number | null {
   }
 }
 
+function isFreshIncompleteLock(lockPath: string): boolean {
+  if (!fs.existsSync(lockPath)) return false;
+  const stat = fs.statSync(lockPath);
+  return stat.size === 0 && Date.now() - stat.mtimeMs < 1_500;
+}
+
 function tryRemoveStaleLock(lockPath: string, isPidAlive: (pid: number) => boolean): boolean {
   const ownerPid = readLockPid(lockPath);
   if (ownerPid !== null && isPidAlive(ownerPid)) return false;
+  if (ownerPid === null && isFreshIncompleteLock(lockPath)) return false;
   try {
     fs.unlinkSync(lockPath);
     return true;
@@ -118,12 +126,18 @@ function tryRemoveStaleLock(lockPath: string, isPidAlive: (pid: number) => boole
 }
 
 function writeExclusiveLock(lockPath: string, payload: string, slot: number): AcquiredSlotHandle | null {
+  const tmpPath = `${lockPath}.${process.pid}.${Date.now()}.${randomBytes(4).toString('hex')}.tmp`;
   try {
-    const fd = fs.openSync(lockPath, 'wx', 0o600);
+    const fd = fs.openSync(tmpPath, 'wx', 0o600);
     try {
       fs.writeSync(fd, payload);
     } finally {
       fs.closeSync(fd);
+    }
+    try {
+      fs.linkSync(tmpPath, lockPath);
+    } finally {
+      fs.rmSync(tmpPath, { force: true });
     }
     let released = false;
     return {
@@ -206,9 +220,14 @@ export function parseMemAvailablePct(meminfoContent: string): number | null {
 }
 
 function readMillisFileAsCelsius(filePath: string): number | null {
-  if (!fs.existsSync(filePath)) return null;
-  const parsed = Number.parseInt(fs.readFileSync(filePath, 'utf8').trim(), 10);
-  return Number.isFinite(parsed) && parsed > 0 ? Math.round((parsed / 1000) * 10) / 10 : null;
+  try {
+    if (!fs.existsSync(filePath)) return null;
+    const parsed = Number.parseInt(fs.readFileSync(filePath, 'utf8').trim(), 10);
+    return Number.isFinite(parsed) && parsed > 0 ? Math.round((parsed / 1000) * 10) / 10 : null;
+  } catch (err: unknown) {
+    reportDebugCatchError('dockerGuardrails.readMillisFileAsCelsius', err);
+    return null;
+  }
 }
 
 function readZoneCriticalCelsius(zonePath: string): number | null {
@@ -221,9 +240,13 @@ function readZoneCriticalCelsius(zonePath: string): number | null {
   for (const name of entries) {
     const match = /^trip_point_(\d+)_type$/.exec(name);
     if (!match?.[1]) continue;
-    const kind = fs.readFileSync(path.join(zonePath, name), 'utf8').trim().toLowerCase();
-    if (kind === 'critical') {
-      return readMillisFileAsCelsius(path.join(zonePath, `trip_point_${match[1]}_temp`));
+    try {
+      const kind = fs.readFileSync(path.join(zonePath, name), 'utf8').trim().toLowerCase();
+      if (kind === 'critical') {
+        return readMillisFileAsCelsius(path.join(zonePath, `trip_point_${match[1]}_temp`));
+      }
+    } catch (err: unknown) {
+      reportDebugCatchError('dockerGuardrails.readZoneCriticalCelsius', err);
     }
   }
   return null;
@@ -236,9 +259,16 @@ interface ThermalZoneReading {
 }
 
 function collectThermalReadings(thermalBaseDir: string): ThermalZoneReading[] {
-  if (!fs.existsSync(thermalBaseDir)) return [];
+  let entries: string[];
+  try {
+    if (!fs.existsSync(thermalBaseDir)) return [];
+    entries = fs.readdirSync(thermalBaseDir);
+  } catch (err: unknown) {
+    reportDebugCatchError('dockerGuardrails.collectThermalReadings', err);
+    return [];
+  }
   const readings: ThermalZoneReading[] = [];
-  for (const entry of fs.readdirSync(thermalBaseDir)) {
+  for (const entry of entries) {
     if (!entry.startsWith('thermal_zone')) continue;
     const zonePath = path.join(thermalBaseDir, entry);
     const tempC = readMillisFileAsCelsius(path.join(zonePath, 'temp'));

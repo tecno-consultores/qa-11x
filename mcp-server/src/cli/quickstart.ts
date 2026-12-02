@@ -571,8 +571,25 @@ function inspectVibeSqlFiles(projectRoot: string, vibeMarkers: string[]): void {
   }
 }
 
+function hasRealVibeDirMarker(projectRoot: string, dirName: string, connectorFile: string): boolean {
+  const markerPath = path.join(projectRoot, dirName);
+  if (!fs.existsSync(markerPath)) return false;
+  if (!fs.statSync(markerPath).isDirectory()) return true;
+  const entries = fs.readdirSync(markerPath);
+  return entries.length === 0 || entries.some((entry) => entry !== connectorFile);
+}
+
 function inspectVibeRootMarkers(projectRoot: string, vibeMarkers: string[]): void {
-  for (const marker of ['.bolt', '.lovable']) {
+  if (hasRealVibeDirMarker(projectRoot, '.bolt', 'prompt')) {
+    addUnique(vibeMarkers, '.bolt');
+  }
+  if (hasRealVibeDirMarker(projectRoot, '.lovable', 'rules.md')) {
+    addUnique(vibeMarkers, '.lovable');
+  }
+  if (hasRealVibeDirMarker(projectRoot, '.v0', 'rules.md')) {
+    addUnique(vibeMarkers, '.v0');
+  }
+  for (const marker of ['.replit', 'replit.nix']) {
     if (fs.existsSync(path.join(projectRoot, marker))) {
       addUnique(vibeMarkers, marker);
     }

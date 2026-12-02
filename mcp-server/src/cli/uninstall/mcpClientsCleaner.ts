@@ -217,24 +217,37 @@ function cleanCodexToml(ctx: McpCleanupContext, agg: McpCleanupAggregate): void 
   });
 }
 
+function findGooseExtensionsBlockEnd(lines: readonly string[], extIdx: number): number {
+  for (let i = extIdx + 1; i < lines.length; i += 1) {
+    const ln = lines[i] ?? '';
+    const trimmed = ln.trim();
+    if (trimmed !== '' && !/^\s/.test(ln) && !trimmed.startsWith('#')) {
+      return i;
+    }
+  }
+  return lines.length;
+}
+
 function stripGooseYamlEntry(existing: string): { readonly content: string; readonly removed: boolean } {
   const lines = existing.replaceAll('\r\n', '\n').split('\n');
   const extIdx = lines.findIndex((line) => GOOSE_EXT_HEADER_RE.test(line.trim()));
   if (extIdx === -1) {
     return { content: existing, removed: false };
   }
-  const qaIdx = lines.findIndex((line, idx) => idx > extIdx && GOOSE_QA_ENTRY_RE.test(line));
+  const extEndIdx = findGooseExtensionsBlockEnd(lines, extIdx);
+  const qaIdx = lines.slice(extIdx + 1, extEndIdx).findIndex((line) => GOOSE_QA_ENTRY_RE.test(line));
   if (qaIdx === -1) {
     return { content: existing, removed: false };
   }
-  let endIdx = qaIdx + 1;
+  const absQaIdx = extIdx + 1 + qaIdx;
+  let endIdx = absQaIdx + 1;
   while (
-    endIdx < lines.length &&
+    endIdx < extEndIdx &&
     (/^\s{4,}/.test(lines[endIdx] ?? '') || (lines[endIdx] ?? '').trim() === '')
   ) {
     endIdx += 1;
   }
-  const merged = [...lines.slice(0, qaIdx), ...lines.slice(endIdx)].join('\n').trimEnd();
+  const merged = [...lines.slice(0, absQaIdx), ...lines.slice(endIdx)].join('\n').trimEnd();
   return { content: merged.length > 0 ? `${merged}\n` : '', removed: true };
 }
 
@@ -253,7 +266,12 @@ function cleanGooseYaml(ctx: McpCleanupContext, agg: McpCleanupAggregate): void 
     return;
   }
   if (ctx.dryRun) {
-    agg.items.push({ category: CAT_MCP, target: targetPath, status: 'cleaned' });
+    agg.items.push({
+      category: CAT_MCP,
+      target: targetPath,
+      status: 'cleaned',
+      ...(ctx.noBackup ? {} : { backupPath: `${targetPath}${UNINSTALL_BACKUP_SUFFIX}` }),
+    });
     return;
   }
   const backupPath = createBackupAndWriteAtomic(targetPath, res.content, ctx.noBackup);
@@ -308,10 +326,10 @@ function checkHermesYamlNotice(ctx: McpCleanupContext, agg: McpCleanupAggregate)
   agg.manualCommands.push(msg);
 }
 
-const MANUAL_CLIENT_INSTRUCTIONS: Readonly<Record<string, string>> = {
-  'claude-code': 'claude mcp remove qa-11x',
-  'gemini-cli': 'gemini extensions uninstall qa-11x',
-  vscode: 'code --remove-mcp qa-11x',
+const MANUAL_CLIENT_INSTRUCTIONS: Readonly<Record<string, readonly string[]>> = {
+  'claude-code': ['claude mcp remove qa-11x'],
+  'gemini-cli': ['gemini mcp remove qa-11x', 'gemini extensions uninstall qa-11x'],
+  vscode: ['code --remove-mcp qa-11x'],
 };
 
 function cleanSingleClient(
@@ -321,9 +339,16 @@ function cleanSingleClient(
   agg: McpCleanupAggregate
 ): void {
   if (Object.hasOwn(MANUAL_CLIENT_INSTRUCTIONS, client)) {
-    const cmd = MANUAL_CLIENT_INSTRUCTIONS[client]!;
-    agg.manualCommands.push(cmd);
-    agg.items.push({ category: CAT_MCP, target: client, status: 'manual_required', detail: cmd });
+    const cmds = MANUAL_CLIENT_INSTRUCTIONS[client]!;
+    for (const cmd of cmds) {
+      agg.manualCommands.push(cmd);
+    }
+    agg.items.push({
+      category: CAT_MCP,
+      target: client,
+      status: 'manual_required',
+      detail: cmds.join(' / '),
+    });
     return;
   }
   if (client === 'codex') {

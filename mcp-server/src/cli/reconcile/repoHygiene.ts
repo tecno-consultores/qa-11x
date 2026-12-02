@@ -486,7 +486,15 @@ function listTrackedVolatileGitFiles(
 ): string[] {
   const raw = runGitReadOnly(
     projectPath,
-    ['ls-files', '--', '.agents/ACTIVE_TASK.md', '.agents/mcp_config.json', 'graphify-out'],
+    [
+      'ls-files',
+      '--',
+      '.agents/ACTIVE_TASK.md',
+      '.agents/mcp_config.json',
+      '.agents/.qa-evidence.json',
+      '.agents/.cache',
+      'graphify-out',
+    ],
     runExec
   );
   if (raw === null) return [];

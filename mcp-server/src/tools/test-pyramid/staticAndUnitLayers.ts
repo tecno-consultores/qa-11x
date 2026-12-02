@@ -455,16 +455,24 @@ const PHPUNIT_THRESHOLD_RE = /\b(?:minCoverage|highLowerBound)="([0-9.]+)"/gi;
 const NODE_TEST_COV_RE = /--test-coverage-(?:lines|branches|functions)[= ]+([0-9.]+)/gi;
 const KCOV_THRESHOLD_RE = /(?:pct\s*>=\s*|kcov[^\n]*-l\s*\d+,)([0-9.]+)/gi;
 
+const BRANCH_METRIC_RE = /\bbranches\b/i;
+
 function hasNumericThresholdAtLeast(content: string, patterns: readonly RegExp[], minVal: number): boolean {
+  const entries: Array<{ readonly val: number; readonly min: number }> = [];
   for (const re of patterns) {
     for (const match of content.matchAll(re)) {
       const parsed = Number(match[1]);
-      if (Number.isFinite(parsed) && parsed >= minVal) {
-        return true;
+      if (Number.isFinite(parsed)) {
+        const requiredMin = BRANCH_METRIC_RE.test(match[0]) ? Math.min(minVal, 90) : minVal;
+        entries.push({ val: parsed, min: requiredMin });
       }
     }
   }
-  return false;
+  return (
+    entries.length > 0 &&
+    entries.every((entry) => entry.val >= entry.min) &&
+    entries.some((entry) => entry.val >= minVal)
+  );
 }
 
 function hasCoverageThreshold95(cfg: CoverageConfigBundle): boolean {
@@ -504,6 +512,14 @@ export function evaluateLayer03UnitIsolated(
   const vitestConfig = readMergedConfigFiles(projectPath, files, [
     'vitest.config.ts',
     'vitest.config.mts',
+    'vitest.config.js',
+    'vitest.config.mjs',
+    'jest.config.ts',
+    'jest.config.mts',
+    'jest.config.js',
+    'jest.config.mjs',
+    'jest.config.cjs',
+    'jest.config.json',
   ]);
   const pkgJson = readMergedConfigFiles(projectPath, files, [PACKAGE_JSON]);
   const makefile = readMergedConfigFiles(projectPath, files, [MAKEFILE_NAME]);

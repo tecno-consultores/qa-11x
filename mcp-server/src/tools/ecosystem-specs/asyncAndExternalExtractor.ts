@@ -23,7 +23,9 @@ const ALL_CODE_EXTS: ReadonlySet<string> = new Set([
   '.mjs',
   '.cjs',
   '.vue',
+  '.svelte',
   '.php',
+  '.cs',
 ]);
 
 const PY_WS_ROUTE_RE = /@\w+\.websocket\(\s*['"]([^'"]+)['"]/;

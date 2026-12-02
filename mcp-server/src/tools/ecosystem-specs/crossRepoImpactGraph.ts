@@ -22,7 +22,7 @@ import {
   type SharedIntegrationKind,
 } from './types.js';
 
-const SQL_SCAN_EXTS: ReadonlySet<string> = new Set(['.cs', '.py', '.ts', '.js', '.php', '.sql']);
+const SQL_SCAN_EXTS: ReadonlySet<string> = new Set(['.cs', '.py', '.ts', '.js', '.svelte', '.php', '.sql']);
 const SQL_TABLE_REF_RE = /\b(?:FROM|JOIN|INTO|UPDATE)\s+([[\]`"\w.]{1,120})/gi;
 const SQL_CLAUSE_RE = /\b(?:SELECT|DELETE|JOIN)\b|\bINSERT\s+INTO\b/i;
 const SQL_UPDATE_SET_RE = /\bUPDATE\s+[[\]`"\w.]{1,120}\s+SET\b/i;

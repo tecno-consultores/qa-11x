@@ -484,7 +484,7 @@ function inspectPlaywrightHydrationContract(input: PlaywrightHydrationInput): Se
 
 const BROWSER_GLOBAL_ACCESS_RE = /\b(?:window|document|localStorage|sessionStorage)\.[A-Za-z_$]/;
 const SVELTEKIT_ROUTE_FILE_RE = /(?:^|\/)\+(?:page|layout)\.svelte$/i;
-const SVELTE_SCRIPT_GUARD_RE = /\b(?:onMount|\$effect|browser)\b/;
+const SVELTE_SCRIPT_GUARD_RE = /\b(?:onMount|\$effect)\s*\(|\bif\s*\([^)]*\bbrowser\b|\bbrowser\s*(?:&&|\?)/;
 const NEXT_NON_RSC_BASENAMES = new Set([
   'error.tsx',
   'error.jsx',
@@ -556,11 +556,15 @@ function countLineBraceDelta(line: string): number {
   return delta;
 }
 
-function extractSvelteScriptHasGuard(content: string, scriptStartLine: string): boolean {
-  const rest = content.slice(Math.max(0, content.indexOf(scriptStartLine)));
-  const closeIdx = rest.search(/<\/script>/i);
-  const block = closeIdx >= 0 ? rest.slice(0, closeIdx) : rest;
-  return SVELTE_SCRIPT_GUARD_RE.test(block);
+function extractSvelteScriptHasGuard(lines: readonly string[], startIdx: number): boolean {
+  const blockLines: string[] = [];
+  for (let i = startIdx + 1; i < lines.length; i += 1) {
+    const cur = pickAt(lines, i);
+    if (/<\/script>/i.test(cur)) break;
+    if (/^\s*import\b/.test(cur)) continue;
+    blockLines.push(cur);
+  }
+  return SVELTE_SCRIPT_GUARD_RE.test(blockLines.join('\n'));
 }
 
 function buildSvelteKitGlobalFinding(relPath: string, lineNum: number): SecurityFinding {
@@ -587,7 +591,7 @@ function findSvelteKitSsrGlobalViolations(relPath: string, content: string): Sec
     if (!inScript && /<script\b[^>]*>/i.test(line)) {
       inScript = true;
       braceDepth = 0;
-      guarded = extractSvelteScriptHasGuard(content, line);
+      guarded = extractSvelteScriptHasGuard(lines, idx);
       continue;
     }
     if (inScript && /<\/script>/i.test(line)) {
@@ -702,9 +706,31 @@ export function checkQaSsrHydration01DualScheme(
   return findings;
 }
 
+function appendPythonContainerSubdirs(projectPath: string, container: string, subDirs: Set<string>): void {
+  const containerPath = path.join(projectPath, container);
+  if (!fs.existsSync(containerPath)) return;
+  try {
+    for (const entry of fs.readdirSync(containerPath, { withFileTypes: true })) {
+      if (entry.isDirectory() && !entry.name.startsWith('.')) {
+        subDirs.add(path.join(container, entry.name));
+      }
+    }
+  } catch {
+    // ignore unreadable subdir container
+  }
+}
+
+function collectPythonMypySubdirs(projectPath: string): string[] {
+  const subDirs = new Set(['', 'fastapi', 'python', 'backend', 'django']);
+  for (const container of ['apps', 'services']) {
+    appendPythonContainerSubdirs(projectPath, container, subDirs);
+  }
+  return Array.from(subDirs);
+}
+
 export function checkQaMypy01StrictChain(projectPath: string): SecurityFinding[] {
   const findings: SecurityFinding[] = [];
-  const subDirs = ['', 'fastapi', 'python', 'backend'];
+  const subDirs = collectPythonMypySubdirs(projectPath);
 
   for (const sub of subDirs) {
     const dirPath = sub ? path.join(projectPath, sub) : projectPath;

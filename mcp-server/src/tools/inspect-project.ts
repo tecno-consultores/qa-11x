@@ -319,12 +319,12 @@ function inspectAiEvalsStack(
   }
 }
 
-function hasLovableScaffoldMarker(resolvedPath: string): boolean {
-  const lovablePath = path.join(resolvedPath, '.lovable');
-  if (!fs.existsSync(lovablePath)) return false;
-  if (!fs.statSync(lovablePath).isDirectory()) return true;
-  const entries = fs.readdirSync(lovablePath);
-  return entries.length === 0 || entries.some((entry) => entry !== 'rules.md');
+function hasNonConnectorVibeDir(resolvedPath: string, dirName: string, connectorFile: string): boolean {
+  const targetPath = path.join(resolvedPath, dirName);
+  if (!fs.existsSync(targetPath)) return false;
+  if (!fs.statSync(targetPath).isDirectory()) return true;
+  const entries = fs.readdirSync(targetPath);
+  return entries.length === 0 || entries.some((entry) => entry !== connectorFile);
 }
 
 function inspectVibeRescueStack(resolvedPath: string, detectedStacks: string[]): void {
@@ -332,9 +332,15 @@ function inspectVibeRescueStack(resolvedPath: string, detectedStacks: string[]):
     path.join(resolvedPath, AUDIT_VIBE_PY),
     path.join(resolvedPath, VIBE_RESCUE_STACK, AUDIT_VIBE_PY),
     path.join(resolvedPath, VIBE_RESCUE_STACK, 'templates', 'rls_hardening.sql'),
-    path.join(resolvedPath, '.bolt', 'config.json'),
+    path.join(resolvedPath, '.replit'),
+    path.join(resolvedPath, 'replit.nix'),
   ];
-  if (hasLovableScaffoldMarker(resolvedPath) || markers.some((m) => fs.existsSync(m))) {
+  if (
+    hasNonConnectorVibeDir(resolvedPath, '.lovable', 'rules.md') ||
+    hasNonConnectorVibeDir(resolvedPath, '.bolt', 'prompt') ||
+    hasNonConnectorVibeDir(resolvedPath, '.v0', 'rules.md') ||
+    markers.some((m) => fs.existsSync(m))
+  ) {
     addDetectedStack(detectedStacks, VIBE_RESCUE_STACK);
   }
 }

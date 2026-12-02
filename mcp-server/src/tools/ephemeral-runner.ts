@@ -168,6 +168,24 @@ function extractStageFindings(parsed: QaExecutionResult): RawFindingInput[] {
   return combined;
 }
 
+function buildInvalidRedPhaseResult(
+  parsed: QaExecutionResult,
+  stage: string,
+  reasonMsg: string
+): QaExecutionResult {
+  return {
+    ...parsed,
+    status: STATUS_FAILED,
+    exit_code: parsed.exit_code === 0 ? 1 : parsed.exit_code,
+    red_phase_verified: false,
+    failed_tests: [
+      ...parsed.failed_tests,
+      { test_name: `tdd:${stage}:expect_red`, error_summary: reasonMsg },
+    ],
+    tail_log: `${reasonMsg}\n${parsed.tail_log}`.trim(),
+  };
+}
+
 function applyExpectRedPhaseOutcome(
   resolvedPath: string,
   stage: string,
@@ -178,21 +196,27 @@ function applyExpectRedPhaseOutcome(
     return parsed;
   }
   if (parsed.status === 'PASSED') {
-    const tautologyMsg =
-      '[TDD-TAUTOLOGY] expect_red=true pero 0 pruebas fallaron; el test nuevo no reproduce el caso RED.';
-    return {
-      ...parsed,
-      status: STATUS_FAILED,
-      exit_code: 1,
-      red_phase_verified: false,
-      failed_tests: [
-        ...parsed.failed_tests,
-        { test_name: `tdd:${stage}:expect_red`, error_summary: tautologyMsg },
-      ],
-      tail_log: `${tautologyMsg}\n${parsed.tail_log}`.trim(),
-    };
+    return buildInvalidRedPhaseResult(
+      parsed,
+      stage,
+      '[TDD-TAUTOLOGY] expect_red=true pero 0 pruebas fallaron; el test nuevo no reproduce el caso RED.'
+    );
   }
-  const failedCount = Math.max(1, parsed.failed_tests.length);
+  if (parsed.status === 'SKIPPED') {
+    return buildInvalidRedPhaseResult(
+      parsed,
+      stage,
+      '[TDD-RED-INVALID] expect_red=true pero la etapa fue SKIPPED (0 pruebas ejecutadas); el caso RED no quedó demostrado.'
+    );
+  }
+  if (parsed.failed_tests.length === 0) {
+    return buildInvalidRedPhaseResult(
+      parsed,
+      stage,
+      '[TDD-RED-INVALID] expect_red=true pero el fallo carece de pruebas fallidas observables (error de infraestructura/sintaxis/Docker, no fallo de prueba).'
+    );
+  }
+  const failedCount = parsed.failed_tests.length;
   recordRedPhaseEvidence(resolvedPath, stage, failedCount, execFileSyncFn);
   recordStageCmdCheckpoint(
     resolvedPath,
@@ -632,6 +656,20 @@ async function executeQaStageCore(input: CoreStageExecInput): Promise<QaExecutio
   });
 }
 
+function maybeHandleDocsOnlyFastPath(
+  resolvedPath: string,
+  stage: string,
+  options?: RunEphemeralQaOptions
+): QaExecutionResult | null {
+  if (!options?.skipIfDocsOnly || !isDocsOnlyWorkspaceChange(resolvedPath, options.execFileSyncFn)) {
+    return null;
+  }
+  const skipped = buildDocsOnlySkippedResult(stage);
+  return options.expectRed
+    ? applyExpectRedPhaseOutcome(resolvedPath, stage, skipped, options.execFileSyncFn)
+    : skipped;
+}
+
 export async function runEphemeralQa(
   projectPath: string,
   stage: string,
@@ -639,11 +677,11 @@ export async function runEphemeralQa(
   options?: RunEphemeralQaOptions
 ): Promise<QaExecutionResult> {
   const resolvedPath = resolveSafeProjectPath(projectPath);
-  const execFileSyncFn = options?.execFileSyncFn;
   const signal = options?.signal;
 
-  if (options?.skipIfDocsOnly && isDocsOnlyWorkspaceChange(resolvedPath, execFileSyncFn)) {
-    return buildDocsOnlySkippedResult(stage);
+  const docsOnlyResult = maybeHandleDocsOnlyFastPath(resolvedPath, stage, options);
+  if (docsOnlyResult) {
+    return docsOnlyResult;
   }
 
   const executor = options?.execFileFn || execFile;

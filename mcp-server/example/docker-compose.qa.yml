@@ -35,6 +35,7 @@ services:
     cap_drop:
       - ALL
     environment:
+      TZ: "${TZ:-UTC}"
       HOME: /tmp
       COVERAGE_FILE: /tmp/.coverage
       UV_CACHE_DIR: /tmp/uv-cache
@@ -43,6 +44,23 @@ services:
     volumes:
       - .:/app
       - ${QA_UV_CACHE_DIR:-example-uv-cache}:/tmp/uv-cache
+    healthcheck:
+      test: ["CMD-SHELL", "python3 -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)\" >/dev/null 2>&1 || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+    command:
+      - bash
+      - -c
+      - >-
+        if python3 -c "import fastapi, uvicorn" >/dev/null 2>&1; then
+          PY_BIN=python3;
+        else
+          uv venv -q --system-site-packages /tmp/qa-venv &&
+          uv pip install -q --python /tmp/qa-venv/bin/python fastapi uvicorn &&
+          PY_BIN=/tmp/qa-venv/bin/python;
+        fi &&
+        exec "$$PY_BIN" -m uvicorn main:app --host 0.0.0.0 --port 8000
 
   pnpm-store-init:
     image: sinfallas/base-node-ionic:26@sha256:275f3d8bbfef87f4e836e4f77d92c0d199821154079b050eaef53ce33ae6de60
@@ -74,15 +92,60 @@ services:
     depends_on:
       pnpm-store-init:
         condition: service_completed_successfully
+      qa-backend:
+        condition: service_healthy
     security_opt:
       - no-new-privileges:true
     cap_drop:
       - ALL
     environment:
+      TZ: "${TZ:-UTC}"
       CI: "true"
       HOME: /tmp
       PNPM_HOME: /pnpm
       pnpm_config_store_dir: /pnpm/store
+      API_PROXY_TARGET: http://qa-backend:8000
+    volumes:
+      - .:/app
+      - example-pnpm-store:/pnpm
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:5173/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\""]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    command:
+      - bash
+      - -c
+      - >-
+        if [ ! -d node_modules ]; then pnpm install --frozen-lockfile --prefer-offline --silent; fi &&
+        if [ ! -d dist ]; then pnpm --silent run build; fi &&
+        exec pnpm --silent exec vite preview --host 0.0.0.0 --port 5173
+
+  qa-e2e:
+    image: mcr.microsoft.com/playwright:v1.52.0-noble@sha256:a021500a801bab0611049217ffad6b9697d827205c15babb86a53bc1a61c02d5
+    profiles:
+      - e2e
+    mem_limit: 4g
+    restart: "no"
+    cpus: "${QA_CPU_LIMIT:-2.0}"
+    pids_limit: 512
+    shm_size: "1gb"
+    working_dir: /app/frontend
+    user: "${QA_UID:-1000}:${QA_GID:-1000}"
+    depends_on:
+      pnpm-store-init:
+        condition: service_completed_successfully
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    environment:
+      TZ: "${TZ:-UTC}"
+      CI: "true"
+      HOME: /tmp
+      PNPM_HOME: /pnpm
+      pnpm_config_store_dir: /pnpm/store
+      API_PROXY_TARGET: http://qa-backend:8000
     volumes:
       - .:/app
       - example-pnpm-store:/pnpm
@@ -96,11 +159,15 @@ services:
     cpus: "${QA_CPU_LIMIT:-2.0}"
     pids_limit: 512
     user: "${QA_UID:-1000}:${QA_GID:-1000}"
+    depends_on:
+      qa-frontend:
+        condition: service_healthy
     security_opt:
       - no-new-privileges:true
     cap_drop:
       - ALL
     environment:
+      TZ: "${TZ:-UTC}"
       HOME: /tmp
       UI_BASE_URL: ${UI_BASE_URL:-http://qa-frontend:5173}
     volumes:
@@ -110,4 +177,3 @@ services:
 volumes:
   example-uv-cache:
   example-pnpm-store:
-    name: mcp_example_pnpm_store

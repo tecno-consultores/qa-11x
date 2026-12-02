@@ -40,7 +40,7 @@ export const USER_AGENT_VALUE = `qa-11x-tms-sync/${MCP_SERVER_VERSION}`;
 
 export const STAGE_TMS_SYNC = 'sync_enterprise_tms';
 export const DEFAULT_TIMEOUT_MS = 15_000;
-export const MAX_TIMEOUT_MS = 180_000;
+export const MAX_TIMEOUT_MS = 600_000;
 export const MAX_DETAIL_LEN = 220;
 
 export const IGNORED_SCAN_DIRS = CANONICAL_IGNORED_DIRS;

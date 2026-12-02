@@ -127,8 +127,12 @@ function buildBashCompletion(): string {
   ].join('\n');
 }
 
+function escapeZshDesc(text: string): string {
+  return escapeShellSingleQuote(text).replaceAll(':', '\\:').replaceAll('[', '\\[').replaceAll(']', '\\]');
+}
+
 function formatZshSimpleSpecs(spec: CliFlagSpec, valueSuffix: string): string {
-  const desc = escapeShellSingleQuote(spec.desc.en);
+  const desc = escapeZshDesc(spec.desc.en);
   const lines = [`    '${spec.long}[${desc}]${valueSuffix}'`];
   if (spec.short) {
     lines.push(`    '${spec.short}[${desc}]${valueSuffix}'`);
@@ -138,11 +142,11 @@ function formatZshSimpleSpecs(spec: CliFlagSpec, valueSuffix: string): string {
 
 function buildZshCompletion(): string {
   const subLines = SUBCOMMANDS.map(
-    (s) => `    '${s.name}:${escapeShellSingleQuote(s.summary)}'`
+    (s) => `    '${s.name}:${escapeZshDesc(s.summary)}'`
   );
   const argSpecs = FLAG_CHOICES.map((spec) => {
     const vals = spec.values.join(' ');
-    const desc = escapeShellSingleQuote(spec.desc.en);
+    const desc = escapeZshDesc(spec.desc.en);
     const lines = [`    '${spec.long}[${desc}]:${spec.zshMeta}:(${vals})'`];
     if (spec.short) {
       lines.push(`    '${spec.short}[${desc}]:${spec.zshMeta}:(${vals})'`);
@@ -228,12 +232,17 @@ export function runCompletionCli(args: readonly string[]): CliCommandOutput {
       output: renderSubcommandHelpText('completion', resolveCliHelpLang(args)),
     };
   }
+  const hasExplicitLang = args.some((tok) => tok === '--lang' || tok.startsWith('--lang='));
+  const errLang = hasExplicitLang ? resolveCliHelpLang(args) : 'es';
   try {
     const rawShell = parseShellArg(args);
     if (!rawShell) {
       return {
         exitCode: 1,
-        output: `${ERROR_PREFIX} Especifica un shell soportado: ${SUPPORTED_SHELLS.join(', ')}.`,
+        output:
+          errLang === 'en'
+            ? `${ERROR_PREFIX} Specify a supported shell: ${SUPPORTED_SHELLS.join(', ')}.`
+            : `${ERROR_PREFIX} Especifica un shell soportado: ${SUPPORTED_SHELLS.join(', ')}.`,
         isError: true,
       };
     }
@@ -241,7 +250,10 @@ export function runCompletionCli(args: readonly string[]): CliCommandOutput {
     if (!isSupportedShell(normalized)) {
       return {
         exitCode: 1,
-        output: `${ERROR_PREFIX} Shell no soportado: '${rawShell}'. Soportados: ${SUPPORTED_SHELLS.join(', ')}.`,
+        output:
+          errLang === 'en'
+            ? `${ERROR_PREFIX} Unsupported shell: '${rawShell}'. Supported: ${SUPPORTED_SHELLS.join(', ')}.`
+            : `${ERROR_PREFIX} Shell no soportado: '${rawShell}'. Soportados: ${SUPPORTED_SHELLS.join(', ')}.`,
         isError: true,
       };
     }

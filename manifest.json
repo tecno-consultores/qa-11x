@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0.0",
   "blueprint_version": "3.14.0",
-  "generated_at_utc": "2026-12-01T19:13:30Z",
+  "generated_at_utc": "2026-12-02T03:52:00Z",
   "repository": "tecno-consultores/qa-11x",
   "default_branch": "main",
   "raw_base_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main",
@@ -1273,8 +1273,8 @@
       "path": ".agents/scripts/certify_task_completion.sh",
       "target_name": ".agents/scripts/certify_task_completion.sh",
       "merge_strategy": "overwrite_executable",
-      "sha256": "bb9d904b9712a7b217d6610815446825400251acdf4ffea140cbfd968791b056",
-      "size_bytes": 39219
+      "sha256": "c94d1528f150d679f24876dfe789f91a1ccae02c0a10d4674f273380734ec9e5",
+      "size_bytes": 39568
     },
     {
       "path": ".agents/scripts/checkpoint_ctl.py",

@@ -337,13 +337,47 @@ function checkSec09NodeToolchainHygiene(baseDir: string, relPrefix: string): Sec
   return findings;
 }
 
+function appendChildSubdirs(projectPath: string, container: string, dirs: Set<string>): void {
+  const containerPath = path.join(projectPath, container);
+  if (!fs.existsSync(containerPath)) return;
+  try {
+    for (const entry of fs.readdirSync(containerPath, { withFileTypes: true })) {
+      if (entry.isDirectory() && !entry.name.startsWith('.')) {
+        dirs.add(path.join(container, entry.name));
+      }
+    }
+  } catch {
+    // ignore unreadable subdir containers
+  }
+}
+
+function collectWorkspaceSubdirs(projectPath: string, staticSubdirs: readonly string[]): string[] {
+  const dirs = new Set<string>(staticSubdirs);
+  for (const container of ['apps', 'services', 'packages']) {
+    appendChildSubdirs(projectPath, container, dirs);
+  }
+  return Array.from(dirs);
+}
+
 export function checkSec09Npmrc(projectPath: string): SecurityFinding[] {
   const findings: SecurityFinding[] = [];
   const rootFinding = checkSingleDirNpmrc(projectPath, '');
   if (rootFinding) findings.push(rootFinding);
   findings.push(...checkSec09NodeToolchainHygiene(projectPath, ''));
 
-  const subDirs = ['vue3', 'react-frontend', 'node-backend', 'frontend', 'mcp-server', 'mobile-appium'];
+  const subDirs = collectWorkspaceSubdirs(projectPath, [
+    'vue3',
+    'react-frontend',
+    'node-backend',
+    'frontend',
+    'mcp-server',
+    'mobile-appium',
+    'angular',
+    'next',
+    'svelte',
+    'web',
+    'client',
+  ]);
   for (const sub of subDirs) {
     const subDir = path.join(projectPath, sub);
     const subFinding = checkSingleDirNpmrc(subDir, sub);
@@ -365,27 +399,39 @@ export function isNonHttpNodeCliEntry(projectPath: string, relFile: string): boo
   }
 }
 
+const SEC08_OSHP_SCAN_EXTS = new Set(['.py', '.ts', '.js', '.php', '.yaml', '.yml']);
+
 export function checkSec08Oshp(projectPath: string, allRelFiles: string[]): SecurityFinding[] {
   const prodFiles = allRelFiles.filter((f) => !isTestFilePath(f));
   const hasBackendApp = prodFiles.some(
     (f) =>
       (f.endsWith('main.py') ||
         f.endsWith('app.py') ||
+        f.endsWith('wsgi.py') ||
+        f.endsWith('asgi.py') ||
+        f.endsWith('manage.py') ||
         f.endsWith('server.ts') ||
-        f.endsWith('index.ts')) &&
+        f.endsWith('index.ts') ||
+        f.endsWith('public/index.php') ||
+        f.endsWith('Kernel.php') ||
+        f.endsWith('routes/api.php')) &&
       !isNonHttpNodeCliEntry(projectPath, f)
   );
   if (!hasBackendApp) return [];
 
   for (const relFile of prodFiles) {
-    if (!relFile.endsWith('.py') && !relFile.endsWith('.ts') && !relFile.endsWith('.js')) continue;
+    const ext = path.extname(relFile).toLowerCase();
+    if (!SEC08_OSHP_SCAN_EXTS.has(ext)) continue;
     const fullPath = path.join(projectPath, relFile);
     try {
       const text = fs.readFileSync(fullPath, 'utf8');
       if (
         text.includes('Strict-Transport-Security') ||
         text.includes('Content-Security-Policy') ||
-        text.includes('X-Content-Type-Options')
+        text.includes('X-Content-Type-Options') ||
+        text.includes('SECURE_HSTS_SECONDS') ||
+        text.includes('SECURE_CONTENT_TYPE_NOSNIFF') ||
+        text.includes('SecurityMiddleware')
       ) {
         return [];
       }
