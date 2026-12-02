@@ -15,6 +15,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   * **PHP Laravel & Symfony Route Auditors (`sinfallas/basephpcomposer`):** Added Laravel `routes/api.php` `/api` auto-prefix (preserving `/api-keys` and root `/api`), nested `Route::prefix(...)->group(...)` & `Route::group(['prefix' => ...])`, fluent chains (`Route::middleware(...)->get(...)`, `Route::prefix(...)->post(...)`), `Route::any`/`match`, singular & plural `Route::apiResource(s)`/`resource(s)` (`only`/`except`, composite `PUT|PATCH`), `routes/web.php` HTML exclusion, comment-safe PHP `#` vs `#[Route]` parsing, and Symfony PHP 8 `#[Route]` class+method prefix composition, `__invoke` controllers, and `config/routes.yaml` API routes.
   * **Strategic Multi-Ecosystem Roadmap (`ROADMAP.{md,es.md}`):** Recorded Milestone 37 (`100%` Completed — Zero-New-Image Quick Wins) and planned Milestones 38 (`C# / .NET` ASP.NET Core & EF Core unifying `analyze_ecosystem_specs`), 39 (`Java Spring Boot & Go` enterprise/cloud-native), and 40 (`Flutter/Dart & Rust` cross-platform mobile & systems).
 
+### Changed
+* **Roadmap Cleanup (`ROADMAP.{md,es.md}`):** Removed pending multi-ecosystem Milestones 38–40 (`C#/.NET`, `Java/Go`, `Flutter/Rust`) from `ROADMAP.{md,es.md}` after migrating their full execution plan to the consolidated implementation plan, leaving Milestones 1–37 at `100%` completion.
+
 ### Fixed
 * **CRITICAL `CVE-2026-137199` Remediation (`mcp-server/pnpm-workspace.yaml`, `mcp-server/pnpm-lock.yaml`):** Upgraded transitive dependency `cross-spawn` from `7.0.6` to `7.1.2` via pnpm workspace `overrides` (and `minimumReleaseAgeExclude` for `cross-spawn@7.1.2`), restoring `0 HIGH / 0 CRITICAL` under Trivy FS scans.
 

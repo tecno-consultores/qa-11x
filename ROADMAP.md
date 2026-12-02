@@ -54,9 +54,6 @@
 | **Milestone 35** | `v3.12.0` (`QA-11X v3.12`) — Deep `analyze_ecosystem_specs` v2.0.0 (`.skeletons/`, 6 Deliverables, 8 Finding Categories) & Full-Repository Audit Remediation | [`CHANGELOG.md`](CHANGELOG.md) + [`docs/05_ARQUITECTURA_Y_GOBERNANZA_AGENTES_IA.md`](docs/05_ARQUITECTURA_Y_GOBERNANZA_AGENTES_IA.md) §10 | ✅ Completed | `100%` |
 | **Milestone 36** | `v3.13.0` (`QA-11X v3.13`) — Developer Adoption Funnel, Opt-In CLI Scorecard (`--share`/`--badge`), Sticky PR Visibility (`comment-on-pr`) & SEO/GEO | [`CHANGELOG.md`](CHANGELOG.md) + [`README.md`](README.md) | ✅ Completed | `100%` |
 | **Milestone 37** | Zero-New-Image Multi-Framework Quick Wins: Angular, Next.js (App Router/RSC) & SvelteKit (`sinfallas/base-node-ionic`), Django / DRF (`sinfallas/base-python-uv`) & Laravel / Symfony Orphan API Route Parity (`sinfallas/basephpcomposer`) | [`CHANGELOG.md`](CHANGELOG.md) + [`TESTING.md`](TESTING.md) | ✅ Completed | `100%` |
-| **Milestone 38** | Full C# / .NET (`ASP.NET Core` & `EF Core`) Ecosystem & Hardened `sinfallas/base-dotnet-qa` Image (Unifying `analyze_ecosystem_specs` `.NET` Support) | [`ROADMAP.md`](ROADMAP.md) + [`.agents/skills/qa-11x-reverse-specs/SKILL.md`](.agents/skills/qa-11x-reverse-specs/SKILL.md) | ⏳ Pending | `0%` |
-| **Milestone 39** | Enterprise Banking/Insurance/Telco `Java` (`Spring Boot`) & Cloud-Native `Go` Ecosystems (`sinfallas/base-java-qa` & `sinfallas/base-go-qa`) | [`ROADMAP.md`](ROADMAP.md) + [`SECURITY.md`](SECURITY.md) | ⏳ Pending | `0%` |
-| **Milestone 40** | Cross-Platform Mobile `Flutter` (`Dart`) & High-Performance Systems `Rust` Ecosystems (`sinfallas/base-flutter-qa` & `sinfallas/base-rust-qa`) | [`ROADMAP.md`](ROADMAP.md) + [`TESTING.md`](TESTING.md) | ⏳ Pending | `0%` |
 
 ---
 
@@ -486,33 +483,3 @@
 - [x] **37.1.** Deliver first-class **Angular, Next.js (App Router / RSC) & SvelteKit** support on `sinfallas/base-node-ionic`: framework auto-detection (`@angular/core`, `angular.json`, `next`, `@sveltejs/kit`, `svelte.config.*`) in `inspect_project_config`, `quickstart`, and `analyze_ecosystem_specs`; zero-orphan UI component auditing (`.svelte`, Angular `*.component.ts`, Next.js `app/**/page.{tsx,jsx}` & SvelteKit `routes/**/+page.svelte` with route-segment disambiguation and shell exemptions) in [`.agents/scripts/verify_zero_orphan_vue_components.py`](.agents/scripts/verify_zero_orphan_vue_components.py), `certify_11x_gate`, and `audit_test_pyramid_gaps`; Next.js `app/**/route.{ts,tsx,js,jsx}`, SvelteKit `+server.{ts,js}`, and Angular `HttpClient` orphan endpoint parity; Svelte `{#if}` / `svelte.config.*` / `@angular/ssr` enforcement under `QA-SSR-HYDRATION-01` in `audit_security_stig_owasp`; and `.svelte`/`.angular` Graphify AST hygiene.
 - [x] **37.2.** Deliver first-class **Django & Django REST Framework (`DRF`)** support on `sinfallas/base-python-uv`: `manage.py` / `django` / `djangorestframework` detection across `inspect_project_config`, `quickstart`, `run_ephemeral_qa` (`composeFallback.ts` `makemigrations --check --dry-run && migrate --noinput`), `audit_test_pyramid_gaps`, and `analyze_ecosystem_specs`; deterministic AST `urls.py` (`path`, `re_path`, `include` prefix propagation) + DRF `DefaultRouter`/`SimpleRouter` `.register(...)`, `ModelViewSet`/`ReadOnlyModelViewSet`, `@action`, `@api_view`, and `APIView` endpoint parity in [`.agents/scripts/verify_no_orphan_api_endpoints.py`](.agents/scripts/verify_no_orphan_api_endpoints.py) and `certify_11x_gate`; and concrete `models.Model` (`Meta.db_table` / `<app>_<model>`) ↔ `<app>/migrations/*.py` (`CreateModel`, `DeleteModel`, `RenameModel`, `AlterModelTable`, `RunSQL`) parity in [`.agents/scripts/verify_alembic_orm_parity.py`](.agents/scripts/verify_alembic_orm_parity.py) and `certify_11x_gate`.
 - [x] **37.3.** Deliver full **Laravel & Symfony** route auditing in [`.agents/scripts/verify_no_orphan_api_endpoints.py`](.agents/scripts/verify_no_orphan_api_endpoints.py) ([`_api_parity_frameworks.py`](.agents/scripts/_api_parity_frameworks.py)), [`certifyFrameworkParity.ts`](mcp-server/src/tools/certifyFrameworkParity.ts) (`certify_11x_gate`), `audit_test_pyramid_gaps`, and `analyze_ecosystem_specs` on `sinfallas/basephpcomposer`: Laravel `routes/api.php` `/api` auto-prefixing, nested `Route::prefix(...)->group(...)` / `Route::group(['prefix' => ...])`, `Route::get|post|put|patch|delete|any|match`, and `Route::apiResource`/`resource` (`only`/`except`, `PUT|PATCH` update parity, non-API `routes/web.php` filtering), plus Symfony PHP 8 `#[Route]` controller class-prefix composition, single-action `__invoke` controllers, and `config/routes.yaml` API routes, certified under `QA-GIT-GATE-01`.
-
----
-
-## ⏳ Milestone 38: Full C# / .NET (`ASP.NET Core` & `EF Core`) Ecosystem & Hardened `sinfallas/base-dotnet-qa` Image
-**Mandatory Reference:** [`ROADMAP.md`](ROADMAP.md) and [`.agents/skills/qa-11x-reverse-specs/SKILL.md`](.agents/skills/qa-11x-reverse-specs/SKILL.md)
-
-### Implementation Tasks:
-- [ ] **38.1.** Author hardened multi-arch non-root Docker base image `sinfallas/base-dotnet-qa` (`.NET SDK`, Roslyn security/complexity analyzers, `dotnet list package --vulnerable`, `coverlet.collector`, `dotnet-stryker`, `0 HIGH / 0 CRITICAL` Trivy CVEs).
-- [ ] **38.2.** Create official `dotnet/` blueprint (`Makefile.example`, `docker-compose.qa.yml.example`, `Directory.Build.props.example` enforcing `TreatWarningsAsErrors` and nullable reference types) and wire `dotnet` across `inspect_project_config`, `run_ephemeral_qa`, `audit_test_pyramid_gaps`, and `quickstart`.
-- [ ] **38.3.** Unify the read-only `.NET` extractor already in `analyze_ecosystem_specs` ([`dotnetExtractor.ts`](mcp-server/src/tools/ecosystem-specs/dotnetExtractor.ts)) with `verify_no_orphan_api_endpoints.py` and `certify_11x_gate` for ASP.NET Core Controllers / Minimal APIs (`MapGroup`/`MapGet`), EF Core `DbSet<T>` ↔ `Migrations/` schema parity, `xUnit` `>= 95%` Cobertura differential coverage, and `Stryker.NET` (`MSI >= 80%`).
-
----
-
-## ⏳ Milestone 39: Enterprise Banking/Insurance/Telco `Java` (`Spring Boot`) & Cloud-Native `Go` Ecosystems (`sinfallas/base-java-qa` & `sinfallas/base-go-qa`)
-**Mandatory Reference:** [`ROADMAP.md`](ROADMAP.md) and [`SECURITY.md`](SECURITY.md)
-
-### Implementation Tasks:
-- [ ] **39.1.** Build hardened non-root `sinfallas/base-java-qa` image (OpenJDK + offline-friendly Maven/Gradle caches, SpotBugs/FindSecBugs, Checkstyle/PMD `CC <= 5`, JUnit 5 + JaCoCo `>= 95%`, PITest `MSI >= 80%`, PG17 RLS parity) and `java-spring/` blueprint with `@RestController`/`@RequestMapping` orphan route auditing, Flyway/Liquibase migration parity, and `analyze_ecosystem_specs` Spring Boot extraction.
-- [ ] **39.2.** Build hardened non-root `sinfallas/base-go-qa` image (Go toolchain, `golangci-lint`, `gosec`, `govulncheck`, `go test -race -coverprofile` `>= 95%` Cobertura normalization, mutation testing `MSI >= 80%`) and `go-service/` blueprint with `net/http`, Gin, Echo, Chi, and Fiber route parity, `golang-migrate`/`goose`/`sqlc` migration parity, and `analyze_ecosystem_specs` Go extraction.
-- [ ] **39.3.** Extend `audit_security_stig_owasp`, `verify_diff_coverage.py` (JaCoCo XML and Go coverprofile), `certify_11x_gate`, and bilingual enterprise references for regulated banking, insurance, telco, and cloud-native microservice platforms.
-
----
-
-## ⏳ Milestone 40: Cross-Platform Mobile `Flutter` (`Dart`) & High-Performance Systems `Rust` Ecosystems (`sinfallas/base-flutter-qa` & `sinfallas/base-rust-qa`)
-**Mandatory Reference:** [`ROADMAP.md`](ROADMAP.md) and [`TESTING.md`](TESTING.md)
-
-### Implementation Tasks:
-- [ ] **40.1.** Build hardened non-root `sinfallas/base-flutter-qa` image (Flutter/Dart SDK, `dart analyze --fatal-infos --fatal-warnings`, `flutter test --coverage` `lcov.info >= 95%`, widget accessibility/golden checks, Appium Flutter Integration Driver parity with `mobile-appium`) plus `flutter/` blueprint and `analyze_ecosystem_specs` Dart/Dio/GoRouter extraction.
-- [ ] **40.2.** Build hardened non-root `sinfallas/base-rust-qa` image (Rust stable, `cargo clippy --all-targets -- -D warnings`, `cargo-audit` + `cargo-deny`, `cargo-llvm-cov --cobertura` `>= 95%`, `cargo-mutants` `MSI >= 80%`) plus `rust/` blueprint with Axum / Actix-web route parity, SQLx / Diesel migration parity, and `analyze_ecosystem_specs` Rust extraction.
-- [ ] **40.3.** Integrate Dart and Rust Tree-sitter/Graphify AST topological boundary gates, differential coverage parsers, and DISA STIG / OWASP static rules (`unsafe` block auditing, cryptographic crates, and mobile secure storage) in `audit_security_stig_owasp` and `certify_11x_gate`.

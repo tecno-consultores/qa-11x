@@ -15,6 +15,9 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
   * **Auditores de Rutas PHP Laravel y Symfony (`sinfallas/basephpcomposer`):** Añadidos auto-prefijo `/api` en `routes/api.php` (preservando `/api-keys` y `/api` raíz), grupos anidados `Route::prefix(...)->group(...)` y `Route::group(['prefix' => ...])`, cadenas fluidas (`Route::middleware(...)->get(...)`, `Route::prefix(...)->post(...)`), `Route::any`/`match`, `Route::apiResource(s)`/`resource(s)` singular y plural (`only`/`except`, verbo compuesto `PUT|PATCH`), exclusión de rutas HTML en `routes/web.php`, distinción segura de comentarios `#` frente a atributos `#[Route]` y composición de prefijos Symfony PHP 8 `#[Route]` de clase+método, controladores `__invoke` y rutas API en `config/routes.yaml`.
   * **Roadmap Estratégico Multi-Ecosistema (`ROADMAP.{md,es.md}`):** Registrados el Hito 37 (`100%` Completado — Victorias Rápidas sin Nuevas Imágenes Base) y los Hitos 38 (`C# / .NET` ASP.NET Core y EF Core unificando `analyze_ecosystem_specs`), 39 (`Java Spring Boot y Go` banca/aseguradoras/telcos y cloud-native) y 40 (`Flutter/Dart y Rust` móvil multiplataforma y sistemas).
 
+### Cambiado
+* **Limpieza del Roadmap (`ROADMAP.{md,es.md}`):** Eliminados los Hitos pendientes 38–40 (`C#/.NET`, `Java/Go`, `Flutter/Rust`) de `ROADMAP.{md,es.md}` tras migrar su planificación íntegra al plan consolidado de implementación, dejando los Hitos 1–37 cerrados al `100%`.
+
 ### Corregido
 * **Remediación CRITICAL `CVE-2026-137199` (`mcp-server/pnpm-workspace.yaml`, `mcp-server/pnpm-lock.yaml`):** Actualizada la dependencia transitiva `cross-spawn` de `7.0.6` a `7.1.2` mediante `overrides` del workspace pnpm (y `minimumReleaseAgeExclude` para `cross-spawn@7.1.2`), restaurando `0 HIGH / 0 CRITICAL` en los escaneos Trivy FS.
 
