@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+---
+
+## [3.15.0] - 2026-12-02
+
 ### Added
 * **Wave 2 & Wave 3 — Multi-Arch Base Image Hardening (13 `sinfallas/*` Images) & Polyglot Ecosystem Expansion (`dotnet/`, `java/`, `go/`, `flutter/`, `rust/` — 15 Hydratable Stacks / 17 Matrix Environments):**
   * **13 Certified Multi-Arch (`linux/amd64` + `linux/arm64`) Base Images & Real `@sha256:` Digest Pinning (D4–D8):** Hardened and verified all 13 QA/Base Docker images (`base-bash-qa`, `base-python-uv:3.15`, `basephpcomposer:8.5`, `base-python-poetry:3.15` migrated to non-root `USER 10001:10001`, `karatelabs:2.1.4`, `remote-graphify`, `base-node-ionic:26`, `base-mobile-appium:26`, `base-go:1.26/1.27`, `base-dotnet:10/11` with SDK-native Roslyn analyzers `AnalysisLevel=latest-all`, `base-java:21/25` Maven+Gradle, `base-rust:stable`, and `base-flutter:3.50`) with `Trivy HIGH/CRITICAL = 0` and real `@sha256:` digests pinned across active blueprints, root `Makefile`, and `.github/workflows/audit-base-images.yml`.
@@ -20,6 +24,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   * **Strategic Multi-Ecosystem Roadmap (`ROADMAP.{md,es.md}`):** Recorded Milestone 37 (`100%` Completed — Zero-New-Image Quick Wins) and planned Milestones 38 (`C# / .NET` ASP.NET Core & EF Core unifying `analyze_ecosystem_specs`), 39 (`Java Spring Boot & Go` enterprise/cloud-native), and 40 (`Flutter/Dart & Rust` cross-platform mobile & systems).
 
 ### Changed
+* **Atomic `3.15.0` Minor Rotation (`QA-11X v3.15`) (`mcp-server/package.json`, `manifest.json`, `server.json`, `.claude-plugin/`, `gemini-extension.json`, `SECURITY.{md,es.md}`, catalogs, blueprints, tests & bilingual docs):** Rotated the monorepo, MCP server, registries, security support table (`3.15.x` active, `3.14.x` superseded), example templates, tests, and bilingual documentation atomically to `3.15.0` (`QA-11X v3.15`).
 * **Roadmap Cleanup (`ROADMAP.{md,es.md}`):** Removed pending multi-ecosystem Milestones 38–40 (`C#/.NET`, `Java/Go`, `Flutter/Rust`) from `ROADMAP.{md,es.md}` after migrating their full execution plan to the consolidated implementation plan, leaving Milestones 1–37 at `100%` completion.
 
 ### Fixed

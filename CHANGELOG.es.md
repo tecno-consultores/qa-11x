@@ -8,6 +8,10 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 
 ## [Unreleased]
 
+---
+
+## [3.15.0] - 2026-12-02
+
 ### Añadido
 * **Ola 2 y Ola 3 — Endurecimiento Multi-Arch de Imágenes Base (13 Imágenes `sinfallas/*`) y Expansión de Ecosistemas Políglotas (`dotnet/`, `java/`, `go/`, `flutter/`, `rust/` — 15 Stacks Hidratables / 17 Entornos de Matriz):**
   * **13 Imágenes Base Certificadas Multi-Arch (`linux/amd64` + `linux/arm64`) y Pinning por Digest `@sha256:` Real (D4–D8):** Endurecidas y verificadas las 13 imágenes Docker QA/Base (`base-bash-qa`, `base-python-uv:3.15`, `basephpcomposer:8.5`, `base-python-poetry:3.15` migrada a no-root `USER 10001:10001`, `karatelabs:2.1.4`, `remote-graphify`, `base-node-ionic:26`, `base-mobile-appium:26`, `base-go:1.26/1.27`, `base-dotnet:10/11` con analizadores nativos Roslyn `AnalysisLevel=latest-all`, `base-java:21/25` Maven+Gradle, `base-rust:stable` y `base-flutter:3.50`) con `Trivy HIGH/CRITICAL = 0` y digests `@sha256:` reales fijados en blueprints activos, `Makefile` raíz y `.github/workflows/audit-base-images.yml`.
@@ -20,6 +24,7 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
   * **Roadmap Estratégico Multi-Ecosistema (`ROADMAP.{md,es.md}`):** Registrados el Hito 37 (`100%` Completado — Victorias Rápidas sin Nuevas Imágenes Base) y los Hitos 38 (`C# / .NET` ASP.NET Core y EF Core unificando `analyze_ecosystem_specs`), 39 (`Java Spring Boot y Go` banca/aseguradoras/telcos y cloud-native) y 40 (`Flutter/Dart y Rust` móvil multiplataforma y sistemas).
 
 ### Cambiado
+* **Rotación Menor Atómica `3.15.0` (`QA-11X v3.15`) (`mcp-server/package.json`, `manifest.json`, `server.json`, `.claude-plugin/`, `gemini-extension.json`, `SECURITY.{md,es.md}`, catálogos, blueprints, pruebas y docs bilingües):** Rotados atómicamente el monorepo, servidor MCP, registros, tabla de soporte de seguridad (`3.15.x` activa, `3.14.x` reemplazada), plantillas de ejemplo, pruebas y documentación bilingüe a `3.15.0` (`QA-11X v3.15`).
 * **Limpieza del Roadmap (`ROADMAP.{md,es.md}`):** Eliminados los Hitos pendientes 38–40 (`C#/.NET`, `Java/Go`, `Flutter/Rust`) de `ROADMAP.{md,es.md}` tras migrar su planificación íntegra al plan consolidado de implementación, dejando los Hitos 1–37 cerrados al `100%`.
 
 ### Corregido
