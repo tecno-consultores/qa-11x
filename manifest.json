@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0.0",
   "blueprint_version": "3.14.0",
-  "generated_at_utc": "2026-12-02T16:10:52Z",
+  "generated_at_utc": "2026-12-02T17:04:38Z",
   "repository": "tecno-consultores/qa-11x",
   "default_branch": "main",
   "raw_base_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main",
@@ -1316,15 +1316,15 @@
       "path": "instalar-hooks.sh",
       "target_name": "instalar-hooks.sh",
       "merge_strategy": "copy_if_missing",
-      "sha256": "72f8c9ac342536d84cd97cf53712ad08e3501119adb873d4b1e02afb3f1e280a",
-      "size_bytes": 24023
+      "sha256": "e60e189f20932b585ac29209b29a54bfa31abd23b48dcb0454258847dca0917c",
+      "size_bytes": 24084
     },
     {
       "path": "lefthook.yml",
       "target_name": "lefthook.yml",
       "merge_strategy": "copy_if_missing",
-      "sha256": "ed540c0a1676ea492791246186c043d8eaa20c8849132eb4e65041833724f4a9",
-      "size_bytes": 26160
+      "sha256": "ee5a577681682ba2f29f6d0fd56af004eac7281bab80f049110ee3bacaca46bf",
+      "size_bytes": 26203
     },
     {
       "path": "scripts/actualizar-grafos-graphify.sh",

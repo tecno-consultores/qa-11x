@@ -893,6 +893,7 @@ class TestStacksHydrationSmoke(unittest.TestCase):
             "validate_calm_architecture.sh",
             "certify_task_completion.sh",
             "mobile-appium vibe-rescue .github",
+            "dotnet java go flutter rust",
             "MCP_EXTRA_VOLS",
             "-e _USER=qa",
             "--cov=vibe-rescue",

@@ -214,7 +214,7 @@ fi
 MCP_CHANGED=false
 if ! git rev-parse --verify origin/main >/dev/null 2>&1; then
 	MCP_CHANGED=true
-elif git -c core.quotePath=false diff --name-only origin/main...HEAD | grep -Eq '^(mcp-server/|manifest\.json$|mobile-appium/|vibe-rescue/|\.github/|hooks/|\.claude-plugin/|gemini-extension\.json$|GEMINI_EXTENSION\.md$)'; then
+elif git -c core.quotePath=false diff --name-only origin/main...HEAD | grep -Eq '^(mcp-server/|manifest\.json$|mobile-appium/|vibe-rescue/|\.github/|hooks/|\.claude-plugin/|gemini-extension\.json$|GEMINI_EXTENSION\.md$|dotnet/|java/|go/|flutter/|rust/)'; then
 	MCP_CHANGED=true
 fi
 if [ "${MCP_CHANGED}" = true ] && [ -f "./mcp-server/package.json" ]; then
@@ -229,7 +229,7 @@ if [ "${MCP_CHANGED}" = true ] && [ -f "./mcp-server/package.json" ]; then
 	if [ -f "./GEMINI_EXTENSION.md" ]; then
 		MCP_EXTRA_VOLS+=(-v "$(pwd)/GEMINI_EXTENSION.md:/GEMINI_EXTENSION.md:ro")
 	fi
-	for dir in mobile-appium vibe-rescue .github architecture .agents hooks .claude-plugin fastapi python node-backend vue3 react-frontend php bash-scripts ai-evals; do
+	for dir in mobile-appium vibe-rescue .github architecture .agents hooks .claude-plugin fastapi python node-backend vue3 react-frontend php bash-scripts ai-evals dotnet java go flutter rust; do
 		if [ -d "./${dir}" ]; then
 			MCP_EXTRA_VOLS+=(-v "$(pwd)/${dir}:/${dir}:ro")
 		fi
