@@ -8,6 +8,9 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 
 ## [Unreleased]
 
+### Cambiado
+* **Matriz Visible de Herramientas de Pruebas 15 Columnas × 17 Entornos (`README.md`, `README.es.md`):** Restaurada la presentación original en línea (sin colapsar) de la matriz de 15 columnas a lo largo de los 17 entornos (eliminando el bloque `<details>` introducido en `v3.13.0`) y alineadas las 5 filas políglotas (`dotnet/`, `java/`, `go/`, `flutter/`, `rust/`) junto a sus resúmenes de imágenes/carpetas con las herramientas reales de cada `Makefile.example` (`EF Core`, `Flyway/Liquibase`, `go vet` + `cyclop <= 5` + `gocognit <= 15` + `goose/migrate/sqlc` + `cyclonedx-gomod`, `dart analyze --fatal-infos --fatal-warnings` + `Semantics` a11y + `Trivy SBOM CycloneDX`, y `cargo-deny` + `cargo-cyclonedx` + `SQLx/Diesel`).
+
 ---
 
 ## [3.15.0] - 2026-12-02

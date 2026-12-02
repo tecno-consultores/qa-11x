@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+### Changed
+* **Visible 15-Column × 17-Environment Testing Tools Matrix (`README.md`, `README.es.md`):** Restored the original inline (uncollapsed) presentation of the 15-column Testing Tools Matrix across all 17 environments (removing the `<details>` wrapper introduced in `v3.13.0`) and aligned the 5 polyglot stack rows (`dotnet/`, `java/`, `go/`, `flutter/`, `rust/`) plus image/directory summaries with their live `Makefile.example` tooling (`EF Core`, `Flyway/Liquibase`, `go vet` + `cyclop <= 5` + `gocognit <= 15` + `goose/migrate/sqlc` + `cyclonedx-gomod`, `dart analyze --fatal-infos --fatal-warnings` + `Semantics` a11y + `Trivy CycloneDX SBOM`, and `cargo-deny` + `cargo-cyclonedx` + `SQLx/Diesel`).
+
 ---
 
 ## [3.15.0] - 2026-12-02
