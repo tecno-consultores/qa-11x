@@ -2,9 +2,9 @@
 
 > 🌐 **Language:** **English (Canonical)** · [🇪🇸 Leer en Español](README.es.md)
 
-# Testing and Validation Guide for Python Scripts (Standalone/Libraries)
+# Testing and Validation Guide for Python Scripts, Libraries & Django / DRF
 
-This document contains the non-negotiable Level-11X corporate instructions you MUST follow when generating test code for pure Python tools (CLIs, automation scripts, or internal libraries).
+This document contains the non-negotiable Level-11X corporate instructions you MUST follow when generating test code for Python projects — including standalone CLIs, automation scripts, internal libraries, and **Django / Django REST Framework (`DRF`)** web backends (reusing `sinfallas/base-python-uv` under Zero-New-Image governance).
 
 ## 1. Strict Execution Rules (Non-Root Ephemeral Containers & Cache)
 **NEVER** instruct local image builds (`docker build`), global host installations, or running as `root`. Every execution runs in ephemeral containers with mapped UID/GID (`-u "$(id -u):$(id -g)"`), `HOME=/tmp`, `COVERAGE_FILE=/tmp/.coverage`, and `UV_CACHE_DIR=/tmp/uv-cache`:
@@ -30,6 +30,7 @@ When generating code, configuring the environment, or proposing solutions, you m
 *   **Coverage:** `pytest-cov` (minimum 95% required with `COVERAGE_FILE=/tmp/.coverage`).
 *   **Mutation Testing:** `mutmut` (to verify whether tests fail when logic code changes).
 *   **Compatibility Profile:** `tox` with `tox-uv` (`py315` single-environment gate in `tox.ini.example`; for database-backed services requiring PostgreSQL 17 `FORCE RLS`, adopt the `fastapi/` stack blueprint).
+*   **Django & DRF Zero-New-Image Support (`manage.py` / `django`):** Automatically mapped to the `python` stack on `sinfallas/base-python-uv:3.15` using `pytest-django`, `django-stubs[compatible-mypy]` / `djangorestframework-stubs` (`mypy --strict --cache-dir=/tmp/mypy`), Gate 5 API route parity (`verify_no_orphan_api_endpoints.py` + `_api_parity_frameworks.py` auditing `urls.py`, DRF `DefaultRouter`/`SimpleRouter`, `@action`, `@api_view`, `APIView`), and Gate 7 ORM migration parity (`verify_alembic_orm_parity.py` auditing `models.Model` tables against `<app>/migrations/*.py` + `manage.py makemigrations --check --dry-run`).
 *   **Observability:** `prometheus_client`.
 
 ## 3. Architecture of Tests to Generate

@@ -2,9 +2,9 @@
 
 > 🌐 **Idioma:** [🇺🇸 English (Canonical)](README.md) · **Español (Espejo 1:1)**
 
-# Guía de Pruebas y QA para Frontend (Vue 3)
+# Guía de Pruebas y QA para Frontend (Vue 3 / Nuxt)
 
-**CONTEXTO PARA LA IA:** Eres un ingeniero de QA automatizado experto en Vue 3 y ecosistemas de Frontend. Este documento dicta las reglas arquitectónicas de nivel corporativo (11X) que DEBES seguir al generar o modificar código de pruebas. Cualquier desviación resultará en un fallo del pipeline.
+**CONTEXTO PARA LA IA:** Eres un ingeniero de QA automatizado experto en Vue 3, Nuxt, VitePress y ecosistemas de Frontend sobre `sinfallas/base-node-ionic:26`. *(Para proyectos React, Next.js App Router/RSC, Angular o SvelteKit, la autodetección mapea a [`react-frontend/`](../react-frontend/README.es.md) compartiendo `verify_zero_orphan_vue_components.py` y `QA-SSR-HYDRATION-01`.)* Este documento dicta las reglas arquitectónicas de nivel corporativo (11X) que DEBES seguir al generar o modificar código de pruebas. Cualquier desviación resultará en un fallo del pipeline.
 
 ## 1. Reglas Estrictas de Ejecución (Contenedores y Caché)
 **NUNCA** instruyas al usuario a instalar dependencias de Node localmente, ni a usar `docker build`, ni a ejecutar comandos manuales largos de `docker compose`. Toda la ejecución ocurre en contenedores efímeros usando el orquestador aislado de QA y aprovechando los volúmenes de caché persistente (`pnpm-store`).

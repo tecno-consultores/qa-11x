@@ -50,6 +50,12 @@ Because blind Chaos Engineering is useless. When we inject latency or packet los
 ### Why does Pumba (Chaos) need access to the Docker socket (`/var/run/docker.sock`) if our policy forbids it?
 Because **Chaos Engineering** simulates catastrophic infrastructure failures. Pumba needs to talk to the Docker daemon to intercept network traffic of other containers or terminate them abruptly. This is a **documented security exception**, hidden behind the `--profile chaos` flag in Compose. It must never be enabled on a production server.
 
+### Are Angular, Next.js (App Router/RSC), SvelteKit, Django/DRF, and Laravel/Symfony supported without new Docker images?
+Yes — Milestone 37 (*Zero-New-Image Multi-Framework Quick Wins*) implements full detection, static security/hydration auditing, and orphan UI/API/ORM gates reusing existing hardened `sinfallas/*` base images:
+* **Angular, Next.js (App Router/RSC), and SvelteKit** reuse `sinfallas/base-node-ionic` and auto-map to the `react-frontend` stack (plus `node-backend` when full-stack `app/**/route.ts` or `src/routes/**/+server.ts` handlers exist), with Gate 4 (`verify_zero_orphan_vue_components.py`), Gate 5 (`verify_no_orphan_api_endpoints.py`), `QA-SSR-HYDRATION-01`, and `VIBE-SEC-001` (`NEXT_PUBLIC_*`, `NG_APP_*`, `PUBLIC_*`).
+* **Django / Django REST Framework (`DRF`)** reuses `sinfallas/base-python-uv` and auto-maps to the `python` stack (`manage.py` / `django`), enforcing Gate 5 (`urls.py` / DRF routers / `@action` / `@api_view`) and Gate 7 (`models.Model` vs `<app>/migrations/*.py` in `verify_alembic_orm_parity.py`).
+* **Laravel & Symfony** reuse `sinfallas/basephpcomposer` under the `php` stack, auditing Laravel (`routes/api.php`, `Route::prefix`/`group`, `Route::apiResource`) and Symfony (`#[Route]` attributes, `__invoke`, `config/routes.yaml`) in Gate 5 (`verify_no_orphan_api_endpoints.py` + `_api_parity_frameworks.py`).
+
 ## 🚨 Troubleshooting
 
 ### Docker throws "Permission Denied" or "ptrace(PTRACE_ATTACH)" when running Profilers (`clinic.js` or `py-spy`).

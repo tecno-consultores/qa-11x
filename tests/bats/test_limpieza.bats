@@ -36,7 +36,8 @@ setup() {
   mkdir -p "${FAKE_ROOT}/allure-results" "${FAKE_ROOT}/.pytest_cache" "${FAKE_ROOT}/.ruff_cache" \
     "${FAKE_ROOT}/.deepeval" "${FAKE_ROOT}/.promptfoo" "${FAKE_ROOT}/src" "${FAKE_ROOT}/reports" \
     "${FAKE_ROOT}/.angular/cache" "${FAKE_ROOT}/.svelte-kit" "${FAKE_ROOT}/.next" "${FAKE_ROOT}/.output" \
-    "${FAKE_ROOT}/react-frontend/.angular" "${FAKE_ROOT}/vue3/.svelte-kit" \
+    "${FAKE_ROOT}/react-frontend/.angular" "${FAKE_ROOT}/react-frontend/.svelte-kit" \
+    "${FAKE_ROOT}/vue3/.nuxt" "${FAKE_ROOT}/vue3/.svelte-kit" \
     "${FAKE_ROOT}/prometheus_data" "${FAKE_ROOT}/mcp-server/dist" "${FAKE_ROOT}/.agents/proposals" \
     "${FAKE_ROOT}/.agents/backups" "${FAKE_ROOT}/.agents/.cache/coverage" "${FAKE_ROOT}/.agents/artifacts" \
     "${FAKE_ROOT}/graphify-out/cache" "${FAKE_TMP}/qa11x-certify.xyz" "${FAKE_ROOT}/mobile-appium/.pnpm-store"
@@ -73,6 +74,8 @@ setup() {
   [ ! -d "${FAKE_ROOT}/.next" ]
   [ ! -d "${FAKE_ROOT}/.output" ]
   [ ! -d "${FAKE_ROOT}/react-frontend/.angular" ]
+  [ ! -d "${FAKE_ROOT}/react-frontend/.svelte-kit" ]
+  [ ! -d "${FAKE_ROOT}/vue3/.nuxt" ]
   [ ! -d "${FAKE_ROOT}/vue3/.svelte-kit" ]
   [ ! -f "${FAKE_ROOT}/.DS_Store" ]
   [ ! -f "${FAKE_ROOT}/src/Thumbs.db" ]

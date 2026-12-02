@@ -2,9 +2,9 @@
 
 > 🌐 **Idioma:** [🇺🇸 English (Canonical)](README.md) · **Español (Espejo 1:1)**
 
-# Guía Canónica de Pruebas y Validación para PHP 8.2–8.5 (QA-11X v3.14)
+# Guía Canónica de Pruebas y Validación para PHP 8.2–8.5 — Laravel y Symfony (QA-11X v3.14)
 
-Este documento contiene las instrucciones corporativas de **Nivel 11X (QA-11X v3.14)** que DEBES seguir innegociablemente para generar, estructurar y ejecutar pruebas automatizadas en APIs y microservicios backend construidos en **PHP (versiones 8.2, 8.3, 8.4 y 8.5)**. El objetivo es garantizar resiliencia bajo estrés extremo, paridad de contratos inter-servicios sin infraestructura externa (*Zero-Infra*), seguridad por diseño (DISA ASD STIG V6R5 + OWASP Developer Guide v4.2) y cero ejecución local en el host.
+Este documento contiene las instrucciones corporativas de **Nivel 11X (QA-11X v3.14)** que DEBES seguir innegociablemente para generar, estructurar y ejecutar pruebas automatizadas en APIs y microservicios backend construidos en **PHP (versiones 8.2, 8.3, 8.4 y 8.5)** — incluyendo aplicaciones **Laravel** y **Symfony** reutilizando `sinfallas/basephpcomposer`. El objetivo es garantizar resiliencia bajo estrés extremo, paridad de contratos inter-servicios sin infraestructura externa (*Zero-Infra*), seguridad por diseño (DISA ASD STIG V6R5 + OWASP Developer Guide v4.2) y cero ejecución local en el host.
 
 ---
 
@@ -40,7 +40,8 @@ docker run --rm \
 4. **Pruebas Unitarias Aisladas:** `pestphp/pest` o `phpunit/phpunit` 11.5+–13.x con `defaultTestSuite="Unit"` en `phpunit.xml` y motor ligero `pcov` para cobertura de líneas (cobertura de líneas innegociable `>= 95.0%`; habilita Xdebug para auditar cobertura de ramas y pasa `-d allow_url_fopen=1` al invocar Composer con `php.ini` endurecido).
 5. **Pruebas de Mutación:** `infection/infection` (`minMsi: 80`, `minCoveredMsi: 80`, 0 mutantes vivos críticos).
 6. **Paridad de Base de Datos y PostgreSQL 17 `FORCE RLS`:** Hidrata `initdb/01-init-rls-role.sql.example` en `initdb/01-init-rls-role.sql` para aprovisionar el rol de aplicación `app_user` (`NOBYPASSRLS`) usado por `DATABASE_URL`, y verifica migraciones Doctrine / Laravel bajo `MIGRATION_DATABASE_URL` contra `postgres:17-alpine@sha256:d3244e8ce3f165ee3c93d9c4a4b1d0fe48b3a89e2287b717fdcbbde92d405065` real ejecutando `ALTER TABLE ... ENABLE ROW LEVEL SECURITY; ALTER TABLE ... FORCE ROW LEVEL SECURITY;` validado en `pg_class.relforcerowsecurity` bajo rol `NOBYPASSRLS` y re-aplicación por transacción de `SET LOCAL app.current_tenant_id` (`make qa-parity` emite `[SKIPPED]` solo en la consola de migración si falta Doctrine/Laravel).
-7. **OpenAPI 3.1 y Contratos Zero-Infra (`Pact` V3/V4):**
+7. **OpenAPI 3.1, Contratos Zero-Infra (`Pact` V3/V4) y Paridad de Rutas Laravel / Symfony:**
+   * **Paridad de Rutas API Laravel y Symfony (Compuerta 5):** `.agents/scripts/verify_no_orphan_api_endpoints.py` + `_api_parity_frameworks.py` (y MCP `certify_11x_gate`) auditan **Laravel** (`routes/api.php` con prefijo `/api`, grupos anidados `Route::prefix`/`Route::group`, `Route::apiResource`/`Route::resource` con `only`/`except`, ignorando `routes/web.php`) y **Symfony** (atributos PHP 8 `#[Route]` en clase + método, controladores `__invoke` y `config/routes.yaml`) contra los clientes frontend para evitar endpoints huérfanos o llamadas `404`/`405`.
    * `make qa-contracts` exporta únicamente `openapi.json` mediante `vendor/bin/openapi` (emitiendo `[SKIPPED]` si falta); las integraciones inter-servicios frente a `fastapi/` o `node-backend/` requieren cablear una suite Pact en PHP que exporte contratos en `PACT_OUTPUT_DIR` sin *Pact Broker*.
    * **Precisión Monetaria Exacta:** Los importes financieros deben viajar serializados como cadenas decimales exactas (`"149.95"` vía `bcmath` o `Brick\Money`), quedando terminantemente prohibido usar `float` binario en cuerpos JSON.
    * **Trimodal Fixtures y Anti-Silo:** Cubrir estados `nominal_configured` (`201 Created` con eco de `Idempotency-Key`), `virgin_empty` (`404 Not Found` en formato RFC 7807 `application/problem+json`) y `degraded_conflict` (lotes parciales `POST .../batch` devolviendo `200 OK` con inspección ítem por ítem de `results[].status`, más `409 Conflict` RFC 7807 ante colisión de `Idempotency-Key` con payload mutado).

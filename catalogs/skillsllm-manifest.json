@@ -171,8 +171,8 @@
       "name": "qa-11x-screenplay-builder",
       "path": ".agents/skills/qa-11x-screenplay-builder/SKILL.md",
       "upstream_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/.agents/skills/qa-11x-screenplay-builder/SKILL.md",
-      "size_bytes": 11976,
-      "sha256": "2a4e8724e97f8165ae9c9a0709732ca65bd62acdf68c25f183e96e4a8a1b0951",
+      "size_bytes": 12070,
+      "sha256": "1dc6d36a50cf1b51e1c08e42ac0678478ad24a8ff0a631f81bfd07b56b529139",
       "description": "Acceptance and E2E test architecture sub-skill for Standard 11X. Use whenever creating, refactoring, or reviewing Playwright, WebdriverIO/Appium, or UI/API acceptance suites across single-role or multi-role RBAC and multi-tenant apps."
     },
     {
@@ -243,8 +243,8 @@
       "name": "qa-11x-reverse-specs",
       "path": ".agents/skills/qa-11x-reverse-specs/SKILL.md",
       "upstream_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/.agents/skills/qa-11x-reverse-specs/SKILL.md",
-      "size_bytes": 12789,
-      "sha256": "8c21ffd489d0236a61da0855e15958ab4e6522efec97666e5d041589ef097c29",
+      "size_bytes": 12811,
+      "sha256": "a892697a9ae54c16c85a47af462f22d5484921a0ba7dc5b4d2ff17962c294ea6",
       "description": "Multi-project reverse specifications, cross-project integration mapping, and functional/AST inconsistency reporting skill (@sinfallas/mcp-qa-11x). Use whenever documenting sibling client repositories (API, web, mobile) inside a container workspace into an isolated analysis folder without writing to source repos or running vulnerability audits."
     }
   ]

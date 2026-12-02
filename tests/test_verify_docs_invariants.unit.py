@@ -2297,6 +2297,38 @@ class TestVerifyDocsInvariants(unittest.TestCase):
             self.assertEqual(len(ai_errs), 1)
             self.assertIn("analyze_ecosystem_specs", ai_errs[0])
 
+    def test_zero_new_image_framework_docs_invariant(self) -> None:
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            # Sin _api_parity_frameworks.py (repositorios mínimos/sintéticos) -> no-op
+            self.assertEqual(
+                verify_docs.check_zero_new_image_framework_docs(root), []
+            )
+
+            marker = root / ".agents" / "scripts" / "_api_parity_frameworks.py"
+            marker.parent.mkdir(parents=True, exist_ok=True)
+            marker.write_text("# parity\n", encoding="utf-8")
+
+            # README incompleto y TESTING ausente -> reporta solo existentes
+            (root / "README.md").write_text("# Docs\nAngular\n", encoding="utf-8")
+            (root / "README.es.md").write_text("# Docs\nNext.js\n", encoding="utf-8")
+            errs = verify_docs.check_zero_new_image_framework_docs(root)
+            self.assertEqual(len(errs), 2)
+            self.assertIn("Next.js", errs[0])
+            self.assertIn("Django", errs[0])
+            self.assertIn("Symfony", errs[0])
+            self.assertIn("Angular", errs[1])
+
+            # Cobertura completa en los 4 documentos canónicos -> 0 errores
+            full_doc = "Angular Next.js SvelteKit Django Laravel Symfony\n"
+            for rel in ("README.md", "README.es.md", "TESTING.md", "TESTING.es.md"):
+                (root / rel).write_text(full_doc, encoding="utf-8")
+            self.assertEqual(
+                verify_docs.check_zero_new_image_framework_docs(root), []
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

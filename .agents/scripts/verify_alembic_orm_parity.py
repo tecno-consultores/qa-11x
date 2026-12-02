@@ -4,9 +4,10 @@
 
 """Auditoría para prevenir modelos ORM huérfanos sin migración de base de datos.
 
-Inspecciona modelos SQLAlchemy en src/models/ (o models/), valida que todas las
-tablas declaradas con __tablename__ existan tras aplicar cronológicamente las
-migraciones Alembic (upgrade) y que los revision IDs no superen VARCHAR(32).
+Inspecciona modelos SQLAlchemy en src/models/ (o models/) y modelos Django ORM
+(``models.Model``), valida que todas las tablas declaradas existan tras aplicar
+cronológicamente las migraciones Alembic (``upgrade``) o Django (``CreateModel``/
+``DeleteModel``) y que los revision IDs de Alembic no superen VARCHAR(32).
 """
 
 from __future__ import annotations

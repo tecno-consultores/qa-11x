@@ -11,7 +11,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 IGNORED_DIRS = frozenset({
-    "node_modules", ".git", "dist", "build", ".next", ".venv", "venv", "vendor",
+    "node_modules", ".git", "dist", "build", ".next", ".nuxt", ".output",
+    ".svelte-kit", ".angular", ".venv", "venv", "vendor",
     "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", "coverage",
     "graphify-out", "target", ".tox", ".stryker-tmp", "mutants", "htmlcov",
     "qa11x-rescue",
@@ -20,7 +21,9 @@ CLIENT_PATH_RE = re.compile(
     r"(?:^|/)(?:client|frontend|web|ui|components|pages|views)/",
     re.IGNORECASE,
 )
-CODE_EXTENSIONS = frozenset({".ts", ".tsx", ".js", ".jsx", ".vue", ".py", ".php"})
+CODE_EXTENSIONS = frozenset(
+    {".ts", ".tsx", ".js", ".jsx", ".vue", ".svelte", ".py", ".php"}
+)
 TEST_DIR_NAMES = frozenset({"tests", "test", "__tests__"})
 UNSAFE_PATH_TOKENS = ("\x00", "%2e", "%2f", "%5c")
 REDACTION_MARKER = "[REDACTED_SECRET]"
@@ -29,7 +32,7 @@ RLS_TEMPLATE_REL = "vibe-rescue/templates/rls_hardening.sql"
 DEFAULT_ENV_KEYS = ("DATABASE_URL", "APP_ENCRYPTION_KEY", "AUDIT_HMAC_KEY")
 
 CLIENT_SECRET_VAR_RE = re.compile(
-    r"\b((?:VITE|NEXT_PUBLIC|EXPO_PUBLIC|REACT_APP)_[A-Z0-9_]*"
+    r"\b((?:VITE|NEXT_PUBLIC|EXPO_PUBLIC|REACT_APP|NG_APP|PUBLIC)_[A-Z0-9_]*"
     r"(?:SERVICE_ROLE|SECRET|PRIVATE|API_KEY|DATABASE_URL)"
     r"[A-Z0-9_]*)\b"
 )
@@ -361,7 +364,7 @@ def _scan_non_test_code(
 ) -> None:
     rel, lines = rel_path.as_posix(), text.splitlines()
     is_client = (
-        rel_path.suffix in {".tsx", ".jsx", ".vue"}
+        rel_path.suffix in {".tsx", ".jsx", ".vue", ".svelte"}
         or bool(CLIENT_PATH_RE.search(rel))
     )
     if is_client and CLIENT_SERVICE_ROLE_RE.search(text):

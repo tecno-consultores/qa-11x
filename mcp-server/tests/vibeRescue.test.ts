@@ -581,4 +581,43 @@ describe('auditVibePrototype branch coverage & Docker/SQL/gitignore edge cases',
     const defaultCall = auditVibePrototype(undefined, { workspaceRoot: ws });
     expect(defaultCall.hasSecurityOrInputError).toBe(false);
   });
+
+  it('detecta secretos cliente NG_APP_* (Angular), PUBLIC_* (SvelteKit) y supabaseAdmin en .svelte', () => {
+    const ws = makeTempDir('qa11x-vibe-ng-svelte-');
+    fs.mkdirSync(path.join(ws, 'src', 'routes'), { recursive: true });
+    fs.mkdirSync(path.join(ws, 'tests'), { recursive: true });
+    fs.writeFileSync(path.join(ws, 'tests', 'app.spec.ts'), 'export const ok = 1;\n', 'utf8');
+    fs.writeFileSync(
+      path.join(ws, 'src', 'env.ts'),
+      'export const ngKey = process.env.NG_APP_STRIPE_SECRET_KEY;\n',
+      'utf8',
+    );
+    fs.writeFileSync(
+      path.join(ws, 'src', 'routes', '+page.svelte'),
+      '<script>\n  const key = import.meta.env.PUBLIC_SUPABASE_SERVICE_ROLE;\n  supabaseAdmin.from("tenants");\n</script>\n',
+      'utf8',
+    );
+
+    const res = auditVibePrototype({ targetDir: '.' }, { workspaceRoot: ws });
+    expect(res.hasSecurityOrInputError).toBe(false);
+    expect(res.verdict).toBe(VIBE_VERDICT_RESCUE);
+    expect(
+      res.findings.some(
+        (f) => f.ruleId === VIBE_RULE_SEC && f.file === 'src/env.ts' && f.message.includes('NG_APP_STRIPE_SECRET_KEY'),
+      ),
+    ).toBe(true);
+    expect(
+      res.findings.some(
+        (f) =>
+          f.ruleId === VIBE_RULE_SEC &&
+          f.file === 'src/routes/+page.svelte' &&
+          f.message.includes('PUBLIC_SUPABASE_SERVICE_ROLE'),
+      ),
+    ).toBe(true);
+    expect(
+      res.findings.some(
+        (f) => f.ruleId === VIBE_RULE_RLS && f.file === 'src/routes/+page.svelte',
+      ),
+    ).toBe(true);
+  });
 });

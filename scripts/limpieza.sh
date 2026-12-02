@@ -266,8 +266,8 @@ if command -v docker >/dev/null 2>&1; then
            /workspace/backend/.pytest_cache /workspace/backend/.mypy_cache /workspace/backend/.ruff_cache \
            /workspace/frontend/.vite \
            /workspace/fastapi/.pytest_cache /workspace/fastapi/.mypy_cache /workspace/fastapi/.ruff_cache \
-           /workspace/vue3/.vite /workspace/vue3/.svelte-kit /workspace/vue3/.output \
-           /workspace/react-frontend/.vite /workspace/react-frontend/.next /workspace/react-frontend/.angular \
+           /workspace/vue3/.vite /workspace/vue3/.nuxt /workspace/vue3/.output \
+           /workspace/react-frontend/.vite /workspace/react-frontend/.next /workspace/react-frontend/.svelte-kit /workspace/react-frontend/.angular \
            /workspace/node-backend/.clinic \
            /workspace/python/.pytest_cache /workspace/python/.mypy_cache /workspace/python/.ruff_cache \
            /workspace/php/.phpunit.cache /workspace/php/.psalm \

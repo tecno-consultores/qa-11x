@@ -2,9 +2,9 @@
 
 > 🌐 **Language:** **English (Canonical)** · [🇪🇸 Leer en Español](README.es.md)
 
-# Canonical Testing and Validation Guide for PHP 8.2–8.5 (QA-11X v3.14)
+# Canonical Testing and Validation Guide for PHP 8.2–8.5 — Laravel & Symfony (QA-11X v3.14)
 
-This document contains the non-negotiable **Level-11X (QA-11X v3.14)** corporate instructions you MUST follow when generating, structuring, and running automated tests for backend APIs and microservices built in **PHP (versions 8.2, 8.3, 8.4, and 8.5)**. The goal is to guarantee resilience under extreme stress, cross-service contract parity without external infrastructure (*Zero-Infra*), security by design (DISA ASD STIG V6R5 + OWASP Developer Guide v4.2), and zero local execution on the host.
+This document contains the non-negotiable **Level-11X (QA-11X v3.14)** corporate instructions you MUST follow when generating, structuring, and running automated tests for backend APIs and microservices built in **PHP (versions 8.2, 8.3, 8.4, and 8.5)** — including **Laravel** and **Symfony** applications reusing `sinfallas/basephpcomposer`. The goal is to guarantee resilience under extreme stress, cross-service contract parity without external infrastructure (*Zero-Infra*), security by design (DISA ASD STIG V6R5 + OWASP Developer Guide v4.2), and zero local execution on the host.
 
 ---
 
@@ -40,7 +40,8 @@ docker run --rm \
 4. **Isolated Unit Tests:** `pestphp/pest` or `phpunit/phpunit` 11.5+–13.x with `defaultTestSuite="Unit"` in `phpunit.xml` and lightweight `pcov` line-coverage driver (line coverage `>= 95.0%` mandatory; enable Xdebug when auditing branch coverage, and pass `-d allow_url_fopen=1` when invoking Composer against hardened `php.ini` files).
 5. **Mutation Testing:** `infection/infection` (`minMsi: 80`, `minCoveredMsi: 80`, 0 critical escaped mutants).
 6. **Database Parity and PostgreSQL 17 `FORCE RLS`:** Hydrate `initdb/01-init-rls-role.sql.example` into `initdb/01-init-rls-role.sql` to provision the `app_user` (`NOBYPASSRLS`) application role used by `DATABASE_URL`, and verify Doctrine / Laravel migrations under `MIGRATION_DATABASE_URL` against real `postgres:17-alpine@sha256:d3244e8ce3f165ee3c93d9c4a4b1d0fe48b3a89e2287b717fdcbbde92d405065` running `ALTER TABLE ... ENABLE ROW LEVEL SECURITY; ALTER TABLE ... FORCE ROW LEVEL SECURITY;` verified via `pg_class.relforcerowsecurity` under role `NOBYPASSRLS` and per-transaction re-application of `SET LOCAL app.current_tenant_id` (`make qa-parity` emits `[SKIPPED]` only for migration commands when no ORM console exists).
-7. **Zero-Infra OpenAPI 3.1 & Contracts (`Pact` V3/V4):**
+7. **Zero-Infra OpenAPI 3.1, Contracts (`Pact` V3/V4) & Laravel / Symfony Orphan Route Parity:**
+   * **Laravel & Symfony API Route Parity (Gate 5):** `.agents/scripts/verify_no_orphan_api_endpoints.py` + `_api_parity_frameworks.py` (and MCP `certify_11x_gate`) audit **Laravel** (`routes/api.php` auto-prefixed with `/api`, nested `Route::prefix`/`Route::group`, `Route::apiResource`/`Route::resource` with `only`/`except`, ignoring non-API `routes/web.php`) and **Symfony** (PHP 8 `#[Route]` class + method attributes, single-action `__invoke` controllers, and `config/routes.yaml`) against frontend clients so zero orphan endpoints or `404`/`405` calls escape.
    * `make qa-contracts` exports `openapi.json` via `vendor/bin/openapi` (emitting `[SKIPPED]` when absent); cross-service Pact V3/V4 integrations against `fastapi/` or `node-backend/` require wiring a PHP Pact suite exporting JSON artifacts to `PACT_OUTPUT_DIR` without relying on a cloud *Pact Broker*.
    * **Exact Monetary Precision:** Financial amounts must be serialized as exact decimal strings (`"149.95"` via `bcmath` or `Brick\Money`); binary `float` in JSON bodies is strictly prohibited.
    * **Trimodal Fixtures and Anti-Silo:** Cover `nominal_configured` (`201 Created` echoing `Idempotency-Key`), `virgin_empty` (`404 Not Found` in RFC 7807 `application/problem+json` format), and `degraded_conflict` (partial batches `POST .../batch` returning `200 OK` with item-by-item inspection of `results[].status`, plus `409 Conflict` RFC 7807 on `Idempotency-Key` collision with a mutated payload).

@@ -58,11 +58,11 @@ When the user places Blueprint files into their project and asks you to integrat
 
 Before writing code or suggesting commands, inspect the specialized guide for the ecosystem:
 
-* 🐍 **Python Standalone / Libraries:** `python/README.md`
-* ⚡ **FastAPI / Django / DRF Backend (Python):** `fastapi/README.md` + `docs/03_TIPOS_DE_PRUEBAS_Y_COMO_UTILIZARLOS.md`
-* 🟩 **Node.js Backend / Microservices:** `node-backend/README.md`
-* 🟢 **Vue 3 / SvelteKit UI (TypeScript):** `vue3/README.md` + `docs/02_BUENAS_PRACTICAS_PROGRAMACION_11X.md`
-* ⚛️ **React / Next.js App Router / Angular UI (TypeScript):** `react-frontend/README.md`
+* 🐍 **Python Standalone / Libraries & Django / DRF:** `python/README.md` + `docs/03_TIPOS_DE_PRUEBAS_Y_COMO_UTILIZARLOS.md`
+* ⚡ **FastAPI Backend (Python):** `fastapi/README.md` + `docs/03_TIPOS_DE_PRUEBAS_Y_COMO_UTILIZARLOS.md`
+* 🟩 **Node.js Backend / Microservices & Full-Stack API Routes:** `node-backend/README.md`
+* 🟢 **Vue 3 / Nuxt UI (TypeScript):** `vue3/README.md` + `docs/02_BUENAS_PRACTICAS_PROGRAMACION_11X.md`
+* ⚛️ **React / Next.js (App Router/RSC) / Angular / SvelteKit UI (TypeScript):** `react-frontend/README.md`
 * 🐘 **PHP 8.2–8.5 / Laravel / Symfony Backend (`sinfallas/basephpcomposer`):** `php/README.md` + `docs/specs/10_SPEC_ECOSISTEMA_PHP_8_Y_HERRAMIENTAS_MCP.md` + `.agents/skills/qa-11x-architect/references/06-stack-php.md`
 * 🐧 **DevOps & Bash Scripts:** `bash-scripts/README.md`
 * 📱 **Mobile Native/Hybrid (`sinfallas/base-mobile-appium:26`):** `mobile-appium/README.md`
@@ -93,10 +93,10 @@ The script ruthlessly certifies all 10 corporate quality stages:
 1. **[1/10] Secret Scanning:** Zero exposed secrets, tokens, or passwords (`./scripts/verificar-secretos.sh`).
 2. **[2/10] IaC & Local Dependencies Audit:** Zero CRITICAL/HIGH vulnerabilities across Docker Compose and dependencies (Trivy, `./scripts/auditar-infra.sh`).
 3. **[3/10] JSON Integrity:** Zero duplicate keys in JSON dictionaries (`verify_json_no_duplicate_keys.py`).
-4. **[4/10] Zero Orphan Components:** 100% of UI components covered by dedicated unit tests (`verify_zero_orphan_vue_components.py`).
-5. **[5/10] Zero Orphan API Endpoints:** Absolute bidirectional parity between Frontend and Backend routes (`verify_no_orphan_api_endpoints.py`).
+4. **[4/10] Zero Orphan Components:** 100% of UI components covered by dedicated unit tests across Vue 3, React/Next.js App Router, Angular (`*.component.ts`), and SvelteKit (`.svelte`) (`verify_zero_orphan_vue_components.py`).
+5. **[5/10] Zero Orphan API Endpoints:** Absolute bidirectional parity between Frontend and Backend routes across FastAPI, Node.js, Django/DRF, Laravel, Symfony, Next.js (`route.ts`), SvelteKit (`+server.ts`), and Angular (`HttpClient`) (`verify_no_orphan_api_endpoints.py` + `_api_parity_frameworks.py`).
 6. **[6/10] Topological Health & AST Boundaries:** Topological health and architectural layer boundaries (`verify_topological_health.py`).
-7. **[7/10] ORM & Database Migration Parity:** Zero out-of-sync SQLAlchemy models and Alembic revisions `<= 32` chars (`verify_alembic_orm_parity.py`).
+7. **[7/10] ORM & Database Migration Parity:** Zero out-of-sync SQLAlchemy/Alembic (`revision <= 32` chars) or Django `models.Model` migrations (`verify_alembic_orm_parity.py`).
 8. **[8/10] Cryptographic Manifest & Version Sync:** SHA-256 integrity across all templates and tracked files in `manifest.json` (`sync_governance.py --check`) plus version/edition parity (`bump_version_11x.py --check`).
 9. **[9/10] Roadmap & Active Task Consistency:** Strict alignment between the `ROADMAP.{md,es.md}` table and `- [x]` tasks, and zero pending tasks in `.agents/ACTIVE_TASK.md` under `COMPLETED` / `CERTIFIED_CLEAN` status (`verify_roadmap_consistency.py`).
 10. **[10/10] Documentation & Test Co-Evolution Gate (`QA-TEST-SYNC-01`):** Verifies synchronized updates across bilingual documentation (`CHANGELOG.{md,es.md}`, `TESTING.{md,es.md}`, `README.{md,es.md}`, `docs/`), affected unit/integration/BATS tests, and Karate Labs BDD (`.feature`) contracts alongside code/schema/skill/catalog changes (complementing `>= 95%` Docker test coverage runs).

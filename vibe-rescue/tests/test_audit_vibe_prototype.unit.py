@@ -472,3 +472,54 @@ def test_remediation_rejects_dangling_and_ancestor_symlinks(tmp_path: Path) -> N
             ws, dry_run=False, emit_dir=internal_sym / "nested_out"
         )
     assert not (real_sub / "nested_out").exists()
+
+
+def test_angular_and_sveltekit_client_secret_and_cache_dirs(tmp_path: Path) -> None:
+    """Detecta NG_APP_*/PUBLIC_* y supabaseAdmin en .svelte ignorando caches SSR."""
+    app = tmp_path / "ng_svelte_app"
+    (app / "src" / "routes").mkdir(parents=True)
+    (app / ".svelte-kit").mkdir(parents=True)
+    (app / ".angular").mkdir(parents=True)
+    (app / "tests").mkdir(parents=True)
+    (app / "tests" / "ok.unit.py").write_text("assert True\n", encoding="utf-8")
+    (app / "src" / "env.ts").write_text(
+        "export const k = process.env.NG_APP_PRIVATE_KEY;\n",
+        encoding="utf-8",
+    )
+    (app / "src" / "routes" / "+page.svelte").write_text(
+        "<script>\n"
+        "  const s = import.meta.env.PUBLIC_SERVICE_ROLE_KEY;\n"
+        "  supabaseAdmin.from('items');\n"
+        "</script>\n",
+        encoding="utf-8",
+    )
+    (app / ".svelte-kit" / "generated.ts").write_text(
+        "export const ignored = process.env.NG_APP_SECRET_KEY;\n",
+        encoding="utf-8",
+    )
+    (app / ".angular" / "cache.ts").write_text(
+        "export const ignored = process.env.PUBLIC_API_KEY;\n",
+        encoding="utf-8",
+    )
+
+    rep = auditor.audit_prototype(app)
+    assert rep["verdict"] == "RESCUE_REQUIRED"
+    assert any(
+        f["rule_id"] == "VIBE-SEC-001"
+        and f["file"] == "src/env.ts"
+        and "NG_APP_PRIVATE_KEY" in f["message"]
+        for f in rep["findings"]
+    )
+    assert any(
+        f["rule_id"] == "VIBE-SEC-001"
+        and f["file"] == "src/routes/+page.svelte"
+        and "PUBLIC_SERVICE_ROLE_KEY" in f["message"]
+        for f in rep["findings"]
+    )
+    assert any(
+        f["rule_id"] == "VIBE-RLS-002" and f["file"] == "src/routes/+page.svelte"
+        for f in rep["findings"]
+    )
+    assert not any(
+        f["file"].startswith((".svelte-kit/", ".angular/")) for f in rep["findings"]
+    )

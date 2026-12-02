@@ -2,9 +2,9 @@
 
 > 🌐 **Idioma:** [🇺🇸 English (Canonical)](README.md) · **Español (Espejo 1:1)**
 
-# Guía de Pruebas y QA para Frontend (React / Vite)
+# Guía de Pruebas y QA para Frontend (React, Next.js App Router/RSC, Angular y SvelteKit)
 
-**CONTEXTO PARA LA IA:** Eres un ingeniero de QA automatizado experto en React, TypeScript y ecosistemas de Frontend. Este documento dicta las reglas arquitectónicas de nivel corporativo (11X) que DEBES seguir al generar o modificar código de pruebas. Cualquier desviación resultará en un fallo del pipeline.
+**CONTEXTO PARA LA IA:** Eres un ingeniero de QA automatizado experto en ecosistemas Frontend TypeScript (**React + Vite**, **Next.js App Router/RSC**, **Angular** y **SvelteKit** reutilizando `sinfallas/base-node-ionic:26`). Este documento dicta las reglas arquitectónicas de nivel corporativo (11X) que DEBES seguir al generar o modificar código de pruebas. Cualquier desviación resultará en un fallo del pipeline.
 
 ## 1. Reglas Estrictas de Ejecución (Contenedores y Caché)
 **NUNCA** instruyas al usuario a instalar dependencias de Node localmente, ni a usar `docker build`, ni a ejecutar comandos manuales largos de `docker compose`. Toda la ejecución ocurre en contenedores efímeros usando el orquestador aislado de QA y aprovechando los volúmenes de caché persistente (`pnpm-store`).
@@ -24,6 +24,7 @@
 *   **Frontera Estricta (Tool Boundary):** Todas estas pruebas unitarias de aislamiento rápido DEBEN nombrarse respetando el patrón `.unit.tsx` o `.spec.ts`.
 *   **Regla de React Testing Library (RTL):** Interactúa con los componentes como lo haría un usuario (por su rol ARIA, texto o label), NUNCA por detalles de implementación interna ni selectores CSS rebuscados.
 *   **Regla de Red:** Mockea todas las llamadas a la API (usando `msw` o el *mock* nativo de Vitest). Vitest debe ejecutarse en milisegundos. Cobertura innegociable del 95%.
+*   **Cobertura Zero-New-Image (`Next.js`, `Angular`, `SvelteKit`):** Autodetectados bajo `react-frontend` en `sinfallas/base-node-ionic:26`. La Compuerta 4 (`verify_zero_orphan_vue_components.py`) exige specs unitarias para componentes React/Next.js `.tsx`/`.jsx` (`app/**/page.tsx`), Angular `*.component.ts` y SvelteKit `.svelte` (`src/routes/**/+page.svelte`) eximiendo shells del framework (`layout.tsx`, `loading.tsx`, `error.tsx`, `not-found.tsx`, `+layout.svelte`, `+error.svelte`). La Compuerta 5 (`verify_no_orphan_api_endpoints.py` + `_api_parity_frameworks.py`) audita rutas Next.js `app/**/route.ts`, SvelteKit `src/routes/**/+server.ts` y llamadas Angular `HttpClient`; `QA-SSR-HYDRATION-01` protege la hidratación SSR dual (`next.config.*`, `@angular/ssr`, `svelte.config.*`) y `VIBE-SEC-001` bloquea fugas en `NEXT_PUBLIC_*`, `NG_APP_*` y `PUBLIC_*`.
 *   **Advertencia Anti-JSDOM (Geometría Visual):** `jsdom` no calcula cajas reales ni colisiones de capas. Evita elementos flotantes fijos (`position: fixed`) que tapen tablas o formularios. Los footers deben ubicarse in-flow (`margin-top: auto`). Valida la geometría visual con Playwright en navegador real.
 
 ### B. Calidad de Código, Complejidad y SAST -> `ESLint` + `Prettier` + `SonarJS`

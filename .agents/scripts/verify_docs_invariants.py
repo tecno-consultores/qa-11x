@@ -61,6 +61,9 @@ from _docs_invariants_catalogs import (  # noqa: E402
 from _docs_invariants_catalogs import (  # noqa: E402
     check_testing_scoreboard_consistency as check_testing_scoreboard_consistency,
 )
+from _docs_invariants_catalogs import (  # noqa: E402
+    check_zero_new_image_framework_docs as check_zero_new_image_framework_docs,
+)
 from _docs_invariants_config import (  # noqa: E402
     ACTIVE_TASK_MAX_LINES as ACTIVE_TASK_MAX_LINES,
 )
@@ -176,6 +179,7 @@ def validate_repository_docs(root: Path) -> list[str]:
         *check_global_catalogs_and_geo(root),
         *check_testing_scoreboard_consistency(root),
         *check_mcp_release_and_cli_parity(root),
+        *check_zero_new_image_framework_docs(root),
         *check_no_private_consumer_leaks(root),
     ]
 

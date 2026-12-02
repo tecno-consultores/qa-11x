@@ -1471,3 +1471,44 @@ def check_mcp_release_and_cli_parity(root: Path) -> list[str]:
     ]
     errors.extend(_check_cli_catalog_in_readmes(root))
     return errors
+
+
+_ZERO_NEW_IMAGE_FRAMEWORKS: tuple[str, ...] = (
+    "Angular",
+    "Next.js",
+    "SvelteKit",
+    "Django",
+    "Laravel",
+    "Symfony",
+)
+_ZERO_NEW_IMAGE_DOC_TARGETS: tuple[str, ...] = (
+    "README.md",
+    "README.es.md",
+    "TESTING.md",
+    "TESTING.es.md",
+)
+
+
+def _missing_frameworks_in_doc(rel: str, text: str) -> list[str]:
+    missing = [fw for fw in _ZERO_NEW_IMAGE_FRAMEWORKS if fw not in text]
+    if not missing:
+        return []
+    return [
+        f"{rel}: faltan frameworks Zero-New-Image (Milestone 37) "
+        f"({', '.join(missing)})."
+    ]
+
+
+def check_zero_new_image_framework_docs(root: Path) -> list[str]:
+    """Valida que los frameworks Zero-New-Image figuren en README y TESTING."""
+    marker = root / ".agents" / "scripts" / "_api_parity_frameworks.py"
+    if not marker.is_file():
+        return []
+    errors: list[str] = []
+    for rel in _ZERO_NEW_IMAGE_DOC_TARGETS:
+        doc = root / rel
+        if doc.is_file():
+            errors.extend(
+                _missing_frameworks_in_doc(rel, doc.read_text(encoding="utf-8"))
+            )
+    return errors

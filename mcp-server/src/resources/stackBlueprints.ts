@@ -85,7 +85,7 @@ export const MOBILE_APPIUM_RESOURCE: Resource = {
 const EMBEDDED_VIBE_RESCUE_FALLBACK = [
   '# Vibe-to-Enterprise Blueprint — QA-11X Rescue & Hardening (`vibe-rescue/`)',
   '',
-  '- **Stage 1 (`VIBE-SEC-001`):** Quarantine client secrets (`VITE_*`, `NEXT_PUBLIC_*`, `EXPO_PUBLIC_*`, `REACT_APP_*`) and unignored `.env` files in `.gitignore`.',
+  '- **Stage 1 (`VIBE-SEC-001`):** Quarantine client secrets (`VITE_*`, `NEXT_PUBLIC_*`, `EXPO_PUBLIC_*`, `REACT_APP_*`, `NG_APP_*`, `PUBLIC_*`) and unignored `.env` files in `.gitignore`.',
   '- **Stage 2 (`VIBE-RLS-002`):** PostgreSQL 15–17+ template `vibe-rescue/templates/rls_hardening.sql` (`NOBYPASSRLS`, `FORCE ROW LEVEL SECURITY`, `SECURITY DEFINER`, WORM `seq_num`).',
   '- **Stage 3 (`VIBE-TYPE-003` / `VIBE-ARCH-004`):** Zero `any`/`@ts-ignore`, `Idempotency-Key` on mutations, and `CC <= 5` modularization.',
   '- **Stage 4 (`VIBE-QA-005`):** Rule Zero inside non-root `sinfallas/base-python-uv:3.15` / `sinfallas/base-node-ionic:26` (`>= 95%` coverage).',
@@ -96,7 +96,7 @@ const EMBEDDED_VIBE_RESCUE_FALLBACK = [
 const EMBEDDED_VIBE_RESCUE_FALLBACK_ES = [
   '# Blueprint Vibe-to-Enterprise — Rescate y Endurecimiento QA-11X (`vibe-rescue/`)',
   '',
-  '- **Etapa 1 (`VIBE-SEC-001`):** Cuarentena de secretos cliente (`VITE_*`, `NEXT_PUBLIC_*`, `EXPO_PUBLIC_*`, `REACT_APP_*`) y `.env` sin exclusión en `.gitignore`.',
+  '- **Etapa 1 (`VIBE-SEC-001`):** Cuarentena de secretos cliente (`VITE_*`, `NEXT_PUBLIC_*`, `EXPO_PUBLIC_*`, `REACT_APP_*`, `NG_APP_*`, `PUBLIC_*`) y `.env` sin exclusión en `.gitignore`.',
   '- **Etapa 2 (`VIBE-RLS-002`):** Plantilla PostgreSQL 15–17+ `vibe-rescue/templates/rls_hardening.sql` (`NOBYPASSRLS`, `FORCE ROW LEVEL SECURITY`, `SECURITY DEFINER`, WORM `seq_num`).',
   '- **Etapa 3 (`VIBE-TYPE-003` / `VIBE-ARCH-004`):** Cero `any`/`@ts-ignore`, `Idempotency-Key` en mutaciones y modularización `CC <= 5`.',
   '- **Etapa 4 (`VIBE-QA-005`):** Regla Cero en `sinfallas/base-python-uv:3.15` / `sinfallas/base-node-ionic:26` no-root (`>= 95%` cobertura).',

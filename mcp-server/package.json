@@ -40,7 +40,14 @@
     "agent-skills",
     "ast-blast-radius",
     "ephemeral-docker",
-    "ai-slop"
+    "ai-slop",
+    "angular",
+    "nextjs",
+    "sveltekit",
+    "django",
+    "drf",
+    "laravel",
+    "symfony"
   ],
   "homepage": "https://www.tecnoconsultores.net/qa-11x/",
   "repository": {

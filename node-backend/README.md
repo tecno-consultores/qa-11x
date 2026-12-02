@@ -33,6 +33,7 @@
 *   **Rule:** Use `Vitest` as the test runner (not Jest). Use `Supertest` to test Express/Fastify routes by passing the app instance directly WITHOUT listening on a real port.
 *   **Isolation Rule (Anti-Mock Blindness Boundary):** In unit tests (`.unit.ts` / `.spec.ts`), mock external HTTP third-party APIs and timers using `nock` or Vitest mocks. NEVER rely on blind database mocks to certify persistence, transactions, or migrations — validate SQL schemas and ORM models against a real PostgreSQL engine in integration/BDD tests.
 *   **Pact V4 Provider Contracts (`node --test`):** Zero-Infra contract verification files in `tests/contracts/*.test.ts` (e.g., `tests/contracts/provider.pact.test.ts`) are strictly separated from Vitest (`vitest.config.ts` excludes `tests/contracts/**`) and execute natively via `pnpm run test:contracts` (`node --test`) and `make qa-contracts`.
+*   **Full-Stack API Route Parity (`Next.js` / `SvelteKit`):** When a workspace pairs `react-frontend` with server API handlers (`app/**/route.ts` in Next.js App Router or `src/routes/**/+server.ts` in SvelteKit), auto-detection activates `node-backend` alongside `react-frontend` on `sinfallas/base-node-ionic:26`, and Gate 5 (`verify_no_orphan_api_endpoints.py` + `_api_parity_frameworks.py`) audits bidirectional frontend-to-backend route parity.
 
 ### C. Code Quality, Complexity & Static SAST -> `ESLint` + `Prettier` + `SonarJS`
 *   **Rule:** `Prettier` handles aesthetic code formatting. `ESLint` enforces logical rules.

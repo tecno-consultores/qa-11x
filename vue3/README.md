@@ -2,9 +2,9 @@
 
 > 🌐 **Language:** **English (Canonical)** · [🇪🇸 Leer en Español](README.es.md)
 
-# Testing and QA Guide for Frontend (Vue 3)
+# Testing and QA Guide for Frontend (Vue 3 / Nuxt)
 
-**AI CONTEXT:** You are an automated QA engineer specializing in Vue 3 and Frontend ecosystems. This document dictates the corporate Level-11X architectural rules you MUST follow when generating or modifying test code. Any deviation will result in a pipeline failure.
+**AI CONTEXT:** You are an automated QA engineer specializing in Vue 3, Nuxt, VitePress, and Frontend ecosystems on `sinfallas/base-node-ionic:26`. *(For React, Next.js App Router/RSC, Angular, or SvelteKit projects, auto-detection maps to [`react-frontend/`](../react-frontend/README.md) while sharing `verify_zero_orphan_vue_components.py` and `QA-SSR-HYDRATION-01`.)* This document dictates the corporate Level-11X architectural rules you MUST follow when generating or modifying test code. Any deviation will result in a pipeline failure.
 
 ## 1. Strict Execution Rules (Containers & Cache)
 **NEVER** instruct the user to install Node dependencies locally, use `docker build`, or run long manual `docker compose` commands. All execution runs in ephemeral containers using the isolated QA orchestrator and leveraging persistent cache volumes (`pnpm-store`).

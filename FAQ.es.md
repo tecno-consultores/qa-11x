@@ -50,6 +50,12 @@ Porque la Ingeniería del Caos a ciegas no sirve de nada. Si inyectamos latencia
 ### ¿Por qué Pumba (Caos) necesita acceder al socket de Docker (`/var/run/docker.sock`) si nuestra política prohíbe esto?
 Porque la **Ingeniería del Caos** consiste en simular fallos catastróficos a nivel de infraestructura. Pumba necesita comunicarse con el demonio de Docker para interceptar el tráfico de red de otros contenedores o apagarlos abruptamente. Esta es una **excepción de seguridad documentada**, y es por ello que está oculta bajo el flag `--profile chaos` en el orquestador. Jamás se debe activar en un servidor de producción.
 
+### ¿Tienen soporte Angular, Next.js (App Router/RSC), SvelteKit, Django/DRF y Laravel/Symfony sin nuevas imágenes Docker?
+Sí — el Hito 37 (*Victorias Rápidas Multi-Framework sin Nuevas Imágenes Docker*) implementa detección, auditoría estática/SSR y compuertas de huérfanos UI/API/ORM reutilizando las imágenes base endurecidas `sinfallas/*` existentes:
+* **Angular, Next.js (App Router/RSC) y SvelteKit** reutilizan `sinfallas/base-node-ionic` y se mapean automáticamente al stack `react-frontend` (más `node-backend` cuando existen manejadores full-stack `app/**/route.ts` o `src/routes/**/+server.ts`), con Compuerta 4 (`verify_zero_orphan_vue_components.py`), Compuerta 5 (`verify_no_orphan_api_endpoints.py`), `QA-SSR-HYDRATION-01` y `VIBE-SEC-001` (`NEXT_PUBLIC_*`, `NG_APP_*`, `PUBLIC_*`).
+* **Django / Django REST Framework (`DRF`)** reutiliza `sinfallas/base-python-uv` y se mapea automáticamente al stack `python` (`manage.py` / `django`), aplicando Compuerta 5 (`urls.py` / routers DRF / `@action` / `@api_view`) y Compuerta 7 (`models.Model` vs `<app>/migrations/*.py` en `verify_alembic_orm_parity.py`).
+* **Laravel y Symfony** reutilizan `sinfallas/basephpcomposer` bajo el stack `php`, auditando Laravel (`routes/api.php`, `Route::prefix`/`group`, `Route::apiResource`) y Symfony (atributos `#[Route]`, `__invoke`, `config/routes.yaml`) en la Compuerta 5 (`verify_no_orphan_api_endpoints.py` + `_api_parity_frameworks.py`).
+
 ## 🚨 Resolución de Problemas (Troubleshooting)
 
 ### Docker me da "Permission Denied" o "ptrace(PTRACE_ATTACH)" al ejecutar Profilers (`clinic.js` o `py-spy`).

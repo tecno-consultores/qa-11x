@@ -58,11 +58,11 @@ Cuando el usuario coloque los archivos de este Blueprint en su proyecto y te pid
 
 Antes de escribir código o sugerir comandos, consulta la guía especializada del ecosistema:
 
-* 🐍 **Python Standalone / Librerías:** `python/README.es.md`
-* ⚡ **FastAPI / Django / DRF Backend (Python):** `fastapi/README.es.md` + `docs/03_TIPOS_DE_PRUEBAS_Y_COMO_UTILIZARLOS.es.md`
-* 🟩 **Node.js Backend / Microservicios:** `node-backend/README.es.md`
-* 🟢 **Vue 3 / SvelteKit UI (TypeScript):** `vue3/README.es.md` + `docs/02_BUENAS_PRACTICAS_PROGRAMACION_11X.es.md`
-* ⚛️ **React / Next.js App Router / Angular UI (TypeScript):** `react-frontend/README.es.md`
+* 🐍 **Python Standalone / Librerías y Django / DRF:** `python/README.es.md` + `docs/03_TIPOS_DE_PRUEBAS_Y_COMO_UTILIZARLOS.es.md`
+* ⚡ **FastAPI Backend (Python):** `fastapi/README.es.md` + `docs/03_TIPOS_DE_PRUEBAS_Y_COMO_UTILIZARLOS.es.md`
+* 🟩 **Node.js Backend / Microservicios y Rutas API Full-Stack:** `node-backend/README.es.md`
+* 🟢 **Vue 3 / Nuxt UI (TypeScript):** `vue3/README.es.md` + `docs/02_BUENAS_PRACTICAS_PROGRAMACION_11X.es.md`
+* ⚛️ **React / Next.js (App Router/RSC) / Angular / SvelteKit UI (TypeScript):** `react-frontend/README.es.md`
 * 🐘 **PHP 8.2–8.5 / Laravel / Symfony Backend (`sinfallas/basephpcomposer`):** `php/README.es.md` + `docs/specs/10_SPEC_ECOSISTEMA_PHP_8_Y_HERRAMIENTAS_MCP.md` + `.agents/skills/qa-11x-architect/references/06-stack-php.md`
 * 🐧 **DevOps & Bash Scripts:** `bash-scripts/README.es.md`
 * 📱 **Móvil Nativo/Híbrido (`sinfallas/base-mobile-appium:26`):** `mobile-appium/README.es.md`
@@ -93,10 +93,10 @@ El script certifica implacablemente las 10 etapas de calidad corporativa:
 1. **[1/10] Escaneo de Secretos:** Cero secretos, tokens ni contraseñas expuestos (`./scripts/verificar-secretos.sh`).
 2. **[2/10] Auditoría IaC y Dependencias Locales:** Cero vulnerabilidades CRITICAL/HIGH en Docker Compose y dependencias (Trivy, `./scripts/auditar-infra.sh`).
 3. **[3/10] Integridad JSON:** Cero claves duplicadas en diccionarios JSON (`verify_json_no_duplicate_keys.py`).
-4. **[4/10] Cero Componentes Huérfanos:** 100% de componentes UI con pruebas unitarias dedicadas (`verify_zero_orphan_vue_components.py`).
-5. **[5/10] Cero Endpoints API Huérfanos:** Paridad bidireccional absoluta entre rutas Frontend y Backend (`verify_no_orphan_api_endpoints.py`).
+4. **[4/10] Cero Componentes Huérfanos:** 100% de componentes UI con pruebas unitarias dedicadas en Vue 3, React/Next.js App Router, Angular (`*.component.ts`) y SvelteKit (`.svelte`) (`verify_zero_orphan_vue_components.py`).
+5. **[5/10] Cero Endpoints API Huérfanos:** Paridad bidireccional absoluta entre rutas Frontend y Backend en FastAPI, Node.js, Django/DRF, Laravel, Symfony, Next.js (`route.ts`), SvelteKit (`+server.ts`) y Angular (`HttpClient`) (`verify_no_orphan_api_endpoints.py` + `_api_parity_frameworks.py`).
 6. **[6/10] Salud Topológica y Límites AST:** Salud topológica y límites arquitectónicos entre capas (`verify_topological_health.py`).
-7. **[7/10] Paridad ORM y Migraciones de Base de Datos:** Cero modelos SQLAlchemy desincronizados y revisiones Alembic `<= 32` chars (`verify_alembic_orm_parity.py`).
+7. **[7/10] Paridad ORM y Migraciones de Base de Datos:** Cero modelos SQLAlchemy/Alembic (`revision <= 32` chars) ni modelos Django `models.Model` desincronizados (`verify_alembic_orm_parity.py`).
 8. **[8/10] Sincronización Criptográfica de Manifiesto y Versión:** Integridad SHA-256 de todas las plantillas y archivos rastreados en `manifest.json` (`sync_governance.py --check`) y paridad de versión/edición (`bump_version_11x.py --check`).
 9. **[9/10] Consistencia de Roadmap y Tarea Activa:** Coherencia estricta entre la tabla de `ROADMAP.{md,es.md}` y tareas `- [x]`, y cero tareas pendientes en `.agents/ACTIVE_TASK.md` ante estados `COMPLETED` / `CERTIFIED_CLEAN` (`verify_roadmap_consistency.py`).
 10. **[10/10] Compuerta de Sincronización Documental y Co-Evolución de Pruebas (`QA-TEST-SYNC-01`):** Verifica actualizaciones sincronizadas en la documentación bilingüe (`CHANGELOG.{md,es.md}`, `TESTING.{md,es.md}`, `README.{md,es.md}`, `docs/`), pruebas unitarias/integración/BATS afectadas y contratos BDD de Karate Labs (`.feature`) junto con cambios de código, esquemas, skills o catálogos (complementando las ejecuciones Docker con cobertura `>= 95%`).

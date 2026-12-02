@@ -2,9 +2,9 @@
 
 > 🌐 **Idioma:** [🇺🇸 English (Canonical)](README.md) · **Español (Espejo 1:1)**
 
-# Guía de Pruebas y Validación para Scripts Python (Standalone/Librerías)
+# Guía de Pruebas y Validación para Python (Scripts, Librerías y Django / DRF)
 
-Este documento contiene las instrucciones corporativas de Nivel 11X que DEBES seguir innegociablemente al generar código de pruebas para herramientas en Python puro (CLI, scripts automáticos o librerías internas).
+Este documento contiene las instrucciones corporativas de Nivel 11X que DEBES seguir innegociablemente al generar código de pruebas para proyectos Python — incluyendo CLIs standalone, scripts automáticos, librerías internas y backends **Django / Django REST Framework (`DRF`)** (reutilizando `sinfallas/base-python-uv` bajo gobernanza Zero-New-Image).
 
 ## 1. Reglas Estrictas de Ejecución (Contenedores Efímeros No-Root y Caché)
 **NUNCA** debes instruir la construcción de imágenes locales (`docker build`), instalaciones globales en el host ni ejecuciones como `root`. Toda ejecución corre en contenedores efímeros con UID/GID mapeado (`-u "$(id -u):$(id -g)"`), `HOME=/tmp`, `COVERAGE_FILE=/tmp/.coverage` y `UV_CACHE_DIR=/tmp/uv-cache`:
@@ -30,6 +30,7 @@ Al generar código, configurar el entorno o plantear soluciones, debes asegurar 
 *   **Cobertura (Coverage):** `pytest-cov` (se exige un mínimo del 95% con `COVERAGE_FILE=/tmp/.coverage`).
 *   **Pruebas de Mutación:** `mutmut` (para validar si las pruebas fallan cuando el código lógico cambia).
 *   **Perfil de Compatibilidad:** `tox` con `tox-uv` (compuerta de entorno único `py315` en `tox.ini.example`; para servicios con base de datos que requieran PostgreSQL 17 `FORCE RLS`, adopta el blueprint `fastapi/`).
+*   **Soporte Zero-New-Image para Django y DRF (`manage.py` / `django`):** Mapeado automáticamente al stack `python` sobre `sinfallas/base-python-uv:3.15` usando `pytest-django`, `django-stubs[compatible-mypy]` / `djangorestframework-stubs` (`mypy --strict --cache-dir=/tmp/mypy`), Compuerta 5 de paridad de rutas API (`verify_no_orphan_api_endpoints.py` + `_api_parity_frameworks.py` auditando `urls.py`, routers DRF `DefaultRouter`/`SimpleRouter`, `@action`, `@api_view`, `APIView`) y Compuerta 7 de paridad ORM/migraciones (`verify_alembic_orm_parity.py` auditando tablas `models.Model` contra `<app>/migrations/*.py` + `manage.py makemigrations --check --dry-run`).
 *   **Observabilidad:** `prometheus_client`.
 
 ## 3. Arquitectura de las Pruebas a Generar

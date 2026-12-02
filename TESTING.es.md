@@ -18,10 +18,10 @@ Este documento constituye la bitácora viva y certificación del estándar de ca
 | **Seguridad Dinámica (DAST & OSHP)** | `ghcr.io/zaproxy/zaproxy:stable` (OWASP ZAP + WSTG/ASVS/OSHP) | **0 alertas HIGH**, cabeceras OSHP y estado Fail-Secure | Bloqueo dinámico en CI/CD |
 | **Pruebas de Mutación** | `mutmut`, `stryker`, `infection` | **`>= 80%` MSI** *(apunta a `>= 80%` en lugar del piso de `>= 95%` en cobertura unitaria de líneas/ramas debido a mutantes equivalentes y al costo exponencial de ejecución)* | Rechazo por asertos débiles |
 | **Comportamiento BDD** | `sinfallas/karatelabs:2.1.4` (Gherkin) | **100% de escenarios PASSED** | Bloqueo de flujo funcional |
-| **Paridad de Esquema DB & RLS/WORM** | `.agents/scripts/verify_alembic_orm_parity.py` + `SEC-13` (`after_begin` RLS + `NOBYPASSRLS`) + `QA-PG17-RLS` (`pg_class.relforcerowsecurity` con `JOIN pg_namespace`, nunca `pg_tables.forcerowsecurity`) + `SEC-14` (`seq_num` + `pg_advisory_xact_lock` WORM) | **0 tablas huérfanas / revision `<= 32` chars / RLS multi-tx / catálogo PG 15–17+ / cadena WORM determinista** | Rechazo por Anti-Mock Blindness / Fuga RLS / Race WORM |
+| **Paridad de Esquema DB & RLS/WORM** | `.agents/scripts/verify_alembic_orm_parity.py` (SQLAlchemy/Alembic y Django `models.Model`/migraciones) + `SEC-13` (`after_begin` RLS + `NOBYPASSRLS`) + `QA-PG17-RLS` (`pg_class.relforcerowsecurity` con `JOIN pg_namespace`, nunca `pg_tables.forcerowsecurity`) + `SEC-14` (`seq_num` + `pg_advisory_xact_lock` WORM) | **0 tablas huérfanas / revision `<= 32` chars / RLS multi-tx / catálogo PG 15–17+ / cadena WORM determinista** | Rechazo por Anti-Mock Blindness / Fuga RLS / Race WORM |
 | **Propagación Anti-Silo, Pre-Auth Multi-Etapa (`SEC-16`), Salud Real de Orquestadores (`QA-HEALTH-01`), 3 Fases Temporales y Batch por Ítem** | Contratos Read-After-Write, Pytest/Vitest, Karate BDD (`api_test.feature` / `ui_business_flow.feature`) y `audit_security_stig_owasp` | **0 mocks intermedios entre módulos, continuidad atómica `GETDEL`/Lua + `PREAUTH_PUBLIC_ROUTES` en flujos Pre-Auth, contrato sin mocks sobre sondas `healthcheck` (`/tmp/worker_heartbeat`) + `task.exception()` / `OPTIONAL_WORKERS`, 3 fases del reloj, 0 UUIDs crudos en `actor_username`, Refresco Dual (`[ 🔄 Refrescar ]`), `timeout >= 180s` + purga `0 bytes` y validación `results[].status` en batch `200 OK`** | Rechazo por Silo Mock Blindness / Unhealthy Container Escape / Pre-Auth 401 Escape |
-| **Componentes Huérfanos** | `.agents/scripts/verify_zero_orphan_vue_components.py` | **0 componentes sin test unitario** | Bloqueo en pre-commit |
-| **Paridad Endpoints API** | `.agents/scripts/verify_no_orphan_api_endpoints.py` | **0 llamadas 404/405 Front-Back** | Bloqueo por desalineación de contratos |
+| **Componentes Huérfanos** | `.agents/scripts/verify_zero_orphan_vue_components.py` (`.vue`, `.tsx`, `.jsx`, `.svelte`, Angular `*.component.ts`, Next.js App Router `page.tsx`, SvelteKit `+page.svelte`) | **0 componentes sin test unitario** | Bloqueo en pre-commit |
+| **Paridad Endpoints API** | `.agents/scripts/verify_no_orphan_api_endpoints.py` + `_api_parity_frameworks.py` (FastAPI, Node.js, Django/DRF, Laravel, Symfony, Next.js `route.ts`, SvelteKit `+server.ts`, Angular `HttpClient`) | **0 llamadas 404/405 Front-Back** | Bloqueo por desalineación de contratos |
 | **Accesibilidad Web** | `@axe-core/playwright` | **0 violaciones WCAG 2.1 AA** | Rechazo de interfaz táctica |
 | **Rendimiento Frontend** | `Lighthouse CI` | **Puntuación `>= 90`** (Core Web Vitals) | Bloqueo de compilación estática |
 | **Secret Scanning** | `./scripts/verificar-secretos.sh` | **0 secretos / API keys en código** | Rechazo en pre-commit |
@@ -70,7 +70,7 @@ Alcance: **15 stacks hidratables** (`python`, `fastapi`, `node-backend`, `vue3`,
   make qa-all         # Suite completa 11X
   ```
 
-### 🟢 Vue 3 (Frontend TypeScript) — Alta Densidad Táctica
+### 🟢 Vue 3 / Nuxt (Frontend TypeScript) — Alta Densidad Táctica
 * **Imagen Base:** `sinfallas/base-node-ionic:26` (Tags disponibles: `22`, `24`, `26` y `latest`)
 * **Servidor Web:** `nginxinc/nginx-unprivileged:1.27-alpine` + `nginx-prometheus-exporter`
 * **Comandos de Validación:**
@@ -89,8 +89,9 @@ Alcance: **15 stacks hidratables** (`python`, `fastapi`, `node-backend`, `vue3`,
   make qa-all        # Pipeline completo
   ```
 
-### 🟩 Node.js (Microservicios Express/Fastify)
+### 🟩 Node.js (Microservicios Express/Fastify y Rutas API Full-Stack)
 * **Imagen Base:** `sinfallas/base-node-ionic:26` (Tags disponibles: `22`, `24`, `26` y `latest`)
+* **Cobertura Zero-New-Image:** También valida manejadores API full-stack de Next.js App Router (`app/**/route.ts`) y SvelteKit (`src/routes/**/+server.ts`) mediante `verify_no_orphan_api_endpoints.py`.
 * **Comandos de Validación:**
   ```bash
   cd node-backend
@@ -105,13 +106,14 @@ Alcance: **15 stacks hidratables** (`python`, `fastapi`, `node-backend`, `vue3`,
   make qa-all        # Pipeline consolidado (lint + unit + contracts + mutation + e2e)
   ```
 
-### 🐍 Python Standalone (Librerías y CLI)
+### 🐍 Python Standalone, Librerías, CLIs y Django / DRF
 * **Imagen Base:** `sinfallas/base-python-uv:3.15` (Tags disponibles: `3.11`, `3.12`, `3.13`, `3.14`, `3.15` y `latest`)
+* **Cobertura Zero-New-Image:** Autodetectado para proyectos **Django / Django REST Framework (`DRF`)** (`manage.py` / `django` en `pyproject.toml`), reutilizando `sinfallas/base-python-uv:3.15` con `pytest-django`, `django-stubs` (`mypy --strict`), Compuerta 5 (paridad de rutas `urls.py` / routers DRF / `@action` / `@api_view`) y Compuerta 7 (paridad `models.Model` vs `<app>/migrations/*.py` vía `verify_alembic_orm_parity.py`).
 * **Comandos de Validación:**
   ```bash
   cd python
   make qa-lint          # Ruff, Mypy, Bandit, Radon
-  make qa-unit          # Pytest + Pytest-BDD + Pytest-Benchmark (>= 95%)
+  make qa-unit          # Pytest / pytest-django + Pytest-BDD + Pytest-Benchmark (>= 95%)
   make qa-ci            # Paridad pre-push 1:1 con CI (lint + unit)
   make qa-mutation      # Mutmut
   make qa-load          # SLOs de rendimiento k6 (con API_BASE_URL / PYTHON_HTTP_CMD)
@@ -119,16 +121,17 @@ Alcance: **15 stacks hidratables** (`python`, `fastapi`, `node-backend`, `vue3`,
   make qa-all           # Ejecución consolidada (lint + unit + mutation)
   ```
 
-### ⚛️ React (Frontend Vite / TypeScript)
+### ⚛️ React, Next.js (App Router/RSC), Angular y SvelteKit (Frontend TypeScript)
 * **Imagen Base:** `sinfallas/base-node-ionic:26` (Tags disponibles: `22`, `24`, `26` y `latest`)
 * **Servidor Web:** `nginxinc/nginx-unprivileged:1.27-alpine` + `nginx-prometheus-exporter`
+* **Cobertura Zero-New-Image:** Reutiliza `sinfallas/base-node-ionic:26` para **Next.js (App Router/RSC)** (`app/**/page.tsx`, `app/**/route.ts`, `NEXT_PUBLIC_*`), **Angular** (`*.component.ts`, `HttpClient`, `@angular/ssr`, `NG_APP_*`) y **SvelteKit** (`src/routes/**/+page.svelte`, `src/routes/**/+server.ts`, `PUBLIC_*`) con cero componentes huérfanos (`verify_zero_orphan_vue_components.py`), paridad de rutas API (`verify_no_orphan_api_endpoints.py`) y `QA-SSR-HYDRATION-01`.
 * **Comandos de Validación:**
   ```bash
   cd react-frontend
-  make build-ui      # Compilación Vite de producción dentro de Docker efímero
+  make build-ui      # Compilación Vite/Next.js/Angular/SvelteKit de producción dentro de Docker efímero
   make qa-lint       # ESLint, React Hooks plugin, SonarJS, tsc
-  make qa-unit       # Vitest + React Testing Library (>= 95%)
-  make qa-orphans    # Auditoría recursiva de 0 componentes/vistas .tsx/.jsx sin test dedicado
+  make qa-unit       # Vitest + React Testing Library / specs Angular / SvelteKit (>= 95%)
+  make qa-orphans    # Auditoría recursiva de 0 componentes/vistas .tsx/.jsx/.svelte/*.component.ts sin test dedicado
   make qa-mutation   # Stryker
   make qa-bdd        # Karate Labs HTTP/OSHP/SSG/XML en Nginx (test/ui_business_flow.feature)
   make qa-e2e        # Playwright v1.52.0-noble + Axe WCAG 2.1 AA
@@ -149,9 +152,10 @@ Alcance: **15 stacks hidratables** (`python`, `fastapi`, `node-backend`, `vue3`,
   make qa-all           # Ejecución consolidada (qa-lint + qa-unit)
   ```
 
-### 🐘 PHP 8.2–8.5 (`sinfallas/basephpcomposer`) — 13 Capas
+### 🐘 PHP 8.2–8.5 — Laravel y Symfony (`sinfallas/basephpcomposer`) — 13 Capas
 * **Imagen Base:** `sinfallas/basephpcomposer:8.5` (Tags disponibles: `8.2`, `8.3`, `8.4`, `8.5` y `latest` — Multi-Arch `amd64`/`arm64`)
 * **Persistencia:** `postgres:17-alpine` + `eqalpha/keydb@sha256:6537505c42355ca1f571276bddf83f5b750f760f07b2a185a676481791e388ac` (`v6.3.4` multi-arch) (vía `ext-redis` y `ext-pdo_pgsql`)
+* **Paridad de Rutas Zero-New-Image:** La Compuerta 5 (`verify_no_orphan_api_endpoints.py` + `_api_parity_frameworks.py`) audita **Laravel** (`routes/api.php`, `Route::prefix`/`group`, `Route::apiResource`/`resource`, ignorando `routes/web.php`) y **Symfony** (atributos PHP 8 `#[Route]` en clase+método, `__invoke`, `config/routes.yaml`).
 * **Comandos de Validación:**
   ```bash
   cd php
@@ -175,7 +179,7 @@ Alcance: **15 stacks hidratables** (`python`, `fastapi`, `node-backend`, `vue3`,
   * **Ramas (Branches):** `96.32%` global (`>= 95.0%`, `95.01%` en alcance `ecosystem-specs/`)
   * **Funciones (Functions):** `99.93%` (`>= 95.0%`)
   * **Líneas (Lines):** `99.89%` (`>= 95.0%`)
-  * **Pruebas Unitarias y Protocolo en Vivo:** **903 pruebas pasando al 100%** (58 suites Vitest incluyendo `tests/polyglot-ecosystems.unit.ts`, `tests/ola1-real-runtime.unit.ts`, `tests/ola0-remediations.unit.ts`, `tests/red-green-evidence.unit.ts`, `tests/scorecard-formatter.unit.ts`, `tests/cli-uninstall.unit.ts`, `tests/hooks-and-plugins.unit.ts`, `tests/session-update-notifier.unit.ts`, `tests/ecosystem-specs.unit.ts`, `tests/hito33-wave2.unit.ts`, `tests/hito33-wave1.unit.ts`, `tests/v3-9-compliance-opencode-edge.unit.ts`, `tests/companion-sarif-toolset.unit.ts`, `tests/docker-guardrails.unit.ts`, `tests/audit-remediation-wave-c.unit.ts`, `tests/audit-hardening.unit.ts`, `tests/live-mcp-protocol.test.ts` sobre `InMemoryTransport` y `StdioClientTransport`, `tests/mobileBlueprint.test.ts`, `tests/path-real-resolver.unit.ts`, `tests/ide-config-paths.unit.ts`, `tests/cli-certify-audit.unit.ts`, `tests/cli-doctor-upgrade.unit.ts`, `tests/cli-dx-tools.unit.ts`, `tests/diff-blast-radius.unit.ts` con `git-signals`, `src/index.ts`, `QA-CLI-TTY-01`, `QA-DOCKER-LOOP-01`, `SEC-09` y `QA-SSR-HYDRATION-01`)
+  * **Pruebas Unitarias y Protocolo en Vivo:** **904 pruebas pasando al 100%** (58 suites Vitest incluyendo `tests/polyglot-ecosystems.unit.ts`, `tests/ola1-real-runtime.unit.ts`, `tests/ola0-remediations.unit.ts`, `tests/red-green-evidence.unit.ts`, `tests/scorecard-formatter.unit.ts`, `tests/cli-uninstall.unit.ts`, `tests/hooks-and-plugins.unit.ts`, `tests/session-update-notifier.unit.ts`, `tests/ecosystem-specs.unit.ts`, `tests/hito33-wave2.unit.ts`, `tests/hito33-wave1.unit.ts`, `tests/v3-9-compliance-opencode-edge.unit.ts`, `tests/companion-sarif-toolset.unit.ts`, `tests/docker-guardrails.unit.ts`, `tests/audit-remediation-wave-c.unit.ts`, `tests/audit-hardening.unit.ts`, `tests/live-mcp-protocol.test.ts` sobre `InMemoryTransport` y `StdioClientTransport`, `tests/mobileBlueprint.test.ts`, `tests/path-real-resolver.unit.ts`, `tests/ide-config-paths.unit.ts`, `tests/cli-certify-audit.unit.ts`, `tests/cli-doctor-upgrade.unit.ts`, `tests/cli-dx-tools.unit.ts`, `tests/diff-blast-radius.unit.ts` con `git-signals`, `src/index.ts`, `QA-CLI-TTY-01`, `QA-DOCKER-LOOP-01`, `SEC-09` y `QA-SSR-HYDRATION-01`)
   * **Cobertura Diferencial Multi-Stack (`verify_diff_coverage.py`):** **100.00% líneas delta** y **>= 90.00% ramas delta** sobre los archivos modificados
   * **Herramientas MCP:** **20 herramientas canónicas** (12 núcleo v1 + 6 herramientas v2.0 de CALM, Release Gate, trayectoria agéntica, OWASP LLM Red Team, Vibe-Rescue y sincronización TMS + `session_flight_recorder` en **v3.1** + `analyze_ecosystem_specs` v2.1.0 analizador profundo multiproyecto de specs inversas, `.NET/C#/EF Core/MAUI`, OpenAPI 3.1 YAML condicional, Explorador de Impacto cross-repo offline, flujos AST E2E y `.skeletons/` deterministas con huella cero, filtrables con `--toolset core|auto|full` / `QA_11X_TOOLSET`) y **13 recursos `blueprint://*`** (11 URIs estáticas incluyendo `blueprint://skills/tactical-patterns-11x` en **v3.1** con negociación bilingüe `?lang=es|en` + 2 *resource templates*) con contrato Thin-Repo, autoconstrucción/refresco de grafos AST (`auto_build_if_missing`, `refresh_graph`), señales longitudinales Git (`include_git_signals`, `--git-signals`), modo *Metadata-Only* (`include_content: false`), agrupador por regla (`groupFindingsByRule`), 39 reglas estáticas del escáner (`SEC-01`..`SEC-16`, `SEC-CI-ACTION-REF`, `SEC-WS-PUBSUB-01`, `QA-KARATE-IDEMP`, `QA-COV-01`, `QA-MYPY-01`, `QA-PG17-RLS`, `QA-SMOKE-01`, `QA-HEALTH-01`, `QA-CLI-TTY-01`, `QA-DOCKER-TTY-01`, `QA-DOCKER-LOOP-01`, `QA-CI-ESCAPE-01`, `QA-MAKE-CURDIR-01`, `QA-CONTRACT-SDK-01`, `QA-DOCKER-LOCK-01`, `QA-PLAYWRIGHT-PIN-01`, `QA-SSR-HYDRATION-01`, `QA-STRYKER-CFG-01`, `QA-IGNORE-EXPIRED`, `QA-IGNORE-NO-TRIGGER`, `UI-11X-01..03`) con `confidence`, deuda/expiración auditable `qa-11x-ignore` e ingestión SARIF `2.1.0` federada que implementan los 22 puntos de control de referencia DISA ASD STIG V6R5 + OWASP v4.2 junto con la guardia humana de push `QA-GIT-GATE-01`, `TaskStateGuard` + `promptGuard` y evidencia dual `lint`+`unit` + TDD `expect_red` en `certify_11x_gate`
   * **Escenarios BDD Karate Labs:** `mcp-server/test/mcp_cli_test.feature` (**64 escenarios** en `sinfallas/karatelabs:2.1.4`, incluyendo los **Escenarios 50–64** que cubren los 13 subcomandos CLI, rutas IDE compartidas, verificación clean-room de tarball, `blast-radius --git-signals`, `.claude-plugin/`, hook `SubagentStart`, `gemini-extension.json`, ingestión SARIF v2.1.0 federada, descubrimiento de Companion MCPs, Rule Zero bloqueante en `doctor`, `expect_red`, `--toolset`, guardrails runtime/estáticos `QA-DOCKER-LOOP-01`, `server.json` del MCP Registry, cumplimiento de 28 agentes / `SEC-10` en `.env.example`, Hito 33 tiers explícitos `.qa-11x.json` v3 y gobernanza asistida, Tool #20 `analyze_ecosystem_specs` v2.1.0 + Skill #12 `qa-11x-reverse-specs`, remediaciones de auditoría del Hito 35, `uninstall` / `QA-IGNORE-EXPIRED` / reportes `Not checked:` de 4 campos, Hito 36 Scorecard `--share`/`--badge`, visibilidad PR *sticky* `comment-on-pr`, `docs/demos/hero-audit.tape` y keywords SEO, Escenario 62 compuerta criptográfica opt-in `RED -> GREEN`, Escenario 63 `analyze_ecosystem_specs` v2.1.0 OpenAPI 3.1 YAML + `.NET/C#/MAUI` + Explorador de Impacto offline y Escenario 64 ecosistemas políglotas Ola 3 `dotnet`/`java`/`go`/`flutter`/`rust`)
@@ -184,7 +188,7 @@ Alcance: **15 stacks hidratables** (`python`, `fastapi`, `node-backend`, `vue3`,
 ### 🤖 AI / LLM Evals (`ai-evals/`), 📱 Móvil (`mobile-appium/`) y 🚑 Vibe Rescue (`vibe-rescue/`)
 * **AI Offline (`make test-ai-offline` en `sinfallas/base-python-uv:3.15`):** **29 pruebas deterministas aprobadas** (4 pruebas `live` omitidas por diseño en modo offline), **97.72% cobertura**, `ruff CC <= 5` + `mypy --strict` con **0 hallazgos**.
 * **Móvil Nativo/Híbrido (`mobile-appium/`):** Ejecutado sobre la imagen dedicada **`sinfallas/base-mobile-appium:26`** (`Node.js 26`, `pnpm`, `OpenJDK 21`, `Android SDK/ADB`, `Appium 3`, `uiautomator2`, `xcuitest`, `WebdriverIO v9`), validando los binarios `java`/`adb`/`appium`, la suite unitaria TypeScript estricta + `MobileActor` Screenplay (`make test-mobile-blueprints` desde la raíz del monorepo) y `lint_test_antipatterns.py`; especificación en [`docs/specs/20_SPEC_PLAN_IMAGEN_BASE_DOCKER_MOBILE_APPIUM_26.es.md`](docs/specs/20_SPEC_PLAN_IMAGEN_BASE_DOCKER_MOBILE_APPIUM_26.es.md).
-* **Vibe-to-Enterprise Rescue (`vibe-rescue/`):** Auditoría AST-first (`audit_vibe_prototype.py`) con **21 pruebas unitarias (`99.40%` cobertura)**, `ruff CC <= 5` y `mypy --strict` (**0 hallazgos**).
+* **Vibe-to-Enterprise Rescue (`vibe-rescue/`):** Auditoría AST-first (`audit_vibe_prototype.py`) con **22 pruebas unitarias (`99.40%` cobertura)**, `ruff CC <= 5` y `mypy --strict` (**0 hallazgos**).
 * **Comandos de Validación:**
   ```bash
   # AI / LLM Evals, Vibe-Rescue y Móvil (Rule Zero en Docker efímero):
@@ -224,10 +228,10 @@ El script evalúa de forma secuencial e implacable 10 compuertas obligatorias:
 1. **[1/10] Escaneo de Secretos:** Detección de claves privadas, tokens y credenciales vía `scripts/verificar-secretos.sh`.
 2. **[2/10] Auditoría de Seguridad Local de Dependencias e IaC:** Escaneo estático de vulnerabilidades y manifiestos Docker Compose con Trivy (`scripts/auditar-infra.sh` + `.trivy.yaml`).
 3. **[3/10] Sin Claves JSON Duplicadas:** Prevención de colisiones y sobreescrituras en diccionarios (`verify_json_no_duplicate_keys.py`).
-4. **[4/10] Cero Componentes Huérfanos:** Verificación determinista de cobertura unitaria para el 100% de componentes UI (`verify_zero_orphan_vue_components.py`).
-5. **[5/10] Cero Endpoints API Huérfanos:** Verificación bidireccional de paridad de rutas entre Frontend y Backend (`verify_no_orphan_api_endpoints.py`).
+4. **[4/10] Cero Componentes Huérfanos:** Verificación determinista de cobertura unitaria para el 100% de componentes UI en Vue 3 (`.vue`), React/Next.js App Router (`.tsx`/`.jsx`/`page.tsx`), Angular (`*.component.ts`) y SvelteKit (`.svelte`/`+page.svelte`) (`verify_zero_orphan_vue_components.py`).
+5. **[5/10] Cero Endpoints API Huérfanos:** Verificación bidireccional de paridad de rutas entre Frontend y Backend en FastAPI, Node.js, Django/DRF, Laravel, Symfony, Next.js (`route.ts`), SvelteKit (`+server.ts`) y Angular (`HttpClient`) (`verify_no_orphan_api_endpoints.py` + `_api_parity_frameworks.py`).
 6. **[6/10] Salud Topológica y Límites de Capas AST:** Validación de acoplamiento y límites de capas arquitectónicas (`verify_topological_health.py`).
-7. **[7/10] Paridad de Esquema de Base de Datos y Migraciones:** Inspección de modelos SQLAlchemy frente a migraciones Alembic y longitud de `revision <= 32` chars (`verify_alembic_orm_parity.py`).
+7. **[7/10] Paridad de Esquema de Base de Datos y Migraciones:** Inspección de modelos SQLAlchemy frente a migraciones Alembic (`revision <= 32` chars) y modelos Django `models.Model` frente a `<app>/migrations/*.py` (`verify_alembic_orm_parity.py`).
 8. **[8/10] Sincronización Criptográfica de Manifiesto y Versión:** Verificación estricta de hashes SHA-256 en `manifest.json` (`scripts/generar-manifiesto.py --check`, `.agents/scripts/sync_governance.py --check`) y paridad de versión/edición (`.agents/scripts/bump_version_11x.py --check`), asegurando integridad Zero-Clone (`DISA STIG V-222513`).
 9. **[9/10] Consistencia de Roadmap y Tarea Activa:** Verificación de consistencia bidireccional estricta entre la tabla resumen de `ROADMAP.es.md` y sus tareas granulares (`- [x]` / `- [ ]`), y validación de ausencia de casillas pendientes en `.agents/ACTIVE_TASK.md` ante estados `COMPLETED` (`verify_roadmap_consistency.py`).
 10. **[10/10] Sincronización de Documentación y Pruebas Obligatorias:** Verificación incondicional de consistencia en `CHANGELOG.es.md`, `ROADMAP.es.md`, `TESTING.es.md`, `README.es.md` y suites de pruebas 11X.
@@ -256,12 +260,12 @@ El script evalúa de forma secuencial e implacable 10 compuertas obligatorias:
 
 * **Instalador Universal de Skills QA 11X (`scripts/install-skill.sh`):**
   * **Suites de Pruebas:**
-    * **Python Unit y Meta-QA:** `tests/*.unit.py` + `tests/meta_qa/` + `vibe-rescue/tests/` (**376 pruebas recolectadas**, **99.17%** cobertura líneas+ramas con `ruff CC <= 5` y `mypy --strict`).
+    * **Python Unit y Meta-QA:** `tests/*.unit.py` + `tests/meta_qa/` + `vibe-rescue/tests/` (**378 pruebas recolectadas**, **99.17%** cobertura líneas+ramas con `ruff CC <= 5` y `mypy --strict`).
     * **BATS-core y ShellCheck (`sinfallas/base-bash-qa`, rootless `--cap-drop=ALL --security-opt=no-new-privileges:true`):** `bash-scripts/test/ejemplo_mock.bats`, `tests/bats/{test_audit_edge,test_ci_make_escape,test_graphify_and_calm,test_install_skill,test_limpieza,test_pagespeed,test_repo_scripts}.bats` (**132 pruebas BATS**, kcov normalizado y ShellCheck con 0 advertencias).
   * **Ejecución Efímera:**
     * `docker run --rm --restart=no --network none --security-opt=no-new-privileges:true -u "$(id -u):$(id -g)" -e HOME=/tmp -e COVERAGE_FILE=/tmp/.coverage -e UV_CACHE_DIR=/tmp/uv-cache -e PYTHONDONTWRITEBYTECODE=1 -e PYTHONPATH=.agents/scripts:vibe-rescue:. -v "${PWD}:/app:ro" -w /app sinfallas/base-python-uv:3.15 pytest -q --import-mode=importlib --cov=.agents/scripts --cov-fail-under=95 tests/*.unit.py tests/meta_qa/test_*.py`
     * `docker run --rm --restart=no --network none --cap-drop=ALL --security-opt=no-new-privileges:true -u "$(id -u):$(id -g)" -e HOME=/tmp -e _USER=qa -v "${PWD}:/repo:ro" -w /repo/bash-scripts sinfallas/base-bash-qa bash -c "shellcheck -x ../scripts/*.sh ../.agents/scripts/*.sh ../*/limpieza.sh ../mcp-server/example/verify-v2.sh ../instalar-hooks.sh ./*.sh && bats test/*.bats ../tests/bats/*.bats"`
-  * **Cobertura y Métricas:** **100% de aserciones aprobadas** (**132** pruebas BATS, **376** pruebas Python unitarias + Meta-QA + Vibe-Rescue al **99.17%**) y **0 errores / 0 advertencias** en ShellCheck.
+  * **Cobertura y Métricas:** **100% de aserciones aprobadas** (**132** pruebas BATS, **378** pruebas Python unitarias + Meta-QA + Vibe-Rescue al **99.17%**) y **0 errores / 0 advertencias** en ShellCheck.
   * **Aserciones Validadas:** Auto-detección inteligente sin contaminar `$HOME/.agents`, resolución de destinos (`auto`, `workspace`, `antigravity`, `gemini-cli`, `claude`, `cursor`, `windsurf`, `codex`, `hermes`, `opencode`, `copilot`, `agents`, `all`), instalación del catálogo completo de las 12 skills modulares (`qa-11x-architect`, `refactoring-ui`, `docker-trivy-keydb-hardening`, `graphify-ast-navigator`, `qa-11x-docker-certifier`, `qa-11x-devsecops-hardener`, `qa-11x-systematic-debugging`, `qa-11x-screenplay-builder`, `qa-11x-llm-evaluator`, `qa-11x-vibe-rescue`, `tactical-patterns-11x`, `qa-11x-reverse-specs`) más `.agents/schemas/`, verificación criptográfica SHA-256 contra `manifest.json`, detección estricta de manipulaciones/tampering (abortando con código de salida 1 bajo DISA STIG `V-222513`), y verificación de flag `--help`.
 
 * **Servidor MCP e Instalador de Skills Node.js / TypeScript (`mcp-server/`):**
@@ -296,7 +300,7 @@ El script evalúa de forma secuencial e implacable 10 compuertas obligatorias:
     * `make -C mcp-server build`
     * `make -C mcp-server qa-example && make -C mcp-server qa-e2e` (o `./scripts/probar-mcp-example.sh`)
   * **Cobertura y Métricas Alcanzadas:**
-    * **100% de aserciones aprobadas** (**903** pruebas Vitest distribuidas en **58 suites Vitest** + **64** escenarios Karate BDD incluyendo los **Escenarios 50–64** de contratos CLI, `git-signals`, `.claude-plugin/`, hook `SubagentStart`, `gemini-extension.json`, rutas IDE, `QA-DOCKER-LOOP-01`, Companion MCPs, SARIF 2.1.0, `expect_red`, `--toolset`, `server.json`, contratos de 28 agentes / `SEC-10`, Hito 33 tiers/gobernanza, `analyze_ecosystem_specs` v2.1.0 / `qa-11x-reverse-specs`, remediaciones del Hito 35, `uninstall` / deuda `qa-11x-ignore` / `Not checked:` 4 campos, Hito 36 Scorecard `--share`/`--badge` & visibilidad PR *sticky*, Escenario 62 compuerta criptográfica opt-in `RED -> GREEN`, Escenario 63 `analyze_ecosystem_specs` v2.1.0 OpenAPI 3.1 + `.NET/C#/MAUI` + Explorador de Impacto offline y Escenario 64 ecosistemas políglotas Ola 3 + **355** pruebas Python unitarias y Meta-QA + **29** AI Offline (4 live omitidas) + **132** BATS + **21** Vibe-Rescue + E2E real sobre `stdio` + suites reales Compose/Playwright/Axe/CALM/Trivy/Graphify).
+    * **100% de aserciones aprobadas** (**904** pruebas Vitest distribuidas en **58 suites Vitest** + **64** escenarios Karate BDD incluyendo los **Escenarios 50–64** de contratos CLI, `git-signals`, `.claude-plugin/`, hook `SubagentStart`, `gemini-extension.json`, rutas IDE, `QA-DOCKER-LOOP-01`, Companion MCPs, SARIF 2.1.0, `expect_red`, `--toolset`, `server.json`, contratos de 28 agentes / `SEC-10`, Hito 33 tiers/gobernanza, `analyze_ecosystem_specs` v2.1.0 / `qa-11x-reverse-specs`, remediaciones del Hito 35, `uninstall` / deuda `qa-11x-ignore` / `Not checked:` 4 campos, Hito 36 Scorecard `--share`/`--badge` & visibilidad PR *sticky*, Escenario 62 compuerta criptográfica opt-in `RED -> GREEN`, Escenario 63 `analyze_ecosystem_specs` v2.1.0 OpenAPI 3.1 + `.NET/C#/MAUI` + Explorador de Impacto offline y Escenario 64 ecosistemas políglotas Ola 3 + **356** pruebas Python unitarias y Meta-QA + **29** AI Offline (4 live omitidas) + **132** BATS + **22** Vibe-Rescue + E2E real sobre `stdio` + suites reales Compose/Playwright/Axe/CALM/Trivy/Graphify).
     * **99.89% de cobertura de líneas/sentencias y 96.32% de cobertura de ramas** (`95.01%` en alcance `ecosystem-specs/`, superando el umbral de `>= 95%`).
     * **99.93% de cobertura de funciones**.
     * **0 errores de ESLint (`--max-warnings 0`, `complexity <= 15`), SonarJS (Cognitiva `<= 15`) y TypeScript (`strict: true`)**.

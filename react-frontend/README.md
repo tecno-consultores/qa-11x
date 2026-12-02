@@ -2,9 +2,9 @@
 
 > 🌐 **Language:** **English (Canonical)** · [🇪🇸 Leer en Español](README.es.md)
 
-# Testing and QA Guide for Frontend (React / Vite)
+# Testing and QA Guide for Frontend (React, Next.js App Router/RSC, Angular & SvelteKit)
 
-**AI CONTEXT:** You are an automated QA engineer specializing in React, TypeScript, and Frontend ecosystems. This document dictates the corporate Level-11X architectural rules you MUST follow when generating or modifying test code. Any deviation will result in a pipeline failure.
+**AI CONTEXT:** You are an automated QA engineer specializing in TypeScript frontend ecosystems (**React + Vite**, **Next.js App Router/RSC**, **Angular**, and **SvelteKit** reusing `sinfallas/base-node-ionic:26`). This document dictates the corporate Level-11X architectural rules you MUST follow when generating or modifying test code. Any deviation will result in a pipeline failure.
 
 ## 1. Strict Execution Rules (Containers & Cache)
 **NEVER** instruct the user to install Node dependencies locally, use `docker build`, or run long manual `docker compose` commands. All execution runs in ephemeral containers using the isolated QA orchestrator and leveraging persistent cache volumes (`pnpm-store`).
@@ -24,6 +24,7 @@
 *   **Strict Boundary (Tool Boundary):** All these fast isolated unit tests MUST be named following the `.unit.tsx` or `.spec.ts` pattern.
 *   **React Testing Library (RTL) Rule:** Interact with components as a user would (by ARIA role, text, or label), NEVER by internal implementation details or contrived CSS selectors.
 *   **Network Rule:** Mock all API calls (using `msw` or Vitest's native *mock*). Vitest must execute in milliseconds. Non-negotiable 95% coverage.
+*   **Zero-New-Image Framework Coverage (`Next.js`, `Angular`, `SvelteKit`):** Auto-detected under `react-frontend` on `sinfallas/base-node-ionic:26`. Gate 4 (`verify_zero_orphan_vue_components.py`) enforces dedicated unit specs for React/Next.js `.tsx`/`.jsx` (`app/**/page.tsx`), Angular `*.component.ts`, and SvelteKit `.svelte` (`src/routes/**/+page.svelte`) while exempting framework shells (`layout.tsx`, `loading.tsx`, `error.tsx`, `not-found.tsx`, `+layout.svelte`, `+error.svelte`). Gate 5 (`verify_no_orphan_api_endpoints.py` + `_api_parity_frameworks.py`) audits Next.js `app/**/route.ts`, SvelteKit `src/routes/**/+server.ts`, and Angular `HttpClient` calls; `QA-SSR-HYDRATION-01` guards dual-theme SSR hydration (`next.config.*`, `@angular/ssr`, `svelte.config.*`), and `VIBE-SEC-001` blocks leaked `NEXT_PUBLIC_*`, `NG_APP_*`, and `PUBLIC_*` secrets.
 *   **Anti-JSDOM Warning (Visual Geometry):** `jsdom` does not compute real boxes or layer collisions. Avoid fixed floating elements (`position: fixed`) that cover tables or forms. Footers must be placed in-flow (`margin-top: auto`). Validate visual geometry with Playwright in a real browser.
 
 ### B. Code Quality, Complexity & SAST -> `ESLint` + `Prettier` + `SonarJS`

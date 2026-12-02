@@ -5,9 +5,12 @@
 """verify_no_orphan_api_endpoints.py — Invariante de Cero Endpoints de API Huérfanos.
 
 Audita bidireccionalmente por pares de stack (`vue3 <-> fastapi`,
-`react-frontend <-> node-backend` y `frontend <-> backend/src`):
-1. Que el 100% de las llamadas `http`/`api`/`axios`/`fetch` en el frontend coincidan
-   con rutas de backend registradas en su par FastAPI o Node.js (0 llamadas 404/405).
+`react-frontend <-> node-backend`, `frontend <-> backend/src` y rutas Laravel/Symfony
+o Django/DRF vía `_api_parity_frameworks.py`):
+1. Que el 100% de las llamadas `http`/`api`/`axios`/`fetch`/`HttpClient` en el frontend
+   (Vue 3, React, Next.js App Router/RSC, Angular, SvelteKit) coincidan con rutas de
+   backend registradas (FastAPI, Node.js/Express/NestJS, Django/DRF, Laravel, Symfony;
+   0 llamadas 404/405).
 2. Que los endpoints operativos del backend estén referenciados en su frontend par o
    declarados en `ARCHITECTURAL_WHITELIST` o suprimidos por línea con
    `# api-parity-ignore` / `// api-parity-ignore`.

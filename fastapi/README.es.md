@@ -27,7 +27,7 @@ La estrategia de validación de FastAPI abarca 13 capas transversales (Estándar
 4.  **Deuda Técnica:** `radon` (Complejidad ciclomática Grado A, `CC <= 5`; mantenibilidad Grado A).
 5.  **Profiling:** `py-spy` (Análisis de CPU/RAM mediante *Flamegraphs* sin bloquear Event Loop).
 6.  **Lógica Unitaria e Intercepción:** `pytest`, `pytest-cov` (>= 95%), y `pytest-mock` (aislamiento puro de I/O externo).
-7.  **Paridad de Esquema Real (Anti-Mock Blindness):** `Alembic` + `PostgreSQL 17` efímero auditado con `.agents/scripts/verify_alembic_orm_parity.py`.
+7.  **Paridad de Esquema Real (Anti-Mock Blindness):** `Alembic` + `PostgreSQL 17` efímero auditado con `.agents/scripts/verify_alembic_orm_parity.py` *(para proyectos **Django / DRF** que reutilizan `sinfallas/base-python-uv`, la autodetección mapea al blueprint [`python/`](../python/README.es.md) compartiendo la Compuerta 5 de paridad de rutas API vía `_api_parity_frameworks.py` y la Compuerta 7 de paridad ORM Django en `verify_alembic_orm_parity.py`)*.
 8.  **Caché en Memoria Multi-Hilo:** `KeyDB` (`server-threads 2`) para operaciones atómicas, rate limiting y sesiones.
 9.  **Fuzzing y Contratos:** `schemathesis` (Ataque basado en el estándar OpenAPI).
 10. **Comportamiento (BDD):** `Karate Labs` (Escenarios funcionales Gherkin en `test/api_test.feature`).

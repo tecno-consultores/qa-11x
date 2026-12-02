@@ -27,7 +27,7 @@ The FastAPI validation strategy spans 13 cross-cutting layers (Corporate Standar
 4.  **Technical Debt:** `radon` (Cyclomatic complexity Grade A, `CC <= 5`; maintainability Grade A).
 5.  **Profiling:** `py-spy` (CPU/RAM analysis via *Flamegraphs* without blocking the Event Loop).
 6.  **Unit Logic & Interception:** `pytest`, `pytest-cov` (>= 95%), and `pytest-mock` (pure isolation of external I/O).
-7.  **Real Schema Parity (Anti-Mock Blindness):** `Alembic` + ephemeral `PostgreSQL 17` audited with `.agents/scripts/verify_alembic_orm_parity.py`.
+7.  **Real Schema Parity (Anti-Mock Blindness):** `Alembic` + ephemeral `PostgreSQL 17` audited with `.agents/scripts/verify_alembic_orm_parity.py` *(for **Django / DRF** projects reusing `sinfallas/base-python-uv`, auto-detection maps to the [`python/`](../python/README.md) blueprint while sharing Gate 5 API route parity via `_api_parity_frameworks.py` and Gate 7 Django ORM migration parity in `verify_alembic_orm_parity.py`)*.
 8.  **Multi-Threaded In-Memory Cache:** `KeyDB` (`server-threads 2`) for atomic operations, rate limiting, and sessions.
 9.  **Fuzzing & Contracts:** `schemathesis` (OpenAPI standard-based attack).
 10. **Behavior (BDD):** `Karate Labs` (Gherkin functional scenarios in `test/api_test.feature`).

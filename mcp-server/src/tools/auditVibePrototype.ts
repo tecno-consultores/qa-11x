@@ -43,12 +43,13 @@ const STAGE_QA = 'Stage 4: Rule Zero & Test Net';
 const UTF8_ENCODING = 'utf8' as const;
 
 const IGNORED_DIRS = new Set([...CANONICAL_IGNORED_DIRS, 'qa11x-rescue']);
-const CODE_EXTENSIONS = new Set(['.ts', '.tsx', '.js', '.jsx', '.vue', '.py', '.php']);
+const CODE_EXTENSIONS = new Set(['.ts', '.tsx', '.js', '.jsx', '.vue', '.svelte', '.py', '.php']);
+const CLIENT_CODE_EXTENSIONS = new Set(['.tsx', '.jsx', '.vue', '.svelte']);
 const TEST_DIR_NAMES = new Set(['tests', 'test', '__tests__']);
 const DEFAULT_ENV_KEYS = ['DATABASE_URL', 'APP_ENCRYPTION_KEY', 'AUDIT_HMAC_KEY'] as const;
 
 const CLIENT_SECRET_VAR_RE =
-  /\b((?:VITE|NEXT_PUBLIC|EXPO_PUBLIC|REACT_APP)_[A-Z0-9_]*(?:SERVICE_ROLE|SECRET|PRIVATE|API_KEY|DATABASE_URL)[A-Z0-9_]*)\b/;
+  /\b((?:VITE|NEXT_PUBLIC|EXPO_PUBLIC|REACT_APP|NG_APP|PUBLIC)_[A-Z0-9_]*(?:SERVICE_ROLE|SECRET|PRIVATE|API_KEY|DATABASE_URL)[A-Z0-9_]*)\b/;
 const LITERAL_KEY_PATTERNS: readonly RegExp[] = [
   /\bsk-(?:proj-)?[A-Za-z0-9_-]{16,}\b/,
   /\b(?:ghp|gho|ghs|npm)_[A-Za-z0-9]{20,}\b/,
@@ -608,8 +609,7 @@ const CLIENT_LAYER_PATH_RE = /(?:^|\/)(?:client|frontend|web|ui|components|pages
 
 function scanNonTestCode(input: NonTestCodeScanInput): void {
   const { rel, ext, text, lines, maxLines, findings } = input;
-  const isClient =
-    ext === '.tsx' || ext === '.jsx' || ext === '.vue' || CLIENT_LAYER_PATH_RE.test(rel);
+  const isClient = CLIENT_CODE_EXTENSIONS.has(ext) || CLIENT_LAYER_PATH_RE.test(rel);
   if (isClient && CLIENT_SERVICE_ROLE_RE.test(text)) {
     addFinding(findings, {
       ruleId: VIBE_RULE_RLS,
