@@ -11,6 +11,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 ### Changed
 * **Visible 15-Column × 17-Environment Testing Tools Matrix (`README.md`, `README.es.md`):** Restored the original inline (uncollapsed) presentation of the 15-column Testing Tools Matrix across all 17 environments (removing the `<details>` wrapper introduced in `v3.13.0`) and aligned the 5 polyglot stack rows (`dotnet/`, `java/`, `go/`, `flutter/`, `rust/`) plus image/directory summaries with their live `Makefile.example` tooling (`EF Core`, `Flyway/Liquibase`, `go vet` + `cyclop <= 5` + `gocognit <= 15` + `goose/migrate/sqlc` + `cyclonedx-gomod`, `dart analyze --fatal-infos --fatal-warnings` + `Semantics` a11y + `Trivy CycloneDX SBOM`, and `cargo-deny` + `cargo-cyclonedx` + `SQLx/Diesel`).
 
+### Fixed
+* **Polyglot Orphan Test False Positives & Angular `DomSanitizer` `SEC-06` Bypass (`mcp-server/src/tools/test-pyramid/inventory.ts`, `mcp-server/src/tools/security-auditor/coreSecRules.ts`, `mcp-server/tests/{polyglot-ecosystems,security-auditor}.unit.ts`):**
+  * Unified `isUnitOrBatsTestFile` and `isNonProductionCandidate` above `isSourceCandidate` in `inventory.ts` (excluding standard test/fixture directories `tests?`/`__tests__`/`e2e`/`fixtures`/`testdata`/`*.Tests?`, polyglot/BATS/PHP test files, and case-sensitive Java/Kotlin `*IT.(java|kt)` integration tests without excluding lowercase production names like `Audit.java` or `Contest.java`), eliminating false-positive `orphan_source_files` reports on idiomatic Java (`src/test/java/**/*Test.java`), Go (`*_test.go`, `testdata/`), and colocated polyglot tests so `L03_UNIT_ISOLATED` resolves to `COVERED` when a `>= 95%` coverage threshold is configured.
+  * Hardened `SEC-06` in `coreSecRules.ts` (`areBypassTrustCallsSanitized` + `SEC06_SANITIZER_RE`) to inspect only each `bypassSecurityTrust*(` call's matched argument slice and exclude bare `sanitizer*` nouns (`sanitizer`, `sanitizers`, `sanitizerService`), closing false negatives on idiomatic Angular `this.sanitizer.bypassSecurityTrust*`, multi-call same-line expressions, trailing out-of-call sanitizers, and `sanitizer.innerHTML` while keeping `DOMPurify.sanitize(...)`, `escapeHtml(...)`, `sanitizeHtml(...)`, `sanitized*`, and `this.sanitizer.sanitize(...)` passing.
+
 ---
 
 ## [3.15.0] - 2026-12-02

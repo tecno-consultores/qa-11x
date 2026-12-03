@@ -97,10 +97,43 @@ const SOURCE_DIR_PREFIXES = [
   'Domain/',
 ] as const;
 
+const UNIT_OR_BATS_TEST_PATTERNS: readonly RegExp[] = [
+  /\.(?:unit|spec|test)\.[a-z0-9]+$/i,
+  /\.bats$/i,
+  /(?:Test|(?:^|[/_-])test)\.php$/,
+  /_test\.(?:py|go|dart|rs)$/i,
+  /(?:^|\/)test_[^/]+\.py$/i,
+  /(?:Tests?|(?:^|[/_-])tests?)\.(?:cs|java|kt)$/,
+];
+
+const NON_PROD_SUBDIR_RE = /(?:^|\/)(?:tests?|__tests__|e2e|fixtures|testdata|[^/]+\.tests?)\//i;
+const JAVA_IT_TEST_RE = /IT\.(?:java|kt)$/;
+
+function isUnitOrBatsTestFile(relPath: string): boolean {
+  const norm = relPath.replace(/\\/g, '/');
+  if (norm.toLowerCase().includes('.e2e.') || /(?:^|\/)e2e\//i.test(norm)) return false;
+  return UNIT_OR_BATS_TEST_PATTERNS.some((re) => re.test(norm));
+}
+
+function isNonProductionCandidate(relPath: string): boolean {
+  const norm = relPath.replace(/\\/g, '/');
+  const lower = norm.toLowerCase();
+  if (lower.endsWith('.example') || lower.startsWith('docs/') || lower.includes('/docs/')) {
+    return true;
+  }
+  return (
+    NON_PROD_SUBDIR_RE.test(norm) ||
+    lower.includes('.e2e.') ||
+    JAVA_IT_TEST_RE.test(norm) ||
+    isUnitOrBatsTestFile(norm)
+  );
+}
+
 function isSourceCandidate(file: string, isUpstreamRepo = false): boolean {
   const norm = file.replace(/\\/g, '/');
   if (
     norm.startsWith('.agents/') ||
+    isNonProductionCandidate(norm) ||
     NON_SOURCE_MARKERS.some((m) => norm.includes(m)) ||
     NON_SOURCE_SUFFIXES.some((s) => norm.endsWith(s)) ||
     IGNORED_ENTRYPOINTS.has(path.basename(norm)) ||
@@ -348,19 +381,6 @@ function resolveCandidateOrphan(
     return checkPhpOrphan(file, baseName, files);
   }
   return checkPolyglotOrphan(file, baseName, files);
-}
-
-const UNIT_OR_BATS_TEST_PATTERNS: readonly RegExp[] = [
-  /\.(?:unit|spec|test)\.[a-z0-9]+$/i,
-  /(?:test\.php|\.bats)$/i,
-  /_test\.(?:py|go|dart|rs)$/i,
-  /(?:^|\/)test_[^/]+\.py$/i,
-  /tests?\.(?:cs|java|kt)$/i,
-];
-
-function isUnitOrBatsTestFile(relPath: string): boolean {
-  if (relPath.includes('.e2e.') || /(?:^|\/)e2e\//.test(relPath)) return false;
-  return UNIT_OR_BATS_TEST_PATTERNS.some((re) => re.test(relPath));
 }
 
 function resolveIsolationScope(file: string): string {
@@ -800,20 +820,6 @@ function parseFileEndpoints(
     );
   }
   return untested;
-}
-
-function isNonProductionCandidate(relPath: string): boolean {
-  const norm = relPath.replace(/\\/g, '/').toLowerCase();
-  if (norm.endsWith('.example') || norm.startsWith('docs/') || norm.includes('/docs/')) {
-    return true;
-  }
-  return (
-    /(?:^|\/)(?:tests?|__tests__|e2e|fixtures)\//.test(norm) ||
-    /\.(?:unit|spec|test|e2e)\.[a-z0-9]+$/i.test(norm) ||
-    /(?:^|\/)test_[^/]+\.py$/i.test(norm) ||
-    /_test\.(?:py|go|dart|rs)$/i.test(norm) ||
-    /tests?\.(?:cs|java|kt)$/i.test(norm)
-  );
 }
 
 export function findUntestedApiEndpoints(

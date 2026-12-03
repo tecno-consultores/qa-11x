@@ -912,16 +912,30 @@ const SEC06_PROTO_PATTERNS: readonly RegExp[] = [
   /Object\s*\.\s*prototype\b[^=\n]*=(?!=)/,
 ];
 
-const SEC06_BYPASS_TRUST_RE = /\bbypassSecurityTrust(?:Html|Script|Style|Url|ResourceUrl)\s*\(/;
+const SEC06_BYPASS_TRUST_RE = /\bbypassSecurityTrust(?:Html|Script|Style|Url|ResourceUrl)\s*\(/g;
+const SEC06_SANITIZER_RE = /\b(?:escapeHtml|DOMPurify|(?!sanitizer)sanitize\w*)\b/;
 const SEC06_HTML_SINK_MARKERS = ['v-html', '{@html', 'innerHTML', 'dangerouslySetInnerHTML'] as const;
 const SEC06_TARGET_EXTS = new Set(['.vue', '.svelte', '.tsx', '.jsx', '.ts', '.js', '.html']);
 
-function hasRawHtmlSinkInLine(line: string): boolean {
-  return SEC06_HTML_SINK_MARKERS.some((m) => line.includes(m)) || SEC06_BYPASS_TRUST_RE.test(line);
+function areBypassTrustCallsSanitized(line: string, matches: readonly RegExpExecArray[]): boolean {
+  return matches.every((match) => {
+    const openIdx = match.index + pickAt(match, 0).length - 1;
+    const closeIdx = findMatchingParen(line, openIdx);
+    const argsSlice = closeIdx >= 0 ? line.slice(openIdx + 1, closeIdx) : line.slice(openIdx + 1);
+    return SEC06_SANITIZER_RE.test(argsSlice);
+  });
+}
+
+function isRawHtmlSinkUnsanitized(line: string): boolean {
+  const bypassMatches = Array.from(line.matchAll(SEC06_BYPASS_TRUST_RE));
+  if (bypassMatches.length > 0 && !areBypassTrustCallsSanitized(line, bypassMatches)) {
+    return true;
+  }
+  return SEC06_HTML_SINK_MARKERS.some((m) => line.includes(m)) && !SEC06_SANITIZER_RE.test(line);
 }
 
 function checkSec06Line(relPath: string, line: string, lineNum: number): SecurityFinding | null {
-  if (hasRawHtmlSinkInLine(line) && !/\b(?:escapeHtml|DOMPurify|sanitize\w*)\b/.test(line)) {
+  if (isRawHtmlSinkUnsanitized(line)) {
     return {
       rule_id: 'SEC-06',
       severity: 'HIGH',

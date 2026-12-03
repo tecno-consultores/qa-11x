@@ -484,6 +484,7 @@ describe('Wave 3 Polyglot Ecosystems (dotnet, java, go, flutter, rust)', () => {
       expect(goAudit.detected_stacks).toContain('go');
       expect(goOrphans).toContain('pkg/orphan.go');
       expect(goOrphans).not.toContain('pkg/calc.go');
+      expect(goOrphans).not.toContain('pkg/calc_test.go');
 
       const flProj = path.join(tmpDir, 'fl-pyr');
       writeFile(flProj, 'pubspec.yaml', 'name: app\ndependencies:\n  flutter:\n    sdk: flutter\n');
@@ -526,6 +527,112 @@ describe('Wave 3 Polyglot Ecosystems (dotnet, java, go, flutter, rust)', () => {
         (l) => l.layer_id === 'L02_STRICT_TYPING_COMPLEXITY'
       );
       expect(strictTypingLayer?.status).toBe('PARTIAL');
+    });
+
+    it('excludes polyglot/test-subdir/IT test files from orphan_source_files and marks L03 COVERED when 95% threshold is configured', async () => {
+      const javaCompliant = path.join(tmpDir, 'java-compliant-l03');
+      writeFile(
+        javaCompliant,
+        'pom.xml',
+        '<project><plugins><plugin>jacoco<minimum>0.95</minimum></plugin></plugins></project>\n'
+      );
+      writeFile(
+        javaCompliant,
+        'src/main/java/com/acme/OrderService.java',
+        'package com.acme;\npublic class OrderService { public int total() { return 1; } }\n'
+      );
+      writeFile(
+        javaCompliant,
+        'src/test/java/com/acme/OrderServiceTest.java',
+        'package com.acme;\nclass OrderServiceTest {}\n'
+      );
+      writeFile(
+        javaCompliant,
+        'src/test/java/com/acme/TestFixtureHelper.java',
+        'package com.acme;\nclass TestFixtureHelper {}\n'
+      );
+      writeFile(
+        javaCompliant,
+        'src/integrationTest/java/com/acme/OrderServiceIT.java',
+        'package com.acme;\nclass OrderServiceIT {}\n'
+      );
+      const javaAudit = await auditTestPyramidGaps(javaCompliant, 'java');
+      const javaOrphans = javaAudit.missing_test_inventory.orphan_source_files.map(
+        (o) => o.source_file
+      );
+      const javaL03 = javaAudit.layers_audit.find((l) => l.layer_id === 'L03_UNIT_ISOLATED');
+      expect(javaOrphans).toEqual([]);
+      expect(javaL03?.status).toBe('COVERED');
+
+      const javaCaseCheck = path.join(tmpDir, 'java-case-check');
+      writeFile(javaCaseCheck, 'pom.xml', '<project/>\n');
+      writeFile(
+        javaCaseCheck,
+        'src/main/java/com/acme/Audit.java',
+        'package com.acme;\npublic class Audit {}\n'
+      );
+      writeFile(
+        javaCaseCheck,
+        'src/main/java/com/acme/Contest.java',
+        'package com.acme;\npublic class Contest {}\n'
+      );
+      const javaCaseAudit = await auditTestPyramidGaps(javaCaseCheck, 'java');
+      const javaCaseOrphans = javaCaseAudit.missing_test_inventory.orphan_source_files.map(
+        (o) => o.source_file
+      );
+      expect(javaCaseOrphans).toContain('src/main/java/com/acme/Audit.java');
+      expect(javaCaseOrphans).toContain('src/main/java/com/acme/Contest.java');
+
+      const goCompliant = path.join(tmpDir, 'go-compliant-l03');
+      writeFile(goCompliant, 'go.mod', 'module example.com/calc\ngo 1.27\n');
+      writeFile(goCompliant, 'Makefile', 'qa-unit:\n\t@echo min_cov=95\n');
+      writeFile(
+        goCompliant,
+        'internal/calc/calc.go',
+        'package calc\nfunc Sum(a, b int) int { return a + b }\n'
+      );
+      writeFile(
+        goCompliant,
+        'internal/calc/calc_test.go',
+        'package calc\nfunc TestSum() {}\n'
+      );
+      writeFile(
+        goCompliant,
+        'internal/calc/testdata/fixture.go',
+        'package testdata\nvar Sample = 1\n'
+      );
+      const goCompAudit = await auditTestPyramidGaps(goCompliant, 'go');
+      const goCompOrphans = goCompAudit.missing_test_inventory.orphan_source_files.map(
+        (o) => o.source_file
+      );
+      const goCompL03 = goCompAudit.layers_audit.find((l) => l.layer_id === 'L03_UNIT_ISOLATED');
+      expect(goCompOrphans).toEqual([]);
+      expect(goCompL03?.status).toBe('COVERED');
+
+      const polyColocated = path.join(tmpDir, 'poly-colocated-tests');
+      writeFile(polyColocated, 'App.csproj', '<Project Sdk="Microsoft.NET.Sdk" />\n');
+      writeFile(polyColocated, 'Services/OrderService.cs', 'public class OrderService {}\n');
+      writeFile(polyColocated, 'Services/OrderServiceTests.cs', 'public class OrderServiceTests {}\n');
+      writeFile(polyColocated, 'src/OrderApi.Tests/TestHelper.cs', 'public class TestHelper {}\n');
+      writeFile(polyColocated, 'pubspec.yaml', 'name: app\ndependencies:\n  flutter:\n    sdk: flutter\n');
+      writeFile(polyColocated, 'lib/widgets/card.dart', 'class CardWidget {}\n');
+      writeFile(polyColocated, 'lib/widgets/card_test.dart', 'void main() {}\n');
+      writeFile(polyColocated, 'Cargo.toml', '[package]\nname = "demo"\nversion = "0.1.0"\n');
+      writeFile(polyColocated, 'src/billing.rs', 'pub fn total() -> i32 { 1 }\n');
+      writeFile(polyColocated, 'src/billing_test.rs', '#[test]\nfn t() {}\n');
+      writeFile(polyColocated, 'composer.json', '{"require":{"php":"^8.5"}}\n');
+      writeFile(polyColocated, 'src/Services/BillingService.php', '<?php class BillingService {}\n');
+      writeFile(
+        polyColocated,
+        'src/Services/BillingServiceTest.php',
+        '<?php class BillingServiceTest {}\n'
+      );
+      writeFile(polyColocated, 'pom.xml', '<project/>\n');
+      writeFile(polyColocated, 'src/main/kotlin/com/acme/Pay.kt', 'class Pay\n');
+      writeFile(polyColocated, 'src/test/kotlin/com/acme/PayTest.kt', 'class PayTest\n');
+      writeFile(polyColocated, 'src/it/kotlin/com/acme/PayIT.kt', 'class PayIT\n');
+      const polyAudit = await auditTestPyramidGaps(polyColocated);
+      expect(polyAudit.missing_test_inventory.orphan_source_files).toEqual([]);
     });
   });
 

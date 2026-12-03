@@ -1848,5 +1848,65 @@ docker exec -e APP_ADMIN_PASSWORD="\${LOCAL_ADMIN_PASS}" api pytest tests/contra
         hydrationFindings.some((f) => f.file === 'src/app/safe.component.html')
       ).toBe(false);
     });
+
+    it('SEC-06 detecta this.sanitizer.bypassSecurityTrust*, multi-llamadas en la misma línea y sanitizer.innerHTML sin marcar llamadas realmente sanitizadas', async () => {
+      const ngSecDir = path.join(tempDir, 'angular-sec06-sanitizer');
+      fs.mkdirSync(path.join(ngSecDir, 'src', 'app'), { recursive: true });
+      fs.writeFileSync(
+        path.join(ngSecDir, 'src', 'app', 'unsafe-sanitizer.component.ts'),
+        [
+          'export class UnsafeBannerComponent {',
+          '  renderHtml(rawHtml: string) { return this.sanitizer.bypassSecurityTrustHtml(rawHtml); }',
+          '  renderUrl(url: string) { return sanitizer.bypassSecurityTrustUrl(url); }',
+          '  renderRes(u: string) { return this.domSanitizer.bypassSecurityTrustResourceUrl(u); }',
+          '  renderPrefixed(rawHtml: string) { const sanitized = this.sanitizer.bypassSecurityTrustHtml(rawHtml); return sanitized; }',
+          '  renderDualUnsafe(a: string, b: string) { return [this.sanitizer.bypassSecurityTrustHtml(a), this.sanitizer.bypassSecurityTrustHtml(b)]; }',
+          '  renderMixedFirstUnsafe(a: string, b: string) { return [this.sanitizer.bypassSecurityTrustHtml(a), this.sanitizer.bypassSecurityTrustHtml(DOMPurify.sanitize(b))]; }',
+          '  renderMixedSecondUnsafe(a: string, b: string) { return [this.sanitizer.bypassSecurityTrustHtml(DOMPurify.sanitize(a)), this.sanitizer.bypassSecurityTrustHtml(b)]; }',
+          '  renderTrailingEscape(rawHtml: string, other: string) { return [this.sanitizer.bypassSecurityTrustHtml(rawHtml), escapeHtml(other)]; }',
+          '  renderMultiline(rawHtml: string) {',
+          '    return this.sanitizer.bypassSecurityTrustHtml(',
+          '      rawHtml',
+          '    );',
+          '  }',
+          '  mutateInnerHtml(sanitizer: HTMLElement, sanitizers: HTMLElement, rawHtml: string) {',
+          '    sanitizer.innerHTML = rawHtml;',
+          '    sanitizers.innerHTML = rawHtml;',
+          '    this.sanitizerService.innerHTML = rawHtml;',
+          '  }',
+          '}',
+        ].join('\n'),
+        'utf8'
+      );
+      fs.writeFileSync(
+        path.join(ngSecDir, 'src', 'app', 'safe-sanitizer.component.ts'),
+        [
+          'export class SafeBannerComponent {',
+          '  renderPurify(rawHtml: string) { return this.sanitizer.bypassSecurityTrustHtml(DOMPurify.sanitize(rawHtml)); }',
+          '  renderEscape(rawHtml: string) { return this.sanitizer.bypassSecurityTrustHtml(escapeHtml(rawHtml)); }',
+          '  renderCustom(rawHtml: string) { return this.sanitizer.bypassSecurityTrustHtml(sanitizeHtml(rawHtml)); }',
+          '  renderVar(sanitizedHtml: string) { return this.sanitizer.bypassSecurityTrustHtml(sanitizedHtml); }',
+          '  renderAngularSanitize(rawHtml: string) { return this.sanitizer.bypassSecurityTrustHtml(this.sanitizer.sanitize(1, rawHtml) ?? ""); }',
+          '  renderDualSafe(a: string, b: string) { return [this.sanitizer.bypassSecurityTrustHtml(escapeHtml(a)), this.sanitizer.bypassSecurityTrustHtml(DOMPurify.sanitize(b))]; }',
+          '  renderInnerSafe(el: HTMLElement, rawHtml: string, sanitizedMarkup: string) {',
+          '    el.innerHTML = DOMPurify.sanitize(rawHtml);',
+          '    el.innerHTML = this.sanitizer.sanitize(1, rawHtml) ?? "";',
+          '    el.innerHTML = sanitizedMarkup;',
+          '  }',
+          '}',
+        ].join('\n'),
+        'utf8'
+      );
+
+      const res = await auditSecurityStigOwasp(ngSecDir);
+      const sec06Findings = res.findings.filter((f) => f.rule_id === 'SEC-06');
+      const unsafeLines = sec06Findings
+        .filter((f) => f.file === 'src/app/unsafe-sanitizer.component.ts')
+        .map((f) => f.line);
+      expect(unsafeLines).toEqual([2, 3, 4, 5, 6, 7, 8, 9, 11, 16, 17, 18]);
+      expect(
+        sec06Findings.filter((f) => f.file === 'src/app/safe-sanitizer.component.ts')
+      ).toEqual([]);
+    });
   });
 });
