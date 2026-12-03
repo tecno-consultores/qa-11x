@@ -916,26 +916,206 @@ const SEC06_BYPASS_TRUST_RE = /\bbypassSecurityTrust(?:Html|Script|Style|Url|Res
 const SEC06_SANITIZER_RE = /\b(?:escapeHtml|DOMPurify|(?!sanitizer)sanitize\w*)\b/;
 const SEC06_HTML_SINK_MARKERS = ['v-html', '{@html', 'innerHTML', 'dangerouslySetInnerHTML'] as const;
 const SEC06_TARGET_EXTS = new Set(['.vue', '.svelte', '.tsx', '.jsx', '.ts', '.js', '.html']);
+const SEC06_BYPASS_LOOKAHEAD = 8;
 
-function areBypassTrustCallsSanitized(line: string, matches: readonly RegExpExecArray[]): boolean {
+interface TplFrame {
+  depth: number;
+  readonly parent: TplFrame | null;
+}
+
+interface BypassScanState {
+  idx: number;
+  parenDepth: number;
+  tplFrame: TplFrame | null;
+  out: string;
+}
+
+function skipJsQuotedLiteral(text: string, startIdx: number): number {
+  const quote = text.charAt(startIdx);
+  let idx = startIdx + 1;
+  while (idx < text.length && text.charAt(idx) !== quote) {
+    idx += text.charAt(idx) === '\\' ? 2 : 1;
+  }
+  return Math.min(idx + 1, text.length);
+}
+
+function skipJsComment(text: string, idx: number): number {
+  if (text.startsWith('//', idx)) {
+    const nl = text.indexOf('\n', idx + 2);
+    return nl < 0 ? text.length : nl;
+  }
+  if (text.startsWith('/*', idx)) {
+    const end = text.indexOf('*/', idx + 2);
+    return end < 0 ? text.length : end + 2;
+  }
+  return -1;
+}
+
+function skipTemplateText(
+  text: string,
+  startIdx: number
+): { readonly nextIdx: number; readonly enteredExpr: boolean } {
+  let idx = startIdx;
+  while (idx < text.length) {
+    const ch = text.charAt(idx);
+    if (ch === '\\') {
+      idx += 2;
+    } else if (ch === '`') {
+      return { nextIdx: idx + 1, enteredExpr: false };
+    } else if (text.startsWith('${', idx)) {
+      return { nextIdx: idx + 2, enteredExpr: true };
+    } else {
+      idx += 1;
+    }
+  }
+  return { nextIdx: text.length, enteredExpr: false };
+}
+
+function advanceTemplateExpr(text: string, state: BypassScanState, startIdx: number): void {
+  const tpl = skipTemplateText(text, startIdx);
+  state.idx = tpl.nextIdx;
+  if (tpl.enteredExpr) {
+    state.tplFrame = { depth: 0, parent: state.tplFrame };
+  }
+  state.out += ' ';
+}
+
+function stepBypassDelim(text: string, state: BypassScanState, ch: string): boolean {
+  if (state.tplFrame !== null && ch === '{') {
+    state.tplFrame.depth += 1;
+  } else if (state.tplFrame !== null && ch === '}') {
+    if (state.tplFrame.depth === 0) {
+      state.tplFrame = state.tplFrame.parent;
+      advanceTemplateExpr(text, state, state.idx + 1);
+      return true;
+    }
+    state.tplFrame.depth -= 1;
+  } else if (ch === '(') {
+    state.parenDepth += 1;
+  } else if (ch === ')') {
+    state.parenDepth -= 1;
+    if (state.parenDepth === 0) return false;
+  }
+  state.out += ch;
+  state.idx += 1;
+  return true;
+}
+
+function stepBypassScan(text: string, state: BypassScanState): boolean {
+  const ch = text.charAt(state.idx);
+  if (ch === '\'' || ch === '"') {
+    state.idx = skipJsQuotedLiteral(text, state.idx);
+    state.out += ' ';
+    return true;
+  }
+  if (ch === '`') {
+    advanceTemplateExpr(text, state, state.idx + 1);
+    return true;
+  }
+  const afterComment = skipJsComment(text, state.idx);
+  if (afterComment >= 0) {
+    state.idx = afterComment;
+    state.out += ' ';
+    return true;
+  }
+  return stepBypassDelim(text, state, ch);
+}
+
+function extractBypassCallArgs(text: string, openIdx: number): string {
+  const state: BypassScanState = { idx: openIdx + 1, parenDepth: 1, tplFrame: null, out: '' };
+  while (state.idx < text.length && stepBypassScan(text, state)) {
+    // scan continues until matching ')' or end of bounded lookahead
+  }
+  return state.out;
+}
+
+function stripDelimitedSpan(text: string, openTok: string, closeTok: string): string {
+  let out = '';
+  let cursor = 0;
+  while (cursor < text.length) {
+    const start = text.indexOf(openTok, cursor);
+    if (start < 0) return out + text.slice(cursor);
+    out += text.slice(cursor, start) + ' ';
+    const end = text.indexOf(closeTok, start + openTok.length);
+    if (end < 0) return out;
+    cursor = end + closeTok.length;
+  }
+  return out;
+}
+
+function stripJsInlineComments(line: string): string {
+  if (!line.includes('//') && !line.includes('/*')) return line;
+  let out = '';
+  let idx = 0;
+  while (idx < line.length) {
+    const ch = line.charAt(idx);
+    if (ch === '\'' || ch === '"' || ch === '`') {
+      const nextIdx = skipJsQuotedLiteral(line, idx);
+      out += line.slice(idx, nextIdx);
+      idx = nextIdx;
+    } else {
+      const afterComment = skipJsComment(line, idx);
+      if (afterComment >= 0) {
+        out += ' ';
+        idx = afterComment;
+      } else {
+        out += ch;
+        idx += 1;
+      }
+    }
+  }
+  return out;
+}
+
+function stripSec06Comments(line: string, isMarkup: boolean): string {
+  let cleaned = isMarkup ? line : stripJsInlineComments(line);
+  if (cleaned.includes('<!--')) {
+    cleaned = stripDelimitedSpan(cleaned, '<!--', '-->');
+  }
+  if (cleaned.includes('{/*')) {
+    cleaned = stripDelimitedSpan(cleaned, '{/*', '*/}');
+  }
+  return cleaned;
+}
+
+function areBypassTrustCallsSanitized(
+  windowText: string,
+  matches: readonly RegExpExecArray[]
+): boolean {
   return matches.every((match) => {
     const openIdx = match.index + pickAt(match, 0).length - 1;
-    const closeIdx = findMatchingParen(line, openIdx);
-    const argsSlice = closeIdx >= 0 ? line.slice(openIdx + 1, closeIdx) : line.slice(openIdx + 1);
-    return SEC06_SANITIZER_RE.test(argsSlice);
+    const argsCode = extractBypassCallArgs(windowText, openIdx);
+    return SEC06_SANITIZER_RE.test(argsCode);
   });
 }
 
-function isRawHtmlSinkUnsanitized(line: string): boolean {
-  const bypassMatches = Array.from(line.matchAll(SEC06_BYPASS_TRUST_RE));
-  if (bypassMatches.length > 0 && !areBypassTrustCallsSanitized(line, bypassMatches)) {
-    return true;
+function isRawHtmlSinkUnsanitized(
+  lines: readonly string[],
+  lineIdx: number,
+  isHtmlFile: boolean
+): boolean {
+  const rawLine = pickAt(lines, lineIdx);
+  const isMarkup = isHtmlFile || rawLine.trimStart().startsWith('<');
+  const cleaned = stripSec06Comments(rawLine, isMarkup);
+  const bypassMatches = Array.from(cleaned.matchAll(SEC06_BYPASS_TRUST_RE));
+  if (bypassMatches.length > 0) {
+    const windowText = [cleaned, ...lines.slice(lineIdx + 1, lineIdx + SEC06_BYPASS_LOOKAHEAD)].join('\n');
+    if (!areBypassTrustCallsSanitized(windowText, bypassMatches)) {
+      return true;
+    }
   }
-  return SEC06_HTML_SINK_MARKERS.some((m) => line.includes(m)) && !SEC06_SANITIZER_RE.test(line);
+  return SEC06_HTML_SINK_MARKERS.some((m) => cleaned.includes(m)) && !SEC06_SANITIZER_RE.test(cleaned);
 }
 
-function checkSec06Line(relPath: string, line: string, lineNum: number): SecurityFinding | null {
-  if (isRawHtmlSinkUnsanitized(line)) {
+function checkSec06Line(
+  relPath: string,
+  lines: readonly string[],
+  lineIdx: number,
+  isHtmlFile: boolean
+): SecurityFinding | null {
+  const line = pickAt(lines, lineIdx);
+  const lineNum = lineIdx + 1;
+  if (isRawHtmlSinkUnsanitized(lines, lineIdx, isHtmlFile)) {
     return {
       rule_id: 'SEC-06',
       severity: 'HIGH',
@@ -970,6 +1150,7 @@ export function checkSec06XssPrototypePollution(relPath: string, lines: string[]
   if (dotIdx < 0 || !SEC06_TARGET_EXTS.has(relPath.slice(dotIdx))) {
     return [];
   }
+  const isHtmlFile = relPath.endsWith('.html');
   const findings: SecurityFinding[] = [];
   for (const [i, line] of lines.entries()) {
     const trimmed = line.trimStart();
@@ -982,7 +1163,7 @@ export function checkSec06XssPrototypePollution(relPath: string, lines: string[]
     ) {
       continue;
     }
-    const hit = checkSec06Line(relPath, line, i + 1);
+    const hit = checkSec06Line(relPath, lines, i, isHtmlFile);
     if (hit !== null) {
       findings.push(hit);
     }

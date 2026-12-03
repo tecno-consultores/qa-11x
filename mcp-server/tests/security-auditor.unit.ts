@@ -1908,5 +1908,101 @@ docker exec -e APP_ADMIN_PASSWORD="\${LOCAL_ADMIN_PASS}" api pytest tests/contra
         sec06Findings.filter((f) => f.file === 'src/app/safe-sanitizer.component.ts')
       ).toEqual([]);
     });
+
+    it('SEC-06 soporta paréntesis en literales/templates, llamadas multilínea Prettier y comentarios inline sin falsos positivos ni negativos', async () => {
+      const edgeDir = path.join(tempDir, 'angular-sec06-edges');
+      fs.mkdirSync(path.join(edgeDir, 'src', 'app'), { recursive: true });
+      fs.writeFileSync(
+        path.join(edgeDir, 'src', 'app', 'unsafe-edge.component.ts'),
+        [
+          'export class UnsafeEdgeComponent {',
+          '  unbalStr(raw: string, other: string) { return this.sanitizer.bypassSecurityTrustHtml("(" + raw) + escapeHtml(other); }',
+          '  unbalTpl(raw: string, other: string) { return this.sanitizer.bypassSecurityTrustHtml(`(${raw}`) + escapeHtml(other); }',
+          '  spoofStr(raw: string) { return this.sanitizer.bypassSecurityTrustHtml("DOMPurify" + raw); }',
+          '  commentedMulti(raw: string) {',
+          '    return this.sanitizer.bypassSecurityTrustHtml( // TODO: sanitize later',
+          '      raw',
+          '    );',
+          '  }',
+          '  blockCommentArg(raw: string) { return this.sanitizer.bypassSecurityTrustHtml(/* DOMPurify */ raw); }',
+          '  inlineCommentInner(el: HTMLElement, raw: string) {',
+          '    el.innerHTML = "https://example.com/" + raw; // TODO: sanitize with DOMPurify',
+          '    el.innerHTML = raw; /* TODO: DOMPurify */',
+          '    el.innerHTML = raw; /* unclosed DOMPurify',
+          '  }',
+          '  unclosedLiterals(raw: string) {',
+          "    this.sanitizer.bypassSecurityTrustHtml('unterminated",
+          '    this.sanitizer.bypassSecurityTrustHtml(`unterminated',
+          '    this.sanitizer.bypassSecurityTrustHtml(raw /* unclosed',
+          '  }',
+          '}',
+        ].join('\n'),
+        'utf8'
+      );
+      fs.writeFileSync(
+        path.join(edgeDir, 'src', 'app', 'unsafe-edge.component.html'),
+        [
+          '<div [innerHTML]="rawHtml"><!-- TODO: DOMPurify --></div>',
+          '<div [innerHTML]="rawHtml"><!-- DOMPurify -->',
+          '<div [innerHTML]="rawHtml"><!-- unclosed DOMPurify',
+        ].join('\n'),
+        'utf8'
+      );
+      fs.writeFileSync(
+        path.join(edgeDir, 'src', 'app', 'unsafe-edge.tsx'),
+        [
+          'export function BadJsx({ rawHtml }: { rawHtml: string }) {',
+          '  return (',
+          '    <div dangerouslySetInnerHTML={{ __html: rawHtml }} /> /* unused */ {/* TODO: DOMPurify */}',
+          '  );',
+          '}',
+        ].join('\n'),
+        'utf8'
+      );
+      fs.writeFileSync(
+        path.join(edgeDir, 'src', 'app', 'safe-edge.component.ts'),
+        [
+          'export class SafeEdgeComponent {',
+          '  closeParenInStr(raw: string) { return this.sanitizer.bypassSecurityTrustHtml("<b>:)</b> " + DOMPurify.sanitize(raw)); }',
+          "  escapedQuoteParen(raw: string) { return this.sanitizer.bypassSecurityTrustHtml('\\')' + DOMPurify.sanitize(raw)); }",
+          '  closeParenInTpl(raw: string) { return this.sanitizer.bypassSecurityTrustHtml(`)${DOMPurify.sanitize(raw)}`); }',
+          '  nestedObjInTpl(raw: string) { return this.sanitizer.bypassSecurityTrustHtml(`\\`)${fmt({ a: 1 }, DOMPurify.sanitize(raw))}`); }',
+          '  prettierMultiline(raw: string) {',
+          '    return this.sanitizer.bypassSecurityTrustHtml(',
+          '      // comment inside multiline call',
+          '      /* block comment */',
+          '      DOMPurify.sanitize(raw)',
+          '    );',
+          '  }',
+          '  safeUrl(raw: string) { return this.sanitizer.bypassSecurityTrustUrl("https://example.com/" + escapeHtml(raw)); }',
+          '  commentOnlyBypass() { const ok = 1; // example: this.sanitizer.bypassSecurityTrustHtml(raw) }',
+          '}',
+        ].join('\n'),
+        'utf8'
+      );
+      fs.writeFileSync(
+        path.join(edgeDir, 'src', 'app', 'safe-edge.component.html'),
+        '<div [innerHTML]="this.sanitizer.bypassSecurityTrustHtml(DOMPurify.sanitize(rawHtml))"></div>\n',
+        'utf8'
+      );
+
+      const res = await auditSecurityStigOwasp(edgeDir);
+      const sec06 = res.findings.filter((f) => f.rule_id === 'SEC-06');
+      expect(
+        sec06.filter((f) => f.file === 'src/app/unsafe-edge.component.ts').map((f) => f.line)
+      ).toEqual([2, 3, 4, 6, 10, 12, 13, 14, 17, 18, 19]);
+      expect(
+        sec06.filter((f) => f.file === 'src/app/unsafe-edge.component.html').map((f) => f.line)
+      ).toEqual([1, 2, 3]);
+      expect(
+        sec06.filter((f) => f.file === 'src/app/unsafe-edge.tsx').map((f) => f.line)
+      ).toEqual([3]);
+      expect(
+        sec06.filter((f) => f.file === 'src/app/safe-edge.component.ts')
+      ).toEqual([]);
+      expect(
+        sec06.filter((f) => f.file === 'src/app/safe-edge.component.html')
+      ).toEqual([]);
+    });
   });
 });

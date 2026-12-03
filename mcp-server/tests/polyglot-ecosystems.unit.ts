@@ -556,6 +556,26 @@ describe('Wave 3 Polyglot Ecosystems (dotnet, java, go, flutter, rust)', () => {
         'src/integrationTest/java/com/acme/OrderServiceIT.java',
         'package com.acme;\nclass OrderServiceIT {}\n'
       );
+      writeFile(
+        javaCompliant,
+        'src/integrationTest/java/com/acme/IntegrationSupport.java',
+        'package com.acme;\nclass IntegrationSupport {}\n'
+      );
+      writeFile(
+        javaCompliant,
+        'src/testFixtures/java/com/acme/OrderMother.java',
+        'package com.acme;\nclass OrderMother {}\n'
+      );
+      writeFile(
+        javaCompliant,
+        'src/it/java/com/acme/DbContainerHelper.java',
+        'package com.acme;\nclass DbContainerHelper {}\n'
+      );
+      writeFile(
+        javaCompliant,
+        'src/main/java/com/acme/OrderServiceITCase.java',
+        'package com.acme;\nclass OrderServiceITCase {}\n'
+      );
       const javaAudit = await auditTestPyramidGaps(javaCompliant, 'java');
       const javaOrphans = javaAudit.missing_test_inventory.orphan_source_files.map(
         (o) => o.source_file
@@ -576,12 +596,20 @@ describe('Wave 3 Polyglot Ecosystems (dotnet, java, go, flutter, rust)', () => {
         'src/main/java/com/acme/Contest.java',
         'package com.acme;\npublic class Contest {}\n'
       );
+      writeFile(
+        javaCaseCheck,
+        'src/main/java/it/acme/Invoice.java',
+        'package it.acme;\npublic class Invoice {}\n'
+      );
       const javaCaseAudit = await auditTestPyramidGaps(javaCaseCheck, 'java');
       const javaCaseOrphans = javaCaseAudit.missing_test_inventory.orphan_source_files.map(
         (o) => o.source_file
       );
+      const javaCaseL03 = javaCaseAudit.layers_audit.find((l) => l.layer_id === 'L03_UNIT_ISOLATED');
       expect(javaCaseOrphans).toContain('src/main/java/com/acme/Audit.java');
       expect(javaCaseOrphans).toContain('src/main/java/com/acme/Contest.java');
+      expect(javaCaseOrphans).toContain('src/main/java/it/acme/Invoice.java');
+      expect(javaCaseL03?.status).toBe('MISSING');
 
       const goCompliant = path.join(tmpDir, 'go-compliant-l03');
       writeFile(goCompliant, 'go.mod', 'module example.com/calc\ngo 1.27\n');
@@ -614,6 +642,8 @@ describe('Wave 3 Polyglot Ecosystems (dotnet, java, go, flutter, rust)', () => {
       writeFile(polyColocated, 'Services/OrderService.cs', 'public class OrderService {}\n');
       writeFile(polyColocated, 'Services/OrderServiceTests.cs', 'public class OrderServiceTests {}\n');
       writeFile(polyColocated, 'src/OrderApi.Tests/TestHelper.cs', 'public class TestHelper {}\n');
+      writeFile(polyColocated, 'src/OrderApi.UnitTests/OrderFixture.cs', 'public class OrderFixture {}\n');
+      writeFile(polyColocated, 'src/OrderApi.IntegrationTests/WebAppFactory.cs', 'public class WebAppFactory {}\n');
       writeFile(polyColocated, 'pubspec.yaml', 'name: app\ndependencies:\n  flutter:\n    sdk: flutter\n');
       writeFile(polyColocated, 'lib/widgets/card.dart', 'class CardWidget {}\n');
       writeFile(polyColocated, 'lib/widgets/card_test.dart', 'void main() {}\n');
@@ -627,10 +657,15 @@ describe('Wave 3 Polyglot Ecosystems (dotnet, java, go, flutter, rust)', () => {
         'src/Services/BillingServiceTest.php',
         '<?php class BillingServiceTest {}\n'
       );
+      writeFile(polyColocated, 'src/order.php', '<?php class Order {}\n');
+      writeFile(polyColocated, 'src/test_order.php', '<?php class TestOrder {}\n');
+      writeFile(polyColocated, 'src/__mocks__/axios.ts', 'export const get = () => null;\n');
+      writeFile(polyColocated, 'src/__fixtures__/users.ts', 'export const users = [];\n');
       writeFile(polyColocated, 'pom.xml', '<project/>\n');
       writeFile(polyColocated, 'src/main/kotlin/com/acme/Pay.kt', 'class Pay\n');
       writeFile(polyColocated, 'src/test/kotlin/com/acme/PayTest.kt', 'class PayTest\n');
       writeFile(polyColocated, 'src/it/kotlin/com/acme/PayIT.kt', 'class PayIT\n');
+      writeFile(polyColocated, 'src/androidTest/kotlin/com/acme/UiHelper.kt', 'class UiHelper\n');
       const polyAudit = await auditTestPyramidGaps(polyColocated);
       expect(polyAudit.missing_test_inventory.orphan_source_files).toEqual([]);
     });

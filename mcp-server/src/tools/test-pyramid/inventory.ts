@@ -10,6 +10,7 @@ import type {
 } from '../../types.js';
 import { pickAt } from '../../utils/diagnosticFormatter.js';
 import {
+  POLYGLOT_CS_JVM_TEST_RE,
   STACK_BASH_SCRIPTS,
   STACK_DOTNET,
   STACK_FASTAPI,
@@ -101,13 +102,18 @@ const UNIT_OR_BATS_TEST_PATTERNS: readonly RegExp[] = [
   /\.(?:unit|spec|test)\.[a-z0-9]+$/i,
   /\.bats$/i,
   /(?:Test|(?:^|[/_-])test)\.php$/,
+  /(?:^|\/)test_[^/]+\.php$/i,
   /_test\.(?:py|go|dart|rs)$/i,
   /(?:^|\/)test_[^/]+\.py$/i,
-  /(?:Tests?|(?:^|[/_-])tests?)\.(?:cs|java|kt)$/,
+  POLYGLOT_CS_JVM_TEST_RE,
 ];
 
-const NON_PROD_SUBDIR_RE = /(?:^|\/)(?:tests?|__tests__|e2e|fixtures|testdata|[^/]+\.tests?)\//i;
-const JAVA_IT_TEST_RE = /IT\.(?:java|kt)$/;
+const NON_PROD_SUBDIR_PATTERNS: readonly RegExp[] = [
+  /(?:^|\/)(?:tests?|__tests__|__mocks__|__fixtures__|e2e|fixtures|testdata|testfixtures)\//i,
+  /(?:^|\/)(?:androidtests?|(?:integration|functional)[-_]?tests?|src\/it)\//i,
+  /(?:^|\/)[^/]+\.(?:unit|integration|functional)?tests?\//i,
+];
+const JAVA_IT_TEST_RE = /IT(?:Case)?\.(?:java|kt)$/;
 
 function isUnitOrBatsTestFile(relPath: string): boolean {
   const norm = relPath.replace(/\\/g, '/');
@@ -122,7 +128,7 @@ function isNonProductionCandidate(relPath: string): boolean {
     return true;
   }
   return (
-    NON_PROD_SUBDIR_RE.test(norm) ||
+    NON_PROD_SUBDIR_PATTERNS.some((re) => re.test(norm)) ||
     lower.includes('.e2e.') ||
     JAVA_IT_TEST_RE.test(norm) ||
     isUnitOrBatsTestFile(norm)

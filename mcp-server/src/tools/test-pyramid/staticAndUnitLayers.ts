@@ -24,6 +24,8 @@ import {
   MAKE_QA_UNIT,
   PACKAGE_JSON,
   PHPSTAN_NEON,
+  POLYGLOT_CS_JVM_TEST_RE,
+  POLYGLOT_SNAKE_TEST_RE,
   PYPROJECT_TOML,
   STACK_DOTNET,
   STACK_FASTAPI,
@@ -488,11 +490,13 @@ function isTestsDirUnitFile(file: string, stacks: readonly StackName[]): boolean
   );
 }
 
-const POLYGLOT_UNIT_TEST_RE =
-  /(?:Tests?\.cs|Tests?\.java|Tests?\.kt|_test\.go|_test\.dart|_test\.rs)$/i;
-
 function isUnitTestCandidateFile(file: string, stacks: StackName[]): boolean {
-  if (file.includes('.unit.') || file.endsWith('.bats') || POLYGLOT_UNIT_TEST_RE.test(file)) {
+  if (
+    file.includes('.unit.') ||
+    file.endsWith('.bats') ||
+    POLYGLOT_CS_JVM_TEST_RE.test(file) ||
+    POLYGLOT_SNAKE_TEST_RE.test(file)
+  ) {
     return true;
   }
   if (isFrontendStackUnitFile(file, stacks) || isTestsDirUnitFile(file, stacks)) return true;

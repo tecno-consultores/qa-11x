@@ -131,6 +131,8 @@ export function readFileContentSafe(projectPath: string, relativePath: string): 
 }
 
 export const DOC_FILE_EXT_RE = /\.(?:md|mdx|rst|txt)$/i;
+export const POLYGLOT_CS_JVM_TEST_RE = /(?:Tests?|(?:^|[/_-])tests?)\.(?:cs|java|kt)$/;
+export const POLYGLOT_SNAKE_TEST_RE = /_test\.(?:go|dart|rs)$/i;
 
 export function isDocLikeFile(file: string): boolean {
   return DOC_FILE_EXT_RE.test(file);
