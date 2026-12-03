@@ -2653,3 +2653,106 @@ EOF
   (cd "${work}" && PATH="${bin_dir}:/usr/bin:/bin" LC_ALL=C bash "${work}/.git/hooks/pre-push")
   grep -Fq "lint_workflows.py" "${docker_log}"
 }
+
+@test "certify_task_completion.sh (QA-GITIGNORE-TEST-01): bloquea pruebas/scripts silenciados por .gitignore y respeta .git/info/exclude y # qa-gitignore-test-ok" {
+  local work="${BATS_TEST_TMPDIR}/gitignore_parity_ws"
+  local bin_dir="${BATS_TEST_TMPDIR}/gitignore_parity_bin"
+  mkdir -p "${work}/.agents/scripts" "${work}/scripts" "${work}/test" "${work}/tests/coverage_suite" "${work}/node_modules/pkg" "${bin_dir}"
+  cp "${REPO_ROOT}/.agents/scripts/certify_task_completion.sh" "${work}/.agents/scripts/certify_task_completion.sh"
+  chmod +x "${work}/.agents/scripts/certify_task_completion.sh"
+
+  for tool in bash git grep sed awk sort head tail tr cut wc find mkdir rm cp mv chmod cat printf dirname basename mktemp env id date stat uname readlink realpath python3; do
+    resolved="$(command -v "${tool}" || true)"
+    [ -n "${resolved}" ] && ln -sf "${resolved}" "${bin_dir}/${tool}"
+  done
+
+  cat >"${work}/scripts/verificar-secretos.sh" <<'EOF'
+#!/usr/bin/env bash
+echo "✔ [Secretos] stub OK"
+EOF
+  cat >"${work}/scripts/auditar-infra.sh" <<'EOF'
+#!/usr/bin/env bash
+echo "✔ [Trivy] stub OK"
+EOF
+  chmod +x "${work}/scripts/verificar-secretos.sh" "${work}/scripts/auditar-infra.sh"
+
+  for stub_py in \
+    verify_json_no_duplicate_keys.py \
+    verify_zero_orphan_vue_components.py \
+    verify_no_orphan_api_endpoints.py \
+    verify_topological_health.py \
+    verify_alembic_orm_parity.py \
+    verify_roadmap_consistency.py \
+    verify_docs_invariants.py; do
+    printf 'print("✔ [%s] stub OK")\n' "${stub_py}" >"${work}/.agents/scripts/${stub_py}"
+  done
+
+  mkdir -p "${work}/graphify-out"
+  printf '{"nodes":[],"links":[]}\n' >"${work}/graphify-out/graph.json"
+  printf 'x = 1\n' >"${work}/README.md"
+
+  # 1. Workspace sin .git -> omite sin error
+  run env QA_IN_CONTAINER=1 PATH="${bin_dir}" LC_ALL=C bash "${work}/.agents/scripts/certify_task_completion.sh"
+  assert_success
+
+  # 2. Repo Git limpio (sin ignorados) -> pasa Gate 10
+  git -C "${work}" init -q -b main
+  git -C "${work}" config user.name "QA Bot"
+  git -C "${work}" config user.email "qa@example.com"
+  printf 'node_modules/\nnotes.txt\n' >"${work}/.gitignore"
+  printf '# base\n' >"${work}/test/base.bats"
+  git -C "${work}" add .gitignore README.md scripts .agents test/base.bats
+  git -C "${work}" commit -q -m "chore: seed"
+
+  run env QA_IN_CONTAINER=1 PATH="${bin_dir}" LC_ALL=C bash "${work}/.agents/scripts/certify_task_completion.sh"
+  assert_success
+
+  # 3. Solo ruido canónico (node_modules/) y no-test (notes.txt) -> 0 candidatos -> pasa
+  printf '@test "nm" { true; }\n' >"${work}/node_modules/pkg/sbom.bats"
+  printf 'local notes\n' >"${work}/notes.txt"
+  run env QA_IN_CONTAINER=1 PATH="${bin_dir}" LC_ALL=C bash "${work}/.agents/scripts/certify_task_completion.sh"
+  assert_success
+
+  # 4. Globs amplios sbom* y coverage* + .git/info/exclude + # qa-gitignore-test-ok + global gitignore externo
+  local global_ign="${BATS_TEST_TMPDIR}/global_gitignore"
+  printf 'scripts/global_dev.sh\n' >"${global_ign}"
+  git -C "${work}" config core.excludesFile "${global_ign}"
+  printf 'scripts/personal_local.sh\n' >"${work}/.git/info/exclude"
+  cat >"${work}/.gitignore" <<'EOF'
+node_modules/
+notes.txt
+sbom*
+coverage*
+# qa-gitignore-test-ok
+scripts/exempt_local.sh
+EOF
+  printf '@test "sbom" { true; }\n' >"${work}/test/sbom_and_infra.bats"
+  printf 'def test_cov():\n    assert True\n' >"${work}/tests/coverage_suite/test_cov.py"
+  printf 'backup\n' >"${work}/tests/coverage_suite/ignored.bats.bak"
+  printf '#!/usr/bin/env bash\necho p\n' >"${work}/scripts/personal_local.sh"
+  printf '#!/usr/bin/env bash\necho g\n' >"${work}/scripts/global_dev.sh"
+  printf '#!/usr/bin/env bash\necho e\n' >"${work}/scripts/exempt_local.sh"
+
+  run env QA_IN_CONTAINER=1 PATH="${bin_dir}" LC_ALL=C bash "${work}/.agents/scripts/certify_task_completion.sh"
+  assert_failure 1
+  assert_output --partial "QA-GITIGNORE-TEST-01"
+  assert_output --partial ".gitignore:3:sbom* -> test/sbom_and_infra.bats"
+  assert_output --partial ".gitignore:4:coverage* -> tests/coverage_suite/test_cov.py"
+  refute_output --partial "personal_local.sh"
+  refute_output --partial "global_dev.sh"
+  refute_output --partial "exempt_local.sh"
+  refute_output --partial "ignored.bats.bak"
+
+  # 5. Anclar patrones en .gitignore -> pasa Gate 10
+  cat >"${work}/.gitignore" <<'EOF'
+node_modules/
+notes.txt
+/sbom-*.cdx.json
+/coverage/
+# qa-gitignore-test-ok
+scripts/exempt_local.sh
+EOF
+  printf '## [Unreleased]\n- fix gitignore\n' >"${work}/CHANGELOG.md"
+  run env QA_IN_CONTAINER=1 PATH="${bin_dir}" LC_ALL=C bash "${work}/.agents/scripts/certify_task_completion.sh"
+  assert_success
+}

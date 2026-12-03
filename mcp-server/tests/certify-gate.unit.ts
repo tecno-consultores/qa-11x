@@ -4,9 +4,14 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import type { execFileSync } from 'child_process';
+import { execFileSync } from 'child_process';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { certify11xGate } from '../src/tools/certify-gate.js';
+import {
+  checkIgnoredTestsParity,
+  collectIgnoredTestCandidates,
+  isCandidateTestOrScriptPath,
+} from '../src/tools/certifyGitignoreParity.js';
 import {
   evaluateDjangoOrmParity,
   extractDjangoRoutesFromProject,
@@ -599,7 +604,7 @@ describe('certify-gate', () => {
     expect(missingDirRes.gate_passed).toBe(false);
     expect(missingDirRes.blockers.length).toBeGreaterThan(0);
     expect(Object.values(missingDirRes.check_statuses ?? {})).toEqual(
-      Array.from({ length: 11 }, () => 'SKIPPED')
+      Array.from({ length: 12 }, () => 'SKIPPED')
     );
   });
 
@@ -1556,5 +1561,196 @@ describe('certify-gate', () => {
 
     const pyDjangoRes = await certify11xGate(pyDjangoDir, { requireLintEvidence: false });
     expect(pyDjangoRes.check_statuses?.zero_orphan_api_endpoints).toBe('FAILED');
+  });
+
+  it('QA-GITIGNORE-TEST-01: bloquea pruebas/scripts silenciados por .gitignore en raíz, monorepo y subdirs, respetando .git/info/exclude y # qa-gitignore-test-ok', async () => {
+    const repo = path.join(tempDir, 'gitignore-parity-repo');
+    fs.mkdirSync(repo, { recursive: true });
+    setupNominalProject(repo);
+    const gitBin = fs.existsSync('/usr/bin/git') ? '/usr/bin/git' : '/bin/git';
+    execFileSync(gitBin, ['init', '-q'], { cwd: repo });
+    execFileSync(gitBin, ['config', 'user.name', 'QA Bot'], { cwd: repo });
+    execFileSync(gitBin, ['config', 'user.email', 'qa@example.com'], { cwd: repo });
+
+    // Patrón amplio sin anclaje + regla exenta por pragma en línea previa + exclusión personal en .git/info/exclude
+    fs.writeFileSync(
+      path.join(repo, '.gitignore'),
+      [
+        'sbom*',
+        'coverage*',
+        'node_modules/',
+        '.wdio-tmp/',
+        '# qa-gitignore-test-ok',
+        'scripts/exempt_local.sh',
+      ].join('\n') + '\n',
+      'utf8'
+    );
+    fs.writeFileSync(path.join(repo, '.git', 'info', 'exclude'), 'scripts/personal_scratch.sh\n', 'utf8');
+    fs.mkdirSync(path.join(repo, 'test'), { recursive: true });
+    fs.mkdirSync(path.join(repo, 'backend', 'tests'), { recursive: true });
+    fs.mkdirSync(path.join(repo, 'frontend', 'src', 'components'), { recursive: true });
+    fs.mkdirSync(path.join(repo, 'go', 'pkg'), { recursive: true });
+    fs.mkdirSync(path.join(repo, 'java', 'src', 'test'), { recursive: true });
+    fs.mkdirSync(path.join(repo, 'dotnet'), { recursive: true });
+    fs.mkdirSync(path.join(repo, 'rust', 'tests'), { recursive: true });
+    fs.mkdirSync(path.join(repo, 'scripts'), { recursive: true });
+    fs.mkdirSync(path.join(repo, 'tests', 'coverage_suite', 'nested'), { recursive: true });
+    fs.mkdirSync(path.join(repo, 'node_modules', 'pkg'), { recursive: true });
+    fs.mkdirSync(path.join(repo, '.wdio-tmp'), { recursive: true });
+
+    // Sembrar commit base con archivos rastreados para que las carpetas existan en Git
+    fs.writeFileSync(path.join(repo, 'test', 'base.bats'), '# ok\n', 'utf8');
+    fs.writeFileSync(path.join(repo, 'backend', 'tests', 'test_base.py'), 'def test_ok(): pass\n', 'utf8');
+    execFileSync(gitBin, ['add', '.'], { cwd: repo });
+    execFileSync(gitBin, ['commit', '-q', '-m', 'chore: init'], { cwd: repo });
+
+    // Crear pruebas/scripts silenciados por sbom* y coverage* + ruido legítimo
+    fs.writeFileSync(path.join(repo, 'test', 'sbom_and_infra.bats'), '@test "x" { true; }\n', 'utf8');
+    fs.writeFileSync(path.join(repo, 'backend', 'tests', 'sbom_unit_test.py'), 'def test_s(): pass\n', 'utf8');
+    fs.writeFileSync(path.join(repo, 'frontend', 'src', 'components', 'sbomCard.unit.ts'), 'export {};\n', 'utf8');
+    fs.writeFileSync(path.join(repo, 'go', 'pkg', 'sbom_test.go'), 'package p\n', 'utf8');
+    fs.writeFileSync(path.join(repo, 'java', 'src', 'test', 'sbomTest.java'), 'class S {}\n', 'utf8');
+    fs.writeFileSync(path.join(repo, 'dotnet', 'sbomTests.cs'), 'class S {}\n', 'utf8');
+    fs.writeFileSync(path.join(repo, 'rust', 'tests', 'sbom_flow.rs'), 'fn main() {}\n', 'utf8');
+    fs.writeFileSync(path.join(repo, 'scripts', 'sbom_helper.sh'), '#!/usr/bin/env bash\n', 'utf8');
+    fs.writeFileSync(path.join(repo, 'tests', 'coverage_suite', 'nested', 'test_cov.py'), 'def test_c(): pass\n', 'utf8');
+    fs.writeFileSync(path.join(repo, 'tests', 'coverage_suite', 'notes.txt'), 'ok\n', 'utf8');
+    fs.writeFileSync(path.join(repo, 'test', 'sbom_backup.bats.bak'), 'bak\n', 'utf8');
+    fs.writeFileSync(path.join(repo, 'scripts', 'sbom_tilde.sh~'), 'bak\n', 'utf8');
+    fs.writeFileSync(path.join(repo, 'scripts', 'personal_scratch.sh'), '#!/usr/bin/env bash\n', 'utf8');
+    fs.writeFileSync(path.join(repo, 'scripts', 'exempt_local.sh'), '#!/usr/bin/env bash\n', 'utf8');
+    fs.writeFileSync(path.join(repo, 'node_modules', 'pkg', 'sbom.bats'), 'ignored dir\n', 'utf8');
+    fs.writeFileSync(path.join(repo, '.wdio-tmp', 'sbom.sh'), 'ignored wdio\n', 'utf8');
+    fs.symlinkSync(
+      path.join(repo, 'test', 'sbom_and_infra.bats'),
+      path.join(repo, 'tests', 'coverage_suite', 'link.bats')
+    );
+
+    // Directorio profundo (> 6 niveles) para ejercitar el tope de recursión
+    const deepDir = path.join(repo, 'tests', 'coverage_suite', 'a', 'b', 'c', 'd', 'e', 'f', 'g');
+    fs.mkdirSync(deepDir, { recursive: true });
+    fs.writeFileSync(path.join(deepDir, 'deep.bats'), 'deep\n', 'utf8');
+
+    const failGate = await certify11xGate(repo, {
+      requireLintEvidence: false,
+      requireUnitEvidence: false,
+    });
+    expect(failGate.gate_passed).toBe(false);
+    expect(failGate.checks.zero_ignored_tests).toBe(false);
+    expect(failGate.check_statuses?.zero_ignored_tests).toBe('FAILED');
+    expect(failGate.blockers.some((b) => b.includes('QA-GITIGNORE-TEST-01') && b.includes('.gitignore:1:sbom*') && b.includes('test/sbom_and_infra.bats'))).toBe(true);
+    expect(failGate.blockers.some((b) => b.includes('backend/tests/sbom_unit_test.py'))).toBe(true);
+    expect(failGate.blockers.some((b) => b.includes('frontend/src/components/sbomCard.unit.ts'))).toBe(true);
+    expect(failGate.blockers.some((b) => b.includes('go/pkg/sbom_test.go'))).toBe(true);
+    expect(failGate.blockers.some((b) => b.includes('java/src/test/sbomTest.java'))).toBe(true);
+    expect(failGate.blockers.some((b) => b.includes('dotnet/sbomTests.cs'))).toBe(true);
+    expect(failGate.blockers.some((b) => b.includes('rust/tests/sbom_flow.rs'))).toBe(true);
+    expect(failGate.blockers.some((b) => b.includes('scripts/sbom_helper.sh'))).toBe(true);
+    expect(failGate.blockers.some((b) => b.includes('.gitignore:2:coverage*') && b.includes('tests/coverage_suite/nested/test_cov.py'))).toBe(true);
+    expect(failGate.blockers.some((b) => b.includes('personal_scratch.sh'))).toBe(false);
+    expect(failGate.blockers.some((b) => b.includes('exempt_local.sh'))).toBe(false);
+    expect(failGate.blockers.some((b) => b.includes('sbom_backup.bats.bak'))).toBe(false);
+    expect(failGate.blockers.some((b) => b.includes('node_modules'))).toBe(false);
+    expect(failGate.blockers.some((b) => b.includes('.wdio-tmp'))).toBe(false);
+    expect(failGate.blockers.some((b) => b.includes('deep.bats'))).toBe(false);
+
+    // Subdirectorio de monorepo también detecta su propio subconjunto
+    const subOutcome = checkIgnoredTestsParity(path.join(repo, 'backend'));
+    expect(subOutcome.status).toBe('FAILED');
+    expect(subOutcome.blockers.some((b) => b.includes('backend/tests/sbom_unit_test.py'))).toBe(true);
+
+    // Corregir .gitignore anclando artefactos en raíz -> zero_ignored_tests pasa a PASSED
+    fs.writeFileSync(
+      path.join(repo, '.gitignore'),
+      [
+        '/sbom-*.cdx.json',
+        '/coverage/',
+        'node_modules/',
+        '.wdio-tmp/',
+        '# qa-gitignore-test-ok',
+        'scripts/exempt_local.sh',
+      ].join('\n') + '\n',
+      'utf8'
+    );
+    const passOutcome = checkIgnoredTestsParity(repo);
+    expect(passOutcome.status).toBe('PASSED');
+    expect(passOutcome.passed).toBe(true);
+    expect(passOutcome.blockers).toEqual([]);
+  });
+
+  it('QA-GITIGNORE-TEST-01 (unit edge cases): cubre rutas no-Git, fallos de git, check-ignore exit 1, líneas malformadas y fallback fail-closed', () => {
+    expect(isCandidateTestOrScriptPath('')).toBe(false);
+    expect(isCandidateTestOrScriptPath('tests/')).toBe(false);
+    expect(isCandidateTestOrScriptPath('node_modules/a.bats')).toBe(false);
+    expect(isCandidateTestOrScriptPath('test/foo.bats.bak')).toBe(false);
+    expect(isCandidateTestOrScriptPath('test/foo.sh~')).toBe(false);
+    expect(isCandidateTestOrScriptPath('test/foo.bats')).toBe(true);
+    expect(isCandidateTestOrScriptPath('tests/foo_test.php')).toBe(false);
+    expect(isCandidateTestOrScriptPath('tests/test_foo.php')).toBe(true);
+    expect(isCandidateTestOrScriptPath('tests/FooTest.php')).toBe(true);
+    expect(isCandidateTestOrScriptPath('tests/foo.rs')).toBe(true);
+    expect(isCandidateTestOrScriptPath('src/lib.rs')).toBe(false);
+
+    // Non-git workspace -> SKIPPED
+    const noGitDir = path.join(tempDir, 'no-git-parity');
+    fs.mkdirSync(noGitDir, { recursive: true });
+    expect(checkIgnoredTestsParity(noGitDir).status).toBe('SKIPPED');
+
+    // Directorio ignorado inexistente en disco -> readDirectoryEntriesSafe maneja ENOENT sin lanzar
+    expect(collectIgnoredTestCandidates(noGitDir, '!! missing_dir/\n!! \n!! node_modules/\n')).toEqual([]);
+    expect(collectIgnoredTestCandidates(noGitDir, '!! ./\n!! /\n')).toEqual([]);
+
+    const fakeGitDir = path.join(tempDir, 'mock-git-parity');
+    fs.mkdirSync(path.join(fakeGitDir, '.git'), { recursive: true });
+
+    // Error al ejecutar git status -> SKIPPED
+    const failingStatusGit = (() => {
+      throw new Error('git missing');
+    }) as unknown as typeof execFileSync;
+    expect(checkIgnoredTestsParity(fakeGitDir, failingStatusGit).status).toBe('SKIPPED');
+
+    // git check-ignore retorna exit status 1 -> 0 bloqueadores (PASSED)
+    const checkIgnoreExit1 = ((_cmd: string, args?: readonly string[]) => {
+      if (args?.includes('status')) return '!! test/sbom.bats\n';
+      const err = new Error('no match') as Error & { status?: number };
+      err.status = 1;
+      throw err;
+    }) as unknown as typeof execFileSync;
+    expect(checkIgnoredTestsParity(fakeGitDir, checkIgnoreExit1).status).toBe('PASSED');
+
+    // git check-ignore falla con error fatal (status != 1) o salida vacía -> fallback fail-closed
+    const checkIgnoreFatal = ((_cmd: string, args?: readonly string[]) => {
+      if (args?.includes('status')) return '!! test/sbom.bats\n';
+      throw new Error('fatal git');
+    }) as unknown as typeof execFileSync;
+    const fatalOut = checkIgnoredTestsParity(fakeGitDir, checkIgnoreFatal);
+    expect(fatalOut.status).toBe('FAILED');
+    expect(fatalOut.blockers[0]).toContain("test/sbom.bats");
+
+    const checkIgnoreEmpty = ((_cmd: string, args?: readonly string[]) => {
+      if (args?.includes('status')) return '!! test/sbom.bats\n';
+      return '   \n';
+    }) as unknown as typeof execFileSync;
+    expect(checkIgnoredTestsParity(fakeGitDir, checkIgnoreEmpty).status).toBe('FAILED');
+
+    // Líneas malformadas, fuente global externa, .git/info/exclude y archivo .gitignore inexistente en disco (cache + catch)
+    const malformedCheckIgnore = ((_cmd: string, args?: readonly string[]) => {
+      if (args?.includes('status')) return '!! test/a.bats\n!! test/b.bats\n';
+      return [
+        'no-tab-line',
+        'nocolon\ttest/a.bats',
+        'onecolon:1\ttest/a.bats',
+        '.gitignore:notnum:sbom*\ttest/a.bats',
+        '/home/dev/.gitignore:5:sbom*\ttest/a.bats',
+        '.git/info/exclude:2:sbom*\ttest/a.bats',
+        'sub/.gitignore:3:sbom*\ttest/a.bats',
+        'sub/.gitignore:4:sbom*\ttest/b.bats',
+      ].join('\n');
+    }) as unknown as typeof execFileSync;
+    const parsedOut = checkIgnoredTestsParity(fakeGitDir, malformedCheckIgnore);
+    expect(parsedOut.status).toBe('FAILED');
+    expect(parsedOut.blockers).toHaveLength(2);
+    expect(parsedOut.blockers[0]).toContain('sub/.gitignore:3:sbom*');
+    expect(parsedOut.blockers[1]).toContain('sub/.gitignore:4:sbom*');
   });
 });

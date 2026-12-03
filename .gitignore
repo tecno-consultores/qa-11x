@@ -174,7 +174,9 @@ graphify-out/
 prometheus_data/
 **/prometheus_data/
 .trivycache/
-trivy-results*
+/trivy-results*.json
+/trivy-results*.sarif
+/trivy-results*.txt
 sbom-*.cdx.json
 sbom-*.cdx.json.sha256
 sbom-*.cdx.json.hmac

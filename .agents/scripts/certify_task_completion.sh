@@ -749,7 +749,98 @@ run_validator_gate() {
   fi
 }
 
+check_gitignored_tests_parity() {
+  if ! command -v git >/dev/null 2>&1 || ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    return 0
+  fi
+
+  local ignored_raw=""
+  ignored_raw="$(git -c core.quotepath=false status --ignored --porcelain 2>/dev/null | sed -n 's/^!! //p' || true)"
+  if [ -z "${ignored_raw}" ]; then
+    return 0
+  fi
+
+  local ignored_dir_re='(^|/)(node_modules|\.git|dist|build|coverage|\.nyc_output|\.turbo|\.cache|\.pnpm-store|\.venv|venv|\.tox|\.nox|\.hypothesis|\.schemathesis|mutants|\.mutmut-cache|vendor|target|__pycache__|\.pytest_cache|\.mypy_cache|\.ruff_cache|htmlcov|graphify-out|\.stryker-tmp|\.trivycache|test-results|\.next|\.output|\.svelte-kit|\.angular|\.dart_tool|\.pub-cache|\.gradle|obj|TestResults|StrykerOutput|mutants\.out|\.agents|reports|playwright-report|blob-report|allure-results|allure-report|lhci-reports|psi-reports|coverage_report|nginx-logs|prometheus_data|wdio-logs|errorShots|pacts|pact|propuestas|\.lighthouseci|\.lhcache|\.bats-battery|kcov-merged|\.deepeval|\.promptfoo|\.allure|\.vite|\.parcel-cache|storybook-static|cypress|\.vscode|\.idea|\.antigravity|\.wdio-[^/]*)(/|$)'
+  local test_or_script_re='(\.(bats|feature|sh)$|\.(unit|int|spec|test|e2e)\.(py|ts|tsx|js|jsx|mjs|cjs|vue|svelte)$|(^|/)test_[^/]+\.(py|php)$|_test\.(py|go|dart|rs)$|Test\.php$|(Test|Tests|IT|ITCase)\.(java|kt)$|(Test|Tests)\.cs$|(^|/)tests/([^/]+/)*[^/]+\.rs$)'
+  local backup_suffix_re='(\.(bak|orig|rej|swp|swo|swn|tmp|log|11x-backup|11x-incoming)|~)$'
+
+  local -a candidates=()
+  local entry=""
+  local clean_entry=""
+  local sub_file=""
+  while IFS= read -r entry; do
+    [ -n "${entry}" ] || continue
+    clean_entry="${entry#\"}"
+    clean_entry="${clean_entry%\"}"
+    if printf '%s\n' "${clean_entry}" | grep -qE "${ignored_dir_re}"; then
+      continue
+    fi
+    if [[ "${clean_entry}" == */ ]] && [ -d "${REPO_ROOT}/${clean_entry}" ]; then
+      local sub_files=""
+      sub_files="$(find "${REPO_ROOT}/${clean_entry%/}" -type f 2>/dev/null | sort || true)"
+      while IFS= read -r sub_file; do
+        [ -n "${sub_file}" ] || continue
+        sub_file="${sub_file#"${REPO_ROOT}/"}"
+        if ! printf '%s\n' "${sub_file}" | grep -qE "${ignored_dir_re}" &&
+          ! printf '%s\n' "${sub_file}" | grep -qE "${backup_suffix_re}" &&
+          printf '%s\n' "${sub_file}" | grep -qE "${test_or_script_re}"; then
+          candidates+=("${sub_file}")
+        fi
+      done <<<"${sub_files}"
+    elif ! printf '%s\n' "${clean_entry}" | grep -qE "${backup_suffix_re}" &&
+      printf '%s\n' "${clean_entry}" | grep -qE "${test_or_script_re}"; then
+      candidates+=("${clean_entry}")
+    fi
+  done <<<"${ignored_raw}"
+
+  if [ "${#candidates[@]}" -eq 0 ]; then
+    return 0
+  fi
+
+  local check_out=""
+  check_out="$(printf '%s\n' "${candidates[@]}" | git -c core.quotepath=false check-ignore -v --no-index --stdin 2>/dev/null || true)"
+
+  local -a violations=()
+  local meta=""
+  local matched_path=""
+  local src_file=""
+  local rest=""
+  local line_num=""
+  local pattern=""
+  local prev_line=""
+  while IFS=$'\t' read -r meta matched_path; do
+    [ -n "${meta}" ] && [ -n "${matched_path}" ] || continue
+    src_file="${meta%%:*}"
+    rest="${meta#*:}"
+    line_num="${rest%%:*}"
+    pattern="${rest#*:}"
+    if [[ "${src_file}" == /* ]] || { [ "${src_file}" != ".gitignore" ] && [[ "${src_file}" != */.gitignore ]]; }; then
+      continue
+    fi
+    if [ -f "${REPO_ROOT}/${src_file}" ] && [[ "${line_num}" =~ ^[0-9]+$ ]] && [ "${line_num}" -gt 1 ]; then
+      prev_line="$(sed -n "$((line_num - 1))p" "${REPO_ROOT}/${src_file}" 2>/dev/null || true)"
+      if printf '%s' "${prev_line}" | grep -q 'qa-gitignore-test-ok'; then
+        continue
+      fi
+    fi
+    violations+=("${src_file}:${line_num}:${pattern} -> ${matched_path}")
+  done <<<"${check_out}"
+
+  if [ "${#violations[@]}" -gt 0 ]; then
+    printf '❌ [QA-GITIGNORE-TEST-01] Se detectaron %s prueba(s) o script(s) silenciados por .gitignore:\n' "${#violations[@]}"
+    local v=""
+    for v in "${violations[@]}"; do
+      printf '  - %s\n' "${v}"
+    done
+    printf '  💡 Ancla patrones de artefactos en raíz (ej. /sbom*.json), añade negación explícita (ej. !test/*.bats) o comenta "# qa-gitignore-test-ok" en la línea previa si es intencional.\n'
+    return 1
+  fi
+  return 0
+}
+
 gate_10_doc_and_test_sync() {
+  check_gitignored_tests_parity || return 1
+
   local all_changed
   local raw_code_candidates
   local code_changes

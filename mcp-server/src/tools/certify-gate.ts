@@ -43,6 +43,7 @@ import {
   validateBilingualRoadmapFiles,
   validateSingleRoadmapFile,
 } from './certifyHelpers.js';
+import { checkIgnoredTestsParity } from './certifyGitignoreParity.js';
 import {
   type CertifyBackendRoute,
   evaluateDjangoOrmParity,
@@ -1853,6 +1854,7 @@ function mapCheckStatusesToBooleans(
     unit_evidence_verified: checkStatuses.unit_evidence_verified === GATE_STATUS_PASSED,
     security_stig_owasp_clean: checkStatuses.security_stig_owasp_clean === GATE_STATUS_PASSED,
     documentation_synced: checkStatuses.documentation_synced === GATE_STATUS_PASSED,
+    zero_ignored_tests: checkStatuses.zero_ignored_tests === GATE_STATUS_PASSED,
   };
   if (checkStatuses.red_green_evidence_verified !== undefined) {
     mapped.red_green_evidence_verified =
@@ -1878,6 +1880,7 @@ const ALL_GATE_CHECK_KEYS = [
   'unit_evidence_verified',
   'security_stig_owasp_clean',
   'documentation_synced',
+  'zero_ignored_tests',
 ] as const;
 
 async function buildMissingDirCertifyResult(
@@ -1957,6 +1960,8 @@ const SKIPPED_CHECK_REMEDIATIONS: Readonly<Record<string, string>> = Object.free
   red_green_evidence_verified:
     'Sin cambios pendientes de código o tier starter; ejecuta `run_ephemeral_qa(stage="unit", expect_red=true)` seguido del fix y `run_ephemeral_qa(stage="unit")` en Docker.',
   zero_unmerged_examples: 'Omitido en repositorio fuente de blueprints (`allow_unmerged_examples=true`).',
+  zero_ignored_tests:
+    'Workspace sin repositorio Git detectado o Git no disponible; inicializa Git y valida que `.gitignore` no oculte pruebas ni scripts (`QA-GITIGNORE-TEST-01`).',
 });
 
 const EVOLUTION_REMINDER_TEXT =
@@ -2035,6 +2040,7 @@ export async function certify11xGate(
     tierCtx
   );
   const docCheck = checkDocumentationSync(resolvedPath, tierCtx);
+  const ignoredTestsCheck = checkIgnoredTestsParity(resolvedPath, options?.execFileSyncFn);
 
   throwIfCertifyAborted(signal);
   const securityAudit = await auditSecurityStigOwasp(resolvedPath);
@@ -2055,6 +2061,7 @@ export async function certify11xGate(
     unit_evidence_verified: unitEvidence.status,
     security_stig_owasp_clean: securityBlockers.length === 0 ? GATE_STATUS_PASSED : GATE_STATUS_FAILED,
     documentation_synced: docCheck.status,
+    zero_ignored_tests: ignoredTestsCheck.status,
   };
   const redGreenBlockers = appendOptionalRedGreenStatus(checkStatuses, redGreenEvidence);
 
@@ -2078,6 +2085,7 @@ export async function certify11xGate(
     ...redGreenBlockers,
     ...securityBlockers,
     ...docCheck.blockers,
+    ...ignoredTestsCheck.blockers,
     ...strictBlockers,
   ];
 

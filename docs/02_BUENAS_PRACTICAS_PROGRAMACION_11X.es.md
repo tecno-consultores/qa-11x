@@ -296,6 +296,26 @@ Durante auditorías de pipelines reales bajo **Regla Cero**, se identificaron do
    HOST_PWD ?= $(CURDIR)
    ```
 
+### 5.4. Compuerta de Paridad Anti-Pruebas Ignoradas (`QA-GITIGNORE-TEST-01`)
+
+Los patrones amplios sin anclaje en `.gitignore` (como `sbom*`, `coverage*`, `zap-report*` o `trivy-results*`) pueden ocultar silenciosamente suites de pruebas o scripts operativos recién creados (por ejemplo, `test/sbom_and_infra.bats` o `tests/coverage_suite/test_metrics.py`). Como el archivo sí existe físicamente en el disco local del desarrollador, las suites Docker locales aprueban (`>= 95%` de cobertura) y `git status` normal lo omite por completo; sin embargo, en GitHub Actions el checkout carece del archivo no rastreado y el pipeline falla por pruebas ausentes o caída de cobertura.
+
+1. **Anclaje en Raíz con Extensiones o Negaciones Explícitas:** Acote siempre las reglas de artefactos en `.gitignore` con anclaje en raíz y extensiones explícitas (`/sbom-*.cdx.json`, `/trivy-results*.json`) o acompañe los patrones amplios con negaciones explícitas (`!test/*.bats`, `!tests/**`).
+2. **Verificación Determinista Pre-Commit:** Tanto `certify_11x_gate` (`zero_ignored_tests`) como el Gate 10 de `.agents/scripts/certify_task_completion.sh` auditan las entradas ignoradas en todo el repositorio (incluyendo sub-stacks de monorepos y subdirectorios ignorados no canónicos) y confirman el origen exacto de la regla con `git check-ignore -v --no-index --stdin` (bloqueando solo reglas de archivos `.gitignore` del repositorio mientras respeta exclusiones personales de `.git/info/exclude`, ignores globales y el comentario `# qa-gitignore-test-ok` ubicado en la línea inmediatamente previa a una regla `.gitignore` intencional):
+   ```bash
+   # ❌ ANTIPATRÓN (glob amplio sin anclaje oculta silenciosamente test/sbom_and_infra.bats)
+   sbom*
+
+   # ✔️ PATRÓN 11X (extensiones de artefactos ancladas en raíz o negación explícita de pruebas)
+   /sbom-*.cdx.json
+   /trivy-results*.json
+   !test/*.bats
+
+   # Diagnóstico local determinista (repositorio completo + línea exacta de .gitignore)
+   git -c core.quotepath=false status --ignored --porcelain
+   git -c core.quotepath=false check-ignore -v --no-index test/sbom_and_infra.bats
+   ```
+
 ---
 
 ## 6. Manejo de Errores No Destructivo en Frontend

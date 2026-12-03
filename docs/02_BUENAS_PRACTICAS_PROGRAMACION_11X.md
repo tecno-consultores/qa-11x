@@ -296,6 +296,26 @@ During audits of real pipelines under **Rule Zero**, two frequent failures surfa
    HOST_PWD ?= $(CURDIR)
    ```
 
+### 5.4. Anti-Ignored-Test Parity Gate (`QA-GITIGNORE-TEST-01`)
+
+Unanchored broad artifact patterns in `.gitignore` (such as `sbom*`, `coverage*`, `zap-report*`, or `trivy-results*`) can silently swallow newly created test suites or operational scripts (for example, `test/sbom_and_infra.bats` or `tests/coverage_suite/test_metrics.py`). Because the file physically exists on the developer's local disk, local Docker QA suites pass (`>= 95%` coverage) and standard `git status` omits it completely — yet GitHub Actions checks out the repository without the untracked file and fails CI due to missing suites or coverage drop.
+
+1. **Root-Anchored Extensions or Explicit Negations:** Always constrain artifact rules in `.gitignore` with root anchors and explicit extensions (`/sbom-*.cdx.json`, `/trivy-results*.json`) or pair broad patterns with explicit negations (`!test/*.bats`, `!tests/**`).
+2. **Deterministic Pre-Commit Verification:** Both `certify_11x_gate` (`zero_ignored_tests`) and Gate 10 of `.agents/scripts/certify_task_completion.sh` inspect ignored entries across the entire repository (including monorepo sub-stacks and non-canonical ignored subdirectories) and verify rule provenance with `git check-ignore -v --no-index --stdin` (failing only on repository `.gitignore` rules while honoring personal `.git/info/exclude`, global ignores, and explicit `# qa-gitignore-test-ok` comments placed on the line immediately preceding an intentional `.gitignore` rule):
+   ```bash
+   # ❌ ANTI-PATTERN (broad unanchored glob silently hides test/sbom_and_infra.bats)
+   sbom*
+
+   # ✔️ 11X PATTERN (root-anchored artifact extensions or explicit test negation)
+   /sbom-*.cdx.json
+   /trivy-results*.json
+   !test/*.bats
+
+   # Deterministic local diagnostic (full repository + exact .gitignore line)
+   git -c core.quotepath=false status --ignored --porcelain
+   git -c core.quotepath=false check-ignore -v --no-index test/sbom_and_infra.bats
+   ```
+
 ---
 
 ## 6. Non-Destructive Error Handling in Frontend

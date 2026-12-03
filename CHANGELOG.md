@@ -8,6 +8,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+### Added
+* **Anti-Ignored-Test Parity Gate (`QA-GITIGNORE-TEST-01`) (`mcp-server/src/tools/{certifyGitignoreParity,certify-gate}.ts`, `mcp-server/src/types.ts`, `.agents/scripts/certify_task_completion.sh`, `.agents/skills/qa-11x-docker-certifier/SKILL.md`, `docs/02_BUENAS_PRACTICAS_PROGRAMACION_11X.{md,es.md}`, `.gitignore`, `mcp-server/tests/certify-gate.unit.ts`, `tests/bats/test_repo_scripts.bats`, `mcp-server/test/mcp_cli_test.feature`):**
+  * Added the `zero_ignored_tests` check to `certify_11x_gate` (`certifyGitignoreParity.ts`) and a matching pre-check at the start of Gate 10 in `certify_task_completion.sh` to detect polyglot test suites (`*.bats`, `*.feature`, `*.{unit,int,spec,test,e2e}.*`, `test_*.{py,php}`, `*_test.{py,go,dart,rs}`, `*Test.php`, `*{Test,Tests,IT,ITCase}.{java,kt}`, `*{Test,Tests}.cs`, `tests/**/*.rs`) and `*.sh` scripts silently excluded by repository `.gitignore` patterns across root and monorepo sub-paths (including non-canonical ignored subdirectories), cross-checking rule provenance via `git check-ignore -v --no-index --stdin` to report exact `<source>:<line>:<pattern>` remediations while preserving `.git/info/exclude`, global developer ignores, canonical cache/build directories, and `# qa-gitignore-test-ok` exemptions.
+  * Tightened root `.gitignore` from unanchored `trivy-results*` to `/trivy-results*.{json,sarif,txt}` and documented `QA-GITIGNORE-TEST-01` across `qa-11x-docker-certifier/SKILL.md` and bilingual `docs/02_BUENAS_PRACTICAS_PROGRAMACION_11X.{md,es.md}` (§5.4).
+
 ### Changed
 * **Visible 15-Column × 17-Environment Testing Tools Matrix (`README.md`, `README.es.md`):** Restored the original inline (uncollapsed) presentation of the 15-column Testing Tools Matrix across all 17 environments (removing the `<details>` wrapper introduced in `v3.13.0`) and aligned the 5 polyglot stack rows (`dotnet/`, `java/`, `go/`, `flutter/`, `rust/`) plus image/directory summaries with their live `Makefile.example` tooling (`EF Core`, `Flyway/Liquibase`, `go vet` + `cyclop <= 5` + `gocognit <= 15` + `goose/migrate/sqlc` + `cyclonedx-gomod`, `dart analyze --fatal-infos --fatal-warnings` + `Semantics` a11y + `Trivy CycloneDX SBOM`, and `cargo-deny` + `cargo-cyclonedx` + `SQLx/Diesel`).
 

@@ -733,6 +733,7 @@ export interface CertifyGateResult {
     red_green_evidence_verified?: boolean;
     security_stig_owasp_clean: boolean;
     documentation_synced: boolean;
+    zero_ignored_tests?: boolean;
   };
   check_statuses?: Record<string, GateCheckStatus>;
   skipped_checks?: string[];

@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0.0",
   "blueprint_version": "3.15.0",
-  "generated_at_utc": "2026-12-02T20:46:35Z",
+  "generated_at_utc": "2026-12-03T15:36:21Z",
   "repository": "tecno-consultores/qa-11x",
   "default_branch": "main",
   "raw_base_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main",
@@ -1521,8 +1521,8 @@
       "path": ".agents/scripts/certify_task_completion.sh",
       "target_name": ".agents/scripts/certify_task_completion.sh",
       "merge_strategy": "overwrite_executable",
-      "sha256": "4d0c739acbfa24334818fce569a5d19eea1231a4265b615b9a526d54133d4cc9",
-      "size_bytes": 39574
+      "sha256": "ef869ff1968af68f73b98d5ffefd758335a4fdacb4c3943c6b8625d83fd1b389",
+      "size_bytes": 43931
     },
     {
       "path": ".agents/scripts/checkpoint_ctl.py",
@@ -1815,8 +1815,8 @@
       "path": ".agents/skills/qa-11x-docker-certifier/SKILL.md",
       "target_name": ".agents/skills/qa-11x-docker-certifier/SKILL.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "7ba6c6a70aa8895e6ff837bfc1d6502f12eeb317db37f5317d665b0ea0a7a775",
-      "size_bytes": 16495
+      "sha256": "0056d2fdd8dc1ecb47c646793c6adc3efd26a96e29b6a451392b19c09dd7b197",
+      "size_bytes": 17431
     },
     {
       "path": ".agents/skills/qa-11x-llm-evaluator/SKILL.md",
@@ -1990,7 +1990,7 @@
       "path": "catalogs/skillsllm-manifest.json",
       "target_name": "catalogs/skillsllm-manifest.json",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "a8ad82ae6325cfab91766940ddb6625ea6b4ab290dd2052014d96f24873e4d84",
+      "sha256": "58bb3a82ed4c7495164775c1c6f750cc9082e8716a7bf02361a41ef5db746c76",
       "size_bytes": 12175
     },
     {
