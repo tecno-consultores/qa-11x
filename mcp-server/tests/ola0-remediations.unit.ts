@@ -277,13 +277,17 @@ describe('Ola 0 Remediations — Active Bugs & Security Regression Suite', () =>
     fs.mkdirSync(path.join(z0, 'trip_point_0_type')); // directory causes EISDIR in readZoneCriticalCelsius
     writeFile(path.join(z0, 'trip_point_1_type'), 'critical');
     fs.mkdirSync(path.join(z0, 'trip_point_1_temp')); // directory causes EISDIR on readFileSync
-    const pre = runPreFlightDockerGuards(tmp, { platform: 'linux', thermalBaseDir: thermalDir });
+    const meminfoPath = path.join(tmp, 'meminfo');
+    writeFile(meminfoPath, 'MemTotal:       16000000 kB\nMemAvailable:    8000000 kB\n');
+    const pre = runPreFlightDockerGuards(tmp, { platform: 'linux', thermalBaseDir: thermalDir, meminfoPath });
     expect(pre.blocked).toBe(false);
     const badThermalDir = path.join(tmp, 'thermal-unreadable');
     fs.mkdirSync(badThermalDir, { recursive: true });
     fs.chmodSync(badThermalDir, 0o000);
     try {
-      expect(runPreFlightDockerGuards(tmp, { platform: 'linux', thermalBaseDir: badThermalDir }).blocked).toBe(false);
+      expect(
+        runPreFlightDockerGuards(tmp, { platform: 'linux', thermalBaseDir: badThermalDir, meminfoPath }).blocked
+      ).toBe(false);
     } finally {
       fs.chmodSync(badThermalDir, 0o700);
     }
