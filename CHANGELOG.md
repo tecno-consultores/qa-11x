@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+### Changed
+* **At-a-Glance Stack & Framework Compatibility (`README.{md,es.md}`, `mcp-server/README.{md,es.md}`):** Added a concise bilingual *"Supported Environments & Frameworks (At a Glance)"* section immediately after Prerequisites covering all 15 stacks, explicit framework boundaries (`Hono` HTTP/OpenAPI, `Nuxt 3–4 / Nitro`, `$0` offline vs. live AI Evals), host prerequisites, and stack-agnostic `--tier starter` capabilities without introducing duplicate tables.
+
 ---
 
 ## [3.16.0] - 2026-12-03

@@ -48,6 +48,18 @@ npx -y @sinfallas/mcp-qa-11x@latest quickstart --tier enterprise --lang en --dry
 
 * **Node.js `>= 24.0.0`** y un demonio **Docker Engine** activo (`Rule Zero` es innegociable: `qa-11x doctor` falla con `exit 1` si Docker falta o está detenido; los escáneres SAST/SCA externos como `Semgrep`, `Trivy` y `CodeQL` sin un MCP compañero activo también corren exclusivamente en contenedores efímeros no-root `--rm --restart=no --network none`). Consulta [`docs/docker-troubleshooting.es.md`](docs/docker-troubleshooting.es.md) y [`TESTING.es.md`](TESTING.es.md).
 
+### Entornos y Frameworks Soportados (De un Vistazo)
+
+Verifica la autodetección sobre tu repositorio en 10 segundos con `npx -y @sinfallas/mcp-qa-11x@latest quickstart --dry-run`:
+
+* **Backend Python (`sinfallas/base-python-uv`):** FastAPI (asíncrono + PostgreSQL 17 FORCE RLS + Alembic), Pytest, Django / DRF (paridad ORM y rutas) y Flask (paridad de Blueprints y rutas).
+* **Backend Node.js / TypeScript (`sinfallas/base-node-ionic`):** Express.js, Fastify, NestJS, Koa y Hono (**HTTP/OpenAPI**; excluye RPC tipado `hc<AppType>()`).
+* **Frontend y SSR (`sinfallas/base-node-ionic`):** Vue 3, Nuxt 3–4 / Nitro (`server/api/**` + hidratación SSR), React, Next.js (App Router / RSC), Angular y SvelteKit.
+* **Enterprise y Sistemas:** PHP 8.2–8.5 (Laravel y Symfony), C# / .NET 10–11 (ASP.NET Core + EF Core), Java 21/25 (Spring Boot, Maven y Gradle), Go 1.26/1.27 y Rust Stable.
+* **Móvil y DevOps:** Flutter 3.50 / Dart, Móvil Nativo/Híbrido (Android/iOS/Ionic/RN vía Appium 3 + WDIO v9) y Bash / POSIX (`BATS-core`, `ShellCheck`, `kcov`).
+* **IA Agéntica y Rescate de Prototipos (`sinfallas/base-python-uv`):** Adaptadores offline de trazas a `$0` y reglas SAST (`SEC-03`/`SEC-07`) para LangChain, LangGraph, LlamaIndex, CrewAI y AutoGen (más red-teaming DeepEval / Promptfoo bajo demanda) y Vibe-Rescue en 5 etapas (Bolt.new, Lovable, v0, Replit).
+* **Cualquier Otro Stack (`--tier starter`):** Incluso sin blueprint dedicado, cualquier repositorio Git con Docker obtiene escaneo de secretos, Trivy IaC/FS, 39 reglas estáticas STIG/OWASP, Graphify AST blast-radius, validación FINOS CALM y `QA-GIT-GATE-01`. Consulta la [Matriz Completa de Herramientas de Pruebas (17 Entornos)](#-matriz-de-herramientas-de-pruebas) más abajo.
+
 ### Compuerta Proporcional en Pull Requests (GitHub Actions)
 
 Integra la Composite Action endurecida [`.github/actions/qa-11x-pr-check/action.yml`](.github/actions/qa-11x-pr-check/action.yml) en tus flujos de PR (publica automáticamente un resumen ejecutivo en `$GITHUB_STEP_SUMMARY`; opcionalmente activa `comment-on-pr: 'true'` con `pull-requests: write` para comentarios *sticky* en el PR):

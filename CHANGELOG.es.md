@@ -8,6 +8,9 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 
 ## [Unreleased]
 
+### Cambiado
+* **Compatibilidad de Entornos y Frameworks De un Vistazo (`README.{md,es.md}`, `mcp-server/README.{md,es.md}`):** Añadida una sección bilingüe concisa *"Entornos y Frameworks Soportados (De un Vistazo)"* inmediatamente después de Prerrequisitos cubriendo los 15 stacks, alcances explícitos (`Hono` HTTP/OpenAPI, `Nuxt 3–4 / Nitro`, AI Evals offline a `$0` vs. en vivo), requisitos del host y capacidades agnósticas `--tier starter` sin duplicar tablas.
+
 ---
 
 ## [3.16.0] - 2026-12-03

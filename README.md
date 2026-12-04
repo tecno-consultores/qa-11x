@@ -48,6 +48,18 @@ npx -y @sinfallas/mcp-qa-11x@latest quickstart --tier enterprise --lang es --dry
 
 * **Node.js `>= 24.0.0`** and an active **Docker Engine** (`Rule Zero` is non-negotiable: `qa-11x doctor` fails hard with `exit 1` if Docker is missing or stopped; external SAST/SCA scanners like `Semgrep`, `Trivy`, and `CodeQL` without a live Companion MCP also execute strictly inside non-root ephemeral containers `--rm --restart=no --network none`). See [`docs/docker-troubleshooting.md`](docs/docker-troubleshooting.md) and [`TESTING.md`](TESTING.md).
 
+### Supported Environments & Frameworks (At a Glance)
+
+Verify auto-detection on your repository in 10 seconds with `npx -y @sinfallas/mcp-qa-11x@latest quickstart --dry-run`:
+
+* **Python Backend (`sinfallas/base-python-uv`):** FastAPI (async + PostgreSQL 17 FORCE RLS + Alembic), Pytest, Django / DRF (ORM & route parity), and Flask (Blueprint & route parity).
+* **Node.js / TypeScript Backend (`sinfallas/base-node-ionic`):** Express.js, Fastify, NestJS, Koa, and Hono (**HTTP/OpenAPI**; excludes typed RPC `hc<AppType>()`).
+* **Frontend & SSR (`sinfallas/base-node-ionic`):** Vue 3, Nuxt 3–4 / Nitro (`server/api/**` + SSR hydration), React, Next.js (App Router / RSC), Angular, and SvelteKit.
+* **Enterprise & Systems:** PHP 8.2–8.5 (Laravel & Symfony), C# / .NET 10–11 (ASP.NET Core + EF Core), Java 21/25 (Spring Boot, Maven & Gradle), Go 1.26/1.27, and Rust Stable.
+* **Mobile & DevOps:** Flutter 3.50 / Dart, Native/Hybrid Mobile (Android/iOS/Ionic/RN via Appium 3 + WDIO v9), and Bash / POSIX (`BATS-core`, `ShellCheck`, `kcov`).
+* **Agentic AI & Prototype Rescue (`sinfallas/base-python-uv`):** Offline `$0` trace adapters & SAST guardrails (`SEC-03`/`SEC-07`) for LangChain, LangGraph, LlamaIndex, CrewAI, and AutoGen (plus on-demand DeepEval / Promptfoo red-teaming), and 5-stage Vibe-Rescue (Bolt.new, Lovable, v0, Replit).
+* **Any Other Stack (`--tier starter`):** Even without a dedicated stack blueprint, any Git repository with Docker gets secret scanning, Trivy IaC/FS, 39 static STIG/OWASP rules, Graphify AST blast-radius, FINOS CALM validation, and `QA-GIT-GATE-01`. See the full [17-Environment Testing Tools Matrix](#-testing-tools-matrix) below.
+
 ### Add Proportional PR Protection to GitHub Actions
 
 Use the hardened composite action [`.github/actions/qa-11x-pr-check/action.yml`](.github/actions/qa-11x-pr-check/action.yml) in your pull-request workflow (automatically posts an executive summary to `$GITHUB_STEP_SUMMARY`; optionally set `comment-on-pr: 'true'` with `pull-requests: write` for sticky PR comments):

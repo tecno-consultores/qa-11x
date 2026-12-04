@@ -41,6 +41,18 @@ npx -y @sinfallas/mcp-qa-11x@latest install-skill --init-agents --include-script
 
 > **Prerequisites:** **Node.js `>= 24.0.0`** and an active **Docker Engine** (**mandatory physical prerequisite** under `Rule Zero`: `qa-11x doctor` fails hard with `exit 1` if the Docker daemon is missing or stopped, and any delegated external CLI scanner such as `Semgrep`, `Trivy`, or `CodeQL` runs strictly inside non-root ephemeral containers `--rm --restart=no --network none` serialized under `QA_MAX_CONCURRENT_CONTAINERS=1`).
 
+### Supported Environments & Frameworks (At a Glance)
+
+Verify auto-detection on your repository in 10 seconds with `npx -y @sinfallas/mcp-qa-11x@latest quickstart --dry-run`:
+
+- **Python Backend (`sinfallas/base-python-uv`):** FastAPI (async + PostgreSQL 17 FORCE RLS + Alembic), Pytest, Django / DRF (ORM & route parity), and Flask (Blueprint & route parity).
+- **Node.js / TypeScript Backend (`sinfallas/base-node-ionic`):** Express.js, Fastify, NestJS, Koa, and Hono (**HTTP/OpenAPI**; excludes typed RPC `hc<AppType>()`).
+- **Frontend & SSR (`sinfallas/base-node-ionic`):** Vue 3, Nuxt 3–4 / Nitro (`server/api/**` + SSR hydration), React, Next.js (App Router / RSC), Angular, and SvelteKit.
+- **Enterprise & Systems:** PHP 8.2–8.5 (Laravel & Symfony), C# / .NET 10–11 (ASP.NET Core + EF Core), Java 21/25 (Spring Boot, Maven & Gradle), Go 1.26/1.27, and Rust Stable.
+- **Mobile & DevOps:** Flutter 3.50 / Dart, Native/Hybrid Mobile (Android/iOS/Ionic/RN via Appium 3 + WDIO v9), and Bash / POSIX (`BATS-core`, `ShellCheck`, `kcov`).
+- **Agentic AI & Prototype Rescue (`sinfallas/base-python-uv`):** Offline `$0` trace adapters & SAST guardrails (`SEC-03`/`SEC-07`) for LangChain, LangGraph, LlamaIndex, CrewAI, and AutoGen (plus on-demand DeepEval / Promptfoo red-teaming), and 5-stage Vibe-Rescue (Bolt.new, Lovable, v0, Replit).
+- **Any Other Stack (`--tier starter`):** Even without a dedicated blueprint, any Git repository with Docker gets secret scanning, Trivy IaC/FS, 39 static STIG/OWASP rules, Graphify AST blast-radius, FINOS CALM validation, and `QA-GIT-GATE-01`.
+
 Available CLI commands & flags (**13 CLI subcommands**):
 - `quickstart [dir] [-T|--tier starter|standard|enterprise] [--lang|-l auto|en|es] [--agents|-a auto|all|<csv>] [--ci github|none] [--governance-docs <csv|all|core>] [--decline-governance-docs <csv>] [--bilingual-mirrors] [--force|-f] [--dry-run] [--json] [--help|-h]` — Auto-detects stack (FastAPI, Python / Pytest / Django & DRF / Flask, Node — Express.js / Fastify / NestJS / Koa / Hono HTTP/OpenAPI, Vue 3 / Nuxt 3–4 Nitro, React / Next.js App Router / Angular / SvelteKit, PHP / Laravel & Symfony, Bash, Mobile, AI Evals — LangChain / LangGraph / LlamaIndex / CrewAI / AutoGen, Vibe, .NET, Java, Go, Flutter, Rust), prompts for tier on interactive TTY (defaulting to `standard` non-interactively), writes `.qa-11x.json` v3, scaffolds QA-11X configs, and optionally generates contextual governance templates without overwriting existing files.
 - `install-skill` (alias: `install`) `[--target|-t auto|workspace|antigravity|gemini-cli|claude|cursor|windsurf|codex|hermes|opencode|copilot|agents|all] [--lang|-l auto|en|es] [--agents|-a auto|all|<csv>] [--project-path|--dir|-p <dir>] [--init-agents] [--include-scripts] [--reconcile] [--dry-run] [--help|-h]` — Defaults to `--target auto` and `--lang auto` when `--init-agents` is set; runs in safe global `$HOME` mode when invoked from `$HOME` without explicit `--project-path`/`--dir`/`-p` (installing global skills only and skipping project writes, while explicit `-p ~`/`--dir ~` stays blocked by `SEC-PATH-01`).
