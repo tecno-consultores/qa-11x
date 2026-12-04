@@ -302,6 +302,13 @@ describe('Hito 38: Flask & 5 Agentic AI Frameworks (Zero-New-Image)', () => {
       },
     });
     expect(guarded.blocked).toBe(false);
+
+    // Regression guard: aiTraceAdapters must remain strictly acyclic (never import evaluateAgentTrajectory)
+    const adapterSrc = fs.readFileSync(
+      path.resolve(import.meta.dirname, '../src/tools/aiTraceAdapters.ts'),
+      'utf8'
+    );
+    expect(adapterSrc).not.toContain('evaluateAgentTrajectory');
   });
 
   it('enforces SEC-03 AI RCE sinks and SEC-07 Flask debug=True + LangGraph HIGH recursion_limit', async () => {

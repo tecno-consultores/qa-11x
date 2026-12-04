@@ -18,9 +18,12 @@ import {
 import { acquireDockerSlotLock } from './ephemeral-runner/dockerGuardrails.js';
 import {
   normalizeRawAiTrace,
+  type AgentTrajectoryStep,
   type AiTraceFormat,
   type DetectedAiTraceFormat,
 } from './aiTraceAdapters.js';
+
+export type { AgentTrajectoryStep } from './aiTraceAdapters.js';
 
 export const DEFAULT_TRAJECTORY_TEST_PATH = 'ai-evals/rag/test_rag_faithfulness.py';
 export const MIN_TRAJECTORY_SCORE = 0.9;
@@ -101,16 +104,6 @@ export type TrajectoryViolationCode =
   | 'HALLUCINATION_THRESHOLD_EXCEEDED'
   | 'MISSING_CREDENTIALS'
   | 'LIVE_EXECUTION_FAILED';
-
-export interface AgentTrajectoryStep {
-  tool: string;
-  args?: unknown;
-  status?: 'passed' | 'failed' | 'error';
-  output?: string;
-  retries?: number;
-  compiled?: boolean;
-  durationMs?: number;
-}
 
 export interface EvaluateAgentTrajectoryArgs {
   mode?: TrajectoryMode;

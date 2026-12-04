@@ -1,7 +1,15 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)
 
-import type { AgentTrajectoryStep } from './evaluateAgentTrajectory.js';
+export interface AgentTrajectoryStep {
+  tool: string;
+  args?: unknown;
+  status?: 'passed' | 'failed' | 'error';
+  output?: string;
+  retries?: number;
+  compiled?: boolean;
+  durationMs?: number;
+}
 
 export type AiTraceFormat =
   | 'auto'
