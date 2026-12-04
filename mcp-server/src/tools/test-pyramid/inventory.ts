@@ -8,6 +8,7 @@ import type {
   UntestedApiEndpoint,
   UntestedUiView,
 } from '../../types.js';
+import { extractFastifyRoutesWithHandled } from '../certifyFastifyParity.js';
 import { pickAt } from '../../utils/diagnosticFormatter.js';
 import {
   POLYGLOT_CS_JVM_TEST_RE,
@@ -922,20 +923,15 @@ function parseFileEndpoints(
   return untested;
 }
 
+const ENTRY_ROUTE_BASENAMES = ['main.py', 'app.py', 'app.ts', 'app.js', 'server.ts', 'server.js'] as const;
+
 function isCandidateApiRouteFile(f: string): boolean {
   if (isNonProductionCandidate(f)) return false;
-  if (/(?:routers?|api|routes|controllers?|blueprints?|views)/i.test(f)) return true;
+  if (/(?:routers?|api|routes|controllers?|blueprints?|views|plugins?)/i.test(f)) return true;
   if (/(?:^|\/)server\/(?:api|routes)\/.*\.[cm]?[jt]sx?$/i.test(f)) return true;
   if (/(?:^|\/)app\/.*\/route\.[cm]?[jt]sx?$/i.test(f)) return true;
   if (f.endsWith('urls.py')) return true;
-  return (
-    f === 'main.py' ||
-    f.endsWith('/main.py') ||
-    f === 'app.py' ||
-    f.endsWith('/app.py') ||
-    f === 'app.ts' ||
-    f.endsWith('/app.ts')
-  );
+  return ENTRY_ROUTE_BASENAMES.some((name) => f === name || f.endsWith(`/${name}`));
 }
 
 export function findUntestedApiEndpoints(
@@ -954,8 +950,22 @@ export function findUntestedApiEndpoints(
     featureText += readFileContentSafe(projectPath, bddFile) + '\n';
   }
 
+  const absRouteFiles = routeFiles.map((f) => path.join(projectPath, f));
+  const fastifyParity = extractFastifyRoutesWithHandled(projectPath, absRouteFiles);
   const untested: UntestedApiEndpoint[] = [];
+  for (const route of fastifyParity.routes) {
+    if (route.ignoredInParity) continue;
+    if (!isEndpointCoveredInFeature(route.verb, route.path, featureText)) {
+      untested.push({
+        method: route.verb as 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
+        path: route.path,
+        source_file: route.relFile,
+        line: 1,
+      });
+    }
+  }
   for (const routeFile of routeFiles) {
+    if (fastifyParity.handledRelFiles.has(routeFile)) continue;
     const content = readFileContentSafe(projectPath, routeFile);
     if (content) {
       untested.push(...parseFileEndpoints(content, routeFile, featureText));

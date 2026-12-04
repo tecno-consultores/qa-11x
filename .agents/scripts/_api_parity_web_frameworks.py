@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)
 
-"""_api_parity_web_frameworks.py — Extractores Hito 39 (NestJS, Koa, Hono, Nitro)."""
+"""_api_parity_web_frameworks.py — Extractores NestJS, Koa, Hono, Fastify y Nitro."""
 
 from __future__ import annotations
 
@@ -76,9 +76,52 @@ _KOA_HONO_TOKENS = (
     "new KoaRouter(",
     ".prefix(",
     ".basePath(",
-    ".route(",
     ".openapi(",
 )
+_HONO_STR_ROUTE_RE = re.compile(r"\.route\(\s*['\"`]")
+
+_FASTIFY_MARKERS = (
+    "from 'fastify'",
+    'from "fastify"',
+    "require('fastify')",
+    'require("fastify")',
+    "FastifyInstance",
+    "FastifyPluginAsync",
+    "FastifyPluginCallback",
+    "autoPrefix",
+)
+_FASTIFY_CALL_MARKER_RE = re.compile(
+    r"\b(?:Fastify|fastify)\s*\(|\bfastify\.(?:register|route)\s*\("
+)
+_FASTIFY_CTOR_RE = re.compile(
+    r"\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:Fastify|fastify)\s*\("
+)
+_FASTIFY_INSTANCE_PARAM_RE = re.compile(r"\b([A-Za-z_$][\w$]*)\s*:\s*FastifyInstance\b")
+_FASTIFY_EXPORTED_FN_RE = re.compile(
+    r"\bexport\s+(?:default\s+)?(?:async\s+)?function\s+"
+    r"[A-Za-z_$]?[\w$]*\s*\(\s*([A-Za-z_$][\w$]*)"
+)
+_FASTIFY_AUTO_PREFIX_RE = re.compile(
+    r"\bexport\s+(?:const|let|var)\s+autoPrefix\s*=\s*['\"`]([^'\"`\r\n]+)['\"`]"
+)
+_FASTIFY_REGISTER_RE = re.compile(r"\b[A-Za-z_$][\w$]*\.register\s*\(")
+_FASTIFY_FIRST_IDENT_RE = re.compile(r"^\s*([A-Za-z_$][\w$]*)\s*(?:,|\)|$)")
+_FASTIFY_INLINE_HEAD_RE = re.compile(
+    r"^\s*(?:async\s+)?(?:function\s*[A-Za-z_$]?[\w$]*\s*)?\(\s*([A-Za-z_$][\w$]*)"
+)
+_FASTIFY_PREFIX_PROP_RE = re.compile(r"\bprefix\s*:\s*['\"`]([^'\"`\r\n]+)['\"`]")
+_FASTIFY_SHORTHAND_RE = re.compile(
+    r"\b([A-Za-z_$][\w$]*)\.(get|post|put|patch|delete)"
+    r"(?:<[^>\r\n]{1,160}>)?\(\s*['\"`]([^'\"`\r\n]+)['\"`]",
+    re.IGNORECASE,
+)
+_FASTIFY_ROUTE_OBJ_RE = re.compile(r"\b([A-Za-z_$][\w$]*)\.route\s*\(\s*\{")
+_FASTIFY_URL_PROP_RE = re.compile(r"\burl\s*:\s*['\"`]([^'\"`\r\n]+)['\"`]")
+_FASTIFY_METHOD_SINGLE_RE = re.compile(r"\bmethod\s*:\s*['\"`]([A-Za-z]+)['\"`]")
+_FASTIFY_METHOD_ARRAY_RE = re.compile(r"\bmethod\s*:\s*\[([^\]]{1,120})\]")
+_FASTIFY_VERBS = frozenset({"GET", "POST", "PUT", "PATCH", "DELETE"})
+_FASTIFY_INLINE_KW = frozenset({"async", "function"})
+_FASTIFY_DEFAULT_RECVS = frozenset({"fastify", "app", "server"})
 
 
 def _line_no(text: str, pos: int) -> int:
@@ -363,8 +406,14 @@ def _collect_hono_mounts(
     return file_mounts, local_mounts
 
 
+def is_koa_or_hono_code(cleaned: str) -> bool:
+    return any(tok in cleaned for tok in _KOA_HONO_TOKENS) or bool(
+        _HONO_STR_ROUTE_RE.search(cleaned)
+    )
+
+
 def _is_koa_or_hono_file(cleaned: str, rel: str, file_mounts: dict[str, str]) -> bool:
-    return rel in file_mounts or any(tok in cleaned for tok in _KOA_HONO_TOKENS)
+    return rel in file_mounts or is_koa_or_hono_code(cleaned)
 
 
 def extract_koa_hono_routes_from_scope(
@@ -453,4 +502,317 @@ def extract_nuxt_nitro_routes_from_scope(
     routes: list[RawRouteTuple] = []
     for base_dir, base_pref in mounts:
         routes.extend(_extract_nitro_mount_dir(base_dir, base_pref, repo_root))
+    return routes
+
+
+def is_fastify_code(cleaned: str) -> bool:
+    return any(tok in cleaned for tok in _FASTIFY_MARKERS) or bool(
+        _FASTIFY_CALL_MARKER_RE.search(cleaned)
+    )
+
+
+def _step_delim_quote(ch: str, quote: str | None) -> tuple[str | None, bool]:
+    if quote is not None:
+        return (None if ch == quote else quote), True
+    if ch in ("'", '"', "`"):
+        return ch, True
+    return None, False
+
+
+def _find_delim_end(text: str, open_idx: int, open_ch: str, close_ch: str) -> int:
+    depth, quote, idx = 0, None, open_idx
+    limit = min(len(text), open_idx + 4000)
+    while idx < limit:
+        ch = text[idx]
+        if quote is not None and ch == "\\":
+            idx += 2
+            continue
+        quote, in_str = _step_delim_quote(ch, quote)
+        if not in_str:
+            depth += (1 if ch == open_ch else 0) - (1 if ch == close_ch else 0)
+            if depth == 0:
+                return idx
+        idx += 1
+    return limit - 1
+
+
+def _join_distinct_prefix(outer: str, inner: str) -> str:
+    if not outer:
+        return inner
+    if not inner or inner == outer or inner.startswith(f"{outer}/"):
+        return inner or outer
+    return join_url_paths(outer, inner)
+
+
+def _is_fastify_route_path(raw_path: str) -> bool:
+    return raw_path.startswith("/") or raw_path == "*"
+
+
+def _normalize_fastify_path(raw_path: str) -> str:
+    trimmed = raw_path.strip()
+    if trimmed in ("/*", "*"):
+        return "/{wildcard:path}"
+    if trimmed.endswith("/*"):
+        return f"{trimmed[:-2]}/{{wildcard:path}}"
+    return trimmed
+
+
+def _extract_register_prefix(body: str) -> str:
+    pm = _FASTIFY_PREFIX_PROP_RE.search(body)
+    return join_url_paths("/", pm.group(1)) if pm else ""
+
+
+def _scan_file_fastify_mounts(
+    rel: str, cleaned: str, imports: dict[str, str]
+) -> list[tuple[str, str, str]]:
+    found: list[tuple[str, str, str]] = []
+    for m in _FASTIFY_REGISTER_RE.finditer(cleaned):
+        open_p = m.end() - 1
+        close_p = _find_delim_end(cleaned, open_p, "(", ")")
+        body = cleaned[open_p + 1 : close_p]
+        first_m = _FASTIFY_FIRST_IDENT_RE.match(body)
+        sym = first_m.group(1) if first_m else ""
+        if sym and sym not in _FASTIFY_INLINE_KW and sym in imports:
+            found.append((rel, imports[sym], _extract_register_prefix(body)))
+    return found
+
+
+def _collect_fastify_file_mounts(
+    files: list[Path],
+    texts: dict[str, str],
+    known: dict[Path, str],
+) -> list[tuple[str, str, str]]:
+    mounts: list[tuple[str, str, str]] = []
+    for fpath in files:
+        rel = known[fpath.resolve()]
+        cleaned = texts[rel]
+        if is_fastify_code(cleaned) and ".register(" in cleaned:
+            imports = _collect_file_imports(fpath, cleaned, known)
+            mounts.extend(_scan_file_fastify_mounts(rel, cleaned, imports))
+    return mounts
+
+
+def _add_unique_pref(
+    file_prefs: dict[str, list[str]], rel: str, pref: str
+) -> bool:
+    bucket = file_prefs.setdefault(rel, [])
+    if pref in bucket:
+        return False
+    bucket.append(pref)
+    return True
+
+
+def _run_fastify_mount_hop(
+    mounts: list[tuple[str, str, str]], file_prefs: dict[str, list[str]]
+) -> bool:
+    changed = False
+    for owner, target, pref in mounts:
+        for owner_pref in file_prefs.get(owner, ()):
+            if owner_pref and _add_unique_pref(
+                file_prefs, target, _join_distinct_prefix(owner_pref, pref)
+            ):
+                changed = True
+    return changed
+
+
+def _seed_fastify_root_mounts(
+    mounts: list[tuple[str, str, str]],
+    mounted: set[str],
+    file_prefs: dict[str, list[str]],
+) -> None:
+    for owner, target, pref in mounts:
+        if owner not in mounted:
+            _add_unique_pref(file_prefs, target, pref)
+
+
+def _propagate_fastify_mounts(
+    mounts: list[tuple[str, str, str]],
+) -> tuple[dict[str, list[str]], set[str]]:
+    file_prefs: dict[str, list[str]] = {}
+    mounted: set[str] = {target for _, target, _ in mounts}
+    _seed_fastify_root_mounts(mounts, mounted, file_prefs)
+    for _ in range(4):
+        if not _run_fastify_mount_hop(mounts, file_prefs):
+            break
+    for _, target, pref in mounts:
+        if target not in file_prefs:
+            _add_unique_pref(file_prefs, target, pref)
+    return file_prefs, mounted
+
+
+def _collect_fastify_receivers(cleaned: str, is_mounted: bool) -> set[str]:
+    recvs = set(_FASTIFY_DEFAULT_RECVS)
+    recvs.update(m.group(1) for m in _FASTIFY_CTOR_RE.finditer(cleaned))
+    recvs.update(m.group(1) for m in _FASTIFY_INSTANCE_PARAM_RE.finditer(cleaned))
+    if is_mounted or "FastifyPlugin" in cleaned:
+        recvs.update(m.group(1) for m in _FASTIFY_EXPORTED_FN_RE.finditer(cleaned))
+    return recvs
+
+
+def _collect_fastify_inline_blocks(
+    cleaned: str,
+) -> list[tuple[int, int, str, str]]:
+    blocks: list[tuple[int, int, str, str]] = []
+    for m in _FASTIFY_REGISTER_RE.finditer(cleaned):
+        open_p = m.end() - 1
+        close_p = _find_delim_end(cleaned, open_p, "(", ")")
+        body = cleaned[open_p + 1 : close_p]
+        head = _FASTIFY_INLINE_HEAD_RE.match(body)
+        rel_brace = body.find("{")
+        if head and rel_brace >= 0:
+            open_b = open_p + 1 + rel_brace
+            close_b = _find_delim_end(cleaned, open_b, "{", "}")
+            pref = _extract_register_prefix(cleaned[close_b + 1 : close_p])
+            blocks.append((open_b, close_b, pref, head.group(1)))
+    return blocks
+
+
+def _resolve_fastify_prefixes_at(
+    idx: int,
+    recv: str,
+    scope: tuple[list[str], set[str], list[tuple[int, int, str, str]]],
+) -> list[str] | None:
+    base_prefs, recvs, blocks = scope
+    enclosing = [b for b in blocks if b[0] < idx < b[1]]
+    if recv not in recvs and not any(b[3] == recv for b in enclosing):
+        return None
+    inline_pref = ""
+    for _, _, blk_pref, _ in enclosing:
+        inline_pref = _join_distinct_prefix(inline_pref, blk_pref)
+    return list(
+        dict.fromkeys(_join_distinct_prefix(bp, inline_pref) for bp in base_prefs)
+    )
+
+
+def _parse_fastify_obj_verbs(obj_body: str) -> list[str]:
+    arr = _FASTIFY_METHOD_ARRAY_RE.search(obj_body)
+    if arr:
+        verbs = [
+            tok.upper()
+            for tok in _QUOTED_STR_RE.findall(arr.group(1))
+            if tok.upper() in _FASTIFY_VERBS
+        ]
+        return list(dict.fromkeys(verbs))
+    single = _FASTIFY_METHOD_SINGLE_RE.search(obj_body)
+    if single and single.group(1).upper() in _FASTIFY_VERBS:
+        return [single.group(1).upper()]
+    return []
+
+
+def _append_scoped_fastify(
+    routes: list[RawRouteTuple],
+    prefs: list[str],
+    verb: str,
+    meta: tuple[str, str, int],
+) -> None:
+    raw_path, rel, ln = meta
+    norm_sub = _normalize_fastify_path(raw_path)
+    for pref in prefs:
+        routes.append((verb, join_url_paths(pref, norm_sub), rel, ln, ln))
+
+
+def _extract_fastify_shorthand(
+    cleaned: str,
+    rel: str,
+    scope: tuple[list[str], set[str], list[tuple[int, int, str, str]]],
+) -> list[RawRouteTuple]:
+    routes: list[RawRouteTuple] = []
+    for m in _FASTIFY_SHORTHAND_RE.finditer(cleaned):
+        raw_path = m.group(3).strip()
+        prefs = (
+            _resolve_fastify_prefixes_at(m.start(), m.group(1), scope)
+            if _is_fastify_route_path(raw_path)
+            else None
+        )
+        if prefs is not None:
+            _append_scoped_fastify(
+                routes,
+                prefs,
+                m.group(2).upper(),
+                (raw_path, rel, _line_no(cleaned, m.start())),
+            )
+    return routes
+
+
+def _extract_fastify_route_objs(
+    cleaned: str,
+    rel: str,
+    scope: tuple[list[str], set[str], list[tuple[int, int, str, str]]],
+) -> list[RawRouteTuple]:
+    routes: list[RawRouteTuple] = []
+    for m in _FASTIFY_ROUTE_OBJ_RE.finditer(cleaned):
+        prefs = _resolve_fastify_prefixes_at(m.start(), m.group(1), scope)
+        if prefs is None:
+            continue
+        open_b = m.end() - 1
+        obj_body = cleaned[open_b : _find_delim_end(cleaned, open_b, "{", "}") + 1]
+        url_m = _FASTIFY_URL_PROP_RE.search(obj_body)
+        raw_path = url_m.group(1).strip() if url_m else ""
+        if not _is_fastify_route_path(raw_path):
+            continue
+        meta = (raw_path, rel, _line_no(cleaned, m.start()))
+        for verb in _parse_fastify_obj_verbs(obj_body):
+            _append_scoped_fastify(routes, prefs, verb, meta)
+    return routes
+
+
+def _build_fastify_base_prefixes(
+    cleaned: str, mount_prefs: list[str] | None
+) -> list[str]:
+    auto_m = _FASTIFY_AUTO_PREFIX_RE.search(cleaned)
+    auto_pref = join_url_paths("/", auto_m.group(1)) if auto_m else ""
+    outer_list = mount_prefs if mount_prefs else [""]
+    return list(
+        dict.fromkeys(_join_distinct_prefix(outer, auto_pref) for outer in outer_list)
+    )
+
+
+def _scan_single_fastify_file(
+    cleaned: str, rel: str, mount_prefs: list[str] | None, is_mounted: bool
+) -> list[RawRouteTuple]:
+    scope = (
+        _build_fastify_base_prefixes(cleaned, mount_prefs),
+        _collect_fastify_receivers(cleaned, is_mounted),
+        _collect_fastify_inline_blocks(cleaned),
+    )
+    return [
+        *_extract_fastify_shorthand(cleaned, rel, scope),
+        *_extract_fastify_route_objs(cleaned, rel, scope),
+    ]
+
+
+def extract_fastify_routes_with_handled(
+    scope_dirs: list[Path], repo_root: Path
+) -> tuple[list[RawRouteTuple], set[str]]:
+    files = list(_iter_filtered_files(scope_dirs, _NODE_EXTS))
+    if not files:
+        return [], set()
+    known = {f.resolve(): f.relative_to(repo_root).as_posix() for f in files}
+    texts = {
+        known[f.resolve()]: _strip_js_comments_keep_lines(
+            f.read_text(encoding="utf-8", errors="ignore")
+        )
+        for f in files
+    }
+    file_prefs, mounted = _propagate_fastify_mounts(
+        _collect_fastify_file_mounts(files, texts, known)
+    )
+    routes: list[RawRouteTuple] = []
+    handled: set[str] = set()
+    for fpath in files:
+        rel = known[fpath.resolve()]
+        cleaned = texts[rel]
+        is_mounted = rel in mounted
+        if is_fastify_code(cleaned) or is_mounted:
+            handled.add(rel)
+            routes.extend(
+                _scan_single_fastify_file(cleaned, rel, file_prefs.get(rel), is_mounted)
+            )
+    return routes, handled
+
+
+def extract_fastify_routes_from_scope(
+    scope_dirs: list[Path], repo_root: Path
+) -> list[RawRouteTuple]:
+    routes, _ = extract_fastify_routes_with_handled(scope_dirs, repo_root)
     return routes

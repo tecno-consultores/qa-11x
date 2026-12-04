@@ -63,6 +63,7 @@ import {
   isMultiFrameworkUiUnitFile,
   stripJsCommentsPreserveLines,
 } from './certifyFrameworkParity.js';
+import { extractFastifyRoutesWithHandled } from './certifyFastifyParity.js';
 import {
   extractFlaskRoutesFromFiles,
   extractKoaHonoRoutesFromFiles,
@@ -1083,11 +1084,15 @@ function checkZeroOrphanApiEndpoints(projectPath: string): GateCheckOutcome {
     collectFilesWithExtensions(d, ['.ts', '.tsx', '.vue', '.svelte', '.js', '.jsx', '.dart'])
   );
 
+  const fastifyParity = extractFastifyRoutesWithHandled(projectPath, backendFiles);
   const backendRoutes = dedupeCertifyRoutes([
-    ...backendFiles.flatMap((f) => extractBackendRoutesFromFile(projectPath, f)),
+    ...backendFiles
+      .filter((f) => !fastifyParity.handledRelFiles.has(path.relative(projectPath, f)))
+      .flatMap((f) => extractBackendRoutesFromFile(projectPath, f)),
     ...extractFlaskRoutesFromFiles(projectPath, backendFiles),
     ...extractNestJsRoutesFromFiles(projectPath, backendFiles),
     ...extractKoaHonoRoutesFromFiles(projectPath, backendFiles),
+    ...fastifyParity.routes,
     ...extractNuxtNitroRoutesFromFiles(projectPath, backendFiles),
     ...extractDjangoRoutesFromProject(projectPath),
   ]);

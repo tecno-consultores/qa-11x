@@ -7,6 +7,7 @@ import * as path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { runQuickstart } from '../src/cli/quickstart.js';
 import { guardToolCallInput } from '../src/security/promptGuard.js';
+import { resolveAllowedToolNames } from '../src/server/toolsetFilter.js';
 import { normalizeRawAiTrace } from '../src/tools/aiTraceAdapters.js';
 import { runAnalyzeEcosystemSpecs } from '../src/tools/analyzeEcosystemSpecs.js';
 import { certify11xGate } from '../src/tools/certify-gate.js';
@@ -19,6 +20,7 @@ import { evaluateAgentTrajectory } from '../src/tools/evaluateAgentTrajectory.js
 import { inspectProjectConfig } from '../src/tools/inspect-project.js';
 import { auditSecurityStigOwasp } from '../src/tools/security-auditor.js';
 import { auditTestPyramidGaps } from '../src/tools/test-pyramid-auditor.js';
+import { hasAiPythonToken } from '../src/utils/aiFrameworkTokens.js';
 
 const tempDirs: string[] = [];
 
@@ -383,5 +385,43 @@ describe('Hito 38: Flask & 5 Agentic AI Frameworks (Zero-New-Image)', () => {
       (f) => f.rule_id === 'SEC-07' && f.file === 'src/safe_graph.py'
     );
     expect(safeGraphFindings).toHaveLength(0);
+  });
+
+  it('activates AI evaluation tools in --toolset=auto for LangGraph pyproject, CrewAI requirements.txt, and promptfooconfig.yml (M1)', () => {
+    expect(hasAiPythonToken('')).toBe(false);
+    expect(hasAiPythonToken('flask==3.0.0')).toBe(false);
+    expect(hasAiPythonToken('LangGraph>=0.2.0')).toBe(true);
+
+    const langgraphDir = makeTempDir('qa11x-m1-langgraph-');
+    writeTree(langgraphDir, {
+      'pyproject.toml': '[project]\nname = "agent-app"\ndependencies = ["langgraph>=0.2.0"]\n',
+    });
+    const lgAllowed = resolveAllowedToolNames('auto', langgraphDir);
+    expect(lgAllowed?.has('evaluate_agent_trajectory')).toBe(true);
+    expect(lgAllowed?.has('run_llm_red_team')).toBe(true);
+
+    const crewDir = makeTempDir('qa11x-m1-crewai-');
+    writeTree(crewDir, {
+      'requirements.txt': 'flask==3.1.0\ncrewai>=0.80.0\n',
+    });
+    const crewAllowed = resolveAllowedToolNames('auto', crewDir);
+    expect(crewAllowed?.has('evaluate_agent_trajectory')).toBe(true);
+    expect(crewAllowed?.has('run_llm_red_team')).toBe(true);
+
+    const ymlDir = makeTempDir('qa11x-m1-pfyml-');
+    writeTree(ymlDir, {
+      'promptfooconfig.yml': 'providers: []\n',
+    });
+    const ymlAllowed = resolveAllowedToolNames('auto', ymlDir);
+    expect(ymlAllowed?.has('evaluate_agent_trajectory')).toBe(true);
+    expect(ymlAllowed?.has('run_llm_red_team')).toBe(true);
+
+    const plainDir = makeTempDir('qa11x-m1-plain-');
+    writeTree(plainDir, {
+      'requirements.txt': 'flask==3.1.0\n',
+    });
+    const plainAllowed = resolveAllowedToolNames('auto', plainDir);
+    expect(plainAllowed?.has('evaluate_agent_trajectory')).toBe(false);
+    expect(plainAllowed?.has('run_llm_red_team')).toBe(false);
   });
 });

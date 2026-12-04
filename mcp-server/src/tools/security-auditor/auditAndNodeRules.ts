@@ -400,6 +400,27 @@ export function isNonHttpNodeCliEntry(projectPath: string, relFile: string): boo
 }
 
 const SEC08_OSHP_SCAN_EXTS = new Set(['.py', '.ts', '.js', '.php', '.yaml', '.yml']);
+const SEC08_EXPLICIT_HEADER_MARKERS = [
+  'Strict-Transport-Security',
+  'Content-Security-Policy',
+  'X-Content-Type-Options',
+  'SECURE_HSTS_SECONDS',
+  'SECURE_CONTENT_TYPE_NOSNIFF',
+  'SecurityMiddleware',
+] as const;
+const SEC08_NODE_OSHP_MIDDLEWARE_RE =
+  /['"]@fastify\/helmet['"]|\bfastifyHelmet\b|\bhelmet\s*\(|\bsecureHeaders\s*\(/;
+const SEC08_CSP_DISABLED_RE = /\bcontentSecurityPolicy\s*:\s*false\b/;
+
+function hasValidOshpHeadersConfig(text: string): boolean {
+  if (SEC08_EXPLICIT_HEADER_MARKERS.some((marker) => text.includes(marker))) {
+    return true;
+  }
+  if (!SEC08_NODE_OSHP_MIDDLEWARE_RE.test(text)) {
+    return false;
+  }
+  return !SEC08_CSP_DISABLED_RE.test(text);
+}
 
 export function checkSec08Oshp(projectPath: string, allRelFiles: string[]): SecurityFinding[] {
   const prodFiles = allRelFiles.filter((f) => !isTestFilePath(f));
@@ -425,14 +446,7 @@ export function checkSec08Oshp(projectPath: string, allRelFiles: string[]): Secu
     const fullPath = path.join(projectPath, relFile);
     try {
       const text = fs.readFileSync(fullPath, 'utf8');
-      if (
-        text.includes('Strict-Transport-Security') ||
-        text.includes('Content-Security-Policy') ||
-        text.includes('X-Content-Type-Options') ||
-        text.includes('SECURE_HSTS_SECONDS') ||
-        text.includes('SECURE_CONTENT_TYPE_NOSNIFF') ||
-        text.includes('SecurityMiddleware')
-      ) {
+      if (hasValidOshpHeadersConfig(text)) {
         return [];
       }
     } catch (err: unknown) {

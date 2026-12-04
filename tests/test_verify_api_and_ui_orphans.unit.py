@@ -1545,6 +1545,111 @@ def test_hito39_nuxt_gate4_ui_exempts_app_error_layouts_and_scans_root_pages(
     assert ui_mod.main(nuxt_ws) == 0
 
 
+def test_fastify_parity_register_auto_prefix_inline_and_multiline_route(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Fastify parity: register multi-hop, autoPrefix, inline, .route({}) y anti-FP."""
+    api_mod = _load_mod("api_fastify_parity", "verify_no_orphan_api_endpoints.py")
+    web_mod = _load_mod("web_fastify_direct", "_api_parity_web_frameworks.py")
+
+    proj = tmp_path / "fastify_ws"
+    _write_files(
+        proj,
+        {
+            "node-backend/src/server.ts": (
+                "import Fastify from 'fastify';\n"
+                "import ordersPlugin from './plugins/orders';\n"
+                "import { autoPlugin } from './plugins/auto';\n"
+                "const srv = Fastify();\n"
+                "srv.register(ordersPlugin, { prefix: '/api/v1' });\n"
+                "srv.register(autoPlugin);\n"
+                "srv.register(async (scoped) => {\n"
+                "  scoped.get('/inline', async () => []);\n"
+                "  scoped.get('/files/*', async () => 'ok');\n"
+                "}, { prefix: '/api/v1/catalog' });\n"
+                "srv.route({\n"
+                "  method: ['GET', 'POST', 'HEAD'],\n"
+                "  url: '/api/v1/orders/:id',\n"
+                "  handler: async () => ({ ok: true }),\n"
+                "});\n"
+                "srv.route({ method: 'GET', url: 'relative-ignore' });\n"
+                "unknownObj.route({ method: 'GET', url: '/api/v1/unknown' });\n"
+                "unknownObj.get('/api/v1/unknown-sh', () => null);\n"
+                "srv.route({ method: 'DELETE', url: '/api/v1/drop' });"
+                " // api-parity-ignore\n"
+            ),
+            "node-backend/src/plugins/orders.ts": (
+                "import type { FastifyInstance } from 'fastify';\n"
+                "import billingPlugin from './billing';\n"
+                "export default async function ordersPlugin("
+                "instance: FastifyInstance) {\n"
+                "  instance.get('/orders', async () => []);\n"
+                "  instance.register(billingPlugin, { prefix: '/billing' });\n"
+                "}\n"
+            ),
+            "node-backend/src/plugins/billing.js": (
+                "export default async function billingPlugin(f) {\n"
+                "  f.post<{ Body: { ok: boolean } }>('/charge', async () => ({}));\n"
+                "}\n"
+            ),
+            "node-backend/src/plugins/auto.ts": (
+                "import type { FastifyInstance } from 'fastify';\n"
+                "export const autoPrefix = '/api/v1/auto';\n"
+                "export async function autoPlugin(fastify: FastifyInstance) {\n"
+                "  fastify.get('/status', async () => ({ ok: true }));\n"
+                "  fastify.get('*', async () => ({ ok: true }));\n"
+                "}\n"
+            ),
+            "node-backend/tests/orders.unit.ts": (
+                "import Fastify from 'fastify';\n"
+                "const app = Fastify();\n"
+                "await app.inject({ method: 'DELETE', url: '/api/v1/fake-only' });\n"
+            ),
+            "react-frontend/src/api.ts": (
+                "export async function load() {\n"
+                "  await fetch('/api/v1/orders');\n"
+                "  await fetch('/api/v1/billing/charge', { method: 'POST' });\n"
+                "  await fetch('/api/v1/auto/status');\n"
+                "  await fetch('/api/v1/auto/any/sub');\n"
+                "  await fetch('/api/v1/catalog/inline');\n"
+                "  await fetch('/api/v1/catalog/files/a/b.png');\n"
+                "  await fetch('/api/v1/orders/42');\n"
+                "  await fetch('/api/v1/orders/42', { method: 'POST' });\n"
+                "}\n"
+            ),
+        },
+    )
+    assert api_mod.main(proj, exit_skipped_code=20) == 0
+    assert "✔ [API Parity]" in capsys.readouterr().out
+
+    # Disambiguation: Fastify .route({ ... }) must NOT trigger is_koa_or_hono_code
+    assert (
+        web_mod.is_koa_or_hono_code("fastify.route({ method: 'GET', url: '/x' });")
+        is False
+    )
+    assert web_mod.is_koa_or_hono_code("app.route('/api/v1', subApp);") is True
+    assert web_mod.extract_fastify_routes_from_scope([tmp_path / "missing"], proj) == []
+    assert web_mod._find_delim_end("('escaped \\' )')", 0, "(", ")") == 15
+    assert web_mod._find_delim_end("(unclosed", 0, "(", ")") == 8
+    assert web_mod._join_distinct_prefix("/api", "/api/v1") == "/api/v1"
+    assert web_mod._parse_fastify_obj_verbs("{ method: 'OPTIONS' }") == []
+    cyc_prefs, _ = web_mod._propagate_fastify_mounts(
+        [("a.ts", "b.ts", "/b"), ("b.ts", "a.ts", "/a")]
+    )
+    assert "a.ts" in cyc_prefs and "b.ts" in cyc_prefs
+
+    # Negative: adding an unconsumed Fastify route must fail Gate 5
+    srv_file = proj / "node-backend/src/server.ts"
+    srv_file.write_text(
+        srv_file.read_text(encoding="utf-8")
+        + "\n\n\nsrv.get('/api/v1/orphan-fastify', async () => ({}));\n",
+        encoding="utf-8",
+    )
+    assert api_mod.main(proj, exit_skipped_code=20) == 1
+    assert "/api/v1/orphan-fastify" in capsys.readouterr().out
+
+
+
 
 
 

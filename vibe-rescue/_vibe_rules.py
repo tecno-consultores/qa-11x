@@ -106,7 +106,10 @@ TS_STRICT_FALSE_RE = re.compile(r'"strict"\s*:\s*false')
 MUTATING_ROUTE_RE = re.compile(
     r"(?:@(?:app|router)\.(?:post|put|patch|delete)\s*\("
     r"|@(?:Post|Put|Patch|Delete)\s*\("
-    r"|\b(?:app|router)\.(?:post|put|patch|delete)\s*\("
+    r"|\b(?:app|router|fastify|server|instance)\.(?:post|put|patch|delete)"
+    r"(?:<[^>\r\n]{1,120}>)?\s*\("
+    r"|\b(?:app|router|fastify|server|instance)\.route\s*\(\s*\{[^}]{0,220}"
+    r"\bmethod\s*:\s*['\"`](?:POST|PUT|PATCH|DELETE)['\"`]"
     r"|export\s+async\s+function\s+(?:POST|PUT|PATCH|DELETE)\b"
     r"|export\s+function\s+(?:POST|PUT|PATCH|DELETE)\b"
     r"|export\s+const\s+(?:POST|PUT|PATCH|DELETE)\b[^=\n]{0,80}=\s*async\s*\("
@@ -387,9 +390,10 @@ def _scan_non_test_code(
         msg = "Escape de tipado estricto (:" " any / @ts" "-ignore / # type" ": ignore)"
         loc = (rel, find_line(lines, WEAK_TYPE_RE))
         add_finding(findings, "VIBE-TYPE-003", loc, msg)
-    if MUTATING_ROUTE_RE.search(text) and not IDEMPOTENCY_RE.search(text):
+    mut_match = MUTATING_ROUTE_RE.search(text)
+    if mut_match and not IDEMPOTENCY_RE.search(text):
         msg = "Endpoint mutador sin verificacion de cabecera Idempotency-Key"
-        loc = (rel, find_line(lines, MUTATING_ROUTE_RE))
+        loc = (rel, text[: mut_match.start()].count("\n") + 1)
         add_finding(findings, "VIBE-TYPE-003", loc, msg)
     if len(lines) > max_lines:
         msg = f"Archivo monolitico ({len(lines)} > {max_lines} lineas); CC<=5"

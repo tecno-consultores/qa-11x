@@ -238,11 +238,14 @@ npx -y @sinfallas/mcp-qa-11x@latest doctor
 # B. Actualización quirúrgica (limpia solo cachés de @sinfallas/mcp-qa-11x + resincroniza skills globales, opcionalmente actualizando scripts locales y AGENTS.md):
 npx -y @sinfallas/mcp-qa-11x@latest upgrade
 npx -y @sinfallas/mcp-qa-11x@latest upgrade --include-scripts --init-agents --reconcile
+npx -y @sinfallas/mcp-qa-11x@latest mcp-config --client auto --install
 
 # C. Limpieza quirúrgica solo de cachés (alias: cache-clean) o reseteo total manual en un proyecto:
 npx -y @sinfallas/mcp-qa-11x@latest upgrade --cache-only
 rm -rf ~/.npm/_npx ~/.cache/qa-11x-blueprints && npx -y @sinfallas/mcp-qa-11x@latest install-skill --target all --init-agents --include-scripts
 ```
+
+> Para limpieza `.agents/` multi-repo (`reconcile-agents --scan-workspaces`) y la matriz de 3 ámbitos de limpieza, consulta el [Paso 3 de `docs/agent-setup.es.md`](agent-setup.es.md).
 
 #### 2. Reinicio del Servidor MCP en el IDE
 * **Google Antigravity:** Abre **`...` (Additional Options) > MCP Servers**, selecciona **`qa-11x`** y pulsa **Restart / Refresh** (o ejecuta `Ctrl+Shift+P` -> **`Developer: Reload Window`**).

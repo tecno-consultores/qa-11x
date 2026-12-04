@@ -419,4 +419,86 @@ describe('Hito 39: Node.js (NestJS, Koa, Hono HTTP/OpenAPI) & Nuxt 3-4 / Nitro',
     expect(ssrHits.some((f) => f.file === 'pages/safe-mounted.vue')).toBe(false);
     expect(ssrHits.some((f) => f.file === 'pages/safe-client.vue')).toBe(false);
   });
+
+  it('bounds resolveFetchVerb to balanced parens (M2), supports useLazyFetch + generics (M3), and extracts arbitrary Koa/Hono receivers (M4)', async () => {
+    const ws = makeTempDir('qa11x-m234-');
+    writeTree(ws, {
+      'api-hono/package.json': JSON.stringify({ name: 'api-hono', dependencies: { hono: '^4.6.0' } }),
+      'api-hono/src/routes.ts': [
+        "import { Hono } from 'hono';",
+        'const app = new Hono();',
+        "const v1 = app.basePath('/api/v1/hono');",
+        "v1.get('/tags', (c) => c.json([]));",
+        "v1.post('/pay', (c) => c.json({ ok: true }));",
+        "v1.delete('/items/:id', (c) => c.json({ ok: true }));",
+        "const api = new Hono();",
+        "api.get('/api/v1/lazy', (c) => c.json({ ok: true }));",
+        "api.get('/api/v1/typed', (c) => c.json({ ok: true }));",
+        "api.put('/api/v1/reqcfg', (c) => c.json({ ok: true }));",
+        "api.patch('/api/v1/unclosed', (c) => c.json({ ok: true }));",
+        'const cacheMap = new Map<string, string>();',
+        "cacheMap.get('/api/v1/not-a-route');",
+      ].join('\n'),
+      'api-koa/package.json': JSON.stringify({ name: 'api-koa', dependencies: { koa: '^2.15.0', '@koa/router': '^13.0.0' } }),
+      'api-koa/src/items.ts': [
+        "import Router from '@koa/router';",
+        "const kr = new Router({ prefix: '/api/v1/koa' });",
+        "kr.get('/catalog', (ctx) => { ctx.body = []; });",
+      ].join('\n'),
+      'web-nuxt/package.json': JSON.stringify({ name: 'web-nuxt', dependencies: { nuxt: '^3.16.0' } }),
+      'web-nuxt/nuxt.config.ts': 'export default defineNuxtConfig({});\n',
+      'web-nuxt/pages/dashboard.vue': [
+        '<script setup lang="ts">',
+        "await useFetch('/api/v1/hono/tags');",
+        "await $fetch('/api/v1/hono/pay', { method: 'POST' });",
+        "await $fetch('/api/v1/hono/items/42', {",
+        "  headers: { 'X-Note': 'safe \\')\\' literal' },",
+        "  method: 'DELETE',",
+        '});',
+        "await useLazyFetch('/api/v1/lazy');",
+        "await useFetch<{ id: string }>('/api/v1/typed');",
+        "await useFetch('/api/v1/koa/catalog');",
+        'await axios.request({',
+        "  url: '/api/v1/reqcfg',",
+        "  method: 'PUT',",
+        '});',
+        "await fetch('/api/v1/unclosed', { method: 'PATCH'",
+        '</script>',
+      ].join('\n'),
+    });
+
+    const specs = await runAnalyzeEcosystemSpecs({
+      workspaceRoot: ws,
+      outputDir: 'analysis-out',
+      generateOpenApi: 'never',
+      generateImpactExplorer: false,
+    });
+    expect(specs.status).toBe('PASSED');
+    const inv = JSON.parse(fs.readFileSync(path.join(ws, specs.inventory_path), 'utf8')) as {
+      projects: Array<{
+        slug: string;
+        endpoints: Array<{ method: string; path: string }>;
+        consumer_calls: Array<{ method: string; normalized_path: string }>;
+      }>;
+      inconsistencies: Array<{ category: string; description: string }>;
+    };
+
+    const hono = inv.projects.find((p) => p.slug === 'api-hono');
+    expect(hono?.endpoints.some((e) => e.method === 'GET' && e.path === '/api/v1/hono/tags')).toBe(true);
+    expect(hono?.endpoints.some((e) => e.path.includes('not-a-route'))).toBe(false);
+
+    const koa = inv.projects.find((p) => p.slug === 'api-koa');
+    expect(koa?.endpoints.some((e) => e.method === 'GET' && e.path === '/api/v1/koa/catalog')).toBe(true);
+
+    const nuxt = inv.projects.find((p) => p.slug === 'web-nuxt');
+    expect(nuxt?.consumer_calls.some((c) => c.method === 'GET' && c.normalized_path === '/api/v1/hono/tags')).toBe(true);
+    expect(nuxt?.consumer_calls.some((c) => c.method === 'POST' && c.normalized_path === '/api/v1/hono/pay')).toBe(true);
+    expect(nuxt?.consumer_calls.some((c) => c.method === 'DELETE' && c.normalized_path === '/api/v1/hono/items/42')).toBe(true);
+    expect(nuxt?.consumer_calls.some((c) => c.method === 'GET' && c.normalized_path === '/api/v1/lazy')).toBe(true);
+    expect(nuxt?.consumer_calls.some((c) => c.method === 'GET' && c.normalized_path === '/api/v1/typed')).toBe(true);
+    expect(nuxt?.consumer_calls.some((c) => c.method === 'PUT' && c.normalized_path === '/api/v1/reqcfg')).toBe(true);
+
+    expect(specs.integration_summary.broken_calls_count).toBe(0);
+    expect(specs.integration_summary.orphan_endpoints_count).toBe(0);
+  });
 });

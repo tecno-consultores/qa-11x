@@ -33,6 +33,8 @@ const NODE_RETURN_TYPE_RE = /\)\s*:\s*(?:Promise<)?([A-Z]\w*)/;
 const NODE_BODY_DTO_RE = /@Body\([^)\r\n]{0,60}\)\s*\w+\s*:\s*([A-Z]\w*)/;
 const NODE_QUERY_PARAM_RE = /@Query\(\s*['"]([a-zA-Z_]\w*)['"]\s*\)/g;
 const NODE_EXPRESS_MW_RE = /\b(auth\w*|require\w*|verify\w*|guard\w*|jwt\w*|rbac\w*)\b/gi;
+const FASTIFY_HOOK_ARRAY_RE = /\b(?:preHandler|onRequest)\s*:\s*\[([^\]]{1,200})\]/g;
+const FASTIFY_HOOK_SINGLE_RE = /\b(?:preHandler|onRequest)\s*:\s*([A-Za-z_$][\w$.]*)/g;
 const NODE_JSDOC_SUMMARY_RE = /^\*\s+([^@\r\n*][^\r\n]{1,140})/;
 
 const PHP_TUPLE_ACTION_RE = /\[\s*([A-Z]\w*)::class\s*,\s*['"]([a-zA-Z_]\w*)['"]\s*\]/;
@@ -359,6 +361,24 @@ function scanNestWindow(
   return { guards, ...(statusCode ? { statusCode } : {}), ...(methodInfo ? { methodInfo } : {}) };
 }
 
+function collectFastifyHookGuards(lines: readonly string[], lineIdx: number): string[] {
+  const windowText = lines.slice(lineIdx, Math.min(lines.length, lineIdx + 8)).join(' ');
+  const guards: string[] = [];
+  FASTIFY_HOOK_ARRAY_RE.lastIndex = 0;
+  let m: RegExpExecArray | null;
+  while ((m = FASTIFY_HOOK_ARRAY_RE.exec(windowText)) !== null) {
+    for (const part of (m[1] ?? '').split(',')) {
+      const cleaned = part.trim();
+      if (cleaned) guards.push(cleaned);
+    }
+  }
+  FASTIFY_HOOK_SINGLE_RE.lastIndex = 0;
+  while ((m = FASTIFY_HOOK_SINGLE_RE.exec(windowText)) !== null) {
+    if (m[1]) guards.push(m[1].trim());
+  }
+  return guards;
+}
+
 export function extractNodeEndpointMeta(
   lines: readonly string[],
   lineIdx: number,
@@ -367,7 +387,10 @@ export function extractNodeEndpointMeta(
 ): EndpointMetaFields {
   const summary = findPrecedingJsDocSummary(lines, lineIdx);
   if (!isNest) {
-    const guards = collectRegexGroupOne(lines[lineIdx] ?? '', NODE_EXPRESS_MW_RE);
+    const guards = [
+      ...collectRegexGroupOne(lines[lineIdx] ?? '', NODE_EXPRESS_MW_RE),
+      ...collectFastifyHookGuards(lines, lineIdx),
+    ];
     return assembleMetaFields({
       summary,
       pathParams: extractPathParams(routePath),

@@ -22,9 +22,9 @@ const KOA_HONO_MARKER_TOKENS = [
   'new KoaRouter(',
   '.prefix(',
   '.basePath(',
-  '.route(',
   '.openapi(',
 ] as const;
+const HONO_STRING_ROUTE_RE = /\.route\(\s*['"`]/;
 const PY_BLUEPRINT_ASSIGN_RE = /\b([A-Za-z_]\w*)\s*=\s*(?:flask\.)?Blueprint\(/g;
 const PY_URL_PREFIX_KW_RE = /\burl_prefix\s*=\s*['"]([^'"]+)['"]/;
 const PY_REGISTER_BP_RE = /\bregister_blueprint\(/g;
@@ -58,7 +58,7 @@ const HONO_OPENAPI_CALL_RE = /\b([A-Za-z_$][\w$]*)\.openapi\(/g;
 const NITRO_HANDLER_RE = /\b(?:defineEventHandler|eventHandler)\(/;
 const NITRO_VERB_SUFFIX_RE = /\.(get|post|put|patch|delete)$/i;
 
-function readUtf8Safe(filePath: string): string {
+export function readUtf8Safe(filePath: string): string {
   try {
     return fs.existsSync(filePath) && fs.statSync(filePath).isFile()
       ? fs.readFileSync(filePath, UTF8)
@@ -79,7 +79,9 @@ export function isNuxtLayoutVueFile(filePath: string): boolean {
 }
 
 export function isKoaOrHonoPrefixedCode(code: string): boolean {
-  return KOA_HONO_MARKER_TOKENS.some((tok) => code.includes(tok));
+  return (
+    KOA_HONO_MARKER_TOKENS.some((tok) => code.includes(tok)) || HONO_STRING_ROUTE_RE.test(code)
+  );
 }
 
 export function isNuxtNitroRouteFile(filePath: string): boolean {
@@ -102,7 +104,12 @@ export function isFlaskPythonCode(code: string): boolean {
   return FLASK_MARKER_TOKENS.some((tok) => code.includes(tok));
 }
 
-function findMatchingDelimEnd(code: string, openIdx: number, openCh: string, closeCh: string): number {
+export function findMatchingDelimEnd(
+  code: string,
+  openIdx: number,
+  openCh: string,
+  closeCh: string
+): number {
   let depth = 0;
   let quote: string | null = null;
   for (let i = openIdx; i < code.length; i += 1) {
@@ -630,15 +637,19 @@ function extractKoaHonoChainedRoutes(input: KoaHonoChainInput): CertifyBackendRo
   return routes;
 }
 
-function parseImportSymbolName(clause: string): string {
-  const cleaned = clause.replace(/[{}]/g, ' ').trim();
-  const asMatch = /\bas\s+([A-Za-z_$][\w$]*)/.exec(cleaned);
-  if (asMatch?.[1]) return asMatch[1];
-  const idMatch = /^([A-Za-z_$][\w$]*)/.exec(cleaned);
-  return idMatch?.[1] ?? '';
+function parseImportSymbolNames(clause: string): string[] {
+  const names: string[] = [];
+  for (const part of clause.replace(/[{}]/g, ' ').split(',')) {
+    const trimmed = part.trim();
+    if (!trimmed) continue;
+    const asMatch = /\bas\s+([A-Za-z_$][\w$]*)/.exec(trimmed);
+    const sym = asMatch?.[1] ?? /^([A-Za-z_$][\w$]*)/.exec(trimmed)?.[1] ?? '';
+    if (sym) names.push(sym);
+  }
+  return names;
 }
 
-function collectLocalImportsMap(
+export function collectLocalImportsMap(
   absPath: string,
   cleaned: string,
   knownAbsToRel: ReadonlyMap<string, string>
@@ -652,9 +663,11 @@ function collectLocalImportsMap(
     const clause = trimmed.slice('import '.length, fromIdx);
     const tail = trimmed.slice(fromIdx + ' from '.length).trim();
     const specMatch = /^['"]([^'"]+)['"]/.exec(tail);
-    const sym = parseImportSymbolName(clause);
-    const resolved = sym && specMatch?.[1] ? resolveNodeRelImport(absPath, specMatch[1], knownAbsToRel) : null;
-    if (resolved) imports.set(sym, resolved);
+    const resolved = specMatch?.[1] ? resolveNodeRelImport(absPath, specMatch[1], knownAbsToRel) : null;
+    if (!resolved) continue;
+    for (const sym of parseImportSymbolNames(clause)) {
+      imports.set(sym, resolved);
+    }
   }
   return imports;
 }

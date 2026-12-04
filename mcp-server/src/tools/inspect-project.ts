@@ -10,6 +10,7 @@ import {
   evaluateUpdateStatus,
   type EvaluateUpdateOptions,
 } from '../services/version-manager.js';
+import { AI_PYTHON_TOKENS } from '../utils/aiFrameworkTokens.js';
 import { detectCompanionMcps } from '../utils/companionMcpDetector.js';
 import { reportDebugCatchError } from '../utils/diagnosticFormatter.js';
 import { getBrowserMcpCandidatePaths } from '../utils/ideConfigPaths.js';
@@ -40,19 +41,6 @@ const PROMPTFOO_YAML = 'promptfooconfig.yaml';
 const PROMPTFOO_YML = 'promptfooconfig.yml';
 const AUDIT_VIBE_PY = 'audit_vibe_prototype.py';
 const MOBILE_DEPS = ['appium', 'webdriverio', '@wdio/cli'];
-const AI_PYTHON_TOKENS = [
-  'deepeval',
-  'promptfoo',
-  'langchain',
-  'langchain-core',
-  'langgraph',
-  'llama-index',
-  'llama_index',
-  'crewai',
-  'pyautogen',
-  'autogen-agentchat',
-  'autogen_agentchat',
-] as const;
 
 const INSTRUCTION_BOOTSTRAP =
   "Ejecute la tool MCP 'bootstrap_or_merge_11x' para inyectar automáticamente @playwright/test, @axe-core/playwright, @lhci/cli y e2e/accessibility.e2e.ts en el proyecto.";

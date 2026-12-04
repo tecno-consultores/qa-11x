@@ -3,6 +3,7 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { findMatchingDelimEnd } from '../certifyWebFrameworksParity.js';
 import { pickAt, reportDebugCatchError } from '../../utils/diagnosticFormatter.js';
 import { STATIC_OPENAPI_FILENAMES, STATIC_OPENAPI_SUBDIRS } from './apiDocsDetector.js';
 import { extractDotnetProviderArtifacts } from './dotnetExtractor.js';
@@ -37,6 +38,7 @@ const FW_FASTAPI = 'fastapi';
 const FW_FLASK = 'flask';
 const FW_DJANGO = 'django';
 const FW_NODE = 'node-http';
+const FW_FASTIFY = 'fastify';
 const FW_KOA = 'koa';
 const FW_HONO = 'hono';
 const FW_NUXT = 'nuxt-nitro';
@@ -69,6 +71,23 @@ const PY_DATACLASS_NAME_RE = /^\s*class\s+([A-Z]\w*)\b/;
 
 const NODE_ROUTE_RE =
   /\b(app|router|fastify|server|[a-z_$][\w$]*(?:router|_router))\.(get|post|put|patch|delete)\(\s*['"`]([^'"`\r\n]+)['"`]/i;
+const NODE_ROUTE_GENERIC_RE =
+  /\b(app|router|fastify|server)\.(get|post|put|patch|delete)<[^>\r\n]{1,160}>\(\s*['"`]([^'"`\r\n]+)['"`]/i;
+const NODE_GENERIC_ROUTE_RE =
+  /\b([a-z_$][\w$]*)\.(get|post|put|patch|delete)\(\s*['"`]([^'"`\r\n]+)['"`]/i;
+const NODE_GENERIC_ROUTE_TYPED_RE =
+  /\b([a-z_$][\w$]*)\.(get|post|put|patch|delete)<[^>\r\n]{1,160}>\(\s*['"`]([^'"`\r\n]+)['"`]/i;
+const NODE_ROUTER_CTOR_RE =
+  /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*new\s+(?:Hono|OpenAPIHono|(?:Koa)?Router)\b/;
+const NODE_FASTIFY_CTOR_RE =
+  /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:Fastify|fastify)\s*\(/;
+const NODE_FASTIFY_INSTANCE_PARAM_RE = /\b([A-Za-z_$][\w$]*)\s*:\s*FastifyInstance\b/g;
+const NODE_FASTIFY_REGISTER_RE = /\b[A-Za-z_$][\w$]*\.register\s*\(/;
+const NODE_REGISTER_FIRST_ARG_RE = /\.register\s*\(\s*([A-Za-z_$][\w$]*)\s*(?:,|\)|$)/;
+const NODE_INLINE_PARAM_PAREN_RE = /^\(\s*([A-Za-z_$][\w$]*)/;
+const NODE_PREFIX_PROP_RE = /\bprefix\s*:\s*['"`]([^'"`\r\n]+)['"`]/;
+const NODE_AUTO_PREFIX_RE = /\bexport\s+(?:const|let|var)\s+autoPrefix\s*=\s*['"`]([^'"`\r\n]+)['"`]/;
+const NODE_INLINE_KEYWORDS: ReadonlySet<string> = new Set(['async', 'function']);
 const NODE_USE_PREFIX_RE =
   /\b(?:app|router)\.(?:use|route)\(\s*['"`](\/[^'"`\r\n]+)['"`]\s*,\s*([A-Za-z_$][\w$]*)/;
 const NODE_KOA_CTOR_PREFIX_RE =
@@ -86,9 +105,11 @@ const NODE_OBJ_VERSION_RE = /\bversion\s*:\s*['"`]([^'"`\r\n]+)['"`]/;
 const NODE_NITRO_HANDLER_RE = /\b(?:defineEventHandler|eventHandler)\(/;
 const NODE_NITRO_VERB_SUFFIX_RE = /\.(get|post|put|patch|delete)$/i;
 const NODE_IMPORT_DEFAULT_RE = /^\s*import\s+([A-Za-z_$][\w$]*)\s+from\s+['"]([^'"]+)['"]/;
-const NODE_IMPORT_NAMED_RE = /^\s*import\s*\{\s*([A-Za-z_$][\w$]*)\s*\}\s*from\s+['"]([^'"]+)['"]/;
+const NODE_IMPORT_NAMED_RE = /^\s*import\s*\{([^}\r\n]{1,200})\}\s*from\s+['"]([^'"]+)['"]/;
 const NEST_GLOBAL_PREFIX_RE = /\bsetGlobalPrefix\(\s*['"`]([^'"`\r\n]+)['"`]/;
-const FASTIFY_METHOD_RE = /\bmethod\s*:\s*['"](GET|POST|PUT|PATCH|DELETE)['"]/i;
+const FASTIFY_ROUTE_OBJ_HEAD_RE = /\b([A-Za-z_$][\w$]*)\.route\s*\(\s*\{/;
+const FASTIFY_METHOD_SINGLE_RE = /\bmethod\s*:\s*['"`]([A-Za-z]+)['"`]/;
+const FASTIFY_METHOD_ARRAY_RE = /\bmethod\s*:\s*\[([^\]]{1,120})\]/;
 const FASTIFY_URL_RE = /\burl\s*:\s*['"`]([^'"`\r\n]+)['"`]/;
 const NEST_CONTROLLER_RE = /^@Controller\(\s*['"`]([^'"`]*)['"`]\s*\)/;
 const NEST_CONTROLLER_OBJ_RE = /^@Controller\(\s*\{/;
@@ -554,6 +575,14 @@ function scanPythonFile(
 interface NodeProjectPrefixes {
   readonly globalNestPrefix: string;
   readonly routerFilePrefixes: ReadonlyMap<string, string>;
+  readonly fastifyMountedFiles: ReadonlySet<string>;
+}
+
+interface InlineRegisterLineBlock {
+  readonly startLine: number;
+  readonly endLine: number;
+  readonly prefix: string;
+  readonly param: string;
 }
 
 interface NodeScanState {
@@ -561,8 +590,11 @@ interface NodeScanState {
   controllerVersion: string;
   pendingMethodVersion: string;
   readonly outerFilePrefix: string;
+  readonly autoPrefix: string;
   readonly globalNestPrefix: string;
   readonly localMountPrefixes: Map<string, string>;
+  readonly knownRouteReceivers: Set<string>;
+  readonly inlineRegisterBlocks: readonly InlineRegisterLineBlock[];
   readonly honoCreateRoutes: Map<string, readonly [HttpVerb, string]>;
   readonly frameworkHint: string;
   readonly collector: ProviderCollector;
@@ -583,6 +615,20 @@ function resolveNodeRelativeImport(
   return null;
 }
 
+function addNamedImportSymbols(
+  clause: string,
+  target: string,
+  imports: Map<string, string>
+): void {
+  for (const part of clause.split(',')) {
+    const trimmed = part.trim();
+    if (!trimmed) continue;
+    const asMatch = /\bas\s+([A-Za-z_$][\w$]*)/.exec(trimmed);
+    const sym = asMatch?.[1] ?? /^([A-Za-z_$][\w$]*)/.exec(trimmed)?.[1];
+    if (sym) imports.set(sym, target);
+  }
+}
+
 function collectNodeFileImports(
   lines: readonly string[],
   importerRel: string,
@@ -590,23 +636,52 @@ function collectNodeFileImports(
 ): Map<string, string> {
   const imports = new Map<string, string>();
   for (const line of lines) {
-    const m = NODE_IMPORT_DEFAULT_RE.exec(line) ?? NODE_IMPORT_NAMED_RE.exec(line);
-    if (!m?.[1] || !m[2] || !m[2].startsWith('.')) continue;
-    const resolved = resolveNodeRelativeImport(importerRel, m[2], nodeFilesSet);
-    const stem = path.posix.basename(m[2]).replace(/\.[cm]?[jt]s$/, '');
-    if (resolved ?? stem) imports.set(m[1], resolved ?? stem);
+    const defM = NODE_IMPORT_DEFAULT_RE.exec(line);
+    if (defM?.[1] && defM[2]?.startsWith('.')) {
+      const target = resolveNodeRelativeImport(importerRel, defM[2], nodeFilesSet) ?? path.posix.basename(defM[2]).replace(/\.[cm]?[jt]s$/, '');
+      if (target) imports.set(defM[1], target);
+      continue;
+    }
+    const namedM = NODE_IMPORT_NAMED_RE.exec(line);
+    if (namedM?.[1] && namedM[2]?.startsWith('.')) {
+      const target = resolveNodeRelativeImport(importerRel, namedM[2], nodeFilesSet) ?? path.posix.basename(namedM[2]).replace(/\.[cm]?[jt]s$/, '');
+      if (target) addNamedImportSymbols(namedM[1], target, imports);
+    }
   }
   return imports;
+}
+
+function scanFastifyRegisterMount(
+  lines: readonly string[],
+  lineIdx: number,
+  relFile: string,
+  imports: ReadonlyMap<string, string>
+): { readonly mount: readonly [string, string, string]; readonly targetKey: string } | null {
+  const line = lines[lineIdx] ?? '';
+  if (!NODE_FASTIFY_REGISTER_RE.test(line)) return null;
+  const snippet = joinCallWindow(lines, lineIdx);
+  const sym = NODE_REGISTER_FIRST_ARG_RE.exec(snippet)?.[1] ?? '';
+  if (!sym || NODE_INLINE_KEYWORDS.has(sym)) return null;
+  const targetKey = imports.get(sym);
+  if (!targetKey) return null;
+  const pref = NODE_PREFIX_PROP_RE.exec(snippet)?.[1] ?? '';
+  return { mount: [relFile, targetKey, pref ? joinRoutePaths('/', pref) : ''], targetKey };
 }
 
 function scanFileNodeMounts(
   lines: readonly string[],
   relFile: string,
   imports: ReadonlyMap<string, string>
-): { readonly nestPrefix?: string; readonly mounts: Array<readonly [string, string, string]> } {
+): {
+  readonly nestPrefix?: string;
+  readonly mounts: Array<readonly [string, string, string]>;
+  readonly fastifyTargets: string[];
+} {
   let nestPrefix: string | undefined;
   const mounts: Array<readonly [string, string, string]> = [];
-  for (const line of lines) {
+  const fastifyTargets: string[] = [];
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i] ?? '';
     const nestPref = NEST_GLOBAL_PREFIX_RE.exec(line);
     if (nestPref?.[1] && !nestPrefix) {
       nestPrefix = joinRoutePaths('/', nestPref[1]);
@@ -616,8 +691,13 @@ function scanFileNodeMounts(
     if (useMatch?.[1] && targetKey) {
       mounts.push([relFile, targetKey, useMatch[1]]);
     }
+    const fastifyMount = scanFastifyRegisterMount(lines, i, relFile, imports);
+    if (fastifyMount) {
+      mounts.push(fastifyMount.mount);
+      fastifyTargets.push(fastifyMount.targetKey);
+    }
   }
-  return { ...(nestPrefix ? { nestPrefix } : {}), mounts };
+  return { ...(nestPrefix ? { nestPrefix } : {}), mounts, fastifyTargets };
 }
 
 function collectNodeProjectPrefixes(
@@ -627,14 +707,20 @@ function collectNodeProjectPrefixes(
   const nodeFilesSet = new Set<string>(nodeFiles);
   let globalNestPrefix = '';
   const directMounts: Array<readonly [string, string, string]> = [];
+  const fastifyMountedFiles = new Set<string>();
   for (const relFile of nodeFiles) {
     const lines = readSourceLines(projectAbs, relFile);
     const imports = collectNodeFileImports(lines, relFile, nodeFilesSet);
     const scanned = scanFileNodeMounts(lines, relFile, imports);
     if (scanned.nestPrefix && !globalNestPrefix) globalNestPrefix = scanned.nestPrefix;
     directMounts.push(...scanned.mounts);
+    for (const target of scanned.fastifyTargets) fastifyMountedFiles.add(target);
   }
-  return { globalNestPrefix, routerFilePrefixes: propagatePrefixHops(directMounts) };
+  return {
+    globalNestPrefix,
+    routerFilePrefixes: propagatePrefixHops(directMounts),
+    fastifyMountedFiles,
+  };
 }
 
 function resolveNestControllerPrefix(rawCtrlPath: string, globalNestPrefix: string): string {
@@ -723,22 +809,113 @@ function scanNodeNestDecorators(
   return true;
 }
 
-function matchNodeRouteVerbAndPath(line: string): readonly [string, HttpVerb, string] | null {
-  const direct = NODE_ROUTE_RE.exec(line);
+function findLineIndexForOffset(lineStarts: readonly number[], offset: number): number {
+  let lo = 0;
+  let hi = lineStarts.length - 1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if ((lineStarts[mid] ?? 0) <= offset) lo = mid + 1;
+    else hi = mid - 1;
+  }
+  return Math.max(0, hi);
+}
+
+function parseInlineRegisterParam(body: string): string | null {
+  let cursor = body.trimStart();
+  if (cursor.startsWith('async')) cursor = cursor.slice(5).trimStart();
+  if (cursor.startsWith('function')) {
+    cursor = cursor.slice(8).trimStart().replace(/^\w+/, '').trimStart();
+  }
+  return NODE_INLINE_PARAM_PAREN_RE.exec(cursor)?.[1] ?? null;
+}
+
+function collectInlineRegisterBlocks(lines: readonly string[]): InlineRegisterLineBlock[] {
+  const joined = lines.join('\n');
+  if (!joined.includes('.register(')) return [];
+  const lineStarts: number[] = [];
+  let cursor = 0;
+  for (const ln of lines) {
+    lineStarts.push(cursor);
+    cursor += ln.length + 1;
+  }
+  const blocks: InlineRegisterLineBlock[] = [];
+  const regRe = /\b[A-Za-z_$][\w$]*\.register\s*\(/g;
+  let m: RegExpExecArray | null;
+  while ((m = regRe.exec(joined)) !== null) {
+    const openParen = m.index + m[0].length - 1;
+    const closeParen = findMatchingDelimEnd(joined, openParen, '(', ')');
+    const body = joined.slice(openParen + 1, closeParen);
+    const param = parseInlineRegisterParam(body);
+    const relBrace = body.indexOf('{');
+    if (!param || relBrace < 0) continue;
+    const openBrace = openParen + 1 + relBrace;
+    const closeBrace = findMatchingDelimEnd(joined, openBrace, '{', '}');
+    const optionsTail = joined.slice(closeBrace + 1, closeParen);
+    const pref = NODE_PREFIX_PROP_RE.exec(optionsTail)?.[1] ?? '';
+    blocks.push({
+      startLine: findLineIndexForOffset(lineStarts, openBrace),
+      endLine: findLineIndexForOffset(lineStarts, closeBrace),
+      prefix: pref ? joinRoutePaths('/', pref) : '',
+      param,
+    });
+  }
+  return blocks;
+}
+
+function isKnownNodeRouteReceiver(receiver: string, lineIdx: number, state: NodeScanState): boolean {
+  if (state.knownRouteReceivers.has(receiver) || state.localMountPrefixes.has(receiver)) {
+    return true;
+  }
+  return state.inlineRegisterBlocks.some(
+    (b) => b.startLine <= lineIdx && lineIdx <= b.endLine && b.param === receiver
+  );
+}
+
+function matchNodeRouteVerbAndPath(
+  line: string,
+  lineIdx: number,
+  state: NodeScanState
+): readonly [string, HttpVerb, string] | null {
+  const direct = NODE_ROUTE_RE.exec(line) ?? NODE_ROUTE_GENERIC_RE.exec(line);
   if (direct?.[1] && direct[2] && direct[3]) {
     const v = toHttpVerb(direct[2]);
     return v ? [direct[1], v, direct[3]] : null;
   }
-  const fMethod = FASTIFY_METHOD_RE.exec(line);
-  const fUrl = fMethod ? FASTIFY_URL_RE.exec(line) : null;
-  if (fMethod?.[1] && fUrl?.[1]) {
-    const v = toHttpVerb(fMethod[1]);
-    return v ? ['fastify', v, fUrl[1]] : null;
+  const generic = NODE_GENERIC_ROUTE_RE.exec(line) ?? NODE_GENERIC_ROUTE_TYPED_RE.exec(line);
+  if (generic?.[1] && generic[2] && generic[3] && isKnownNodeRouteReceiver(generic[1], lineIdx, state)) {
+    const v = toHttpVerb(generic[2]);
+    return v ? [generic[1], v, generic[3]] : null;
   }
   return null;
 }
 
-function resolveNodeRouteFullPath(receiver: string, rawPath: string, state: NodeScanState): string {
+function appendDistinctPrefix(base: string, extra: string): string {
+  if (!extra) return base;
+  if (!base) return extra;
+  if (extra === base || extra.startsWith(`${base}/`)) return extra;
+  return joinRoutePaths(base, extra);
+}
+
+function resolveFastifyCombinedPrefix(lineIdx: number, state: NodeScanState): string {
+  let acc = appendDistinctPrefix(state.outerFilePrefix, state.autoPrefix);
+  for (const blk of state.inlineRegisterBlocks) {
+    if (blk.startLine <= lineIdx && lineIdx <= blk.endLine) {
+      acc = appendDistinctPrefix(acc, blk.prefix);
+    }
+  }
+  return acc;
+}
+
+function resolveNodeRouteFullPath(
+  receiver: string,
+  rawPath: string,
+  state: NodeScanState,
+  lineIdx: number = -1
+): string {
+  if (state.frameworkHint === FW_FASTIFY) {
+    const fastifyPref = lineIdx >= 0 ? resolveFastifyCombinedPrefix(lineIdx, state) : state.outerFilePrefix;
+    return appendDistinctPrefix(fastifyPref, rawPath);
+  }
   const mountPrefix =
     state.localMountPrefixes.get(receiver) ??
     (receiver !== 'app' && receiver !== 'fastify' && receiver !== 'server'
@@ -750,13 +927,77 @@ function resolveNodeRouteFullPath(receiver: string, rawPath: string, state: Node
   return joinRoutePaths(mountPrefix, rawPath);
 }
 
+function parseFastifyObjectVerbs(objText: string): HttpVerb[] {
+  const arr = FASTIFY_METHOD_ARRAY_RE.exec(objText);
+  if (arr?.[1]) {
+    const verbs: HttpVerb[] = [];
+    QUOTED_VERB_RE.lastIndex = 0;
+    let tm: RegExpExecArray | null;
+    while ((tm = QUOTED_VERB_RE.exec(arr[1])) !== null) {
+      const v = toHttpVerb(tm[1] ?? '');
+      if (v && !verbs.includes(v)) verbs.push(v);
+    }
+    return verbs;
+  }
+  const single = toHttpVerb(FASTIFY_METHOD_SINGLE_RE.exec(objText)?.[1] ?? '');
+  return single ? [single] : [];
+}
+
+function scanFastifyRouteObject(
+  lines: readonly string[],
+  lineIdx: number,
+  relFile: string,
+  state: NodeScanState
+): boolean {
+  const line = lines[lineIdx] ?? '';
+  const head = FASTIFY_ROUTE_OBJ_HEAD_RE.exec(line);
+  if (!head?.[1]) return false;
+  const recv = head[1];
+  const isBuiltinRecv = recv === 'fastify' || recv === 'app' || recv === 'server';
+  if (!isBuiltinRecv && !isKnownNodeRouteReceiver(recv, lineIdx, state)) return false;
+  const windowText = lines.slice(lineIdx, Math.min(lines.length, lineIdx + 16)).join('\n');
+  const openBrace = windowText.indexOf('{', head.index);
+  if (openBrace < 0) return false;
+  const closeBrace = findMatchingDelimEnd(windowText, openBrace, '{', '}');
+  const objText = windowText.slice(openBrace, closeBrace + 1);
+  const rawUrl = FASTIFY_URL_RE.exec(objText)?.[1]?.trim() ?? '';
+  if (!rawUrl.startsWith('/')) return false;
+  const verbs = parseFastifyObjectVerbs(objText);
+  if (verbs.length === 0) return false;
+  const fullPath = resolveNodeRouteFullPath(recv, rawUrl, state, lineIdx);
+  const meta = extractNodeEndpointMeta(lines, lineIdx, fullPath, false);
+  for (const verb of verbs) {
+    pushEndpoint(state.collector, {
+      method: verb,
+      path: fullPath,
+      framework: FW_FASTIFY,
+      source_kind: 'code',
+      file: relFile,
+      line: lineIdx + 1,
+      ...meta,
+    });
+  }
+  return true;
+}
+
 function recordSimpleLocalPrefix(line: string, state: NodeScanState): void {
+  const ctorM = NODE_ROUTER_CTOR_RE.exec(line) ?? NODE_FASTIFY_CTOR_RE.exec(line);
+  if (ctorM?.[1]) state.knownRouteReceivers.add(ctorM[1]);
   const useMatch = NODE_USE_PREFIX_RE.exec(line);
-  if (useMatch?.[1] && useMatch[2]) state.localMountPrefixes.set(useMatch[2], useMatch[1]);
+  if (useMatch?.[1] && useMatch[2]) {
+    state.localMountPrefixes.set(useMatch[2], useMatch[1]);
+    state.knownRouteReceivers.add(useMatch[2]);
+  }
   const koaCtor = NODE_KOA_CTOR_PREFIX_RE.exec(line);
-  if (koaCtor?.[1] && koaCtor[2]) state.localMountPrefixes.set(koaCtor[1], koaCtor[2]);
+  if (koaCtor?.[1] && koaCtor[2]) {
+    state.localMountPrefixes.set(koaCtor[1], koaCtor[2]);
+    state.knownRouteReceivers.add(koaCtor[1]);
+  }
   const koaPref = NODE_KOA_PREFIX_CALL_RE.exec(line);
-  if (koaPref?.[1] && koaPref[2]) state.localMountPrefixes.set(koaPref[1], koaPref[2]);
+  if (koaPref?.[1] && koaPref[2]) {
+    state.localMountPrefixes.set(koaPref[1], koaPref[2]);
+    state.knownRouteReceivers.add(koaPref[1]);
+  }
 }
 
 function recordHonoCreateRouteVar(
@@ -780,6 +1021,7 @@ function recordKoaOrHonoLocalPrefixes(lines: readonly string[], lineIdx: number,
   if (honoBp?.[1] && honoBp[2] && honoBp[3]) {
     const parent = state.localMountPrefixes.get(honoBp[2]) ?? '';
     state.localMountPrefixes.set(honoBp[1], joinRoutePaths(parent, honoBp[3]));
+    state.knownRouteReceivers.add(honoBp[1]);
   }
   recordHonoCreateRouteVar(lines, lineIdx, line, state);
 }
@@ -826,8 +1068,9 @@ function scanNodeExpressOrFastify(
 ): void {
   recordKoaOrHonoLocalPrefixes(lines, lineIdx, state);
   scanHonoOpenApiLine(lines, lineIdx, relFile, state);
+  if (scanFastifyRouteObject(lines, lineIdx, relFile, state)) return;
   const line = lines[lineIdx] ?? '';
-  const matched = matchNodeRouteVerbAndPath(line);
+  const matched = matchNodeRouteVerbAndPath(line, lineIdx, state);
   if (!matched) return;
   const [receiver] = matched;
   NODE_CHAIN_VERB_RE.lastIndex = 0;
@@ -837,7 +1080,7 @@ function scanNodeExpressOrFastify(
     const verb = toHttpVerb(vm[1] ?? '');
     const rawPath = vm[2] ?? '';
     if (!verb || !rawPath.startsWith('/')) continue;
-    const fullPath = resolveNodeRouteFullPath(receiver, rawPath, state);
+    const fullPath = resolveNodeRouteFullPath(receiver, rawPath, state, lineIdx);
     const meta = extractNodeEndpointMeta(lines, lineIdx, fullPath, false);
     pushEndpoint(state.collector, {
       method: verb,
@@ -852,7 +1095,7 @@ function scanNodeExpressOrFastify(
   }
   if (!emitted) {
     const [, verb, rawPath] = matched;
-    const fullPath = resolveNodeRouteFullPath(receiver, rawPath, state);
+    const fullPath = resolveNodeRouteFullPath(receiver, rawPath, state, lineIdx);
     const meta = extractNodeEndpointMeta(lines, lineIdx, fullPath, false);
     pushEndpoint(state.collector, {
       method: verb,
@@ -1009,8 +1252,23 @@ function scanNodeLine(
   }
 }
 
-function detectNodeFileFrameworkHint(lines: readonly string[]): string {
+function isFastifySourceSnippet(joined: string): boolean {
+  return (
+    joined.includes("from 'fastify'") ||
+    joined.includes('from "fastify"') ||
+    joined.includes("require('fastify')") ||
+    joined.includes('require("fastify")') ||
+    joined.includes('FastifyInstance') ||
+    joined.includes('FastifyPlugin') ||
+    /\bfastify\s*\(/i.test(joined)
+  );
+}
+
+function detectNodeFileFrameworkHint(lines: readonly string[], isFastifyMounted: boolean): string {
   const joined = lines.slice(0, 40).join('\n');
+  if (isFastifyMounted || isFastifySourceSnippet(joined)) {
+    return FW_FASTIFY;
+  }
   if (joined.includes('hono') || joined.includes('createRoute(') || joined.includes('.basePath(')) {
     return FW_HONO;
   }
@@ -1018,6 +1276,34 @@ function detectNodeFileFrameworkHint(lines: readonly string[]): string {
     return FW_KOA;
   }
   return FW_NODE;
+}
+
+function extractNodeExportedPluginParam(line: string): string | null {
+  let cursor = line.trimStart();
+  if (!cursor.startsWith('export ')) return null;
+  cursor = cursor.slice(7).trimStart();
+  if (cursor.startsWith('default ')) cursor = cursor.slice(8).trimStart();
+  if (cursor.startsWith('async ')) cursor = cursor.slice(6).trimStart();
+  if (!cursor.startsWith('function')) return null;
+  cursor = cursor.slice(8).trimStart().replace(/^\w+/, '').trimStart();
+  return NODE_INLINE_PARAM_PAREN_RE.exec(cursor)?.[1] ?? null;
+}
+
+function collectInitialNodeReceivers(lines: readonly string[], isFastifyFile: boolean): Set<string> {
+  const receivers = new Set<string>();
+  const joined = lines.join('\n');
+  NODE_FASTIFY_INSTANCE_PARAM_RE.lastIndex = 0;
+  let m: RegExpExecArray | null;
+  while ((m = NODE_FASTIFY_INSTANCE_PARAM_RE.exec(joined)) !== null) {
+    if (m[1]) receivers.add(m[1]);
+  }
+  if (isFastifyFile) {
+    for (const ln of lines) {
+      const param = extractNodeExportedPluginParam(ln);
+      if (param) receivers.add(param);
+    }
+  }
+  return receivers;
 }
 
 function scanNodeFile(
@@ -1028,15 +1314,22 @@ function scanNodeFile(
 ): void {
   const lines = readSourceLines(projectAbs, relFile);
   const fileStem = path.basename(relFile, path.extname(relFile));
+  const isFastifyMounted =
+    prefixes.fastifyMountedFiles.has(relFile) || prefixes.fastifyMountedFiles.has(fileStem);
+  const frameworkHint = detectNodeFileFrameworkHint(lines, isFastifyMounted);
+  const autoPrefMatch = NODE_AUTO_PREFIX_RE.exec(lines.join('\n'));
   const state: NodeScanState = {
     controllerPrefix: '',
     controllerVersion: '',
     pendingMethodVersion: '',
     outerFilePrefix: prefixes.routerFilePrefixes.get(relFile) ?? prefixes.routerFilePrefixes.get(fileStem) ?? '',
+    autoPrefix: autoPrefMatch?.[1] ? joinRoutePaths('/', autoPrefMatch[1]) : '',
     globalNestPrefix: prefixes.globalNestPrefix,
     localMountPrefixes: new Map<string, string>(),
+    knownRouteReceivers: collectInitialNodeReceivers(lines, frameworkHint === FW_FASTIFY),
+    inlineRegisterBlocks: collectInlineRegisterBlocks(lines),
     honoCreateRoutes: new Map<string, readonly [HttpVerb, string]>(),
-    frameworkHint: detectNodeFileFrameworkHint(lines),
+    frameworkHint,
     collector,
   };
   for (let i = 0; i < lines.length; i += 1) {

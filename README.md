@@ -44,6 +44,8 @@ npx -y @sinfallas/mcp-qa-11x@latest quickstart --tier standard --governance-docs
 npx -y @sinfallas/mcp-qa-11x@latest quickstart --tier enterprise --lang es --dry-run
 ```
 
+> **Upgrading or cleaning existing repos?** Run `npx -y @sinfallas/mcp-qa-11x@latest upgrade` and see [Step 3 of `docs/agent-setup.md`](docs/agent-setup.md) for single-repo, multi-repo (`--scan-workspaces`), and workspace cleanup recipes.
+
 ### Prerequisites
 
 * **Node.js `>= 24.0.0`** and an active **Docker Engine** (`Rule Zero` is non-negotiable: `qa-11x doctor` fails hard with `exit 1` if Docker is missing or stopped; external SAST/SCA scanners like `Semgrep`, `Trivy`, and `CodeQL` without a live Companion MCP also execute strictly inside non-root ephemeral containers `--rm --restart=no --network none`). See [`docs/docker-troubleshooting.md`](docs/docker-troubleshooting.md) and [`TESTING.md`](TESTING.md).

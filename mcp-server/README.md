@@ -39,6 +39,17 @@ npx -y @sinfallas/mcp-qa-11x@latest quickstart --tier standard --lang en --agent
 npx -y @sinfallas/mcp-qa-11x@latest install-skill --init-agents --include-scripts --reconcile
 ```
 
+### 3. Upgrade MCP & Clean Repositories (`upgrade` / `reconcile-agents`)
+```bash
+# Clean stale @sinfallas/mcp-qa-11x caches + re-sync global skills (then reload MCP in your IDE):
+npx -y @sinfallas/mcp-qa-11x@latest upgrade
+# All-in-one on a single repo (caches + skills + .agents/ dedupe + scripts + AGENTS.md):
+npx -y @sinfallas/mcp-qa-11x@latest upgrade --dir /path/to/repo --reconcile --include-scripts --init-agents
+# Batch governance cleanup across multiple repos (dry-run by default; add --apply --prune-bridges to write):
+npx -y @sinfallas/mcp-qa-11x@latest reconcile-agents --scan-workspaces ~/path/to/repos
+```
+See Step 3 in [`docs/agent-setup.md`](https://github.com/tecno-consultores/qa-11x/blob/main/docs/agent-setup.md) for the full upgrade, multi-repo cleanup, and 3-level workspace sanitation guide.
+
 > **Prerequisites:** **Node.js `>= 24.0.0`** and an active **Docker Engine** (**mandatory physical prerequisite** under `Rule Zero`: `qa-11x doctor` fails hard with `exit 1` if the Docker daemon is missing or stopped, and any delegated external CLI scanner such as `Semgrep`, `Trivy`, or `CodeQL` runs strictly inside non-root ephemeral containers `--rm --restart=no --network none` serialized under `QA_MAX_CONCURRENT_CONTAINERS=1`).
 
 ### Supported Environments & Frameworks (At a Glance)

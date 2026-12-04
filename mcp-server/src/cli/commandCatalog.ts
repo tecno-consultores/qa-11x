@@ -46,6 +46,7 @@ export interface CliSubcommandSpec {
   readonly altUsage?: BilingualText;
   readonly summary: BilingualText;
   readonly flags: readonly CliFlagSpec[];
+  readonly examples?: readonly BilingualText[];
 }
 
 export interface HelpSurfaceCounts {
@@ -321,6 +322,20 @@ export const CLI_COMMAND_CATALOG: readonly CliSubcommandSpec[] = [
       COMMON_JSON_FLAG,
       COMMON_HELP_FLAG,
     ],
+    examples: [
+      {
+        en: `${BIN_INVOCATION}@latest reconcile-agents --scan-workspaces ~/repos`,
+        es: `${BIN_INVOCATION}@latest reconcile-agents --scan-workspaces ~/repos`,
+      },
+      {
+        en: `${BIN_INVOCATION}@latest reconcile-agents --scan-workspaces ~/repos --apply --prune-bridges`,
+        es: `${BIN_INVOCATION}@latest reconcile-agents --scan-workspaces ~/repos --apply --prune-bridges`,
+      },
+      {
+        en: `${BIN_INVOCATION}@latest reconcile-agents --dir /path/to/repo --prune-bridges`,
+        es: `${BIN_INVOCATION}@latest reconcile-agents --dir /ruta/al/repo --prune-bridges`,
+      },
+    ],
   },
   {
     name: 'tms-sync',
@@ -512,6 +527,20 @@ export const CLI_COMMAND_CATALOG: readonly CliSubcommandSpec[] = [
       COMMON_DRY_RUN_FLAG,
       COMMON_JSON_FLAG,
       COMMON_HELP_FLAG,
+    ],
+    examples: [
+      {
+        en: `${BIN_INVOCATION}@latest upgrade`,
+        es: `${BIN_INVOCATION}@latest upgrade`,
+      },
+      {
+        en: `${BIN_INVOCATION}@latest upgrade --dir /path/to/repo --reconcile --include-scripts --init-agents`,
+        es: `${BIN_INVOCATION}@latest upgrade --dir /ruta/al/repo --reconcile --include-scripts --init-agents`,
+      },
+      {
+        en: `${BIN_INVOCATION}@latest upgrade --dry-run`,
+        es: `${BIN_INVOCATION}@latest upgrade --dry-run`,
+      },
     ],
   },
   {
@@ -1070,6 +1099,18 @@ function formatFlagLeftColumn(spec: CliFlagSpec): string {
   return spec.argLabel ? `${joined} ${spec.argLabel}` : joined;
 }
 
+function appendSubcommandExamples(
+  lines: string[],
+  examples: readonly BilingualText[] | undefined,
+  lang: HelpLang
+): void {
+  if (!examples || examples.length === 0) return;
+  lines.push('', lang === 'es' ? 'Ejemplos:' : 'Examples:');
+  for (const example of examples) {
+    lines.push(`  ${example[lang]}`);
+  }
+}
+
 /** Renders contextual help for any of the 13 canonical subcommands in EN or ES. */
 export function renderSubcommandHelpText(
   name: CanonicalSubcommandName,
@@ -1094,6 +1135,7 @@ export function renderSubcommandHelpText(
   for (const row of formatted) {
     lines.push(`  ${row.left.padEnd(width)}  ${row.right}`);
   }
+  appendSubcommandExamples(lines, spec.examples, lang);
   return lines.join('\n');
 }
 

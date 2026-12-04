@@ -374,19 +374,29 @@ All six local MCP clients are directly supported by `mcp-config --client <id> --
 
 ---
 
-## 🔄 Step 3: Auto-Sync, `update_available` Notice & Clean Cache Refresh
+## 🔄 Step 3: Upgrading the MCP Server & Cleaning Repositories
 
 > [!TIP]
 > Starting in `v2.20.0`, on every `stdio` startup the MCP server silently auto-syncs pre-installed global skills via `SHA-256` verification in the background, exposes structured `update_available` metadata in `inspect_project_config` and `certify_11x_gate` (backed by `.qa-11x-version` stamps and a 2 h fail-open TTL cache, plus *Once-Per-Session* `SessionUpdateNotifier` banners), and supports ephemeral mobile execution (`qa-mobile` / `sinfallas/base-mobile-appium:26`) plus bilingual resource delivery (`?lang=es|en`).
 
-To perform a surgical upgrade that clears only stale `@sinfallas/mcp-qa-11x` entries inside `~/.npm/_npx` and `~/.cache/qa-11x-blueprints` (without wiping unrelated `npx` caches for other tools), reconciles `.agents/` governance (`--reconcile`), and re-syncs global skills:
+Choose the command matching the cleanup scope you need:
+
+| Scope | What it cleans / updates | Recommended command |
+| :--- | :--- | :--- |
+| **1. Host & MCP Server** | Purges stale `@sinfallas/mcp-qa-11x` caches (`~/.npm/_npx`, `~/.cache/qa-11x-blueprints`), re-syncs the 12 global skills, and optionally refreshes IDE MCP configs. | `npx -y @sinfallas/mcp-qa-11x@latest upgrade` |
+| **2. Repo Governance (`.agents/`)** | Deduplicates promoted global rules/skills, isolates project rules in `domain_<project>_rules.md`, consolidates backups, and optionally prunes pure QA-11X bridges (1 repo or batch). | `npx -y @sinfallas/mcp-qa-11x@latest reconcile-agents --scan-workspaces <dir>` |
+| **3. Workspace Caches & Containers** | Purges Level-1 build/test caches and stopped/CrashLoop containers without `sudo`, preserving human reports and Docker images by default. | `make clean` / `./scripts/limpieza.sh` (or MCP `clean_workspace_11x`) |
+
+### 3.1. Surgical MCP Upgrade & IDE Config Refresh (`upgrade` + `mcp-config`)
 
 ```bash
-# Surgical upgrade (cleans @sinfallas/mcp-qa-11x caches + re-syncs global skills; add `--reconcile` to also reconcile `.agents/`):
-npx -y @sinfallas/mcp-qa-11x@latest upgrade --reconcile
-npx -y @sinfallas/mcp-qa-11x@latest upgrade            # Cache clean + global skills only (omits .agents/ reconciliation)
+# 1. Surgical upgrade (cleans only @sinfallas/mcp-qa-11x caches + re-syncs global skills):
+npx -y @sinfallas/mcp-qa-11x@latest upgrade
 
-# Preview targets first or clean caches only (alias: cache-clean):
+# Optional: refresh MCP server entries across locally detected IDEs (.11x-backup preserved; add --latest for floating tag):
+npx -y @sinfallas/mcp-qa-11x@latest mcp-config --client auto --install
+
+# Preview targets without writing, or purge caches only (alias: cache-clean):
 npx -y @sinfallas/mcp-qa-11x@latest upgrade --dry-run
 npx -y @sinfallas/mcp-qa-11x@latest cache-clean
 
@@ -394,7 +404,34 @@ npx -y @sinfallas/mcp-qa-11x@latest cache-clean
 rm -rf ~/.npm/_npx ~/.cache/qa-11x-blueprints && npx -y @sinfallas/mcp-qa-11x@latest install-skill --target all --init-agents --include-scripts --reconcile
 ```
 
-### Checking Your Installed & Active MCP Version
+> [!IMPORTANT]
+> After running `upgrade`, **restart or reload the MCP server in your IDE** (active `stdio` processes keep the previous version in memory until reloaded).
+
+### 3.2. Cleaning `.agents/` Governance Across 1 or Multiple Repositories (`reconcile-agents`)
+
+```bash
+# A. Batch cleanup across a workspace root containing multiple repositories (depth <= 3):
+# Step 1 — Safe preview (--scan-workspaces runs in --dry-run by default):
+npx -y @sinfallas/mcp-qa-11x@latest reconcile-agents --scan-workspaces ~/path/to/repos
+
+# Step 2 — Apply deduplication + prune pure QA-11X bridge files (creates .agents/backups/):
+npx -y @sinfallas/mcp-qa-11x@latest reconcile-agents --scan-workspaces ~/path/to/repos --apply --prune-bridges
+# Note: dirty git worktrees are skipped safely (DIRTY_SKIPPED) unless --allow-dirty is passed;
+# the upstream qa-11x repo is always skipped automatically (UPSTREAM_SKIPPED).
+# --scan-workspaces and --dir/-p are mutually exclusive.
+
+# B. All-in-one upgrade + governance/scripts/AGENTS.md sync on a single repository:
+npx -y @sinfallas/mcp-qa-11x@latest upgrade --dir /path/to/repo --reconcile --include-scripts --init-agents
+# Note: --prune-bridges is specific to `reconcile-agents` (not `upgrade`); run directly on a single repo (add --dry-run to preview):
+npx -y @sinfallas/mcp-qa-11x@latest reconcile-agents --dir /path/to/repo --prune-bridges
+```
+
+### 3.3. Cleaning Technical Caches & Ephemeral Containers Inside a Repository
+
+- **Level 1 (default — safe):** `make clean` or `./scripts/limpieza.sh` (or MCP tool `clean_workspace_11x(project_path="...", dry_run=false)`). Purges technical caches and stopped/CrashLoop containers without `sudo`, **preserving human reports and Docker images**.
+- **Level 2 (`--include-reports`) / Level 3 (`--deep`):** Opt-in report or deep state pruning (Docker image pruning always requires explicit `--docker-prune --yes`). See [`docker-troubleshooting.md`](docker-troubleshooting.md) for the full 3-level breakdown.
+
+### 3.4. Checking Your Installed & Active MCP Version
 
 Run **`doctor`** (alias: `status`) for a single-command environment inspection (active binary origin, all `~/.npm/_npx` caches, global skills `.qa-11x-version` stamps and `mcp_version` drift, global `$HOME` & `AGENTS.md` connector byte-budget health `<= 1,536 B`, secret-safe IDE MCP pinning and Antigravity split config warnings across `~/.gemini/antigravity/mcp_config.json` + `~/.gemini/config/mcp_config.json`, Claude Code `~/.claude.json`, Claude Desktop multi-OS, Cursor, Windsurf, Codex, and Hermes `~/.hermes/mcp.json` / `~/.hermes/config.yaml`, project readiness, and Docker daemon), or use `--version` / `-v` depending on your installation method:
 
@@ -419,8 +456,8 @@ mcp-qa-11x --version   # or: mcp-qa-11x -v
 # 6. Fetch and display the latest version published on npm:
 npx -y @sinfallas/mcp-qa-11x@latest --version
 
-# 7. Safely write or refresh IDE MCP client configuration (.11x-backup preserved):
-npx -y @sinfallas/mcp-qa-11x@latest mcp-config --client cursor --install
+# 7. Safely write or refresh IDE MCP client configuration (.11x-backup preserved; or pass a specific --client cursor):
+npx -y @sinfallas/mcp-qa-11x@latest mcp-config --client auto --install
 ```
 
 #### Installing Native Shell Autocompletion (`completion`)

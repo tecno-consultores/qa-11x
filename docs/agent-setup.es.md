@@ -374,19 +374,29 @@ Los seis clientes MCP locales están soportados directamente por `mcp-config --c
 
 ---
 
-## 🔄 Paso 3: Auto-Sync, Aviso `update_available` y Limpieza de Caché
+## 🔄 Paso 3: Actualización del Servidor MCP y Limpieza en Repositorios
 
 > [!TIP]
 > A partir de `v2.20.0`, en cada arranque `stdio` el servidor MCP sincroniza silenciosamente en segundo plano las skills globales preinstaladas mediante verificación `SHA-256`, expone metadatos estructurados `update_available` en `inspect_project_config` y `certify_11x_gate` (respaldados por marcas `.qa-11x-version` y caché TTL *fail-open* de 2 h, más avisos *Once-Per-Session* vía `SessionUpdateNotifier`) y soporta ejecución efímera móvil (`qa-mobile` / `sinfallas/base-mobile-appium:26`) más entrega bilingüe de recursos (`?lang=es|en`).
 
-Para ejecutar una actualización quirúrgica que elimine únicamente las entradas obsoletas de `@sinfallas/mcp-qa-11x` en `~/.npm/_npx` y `~/.cache/qa-11x-blueprints` (sin borrar cachés `npx` de otras herramientas), reconcilie la gobernanza `.agents/` (`--reconcile`) y resincronice las skills globales:
+Elige el comando según el ámbito de limpieza o actualización que necesites:
+
+| Ámbito | Qué limpia / actualiza | Comando recomendado |
+| :--- | :--- | :--- |
+| **1. Máquina y Servidor MCP** | Purga cachés obsoletas de `@sinfallas/mcp-qa-11x` (`~/.npm/_npx`, `~/.cache/qa-11x-blueprints`), resincroniza las 12 skills globales y actualiza opcionalmente configs MCP en IDEs. | `npx -y @sinfallas/mcp-qa-11x@latest upgrade` |
+| **2. Gobernanza del Repo (`.agents/`)** | Deduplica reglas/skills globales promovidas, aísla reglas del proyecto en `domain_<proyecto>_rules.md`, consolida respaldos y poda opcionalmente puentes QA-11X puros (1 repo o en lote). | `npx -y @sinfallas/mcp-qa-11x@latest reconcile-agents --scan-workspaces <dir>` |
+| **3. Cachés y Contenedores del Workspace** | Purga cachés técnicas Nivel 1 y contenedores detenidos/en CrashLoop sin `sudo`, preservando reportes humanos e imágenes Docker por defecto. | `make clean` / `./scripts/limpieza.sh` (o MCP `clean_workspace_11x`) |
+
+### 3.1. Actualización Quirúrgica del MCP y Refresco de IDEs (`upgrade` + `mcp-config`)
 
 ```bash
-# Actualización quirúrgica (limpia cachés de @sinfallas/mcp-qa-11x + resincroniza skills; añade `--reconcile` para reconciliar también `.agents/`):
-npx -y @sinfallas/mcp-qa-11x@latest upgrade --reconcile
-npx -y @sinfallas/mcp-qa-11x@latest upgrade            # Solo limpia cachés y resincroniza skills (omite reconciliar .agents/)
+# 1. Actualización quirúrgica (limpia solo cachés de @sinfallas/mcp-qa-11x + resincroniza skills globales):
+npx -y @sinfallas/mcp-qa-11x@latest upgrade
 
-# Previsualizar objetivos o limpiar solo cachés (alias: cache-clean):
+# Opcional: refrescar entradas MCP en los IDEs detectados localmente (conserva .11x-backup; añade --latest para etiqueta flotante):
+npx -y @sinfallas/mcp-qa-11x@latest mcp-config --client auto --install
+
+# Previsualizar objetivos sin escribir, o limpiar solo cachés (alias: cache-clean):
 npx -y @sinfallas/mcp-qa-11x@latest upgrade --dry-run
 npx -y @sinfallas/mcp-qa-11x@latest cache-clean
 
@@ -394,7 +404,34 @@ npx -y @sinfallas/mcp-qa-11x@latest cache-clean
 rm -rf ~/.npm/_npx ~/.cache/qa-11x-blueprints && npx -y @sinfallas/mcp-qa-11x@latest install-skill --target all --init-agents --include-scripts --reconcile
 ```
 
-### Cómo Verificar la Versión Instalada y Activa del MCP
+> [!IMPORTANT]
+> Tras ejecutar `upgrade`, **reinicia o recarga el servidor MCP en tu IDE** (los procesos `stdio` activos mantienen en memoria la versión anterior hasta recargar).
+
+### 3.2. Limpieza de Gobernanza `.agents/` en 1 o Varios Repositorios (`reconcile-agents`)
+
+```bash
+# A. Limpieza en lote sobre un directorio padre con varios repositorios (profundidad <= 3):
+# Paso 1 — Simulación segura (--scan-workspaces corre en --dry-run por defecto):
+npx -y @sinfallas/mcp-qa-11x@latest reconcile-agents --scan-workspaces ~/ruta/a/tus/repos
+
+# Paso 2 — Aplicar deduplicación + podar puentes QA-11X puros (crea respaldos en .agents/backups/):
+npx -y @sinfallas/mcp-qa-11x@latest reconcile-agents --scan-workspaces ~/ruta/a/tus/repos --apply --prune-bridges
+# Nota: los repos con git status sucio se omiten de forma segura (DIRTY_SKIPPED) salvo --allow-dirty;
+# el repositorio maestro upstream qa-11x se omite automáticamente (UPSTREAM_SKIPPED).
+# --scan-workspaces y --dir/-p son mutuamente excluyentes.
+
+# B. Todo en uno sobre un único repositorio (actualizar MCP + reconciliar .agents/ + scripts + AGENTS.md):
+npx -y @sinfallas/mcp-qa-11x@latest upgrade --dir /ruta/al/repo --reconcile --include-scripts --init-agents
+# Nota: --prune-bridges pertenece a `reconcile-agents` (no a `upgrade`); ejecútalo directamente sobre 1 repo (añade --dry-run para simular):
+npx -y @sinfallas/mcp-qa-11x@latest reconcile-agents --dir /ruta/al/repo --prune-bridges
+```
+
+### 3.3. Limpieza Técnica de Cachés y Contenedores Efímeros en un Repositorio
+
+- **Nivel 1 (por defecto — seguro):** `make clean` o `./scripts/limpieza.sh` (o herramienta MCP `clean_workspace_11x(project_path="...", dry_run=false)`). Purga cachés técnicas y contenedores detenidos/en CrashLoop sin `sudo`, **preservando reportes humanos e imágenes Docker**.
+- **Nivel 2 (`--include-reports`) / Nivel 3 (`--deep`):** Poda opt-in de reportes o estado profundo (eliminar imágenes Docker exige siempre `--docker-prune --yes`). Consulta [`docker-troubleshooting.es.md`](docker-troubleshooting.es.md) para el desglose completo de los 3 niveles.
+
+### 3.4. Cómo Verificar la Versión Instalada y Activa del MCP
 
 Ejecuta **`doctor`** (alias: `status`) para inspeccionar todo el entorno en un solo comando (origen del binario activo, todas las cachés `~/.npm/_npx`, sellos `.qa-11x-version` y deriva de `mcp_version`, salud y presupuesto `<= 1,536 B` de los conectores `$HOME` y `AGENTS.md`, pinning MCP seguro sin exposición de secretos más avisos de archivos divididos en Antigravity `~/.gemini/antigravity/mcp_config.json` + `~/.gemini/config/mcp_config.json`, Claude Code `~/.claude.json`, Claude Desktop multi-OS, Cursor, Windsurf, Codex y Hermes `~/.hermes/mcp.json` / `~/.hermes/config.yaml`, estado del proyecto y demonio Docker), o usa `--version` / `-v` según tu modo de instalación:
 
@@ -419,8 +456,8 @@ mcp-qa-11x --version   # o: mcp-qa-11x -v
 # 6. Consultar la última versión publicada en npm:
 npx -y @sinfallas/mcp-qa-11x@latest --version
 
-# 7. Escribir o refrescar de forma segura la configuración MCP del IDE (con respaldo .11x-backup):
-npx -y @sinfallas/mcp-qa-11x@latest mcp-config --client cursor --install
+# 7. Escribir o refrescar de forma segura la configuración MCP de los IDEs (.11x-backup conservado; o indica --client cursor):
+npx -y @sinfallas/mcp-qa-11x@latest mcp-config --client auto --install
 ```
 
 #### Instalación de Autocompletado Nativo de Shell (`completion`)

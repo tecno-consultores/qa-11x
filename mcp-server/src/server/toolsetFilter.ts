@@ -4,6 +4,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { readQa11xConfig, TIER_ENTERPRISE } from '../services/qa11xConfig.js';
+import { AI_EVALS_WORKSPACE_MARKERS, hasAiPythonToken } from '../utils/aiFrameworkTokens.js';
 import { reportDebugCatchError } from '../utils/diagnosticFormatter.js';
 import { CANONICAL_IGNORED_DIRS } from '../utils/ignoredDirs.js';
 
@@ -52,14 +53,20 @@ function safeReadPkgText(projectDir: string): string {
   }
 }
 
-function safeReadPyprojectText(projectDir: string): string {
+function safeReadWorkspaceText(projectDir: string, filename: string): string {
   try {
-    const pyPath = path.join(projectDir, 'pyproject.toml');
-    return fs.existsSync(pyPath) ? fs.readFileSync(pyPath, 'utf8') : '';
+    const filePath = path.join(projectDir, filename);
+    return fs.existsSync(filePath) ? fs.readFileSync(filePath, 'utf8') : '';
   } catch (err: unknown) {
-    reportDebugCatchError('toolsetFilter.safeReadPyprojectText', err);
+    reportDebugCatchError(`toolsetFilter.safeReadWorkspaceText(${filename})`, err);
     return '';
   }
+}
+
+function safeReadPythonDepsText(projectDir: string): string {
+  const pyproject = safeReadWorkspaceText(projectDir, 'pyproject.toml');
+  const requirements = safeReadWorkspaceText(projectDir, 'requirements.txt');
+  return `${pyproject}\n${requirements}`;
 }
 
 function hasAnyWorkspacePath(projectDir: string, relPaths: readonly string[]): boolean {
@@ -138,7 +145,7 @@ function hasRealVibeScaffoldDir(projectDir: string, dirName: string, connectorFi
 function detectAutoExtensionTools(projectDir: string): string[] {
   const extra: string[] = [];
   const pkgText = safeReadPkgText(projectDir);
-  const pyText = safeReadPyprojectText(projectDir);
+  const pyText = safeReadPythonDepsText(projectDir);
   const loadedCfg = readQa11xConfig(projectDir);
 
   if (
@@ -157,9 +164,9 @@ function detectAutoExtensionTools(projectDir: string): string[] {
     extra.push('validate_calm_architecture');
   }
   if (
-    hasAnyWorkspacePath(projectDir, ['ai-evals', 'promptfooconfig.yaml']) ||
+    hasAnyWorkspacePath(projectDir, AI_EVALS_WORKSPACE_MARKERS) ||
     pkgText.includes('promptfoo') ||
-    pyText.includes('deepeval')
+    hasAiPythonToken(pyText)
   ) {
     extra.push('evaluate_agent_trajectory', 'run_llm_red_team');
   }

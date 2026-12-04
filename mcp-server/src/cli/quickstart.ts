@@ -38,6 +38,7 @@ import type {
 import { applyGovernanceDocuments } from '../services/governanceTemplates.js';
 import { resolveSafeHomeDir } from '../services/github-fetcher.js';
 import { detectExistingQa11xSkillDirs } from '../services/version-manager.js';
+import { AI_PYTHON_TOKENS } from '../utils/aiFrameworkTokens.js';
 import { reportDebugCatchError, sanitizeDiagnosticText } from '../utils/diagnosticFormatter.js';
 import { hasAnyQa11xMcpConfig } from '../utils/ideConfigPaths.js';
 import { extractValidatedLangFlag, type ResolvedCliLang } from './cliArgHelpers.js';
@@ -195,20 +196,6 @@ const PYTHON_MANIFESTS: readonly string[] = Object.freeze([
   'requirements.txt',
   'requirements-dev.txt',
   'requirements-prod.txt',
-]);
-
-const AI_PYTHON_MANIFEST_TOKENS: readonly string[] = Object.freeze([
-  'deepeval',
-  'promptfoo',
-  'langchain',
-  'langchain-core',
-  'langgraph',
-  'llama-index',
-  'llama_index',
-  'crewai',
-  'pyautogen',
-  'autogen-agentchat',
-  'autogen_agentchat',
 ]);
 
 const BACKEND_NODE_DEPS: readonly string[] = Object.freeze([
@@ -482,7 +469,7 @@ function inspectPythonAtDir(dirPath: string, stacks: QuickstartStackName[]): voi
     }
     const lowered = raw.toLowerCase();
     addUnique(stacks, lowered.includes('fastapi') ? 'fastapi' : 'python');
-    if (AI_PYTHON_MANIFEST_TOKENS.some((tok) => lowered.includes(tok))) {
+    if (AI_PYTHON_TOKENS.some((tok) => lowered.includes(tok))) {
       addUnique(stacks, STACK_AI_EVALS);
     }
   }

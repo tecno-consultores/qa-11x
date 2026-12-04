@@ -86,6 +86,7 @@ const CODE_SCAN_EXTS: ReadonlySet<string> = new Set([
 const CODE_FALLBACK_PATTERNS: ReadonlyArray<readonly [RegExp, string]> = [
   [/\bSwaggerModule\.createDocument\b/, '@nestjs/swagger'],
   [/\bswaggerUi\.setup\b/, 'swagger-ui-express'],
+  [/\bregister\(\s*fastifySwagger\b|['"]@fastify\/swagger(?:-ui)?['"]/, '@fastify/swagger'],
   [/\bkoaSwagger\s*\(/, 'koa2-swagger-ui'],
   [/@OA\\Info\b|#\[OA\\Info\b/, 'zircote/swagger-php'],
   [/\bAddSwaggerGen\b|\bUseSwagger\b/, 'Swashbuckle.AspNetCore'],

@@ -117,9 +117,14 @@ Following strict corporate sovereignty and credential isolation principles, dele
 Even if `mcp_config.json` specifies `"@sinfallas/mcp-qa-11x@latest"`, the IDE keeps the `stdio` process in memory from startup and `npx` caches copies in `~/.npm/_npx` (plus manifest cache in `~/.cache/qa-11x-blueprints`). To update surgically and verify cryptographic integrity:
 1. **Run the surgical `upgrade` command (recommended first step):**
    ```bash
-   npx -y @sinfallas/mcp-qa-11x@latest upgrade --reconcile
+   npx -y @sinfallas/mcp-qa-11x@latest upgrade --reconcile --include-scripts --init-agents
+   # Optional: refresh IDE MCP client entries across detected IDEs:
+   npx -y @sinfallas/mcp-qa-11x@latest mcp-config --client auto --install
+   # Multi-repo .agents/ governance cleanup (preview first without --apply, then apply + prune pure bridges):
+   npx -y @sinfallas/mcp-qa-11x@latest reconcile-agents --scan-workspaces ~/path/to/repos
+   npx -y @sinfallas/mcp-qa-11x@latest reconcile-agents --scan-workspaces ~/path/to/repos --apply --prune-bridges
    ```
-   This removes only stale `@sinfallas/mcp-qa-11x` entries inside `~/.npm/_npx` and `~/.cache/qa-11x-blueprints` (without wiping other tools), reconciles `.agents/` governance (`--reconcile`), and re-syncs all 12 modular skills. *(Only as a last resort if a corrupted cache persists, run `rm -rf ~/.npm/_npx ~/.cache/qa-11x-blueprints && npx -y @sinfallas/mcp-qa-11x@latest install-skill --target all --init-agents --include-scripts --reconcile`.)*
+   This removes only stale `@sinfallas/mcp-qa-11x` entries inside `~/.npm/_npx` and `~/.cache/qa-11x-blueprints` (without wiping other tools), reconciles `.agents/` governance (`--reconcile`), updates project scripts/connectors, and re-syncs all 12 modular skills. See [Step 3 of `docs/agent-setup.md`](docs/agent-setup.md) for the 3-scope cleanup matrix. *(Only as a last resort if a corrupted cache persists, run `rm -rf ~/.npm/_npx ~/.cache/qa-11x-blueprints && npx -y @sinfallas/mcp-qa-11x@latest install-skill --target all --init-agents --include-scripts --reconcile`.)*
 2. **Restart the MCP server in your IDE:** In Google Antigravity go to **`...` (Additional Options) > MCP Servers > `qa-11x` > Restart** or press `Ctrl+Shift+P` -> **`Developer: Reload Window`**.
 3. **Verify environment, active version, and SHA-256 hashes (`DISA STIG V-222513`):**
    * Run **`doctor`** (or offline **`--version --verbose`**) to inspect active binary origin, `~/.npm/_npx` caches, global skills `.qa-11x-version` stamps, IDE configs, and Docker:

@@ -61,7 +61,10 @@ const PY_FN_DECL_RE = /^def\s+([a-zA-Z_]\w*)\s*\(/;
 const ERROR_HANDLING_RE = /\b(?:try\s*\{|\.catch\(|if\s*\(\s*![a-zA-Z_$]\w*\.ok\b|response\.ok|except\s)/;
 const PAGINATION_READ_RE = /\b(?:\.items\b|\.results\b|\.total\b|\.next_page\b|\.pagination\b|page=|limit=|offset=)/i;
 const FETCH_CALL_RE =
-  /(?<![.\w$])(?:(?:window|globalThis|event|ctx)\.)?(?:\$fetch|useFetch|fetch)\(\s*(['"`])([^'"`\r\n]+)\1/;
+  /(?<![.\w$])(?:(?:window|globalThis|event|ctx)\.)?(?:\$fetch|useFetch|useLazyFetch|fetch)\(\s*(['"`])([^'"`\r\n]+)\1/;
+const FETCH_GENERIC_CALL_RE =
+  /(?<![.\w$])(?:(?:window|globalThis|event|ctx)\.)?(?:\$fetch|useFetch|useLazyFetch|fetch)<[^>\r\n]{1,120}>\(\s*(['"`])([^'"`\r\n]+)\1/;
+const JS_QUOTE_CHARS: ReadonlySet<string> = new Set(["'", '"', '`']);
 const INLINE_METHOD_OPT_RE = /\bmethod\s*:\s*['"`]([a-z]+)['"`]/i;
 const REQUEST_OBJ_HEAD_RE = /\b(?:axios|api|http|client)(?:\.request)?\(\s*\{/;
 const REQUEST_OBJ_URL_RE = /\burl\s*:\s*['"`]([^'"`\r\n]+)['"`]/;
@@ -206,9 +209,73 @@ function pushCall(
   });
 }
 
-function resolveFetchVerb(lines: readonly string[], startIdx: number): HttpVerb {
-  const windowText = lines.slice(startIdx, Math.min(lines.length, startIdx + 4)).join(' ');
-  const m = INLINE_METHOD_OPT_RE.exec(windowText);
+interface ParenScanState {
+  depth: number;
+  quote: string;
+  escaped: boolean;
+}
+
+function stepInsideJsString(ch: string, state: ParenScanState): void {
+  if (state.escaped) {
+    state.escaped = false;
+    return;
+  }
+  if (ch === '\\') {
+    state.escaped = true;
+    return;
+  }
+  if (ch === state.quote) {
+    state.quote = '';
+  }
+}
+
+function isInsideJsString(ch: string, state: ParenScanState): boolean {
+  if (state.quote) {
+    stepInsideJsString(ch, state);
+    return true;
+  }
+  if (JS_QUOTE_CHARS.has(ch)) {
+    state.quote = ch;
+    return true;
+  }
+  return false;
+}
+
+function updateParenDepth(ch: string, state: ParenScanState): boolean {
+  if (ch === '(') state.depth += 1;
+  if (ch === ')') state.depth -= 1;
+  return ch === ')' && state.depth === 0;
+}
+
+function findBalancedParenEnd(text: string, openCol: number): number {
+  const state: ParenScanState = { depth: 0, quote: '', escaped: false };
+  for (let i = openCol; i < text.length; i += 1) {
+    const ch = text.charAt(i);
+    if (!isInsideJsString(ch, state) && updateParenDepth(ch, state)) {
+      return i + 1;
+    }
+  }
+  return text.length;
+}
+
+function extractBalancedCallWindow(
+  lines: readonly string[],
+  startIdx: number,
+  openCol: number,
+  maxLines: number = 8
+): string {
+  const slice = lines.slice(startIdx, Math.min(lines.length, startIdx + maxLines)).join('\n');
+  const safeStart = openCol >= 0 && openCol < slice.length ? openCol : 0;
+  return slice.slice(safeStart, findBalancedParenEnd(slice, safeStart));
+}
+
+function resolveFetchVerb(
+  lines: readonly string[],
+  startIdx: number,
+  openParenCol: number
+): HttpVerb {
+  const callText = extractBalancedCallWindow(lines, startIdx, openParenCol, 8);
+  const m = INLINE_METHOD_OPT_RE.exec(callText);
   return (m?.[1] ? toHttpVerb(m[1]) : null) ?? 'GET';
 }
 
@@ -398,8 +465,11 @@ function scanJsRequestConfigCall(
   meta: CallLineMeta,
   ctx: JsFileScanContext
 ): void {
-  if (!REQUEST_OBJ_HEAD_RE.test(lines[idx] ?? '')) return;
-  const reqWindow = lines.slice(idx, Math.min(lines.length, idx + 5)).join(' ');
+  const line = lines[idx] ?? '';
+  const headMatch = REQUEST_OBJ_HEAD_RE.exec(line);
+  if (!headMatch) return;
+  const openCol = headMatch.index + headMatch[0].indexOf('(');
+  const reqWindow = extractBalancedCallWindow(lines, idx, openCol, 8);
   const verbMatch = INLINE_METHOD_OPT_RE.exec(reqWindow);
   const urlMatch = REQUEST_OBJ_URL_RE.exec(reqWindow);
   const verb = verbMatch?.[1] ? toHttpVerb(verbMatch[1]) : null;
@@ -429,12 +499,13 @@ function scanJsHttpCallLine(lines: readonly string[], idx: number, ctx: JsFileSc
     ...contractCtx,
   };
   scanJsClientMethodCall(line, meta, ctx);
-  const fetchCall = FETCH_CALL_RE.exec(line);
+  const fetchCall = FETCH_CALL_RE.exec(line) ?? FETCH_GENERIC_CALL_RE.exec(line);
   if (fetchCall?.[2]) {
+    const openParenCol = fetchCall.index + fetchCall[0].lastIndexOf('(');
     recordJsCall(
       parseConsumerCallUrl(fetchCall[2], ctx.filePrefix, ctx.state.envPrefixByKey),
       {
-        verb: resolveFetchVerb(lines, idx),
+        verb: resolveFetchVerb(lines, idx, openParenCol),
         rawUrl: fetchCall[2],
         clientKind: 'fetch',
         file: ctx.relFile,

@@ -8,6 +8,7 @@ import {
   normalizeForMatch,
   resolveRealTarget,
 } from '../../security/workspacePathValidator.js';
+import { AI_PYTHON_TOKENS } from '../../utils/aiFrameworkTokens.js';
 import { reportDebugCatchError } from '../../utils/diagnosticFormatter.js';
 import { CANONICAL_IGNORED_DIRS } from '../../utils/ignoredDirs.js';
 import { STATIC_OPENAPI_FILENAMES, detectProjectApiDocs } from './apiDocsDetector.js';
@@ -258,27 +259,13 @@ function addStack(stacks: EcosystemStack[], stack: EcosystemStack): void {
   }
 }
 
-const AI_PYTHON_DISCOVERY_TOKENS: readonly string[] = [
-  'deepeval',
-  'promptfoo',
-  'langchain',
-  'langchain-core',
-  'langgraph',
-  'llama-index',
-  'llama_index',
-  'crewai',
-  'pyautogen',
-  'autogen-agentchat',
-  'autogen_agentchat',
-];
-
 function detectPythonStacks(projectAbs: string, stacks: EcosystemStack[]): boolean {
   const pyText = `${safeReadUtf8(path.join(projectAbs, PYPROJECT_TOML))}\n${safeReadUtf8(path.join(projectAbs, REQUIREMENTS_TXT))}`;
   const hasManagePy = fs.existsSync(path.join(projectAbs, 'manage.py'));
   if (!pyText.trim() && !hasManagePy) return false;
   const lower = pyText.toLowerCase();
   addStack(stacks, lower.includes('fastapi') ? 'fastapi' : 'python');
-  if (AI_PYTHON_DISCOVERY_TOKENS.some((tok) => lower.includes(tok))) {
+  if (AI_PYTHON_TOKENS.some((tok) => lower.includes(tok))) {
     addStack(stacks, 'ai-evals');
   }
   return (

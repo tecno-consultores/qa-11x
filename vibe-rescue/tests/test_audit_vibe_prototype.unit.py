@@ -612,3 +612,39 @@ def test_hito39_nuxt_public_secret_and_nestjs_post_idempotency(
         for f in findings
     )
 
+
+def test_fastify_mutating_routes_vibe_type_003(tmp_path: Path) -> None:
+    """Fastify parity: shorthand con genericos y .route() multilinea (TYPE-003)."""
+    app = tmp_path / "fastify_vibe"
+    (app / "src").mkdir(parents=True)
+    (app / "tests").mkdir(parents=True)
+    (app / "tests" / "ok.unit.ts").write_text(
+        "export const ok = true;\n", encoding="utf-8"
+    )
+    (app / "src" / "shorthand.ts").write_text(
+        "export async function ordersPlugin(instance: FastifyInstance) {\n"
+        "  instance.post<{ Body: { amt: number } }>('/pay', async () => ({}));\n"
+        "}\n",
+        encoding="utf-8",
+    )
+    (app / "src" / "declarative.ts").write_text(
+        "const fastify = Fastify();\n"
+        "fastify.route({\n"
+        "  method: 'POST',\n"
+        "  url: '/charge',\n"
+        "  handler: async () => ({}),\n"
+        "});\n",
+        encoding="utf-8",
+    )
+    (app / "src" / "safe.ts").write_text(
+        "const fastify = Fastify();\n"
+        "fastify.post('/safe', async (req) => req.headers['idempotency-key']);\n",
+        encoding="utf-8",
+    )
+    rep = auditor.audit_prototype(app)
+    findings = [f for f in rep["findings"] if f["rule_id"] == "VIBE-TYPE-003"]
+    assert any(f["file"] == "src/shorthand.ts" and f["line"] == 2 for f in findings)
+    assert any(f["file"] == "src/declarative.ts" and f["line"] == 2 for f in findings)
+    assert not any(f["file"] == "src/safe.ts" for f in findings)
+
+

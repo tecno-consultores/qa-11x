@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0.0",
   "blueprint_version": "3.16.0",
-  "generated_at_utc": "2026-12-04T02:59:00Z",
+  "generated_at_utc": "2026-12-04T19:56:55Z",
   "repository": "tecno-consultores/qa-11x",
   "default_branch": "main",
   "raw_base_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main",
@@ -557,9 +557,9 @@
     "node-backend": {
       "description": "Node.js / TypeScript Backend Microservices (Express / Fastify + Vitest >= 95% + Pact/k6)",
       "readme": "node-backend/README.md",
-      "readme_sha256": "f1d3680b1a1b0cc274f6c00558ffaf4127250163c6a76b38e1081e19b12fe307",
+      "readme_sha256": "21727daf9ebdf773cc8f472808ee229cee53acdbcfc08cfc01f5c49aecd14995",
       "readme_es": "node-backend/README.es.md",
-      "readme_es_sha256": "cd1e269ac13bdc543343a7a37c2cf72caa8c8edf09eecefc9126178c6f7e2137",
+      "readme_es_sha256": "c35893fe352916b9d81323e82804901f918dabac923d2ac145daf3e34bc88dfb",
       "files": [
         {
           "path": "node-backend/.prettierrc.example",
@@ -1093,8 +1093,8 @@
           "path": "vibe-rescue/_vibe_rules.py",
           "target_name": "_vibe_rules.py",
           "merge_strategy": "copy_or_overwrite",
-          "sha256": "98c392a20917bec58eb8b445378b67033669d54ed430e4781801a15379122594",
-          "size_bytes": 18159
+          "sha256": "d616ed6df860fb218048049e6c88ecd36db993ca861700080198991833f63112",
+          "size_bytes": 18382
         },
         {
           "path": "vibe-rescue/audit_vibe_prototype.py",
@@ -1135,8 +1135,8 @@
           "path": "vibe-rescue/tests/test_audit_vibe_prototype.unit.py",
           "target_name": "tests/test_audit_vibe_prototype.unit.py",
           "merge_strategy": "copy_if_missing",
-          "sha256": "52f41776cc120071f4d4fa68f352e7ec7a3f16bfab2fc6856a8d0065f2376219",
-          "size_bytes": 22961
+          "sha256": "34f2a01c900276db37beed4dbd6824cc38582027599041523ed206f2b2c5f875",
+          "size_bytes": 24410
         }
       ]
     },
@@ -1465,8 +1465,8 @@
       "path": ".agents/scripts/_api_parity_web_frameworks.py",
       "target_name": ".agents/scripts/_api_parity_web_frameworks.py",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "fa8507042ef88b4289a0085e3f67b4f31a8b005a757a5e92deb77f50c1186d9c",
-      "size_bytes": 15522
+      "sha256": "34b0114337b1db397075cd53bb499b8f30b7c97bf66e0ea7e52a3284e3df5d55",
+      "size_bytes": 28011
     },
     {
       "path": ".agents/scripts/_budgets.py",
@@ -1654,8 +1654,8 @@
       "path": ".agents/scripts/verify_no_orphan_api_endpoints.py",
       "target_name": ".agents/scripts/verify_no_orphan_api_endpoints.py",
       "merge_strategy": "overwrite_executable",
-      "sha256": "3db10dabc1bea508fb2bea89930ada382115566ff09f8dd78e7dd923aaa67c70",
-      "size_bytes": 58178
+      "sha256": "dc3a7a8938af328791a03533a8ab1f05abd330b9b48e20dfd8053e595296a765",
+      "size_bytes": 58856
     },
     {
       "path": ".agents/scripts/verify_roadmap_consistency.py",
@@ -1724,8 +1724,8 @@
       "path": ".agents/skills/qa-11x-architect/references/04-stack-node-vue-react.md",
       "target_name": ".agents/skills/qa-11x-architect/references/04-stack-node-vue-react.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "6e9c9481788c1d7c9640ebfb3aa8eaaf0884eaadc66d4355174cdcca74465ee4",
-      "size_bytes": 22472
+      "sha256": "981c3d3228b8b0bc39aea2d4e04c736a209a34852fdb936ce03d0bb08fd95fc5",
+      "size_bytes": 22770
     },
     {
       "path": ".agents/skills/qa-11x-architect/references/05-stack-bash-devops.md",
@@ -1948,8 +1948,8 @@
       "path": "AGENTS.md",
       "target_name": "AGENTS.md",
       "merge_strategy": "surgical_merge",
-      "sha256": "3c444e07a4b2a49cc2dcfc6a0c52a6882a0daa61d5d8106e5ed80219eb09ee60",
-      "size_bytes": 7945
+      "sha256": "c9631bcc2e4128d580dca1a4552fa49d45014c3a112cd3339f068c253e9c750b",
+      "size_bytes": 8162
     },
     {
       "path": "AI_MASTER_PROMPT.es.md",

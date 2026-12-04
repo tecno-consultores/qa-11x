@@ -46,9 +46,12 @@ from _api_parity_frameworks import (  # noqa: E402
     extract_rust_routes_from_scope,
 )
 from _api_parity_web_frameworks import (  # noqa: E402
+    extract_fastify_routes_with_handled,
     extract_koa_hono_routes_from_scope,
     extract_nestjs_routes_from_scope,
     extract_nuxt_nitro_routes_from_scope,
+    is_fastify_code,
+    is_koa_or_hono_code,
 )
 from _common import CANONICAL_IGNORED_DIRS  # noqa: E402
 
@@ -973,23 +976,13 @@ def _join_node_prefix(prefix: str, child_path: str) -> str:
     return f"{clean_p}{clean_c}" if clean_p else clean_c
 
 
-_KOA_HONO_SKIP_TOKENS = (
-    "new Router(",
-    "new KoaRouter(",
-    ".prefix(",
-    ".basePath(",
-    ".route(",
-    ".openapi(",
-)
-
-
 def _extract_node_file_records(
     fpath: Path, repo_root: Path
 ) -> tuple[str, list[_NodeRouteRec]]:
     rel_file = str(fpath.relative_to(repo_root))
     raw_text = fpath.read_text(encoding="utf-8", errors="ignore")
     text = _strip_js_comments(raw_text)
-    if any(tok in text for tok in _KOA_HONO_SKIP_TOKENS):
+    if is_koa_or_hono_code(text) or is_fastify_code(text):
         return text, []
     recs: list[_NodeRouteRec] = []
     for match in _NODE_ROUTE_HEAD_RE.finditer(text):
@@ -1079,16 +1072,19 @@ def _expand_node_mount(
 
 
 def _extract_node_routes_from_dirs(
-    candidates: list[Path], repo_root: Path
+    candidates: list[Path],
+    repo_root: Path,
+    skip_rel_files: set[str] | None = None,
 ) -> list[_BackendRoute]:
     src_files = list(_iter_source_files(candidates, (".ts", ".js")))
     known_files = {f.resolve(): str(f.relative_to(repo_root)) for f in src_files}
-    texts: dict[str, tuple[Path, str, list[_NodeRouteRec]]] = {}
+    skip = skip_rel_files or set()
+    active_files = [f for f in src_files if known_files[f.resolve()] not in skip]
+    texts: dict[str, tuple[Path, str, list[_NodeRouteRec]]] = {
+        known_files[f.resolve()]: (f, *_extract_node_file_records(f, repo_root))
+        for f in active_files
+    }
     parsed: dict[str, _NodeParsedRec] = {}
-    for fpath in src_files:
-        text, recs = _extract_node_file_records(fpath, repo_root)
-        rel_file = known_files[fpath.resolve()]
-        texts[rel_file] = (fpath, text, recs)
     for rel_file, (fpath, text, recs) in texts.items():
         imports = _extract_node_imports(text, fpath, known_files)
         local_recvs = {r[0] for r in recs if r[0]}
@@ -1603,6 +1599,8 @@ def _collect_generic_framework_routes(repo_root: Path) -> list[_BackendRoute]:
     routes.extend(
         _to_backend_routes(extract_koa_hono_routes_from_scope(node_scopes, repo_root))
     )
+    fastify_routes, _ = extract_fastify_routes_with_handled(node_scopes, repo_root)
+    routes.extend(_to_backend_routes(fastify_routes))
     routes.extend(_collect_polyglot_backend_routes(repo_root))
     return routes
 
@@ -1627,7 +1625,14 @@ def _collect_generic_pair(
         be_routes.extend(_extract_fastapi_routes_from_src(py_src, repo_root))
     backend_src = repo_root / "backend" / "src"
     if backend_src.exists():
-        be_routes.extend(_extract_node_routes_from_dirs([backend_src], repo_root))
+        _, fastify_handled = extract_fastify_routes_with_handled(
+            [backend_src], repo_root
+        )
+        be_routes.extend(
+            _extract_node_routes_from_dirs(
+                [backend_src], repo_root, skip_rel_files=fastify_handled
+            )
+        )
     be_routes.extend(_collect_generic_framework_routes(repo_root))
     fe_calls = _extract_frontend_calls_from_dirs(fe_dirs, repo_root) if fe_dirs else []
     return _dedupe_backend_routes(be_routes), fe_calls
@@ -1662,15 +1667,23 @@ def _collect_stack_pairs(
     react_fs = _to_backend_routes(
         extract_fullstack_js_routes(repo_root / "react-frontend", repo_root)
     )
+    fastify_node_routes, fastify_node_handled = (
+        extract_fastify_routes_with_handled([node_dir], repo_root)
+        if node_dir.exists()
+        else ([], set())
+    )
     node_routes = (
         [
-            *_extract_node_routes_from_dirs([node_dir], repo_root),
+            *_extract_node_routes_from_dirs(
+                [node_dir], repo_root, skip_rel_files=fastify_node_handled
+            ),
             *_to_backend_routes(
                 extract_nestjs_routes_from_scope([node_dir], repo_root)
             ),
             *_to_backend_routes(
                 extract_koa_hono_routes_from_scope([node_dir], repo_root)
             ),
+            *_to_backend_routes(fastify_node_routes),
         ]
         if node_dir.exists()
         else []

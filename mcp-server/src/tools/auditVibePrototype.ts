@@ -91,12 +91,15 @@ const TS_STRICT_FALSE_RE = /"strict"\s*:\s*false/;
 const MUTATING_ROUTE_PATTERNS: readonly RegExp[] = [
   /@(?:app|router)\.(?:post|put|patch|delete)\s*\(/,
   /@(?:Post|Put|Patch|Delete)\s*\(/,
-  /\b(?:app|router)\.(?:post|put|patch|delete)\s*\(/,
+  /\b(?:app|router|fastify|server|instance)\.(?:post|put|patch|delete)\s*\(/,
+  /\b(?:app|router|fastify|server|instance)\.(?:post|put|patch|delete)<[^>\r\n]{1,120}>\s*\(/,
   /export\s+async\s+function\s+(?:POST|PUT|PATCH|DELETE)\b/,
   /export\s+function\s+(?:POST|PUT|PATCH|DELETE)\b/,
   /export\s+const\s+(?:POST|PUT|PATCH|DELETE)\b[^=\n]{0,80}=\s*async\s*\(/,
   /export\s+const\s+(?:POST|PUT|PATCH|DELETE)\b[^=\n]{0,80}=\s*\(/,
 ];
+const FASTIFY_MUTATING_ROUTE_OBJ_RE =
+  /\b(?:app|router|fastify|server|instance)\.route\s*\(\s*\{[^}]{0,220}\bmethod\s*:\s*['"`](?:POST|PUT|PATCH|DELETE)['"`]/;
 const IDEMPOTENCY_RE = /Idempotency-Key|idempotency_key/i;
 
 const TEST_FILE_RE =
@@ -620,6 +623,14 @@ function isClientSourceFile(rel: string, ext: string): boolean {
   );
 }
 
+function findMutatingRouteLine(lines: readonly string[], text: string): number {
+  const lineIdx = lines.findIndex((line) => MUTATING_ROUTE_PATTERNS.some((re) => re.test(line)));
+  if (lineIdx !== -1) return lineIdx + 1;
+  const objMatch = FASTIFY_MUTATING_ROUTE_OBJ_RE.exec(text);
+  if (!objMatch) return -1;
+  return text.slice(0, objMatch.index).split('\n').length;
+}
+
 function scanNonTestCode(input: NonTestCodeScanInput): void {
   const { rel, ext, text, lines, maxLines, findings } = input;
   const isClient = isClientSourceFile(rel, ext);
@@ -641,15 +652,13 @@ function scanNonTestCode(input: NonTestCodeScanInput): void {
       message: 'Escape de tipado estricto (: any / @ts-ignore / # type: ignore)',
     });
   }
-  const mutatingMatchIdx = lines.findIndex((line) =>
-    MUTATING_ROUTE_PATTERNS.some((re) => re.test(line))
-  );
-  if (mutatingMatchIdx !== -1 && !IDEMPOTENCY_RE.test(text)) {
+  const mutatingLine = findMutatingRouteLine(lines, text);
+  if (mutatingLine !== -1 && !IDEMPOTENCY_RE.test(text)) {
     addFinding(findings, {
       ruleId: VIBE_RULE_TYPE,
       severity: VIBE_SEVERITY_HIGH,
       file: rel,
-      line: mutatingMatchIdx + 1,
+      line: mutatingLine,
       message: 'Endpoint mutador sin verificación de cabecera Idempotency-Key',
     });
   }
