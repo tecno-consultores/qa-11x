@@ -70,7 +70,7 @@ from sync_governance import (  # noqa: E402
     scan_stack as scan_stack,
 )
 
-DEFAULT_BLUEPRINT_VERSION = "3.16.0"
+DEFAULT_BLUEPRINT_VERSION = "3.17.0"
 
 
 def build_manifest(

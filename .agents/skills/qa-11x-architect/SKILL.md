@@ -6,7 +6,7 @@ description: >-
   controls, running ephemeral Docker QA, or certifying tasks before local commit.
 ---
 
-# Master QA-11X v3.16 Routing Orchestrator (`qa-11x-architect`)
+# Master QA-11X v3.17 Routing Orchestrator (`qa-11x-architect`)
 
 > **OUTPUT LANGUAGE & DYNAMIC MIRRORING (Spec 19):** Reply in user's prompt language; human docs/commits match `README.md`/`CHANGELOG.md` (`.agents/**` EN).
 
@@ -22,7 +22,7 @@ Read `.qa-11x.json` v3 (`tier: starter|standard|enterprise`; default `standard` 
 - **`MICRO_CHANGE` (`<=3` files, `<5` callers, `0` routes/ORM):** 3-line plan -> `inspect_ast_blast_radius` -> `QA-TEST-SYNC-01` + `run_ephemeral_qa` -> AST refresh -> `CHANGELOG.md` -> `certify_11x_gate` -> `clean_workspace_11x(dry_run=false)` -> local commit.
 - **`FULL_11X` (`>3` files, new API/UI/ORM/security, `MED`/`HIGH` blast):** `/plan`, `session_flight_recorder` (`ACTIVE_TASK.md <=40L`), full pyramid + `QA-TEST-SYNC-01`, docs, AST, `certify_11x_gate`, `clean_workspace_11x(dry_run=false)`, local commit.
 
-### 1.1. MCP Server `qa-11x` (`@sinfallas/mcp-qa-11x` v3.16.0 — 20 Tools + 13 Resources)
+### 1.1. MCP Server `qa-11x` (`@sinfallas/mcp-qa-11x` v3.17.0 — 20 Tools + 13 Resources)
 - **Discovery & AST:** `inspect_ast_blast_radius` (impact/hotspots), `inspect_project_config` (15 stacks, readiness, updates), `audit_test_pyramid_gaps` (L1–L13 + meta-gates), `analyze_ecosystem_specs` (zero-footprint multi-repo specs/DTOs, no vuln audit).
 - **Bootstrap & Governance:** `fetch_blueprint_bundle` (SHA-256 index, `include_content:false`), `bootstrap_or_merge_11x` (surgical `.example` merge), `init_or_append_agents_md` (Thin-Repo connector), `reconcile_agents_governance` (prunes local copies), `propose_skill_evolution_pr` (`soporte@tecnoconsultores.net`), `session_flight_recorder` (`0600` checkpoint + `ACTIVE_TASK.md`).
 - **Execution & Hygiene:** `run_ephemeral_qa` (`lint|unit|migration|integration|ci|parity|orphans|contracts|bdd|mutation|dast|e2e|perf|chaos|profile|all`, opt-in `expect_red`, auto-cleans L1 caches), `clean_workspace_11x` (3-level purge; L1 incl. `target/` build cache; preserves reports & Docker images).

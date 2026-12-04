@@ -8,6 +8,18 @@ Todos los cambios notables en el paquete npm y servidor MCP `@sinfallas/mcp-qa-1
 
 ## [Unreleased]
 
+## [3.17.0] - 2026-12-04
+
+### Añadido
+- **Paridad de Primera Clase para `Fastify` (Zero-New-Image) (`src/tools/certifyFastifyParity.ts`, `certifyWebFrameworksParity.ts`, `certify-gate.ts`, `test-pyramid/inventory.ts`, `ecosystem-specs/{providerExtractor,endpointMetadataExtractor,apiDocsDetector}.ts`, `security-auditor/auditAndNodeRules.ts`, `auditVibePrototype.ts`):** Añadido extractor dedicado de rutas Fastify cubriendo `register(plugin, { prefix })` multi-salto entre archivos, `register(async (scoped) => ..., { prefix })` inline, `export const autoPrefix`, receptores `FastifyInstance` / plugins, genéricos TypeScript en rutas, normalización de comodín `/*`, `.route({ method, url })` multilínea (string y array de verbos ignorando `HEAD`/`OPTIONS`) y exclusión anti-falsos positivos de `.inject(...)`, desambiguando Hono `.route('/path', sub)` frente a Fastify `.route({ ... })`; extendidos `analyze_ecosystem_specs` (`framework: 'fastify'`, guards `preHandler`/`onRequest`, `@fastify/swagger`), `audit_test_pyramid_gaps`, `SEC-08` (`@fastify/helmet`, `helmet()`, `secureHeaders()` con guardia `contentSecurityPolicy: false`) y `VIBE-TYPE-003`.
+
+### Cambiado
+- **Rotación Menor Atómica `3.17.0` (`QA-11X v3.17`) (`package.json`, `src/services/github-fetcher.ts`, `README.{md,es.md}`, `example/*`, pruebas):** Rotados atómicamente los metadatos del paquete, el fallback de edición (`QA-11X v3.17`), fixtures E2E *clean-room*, documentación bilingüe y pruebas a `3.17.0`.
+- **Ejemplos en Ayuda CLI y Documentación de Actualización/Limpieza (`src/cli/commandCatalog.ts`, `README.{md,es.md}`):** Añadidos bloques bilingües `Examples:` / `Ejemplos:` en `upgrade --help` y `reconcile-agents --help`, y alineado `README.{md,es.md}` con el flujo unificado de 3 ámbitos (`upgrade` / `reconcile-agents` / limpieza).
+
+### Corregido
+- **Endurecimiento Post-v3.16 de `--toolset=auto` IA y Extractores Ecosystem/Nuxt (`src/utils/aiFrameworkTokens.ts`, `src/server/toolsetFilter.ts`, `src/tools/inspect-project.ts`, `src/cli/quickstart.ts`, `src/tools/ecosystem-specs/{projectDiscovery,consumerExtractor,providerExtractor}.ts`):** Unificados los tokens canónicos `AI_PYTHON_TOKENS` en `toolsetFilter.ts` (`pyproject.toml`, `requirements.txt`, `promptfooconfig.yml`) y detectores de proyecto; reemplazadas las ventanas fijas por línea en `consumerExtractor.ts` por extracción balanceada por paréntesis consciente de comillas más paridad de `useLazyFetch` y genéricos TypeScript; y registrados receptores instanciados (`knownRouteReceivers`) en `providerExtractor.ts` sin falsos positivos en `Map.get()`/`redis.get()`.
+
 ## [3.16.0] - 2026-12-03
 
 ### Añadido

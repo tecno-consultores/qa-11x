@@ -8,6 +8,18 @@ All notable changes to the `@sinfallas/mcp-qa-11x` npm package and MCP server ar
 
 ## [Unreleased]
 
+## [3.17.0] - 2026-12-04
+
+### Added
+- **First-Class `Fastify` Parity (Zero-New-Image) (`src/tools/certifyFastifyParity.ts`, `certifyWebFrameworksParity.ts`, `certify-gate.ts`, `test-pyramid/inventory.ts`, `ecosystem-specs/{providerExtractor,endpointMetadataExtractor,apiDocsDetector}.ts`, `security-auditor/auditAndNodeRules.ts`, `auditVibePrototype.ts`):** Added dedicated Fastify route extraction covering cross-file multi-hop `register(plugin, { prefix })`, inline `register(async (scoped) => ..., { prefix })`, `export const autoPrefix`, `FastifyInstance` / plugin receivers, TypeScript route generics, `/*` wildcard normalization, multiline `.route({ method, url })` (string and array verbs ignoring `HEAD`/`OPTIONS`), and `.inject(...)` anti-false-positive exclusion while disambiguating Hono `.route('/path', sub)` vs Fastify `.route({ ... })`; extended `analyze_ecosystem_specs` (`framework: 'fastify'`, `preHandler`/`onRequest` guards, `@fastify/swagger`), `audit_test_pyramid_gaps`, `SEC-08` (`@fastify/helmet`, `helmet()`, `secureHeaders()` with `contentSecurityPolicy: false` guard), and `VIBE-TYPE-003`.
+
+### Changed
+- **Atomic `3.17.0` Minor Rotation (`QA-11X v3.17`) (`package.json`, `src/services/github-fetcher.ts`, `README.{md,es.md}`, `example/*`, tests):** Rotated package metadata, edition fallback (`QA-11X v3.17`), clean-room E2E fixtures, bilingual documentation, and tests atomically to `3.17.0`.
+- **CLI Help Examples & Upgrade/Cleanup Docs (`src/cli/commandCatalog.ts`, `README.{md,es.md}`):** Added bilingual `Examples:` / `Ejemplos:` blocks to `upgrade --help` and `reconcile-agents --help` and aligned `README.{md,es.md}` with the unified 3-scope upgrade/reconcile/clean workflow.
+
+### Fixed
+- **Post-v3.16 `--toolset=auto` AI Parity & Ecosystem/Nuxt Extractor Hardening (`src/utils/aiFrameworkTokens.ts`, `src/server/toolsetFilter.ts`, `src/tools/inspect-project.ts`, `src/cli/quickstart.ts`, `src/tools/ecosystem-specs/{projectDiscovery,consumerExtractor,providerExtractor}.ts`):** Unified canonical `AI_PYTHON_TOKENS` across `toolsetFilter.ts` (`pyproject.toml`, `requirements.txt`, `promptfooconfig.yml`) and project detectors; replaced fixed-line lookaheads in `consumerExtractor.ts` with quote-aware balanced parenthesis windowing plus `useLazyFetch` / TypeScript generic fetch parity; and tracked instantiated router receivers (`knownRouteReceivers`) in `providerExtractor.ts` without false positives on `Map.get()`/`redis.get()`.
+
 ## [3.16.0] - 2026-12-03
 
 ### Added
