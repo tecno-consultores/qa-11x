@@ -45,6 +45,11 @@ from _api_parity_frameworks import (  # noqa: E402
     extract_php_routes_from_scope,
     extract_rust_routes_from_scope,
 )
+from _api_parity_web_frameworks import (  # noqa: E402
+    extract_koa_hono_routes_from_scope,
+    extract_nestjs_routes_from_scope,
+    extract_nuxt_nitro_routes_from_scope,
+)
 from _common import CANONICAL_IGNORED_DIRS  # noqa: E402
 
 ARCHITECTURAL_WHITELIST: set[tuple[str, str]] = {
@@ -75,7 +80,8 @@ _FRONT_REQUEST_HEAD_RE = re.compile(
     r"\b(?:http|httpClient|api|apiClient|axios)\.request\b"
 )
 _FETCH_CALL_HEAD_RE = re.compile(
-    r"(?<![.\w$])(?:(?:window|globalThis|event|ctx)\.)?fetch\b"
+    r"(?<![.\w$])(?:(?:(?:window|globalThis|event|ctx)\.)?fetch"
+    r"|\$fetch|useFetch|useLazyFetch)\b"
 )
 _FIRST_STRING_ARG_RE = re.compile(r"\s*\(\s*([`'\"])(.*?)\1", re.DOTALL)
 _TWO_STRING_ARGS_RE = re.compile(
@@ -967,12 +973,24 @@ def _join_node_prefix(prefix: str, child_path: str) -> str:
     return f"{clean_p}{clean_c}" if clean_p else clean_c
 
 
+_KOA_HONO_SKIP_TOKENS = (
+    "new Router(",
+    "new KoaRouter(",
+    ".prefix(",
+    ".basePath(",
+    ".route(",
+    ".openapi(",
+)
+
+
 def _extract_node_file_records(
     fpath: Path, repo_root: Path
 ) -> tuple[str, list[_NodeRouteRec]]:
     rel_file = str(fpath.relative_to(repo_root))
     raw_text = fpath.read_text(encoding="utf-8", errors="ignore")
     text = _strip_js_comments(raw_text)
+    if any(tok in text for tok in _KOA_HONO_SKIP_TOKENS):
+        return text, []
     recs: list[_NodeRouteRec] = []
     for match in _NODE_ROUTE_HEAD_RE.finditer(text):
         parsed = _match_call_url_arg(text, match.end())
@@ -1115,6 +1133,18 @@ _SERVER_ROUTE_FILENAMES = frozenset(
 )
 
 
+_NUXT_CONFIG_NAMES = ("nuxt.config.ts", "nuxt.config.js", "nuxt.config.mjs")
+
+
+def _append_nuxt_fe_dirs(base: Path, found: list[Path]) -> None:
+    if not any((base / cfg).is_file() for cfg in _NUXT_CONFIG_NAMES):
+        return
+    for sub in ("pages", "components"):
+        cand = base / sub
+        if cand.is_dir() and cand not in found:
+            found.append(cand)
+
+
 def _collect_root_fe_dirs(repo_root: Path) -> list[Path]:
     found: list[Path] = []
     root_src = repo_root / "src"
@@ -1127,6 +1157,7 @@ def _collect_root_fe_dirs(repo_root: Path) -> list[Path]:
         found.append(root_src)
     if has_pkg and (repo_root / "app").is_dir():
         found.append(repo_root / "app")
+    _append_nuxt_fe_dirs(repo_root, found)
     return found
 
 
@@ -1142,6 +1173,8 @@ def _detect_frontend_dirs(repo_root: Path) -> list[Path]:
         )
         if d.exists()
     ]
+    _append_nuxt_fe_dirs(repo_root / "vue3", frontend_dirs)
+    _append_nuxt_fe_dirs(repo_root / "frontend", frontend_dirs)
     if frontend_dirs:
         return frontend_dirs
     return _collect_root_fe_dirs(repo_root)
@@ -1153,6 +1186,8 @@ def _has_backend_dir(repo_root: Path) -> bool:
         repo_root / "node-backend",
         repo_root / "backend",
         repo_root / "src" / "api",
+        repo_root / "server" / "api",
+        repo_root / "server" / "routes",
         repo_root / "routes" / "api.php",
         repo_root / "php" / "routes" / "api.php",
         repo_root / "manage.py",
@@ -1516,6 +1551,7 @@ def _collect_generic_fe_dirs(repo_root: Path) -> list[Path]:
         for d in (repo_root / "frontend" / "src", repo_root / "frontend" / "app")
         if d.exists()
     ]
+    _append_nuxt_fe_dirs(repo_root / "frontend", fe_dirs)
     if fe_dirs:
         return fe_dirs
     if (repo_root / "vue3" / "src").exists() or _collect_react_fe_dirs(repo_root):
@@ -1555,6 +1591,18 @@ def _collect_generic_framework_routes(repo_root: Path) -> list[_BackendRoute]:
         repo_root / "frontend" if (repo_root / "frontend").is_dir() else repo_root
     )
     routes.extend(_to_backend_routes(extract_fullstack_js_routes(fs_scope, repo_root)))
+    routes.extend(
+        _to_backend_routes(extract_nuxt_nitro_routes_from_scope(fs_scope, repo_root))
+    )
+    node_scopes = [
+        d for d in (repo_root / "backend" / "src", repo_root / "src") if d.is_dir()
+    ]
+    routes.extend(
+        _to_backend_routes(extract_nestjs_routes_from_scope(node_scopes, repo_root))
+    )
+    routes.extend(
+        _to_backend_routes(extract_koa_hono_routes_from_scope(node_scopes, repo_root))
+    )
     routes.extend(_collect_polyglot_backend_routes(repo_root))
     return routes
 
@@ -1589,10 +1637,14 @@ def _collect_stack_pairs(
     repo_root: Path,
 ) -> list[tuple[list[_BackendRoute], list[_FrontendCall]]]:
     pairs: list[tuple[list[_BackendRoute], list[_FrontendCall]]] = []
-    vue_dir = repo_root / "vue3" / "src"
+    vue_dirs = [d for d in (repo_root / "vue3" / "src",) if d.exists()]
+    _append_nuxt_fe_dirs(repo_root / "vue3", vue_dirs)
     fa_dir = repo_root / "fastapi" / "src"
     vue_fs = _to_backend_routes(
-        extract_fullstack_js_routes(repo_root / "vue3", repo_root)
+        [
+            *extract_fullstack_js_routes(repo_root / "vue3", repo_root),
+            *extract_nuxt_nitro_routes_from_scope(repo_root / "vue3", repo_root),
+        ]
     )
     fa_routes = (
         _extract_fastapi_routes_from_src(fa_dir, repo_root)
@@ -1602,9 +1654,7 @@ def _collect_stack_pairs(
     pairs.append(
         (
             _dedupe_backend_routes([*fa_routes, *vue_fs]),
-            _extract_frontend_calls_from_dirs([vue_dir], repo_root)
-            if vue_dir.exists()
-            else [],
+            _extract_frontend_calls_from_dirs(vue_dirs, repo_root) if vue_dirs else [],
         )
     )
     react_dirs = _collect_react_fe_dirs(repo_root)
@@ -1613,7 +1663,15 @@ def _collect_stack_pairs(
         extract_fullstack_js_routes(repo_root / "react-frontend", repo_root)
     )
     node_routes = (
-        _extract_node_routes_from_dirs([node_dir], repo_root)
+        [
+            *_extract_node_routes_from_dirs([node_dir], repo_root),
+            *_to_backend_routes(
+                extract_nestjs_routes_from_scope([node_dir], repo_root)
+            ),
+            *_to_backend_routes(
+                extract_koa_hono_routes_from_scope([node_dir], repo_root)
+            ),
+        ]
         if node_dir.exists()
         else []
     )

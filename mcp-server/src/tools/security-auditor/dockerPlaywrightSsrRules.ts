@@ -587,7 +587,11 @@ function countLineBraceDelta(line: string): number {
   return delta;
 }
 
-function extractSvelteScriptHasGuard(lines: readonly string[], startIdx: number): boolean {
+function extractScriptBlockHasGuard(
+  lines: readonly string[],
+  startIdx: number,
+  guardRe: RegExp
+): boolean {
   const blockLines: string[] = [];
   for (let i = startIdx + 1; i < lines.length; i += 1) {
     const cur = pickAt(lines, i);
@@ -595,7 +599,7 @@ function extractSvelteScriptHasGuard(lines: readonly string[], startIdx: number)
     if (/^\s*import\b/.test(cur)) continue;
     blockLines.push(cur);
   }
-  return SVELTE_SCRIPT_GUARD_RE.test(blockLines.join('\n'));
+  return guardRe.test(blockLines.join('\n'));
 }
 
 function buildSvelteKitGlobalFinding(relPath: string, lineNum: number): SecurityFinding {
@@ -611,8 +615,16 @@ function buildSvelteKitGlobalFinding(relPath: string, lineNum: number): Security
   };
 }
 
-function findSvelteKitSsrGlobalViolations(relPath: string, content: string): SecurityFinding[] {
-  if (!SVELTEKIT_ROUTE_FILE_RE.test(relPath)) return [];
+interface ScriptSsrScanOptions {
+  readonly guardRe: RegExp;
+  readonly buildFinding: (relPath: string, lineNum: number) => SecurityFinding;
+}
+
+function findScriptBlockSsrGlobalViolations(
+  relPath: string,
+  content: string,
+  options: ScriptSsrScanOptions
+): SecurityFinding[] {
   const findings: SecurityFinding[] = [];
   const lines = content.split(/\r?\n/);
   let inScript = false;
@@ -622,7 +634,7 @@ function findSvelteKitSsrGlobalViolations(relPath: string, content: string): Sec
     if (!inScript && /<script\b[^>]*>/i.test(line)) {
       inScript = true;
       braceDepth = 0;
-      guarded = extractSvelteScriptHasGuard(lines, idx);
+      guarded = extractScriptBlockHasGuard(lines, idx, options.guardRe);
       continue;
     }
     if (inScript && /<\/script>/i.test(line)) {
@@ -635,10 +647,43 @@ function findSvelteKitSsrGlobalViolations(relPath: string, content: string): Sec
       braceDepth === 0 &&
       BROWSER_GLOBAL_ACCESS_RE.test(line) &&
       !isGuardedBrowserGlobalLine(line, pickAt(lines, idx - 1));
-    if (isHit) findings.push(buildSvelteKitGlobalFinding(relPath, idx + 1));
+    if (isHit) findings.push(options.buildFinding(relPath, idx + 1));
     braceDepth = Math.max(0, braceDepth + countLineBraceDelta(line));
   }
   return findings;
+}
+
+function findSvelteKitSsrGlobalViolations(relPath: string, content: string): SecurityFinding[] {
+  if (!SVELTEKIT_ROUTE_FILE_RE.test(relPath)) return [];
+  return findScriptBlockSsrGlobalViolations(relPath, content, {
+    guardRe: SVELTE_SCRIPT_GUARD_RE,
+    buildFinding: buildSvelteKitGlobalFinding,
+  });
+}
+
+const NUXT_PAGE_VUE_RE = /(?:^|\/)pages\/.+\.vue$/i;
+const NUXT_SCRIPT_GUARD_RE =
+  /\b(?:onMounted|onBeforeMount)\s*\(|\b(?:import\.meta\.client|process\.client)\b/;
+
+function buildNuxtSsrGlobalFinding(relPath: string, lineNum: number): SecurityFinding {
+  return {
+    rule_id: QA_SSR_HYDRATION_RULE,
+    severity: 'HIGH',
+    stig_owasp_ref: QA_SSR_HYDRATION_REF,
+    file: relPath,
+    line: lineNum,
+    message:
+      'Página Nuxt (pages/**/*.vue) accede en nivel raíz SSR a globales del navegador (window/document/localStorage/sessionStorage) sin guardia onMounted/import.meta.client/process.client.',
+    remediation: `Diferir el acceso dentro de onMounted() o proteger con import.meta.client / process.client / typeof window !== 'undefined' (o eximir con ${QA_SSR_HYDRATION_OK_PRAGMA}).`,
+  };
+}
+
+function findNuxtSsrGlobalViolations(relPath: string, content: string): SecurityFinding[] {
+  if (!NUXT_PAGE_VUE_RE.test(relPath)) return [];
+  return findScriptBlockSsrGlobalViolations(relPath, content, {
+    guardRe: NUXT_SCRIPT_GUARD_RE,
+    buildFinding: buildNuxtSsrGlobalFinding,
+  });
 }
 
 function inspectUnguardedSsrGlobals(
@@ -652,7 +697,7 @@ function inspectUnguardedSsrGlobals(
     if (seenGlobalFiles.has(norm) || !isScopeProductionSource(norm)) {
       continue;
     }
-    if (!isNextAppRscFile(norm) && !SVELTEKIT_ROUTE_FILE_RE.test(norm)) {
+    if (!isNextAppRscFile(norm) && !SVELTEKIT_ROUTE_FILE_RE.test(norm) && !NUXT_PAGE_VUE_RE.test(norm)) {
       continue;
     }
     seenGlobalFiles.add(norm);
@@ -660,6 +705,7 @@ function inspectUnguardedSsrGlobals(
     if (!content) continue;
     findings.push(...findNextRscGlobalViolations(norm, content));
     findings.push(...findSvelteKitSsrGlobalViolations(norm, content));
+    findings.push(...findNuxtSsrGlobalViolations(norm, content));
   }
   return findings;
 }

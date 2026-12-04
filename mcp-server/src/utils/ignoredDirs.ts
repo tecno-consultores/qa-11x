@@ -31,6 +31,7 @@ export const CANONICAL_IGNORED_DIRS: ReadonlySet<string> = new Set([
   '.trivycache',
   'test-results',
   '.next',
+  '.nuxt',
   '.output',
   '.svelte-kit',
   '.angular',

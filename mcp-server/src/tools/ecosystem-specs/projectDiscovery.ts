@@ -325,6 +325,8 @@ function hasFullstackJsApiDir(projectAbs: string): boolean {
     path.join(projectAbs, 'app', 'api'),
     path.join(projectAbs, 'src', 'app', 'api'),
     path.join(projectAbs, 'src', 'routes', 'api'),
+    path.join(projectAbs, 'server', 'api'),
+    path.join(projectAbs, 'server', 'routes'),
   ].some((d) => fs.existsSync(d));
 }
 

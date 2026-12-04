@@ -2,7 +2,7 @@
 
 # Test Ecosystem Architecture (C4 Model)
 
-This document graphically describes how tools, containers, and networks interact within **qa-11x (`QA-11X v3.15`)**. We use an adaptation of the C4 Model tailored to ephemeral infrastructure to illustrate strict test isolation across **15 hydratable stacks + `architecture/` + `mcp-server/` (= 17 matrix environments)**, including Dynamic Security (DAST), Chaos Engineering, Mobile W3C Bridge (`sinfallas/base-mobile-appium:26`), Polyglot Enterprise/Systems Stacks (`dotnet`, `java`, `go`, `flutter`, `rust`), and Observability (Level 11X).
+This document graphically describes how tools, containers, and networks interact within **qa-11x (`QA-11X v3.16`)**. We use an adaptation of the C4 Model tailored to ephemeral infrastructure to illustrate strict test isolation across **15 hydratable stacks + `architecture/` + `mcp-server/` (= 17 matrix environments)**, including Dynamic Security (DAST), Chaos Engineering, Mobile W3C Bridge (`sinfallas/base-mobile-appium:26`), Polyglot Enterprise/Systems Stacks (`dotnet`, `java`, `go`, `flutter`, `rust`), and Observability (Level 11X).
 
 ---
 
@@ -13,7 +13,7 @@ Shows the high-level picture: how human developers and AI agents interact with t
 flowchart TD
     Human["Developer / QA Staff"]
     Agent["AI Agent (Antigravity, Claude, Cursor, Hermes)"]
-    MCP["Node.js/TS MCP Server (@sinfallas/mcp-qa-11x v3.15.0)"]
+    MCP["Node.js/TS MCP Server (@sinfallas/mcp-qa-11x v3.16.0)"]
     Skill["Zero-Clone Skills (12 Modular Skills < 20 KB)"]
     Gate["11X Certification Gate (certify_task_completion.sh - 10 Stages)"]
     QA["qa-11x (15 Hydratable Stacks + architecture/ + mcp-server/ = 17 Matrix Environments / Ephemeral Docker)"]

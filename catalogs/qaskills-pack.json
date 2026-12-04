@@ -1,9 +1,9 @@
 {
   "schema_version": "1.0.0",
   "pack_id": "qa-11x-enterprise-pack",
-  "name": "qa-11x (QA-11X v3.15)",
-  "version": "3.15.0",
-  "standard_edition": "QA-11X v3.15",
+  "name": "qa-11x (QA-11X v3.16)",
+  "version": "3.16.0",
+  "standard_edition": "QA-11X v3.16",
   "license": "MIT",
   "author": "Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)",
   "repository": "https://github.com/tecno-consultores/qa-11x",

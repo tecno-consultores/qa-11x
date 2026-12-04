@@ -260,6 +260,7 @@ function checkNodeTyping(
     pkgJson.includes('tsc --noEmit') ||
     pkgJson.includes('tsc --strict') ||
     pkgJson.includes('svelte-check') ||
+    pkgJson.includes('nuxi typecheck') ||
     pkgJson.includes('ng build');
   const evidence: string[] = [];
   if (tsStrict) evidence.push('tsconfig.json "strict": true');

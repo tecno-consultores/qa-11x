@@ -64,6 +64,8 @@ const IGNORED_ENTRYPOINTS = new Set([
   'not-found.tsx',
   '+layout.svelte',
   '+error.svelte',
+  'app.vue',
+  'error.vue',
   'limpieza.sh',
   'instalar-hooks.sh',
   'verify-v2.sh',
@@ -143,6 +145,7 @@ function isSourceCandidate(file: string, isUpstreamRepo = false): boolean {
     NON_SOURCE_MARKERS.some((m) => norm.includes(m)) ||
     NON_SOURCE_SUFFIXES.some((s) => norm.endsWith(s)) ||
     IGNORED_ENTRYPOINTS.has(path.basename(norm)) ||
+    /(?:^|\/)layouts\/[^/]+\.vue$/i.test(norm) ||
     (!isUpstreamRepo && VENDORED_CONSUMER_QA11X_SCRIPTS.has(norm))
   ) {
     return false;
@@ -557,9 +560,30 @@ export function findOrphanSourceFiles(
 // 🔌 Descubrimiento de Endpoints API sin Escenario BDD Karate Labs
 // ============================================================================
 
+function normalizeLeadingSlash(raw: string): string {
+  return raw.startsWith('/') ? raw : `/${raw}`;
+}
+
+function extractNestControllerPrefix(content: string): string {
+  const nestCtrlStr = /@Controller\(\s*["']([^"']+)["']\s*\)/.exec(content);
+  if (nestCtrlStr?.[1]) return normalizeLeadingSlash(nestCtrlStr[1]);
+  const nestCtrlObj = /@Controller\(\s*\{([^}]+)\}\s*\)/.exec(content);
+  if (!nestCtrlObj?.[1]) return '';
+  const pM = /\bpath\s*:\s*["']([^"']+)["']/.exec(nestCtrlObj[1]);
+  const vM = /\bversion\s*:\s*["']([^"']+)["']/.exec(nestCtrlObj[1]);
+  const verPref = vM?.[1] ? `/v${vM[1].replace(/^[vV]/, '')}` : '';
+  const subP = pM?.[1] ? normalizeLeadingSlash(pM[1]) : '';
+  return `${verPref}${subP}`;
+}
+
 function extractRouterPrefix(content: string): string {
-  const match = /\b(?:url_)?prefix\s*=\s*["']([^"']+)["']/i.exec(content);
-  return match?.[1] ?? '';
+  const pyOrKoa = /\b(?:url_)?prefix\s*[=:]\s*["']([^"']+)["']/i.exec(content);
+  if (pyOrKoa?.[1]) return pyOrKoa[1];
+  const koaCall = /\.prefix\(\s*["']([^"']+)["']\s*\)/.exec(content);
+  if (koaCall?.[1]) return koaCall[1];
+  const honoBp = /\.basePath\(\s*["']([^"']+)["']\s*\)/.exec(content);
+  if (honoBp?.[1]) return honoBp[1];
+  return extractNestControllerPrefix(content);
 }
 
 function resolveEndpointPath(rawPath: string, routerPrefix: string): string {
@@ -778,10 +802,49 @@ function matchFlaskRouteEndpoints(
   return unique.map((methodStr) => ({ methodStr, rawPath }));
 }
 
+function inferNuxtNitroRoute(routeFile: string): { methodStr: string; rawPath: string } | null {
+  const norm = routeFile.replace(/\\/g, '/');
+  const apiIdx = norm.indexOf('server/api/');
+  const routesIdx = norm.indexOf('server/routes/');
+  let startIdx = -1;
+  let isApi = false;
+  if (apiIdx >= 0) {
+    startIdx = apiIdx + 'server/api/'.length;
+    isApi = true;
+  } else if (routesIdx >= 0) {
+    startIdx = routesIdx + 'server/routes/'.length;
+  }
+  if (startIdx < 0) return null;
+  const parts = norm.slice(startIdx).split('/').filter(Boolean);
+  if (parts.length === 0) return null;
+  const last = parts.pop() ?? '';
+  const noExt = last.replace(/\.[cm]?[jt]sx?$/i, '');
+  const verbM = /\.(get|post|put|patch|delete)$/i.exec(noExt);
+  const methodStr = verbM?.[1] ? verbM[1].toUpperCase() : 'GET';
+  const cleanStem = verbM ? noExt.slice(0, verbM.index) : noExt;
+  if (cleanStem && cleanStem !== 'index') parts.push(cleanStem);
+  const segs = parts.map(formatFsRouteSegment);
+  const sub = segs.length > 0 ? `/${segs.join('/')}` : '/';
+  const apiSub = sub === '/' ? '' : sub;
+  return { methodStr, rawPath: isApi ? `/api${apiSub}` : sub };
+}
+
+function matchHonoCreateRouteEndpoint(lineStr: string): Array<{ methodStr: string; rawPath: string }> {
+  if (!lineStr.includes('createRoute(')) return [];
+  const mm = /\bmethod\s*:\s*['"`](get|post|put|patch|delete)['"`]/i.exec(lineStr);
+  const pm = /\bpath\s*:\s*['"`]([^'"`]+)['"`]/.exec(lineStr);
+  if (!mm?.[1] || !pm?.[1]) return [];
+  return [{ methodStr: mm[1].toUpperCase(), rawPath: pm[1] }];
+}
+
 function matchFrameworkLineEndpoints(
   lineStr: string,
   routeFile: string
 ): Array<{ methodStr: string; rawPath: string }> {
+  if (/\b(?:defineEventHandler|eventHandler)\(/.test(lineStr)) {
+    const nitro = inferNuxtNitroRoute(routeFile);
+    if (nitro) return [nitro];
+  }
   const fsPath = inferFsServerRoutePath(routeFile);
   if (fsPath) {
     const expM = /\bexport\s+(?:async\s+function|function|const|let)\s+(GET|POST|PUT|PATCH|DELETE)\b/.exec(lineStr);
@@ -789,6 +852,8 @@ function matchFrameworkLineEndpoints(
     const braceVerb = findBraceExportedVerbInLine(lineStr);
     if (braceVerb) return [{ methodStr: braceVerb, rawPath: fsPath }];
   }
+  const honoOa = matchHonoCreateRouteEndpoint(lineStr);
+  if (honoOa.length > 0) return honoOa;
   const lvChain = matchLaravelChainedLine(lineStr, routeFile);
   if (lvChain) return [lvChain];
   const symRoutes = matchSymfonyRouteEndpoints(lineStr);
@@ -860,6 +925,7 @@ function parseFileEndpoints(
 function isCandidateApiRouteFile(f: string): boolean {
   if (isNonProductionCandidate(f)) return false;
   if (/(?:routers?|api|routes|controllers?|blueprints?|views)/i.test(f)) return true;
+  if (/(?:^|\/)server\/(?:api|routes)\/.*\.[cm]?[jt]sx?$/i.test(f)) return true;
   if (/(?:^|\/)app\/.*\/route\.[cm]?[jt]sx?$/i.test(f)) return true;
   if (f.endsWith('urls.py')) return true;
   return (

@@ -91,7 +91,7 @@ stack_needs_update() {
   # 1. Revisar si existen archivos de código más recientes que graph.json
   local newer_files
   newer_files=$(find "${target_dir}" -maxdepth 7 \
-    \( -name node_modules -o -name .git -o -name dist -o -name coverage -o -name graphify-out -o -name .venv -o -name vendor -o -name .next -o -name .svelte-kit -o -name .angular \) -prune \
+    \( -name node_modules -o -name .git -o -name dist -o -name coverage -o -name graphify-out -o -name .venv -o -name vendor -o -name .next -o -name .nuxt -o -name .svelte-kit -o -name .angular \) -prune \
     -o -type f \( -name '*.ts' -o -name '*.tsx' -o -name '*.js' -o -name '*.mjs' -o -name '*.cjs' -o -name '*.jsx' -o -name '*.py' -o -name '*.vue' -o -name '*.svelte' -o -name '*.php' -o -name '*.sh' -o -name '*.cs' -o -name '*.java' -o -name '*.kt' -o -name '*.go' -o -name '*.dart' -o -name '*.rs' \) \
     -newer "${graph_file}" -print -quit 2>/dev/null || true)
   if [ -n "${newer_files}" ]; then
@@ -102,7 +102,7 @@ stack_needs_update() {
   if command -v git &>/dev/null && [ -e "${REPO_ROOT}/.git" ]; then
     local git_code_changes
     git_code_changes=$(git -c core.quotePath=false -C "${REPO_ROOT}" status --porcelain --untracked-files=all "${rel_name}" 2>/dev/null |
-      grep -vE '(\.md$|(^|[ /])(graphify-out|\.next|\.svelte-kit|\.angular|node_modules|dist|coverage|\.venv|vendor)/)' || true)
+      grep -vE '(\.md$|(^|[ /])(graphify-out|\.next|\.nuxt|\.svelte-kit|\.angular|node_modules|dist|coverage|\.venv|vendor)/)' || true)
     if [ -n "${git_code_changes}" ]; then
       return 0
     fi

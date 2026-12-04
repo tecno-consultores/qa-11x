@@ -37,6 +37,9 @@ const FW_FASTAPI = 'fastapi';
 const FW_FLASK = 'flask';
 const FW_DJANGO = 'django';
 const FW_NODE = 'node-http';
+const FW_KOA = 'koa';
+const FW_HONO = 'hono';
+const FW_NUXT = 'nuxt-nitro';
 const FW_NEXTJS = 'nextjs';
 const FW_SVELTEKIT = 'sveltekit';
 const FW_NESTJS = 'nestjs';
@@ -67,14 +70,30 @@ const PY_DATACLASS_NAME_RE = /^\s*class\s+([A-Z]\w*)\b/;
 const NODE_ROUTE_RE =
   /\b(app|router|fastify|server|[a-z_$][\w$]*(?:router|_router))\.(get|post|put|patch|delete)\(\s*['"`]([^'"`\r\n]+)['"`]/i;
 const NODE_USE_PREFIX_RE =
-  /\b(?:app|router)\.use\(\s*['"`](\/[^'"`\r\n]+)['"`]\s*,\s*([A-Za-z_$][\w$]*)/;
+  /\b(?:app|router)\.(?:use|route)\(\s*['"`](\/[^'"`\r\n]+)['"`]\s*,\s*([A-Za-z_$][\w$]*)/;
+const NODE_KOA_CTOR_PREFIX_RE =
+  /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*new\s+(?:Koa)?Router\([^)\n]*\bprefix\s*:\s*['"`]([^'"`\r\n]+)['"`]/;
+const NODE_KOA_PREFIX_CALL_RE = /\b([A-Za-z_$][\w$]*)\.prefix\(\s*['"`]([^'"`\r\n]+)['"`]\s*\)/;
+const NODE_HONO_BASEPATH_RE =
+  /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*([A-Za-z_$][\w$]*)\.basePath\(\s*['"`]([^'"`\r\n]+)['"`]\s*\)/;
+const NODE_HONO_CREATE_ROUTE_VAR_RE =
+  /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*createRoute\(/;
+const NODE_HONO_OPENAPI_CALL_RE = /\b([A-Za-z_$][\w$]*)\.openapi\(/;
+const NODE_CHAIN_VERB_RE = /\.(get|post|put|patch|delete)\(\s*['"`]([^'"`\r\n]+)['"`]/gi;
+const NODE_OBJ_METHOD_RE = /\bmethod\s*:\s*['"`](get|post|put|patch|delete)['"`]/i;
+const NODE_OBJ_PATH_RE = /\bpath\s*:\s*['"`]([^'"`\r\n]*)['"`]/;
+const NODE_OBJ_VERSION_RE = /\bversion\s*:\s*['"`]([^'"`\r\n]+)['"`]/;
+const NODE_NITRO_HANDLER_RE = /\b(?:defineEventHandler|eventHandler)\(/;
+const NODE_NITRO_VERB_SUFFIX_RE = /\.(get|post|put|patch|delete)$/i;
 const NODE_IMPORT_DEFAULT_RE = /^\s*import\s+([A-Za-z_$][\w$]*)\s+from\s+['"]([^'"]+)['"]/;
 const NODE_IMPORT_NAMED_RE = /^\s*import\s*\{\s*([A-Za-z_$][\w$]*)\s*\}\s*from\s+['"]([^'"]+)['"]/;
 const NEST_GLOBAL_PREFIX_RE = /\bsetGlobalPrefix\(\s*['"`]([^'"`\r\n]+)['"`]/;
 const FASTIFY_METHOD_RE = /\bmethod\s*:\s*['"](GET|POST|PUT|PATCH|DELETE)['"]/i;
 const FASTIFY_URL_RE = /\burl\s*:\s*['"`]([^'"`\r\n]+)['"`]/;
 const NEST_CONTROLLER_RE = /^@Controller\(\s*['"`]([^'"`]*)['"`]\s*\)/;
+const NEST_CONTROLLER_OBJ_RE = /^@Controller\(\s*\{/;
 const NEST_CONTROLLER_EMPTY_RE = /^@Controller\(\s*\)/;
+const NEST_VERSION_DECO_RE = /^@Version\(\s*['"`]([^'"`\r\n]+)['"`]\s*\)/;
 const NEST_METHOD_HEAD_RE = /^@(Get|Post|Put|Patch|Delete)\(/;
 const NEST_METHOD_ARG_RE = /\(\s*['"`]([^'"`]*)['"`]\s*\)/;
 const NODE_EXPORT_TYPE_RE = /^export\s+(?:interface|type|class)\s+([A-Z]\w*)\b/;
@@ -539,9 +558,13 @@ interface NodeProjectPrefixes {
 
 interface NodeScanState {
   controllerPrefix: string;
+  controllerVersion: string;
+  pendingMethodVersion: string;
   readonly outerFilePrefix: string;
   readonly globalNestPrefix: string;
   readonly localMountPrefixes: Map<string, string>;
+  readonly honoCreateRoutes: Map<string, readonly [HttpVerb, string]>;
+  readonly frameworkHint: string;
   readonly collector: ProviderCollector;
 }
 
@@ -622,30 +645,70 @@ function resolveNestControllerPrefix(rawCtrlPath: string, globalNestPrefix: stri
   return joinRoutePaths(globalNestPrefix, local);
 }
 
+function formatNestVersionSeg(rawVersion: string): string {
+  const clean = rawVersion.trim().replace(/^[vV]/, '');
+  return clean ? `/v${clean}` : '';
+}
+
+function resolveNestVersionedPath(
+  globalNestPrefix: string,
+  versionSeg: string,
+  rawCtrlPath: string
+): string {
+  const base = versionSeg ? joinRoutePaths(globalNestPrefix, versionSeg) : globalNestPrefix;
+  return resolveNestControllerPrefix(rawCtrlPath, base);
+}
+
+function tryApplyNestControllerOrVersion(
+  lines: readonly string[],
+  lineIdx: number,
+  trimmed: string,
+  state: NodeScanState
+): boolean {
+  const ctrlMatch = NEST_CONTROLLER_RE.exec(trimmed);
+  if (ctrlMatch) {
+    state.controllerPrefix = ctrlMatch[1] ?? '';
+    state.controllerVersion = '';
+    return true;
+  }
+  if (NEST_CONTROLLER_OBJ_RE.test(trimmed)) {
+    const snippet = joinCallWindow(lines, lineIdx);
+    state.controllerPrefix = NODE_OBJ_PATH_RE.exec(snippet)?.[1] ?? '';
+    state.controllerVersion = formatNestVersionSeg(NODE_OBJ_VERSION_RE.exec(snippet)?.[1] ?? '');
+    return true;
+  }
+  if (NEST_CONTROLLER_EMPTY_RE.test(trimmed)) {
+    state.controllerPrefix = '';
+    state.controllerVersion = '';
+    return true;
+  }
+  const verMatch = NEST_VERSION_DECO_RE.exec(trimmed);
+  if (verMatch?.[1]) {
+    state.pendingMethodVersion = formatNestVersionSeg(verMatch[1]);
+    return true;
+  }
+  return false;
+}
+
 function scanNodeNestDecorators(
   lines: readonly string[],
   lineIdx: number,
   relFile: string,
   state: NodeScanState
 ): boolean {
-  const line = lines[lineIdx] ?? '';
-  const lineNo = lineIdx + 1;
-  const trimmed = line.trim();
-  const ctrlMatch = NEST_CONTROLLER_RE.exec(trimmed);
-  if (ctrlMatch) {
-    state.controllerPrefix = resolveNestControllerPrefix(ctrlMatch[1] ?? '', state.globalNestPrefix);
-    return true;
-  }
-  if (NEST_CONTROLLER_EMPTY_RE.test(trimmed)) {
-    state.controllerPrefix = resolveNestControllerPrefix('', state.globalNestPrefix);
+  const trimmed = (lines[lineIdx] ?? '').trim();
+  if (tryApplyNestControllerOrVersion(lines, lineIdx, trimmed, state)) {
     return true;
   }
   const headMatch = NEST_METHOD_HEAD_RE.exec(trimmed);
   if (!headMatch?.[1]) return false;
   const verb = toHttpVerb(headMatch[1]);
   const argMatch = NEST_METHOD_ARG_RE.exec(trimmed);
+  const verSeg = state.pendingMethodVersion || state.controllerVersion;
+  state.pendingMethodVersion = '';
   if (verb) {
-    const fullPath = joinRoutePaths(state.controllerPrefix, argMatch?.[1] ?? '');
+    const baseCtrl = resolveNestVersionedPath(state.globalNestPrefix, verSeg, state.controllerPrefix);
+    const fullPath = joinRoutePaths(baseCtrl, argMatch?.[1] ?? '');
     const meta = extractNodeEndpointMeta(lines, lineIdx, fullPath, true);
     pushEndpoint(state.collector, {
       method: verb,
@@ -653,7 +716,7 @@ function scanNodeNestDecorators(
       framework: FW_NESTJS,
       source_kind: 'code',
       file: relFile,
-      line: lineNo,
+      line: lineIdx + 1,
       ...meta,
     });
   }
@@ -687,31 +750,120 @@ function resolveNodeRouteFullPath(receiver: string, rawPath: string, state: Node
   return joinRoutePaths(mountPrefix, rawPath);
 }
 
-function scanNodeExpressOrFastify(
+function recordSimpleLocalPrefix(line: string, state: NodeScanState): void {
+  const useMatch = NODE_USE_PREFIX_RE.exec(line);
+  if (useMatch?.[1] && useMatch[2]) state.localMountPrefixes.set(useMatch[2], useMatch[1]);
+  const koaCtor = NODE_KOA_CTOR_PREFIX_RE.exec(line);
+  if (koaCtor?.[1] && koaCtor[2]) state.localMountPrefixes.set(koaCtor[1], koaCtor[2]);
+  const koaPref = NODE_KOA_PREFIX_CALL_RE.exec(line);
+  if (koaPref?.[1] && koaPref[2]) state.localMountPrefixes.set(koaPref[1], koaPref[2]);
+}
+
+function recordHonoCreateRouteVar(
+  lines: readonly string[],
+  lineIdx: number,
+  line: string,
+  state: NodeScanState
+): void {
+  const crVar = NODE_HONO_CREATE_ROUTE_VAR_RE.exec(line);
+  if (!crVar?.[1]) return;
+  const snippet = joinCallWindow(lines, lineIdx);
+  const v = toHttpVerb(NODE_OBJ_METHOD_RE.exec(snippet)?.[1] ?? '');
+  const p = NODE_OBJ_PATH_RE.exec(snippet)?.[1];
+  if (v && p) state.honoCreateRoutes.set(crVar[1], [v, p]);
+}
+
+function recordKoaOrHonoLocalPrefixes(lines: readonly string[], lineIdx: number, state: NodeScanState): void {
+  const line = lines[lineIdx] ?? '';
+  recordSimpleLocalPrefix(line, state);
+  const honoBp = NODE_HONO_BASEPATH_RE.exec(line);
+  if (honoBp?.[1] && honoBp[2] && honoBp[3]) {
+    const parent = state.localMountPrefixes.get(honoBp[2]) ?? '';
+    state.localMountPrefixes.set(honoBp[1], joinRoutePaths(parent, honoBp[3]));
+  }
+  recordHonoCreateRouteVar(lines, lineIdx, line, state);
+}
+
+function scanHonoOpenApiLine(
   lines: readonly string[],
   lineIdx: number,
   relFile: string,
   state: NodeScanState
 ): void {
   const line = lines[lineIdx] ?? '';
-  const useMatch = NODE_USE_PREFIX_RE.exec(line);
-  if (useMatch?.[1] && useMatch[2]) {
-    state.localMountPrefixes.set(useMatch[2], useMatch[1]);
+  const oaM = NODE_HONO_OPENAPI_CALL_RE.exec(line);
+  if (!oaM?.[1]) return;
+  const snippet = joinCallWindow(lines, lineIdx);
+  const tail = snippet.slice(snippet.indexOf('.openapi(') + 9).trimStart();
+  let pair: readonly [HttpVerb, string] | undefined;
+  if (tail.startsWith('createRoute')) {
+    const v = toHttpVerb(NODE_OBJ_METHOD_RE.exec(tail)?.[1] ?? '');
+    const p = NODE_OBJ_PATH_RE.exec(tail)?.[1];
+    if (v && p) pair = [v, p];
+  } else {
+    const sym = /^([A-Za-z_$][\w$]*)/.exec(tail)?.[1];
+    if (sym) pair = state.honoCreateRoutes.get(sym);
   }
-  const matched = matchNodeRouteVerbAndPath(line);
-  if (!matched) return;
-  const [receiver, verb, rawPath] = matched;
-  const fullPath = resolveNodeRouteFullPath(receiver, rawPath, state);
+  if (!pair) return;
+  const fullPath = resolveNodeRouteFullPath(oaM[1], pair[1], state);
   const meta = extractNodeEndpointMeta(lines, lineIdx, fullPath, false);
   pushEndpoint(state.collector, {
-    method: verb,
+    method: pair[0],
     path: fullPath,
-    framework: FW_NODE,
+    framework: FW_HONO,
     source_kind: 'code',
     file: relFile,
     line: lineIdx + 1,
     ...meta,
   });
+}
+
+function scanNodeExpressOrFastify(
+  lines: readonly string[],
+  lineIdx: number,
+  relFile: string,
+  state: NodeScanState
+): void {
+  recordKoaOrHonoLocalPrefixes(lines, lineIdx, state);
+  scanHonoOpenApiLine(lines, lineIdx, relFile, state);
+  const line = lines[lineIdx] ?? '';
+  const matched = matchNodeRouteVerbAndPath(line);
+  if (!matched) return;
+  const [receiver] = matched;
+  NODE_CHAIN_VERB_RE.lastIndex = 0;
+  let vm: RegExpExecArray | null;
+  let emitted = false;
+  while ((vm = NODE_CHAIN_VERB_RE.exec(line)) !== null) {
+    const verb = toHttpVerb(vm[1] ?? '');
+    const rawPath = vm[2] ?? '';
+    if (!verb || !rawPath.startsWith('/')) continue;
+    const fullPath = resolveNodeRouteFullPath(receiver, rawPath, state);
+    const meta = extractNodeEndpointMeta(lines, lineIdx, fullPath, false);
+    pushEndpoint(state.collector, {
+      method: verb,
+      path: fullPath,
+      framework: state.frameworkHint,
+      source_kind: 'code',
+      file: relFile,
+      line: lineIdx + 1,
+      ...meta,
+    });
+    emitted = true;
+  }
+  if (!emitted) {
+    const [, verb, rawPath] = matched;
+    const fullPath = resolveNodeRouteFullPath(receiver, rawPath, state);
+    const meta = extractNodeEndpointMeta(lines, lineIdx, fullPath, false);
+    pushEndpoint(state.collector, {
+      method: verb,
+      path: fullPath,
+      framework: state.frameworkHint,
+      source_kind: 'code',
+      file: relFile,
+      line: lineIdx + 1,
+      ...meta,
+    });
+  }
 }
 
 function trimBracketRouteParam(raw: string): string {
@@ -781,12 +933,50 @@ function collectExportedVerbsInLine(line: string): HttpVerb[] {
   return out;
 }
 
+function resolveNuxtNitroEndpoint(
+  relFile: string
+): { readonly path: string; readonly verb: HttpVerb } | null {
+  const norm = relFile.replace(/\\/g, '/');
+  const apiIdx = norm.indexOf('server/api/');
+  const routesIdx = norm.indexOf('server/routes/');
+  const isApi = apiIdx >= 0;
+  let startIdx = -1;
+  if (isApi) startIdx = apiIdx + 'server/api/'.length;
+  else if (routesIdx >= 0) startIdx = routesIdx + 'server/routes/'.length;
+  if (startIdx < 0) return null;
+  const parts = norm.slice(startIdx).split('/').filter(Boolean);
+  if (parts.length === 0) return null;
+  const last = parts.pop() ?? '';
+  const noExt = last.replace(/\.[cm]?[jt]sx?$/i, '');
+  const verbM = NODE_NITRO_VERB_SUFFIX_RE.exec(noExt);
+  const verb = (verbM?.[1] ? toHttpVerb(verbM[1]) : null) ?? 'GET';
+  const cleanStem = verbM ? noExt.slice(0, verbM.index) : noExt;
+  if (cleanStem && cleanStem !== 'index') parts.push(cleanStem);
+  const segs = parts.map((s) =>
+    s.startsWith('[') && s.endsWith(']') ? `{${trimBracketRouteParam(s).split('=')[0] ?? 'param'}}` : s
+  );
+  const sub = segs.length > 0 ? `/${segs.join('/')}` : '/';
+  return { path: isApi ? joinRoutePaths('/api', sub) : sub, verb };
+}
+
 function scanFullstackJsServerLine(
   line: string,
   lineNo: number,
   relFile: string,
   collector: ProviderCollector
 ): void {
+  const nitroInfo = NODE_NITRO_HANDLER_RE.test(line) ? resolveNuxtNitroEndpoint(relFile) : null;
+  if (nitroInfo) {
+    pushEndpoint(collector, {
+      method: nitroInfo.verb,
+      path: nitroInfo.path,
+      framework: FW_NUXT,
+      source_kind: 'code',
+      file: relFile,
+      line: lineNo,
+    });
+    return;
+  }
   const info = resolveFullstackJsRouteInfo(relFile);
   if (!info) return;
   for (const verb of collectExportedVerbsInLine(line)) {
@@ -819,6 +1009,17 @@ function scanNodeLine(
   }
 }
 
+function detectNodeFileFrameworkHint(lines: readonly string[]): string {
+  const joined = lines.slice(0, 40).join('\n');
+  if (joined.includes('hono') || joined.includes('createRoute(') || joined.includes('.basePath(')) {
+    return FW_HONO;
+  }
+  if (joined.includes('@koa/router') || joined.includes('koa-router') || joined.includes('new Koa(')) {
+    return FW_KOA;
+  }
+  return FW_NODE;
+}
+
 function scanNodeFile(
   projectAbs: string,
   relFile: string,
@@ -829,9 +1030,13 @@ function scanNodeFile(
   const fileStem = path.basename(relFile, path.extname(relFile));
   const state: NodeScanState = {
     controllerPrefix: '',
+    controllerVersion: '',
+    pendingMethodVersion: '',
     outerFilePrefix: prefixes.routerFilePrefixes.get(relFile) ?? prefixes.routerFilePrefixes.get(fileStem) ?? '',
     globalNestPrefix: prefixes.globalNestPrefix,
     localMountPrefixes: new Map<string, string>(),
+    honoCreateRoutes: new Map<string, readonly [HttpVerb, string]>(),
+    frameworkHint: detectNodeFileFrameworkHint(lines),
     collector,
   };
   for (let i = 0; i < lines.length; i += 1) {

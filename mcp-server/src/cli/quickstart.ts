@@ -242,6 +242,7 @@ const ENV_KEY_IDENT_RE = /^[A-Z][A-Z0-9_]{2,120}$/;
 const PUBLIC_ENV_PREFIXES: readonly string[] = Object.freeze([
   'VITE_',
   'NEXT_PUBLIC_',
+  'NUXT_PUBLIC_',
   'EXPO_PUBLIC_',
   'REACT_APP_',
   'PUBLIC_',
@@ -413,6 +414,7 @@ function hasAnyDep(deps: Set<string>, targets: readonly string[]): boolean {
   return targets.some((dep) => deps.has(dep));
 }
 
+const QUICKSTART_NUXT_CONFIG_FILES = ['nuxt.config.ts', 'nuxt.config.js', 'nuxt.config.mjs'] as const;
 const QUICKSTART_UI_CONFIG_FILES = [
   'angular.json',
   'svelte.config.js',
@@ -422,6 +424,10 @@ const QUICKSTART_UI_CONFIG_FILES = [
   'next.config.ts',
   'next.config.mjs',
 ] as const;
+
+function hasQuickstartNuxtConfig(dirPath: string): boolean {
+  return QUICKSTART_NUXT_CONFIG_FILES.some((cfg) => fs.existsSync(path.join(dirPath, cfg)));
+}
 
 function hasQuickstartUiConfig(dirPath: string): boolean {
   return QUICKSTART_UI_CONFIG_FILES.some((cfg) => fs.existsSync(path.join(dirPath, cfg)));
@@ -433,11 +439,11 @@ function inspectNodePackageAtDir(
   vibeMarkers: string[]
 ): void {
   const hasUiConfig = hasQuickstartUiConfig(dirPath);
+  const hasNuxtCfg = hasQuickstartNuxtConfig(dirPath);
   const pkg = readJsonRecordSafe(path.join(dirPath, 'package.json'));
   if (pkg === null) {
-    if (hasUiConfig) {
-      addUnique(stacks, STACK_REACT_FRONTEND);
-    }
+    if (hasNuxtCfg) addUnique(stacks, STACK_VUE3);
+    if (hasUiConfig) addUnique(stacks, STACK_REACT_FRONTEND);
     return;
   }
   const deps = collectPackageDependencyNames(pkg);
@@ -448,6 +454,10 @@ function inspectNodePackageAtDir(
       addUnique(stacks, rule.stack);
       matchedSpecific = true;
     }
+  }
+  if (hasNuxtCfg) {
+    addUnique(stacks, STACK_VUE3);
+    matchedSpecific = true;
   }
   if (hasUiConfig) {
     addUnique(stacks, STACK_REACT_FRONTEND);

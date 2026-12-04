@@ -76,9 +76,12 @@ _NON_COMPONENT_FILES = frozenset(
         "apple-icon.tsx",
         "+layout.svelte",
         "+error.svelte",
+        "app.vue",
+        "error.vue",
     }
 )
 _ROUTE_PAGE_BASENAMES = frozenset({"page.tsx", "page.jsx", "+page.svelte"})
+_NUXT_CONFIG_FILES = ("nuxt.config.ts", "nuxt.config.js", "nuxt.config.mjs")
 _FRAMEWORK_UI_CONFIGS = (
     "angular.json",
     "svelte.config.js",
@@ -87,6 +90,7 @@ _FRAMEWORK_UI_CONFIGS = (
     "next.config.js",
     "next.config.ts",
     "next.config.mjs",
+    *_NUXT_CONFIG_FILES,
 )
 _SRC_UI_SUBDIRS = ("components", "views", "pages", "routes", "lib", "app")
 _HOOK_FILE_RE = re.compile(r"^use[A-Z].*\.(?:tsx|jsx)$")
@@ -133,11 +137,15 @@ def _is_ui_component(filename: str) -> bool:
     return ext in _UI_EXTENSIONS
 
 
+def _is_nuxt_layout_vue(path: Path) -> bool:
+    return path.suffix == ".vue" and "layouts" in path.parent.parts
+
+
 def _scan_frontend_files(frontend_dirs: list[Path]) -> tuple[list[str], set[str]]:
     ui_files: list[str] = []
     unit_files_set: set[str] = set()
     for path in _iter_files(frontend_dirs):
-        if _is_ui_component(path.name):
+        if _is_ui_component(path.name) and not _is_nuxt_layout_vue(path):
             ui_files.append(str(path))
         if path.name.endswith(_UNIT_SUFFIXES):
             unit_files_set.add(str(path))
@@ -162,12 +170,26 @@ def _dir_has_ui_markup(directory: Path) -> bool:
     )
 
 
+def _has_nuxt_config(base: Path) -> bool:
+    return any((base / cfg).is_file() for cfg in _NUXT_CONFIG_FILES)
+
+
+def _append_nuxt_root_dirs(base: Path, target: list[Path]) -> None:
+    if not _has_nuxt_config(base):
+        return
+    for sub in ("pages", "components"):
+        cand = base / sub
+        if cand.is_dir() and cand not in target:
+            target.append(cand)
+
+
 def _resolve_stack_ui_dirs(stack_dir: Path) -> list[Path]:
     found: list[Path] = []
     if (stack_dir / "src").exists():
         found.append(stack_dir / "src")
     if (stack_dir / "package.json").is_file() and _dir_has_ui_markup(stack_dir / "app"):
         found.append(stack_dir / "app")
+    _append_nuxt_root_dirs(stack_dir, found)
     return found
 
 
@@ -201,6 +223,10 @@ def _collect_frontend_roots(repo_root: Path) -> list[tuple[Path, Path | None]]:
     root_app = repo_root / "app"
     if (repo_root / "package.json").is_file() and _dir_has_ui_markup(root_app):
         roots.append((root_app, None))
+    nuxt_dirs: list[Path] = []
+    _append_nuxt_root_dirs(repo_root, nuxt_dirs)
+    for nd in nuxt_dirs:
+        roots.append((nd, None))
     return roots
 
 

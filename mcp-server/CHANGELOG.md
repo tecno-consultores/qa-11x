@@ -8,6 +8,16 @@ All notable changes to the `@sinfallas/mcp-qa-11x` npm package and MCP server ar
 
 ## [Unreleased]
 
+## [3.16.0] - 2026-12-03
+
+### Added
+- **Milestone 38 — Zero-New-Image Flask Blueprint Parity & 5 Agentic AI Frameworks (`src/tools/aiTraceAdapters.ts`, `certifyWebFrameworksParity.ts`, `evaluateAgentTrajectory.ts`, `inspect-project.ts`, `quickstart.ts`, `security-auditor/coreSecRules.ts`, `ecosystem-specs/*`, `test-pyramid/inventory.ts`, `security/promptGuard.ts`, `server/v2Schemas.ts`):** Added Flask Blueprint/`register_blueprint`/`@route`/`add_url_rule` extraction across Gate 5, Test Pyramid, and Reverse Specs; Dual-Consumer offline trace normalization (`rawTrace`/`traceFormat` for `LangChain`, `LangGraph`, `LlamaIndex`, `CrewAI`, `AutoGen`) in `evaluate_agent_trajectory`; and SAST extensions to `SEC-03` (AI agent RCE sinks) and `SEC-07` (`Flask debug=True` + blocking LangGraph `recursion_limit`), keeping 39 canonical static rules.
+- **Milestone 39 — Zero-New-Image Node.js (`NestJS`, `Koa`, `Hono HTTP/OpenAPI`) & `Nuxt 3–4 / Nitro` Parity (`src/tools/certifyWebFrameworksParity.ts`, `certifyFrameworkParity.ts`, `certify-gate.ts`, `inspect-project.ts`, `quickstart.ts`, `auditVibePrototype.ts`, `security-auditor/dockerPlaywrightSsrRules.ts`, `ecosystem-specs/{apiDocsDetector,projectDiscovery,providerExtractor}.ts`, `test-pyramid/{inventory,staticAndUnitLayers}.ts`, `utils/ignoredDirs.ts`):** Added `koa`/`hono`/`nuxt.config.*` detection, `.nuxt` canonical ignore hygiene, `koa2-swagger-ui` & `nuxi typecheck` evidence, `NUXT_PUBLIC_*` & NestJS mutating-decorator Vibe-Rescue rules, Gate 4 Nuxt exemptions (`app.vue`, `error.vue`, `layouts/*.vue`) + root `pages/`/`components/`, Gate 5 NestJS/Koa/Hono HTTP-OpenAPI/Nuxt Nitro (`*` unsuffixed wildcard + `$fetch`/`useFetch`/`useLazyFetch`), and `QA-SSR-HYDRATION-01` Nuxt SSR checks.
+- **Anti-Ignored-Test Parity Gate (`QA-GITIGNORE-TEST-01`) (`src/tools/{certifyGitignoreParity,certify-gate}.ts`, `src/types.ts`):** Added `zero_ignored_tests` check detecting polyglot test files silently excluded by `.gitignore`.
+
+### Changed
+- **Atomic `3.16.0` Minor Rotation (`QA-11X v3.16`) (`package.json`, `src/services/github-fetcher.ts`, `README.{md,es.md}`, `example/*`, tests):** Rotated package metadata, edition fallback (`QA-11X v3.16`), clean-room E2E fixtures, bilingual documentation, and tests atomically to `3.16.0`.
+
 ## [3.15.0] - 2026-12-02
 
 ### Added

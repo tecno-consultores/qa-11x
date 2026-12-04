@@ -56,6 +56,8 @@ const EXEMPT_UI_BASENAMES = new Set([
   'apple-icon.tsx',
   '+layout.svelte',
   '+error.svelte',
+  'app.vue',
+  'error.vue',
 ]);
 const HOOK_FILE_RE = /^use[A-Z0-9_].*\.(tsx|jsx)$/;
 const UNIT_TEST_FILE_RE = /\.(unit|spec|test)\.(ts|tsx|js|jsx|vue|svelte)$/i;

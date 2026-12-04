@@ -1387,5 +1387,164 @@ def test_flask_blueprint_route_and_add_url_rule_parity(
     assert "/api/v1/orphan-flask" in out
 
 
+def test_hito39_nestjs_koa_hono_and_nuxt_nitro_api_parity(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Hito 39: Valida NestJS, Koa, Hono HTTP/OpenAPI, Nuxt Nitro y $fetch/useFetch."""
+    api_mod = _load_mod("api_h39_fw", "verify_no_orphan_api_endpoints.py")
+    web_mod = _load_mod("web_h39_direct", "_api_parity_web_frameworks.py")
+
+    proj = tmp_path / "h39_poly_ws"
+    _write_files(
+        proj,
+        {
+            "nuxt.config.ts": "export default defineNuxtConfig({});\n",
+            "backend/src/main.ts": (
+                "app.setGlobalPrefix('api');\n"
+                "import ordersApp from './orders';\n"
+                "import pkg from 'hono';\n"
+                "app.route('/api/v1/orders', ordersApp);\n"
+                "const localSub = new Hono();\n"
+                "app.route('/api/v1/local', localSub);\n"
+                "localSub.get('/ping', (c) => c.text('ok'));\n"
+            ),
+            "backend/src/users.controller.ts": (
+                "@Controller({ path: 'users', version: '1' })\n"
+                "export class UsersController {\n"
+                "  @Get(':id')\n"
+                "  show() { return {}; }\n"
+                "  @Version(['2'])\n"
+                "  @UseGuards(AuthGuard)\n"
+                "  @Post('create')\n"
+                "  create() { return {}; }\n"
+                "}\n"
+                "@Controller()\n"
+                "export class RootController {\n"
+                "  @Get('health-nest')\n"
+                "  health() { return {}; }\n"
+                "}\n"
+                "@Controller('plain')\n"
+                "export class PlainController {\n"
+                "  @Delete('item')\n"
+                "  del() { return {}; }\n"
+                "}\n"
+            ),
+            "backend/src/koa_routes.ts": (
+                "import Router from '@koa/router';\n"
+                "const kr = new Router({ prefix: '/api/v1/koa' });\n"
+                "kr.get('/items', listKoa).post('/items', createKoa);\n"
+                "const kr2 = new KoaRouter();\n"
+                "kr2.prefix('/api/v1/koa2');\n"
+                "kr2.put('/sync', syncKoa);\n"
+                "kr2.get('not-a-path', ignoredFn);\n"
+            ),
+            "backend/src/orders.ts": (
+                "import { OpenAPIHono, createRoute } from '@hono/zod-openapi';\n"
+                "const ordersApp = new OpenAPIHono();\n"
+                "const base = ordersApp.basePath('/api/v1/hono');\n"
+                "const listRoute = createRoute({\n"
+                "  method: 'get',\n"
+                "  path: '/catalog',\n"
+                "});\n"
+                "base.openapi(listRoute, (c) => c.json([]));\n"
+                "base.openapi(createRoute({ method: 'post', path: '/buy' }), fn);\n"
+                "base.openapi(unknownRef, fn);\n"
+                "base.openapi(createRoute(), fn);\n"
+                "ordersApp.get('/list', (c) => c.json([]));\n"
+                "app.basePath('/api/v1/inline').get('/fast', fn);\n"
+                "export default ordersApp;\n"
+            ),
+            "server/api/tasks/index.get.ts": (
+                "export default defineEventHandler(() => []);\n"
+            ),
+            "server/api/tasks/[id].post.ts": (
+                "export default eventHandler(() => ({ ok: true }));\n"
+            ),
+            "server/api/files/[...slug].ts": (
+                "export default defineEventHandler(() => ({ wild: true }));\n"
+            ),
+            "server/api/helper_not_handler.ts": "export const helper = 1;\n",
+            "server/routes/healthz.ts": (
+                "export default defineEventHandler(() => 'ok');\n"
+            ),
+            "pages/index.vue": (
+                "<script setup lang='ts'>\n"
+                "await $fetch('/api/v1/users/42');\n"
+                "await $fetch('/api/v2/users/create', { method: 'POST' });\n"
+                "await useFetch('/api/health-nest');\n"
+                "await $fetch('/api/plain/item', { method: 'DELETE' });\n"
+                "await useLazyFetch('/api/v1/koa/items');\n"
+                "await $fetch('/api/v1/koa/items', { method: 'POST' });\n"
+                "await $fetch('/api/v1/koa2/sync', { method: 'PUT' });\n"
+                "await $fetch('/api/v1/local/ping');\n"
+                "await $fetch('/api/v1/orders/list');\n"
+                "await $fetch('/api/v1/hono/catalog');\n"
+                "await $fetch('/api/v1/hono/buy', { method: 'POST' });\n"
+                "await $fetch('/api/v1/inline/fast');\n"
+                "await useFetch('/api/tasks');\n"
+                "await $fetch('/api/tasks/9', { method: 'POST' });\n"
+                "await $fetch('/api/files/a/b/c.pdf', { method: 'PATCH' });\n"
+                "await $fetch('/healthz');\n"
+                "</script>\n"
+            ),
+        },
+    )
+    assert api_mod.main(proj, exit_skipped_code=20) == 0
+    assert "✔ [API Parity]" in capsys.readouterr().out
+
+    # Cobertura de borde para helpers directos de _api_parity_web_frameworks
+    assert web_mod._find_brace_end("{unclosed", 0) == 9
+    assert web_mod._parse_nitro_file_route(("index.get.ts",), "/api") == (
+        "GET",
+        "/api",
+    )
+    assert web_mod.extract_nestjs_routes_from_scope([tmp_path / "missing"], proj) == []
+    assert (
+        web_mod.extract_koa_hono_routes_from_scope([tmp_path / "missing"], proj) == []
+    )
+    assert web_mod._resolve_node_import_file(proj / "a.ts", "./nope", {}) is None
+    assert web_mod._parse_inline_create_route("createRoute()") is None
+    assert web_mod._parse_inline_create_route("createRoute({ foo: 1 })") is None
+
+
+def test_hito39_nuxt_gate4_ui_exempts_app_error_layouts_and_scans_root_pages(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Hito 39: Gate 4 Nuxt exime app/error/layouts/*.vue y escanea pages/components."""
+    ui_mod = _load_mod("ui_nuxt_h39", "verify_zero_orphan_vue_components.py")
+    nuxt_ws = tmp_path / "nuxt_ui_ws"
+    _write_files(
+        nuxt_ws,
+        {
+            "nuxt.config.ts": "export default defineNuxtConfig({});\n",
+            "app.vue": "<template><NuxtPage /></template>\n",
+            "error.vue": "<template><div>Error</div></template>\n",
+            "layouts/default.vue": "<template><slot /></template>\n",
+            "pages/Dashboard.vue": "<template><h1>Dash</h1></template>\n",
+            "components/OrphanBanner.vue": "<template><aside /></template>\n",
+        },
+    )
+    assert ui_mod.main(nuxt_ws) == 1
+    out = capsys.readouterr().out
+    assert "OrphanBanner.vue" in out
+    assert "app.vue" not in out
+    assert "error.vue" not in out
+    assert "default.vue" not in out
+
+    _write_files(
+        nuxt_ws,
+        {
+            "tests/Dashboard.unit.ts": (
+                "import Dashboard from '../pages/Dashboard.vue';\n"
+                "import OrphanBanner from '../components/OrphanBanner.vue';\n"
+                "void Dashboard;\n"
+                "void OrphanBanner;\n"
+            ),
+        },
+    )
+    assert ui_mod.main(nuxt_ws) == 0
+
+
+
 
 

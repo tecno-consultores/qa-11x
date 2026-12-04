@@ -575,3 +575,25 @@ EOF
   run grep -F "architecture/mi-app.calm.json" "${docker_log}"
   assert_success
 }
+
+@test "actualizar-grafos-graphify.sh (Hito 39): excluye .nuxt de reconstrucción incremental" {
+  local work="${BATS_TEST_TMPDIR}/graph_nuxt_ws"
+  local bin_dir="${BATS_TEST_TMPDIR}/graph_nuxt_bin"
+  local docker_log="${BATS_TEST_TMPDIR}/graph_nuxt_docker.log"
+  mkdir -p "${work}/scripts" "${work}/.nuxt" "${work}/graphify-out"
+  cp "${GRAPHIFY_SCRIPT}" "${work}/scripts/actualizar-grafos-graphify.sh"
+  chmod +x "${work}/scripts/actualizar-grafos-graphify.sh"
+  printf '{"nodes":[],"links":[]}\n' >"${work}/graphify-out/graph.json"
+  printf 'export const gen = 1;\n' >"${work}/.nuxt/types.d.ts"
+  touch -t 202601010000 "${work}/scripts/actualizar-grafos-graphify.sh"
+  touch -t 202601010010 "${work}/graphify-out/graph.json"
+  touch -t 202601010020 "${work}/.nuxt/types.d.ts"
+  _populate_minimal_bin "${bin_dir}"
+  _setup_graphify_docker_stub "${bin_dir}" "${docker_log}"
+
+  run env PATH="${bin_dir}" LC_ALL=C bash "${work}/scripts/actualizar-grafos-graphify.sh"
+  assert_success
+  assert_output --partial "Omitidos sin cambios de código: 1 (root)"
+  run grep -F '.nuxt' "${GRAPHIFY_SCRIPT}"
+  assert_success
+}

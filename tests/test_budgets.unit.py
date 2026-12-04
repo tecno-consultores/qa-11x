@@ -54,12 +54,17 @@ def test_budgets_constants_and_ordering_invariants(
     for ignored in (
         ".tox",
         ".nox",
+        ".nuxt",
         ".hypothesis",
         ".schemathesis",
         "mutants",
         ".mutmut-cache",
     ):
         assert ignored in budgets.CANONICAL_IGNORED_DIRS
+    ts_ignored = (
+        _REPO_ROOT / "mcp-server" / "src" / "utils" / "ignoredDirs.ts"
+    ).read_text(encoding="utf-8")
+    assert "'.nuxt'" in ts_ignored
 
     assert (
         budgets.TACTICAL_SKILL_MAX_BYTES

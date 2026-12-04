@@ -2261,5 +2261,32 @@ Feature: Validación BDD de Contratos y Comportamiento del MCP Server y CLI (@si
     * assert llmSkill66.contains('CrewAI')
     * assert llmSkill66.contains('AutoGen')
 
+  Scenario: 67. Hito 39 (Zero-New-Image) — NestJS, Koa, Hono HTTP/OpenAPI, Nuxt 3-4 / Nitro Parity, .nuxt Hygiene y SSR Hydration
+    * def inspectSrc67 = karate.readAsString(mcpRoot + '/src/tools/inspect-project.ts')
+    * assert inspectSrc67.contains("'koa'")
+    * assert inspectSrc67.contains("'hono'")
+    * assert inspectSrc67.contains('nuxt.config.ts')
+    * def ignoredSrc67 = karate.readAsString(mcpRoot + '/src/utils/ignoredDirs.ts')
+    * assert ignoredSrc67.contains("'.nuxt'")
+    * def budgetsPy67 = karate.readAsString(repoRoot + '/.agents/scripts/_budgets.py')
+    * assert budgetsPy67.contains('".nuxt"')
+    * def webParity67 = karate.readAsString(mcpRoot + '/src/tools/certifyWebFrameworksParity.ts')
+    * assert webParity67.contains('extractNestJsRoutesFromFiles')
+    * assert webParity67.contains('extractKoaHonoRoutesFromFiles')
+    * assert webParity67.contains('extractNuxtNitroRoutesFromFiles')
+    * def pyWebParity67 = karate.readAsString(repoRoot + '/.agents/scripts/_api_parity_web_frameworks.py')
+    * assert pyWebParity67.contains('extract_nestjs_routes_from_scope')
+    * assert pyWebParity67.contains('extract_koa_hono_routes_from_scope')
+    * assert pyWebParity67.contains('extract_nuxt_nitro_routes_from_scope')
+    * def ssrRules67 = karate.readAsString(mcpRoot + '/src/tools/security-auditor/dockerPlaywrightSsrRules.ts')
+    * assert ssrRules67.contains('findNuxtSsrGlobalViolations')
+    * def vibeTs67 = karate.readAsString(mcpRoot + '/src/tools/auditVibePrototype.ts')
+    * assert vibeTs67.contains('NUXT_PUBLIC')
+    * def apiDocs67 = karate.readAsString(mcpRoot + '/src/tools/ecosystem-specs/apiDocsDetector.ts')
+    * assert apiDocs67.contains('koa2-swagger-ui')
+    * def staticLayers67 = karate.readAsString(mcpRoot + '/src/tools/test-pyramid/staticAndUnitLayers.ts')
+    * assert staticLayers67.contains('nuxi typecheck')
+
+
 
 

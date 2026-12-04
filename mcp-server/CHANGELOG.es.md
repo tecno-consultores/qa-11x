@@ -8,6 +8,16 @@ Todos los cambios notables en el paquete npm y servidor MCP `@sinfallas/mcp-qa-1
 
 ## [Unreleased]
 
+## [3.16.0] - 2026-12-03
+
+### Añadido
+- **Hito 38 — Paridad Flask Blueprint y 5 Frameworks de IA Agéntica sin Nuevas Imágenes (`src/tools/aiTraceAdapters.ts`, `certifyWebFrameworksParity.ts`, `evaluateAgentTrajectory.ts`, `inspect-project.ts`, `quickstart.ts`, `security-auditor/coreSecRules.ts`, `ecosystem-specs/*`, `test-pyramid/inventory.ts`, `security/promptGuard.ts`, `server/v2Schemas.ts`):** Añadida extracción Flask (`Blueprint`/`register_blueprint`/`@route`/`add_url_rule`) en Gate 5, Pirámide de Pruebas y Specs Inversas; normalización offline Dual-Consumer de trazas (`rawTrace`/`traceFormat` para `LangChain`, `LangGraph`, `LlamaIndex`, `CrewAI`, `AutoGen`) en `evaluate_agent_trajectory`; y extensiones SAST en `SEC-03` (sumideros RCE de agentes IA) y `SEC-07` (`Flask debug=True` + bloqueo `recursion_limit` en LangGraph), preservando 39 reglas estáticas canónicas.
+- **Hito 39 — Paridad Node.js (`NestJS`, `Koa`, `Hono HTTP/OpenAPI`) y `Nuxt 3–4 / Nitro` sin Nuevas Imágenes (`src/tools/certifyWebFrameworksParity.ts`, `certifyFrameworkParity.ts`, `certify-gate.ts`, `inspect-project.ts`, `quickstart.ts`, `auditVibePrototype.ts`, `security-auditor/dockerPlaywrightSsrRules.ts`, `ecosystem-specs/{apiDocsDetector,projectDiscovery,providerExtractor}.ts`, `test-pyramid/{inventory,staticAndUnitLayers}.ts`, `utils/ignoredDirs.ts`):** Añadidas detección de `koa`/`hono`/`nuxt.config.*`, higiene canónica `.nuxt`, evidencia `koa2-swagger-ui` y `nuxi typecheck`, reglas Vibe-Rescue `NUXT_PUBLIC_*` y decoradores mutantes NestJS, exenciones UI Gate 4 Nuxt (`app.vue`, `error.vue`, `layouts/*.vue`) + raíz `pages/`/`components/`, extracción Gate 5 NestJS/Koa/Hono HTTP-OpenAPI/Nuxt Nitro (comodín `*` sin sufijo + `$fetch`/`useFetch`/`useLazyFetch`) y verificación SSR `QA-SSR-HYDRATION-01` para Nuxt.
+- **Compuerta Anti-Pruebas Ignoradas (`QA-GITIGNORE-TEST-01`) (`src/tools/{certifyGitignoreParity,certify-gate}.ts`, `src/types.ts`):** Añadida verificación `zero_ignored_tests` para detectar archivos de pruebas políglotas excluidos silenciosamente por `.gitignore`.
+
+### Cambiado
+- **Rotación Menor Atómica `3.16.0` (`QA-11X v3.16`) (`package.json`, `src/services/github-fetcher.ts`, `README.{md,es.md}`, `example/*`, pruebas):** Rotados atómicamente los metadatos del paquete, el fallback de edición (`QA-11X v3.16`), fixtures E2E *clean-room*, documentación bilingüe y pruebas a `3.16.0`.
+
 ## [3.15.0] - 2026-12-02
 
 ### Añadido

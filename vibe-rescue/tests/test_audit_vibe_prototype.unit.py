@@ -573,3 +573,42 @@ def test_angular_component_svelte_runes_and_sveltekit_const_post(
         f["rule_id"] == "VIBE-TYPE-003" and f["file"] == "src/lib/methods.ts"
         for f in findings
     )
+
+
+def test_hito39_nuxt_public_secret_and_nestjs_post_idempotency(
+    tmp_path: Path,
+) -> None:
+    """Hito 39: Valida NUXT_PUBLIC_SECRET (VIBE-SEC-001) y NestJS @Post (TYPE-003)."""
+    app = tmp_path / "nuxt_nest_vibe"
+    (app / "pages").mkdir(parents=True)
+    (app / "src" / "orders").mkdir(parents=True)
+    (app / "tests").mkdir(parents=True)
+    (app / "tests" / "ok.unit.py").write_text("assert True\n", encoding="utf-8")
+    (app / "pages" / "index.vue").write_text(
+        "<script setup lang='ts'>\n"
+        "const k = process.env.NUXT_PUBLIC_SECRET_KEY;\n"
+        "</script>\n",
+        encoding="utf-8",
+    )
+    (app / "src" / "orders" / "orders.controller.ts").write_text(
+        "@Controller('orders')\n"
+        "export class OrdersController {\n"
+        "  @Post('create')\n"
+        "  create() { return { ok: true }; }\n"
+        "}\n",
+        encoding="utf-8",
+    )
+    rep = auditor.audit_prototype(app)
+    findings = rep["findings"]
+    assert any(
+        f["rule_id"] == "VIBE-SEC-001"
+        and f["file"] == "pages/index.vue"
+        and "NUXT_PUBLIC_SECRET_KEY" in f["message"]
+        for f in findings
+    )
+    assert any(
+        f["rule_id"] == "VIBE-TYPE-003"
+        and f["file"] == "src/orders/orders.controller.ts"
+        for f in findings
+    )
+

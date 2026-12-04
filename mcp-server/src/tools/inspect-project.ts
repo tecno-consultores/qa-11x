@@ -129,6 +129,7 @@ function hasAnyPackageDep(
 const REQUIREMENTS_TXT = 'requirements.txt';
 const MANAGE_PY = 'manage.py';
 const ANGULAR_JSON = 'angular.json';
+const NUXT_CONFIG_FILES = ['nuxt.config.ts', 'nuxt.config.js', 'nuxt.config.mjs'] as const;
 const SVELTE_OR_NEXT_CONFIG_FILES = [
   'svelte.config.js',
   'svelte.config.ts',
@@ -215,6 +216,10 @@ function detectAuxiliaryNodeDeps(
   }
 }
 
+function hasNuxtConfig(baseDir: string): boolean {
+  return NUXT_CONFIG_FILES.some((cfg) => fs.existsSync(path.join(baseDir, cfg)));
+}
+
 function hasAngularOrSvelteConfig(baseDir: string): boolean {
   if (fs.existsSync(path.join(baseDir, ANGULAR_JSON))) return true;
   return SVELTE_OR_NEXT_CONFIG_FILES.some((cfg) => fs.existsSync(path.join(baseDir, cfg)));
@@ -230,7 +235,7 @@ function detectNodeFrameworks(
   const content = fs.readFileSync(packageJsonPath, UTF8_ENCODING);
   const depNames = extractPackageDepNames(content);
   let matchedUiOrMobile = isMobileDir;
-  if (hasAnyPackageDep(content, depNames, ['vue', 'nuxt'])) {
+  if (hasAnyPackageDep(content, depNames, ['vue', 'nuxt']) || hasNuxtConfig(baseDir)) {
     addDetectedStack(detectedStacks, 'vue3');
     matchedUiOrMobile = true;
   }
@@ -248,6 +253,8 @@ function detectNodeFrameworks(
       'express',
       'fastify',
       '@nestjs/core',
+      'koa',
+      'hono',
       '@modelcontextprotocol/sdk',
     ]) ||
     (!matchedUiOrMobile && hasAnyPackageDep(content, depNames, ['typescript', 'vitest']));

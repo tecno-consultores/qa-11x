@@ -2,7 +2,7 @@
 
 > **OUTPUT LANGUAGE & DYNAMIC MIRRORING:** Respond in **user's prompt language** (unless `AGENTS.md` fixes it); docs/commits match `README.md`/`CHANGELOG.md` (Spec 19; `.agents/**` English).
 
-This reference provides the technical directives, configuration blueprints, and ephemeral Docker commands for Python Standalone projects, Django / Django REST Framework (`DRF`) backends, and asynchronous APIs built with FastAPI.
+This reference provides the technical directives, configuration blueprints, and ephemeral Docker commands for Python Standalone projects (`Pytest`), Django / Django REST Framework (`DRF`), Flask (`Blueprint` / `register_blueprint`), Agentic AI workflows (`LangChain`, `LangGraph`, `LlamaIndex`, `CrewAI`, `AutoGen`), and asynchronous APIs built with FastAPI.
 
 ---
 
@@ -61,6 +61,9 @@ Instrumentator().instrument(app).expose(app)
   - Configure `django-stubs[compatible-mypy]` and `djangorestframework-stubs` under `mypy --strict --cache-dir=/tmp/mypy`, plus `pytest-django` with `COVERAGE_FILE=/tmp/.coverage` (`>= 95%` lines/branches) and `drf-spectacular` for OpenAPI 3.1 contracts.
   - Gate 5 (`verify_no_orphan_api_endpoints.py` & `certify_11x_gate`) audits `urls.py` (`path`, `re_path`, `include`), DRF `DefaultRouter`/`SimpleRouter` `.register(...)`, `ModelViewSet`/`ReadOnlyModelViewSet`, `@action`, `@api_view`, and `APIView` routes against frontend clients.
   - Gate 7 (`verify_alembic_orm_parity.py` & `certify_11x_gate`) verifies concrete `models.Model` tables (`Meta.db_table` or `<app>_<model>`) against `<app>/migrations/*.py` (`CreateModel`, `AlterModelTable`, `RunSQL`), paired with `python manage.py makemigrations --check --dry-run && python manage.py migrate --noinput` in ephemeral Docker.
+- **Flask & 5 Agentic AI Frameworks on `sinfallas/base-python-uv:3.15` (Zero-New-Image):**
+  - Gate 5 (`verify_no_orphan_api_endpoints.py` & `certify_11x_gate`), `audit_test_pyramid_gaps`, and `analyze_ecosystem_specs` audit Flask `Blueprint(..., url_prefix=...)`, `register_blueprint(..., url_prefix=...)`, `@route(..., methods=[...])`, `@get/@post/@put/@patch/@delete`, and `add_url_rule(...)` routes (normalizing `<int:id>` / `<path:rest>`).
+  - `audit_security_stig_owasp` enforces `SEC-07` (`Flask app.run(debug=True)` & LangGraph `StateGraph` `.invoke/.stream` missing `recursion_limit`) and `SEC-03` (AI agent RCE sinks: `PythonREPLTool`, `ShellTool`, `allow_code_execution=True`, `code_execution_config` without Docker), while `ai-evals/golden_from_traces.py` and MCP `evaluate_agent_trajectory` (`rawTrace`/`traceFormat`) normalize offline traces from `LangChain`, `LangGraph`, `LlamaIndex`, `CrewAI`, and `AutoGen`.
 
 - **In-Process Smoke Tests & Local Production Pipelines (`build.sh` / `probar-prod-local.sh`):**
   - **Post-Import `Settings` Singleton Synchronization (`QA-SMOKE-01`):** When a `--no-dev` smoke test (`test_production_boot_smoke.py`) recursively imports all submodules of `src/` before calling `create_app()`, `src.core.config.settings` is already instantiated in memory with the initial environment (`local`/`development`). Mutating `os.environ["APP_ENV"] = "production"` alone will NOT disable `/docs`, `/redoc`, or `/openapi.json`. Always mutate both `os.environ` AND the singleton attribute (`settings.APP_ENV = "production"`), restoring the original values in a `finally` block:

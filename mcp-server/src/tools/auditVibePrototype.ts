@@ -49,7 +49,7 @@ const TEST_DIR_NAMES = new Set(['tests', 'test', '__tests__']);
 const DEFAULT_ENV_KEYS = ['DATABASE_URL', 'APP_ENCRYPTION_KEY', 'AUDIT_HMAC_KEY'] as const;
 
 const CLIENT_SECRET_VAR_RE =
-  /\b((?:VITE|NEXT_PUBLIC|EXPO_PUBLIC|REACT_APP|NG_APP|PUBLIC)_[A-Z0-9_]*(?:SERVICE_ROLE|SECRET|PRIVATE|API_KEY|DATABASE_URL)[A-Z0-9_]*)\b/;
+  /\b((?:VITE|NEXT_PUBLIC|NUXT_PUBLIC|EXPO_PUBLIC|REACT_APP|NG_APP|PUBLIC)_[A-Z0-9_]*(?:SERVICE_ROLE|SECRET|PRIVATE|API_KEY|DATABASE_URL)[A-Z0-9_]*)\b/;
 const LITERAL_KEY_PATTERNS: readonly RegExp[] = [
   /\bsk-(?:proj-)?[A-Za-z0-9_-]{16,}\b/,
   /\b(?:ghp|gho|ghs|npm)_[A-Za-z0-9]{20,}\b/,
@@ -90,6 +90,7 @@ const WEAK_TYPE_RE = /(?::\s*any\b|\bas\s+any\b|@ts-ignore|@ts-nocheck|#\s*type:
 const TS_STRICT_FALSE_RE = /"strict"\s*:\s*false/;
 const MUTATING_ROUTE_PATTERNS: readonly RegExp[] = [
   /@(?:app|router)\.(?:post|put|patch|delete)\s*\(/,
+  /@(?:Post|Put|Patch|Delete)\s*\(/,
   /\b(?:app|router)\.(?:post|put|patch|delete)\s*\(/,
   /export\s+async\s+function\s+(?:POST|PUT|PATCH|DELETE)\b/,
   /export\s+function\s+(?:POST|PUT|PATCH|DELETE)\b/,

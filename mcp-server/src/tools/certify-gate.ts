@@ -65,7 +65,14 @@ import {
 } from './certifyFrameworkParity.js';
 import {
   extractFlaskRoutesFromFiles,
+  extractKoaHonoRoutesFromFiles,
+  extractNestJsRoutesFromFiles,
+  extractNuxtNitroRoutesFromFiles,
+  hasNuxtConfigInDir,
   isFlaskPythonCode,
+  isKoaOrHonoPrefixedCode,
+  isNuxtLayoutVueFile,
+  isNuxtNitroRouteFile,
 } from './certifyWebFrameworksParity.js';
 
 const GATE_STATUS_PASSED: GateCheckStatus = 'PASSED';
@@ -414,7 +421,7 @@ function collectCandidateUiComponents(candidateRoots: readonly string[]): string
     ])) {
       if (visited.has(fullFile)) continue;
       visited.add(fullFile);
-      if (isMultiFrameworkUiComponent(path.basename(fullFile))) {
+      if (isMultiFrameworkUiComponent(path.basename(fullFile)) && !isNuxtLayoutVueFile(fullFile)) {
         components.push(fullFile);
       }
     }
@@ -434,10 +441,13 @@ function resolveUiCandidateRoots(projectPath: string): string[] {
     path.join(projectPath, 'vue3', 'src'),
     path.join(projectPath, REACT_FRONTEND_DIR, 'src'),
   ];
-  for (const sub of ['', FRONTEND_DIR, REACT_FRONTEND_DIR]) {
+  for (const sub of ['', FRONTEND_DIR, REACT_FRONTEND_DIR, 'vue3']) {
     const baseDir = sub ? path.join(projectPath, sub) : projectPath;
     if (fs.existsSync(path.join(baseDir, PACKAGE_JSON_FILE))) {
       roots.push(path.join(baseDir, 'app'));
+    }
+    if (hasNuxtConfigInDir(baseDir)) {
+      roots.push(path.join(baseDir, 'pages'), path.join(baseDir, 'components'));
     }
   }
   return roots;
@@ -626,7 +636,9 @@ function extractSpecializedBackendRoutes(
     return path.basename(filePath).includes('routes') ? extractSymfonyYamlRoutes(code, relFile) : [];
   }
   if (isFullstackServerRouteFile(filePath)) return extractFullstackJsFileRoutes(code, relFile);
+  if (isNuxtNitroRouteFile(filePath)) return [];
   if (filePath.endsWith('.py') && isFlaskPythonCode(code)) return [];
+  if (!filePath.endsWith('.py') && isKoaOrHonoPrefixedCode(code)) return [];
   return null;
 }
 
@@ -710,11 +722,15 @@ function extractFetchCallsFromCode(
   relFile: string
 ): Array<{ verb: string; url: string; relFile: string }> {
   const calls: Array<{ verb: string; url: string; relFile: string }> = [];
-  const fetchRegex = /\bfetch\s*\(\s*(['"`])/g;
+  const fetchRegex = /(?<![.\w$])(?:fetch|\$fetch|useFetch|useLazyFetch)\b/g;
   let m: RegExpExecArray | null;
   while ((m = fetchRegex.exec(code)) !== null) {
-    const quote = pickAt(m, 1);
-    const urlStart = m.index + m[0].length;
+    const afterGen = skipBalancedGenericArgs(code, m.index + m[0].length);
+    if (afterGen < 0) continue;
+    const openMatch = /^\s*\(\s*(['"`])/.exec(code.slice(afterGen));
+    if (!openMatch) continue;
+    const quote = pickAt(openMatch, 1);
+    const urlStart = afterGen + openMatch[0].length;
     const urlEnd = code.indexOf(quote, urlStart);
     const newlineIdx = code.indexOf('\n', urlStart);
     if (urlEnd < 0 || (newlineIdx >= 0 && urlEnd > newlineIdx)) {
@@ -904,13 +920,19 @@ function collectExtraBackendScanDirs(projectPath: string): string[] {
     dirs.push(
       path.join(projectPath, 'app'),
       path.join(projectPath, 'src', 'app'),
-      path.join(projectPath, 'src', 'routes')
+      path.join(projectPath, 'src', 'routes'),
+      path.join(projectPath, 'server', 'api'),
+      path.join(projectPath, 'server', 'routes')
     );
   }
   dirs.push(
     path.join(projectPath, FRONTEND_DIR, 'app'),
     path.join(projectPath, FRONTEND_DIR, 'src', 'app'),
     path.join(projectPath, FRONTEND_DIR, 'src', 'routes'),
+    path.join(projectPath, FRONTEND_DIR, 'server', 'api'),
+    path.join(projectPath, FRONTEND_DIR, 'server', 'routes'),
+    path.join(projectPath, 'vue3', 'server', 'api'),
+    path.join(projectPath, 'vue3', 'server', 'routes'),
     path.join(projectPath, REACT_FRONTEND_DIR, 'app'),
     path.join(projectPath, REACT_FRONTEND_DIR, 'src', 'app'),
     path.join(projectPath, REACT_FRONTEND_DIR, 'src', 'routes'),
@@ -940,6 +962,15 @@ function collectApiParityFrontendDirs(projectPath: string, hasSubstackBackend: b
     path.join(projectPath, FRONTEND_DIR, 'app'),
     path.join(projectPath, 'flutter', 'lib'),
   ];
+  for (const sub of ['vue3', FRONTEND_DIR]) {
+    const subDir = path.join(projectPath, sub);
+    if (hasNuxtConfigInDir(subDir)) {
+      base.push(path.join(subDir, 'pages'), path.join(subDir, 'components'));
+    }
+  }
+  if (hasNuxtConfigInDir(projectPath)) {
+    base.push(path.join(projectPath, 'pages'), path.join(projectPath, 'components'));
+  }
   if (fs.existsSync(path.join(projectPath, 'pubspec.yaml'))) {
     base.push(path.join(projectPath, 'lib'));
   }
@@ -984,6 +1015,8 @@ function hasExtraBackendProjectMarker(projectPath: string): boolean {
     path.join(projectPath, 'manage.py'),
     path.join(projectPath, 'python', 'manage.py'),
     path.join(projectPath, 'backend', 'manage.py'),
+    path.join(projectPath, 'server', 'api'),
+    path.join(projectPath, 'server', 'routes'),
   ];
   return markers.some((marker) => fs.existsSync(marker));
 }
@@ -1053,6 +1086,9 @@ function checkZeroOrphanApiEndpoints(projectPath: string): GateCheckOutcome {
   const backendRoutes = dedupeCertifyRoutes([
     ...backendFiles.flatMap((f) => extractBackendRoutesFromFile(projectPath, f)),
     ...extractFlaskRoutesFromFiles(projectPath, backendFiles),
+    ...extractNestJsRoutesFromFiles(projectPath, backendFiles),
+    ...extractKoaHonoRoutesFromFiles(projectPath, backendFiles),
+    ...extractNuxtNitroRoutesFromFiles(projectPath, backendFiles),
     ...extractDjangoRoutesFromProject(projectPath),
   ]);
   const frontendCalls = frontendFiles.flatMap((f) => extractFrontendCallsFromFile(projectPath, f));

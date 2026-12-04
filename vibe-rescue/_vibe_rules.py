@@ -36,7 +36,7 @@ RLS_TEMPLATE_REL = "vibe-rescue/templates/rls_hardening.sql"
 DEFAULT_ENV_KEYS = ("DATABASE_URL", "APP_ENCRYPTION_KEY", "AUDIT_HMAC_KEY")
 
 CLIENT_SECRET_VAR_RE = re.compile(
-    r"\b((?:VITE|NEXT_PUBLIC|EXPO_PUBLIC|REACT_APP|NG_APP|PUBLIC)_[A-Z0-9_]*"
+    r"\b((?:VITE|NEXT_PUBLIC|NUXT_PUBLIC|EXPO_PUBLIC|REACT_APP|NG_APP|PUBLIC)_[A-Z0-9_]*"
     r"(?:SERVICE_ROLE|SECRET|PRIVATE|API_KEY|DATABASE_URL)"
     r"[A-Z0-9_]*)\b"
 )
@@ -105,6 +105,7 @@ WEAK_TYPE_RE = re.compile(
 TS_STRICT_FALSE_RE = re.compile(r'"strict"\s*:\s*false')
 MUTATING_ROUTE_RE = re.compile(
     r"(?:@(?:app|router)\.(?:post|put|patch|delete)\s*\("
+    r"|@(?:Post|Put|Patch|Delete)\s*\("
     r"|\b(?:app|router)\.(?:post|put|patch|delete)\s*\("
     r"|export\s+async\s+function\s+(?:POST|PUT|PATCH|DELETE)\b"
     r"|export\s+function\s+(?:POST|PUT|PATCH|DELETE)\b"

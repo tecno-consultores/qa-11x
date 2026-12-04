@@ -46,6 +46,7 @@ CANONICAL_IGNORED_DIRS: frozenset[str] = frozenset(
         ".mypy_cache",
         ".next",
         ".nox",
+        ".nuxt",
         ".nyc_output",
         ".output",
         ".pnpm-store",
