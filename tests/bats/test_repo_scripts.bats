@@ -2756,3 +2756,108 @@ EOF
   run env QA_IN_CONTAINER=1 PATH="${bin_dir}" LC_ALL=C bash "${work}/.agents/scripts/certify_task_completion.sh"
   assert_success
 }
+
+@test "instalar-hooks.sh (pre-push diferencial): ejecuta DOCS_ONLY fast-path, rutas por subsistema y QA_PRE_PUSH_FULL=1" {
+  local work="${BATS_TEST_TMPDIR}/diff_prepush_ws"
+  local bin_dir="${BATS_TEST_TMPDIR}/diff_prepush_bin"
+  local call_log="${BATS_TEST_TMPDIR}/diff_prepush_calls.log"
+  mkdir -p "${work}/scripts" "${work}/.github/workflows" "${work}/.agents/scripts" \
+    "${work}/mcp-server/src" "${work}/mcp-server/test" "${work}/ai-evals/rag" \
+    "${work}/bash-scripts/test" "${bin_dir}"
+
+  cp "${REPO_ROOT}/instalar-hooks.sh" "${work}/instalar-hooks.sh"
+  chmod +x "${work}/instalar-hooks.sh"
+  printf '{}' >"${work}/mcp-server/package.json"
+  printf '{}' >"${work}/manifest.json"
+  printf 'print("ok")\n' >"${work}/scripts/generar-manifiesto.py"
+  printf 'name: ci\n' >"${work}/.github/workflows/ci.yml"
+  printf 'print("ok")\n' >"${work}/.agents/scripts/lint_workflows.py"
+  printf 'def test_ok(): pass\n' >"${work}/ai-evals/rag/test_rag_faithfulness.py"
+  printf '# README\n' >"${work}/README.md"
+  printf '# MCP README\n' >"${work}/mcp-server/README.md"
+  printf 'export const x = 1;\n' >"${work}/mcp-server/src/index.ts"
+
+  for s in scripts/auditar-infra.sh scripts/probar-mcp-example.sh .agents/scripts/validate_calm_architecture.sh .agents/scripts/certify_task_completion.sh; do
+    printf '#!/usr/bin/env bash\nprintf "SCRIPT:%s\\n" "%s" >>"%s"\nexit 0\n' "${s}" "${s}" "${call_log}" >"${work}/${s}"
+    chmod +x "${work}/${s}"
+  done
+
+  cat >"${bin_dir}/docker" <<EOF
+#!/usr/bin/env bash
+printf 'DOCKER:%s\n' "\$*" >>"${call_log}"
+exit 0
+EOF
+  chmod +x "${bin_dir}/docker"
+
+  git -C "${work}" init -q -b main
+  git -C "${work}" config user.email "qa@example.com"
+  git -C "${work}" config user.name "QA"
+  git -C "${work}" add .
+  git -C "${work}" commit -qm "chore: base"
+  git -C "${work}" update-ref refs/remotes/origin/main HEAD
+
+  run env QA11X_REPO_ROOT="${work}" PATH="${bin_dir}:/usr/bin:/bin" LC_ALL=C bash "${work}/instalar-hooks.sh"
+  assert_success
+
+  # 1. DOCS_ONLY push (incluyendo mcp-server/README.md): omite suites pesadas y corre gobernanza + certify
+  printf '\nmore docs\n' >>"${work}/README.md"
+  printf '\nmcp docs\n' >>"${work}/mcp-server/README.md"
+  git -C "${work}" add README.md mcp-server/README.md
+  PATH="${bin_dir}:${PATH}" git -C "${work}" commit -qm "docs: update readmes"
+  : >"${call_log}"
+  run bash -c "cd '${work}' && PATH='${bin_dir}:/usr/bin:/bin' LC_ALL=C bash '${work}/.git/hooks/pre-push'"
+  assert_success
+  assert_output --partial "Vía rápida DOCS_ONLY"
+  grep -Fq "sync_governance.py --check" "${call_log}"
+  grep -Fq "SCRIPT:.agents/scripts/certify_task_completion.sh" "${call_log}"
+  ! grep -Fq "SCRIPT:scripts/auditar-infra.sh" "${call_log}"
+  ! grep -Fq "base-node-ionic" "${call_log}"
+  ! grep -Fq "karatelabs" "${call_log}"
+  ! grep -Fq "base-bash-qa" "${call_log}"
+  ! grep -Fq "pytest --cov=" "${call_log}"
+
+  # 2. Override QA_PRE_PUSH_FULL=1 ejecuta todas las suites incluso en diff DOCS_ONLY
+  : >"${call_log}"
+  run bash -c "cd '${work}' && QA_PRE_PUSH_FULL=1 PATH='${bin_dir}:/usr/bin:/bin' LC_ALL=C bash '${work}/.git/hooks/pre-push'"
+  assert_success
+  grep -Fq "SCRIPT:scripts/auditar-infra.sh" "${call_log}"
+  grep -Fq "base-node-ionic" "${call_log}"
+  grep -Fq "SCRIPT:scripts/probar-mcp-example.sh" "${call_log}"
+  grep -Fq "ai-evals.xml" "${call_log}"
+  grep -Fq "lint_workflows.py" "${call_log}"
+  grep -Fq "python.xml" "${call_log}"
+  grep -Fq "karatelabs" "${call_log}"
+  grep -Fq "base-bash-qa" "${call_log}"
+  grep -Fq "SCRIPT:.agents/scripts/validate_calm_architecture.sh" "${call_log}"
+
+  # 3. Cambio solo en instalar-hooks.sh + manifest.json: corre BATS/bash, omite MCP/AI/Karate/Pytest
+  git -C "${work}" update-ref refs/remotes/origin/main HEAD
+  printf '# bash touch\n' >>"${work}/instalar-hooks.sh"
+  printf '{"v":2}\n' >"${work}/manifest.json"
+  git -C "${work}" add instalar-hooks.sh manifest.json
+  PATH="${bin_dir}:${PATH}" git -C "${work}" commit -qm "chore(hooks): touch bash"
+  : >"${call_log}"
+  run bash -c "cd '${work}' && PATH='${bin_dir}:/usr/bin:/bin' LC_ALL=C bash '${work}/.git/hooks/pre-push'"
+  assert_success
+  grep -Fq "SCRIPT:scripts/auditar-infra.sh" "${call_log}"
+  grep -Fq "base-bash-qa" "${call_log}"
+  ! grep -Fq "base-node-ionic" "${call_log}"
+  ! grep -Fq "karatelabs" "${call_log}"
+  ! grep -Fq "ai-evals.xml" "${call_log}"
+  ! grep -Fq "python.xml" "${call_log}"
+
+  # 4. Cambio en mcp-server/src/index.ts: corre MCP + Karate, omite AI/BATS/Pytest
+  git -C "${work}" update-ref refs/remotes/origin/main HEAD
+  printf 'export const y = 2;\n' >>"${work}/mcp-server/src/index.ts"
+  git -C "${work}" add mcp-server/src/index.ts
+  PATH="${bin_dir}:${PATH}" git -C "${work}" commit -qm "feat(mcp): touch src"
+  : >"${call_log}"
+  run bash -c "cd '${work}' && PATH='${bin_dir}:/usr/bin:/bin' LC_ALL=C bash '${work}/.git/hooks/pre-push'"
+  assert_success
+  grep -Fq "base-node-ionic" "${call_log}"
+  grep -Fq "SCRIPT:scripts/probar-mcp-example.sh" "${call_log}"
+  grep -Fq "karatelabs" "${call_log}"
+  ! grep -Fq "base-bash-qa" "${call_log}"
+  ! grep -Fq "ai-evals.xml" "${call_log}"
+  ! grep -Fq "python.xml" "${call_log}"
+}

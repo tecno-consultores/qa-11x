@@ -9,6 +9,7 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 ## [Unreleased]
 
 ### Cambiado
+* **Hook `pre-push` Diferencial y Vía Rápida `DOCS_ONLY` (`instalar-hooks.sh`, `tests/bats/test_repo_scripts.bats`):** Mejorado el hook `pre-push` POSIX generado por `instalar-hooks.sh` para resolver el diff contra el remoto (`@{u}` / `origin/main` / `origin/master`), activar una vía rápida `DOCS_ONLY` (`< 15s`: gobernanza + invariantes + `certify_task_completion.sh`) en cambios solo de documentación y filtrar las suites MCP, AI Evals, lint de workflows, pytest Python, Karate BDD y BATS estrictamente a los subsistemas afectados (con override `QA_PRE_PUSH_FULL=1` y respaldo fail-closed sin rama remota), evitando los timeouts SSH de `git-receive-pack` en GitHub.
 * **Compatibilidad de Entornos y Frameworks De un Vistazo (`README.{md,es.md}`, `mcp-server/README.{md,es.md}`):** Añadida una sección bilingüe concisa *"Entornos y Frameworks Soportados (De un Vistazo)"* inmediatamente después de Prerrequisitos cubriendo los 15 stacks, alcances explícitos (`Hono` HTTP/OpenAPI, `Nuxt 3–4 / Nitro`, AI Evals offline a `$0` vs. en vivo), requisitos del host y capacidades agnósticas `--tier starter` sin duplicar tablas.
 
 ---

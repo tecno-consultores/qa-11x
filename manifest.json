@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0.0",
   "blueprint_version": "3.16.0",
-  "generated_at_utc": "2026-12-04T00:38:59Z",
+  "generated_at_utc": "2026-12-04T02:59:00Z",
   "repository": "tecno-consultores/qa-11x",
   "default_branch": "main",
   "raw_base_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main",
@@ -1316,8 +1316,8 @@
       "path": "instalar-hooks.sh",
       "target_name": "instalar-hooks.sh",
       "merge_strategy": "copy_if_missing",
-      "sha256": "e60e189f20932b585ac29209b29a54bfa31abd23b48dcb0454258847dca0917c",
-      "size_bytes": 24084
+      "sha256": "d20052823d549dc7c249684ca6bbb517982cd23b4aad67e0db37915469d54238",
+      "size_bytes": 26500
     },
     {
       "path": "lefthook.yml",

@@ -207,15 +207,64 @@ fi
 if [ -x "./scripts/auditar-infra.sh" ]; then
 	if [ "${QA_TIER}" = "starter" ]; then
 		echo "ℹ️ [QA-11X | Tier: starter] auditar-infra.sh omitido en pre-push."
-	else
-		./scripts/auditar-infra.sh
 	fi
 fi
+PUSH_BASE=""
+if [ "${QA_PRE_PUSH_FULL:-0}" != "1" ]; then
+	if git rev-parse --verify '@{u}' >/dev/null 2>&1; then
+		PUSH_BASE="@{u}"
+	elif git rev-parse --verify origin/main >/dev/null 2>&1; then
+		PUSH_BASE="origin/main"
+	elif git rev-parse --verify origin/master >/dev/null 2>&1; then
+		PUSH_BASE="origin/master"
+	fi
+fi
+CHANGED_FILES=""
+if [ -n "${PUSH_BASE}" ]; then
+	CHANGED_FILES="$(git -c core.quotePath=false diff --name-only "${PUSH_BASE}...HEAD" 2>/dev/null || true)"
+fi
+DOCS_ONLY_PUSH=false
 MCP_CHANGED=false
-if ! git rev-parse --verify origin/main >/dev/null 2>&1; then
+AI_CHANGED=false
+WORKFLOWS_CHANGED=false
+PY_TESTS_CHANGED=false
+KARATE_CHANGED=false
+BASH_CHANGED=false
+if [ "${QA_PRE_PUSH_FULL:-0}" = "1" ] || [ -z "${PUSH_BASE}" ] || [ -z "${CHANGED_FILES}" ]; then
 	MCP_CHANGED=true
-elif git -c core.quotePath=false diff --name-only origin/main...HEAD | grep -Eq '^(mcp-server/|manifest\.json$|mobile-appium/|vibe-rescue/|\.github/|hooks/|\.claude-plugin/|gemini-extension\.json$|GEMINI_EXTENSION\.md$|dotnet/|java/|go/|flutter/|rust/)'; then
-	MCP_CHANGED=true
+	AI_CHANGED=true
+	WORKFLOWS_CHANGED=true
+	PY_TESTS_CHANGED=true
+	KARATE_CHANGED=true
+	BASH_CHANGED=true
+else
+	NON_DOC_FILES="$(printf '%s\n' "${CHANGED_FILES}" | grep -Ev '^((docs/|catalogs/).*\.md$|([^/]+/)?(README|CHANGELOG|TESTING|SECURITY|ROADMAP)(\.es)?\.md$|(RESOURCES|CONTRIBUTING)(\.es)?\.md$|llms\.txt$)' || true)"
+	if [ -z "${NON_DOC_FILES}" ]; then
+		DOCS_ONLY_PUSH=true
+		echo "ℹ️ [QA-11X | pre-push] Vía rápida DOCS_ONLY (solo documentación frente a ${PUSH_BASE}; omitiendo suites pesadas)."
+	else
+		if printf '%s\n' "${NON_DOC_FILES}" | grep -Eq '^(mcp-server/|server\.json$|scripts/generar-manifiesto\.py$|mobile-appium/|vibe-rescue/|\.github/|hooks/|\.claude-plugin/|gemini-extension\.json$|GEMINI_EXTENSION\.md$|dotnet/|java/|go/|flutter/|rust/)'; then
+			MCP_CHANGED=true
+		fi
+		if printf '%s\n' "${NON_DOC_FILES}" | grep -Eq '^(ai-evals/|tests/evals/|\.agents/skills/)'; then
+			AI_CHANGED=true
+		fi
+		if printf '%s\n' "${NON_DOC_FILES}" | grep -Eq '^(\.github/workflows/.*\.ya?ml$|\.agents/scripts/lint_workflows\.py$)'; then
+			WORKFLOWS_CHANGED=true
+		fi
+		if printf '%s\n' "${NON_DOC_FILES}" | grep -Eq '^(\.agents/scripts/.*\.py$|scripts/.*\.py$|tests/[^/]+\.unit\.py$|tests/meta_qa/|vibe-rescue/|pyproject\.toml$)'; then
+			PY_TESTS_CHANGED=true
+		fi
+		if printf '%s\n' "${NON_DOC_FILES}" | grep -Eq '^(mcp-server/|server\.json$|scripts/generar-manifiesto\.py$|\.agents/skills/)'; then
+			KARATE_CHANGED=true
+		fi
+		if printf '%s\n' "${NON_DOC_FILES}" | grep -Eq '(^instalar-hooks\.sh$|^scripts/.*\.sh(\.example)?$|^\.agents/scripts/.*\.sh$|^bash-scripts/|^tests/bats/|/limpieza\.sh$|^mcp-server/example/verify-v2\.sh$)'; then
+			BASH_CHANGED=true
+		fi
+	fi
+fi
+if [ "${DOCS_ONLY_PUSH}" != true ] && [ "${QA_TIER}" != "starter" ] && [ -x "./scripts/auditar-infra.sh" ]; then
+	./scripts/auditar-infra.sh
 fi
 if [ "${MCP_CHANGED}" = true ] && [ -f "./mcp-server/package.json" ]; then
 	mkdir -p .agents/.cache/coverage && chmod 0700 .agents/.cache
@@ -241,7 +290,7 @@ if [ "${MCP_CHANGED}" = true ] && [ -f "./mcp-server/package.json" ]; then
 		./scripts/probar-mcp-example.sh --in-place
 	fi
 fi
-if [ -f "./ai-evals/rag/test_rag_faithfulness.py" ]; then
+if [ "${AI_CHANGED}" = true ] && [ -f "./ai-evals/rag/test_rag_faithfulness.py" ]; then
 	if [ -f "./Makefile" ] && command -v make >/dev/null 2>&1; then
 		make test-ai-offline
 	else
@@ -253,7 +302,7 @@ if [ -f "./ai-evals/rag/test_rag_faithfulness.py" ]; then
 			bash -c "ruff check --select E,F,W,I,UP,B,C901 --config 'lint.mccabe.max-complexity=5' ai-evals tests/evals && MYPYPATH=ai-evals mypy --strict --cache-dir=/tmp/mypy ai-evals/golden_from_traces.py ai-evals/_llm_judge.py ai-evals/rag/test_rag_faithfulness.py ai-evals/voice-realtime/test_voice_websocket_latency.py ai-evals/multimodal-ocr/test_pdf_table_fidelity.py ai-evals/tests/test_golden_from_traces.py tests/evals/test_skill_adherence.py && PYTHONPATH=ai-evals pytest --cov=ai-evals --cov=tests/evals --cov-branch --cov-fail-under=95 --cov-report=xml:/app/.agents/.cache/coverage/ai-evals.xml ai-evals/rag/test_rag_faithfulness.py ai-evals/voice-realtime/test_voice_websocket_latency.py ai-evals/multimodal-ocr/test_pdf_table_fidelity.py ai-evals/tests/test_golden_from_traces.py tests/evals/test_skill_adherence.py -q"
 	fi
 fi
-if [ -f "./.agents/scripts/lint_workflows.py" ] && [ -d "./.github/workflows" ]; then
+if [ "${WORKFLOWS_CHANGED}" = true ] && [ -f "./.agents/scripts/lint_workflows.py" ] && [ -d "./.github/workflows" ]; then
 	docker run --rm --network none --restart=no --security-opt=no-new-privileges:true -u "$(id -u):$(id -g)" -e HOME=/tmp -e PYTHONDONTWRITEBYTECODE=1 -v "$(pwd):/app:ro" -w /app sinfallas/base-python-uv:3.15@sha256:74c174a5e7f7eaa76a37f76e299ef0262e072e2c892b15fd4b4273c6f7a6175d python3 .agents/scripts/lint_workflows.py --workspace /app
 fi
 if [ -f "./scripts/generar-manifiesto.py" ]; then
@@ -261,25 +310,27 @@ if [ -f "./scripts/generar-manifiesto.py" ]; then
 		-e PYTHONDONTWRITEBYTECODE=1 -e PYTHONPATH=/app/.agents/scripts \
 		-u "$(id -u):$(id -g)" -e HOME=/tmp -v "$(pwd):/app:ro" -w /app sinfallas/base-python-uv:3.15@sha256:74c174a5e7f7eaa76a37f76e299ef0262e072e2c892b15fd4b4273c6f7a6175d \
 		bash -c "python3 .agents/scripts/sync_governance.py --check && python3 .agents/scripts/bump_version_11x.py --workspace . --check && python3 .agents/scripts/verify_docs_invariants.py && python3 .agents/scripts/verify_roadmap_consistency.py && python3 .agents/scripts/verify_topological_health.py && python3 .agents/scripts/verify_json_no_duplicate_keys.py"
-	# Ejecuta tests/*.unit.py y tests/meta_qa/test_governance_scripts.py (más test_antipattern_linter.py) vía make
-	if [ -f "./Makefile" ] && command -v make >/dev/null 2>&1; then
-		make test-py && make test-meta-qa
-	else
-		mkdir -p .agents/.cache/coverage && chmod 0700 .agents/.cache
-		docker run --rm --network none --restart=no --security-opt=no-new-privileges:true -e COVERAGE_FILE=/tmp/.coverage -e UV_CACHE_DIR=/tmp/uv-cache -e RUFF_CACHE_DIR=/tmp/ruff-cache -e PYTHONDONTWRITEBYTECODE=1 \
-			-e PYTHONPATH=/app/.agents/scripts:/app/vibe-rescue:/app -e HOME=/tmp -u "$(id -u):$(id -g)" -v "$(pwd):/app:ro" -v "$(pwd)/.agents/.cache/coverage:/app/.agents/.cache/coverage" -w /app \
-			sinfallas/base-python-uv:3.15@sha256:74c174a5e7f7eaa76a37f76e299ef0262e072e2c892b15fd4b4273c6f7a6175d \
-			bash -c "ruff check --select E,F,W,I,UP,B,C901,FLY --config 'lint.mccabe.max-complexity=5' .agents/scripts scripts tests vibe-rescue && MYPYPATH=/app/.agents/scripts:ai-evals:vibe-rescue mypy --strict --cache-dir=/tmp/mypy .agents/scripts/*.py scripts/*.py tests/*.unit.py tests/meta_qa/*.py tests/evals/*.py vibe-rescue/*.py vibe-rescue/tests/*.py && pytest --cov=.agents/scripts --cov=scripts --cov=vibe-rescue --cov-fail-under=95 --cov-branch --cov-report=xml:/app/.agents/.cache/coverage/python.xml tests/*.unit.py tests/meta_qa/test_*.py vibe-rescue/tests/*.unit.py -q"
+	# Ejecuta tests/*.unit.py y tests/meta_qa/test_governance_scripts.py (más test_antipattern_linter.py) solo cuando cambian scripts/tests Python
+	if [ "${PY_TESTS_CHANGED}" = true ]; then
+		if [ -f "./Makefile" ] && command -v make >/dev/null 2>&1; then
+			make test-py && make test-meta-qa
+		else
+			mkdir -p .agents/.cache/coverage && chmod 0700 .agents/.cache
+			docker run --rm --network none --restart=no --security-opt=no-new-privileges:true -e COVERAGE_FILE=/tmp/.coverage -e UV_CACHE_DIR=/tmp/uv-cache -e RUFF_CACHE_DIR=/tmp/ruff-cache -e PYTHONDONTWRITEBYTECODE=1 \
+				-e PYTHONPATH=/app/.agents/scripts:/app/vibe-rescue:/app -e HOME=/tmp -u "$(id -u):$(id -g)" -v "$(pwd):/app:ro" -v "$(pwd)/.agents/.cache/coverage:/app/.agents/.cache/coverage" -w /app \
+				sinfallas/base-python-uv:3.15@sha256:74c174a5e7f7eaa76a37f76e299ef0262e072e2c892b15fd4b4273c6f7a6175d \
+				bash -c "ruff check --select E,F,W,I,UP,B,C901,FLY --config 'lint.mccabe.max-complexity=5' .agents/scripts scripts tests vibe-rescue && MYPYPATH=/app/.agents/scripts:ai-evals:vibe-rescue mypy --strict --cache-dir=/tmp/mypy .agents/scripts/*.py scripts/*.py tests/*.unit.py tests/meta_qa/*.py tests/evals/*.py vibe-rescue/*.py vibe-rescue/tests/*.py && pytest --cov=.agents/scripts --cov=scripts --cov=vibe-rescue --cov-fail-under=95 --cov-branch --cov-report=xml:/app/.agents/.cache/coverage/python.xml tests/*.unit.py tests/meta_qa/test_*.py vibe-rescue/tests/*.unit.py -q"
+		fi
 	fi
 fi
-if [ -d "./mcp-server/test" ]; then
+if [ "${KARATE_CHANGED}" = true ] && [ -d "./mcp-server/test" ]; then
 	if [ "${QA_TIER}" = "starter" ]; then
 		echo "ℹ️ [QA-11X | Tier: starter] karate-bdd-contracts omitido en pre-push."
 	else
 		docker run --rm --network none --restart=no --cap-drop=ALL --security-opt=no-new-privileges:true -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$(pwd)/mcp-server/test:/app/src/test/java/examples/test:ro" -v "$(pwd):/repo:ro" sinfallas/karatelabs:2.1.4@sha256:f6e88a5936594eb2f64528b177f25a34f55ca21e8b3dac1a7c1d015d7c620465 mvn -B -q clean test
 	fi
 fi
-if [ -d "./bash-scripts/test" ]; then
+if [ "${BASH_CHANGED}" = true ] && [ -d "./bash-scripts/test" ]; then
 	if [ -f "./Makefile" ] && [ -d "./tests/bats" ] && command -v make >/dev/null 2>&1; then
 		make shellcheck && make shfmt && make test-bats
 	else
@@ -346,7 +397,7 @@ PYEOF
 			bash -c 'shopt -s nullglob; raw=(scripts/*.sh scripts/*.sh.example .agents/scripts/*.sh instalar-hooks.sh */limpieza.sh mcp-server/example/verify-v2.sh bash-scripts/*.sh); if [ "${#raw[@]}" -gt 0 ]; then mapfile -t lint_files < <(printf "%s\n" "${raw[@]}" | sort -u); shellcheck -x "${lint_files[@]}" && shfmt -i 2 -ci -d "${lint_files[@]}"; fi && /usr/bin/python3 -c "${KCOV_RUNNER_PY}"'
 	fi
 fi
-if [ -x "./.agents/scripts/validate_calm_architecture.sh" ]; then
+if [ "${DOCS_ONLY_PUSH}" != true ] && [ -x "./.agents/scripts/validate_calm_architecture.sh" ]; then
 	./.agents/scripts/validate_calm_architecture.sh
 fi
 if [ -x "./.agents/scripts/certify_task_completion.sh" ]; then
