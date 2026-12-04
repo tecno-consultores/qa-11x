@@ -18,6 +18,7 @@ All notable changes to the `@sinfallas/mcp-qa-11x` npm package and MCP server ar
 - **CLI Help Examples & Upgrade/Cleanup Docs (`src/cli/commandCatalog.ts`, `README.{md,es.md}`):** Added bilingual `Examples:` / `Ejemplos:` blocks to `upgrade --help` and `reconcile-agents --help` and aligned `README.{md,es.md}` with the unified 3-scope upgrade/reconcile/clean workflow.
 
 ### Fixed
+- **FastAPI Example `opentelemetry-api<1.46` Pin (`example/{Makefile,docker-compose.qa.yml,backend/pyproject.toml}`):** Constrained `opentelemetry-api<1.46` for ephemeral `fastapi` installs in the example backend to avoid upstream `fastapi 0.165.1` vs `opentelemetry-api 1.46.0` `_logs.get_logger` signature breakage.
 - **Post-v3.16 `--toolset=auto` AI Parity & Ecosystem/Nuxt Extractor Hardening (`src/utils/aiFrameworkTokens.ts`, `src/server/toolsetFilter.ts`, `src/tools/inspect-project.ts`, `src/cli/quickstart.ts`, `src/tools/ecosystem-specs/{projectDiscovery,consumerExtractor,providerExtractor}.ts`):** Unified canonical `AI_PYTHON_TOKENS` across `toolsetFilter.ts` (`pyproject.toml`, `requirements.txt`, `promptfooconfig.yml`) and project detectors; replaced fixed-line lookaheads in `consumerExtractor.ts` with quote-aware balanced parenthesis windowing plus `useLazyFetch` / TypeScript generic fetch parity; and tracked instantiated router receivers (`knownRouteReceivers`) in `providerExtractor.ts` without false positives on `Map.get()`/`redis.get()`.
 
 ## [3.16.0] - 2026-12-03

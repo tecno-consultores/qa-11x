@@ -673,6 +673,16 @@ class TestStacksHydrationSmoke(unittest.TestCase):
         )
         self.assertIn("--exclude='./mcp-server/node_modules'", probar_script)
         self.assertIn("pnpm run test:example", probar_script)
+        self.assertIn("opentelemetry-api<1.46", probar_script)
+        for ex_rel in (
+            "Makefile",
+            "docker-compose.qa.yml",
+            "backend/pyproject.toml",
+        ):
+            self.assertIn(
+                "opentelemetry-api<1.46",
+                (example_dir / ex_rel).read_text(encoding="utf-8"),
+            )
 
         publicar_script = (REPO_ROOT / "scripts" / "publicar-mcp.sh").read_text(
             encoding="utf-8"
