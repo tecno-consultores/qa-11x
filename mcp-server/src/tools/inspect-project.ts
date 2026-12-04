@@ -40,7 +40,19 @@ const PROMPTFOO_YAML = 'promptfooconfig.yaml';
 const PROMPTFOO_YML = 'promptfooconfig.yml';
 const AUDIT_VIBE_PY = 'audit_vibe_prototype.py';
 const MOBILE_DEPS = ['appium', 'webdriverio', '@wdio/cli'];
-const AI_PYTHON_TOKENS = ['deepeval', 'promptfoo'];
+const AI_PYTHON_TOKENS = [
+  'deepeval',
+  'promptfoo',
+  'langchain',
+  'langchain-core',
+  'langgraph',
+  'llama-index',
+  'llama_index',
+  'crewai',
+  'pyautogen',
+  'autogen-agentchat',
+  'autogen_agentchat',
+] as const;
 
 const INSTRUCTION_BOOTSTRAP =
   "Ejecute la tool MCP 'bootstrap_or_merge_11x' para inyectar automáticamente @playwright/test, @axe-core/playwright, @lhci/cli y e2e/accessibility.e2e.ts en el proyecto.";
@@ -136,6 +148,17 @@ const FRONTEND_NODE_DEPS = [
   '@sveltejs/kit',
 ];
 
+function scanPythonRequirementsFiles(reqCandidates: readonly string[], detectedStacks: string[]): void {
+  for (const reqPath of reqCandidates) {
+    if (!fs.existsSync(reqPath)) continue;
+    const content = fs.readFileSync(reqPath, UTF8_ENCODING).toLowerCase();
+    addDetectedStack(detectedStacks, content.includes('fastapi') ? 'fastapi' : 'python');
+    if (AI_PYTHON_TOKENS.some((tok) => content.includes(tok))) {
+      addDetectedStack(detectedStacks, AI_EVALS_STACK);
+    }
+  }
+}
+
 function inspectPythonStack(resolvedPath: string, detectedStacks: string[]): boolean {
   const candidates = [
     path.join(resolvedPath, PYPROJECT_TOML),
@@ -155,8 +178,7 @@ function inspectPythonStack(resolvedPath: string, detectedStacks: string[]): boo
     if (!fs.existsSync(pyprojectPath)) continue;
     const content = fs.readFileSync(pyprojectPath, UTF8_ENCODING);
     const lower = content.toLowerCase();
-    const stackToAdd = lower.includes('fastapi') ? 'fastapi' : 'python';
-    addDetectedStack(detectedStacks, stackToAdd);
+    addDetectedStack(detectedStacks, lower.includes('fastapi') ? 'fastapi' : 'python');
     if (AI_PYTHON_TOKENS.some((tok) => lower.includes(tok))) {
       addDetectedStack(detectedStacks, AI_EVALS_STACK);
     }
@@ -165,11 +187,7 @@ function inspectPythonStack(resolvedPath: string, detectedStacks: string[]): boo
     }
   }
 
-  for (const reqPath of reqCandidates) {
-    if (!fs.existsSync(reqPath)) continue;
-    const content = fs.readFileSync(reqPath, UTF8_ENCODING).toLowerCase();
-    addDetectedStack(detectedStacks, content.includes('fastapi') ? 'fastapi' : 'python');
-  }
+  scanPythonRequirementsFiles(reqCandidates, detectedStacks);
 
   if (
     [
@@ -309,7 +327,7 @@ function isAiEvalsArtifact(file: string): boolean {
 
 function hasAiTokenInFile(filePath: string): boolean {
   if (!fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) return false;
-  const content = fs.readFileSync(filePath, UTF8_ENCODING);
+  const content = fs.readFileSync(filePath, UTF8_ENCODING).toLowerCase();
   return AI_PYTHON_TOKENS.some((tok) => content.includes(tok));
 }
 

@@ -16,6 +16,11 @@ import {
   throwIfSignalAborted,
 } from '../utils/diagnosticFormatter.js';
 import { acquireDockerSlotLock } from './ephemeral-runner/dockerGuardrails.js';
+import {
+  normalizeRawAiTrace,
+  type AiTraceFormat,
+  type DetectedAiTraceFormat,
+} from './aiTraceAdapters.js';
 
 export const DEFAULT_TRAJECTORY_TEST_PATH = 'ai-evals/rag/test_rag_faithfulness.py';
 export const MIN_TRAJECTORY_SCORE = 0.9;
@@ -112,6 +117,8 @@ export interface EvaluateAgentTrajectoryArgs {
   workspaceRoot?: string;
   testPath?: string;
   steps?: readonly AgentTrajectoryStep[];
+  rawTrace?: Record<string, unknown>;
+  traceFormat?: AiTraceFormat;
   requiredSequence?: readonly string[];
   actualOutput?: string;
   retrievalContext?: readonly string[];
@@ -138,6 +145,7 @@ export interface TrajectoryEvaluationResult {
   passed: boolean;
   status: TrajectoryStatus;
   mode: TrajectoryMode;
+  detectedTraceFormat?: DetectedAiTraceFormat;
   metrics: TrajectoryMetrics;
   offendingStepIndex: number | null;
   violations: TrajectoryViolation[];
@@ -202,7 +210,7 @@ export const defaultLiveCommandRunner: LiveCommandRunner = (spec) => {
 export const EVALUATE_AGENT_TRAJECTORY_TOOL: Pick<Tool, 'name' | 'description'> = {
   name: STAGE_TRAJECTORY_ID,
   description:
-    'Evaluates agentic trajectories and RAG outputs in deterministic offline mode (AST order, QA-GIT-GATE-01, promptGuard, compilation/regeneration rates, hallucination < 0.05) or ephemeral Docker live mode.',
+    'Evaluates agentic trajectories and RAG outputs in deterministic offline mode (AST order, QA-GIT-GATE-01, promptGuard, compilation/regeneration rates, hallucination < 0.05; supports native rawTrace adapters for LangChain, LangGraph, LlamaIndex, CrewAI, and AutoGen) or ephemeral Docker live mode.',
 };
 
 function round4(value: number): number {
@@ -819,6 +827,30 @@ function auditTrajectoryOutput(
   return evaluateHallucinationRate(args.actualOutput, args.retrievalContext, violations);
 }
 
+function resolveOfflineTrajectoryInputs(args: EvaluateAgentTrajectoryArgs): {
+  readonly effectiveArgs: EvaluateAgentTrajectoryArgs;
+  readonly steps: readonly AgentTrajectoryStep[];
+  readonly detectedTraceFormat?: DetectedAiTraceFormat;
+} {
+  if (!args.rawTrace) {
+    return { effectiveArgs: args, steps: args.steps ?? [] };
+  }
+  const normalized = normalizeRawAiTrace(args.rawTrace, args.traceFormat ?? 'auto');
+  const steps = args.steps && args.steps.length > 0 ? args.steps : normalized.steps;
+  const actualOutput = args.actualOutput ?? normalized.actualOutput;
+  const retrievalContext = args.retrievalContext ?? normalized.retrievalContext;
+  return {
+    effectiveArgs: {
+      ...args,
+      steps,
+      ...(actualOutput !== undefined ? { actualOutput } : {}),
+      ...(retrievalContext !== undefined ? { retrievalContext } : {}),
+    },
+    steps,
+    detectedTraceFormat: normalized.detectedFormat,
+  };
+}
+
 function evaluateOfflineTrajectory(
   args: EvaluateAgentTrajectoryArgs,
   workspaceRoot: string,
@@ -829,42 +861,49 @@ function evaluateOfflineTrajectory(
     return pathError;
   }
 
-  const steps = args.steps ?? [];
+  const { effectiveArgs, steps, detectedTraceFormat } = resolveOfflineTrajectoryInputs(args);
   if (steps.length === 0) {
-    return buildFailureResult({
-      mode: 'offline',
-      status: 'FAILED',
-      durationMs: Date.now() - startedAt,
-      commandDisplay: STAGE_TRAJECTORY_ID,
-      metrics: emptyMetrics(),
-      violations: [{ code: 'EMPTY_TRAJECTORY', message: 'La trayectoria debe contener al menos 1 paso de herramienta.' }],
-      remediationHint: REMEDIATION_TRAJECTORY,
-    });
+    return {
+      ...buildFailureResult({
+        mode: 'offline',
+        status: 'FAILED',
+        durationMs: Date.now() - startedAt,
+        commandDisplay: STAGE_TRAJECTORY_ID,
+        metrics: emptyMetrics(),
+        violations: [{ code: 'EMPTY_TRAJECTORY', message: 'La trayectoria debe contener al menos 1 paso de herramienta.' }],
+        remediationHint: REMEDIATION_TRAJECTORY,
+      }),
+      ...(detectedTraceFormat ? { detectedTraceFormat } : {}),
+    };
   }
 
   const violations: TrajectoryViolation[] = [];
-  auditTrajectorySteps(steps, args, violations);
-  const hallucinationRate = auditTrajectoryOutput(args, violations);
+  auditTrajectorySteps(steps, effectiveArgs, violations);
+  const hallucinationRate = auditTrajectoryOutput(effectiveArgs, violations);
   const metrics = computeOfflineMetrics(steps, violations, hallucinationRate);
   appendThresholdViolations(metrics, violations);
 
   const durationMs = Date.now() - startedAt;
   if (violations.length > 0) {
-    return buildFailureResult({
-      mode: 'offline',
-      status: 'FAILED',
-      durationMs,
-      commandDisplay: STAGE_TRAJECTORY_ID,
-      metrics,
-      violations,
-      remediationHint: REMEDIATION_TRAJECTORY,
-    });
+    return {
+      ...buildFailureResult({
+        mode: 'offline',
+        status: 'FAILED',
+        durationMs,
+        commandDisplay: STAGE_TRAJECTORY_ID,
+        metrics,
+        violations,
+        remediationHint: REMEDIATION_TRAJECTORY,
+      }),
+      ...(detectedTraceFormat ? { detectedTraceFormat } : {}),
+    };
   }
 
   return {
     passed: true,
     status: 'PASSED',
     mode: 'offline',
+    ...(detectedTraceFormat ? { detectedTraceFormat } : {}),
     metrics,
     offendingStepIndex: null,
     violations: [],

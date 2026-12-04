@@ -104,6 +104,78 @@ function checkPhpCommandAndDeserialization(line: string, relPath: string, lineNu
   return null;
 }
 
+const OWASP_LLM_RCE_REF = 'OWASP LLM06:2025 / APSC-DV-002510';
+
+interface AiAgentSec03Rule {
+  readonly pattern: RegExp;
+  readonly severity: 'CRITICAL' | 'HIGH';
+  readonly message: string;
+  readonly remediation: string;
+  readonly requiresContextWord?: string;
+}
+
+const AI_AGENT_SEC03_RULES: readonly AiAgentSec03Rule[] = [
+  {
+    pattern: /\b(?:PythonREPLTool|ShellTool)\s*\(/,
+    severity: 'CRITICAL',
+    message: 'Herramienta de ejecución arbitraria de agente IA (PythonREPLTool/ShellTool) detectada.',
+    remediation: 'Eliminar PythonREPLTool/ShellTool y usar herramientas tipadas con lista blanca en contenedor efímero sin privilegios.',
+  },
+  {
+    pattern: /\ballow_dangerous_code\s*=\s*True\b/,
+    severity: 'CRITICAL',
+    message: 'Ejecución de código peligroso habilitada en agente IA (allow_dangerous_code=True).',
+    remediation: 'Establecer allow_dangerous_code=False y reemplazar por consultas estructuradas o parsers deterministas.',
+  },
+  {
+    pattern: /\ballow_code_execution\s*=\s*True\b/,
+    severity: 'HIGH',
+    message: 'Ejecución de código habilitada en agente CrewAI (allow_code_execution=True).',
+    remediation: 'Desactivar allow_code_execution o confinar la ejecución a un sandbox efímero aislado (Rule Zero).',
+  },
+  {
+    pattern: /(?:"use_docker"\s*:\s*False|'use_docker'\s*:\s*False|\buse_docker\s*=\s*False\b)/,
+    severity: 'CRITICAL',
+    message: 'Ejecución local sin Docker en AutoGen (use_docker=False en code_execution_config).',
+    remediation: 'Configurar use_docker=True (o DockerCommandLineCodeExecutor no-root) conforme a Rule Zero.',
+    requiresContextWord: 'code_execution_config',
+  },
+];
+
+function hasNearbyToken(lines: readonly string[], idx: number, token: string): boolean {
+  const start = Math.max(0, idx - 6);
+  const end = Math.min(lines.length, idx + 7);
+  for (let j = start; j < end; j += 1) {
+    if (pickAt(lines, j).includes(token)) return true;
+  }
+  return false;
+}
+
+function checkPythonAiAgentSec03Line(
+  relPath: string,
+  lines: readonly string[],
+  idx: number
+): SecurityFinding | null {
+  if (!relPath.endsWith('.py')) return null;
+  const line = pickAt(lines, idx);
+  for (const rule of AI_AGENT_SEC03_RULES) {
+    if (!rule.pattern.test(line)) continue;
+    if (rule.requiresContextWord && !hasNearbyToken(lines, idx, rule.requiresContextWord)) {
+      continue;
+    }
+    return {
+      rule_id: 'SEC-03',
+      severity: rule.severity,
+      stig_owasp_ref: OWASP_LLM_RCE_REF,
+      file: relPath,
+      line: idx + 1,
+      message: rule.message,
+      remediation: rule.remediation,
+    };
+  }
+  return null;
+}
+
 function checkGenericCommandAndDeserialization(line: string, relPath: string, lineNum: number): SecurityFinding | null {
   if (line.includes('shell=True')) {
     return {
@@ -698,7 +770,9 @@ export function checkSec03CommandAndDeserialization(relPath: string, lines: stri
     } else if (isPolyglot) {
       finding = checkPolyglotSec03Line(relPath, lines, i);
     } else {
-      finding = checkGenericCommandAndDeserialization(line, relPath, i + 1);
+      finding =
+        checkGenericCommandAndDeserialization(line, relPath, i + 1) ??
+        checkPythonAiAgentSec03Line(relPath, lines, i);
     }
 
     if (finding) {
@@ -1214,12 +1288,71 @@ function hasSafeFastApiDocsControl(lines: readonly string[], startIndex: number)
   return false;
 }
 
+const SEC07_FLASK_MARKER_RE = /\b(?:from\s+flask\b|import\s+flask\b|Flask\s*\()/;
+const SEC07_FLASK_DEBUG_RUN_RE = /\.\s*run\s*\([^#\n]*\bdebug\s*=\s*True\b/;
+const SEC07_FLASK_DEBUG_PROP_RE = /\.\s*debug\s*=\s*True\b/;
+const SEC07_FLASK_CONFIG_DEBUG_RE = /\.config\[['"]DEBUG['"]\]\s*=\s*True\b/;
+const SEC07_LANGGRAPH_MARKER_RE = /\bStateGraph\b/;
+const SEC07_LANGGRAPH_EXEC_RE = /\.\s*(?:a?invoke|a?stream)\s*\(/;
+const SEC07_LANGGRAPH_CONFIG_VAR_RE = /\bconfig\s*=\s*([A-Za-z_]\w*)\b/;
+
+function joinSec07CallSnippet(lines: readonly string[], startIndex: number): string {
+  const parts: string[] = [];
+  const limit = Math.min(lines.length, startIndex + 10);
+  let depth = 0;
+  let sawOpen = false;
+  for (let j = startIndex; j < limit; j += 1) {
+    const ln = pickAt(lines, j);
+    if (ln.trimStart().startsWith('#')) continue;
+    parts.push(ln);
+    for (const ch of ln) {
+      if (ch === '(') {
+        depth += 1;
+        sawOpen = true;
+      } else if (ch === ')' && sawOpen) {
+        depth -= 1;
+      }
+    }
+    if (sawOpen && depth <= 0) break;
+  }
+  return parts.join('\n');
+}
+
+function hasFlaskDebugViolation(line: string, hasFlaskMarker: boolean): boolean {
+  if (!hasFlaskMarker || line.trimStart().startsWith('#')) return false;
+  if (/\belse\s+False\b/.test(line)) return false;
+  return (
+    SEC07_FLASK_DEBUG_RUN_RE.test(line) ||
+    SEC07_FLASK_DEBUG_PROP_RE.test(line) ||
+    SEC07_FLASK_CONFIG_DEBUG_RE.test(line)
+  );
+}
+
+function hasLangGraphRecursionGuard(
+  lines: readonly string[],
+  startIndex: number,
+  fileDefinesRecursionLimit: boolean
+): boolean {
+  const snippet = joinSec07CallSnippet(lines, startIndex);
+  if (snippet.includes('recursion_limit')) return true;
+  if (fileDefinesRecursionLimit && SEC07_LANGGRAPH_CONFIG_VAR_RE.test(snippet)) {
+    return true;
+  }
+  return false;
+}
+
 export function checkSec07SwaggerInProd(relPath: string, lines: string[]): SecurityFinding[] {
   if (!relPath.endsWith('.py') || isTestFilePath(relPath) || isAuditorSelfDefinition(relPath)) return [];
   const findings: SecurityFinding[] = [];
+  const fullText = lines.join('\n');
+  const hasFlaskMarker = SEC07_FLASK_MARKER_RE.test(fullText);
+  const hasStateGraph = SEC07_LANGGRAPH_MARKER_RE.test(fullText);
+  const fileDefinesRecursionLimit = fullText.includes('recursion_limit');
 
   for (const [i, line] of lines.entries()) {
-    if (!line.trimStart().startsWith('#') && line.includes('FastAPI(') && !hasSafeFastApiDocsControl(lines, i)) {
+    const trimmed = line.trimStart();
+    if (trimmed.startsWith('#')) continue;
+    if (line.includes('FastAPI(') && !hasSafeFastApiDocsControl(lines, i)) {
       findings.push({
         rule_id: 'SEC-07',
         severity: 'MEDIUM',
@@ -1229,6 +1362,32 @@ export function checkSec07SwaggerInProd(relPath: string, lines: string[]): Secur
         message: 'Instanciación de FastAPI sin control de desactivación de Swagger/OpenAPI (docs_url=None) en producción.',
         remediation:
           'Desactivar docs_url=None y openapi_url=None (o ternario seguro con rama por defecto else None) si el entorno no es desarrollo.',
+      });
+    }
+    if (hasFlaskDebugViolation(line, hasFlaskMarker)) {
+      findings.push({
+        rule_id: 'SEC-07',
+        severity: 'HIGH',
+        stig_owasp_ref: 'OWASP API8:2023 / CWE-489',
+        file: relPath,
+        line: i + 1,
+        message: 'Modo debug=True de Flask habilitado incondicionalmente (expone el debugger interactivo Werkzeug en producción).',
+        remediation: 'Desactivar debug=False en producción o usar una variable de entorno segura (debug=os.getenv("FLASK_DEBUG") == "1").',
+      });
+    }
+    if (
+      hasStateGraph &&
+      SEC07_LANGGRAPH_EXEC_RE.test(line) &&
+      !hasLangGraphRecursionGuard(lines, i, fileDefinesRecursionLimit)
+    ) {
+      findings.push({
+        rule_id: 'SEC-07',
+        severity: 'HIGH',
+        stig_owasp_ref: 'OWASP LLM10:2025 / Unbounded Consumption',
+        file: relPath,
+        line: i + 1,
+        message: 'Invocación de grafo LangGraph (.invoke/.stream) sin recursion_limit configurado (riesgo bloqueante de bucle infinito).',
+        remediation: 'Pasar explícitamente config={"recursion_limit": 25} (o límite acotado) en cada llamada .invoke()/.stream()/.ainvoke()/.astream().',
       });
     }
   }

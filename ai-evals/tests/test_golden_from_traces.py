@@ -267,3 +267,142 @@ def test_load_raw_traces_empty_envelopes(tmp_path: Path) -> None:
     bad_jsonl.write_text('{"input": "ok"}\n["not-a-mapping"]\n', encoding="utf-8")
     with pytest.raises(ValueError, match="objeto JSON"):
         golden_from_traces.load_raw_traces(bad_jsonl)
+
+
+def test_hito38_multi_framework_trace_adapters() -> None:
+    """Hito 38: Normaliza trazas LangChain, LangGraph, LlamaIndex, CrewAI y AutoGen."""
+    lc_trace = {
+        "passed": False,
+        "messages": [
+            {"role": "human", "content": "Audit billing query"},
+            {
+                "role": "ai",
+                "content": "",
+                "tool_calls": [
+                    {"args": {}},
+                    {
+                        "id": "tc1",
+                        "name": "inspect_ast_blast_radius",
+                        "args": {"symbol": "pay"},
+                    },
+                ],
+            },
+            {"role": "tool", "content": "orphan-no-id"},
+            {
+                "role": "tool",
+                "tool_call_id": "tc1",
+                "content": "ok-ast",
+                "status": "passed",
+            },
+            {"role": "ai", "content": "Checked [doc_1] safely."},
+        ],
+        "retrieval_context": ["[doc_1] Billing limit is 100."],
+    }
+    assert golden_from_traces.detect_framework_trace_format(lc_trace) == "langchain"
+    lc_steps = golden_from_traces.extract_agent_trajectory_steps(lc_trace)
+    assert len(lc_steps) == 1
+    assert lc_steps[0]["tool"] == "inspect_ast_blast_radius"
+    assert lc_steps[0]["output"] == "ok-ast"
+
+    lg_trace = {
+        "passed": False,
+        "thread_id": "t-1",
+        "messages": [
+            {"type": "human", "content": "Run graph"},
+            {
+                "type": "ai",
+                "content": "Graph finished",
+                "tool_calls": [
+                    {"id": "g1", "name": "read_file", "args": {"path": "a.py"}}
+                ],
+            },
+            {"type": "tool", "tool_call_id": "g1", "content": "code", "is_error": True},
+        ],
+    }
+    assert golden_from_traces.detect_framework_trace_format(lg_trace) == "langgraph"
+    lg_steps = golden_from_traces.extract_agent_trajectory_steps(lg_trace)
+    assert lg_steps[0]["status"] == "error"
+
+    li_trace = {
+        "passed": False,
+        "query": "What is the SLA?",
+        "response": "SLA is 99.9% [node_9].",
+        "source_nodes": [
+            {"node": {}},
+            {"node": {"id_": "node_9", "text": "SLA is 99.9%."}, "score": 0.92},
+        ],
+    }
+    assert golden_from_traces.detect_framework_trace_format(li_trace) == "llamaindex"
+    li_steps = golden_from_traces.extract_agent_trajectory_steps(li_trace)
+    assert li_steps[0]["tool"] == "llamaindex_retrieve"
+    assert (
+        golden_from_traces.extract_agent_trajectory_steps(
+            {"source_nodes": [], "tool_calls": [{"name": "query_engine"}]}
+        )[0]["tool"]
+        == "query_engine"
+    )
+    assert golden_from_traces.extract_agent_trajectory_steps({"source_nodes": []}) == []
+    assert golden_from_traces.extract_agent_trajectory_steps(
+        {"steps": [{"tool": "read_file"}]}
+    ) == [{"tool": "read_file"}]
+    assert golden_from_traces._extract_context_list({"context": "single ctx"}) == (
+        "single ctx",
+    )
+    li_fields = golden_from_traces._extract_trace_fields(li_trace)
+    assert li_fields.input == "What is the SLA?"
+    assert li_fields.actual_output == "SLA is 99.9% [node_9]."
+    assert "[node_9] SLA is 99.9%." in li_fields.retrieval_context
+
+    crew_trace = {
+        "passed": False,
+        "tasks_output": [
+            {
+                "agent": "security_auditor",
+                "description": "Scan repo",
+                "raw": "No leaks found",
+            },
+            {
+                "agent": "verifier",
+                "description": "Verify gate",
+                "raw": "Gate failed",
+                "tool_calls": [{"name": "certify_11x_gate", "args": {}}],
+            },
+        ],
+    }
+    assert golden_from_traces.detect_framework_trace_format(crew_trace) == "crewai"
+    crew_steps = golden_from_traces.extract_agent_trajectory_steps(crew_trace)
+    assert len(crew_steps) == 2
+    assert crew_steps[0]["tool"] == "crewai:security_auditor"
+    assert crew_steps[1]["tool"] == "certify_11x_gate"
+
+    ag_trace = {
+        "passed": False,
+        "chat_history": [
+            {"role": "user", "content": "Verify patch"},
+            {
+                "role": "assistant",
+                "content": "",
+                "tool_calls": [
+                    {
+                        "id": "ag1",
+                        "function": {
+                            "name": "run_ephemeral_qa",
+                            "arguments": '{"stage":"unit"}',
+                        },
+                    }
+                ],
+            },
+            {"role": "tool", "tool_call_id": "ag1", "content": "unit passed"},
+            {"role": "assistant", "content": "Patch verified."},
+        ],
+    }
+    assert golden_from_traces.detect_framework_trace_format(ag_trace) == "autogen"
+    ag_steps = golden_from_traces.extract_agent_trajectory_steps(ag_trace)
+    assert ag_steps[0]["tool"] == "run_ephemeral_qa"
+    assert ag_steps[0]["output"] == "unit passed"
+
+    ds = golden_from_traces.build_deepeval_dataset(
+        [lc_trace, lg_trace, li_trace, crew_trace, ag_trace]
+    )
+    assert len(ds.goldens) == 5
+

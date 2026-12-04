@@ -258,13 +258,27 @@ function addStack(stacks: EcosystemStack[], stack: EcosystemStack): void {
   }
 }
 
+const AI_PYTHON_DISCOVERY_TOKENS: readonly string[] = [
+  'deepeval',
+  'promptfoo',
+  'langchain',
+  'langchain-core',
+  'langgraph',
+  'llama-index',
+  'llama_index',
+  'crewai',
+  'pyautogen',
+  'autogen-agentchat',
+  'autogen_agentchat',
+];
+
 function detectPythonStacks(projectAbs: string, stacks: EcosystemStack[]): boolean {
   const pyText = `${safeReadUtf8(path.join(projectAbs, PYPROJECT_TOML))}\n${safeReadUtf8(path.join(projectAbs, REQUIREMENTS_TXT))}`;
   const hasManagePy = fs.existsSync(path.join(projectAbs, 'manage.py'));
   if (!pyText.trim() && !hasManagePy) return false;
   const lower = pyText.toLowerCase();
   addStack(stacks, lower.includes('fastapi') ? 'fastapi' : 'python');
-  if (lower.includes('deepeval') || lower.includes('promptfoo')) {
+  if (AI_PYTHON_DISCOVERY_TOKENS.some((tok) => lower.includes(tok))) {
     addStack(stacks, 'ai-evals');
   }
   return (

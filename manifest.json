@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0.0",
   "blueprint_version": "3.15.0",
-  "generated_at_utc": "2026-12-03T15:36:21Z",
+  "generated_at_utc": "2026-12-04T00:01:19Z",
   "repository": "tecno-consultores/qa-11x",
   "default_branch": "main",
   "raw_base_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main",
@@ -45,8 +45,8 @@
           "path": "ai-evals/golden_from_traces.py",
           "target_name": "golden_from_traces.py",
           "merge_strategy": "overwrite_executable",
-          "sha256": "9af4964ad72dd57f0b08ee6fb292420fe99c9c8d3993252a3bf1f61a15520137",
-          "size_bytes": 13854
+          "sha256": "9dfb18d9afe239840e6f256cde41970f30fde0d0344dcdf8ed0ce21193bd663f",
+          "size_bytes": 22155
         },
         {
           "path": "ai-evals/limpieza.sh",
@@ -80,8 +80,8 @@
           "path": "ai-evals/tests/test_golden_from_traces.py",
           "target_name": "tests/test_golden_from_traces.py",
           "merge_strategy": "copy_if_missing",
-          "sha256": "95ec8b0955596f6592defb2e5268182c3f2916d7d93d10b033ebaa1a9b6e5c8f",
-          "size_bytes": 10050
+          "sha256": "93c76e0352d1d9429e987eff07cb958d4c7eaa49e66ad240dab8d6171ab763c9",
+          "size_bytes": 15234
         },
         {
           "path": "ai-evals/voice-realtime/test_voice_websocket_latency.py",
@@ -1647,8 +1647,8 @@
       "path": ".agents/scripts/verify_no_orphan_api_endpoints.py",
       "target_name": ".agents/scripts/verify_no_orphan_api_endpoints.py",
       "merge_strategy": "overwrite_executable",
-      "sha256": "58fea0d5dd696d30e4ac6c99540370aa43471eb47dd140273a23aeeeb160b0b2",
-      "size_bytes": 55082
+      "sha256": "4a9f149873dd975e2538799ff3e12179ceec3ca81f191295fa76c2af91af1484",
+      "size_bytes": 56188
     },
     {
       "path": ".agents/scripts/verify_roadmap_consistency.py",
@@ -1822,8 +1822,8 @@
       "path": ".agents/skills/qa-11x-llm-evaluator/SKILL.md",
       "target_name": ".agents/skills/qa-11x-llm-evaluator/SKILL.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "8d96c7a135d12ee066410583fef712b8da4c8e183cf9c74f858d3a1c172fdd48",
-      "size_bytes": 9916
+      "sha256": "014023b0a1d104374273d83486d66e4928cb7705bd0cd4648070b3c92e6ac40d",
+      "size_bytes": 11580
     },
     {
       "path": ".agents/skills/qa-11x-reverse-specs/SKILL.md",
@@ -1990,8 +1990,8 @@
       "path": "catalogs/skillsllm-manifest.json",
       "target_name": "catalogs/skillsllm-manifest.json",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "58bb3a82ed4c7495164775c1c6f750cc9082e8716a7bf02361a41ef5db746c76",
-      "size_bytes": 12175
+      "sha256": "9fd01a0c23a77b5a28d9bd0b82867ef6dc026f2f3d4d92130d3efc8f65a8bc6d",
+      "size_bytes": 12176
     },
     {
       "path": "llms.txt",

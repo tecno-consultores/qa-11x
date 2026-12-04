@@ -144,6 +144,16 @@ export const EvaluateTrajectoryInputSchema = z
       )
       .optional()
       .describe('Tool execution steps recorded for the agent.'),
+    rawTrace: z
+      .record(z.unknown())
+      .optional()
+      .describe(
+        'Raw framework JSON trace (LangChain/LangGraph messages, LlamaIndex source_nodes, CrewAI tasks_output, AutoGen chat_history) normalized offline.'
+      ),
+    traceFormat: z
+      .enum(['auto', 'langchain', 'langgraph', 'llamaindex', 'crewai', 'autogen'])
+      .optional()
+      .describe('Explicit framework adapter for rawTrace (default auto).'),
     requiredSequence: z
       .array(z.string())
       .optional()

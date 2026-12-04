@@ -63,6 +63,10 @@ import {
   isMultiFrameworkUiUnitFile,
   stripJsCommentsPreserveLines,
 } from './certifyFrameworkParity.js';
+import {
+  extractFlaskRoutesFromFiles,
+  isFlaskPythonCode,
+} from './certifyWebFrameworksParity.js';
 
 const GATE_STATUS_PASSED: GateCheckStatus = 'PASSED';
 const GATE_STATUS_FAILED: GateCheckStatus = 'FAILED';
@@ -610,24 +614,31 @@ function extractPolyglotBackendRoutes(
   return null;
 }
 
+function extractSpecializedBackendRoutes(
+  filePath: string,
+  code: string,
+  relFile: string
+): CertifyBackendRoute[] | null {
+  const polyglot = extractPolyglotBackendRoutes(filePath, code, relFile);
+  if (polyglot !== null) return polyglot;
+  if (filePath.endsWith('.php')) return extractPhpRoutesEnhanced(code, relFile);
+  if (filePath.endsWith('.yaml') || filePath.endsWith('.yml')) {
+    return path.basename(filePath).includes('routes') ? extractSymfonyYamlRoutes(code, relFile) : [];
+  }
+  if (isFullstackServerRouteFile(filePath)) return extractFullstackJsFileRoutes(code, relFile);
+  if (filePath.endsWith('.py') && isFlaskPythonCode(code)) return [];
+  return null;
+}
+
 function extractBackendRoutesFromFile(
   projectPath: string,
   filePath: string
 ): CertifyBackendRoute[] {
   const code = fs.readFileSync(filePath, 'utf8');
   const relFile = path.relative(projectPath, filePath);
-  const polyglot = extractPolyglotBackendRoutes(filePath, code, relFile);
-  if (polyglot !== null) {
-    return polyglot;
-  }
-  if (filePath.endsWith('.php')) {
-    return extractPhpRoutesEnhanced(code, relFile);
-  }
-  if (filePath.endsWith('.yaml') || filePath.endsWith('.yml')) {
-    return path.basename(filePath).includes('routes') ? extractSymfonyYamlRoutes(code, relFile) : [];
-  }
-  if (isFullstackServerRouteFile(filePath)) {
-    return extractFullstackJsFileRoutes(code, relFile);
+  const specialized = extractSpecializedBackendRoutes(filePath, code, relFile);
+  if (specialized !== null) {
+    return specialized;
   }
   const routes: CertifyBackendRoute[] = [];
   const prefixMatch = /APIRouter\([^)]*prefix\s*=\s*['"]([^'"]+)['"]/.exec(code);
@@ -997,6 +1008,7 @@ function checkZeroOrphanApiEndpoints(projectPath: string): GateCheckOutcome {
   const phpSrcDir = path.join(projectPath, 'php', 'src');
   const substackBackendDirs = [
     path.join(projectPath, 'fastapi', 'src'),
+    path.join(projectPath, 'python', 'src'),
     path.join(projectPath, 'node-backend', 'src'),
     phpSrcDir,
   ];
@@ -1040,6 +1052,7 @@ function checkZeroOrphanApiEndpoints(projectPath: string): GateCheckOutcome {
 
   const backendRoutes = dedupeCertifyRoutes([
     ...backendFiles.flatMap((f) => extractBackendRoutesFromFile(projectPath, f)),
+    ...extractFlaskRoutesFromFiles(projectPath, backendFiles),
     ...extractDjangoRoutesFromProject(projectPath),
   ]);
   const frontendCalls = frontendFiles.flatMap((f) => extractFrontendCallsFromFile(projectPath, f));

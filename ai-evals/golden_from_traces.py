@@ -157,26 +157,248 @@ def _first_non_empty(candidates: Sequence[Any], fallback: str = "") -> str:
 
 def _extract_context_list(record: Mapping[str, Any]) -> tuple[str, ...]:
     raw_ctx = record.get("retrieval_context") or record.get("context") or []
+    items: list[str] = []
     if isinstance(raw_ctx, str):
-        return (sanitize_trace_text(raw_ctx),)
-    if isinstance(raw_ctx, Sequence):
-        return tuple(
+        if raw_ctx.strip():
+            items.append(sanitize_trace_text(raw_ctx))
+    elif isinstance(raw_ctx, Sequence):
+        items.extend(
             sanitize_trace_text(str(item))
             for item in raw_ctx
             if str(item).strip()
         )
-    return ()
+    items.extend(_extract_llamaindex_source_nodes(record))
+    return tuple(items)
+
+
+def _as_mapping_list(raw: Any) -> list[Mapping[str, Any]]:
+    if not isinstance(raw, list):
+        return []
+    return [item for item in raw if isinstance(item, Mapping)]
+
+
+def _extract_llamaindex_source_nodes(record: Mapping[str, Any]) -> list[str]:
+    snippets: list[str] = []
+    for entry in _as_mapping_list(record.get("source_nodes")):
+        node_val = entry.get("node")
+        inner: Mapping[str, Any] = node_val if isinstance(node_val, Mapping) else entry
+        raw_text = _first_non_empty(
+            (inner.get("text"), inner.get("content"), entry.get("text"))
+        )
+        if not raw_text:
+            continue
+        meta_val = inner.get("metadata")
+        meta: Mapping[str, Any] = meta_val if isinstance(meta_val, Mapping) else {}
+        doc_id = _first_non_empty(
+            (
+                inner.get("id_"),
+                inner.get("doc_id"),
+                entry.get("id_"),
+                meta.get("doc_id"),
+            )
+        )
+        has_tag = bool(doc_id) and f"[{doc_id}]" not in raw_text
+        labeled = f"[{doc_id}] {raw_text}" if has_tag else raw_text
+        snippets.append(sanitize_trace_text(labeled))
+    return snippets
+
+
+def detect_framework_trace_format(record: Mapping[str, Any]) -> str:
+    """Detecta formato nativo (LangChain/LangGraph/LlamaIndex/CrewAI/AutoGen)."""
+    if isinstance(record.get("tasks_output"), list):
+        return "crewai"
+    if isinstance(record.get("chat_history"), list):
+        return "autogen"
+    if isinstance(record.get("source_nodes"), list):
+        return "llamaindex"
+    if isinstance(record.get("messages"), list):
+        graph_keys = ("graph_state", "checkpoint_id", "thread_id", "nodes")
+        return "langgraph" if any(k in record for k in graph_keys) else "langchain"
+    return "canonical"
+
+
+def _msg_role(msg: Mapping[str, Any]) -> str:
+    return str(msg.get("role") or msg.get("type") or "").strip().lower()
+
+
+def _extract_tool_reply_index(
+    messages: Sequence[Mapping[str, Any]],
+) -> dict[str, tuple[str, str]]:
+    replies: dict[str, tuple[str, str]] = {}
+    for msg in messages:
+        if _msg_role(msg) != "tool":
+            continue
+        call_id = _first_non_empty((msg.get("tool_call_id"), msg.get("id")))
+        if not call_id:
+            continue
+        raw_out = _first_non_empty((msg.get("content"), msg.get("output")))
+        out = sanitize_trace_text(raw_out)
+        raw_st = msg.get("status") or ("error" if msg.get("is_error") else "passed")
+        st_low = str(raw_st).lower()
+        status = st_low if st_low in {"passed", "failed", "error"} else "passed"
+        replies[call_id] = (out, status)
+    return replies
+
+
+def _parse_single_tool_call(
+    call: Mapping[str, Any], replies: Mapping[str, tuple[str, str]]
+) -> dict[str, Any] | None:
+    fn_val = call.get("function")
+    fn_obj: Mapping[str, Any] = fn_val if isinstance(fn_val, Mapping) else {}
+    tool_name = _first_non_empty(
+        (call.get("name"), call.get("tool"), fn_obj.get("name"))
+    )
+    if not tool_name:
+        return None
+    call_id = _first_non_empty((call.get("id"), call.get("tool_call_id")))
+    matched_out, matched_status = replies.get(call_id, ("", "passed"))
+    step: dict[str, Any] = {
+        "tool": sanitize_trace_text(tool_name),
+        "status": matched_status,
+    }
+    raw_args = call.get("args", call.get("arguments", fn_obj.get("arguments")))
+    if raw_args is not None:
+        step["args"] = raw_args
+    out_text = sanitize_trace_text(_first_non_empty((call.get("output"), matched_out)))
+    if out_text:
+        step["output"] = out_text
+    return step
+
+
+def _extract_steps_from_messages(
+    messages: Sequence[Mapping[str, Any]],
+) -> list[dict[str, Any]]:
+    replies = _extract_tool_reply_index(messages)
+    steps: list[dict[str, Any]] = []
+    for msg in messages:
+        for call in _as_mapping_list(msg.get("tool_calls")):
+            parsed = _parse_single_tool_call(call, replies)
+            if parsed is not None:
+                steps.append(parsed)
+    return steps
+
+
+def _extract_crewai_task_steps(task: Mapping[str, Any]) -> list[dict[str, Any]]:
+    calls = _as_mapping_list(task.get("tool_calls"))
+    if calls:
+        parsed = [_parse_single_tool_call(c, {}) for c in calls]
+        return [s for s in parsed if s is not None]
+    agent = _first_non_empty((task.get("agent"),), fallback="worker")
+    raw_out = _first_non_empty((task.get("raw"), task.get("summary")))
+    out = sanitize_trace_text(raw_out)
+    step: dict[str, Any] = {
+        "tool": f"crewai:{sanitize_trace_text(agent)}",
+        "status": str(task.get("status") or "passed").lower(),
+    }
+    if out:
+        step["output"] = out
+    return [step]
+
+
+def _extract_steps_from_crewai(
+    tasks: Sequence[Mapping[str, Any]],
+) -> list[dict[str, Any]]:
+    steps: list[dict[str, Any]] = []
+    for task in tasks:
+        steps.extend(_extract_crewai_task_steps(task))
+    return steps
+
+
+def _extract_steps_from_llamaindex(
+    record: Mapping[str, Any],
+) -> list[dict[str, Any]]:
+    calls = [
+        _parse_single_tool_call(c, {})
+        for c in _as_mapping_list(record.get("tool_calls"))
+    ]
+    parsed_calls = [c for c in calls if c is not None]
+    if parsed_calls:
+        return parsed_calls
+    nodes = _as_mapping_list(record.get("source_nodes"))
+    if not nodes:
+        return []
+    return [
+        {
+            "tool": "llamaindex_retrieve",
+            "status": "passed",
+            "args": {"source_nodes": len(nodes)},
+        }
+    ]
+
+
+def extract_agent_trajectory_steps(record: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """Normaliza trazas de agentes IA a pasos AgentTrajectoryStep."""
+    fmt = detect_framework_trace_format(record)
+    handlers = {
+        "langchain": lambda r: _extract_steps_from_messages(
+            _as_mapping_list(r.get("messages"))
+        ),
+        "langgraph": lambda r: _extract_steps_from_messages(
+            _as_mapping_list(r.get("messages"))
+        ),
+        "autogen": lambda r: _extract_steps_from_messages(
+            _as_mapping_list(r.get("chat_history"))
+        ),
+        "crewai": lambda r: _extract_steps_from_crewai(
+            _as_mapping_list(r.get("tasks_output"))
+        ),
+        "llamaindex": _extract_steps_from_llamaindex,
+    }
+    handler = handlers.get(fmt)
+    if handler is not None:
+        return handler(record)
+    return [dict(s) for s in _as_mapping_list(record.get("steps"))]
+
+
+def _extract_messages_io(msgs: Sequence[Mapping[str, Any]]) -> tuple[str, str]:
+    user_roles = {"human", "user"}
+    ai_roles = {"ai", "assistant"}
+    first_user = _first_non_empty(
+        [m.get("content") for m in msgs if _msg_role(m) in user_roles]
+    )
+    ai_texts = [
+        str(m.get("content") or "").strip()
+        for m in msgs
+        if _msg_role(m) in ai_roles and str(m.get("content") or "").strip()
+    ]
+    return first_user, (ai_texts[-1] if ai_texts else "")
+
+
+def _extract_crewai_io(tasks: Sequence[Mapping[str, Any]]) -> tuple[str, str]:
+    first_desc = _first_non_empty([t.get("description") for t in tasks])
+    raws = [
+        str(t.get("raw") or t.get("summary") or "").strip()
+        for t in tasks
+        if str(t.get("raw") or t.get("summary") or "").strip()
+    ]
+    return first_desc, (raws[-1] if raws else "")
+
+
+def _extract_framework_io(record: Mapping[str, Any]) -> tuple[str, str]:
+    fmt = detect_framework_trace_format(record)
+    if fmt in {"langchain", "langgraph", "autogen"}:
+        key = "chat_history" if fmt == "autogen" else "messages"
+        return _extract_messages_io(_as_mapping_list(record.get(key)))
+    if fmt == "crewai":
+        return _extract_crewai_io(_as_mapping_list(record.get("tasks_output")))
+    if fmt == "llamaindex":
+        inp = _first_non_empty((record.get("query"), record.get("input")))
+        out = _first_non_empty((record.get("response"), record.get("output")))
+        return inp, out
+    return "", ""
 
 
 def _extract_trace_fields(record: Mapping[str, Any]) -> NormalizedTraceFailure:
     details = record.get("statusDetails")
     details_map: Mapping[str, Any] = details if isinstance(details, Mapping) else {}
+    fw_input, fw_output = _extract_framework_io(record)
     raw_input = _first_non_empty(
         (
             record.get("input"),
             record.get("query"),
             record.get("prompt"),
             record.get("command"),
+            fw_input,
             record.get("name"),
         ),
         fallback="trace-without-input",
@@ -186,6 +408,8 @@ def _extract_trace_fields(record: Mapping[str, Any]) -> NormalizedTraceFailure:
         (
             record.get("actual_output"),
             record.get("output"),
+            record.get("response"),
+            fw_output,
             details_map.get("trace"),
             details_map.get("message"),
         )
@@ -194,9 +418,14 @@ def _extract_trace_fields(record: Mapping[str, Any]) -> NormalizedTraceFailure:
         (record.get("expected_output"), record.get("remediation")),
         fallback="Cumplir contrato determinista QA-11X sin regresiones ni fugas.",
     )
+    raw_domain = (
+        record.get("domain")
+        or record.get("gate")
+        or detect_framework_trace_format(record)
+    )
     return NormalizedTraceFailure(
         input_sha256=normalize_input_hash(sanitized_input),
-        domain=_sanitize_domain(record.get("domain") or record.get("gate")),
+        domain=_sanitize_domain(raw_domain),
         input=sanitized_input,
         actual_output=sanitize_trace_text(actual_raw),
         expected_output=sanitize_trace_text(expected_raw),

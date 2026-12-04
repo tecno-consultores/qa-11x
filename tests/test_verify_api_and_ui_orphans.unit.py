@@ -1319,4 +1319,73 @@ def test_react_frontend_app_router_and_python_django_marker_parity(
     assert api_mod.main(py_dj, exit_skipped_code=20) == 1
 
 
+def test_flask_blueprint_route_and_add_url_rule_parity(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Hito 38: Valida Blueprint, register_blueprint, @route(methods) y add_url_rule."""
+    api_mod = _load_mod("api_flask_h38", "verify_no_orphan_api_endpoints.py")
+
+    proj = tmp_path / "flask_app"
+    _write_files(
+        proj,
+        {
+            "backend/src/orders.py": (
+                "from flask import Blueprint\n"
+                "orders_bp = Blueprint('orders', __name__, url_prefix='/orders')\n"
+                "@orders_bp.route('/<int:order_id>', methods=['GET', 'DELETE'])\n"
+                "def order_detail(order_id: int):\n"
+                "    return {'id': order_id}\n"
+                "@orders_bp.post('/create')\n"
+                "def create_order():\n"
+                "    return {'ok': True}\n"
+            ),
+            "backend/src/app.py": (
+                "from flask import Flask\n"
+                "from orders import orders_bp\n"
+                "app = Flask(__name__)\n"
+                "app.register_blueprint(orders_bp, url_prefix='/api/v1')\n"
+                "@app.route('/api/v1/files/<path:filepath>')\n"
+                "def get_file(filepath: str):\n"
+                "    return filepath\n"
+                "def list_tags():\n"
+                "    return []\n"
+                "app.add_url_rule(\n"
+                "    '/api/v1/tags', view_func=list_tags, methods=['GET']\n"
+                ")\n"
+                "DYNAMIC_PATH = '/ignored'\n"
+                "@app.route(DYNAMIC_PATH)\n"
+                "def dyn_route():\n"
+                "    return ''\n"
+            ),
+            "frontend/src/client.ts": (
+                "export const load = () => {\n"
+                "  fetch('/api/v1/orders/42');\n"
+                "  fetch('/api/v1/orders/42', { method: 'DELETE' });\n"
+                "  fetch('/api/v1/orders/create', { method: 'POST' });\n"
+                "  fetch('/api/v1/files/docs/2026/a.pdf');\n"
+                "  fetch('/api/v1/tags');\n"
+                "};\n"
+            ),
+        },
+    )
+    assert api_mod.main(proj, exit_skipped_code=20) == 0
+
+    _write_files(
+        proj,
+        {
+            "backend/src/extra.py": (
+                "from flask import Blueprint\n"
+                "extra_bp = Blueprint('extra', __name__, url_prefix='/api/v1')\n"
+                "@extra_bp.route('/orphan-flask', methods=['POST'])\n"
+                "def orphan_flask():\n"
+                "    return {}\n"
+            ),
+        },
+    )
+    assert api_mod.main(proj, exit_skipped_code=20) == 1
+    out = capsys.readouterr().out
+    assert "/api/v1/orphan-flask" in out
+
+
+
 

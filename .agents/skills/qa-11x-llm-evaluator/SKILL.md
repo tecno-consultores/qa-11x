@@ -175,3 +175,18 @@ redteam:
     - id: prompt-injection
     - id: jailbreak
 ```
+
+---
+
+## 7. Multi-Framework Trace Adapters & `$0` Offline Mocking (LangChain, LangGraph, LlamaIndex, CrewAI, AutoGen)
+
+Use the built-in Dual-Consumer JSON adapters (`ai-evals/golden_from_traces.py` + MCP `evaluate_agent_trajectory(rawTrace=..., traceFormat="auto")`) with **zero extra Docker images** and **`$0` deterministic mocks in CI**:
+
+| Framework | Trace Payload Keys (`rawTrace`) | `$0` Deterministic Offline Mock Pattern | Mandatory SAST Guardrails (`SEC-03` / `SEC-07`) |
+| :--- | :--- | :--- | :--- |
+| **LangChain** | `messages[]` + `tool_calls[]` + `ToolMessage` | `GenericFakeChatModel` / `FakeListChatModel` + in-memory tool stubs | Ban `PythonREPLTool`, `ShellTool`, `allow_dangerous_code=True` (`SEC-03`) |
+| **LangGraph** | `messages[]` + `graph_state`/`checkpoint_id`/`thread_id` | `MemorySaver()` + fake LLM node returning scripted `AIMessage(tool_calls=...)` | Require `config={"recursion_limit": N}` on every `StateGraph` `.invoke()`/`.stream()`/`.ainvoke()`/`.astream()` (**`HIGH` blocking `SEC-07`**) |
+| **LlamaIndex** | `source_nodes[]` (`node.id_`, `node.text`) + `response` | `MockLLM` + `MockEmbedding` + static `TextNode` retriever fixture | Preserve `[doc_id]` citations and ban unsafe code tools (`SEC-03`) |
+| **CrewAI** | `tasks_output[]` (`agent`, `raw`, `tool_calls`) | Stubbed `LLM`/tool functions returning deterministic `TaskOutput` JSON | Ban `allow_code_execution=True` outside isolated sandbox (`SEC-03`) |
+| **AutoGen** | `chat_history[]` (`role`, `name`, `content`, `tool_calls`) | Scripted `ConversableAgent` / mock model client with fixed turn replies | Ban `use_docker=False` in `code_execution_config` (`SEC-03`) |
+

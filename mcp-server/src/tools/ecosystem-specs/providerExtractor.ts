@@ -34,6 +34,7 @@ const PHP_EXTS: ReadonlySet<string> = new Set(['.php']);
 
 const HTTP_VERBS_SET: ReadonlySet<string> = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']);
 const FW_FASTAPI = 'fastapi';
+const FW_FLASK = 'flask';
 const FW_DJANGO = 'django';
 const FW_NODE = 'node-http';
 const FW_NEXTJS = 'nextjs';
@@ -49,12 +50,13 @@ const COLON_PARAM_SEG_RE = /^:[A-Za-z_][A-Za-z0-9_-]*\??$/;
 const MULTI_SLASH_RE = /\/{2,}/g;
 const FIRST_QUOTED_STR_RE = /['"]([^'"]*)['"]/;
 
-const PY_ROUTER_ASSIGN_RE = /\b([A-Za-z_]\w*)\s*=\s*APIRouter\(/;
-const PY_PREFIX_KW_RE = /\bprefix\s*=\s*['"]([^'"]+)['"]/;
-const PY_INCLUDE_CALL_RE = /\binclude_router\(\s*([\w.]+)/;
+const PY_ROUTER_ASSIGN_RE = /\b([A-Za-z_]\w*)\s*=\s*(?:APIRouter|Blueprint)\(/;
+const PY_BLUEPRINT_CTOR_RE = /\b([A-Za-z_]\w*)\s*=\s*(?:flask\.)?(?:Blueprint|Flask)\(/;
+const PY_PREFIX_KW_RE = /\b(?:url_)?prefix\s*=\s*['"]([^'"]+)['"]/;
+const PY_INCLUDE_CALL_RE = /\b(?:include_router|register_blueprint)\(\s*([\w.]+)/;
 const PY_FROM_IMPORT_RE = /^\s*from\s+([\w.]+)\s+import\s+([A-Za-z_]\w*)/;
 const PY_IMPORT_AS_RE = /\bas\s+([A-Za-z_]\w*)/;
-const PY_DECORATOR_HEAD_RE = /^@([a-z_]\w*)\.(get|post|put|patch|delete)\(/i;
+const PY_DECORATOR_HEAD_RE = /^@([a-z_]\w*)\.(get|post|put|patch|delete|route)\(/i;
 const PY_METHODS_KW_RE = /\bmethods\s*=\s*[[(]([^)\]]+)[\])]/;
 const PY_MODEL_CLASS_RE =
   /^\s*class\s+([A-Z]\w*)\s*\(([^)\r\n]{1,120})\)/;
@@ -284,7 +286,7 @@ function collectFilePyIncludeLinks(
   const links: Array<readonly [string, string, string]> = [];
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i] ?? '';
-    if (line.includes('include_router(')) {
+    if (line.includes('include_router(') || line.includes('register_blueprint(')) {
       const snippet = joinCallWindow(lines, i);
       const inc = PY_INCLUDE_CALL_RE.exec(snippet);
       const pref = inc ? PY_PREFIX_KW_RE.exec(snippet) : null;
@@ -328,6 +330,7 @@ interface PyScanState {
   readonly relFile: string;
   readonly outerPrefix: string;
   readonly localPrefixes: Map<string, string>;
+  readonly flaskVars: Set<string>;
   readonly collector: ProviderCollector;
   sawDataclass: boolean;
 }
@@ -340,17 +343,20 @@ function resolvePythonCombinedPrefix(outerPrefix: string, localPref: string): st
 }
 
 function scanPythonAddApiRoute(line: string, lineNo: number, state: PyScanState): void {
-  const idx = line.indexOf('add_api_route(');
+  const isAddUrlRule = line.includes('add_url_rule(');
+  const idx = isAddUrlRule ? line.indexOf('add_url_rule(') : line.indexOf('add_api_route(');
   if (idx === -1) return;
-  const tail = line.slice(idx + 14);
+  const tail = line.slice(idx + (isAddUrlRule ? 13 : 14));
   const pathMatch = FIRST_QUOTED_STR_RE.exec(tail);
+  if (!pathMatch?.[1]) return;
   const methodsMatch = PY_METHODS_KW_RE.exec(tail);
-  if (!pathMatch?.[1] || !methodsMatch?.[1]) return;
-  for (const verb of parseQuotedMethods(methodsMatch[1])) {
+  if (!isAddUrlRule && !methodsMatch?.[1]) return;
+  const verbs = methodsMatch?.[1] ? parseQuotedMethods(methodsMatch[1]) : (['GET'] as HttpVerb[]);
+  for (const verb of verbs) {
     pushEndpoint(state.collector, {
       method: verb,
       path: joinRoutePaths(state.outerPrefix, pathMatch[1]),
-      framework: FW_FASTAPI,
+      framework: isAddUrlRule ? FW_FLASK : FW_FASTAPI,
       source_kind: 'code',
       file: state.relFile,
       line: lineNo,
@@ -427,38 +433,59 @@ function scanDjangoUrlLine(line: string, lineNo: number, state: PyScanState): vo
   }
 }
 
+function resolvePythonDecoratorVerbs(rawAttr: string, tail: string): HttpVerb[] {
+  if (rawAttr === 'route') {
+    const methodsMatch = PY_METHODS_KW_RE.exec(tail);
+    return methodsMatch?.[1] ? parseQuotedMethods(methodsMatch[1]) : ['GET'];
+  }
+  const single = toHttpVerb(rawAttr);
+  return single ? [single] : [];
+}
+
+function scanPythonDecoratorRoute(
+  lines: readonly string[],
+  lineIdx: number,
+  trimmed: string,
+  state: PyScanState
+): void {
+  const decHead = PY_DECORATOR_HEAD_RE.exec(trimmed);
+  if (!decHead?.[1] || !decHead[2]) return;
+  const rawAttr = decHead[2].toLowerCase();
+  const tail = joinCallWindow(lines, lineIdx).slice(decHead[0].length);
+  const pathMatch = FIRST_QUOTED_STR_RE.exec(tail);
+  if (!pathMatch) return;
+  const verbs = resolvePythonDecoratorVerbs(rawAttr, tail);
+  const combinedPref = resolvePythonCombinedPrefix(
+    state.outerPrefix,
+    state.localPrefixes.get(decHead[1]) ?? ''
+  );
+  const fullPath = joinRoutePaths(combinedPref, pathMatch[1] ?? '/');
+  const meta = extractPythonEndpointMeta(lines, lineIdx, fullPath);
+  const framework = rawAttr === 'route' || state.flaskVars.has(decHead[1]) ? FW_FLASK : FW_FASTAPI;
+  for (const verb of verbs) {
+    pushEndpoint(state.collector, {
+      method: verb,
+      path: fullPath,
+      framework,
+      source_kind: 'code',
+      file: state.relFile,
+      line: lineIdx + 1,
+      ...meta,
+    });
+  }
+}
+
 function scanPythonRouteLine(lines: readonly string[], lineIdx: number, state: PyScanState): void {
   const line = lines[lineIdx] ?? '';
   const lineNo = lineIdx + 1;
+  const bpCtor = PY_BLUEPRINT_CTOR_RE.exec(line);
+  if (bpCtor?.[1]) state.flaskVars.add(bpCtor[1]);
   const routerAssign = PY_ROUTER_ASSIGN_RE.exec(line);
   if (routerAssign?.[1]) {
     const routerPref = PY_PREFIX_KW_RE.exec(joinCallWindow(lines, lineIdx));
     if (routerPref?.[1]) state.localPrefixes.set(routerAssign[1], routerPref[1]);
   }
-  const trimmed = line.trim();
-  const decHead = PY_DECORATOR_HEAD_RE.exec(trimmed);
-  if (decHead?.[1] && decHead[2]) {
-    const verb = toHttpVerb(decHead[2]);
-    const snippet = joinCallWindow(lines, lineIdx);
-    const pathMatch = FIRST_QUOTED_STR_RE.exec(snippet.slice(decHead[0].length));
-    if (verb && pathMatch) {
-      const combinedPref = resolvePythonCombinedPrefix(
-        state.outerPrefix,
-        state.localPrefixes.get(decHead[1]) ?? ''
-      );
-      const fullPath = joinRoutePaths(combinedPref, pathMatch[1] ?? '/');
-      const meta = extractPythonEndpointMeta(lines, lineIdx, fullPath);
-      pushEndpoint(state.collector, {
-        method: verb,
-        path: fullPath,
-        framework: FW_FASTAPI,
-        source_kind: 'code',
-        file: state.relFile,
-        line: lineNo,
-        ...meta,
-      });
-    }
-  }
+  scanPythonDecoratorRoute(lines, lineIdx, line.trim(), state);
   scanPythonAddApiRoute(line, lineNo, state);
   scanDjangoUrlLine(line, lineNo, state);
 }
@@ -492,6 +519,7 @@ function scanPythonFile(
     relFile,
     outerPrefix: globalPrefixes.get(relFile) ?? globalPrefixes.get(fileStem) ?? '',
     localPrefixes: new Map<string, string>(),
+    flaskVars: new Set<string>(),
     collector,
     sawDataclass: false,
   };

@@ -197,6 +197,20 @@ const PYTHON_MANIFESTS: readonly string[] = Object.freeze([
   'requirements-prod.txt',
 ]);
 
+const AI_PYTHON_MANIFEST_TOKENS: readonly string[] = Object.freeze([
+  'deepeval',
+  'promptfoo',
+  'langchain',
+  'langchain-core',
+  'langgraph',
+  'llama-index',
+  'llama_index',
+  'crewai',
+  'pyautogen',
+  'autogen-agentchat',
+  'autogen_agentchat',
+]);
+
 const BACKEND_NODE_DEPS: readonly string[] = Object.freeze([
   'express',
   'fastify',
@@ -458,7 +472,7 @@ function inspectPythonAtDir(dirPath: string, stacks: QuickstartStackName[]): voi
     }
     const lowered = raw.toLowerCase();
     addUnique(stacks, lowered.includes('fastapi') ? 'fastapi' : 'python');
-    if (lowered.includes('deepeval') || lowered.includes('promptfoo')) {
+    if (AI_PYTHON_MANIFEST_TOKENS.some((tok) => lowered.includes(tok))) {
       addUnique(stacks, STACK_AI_EVALS);
     }
   }

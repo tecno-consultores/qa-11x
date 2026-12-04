@@ -558,7 +558,7 @@ export function findOrphanSourceFiles(
 // ============================================================================
 
 function extractRouterPrefix(content: string): string {
-  const match = /prefix\s*=\s*["']([^"']+)["']/i.exec(content);
+  const match = /\b(?:url_)?prefix\s*=\s*["']([^"']+)["']/i.exec(content);
   return match?.[1] ?? '';
 }
 
@@ -636,7 +636,7 @@ interface EndpointLineParseInput {
 }
 
 const ENDPOINT_DECLARATION_PATTERNS: readonly RegExp[] = [
-  /@(?:router|app)\.(get|post|put|patch|delete)\(\s*["']([^"']*)["']/i,
+  /@(?:\w+)\.(get|post|put|patch|delete)\(\s*["']([^"']*)["']/i,
   /(?:router|app|fastify|server)\.(get|post|put|patch|delete)\(\s*["']([^"']*)["']/i,
   /@(Get|Post|Put|Patch|Delete)\(\s*["']([^"']*)["']\s*\)/i,
   /@(Get|Post|Put|Patch|Delete)\(\s*([^"'()\s]+)\s*\)/i,
@@ -751,6 +751,33 @@ function matchDjangoUrlEndpoints(
   return [{ methodStr: 'GET', rawPath: withLead || '/' }];
 }
 
+function resolveFlaskRouteStartIdx(lineStr: string): number {
+  const routeIdx = lineStr.indexOf('.route(');
+  if (routeIdx >= 0) return routeIdx + 7;
+  const addRuleIdx = lineStr.indexOf('add_url_rule(');
+  return addRuleIdx >= 0 ? addRuleIdx + 13 : -1;
+}
+
+function matchFlaskRouteEndpoints(
+  lineStr: string,
+  routeFile: string
+): Array<{ methodStr: string; rawPath: string }> {
+  if (!routeFile.endsWith('.py')) return [];
+  const markerIdx = resolveFlaskRouteStartIdx(lineStr);
+  if (markerIdx < 0) return [];
+  const callTail = lineStr.slice(markerIdx);
+  const pathM = /["']([^"']*)["']/.exec(callTail);
+  if (!pathM) return [];
+  const rawPath = replaceAngleRouteParams(pickAt(pathM, 1) || '/');
+  const methodsBlock = /\bmethods\s*=\s*[[(]([^)\]]+)[)\]]/.exec(callTail);
+  if (!methodsBlock?.[1]) return [{ methodStr: 'GET', rawPath }];
+  const verbs = Array.from(methodsBlock[1].matchAll(/["'](GET|POST|PUT|PATCH|DELETE)["']/gi)).map(
+    (m) => pickAt(m, 1).toUpperCase()
+  );
+  const unique = verbs.length > 0 ? Array.from(new Set(verbs)) : ['GET'];
+  return unique.map((methodStr) => ({ methodStr, rawPath }));
+}
+
 function matchFrameworkLineEndpoints(
   lineStr: string,
   routeFile: string
@@ -766,6 +793,8 @@ function matchFrameworkLineEndpoints(
   if (lvChain) return [lvChain];
   const symRoutes = matchSymfonyRouteEndpoints(lineStr);
   if (symRoutes.length > 0) return symRoutes;
+  const flaskRoutes = matchFlaskRouteEndpoints(lineStr, routeFile);
+  if (flaskRoutes.length > 0) return flaskRoutes;
   return matchDjangoUrlEndpoints(lineStr, routeFile);
 }
 
@@ -779,7 +808,7 @@ function matchEndpointDeclarations(
       return [
         {
           methodStr: pickAt(match, 1).toUpperCase(),
-          rawPath: normalizeLaravelApiPath(pickAt(match, 2, '/'), routeFile),
+          rawPath: replaceAngleRouteParams(normalizeLaravelApiPath(pickAt(match, 2, '/'), routeFile)),
         },
       ];
     }
@@ -828,22 +857,26 @@ function parseFileEndpoints(
   return untested;
 }
 
+function isCandidateApiRouteFile(f: string): boolean {
+  if (isNonProductionCandidate(f)) return false;
+  if (/(?:routers?|api|routes|controllers?|blueprints?|views)/i.test(f)) return true;
+  if (/(?:^|\/)app\/.*\/route\.[cm]?[jt]sx?$/i.test(f)) return true;
+  if (f.endsWith('urls.py')) return true;
+  return (
+    f === 'main.py' ||
+    f.endsWith('/main.py') ||
+    f === 'app.py' ||
+    f.endsWith('/app.py') ||
+    f === 'app.ts' ||
+    f.endsWith('/app.ts')
+  );
+}
+
 export function findUntestedApiEndpoints(
   projectPath: string,
   files: string[]
 ): UntestedApiEndpoint[] {
-  const routeFiles = files.filter(
-    (f) =>
-      !isNonProductionCandidate(f) &&
-      (/(?:routers?|api|routes|controllers?)/i.test(f) ||
-        /(?:^|\/)app\/.*\/route\.[cm]?[jt]sx?$/i.test(f) ||
-        f.endsWith('urls.py') ||
-        f === 'main.py' ||
-        f === 'fastapi/src/main.py' ||
-        f === 'src/main.py' ||
-        f === 'app.ts' ||
-        f === 'src/app.ts')
-  );
+  const routeFiles = files.filter(isCandidateApiRouteFile);
 
   const bddFeatures = files.filter(
     (f) =>

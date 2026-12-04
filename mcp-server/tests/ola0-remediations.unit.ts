@@ -319,9 +319,15 @@ describe('Ola 0 Remediations — Active Bugs & Security Regression Suite', () =>
     // Also test non-numeric thermal temp + nonexistent thermal base dir
     const z1 = path.join(thermalDir, 'thermal_zone1');
     writeFile(path.join(z1, 'temp'), 'not-a-number');
-    expect(runPreFlightDockerGuards(tmp, { platform: 'linux', thermalBaseDir: thermalDir }).blocked).toBe(false);
     expect(
-      runPreFlightDockerGuards(tmp, { platform: 'linux', thermalBaseDir: path.join(tmp, 'no-thermal') }).blocked
+      runPreFlightDockerGuards(tmp, { platform: 'linux', thermalBaseDir: thermalDir, meminfoPath }).blocked
+    ).toBe(false);
+    expect(
+      runPreFlightDockerGuards(tmp, {
+        platform: 'linux',
+        thermalBaseDir: path.join(tmp, 'no-thermal'),
+        meminfoPath,
+      }).blocked
     ).toBe(false);
 
     // Connector-only .bolt/prompt, .lovable/rules.md, .v0/rules.md do NOT false-trigger Vibe Rescue

@@ -84,6 +84,7 @@ _TWO_STRING_ARGS_RE = re.compile(
 )
 _FETCH_METHOD_RE = re.compile(r"\bmethod\s*:\s*([`'\"])([A-Za-z]+)\1")
 _ADD_API_ROUTE_START_RE = re.compile(r"\badd_api_route\s*\(")
+_FLASK_CONVERTER_RE = re.compile(r"<(?:([a-zA-Z_]\w*):)?([a-zA-Z_]\w*)>")
 _ADD_API_PATH_RE = re.compile(r"\s*(?:path\s*=\s*)?(['\"])([^'\"]+)\1")
 _METHODS_KW_RE = re.compile(r"\bmethods\s*=\s*[\[\(]([^\]\)]+)[\]\)]", re.DOTALL)
 _PAREN_OR_STR_RE = re.compile(
@@ -238,10 +239,11 @@ def _extract_main_py_routes_from_text(
 
 
 def _is_router_factory(func: ast.expr) -> bool:
+    factories = ("APIRouter", "FastAPI", "Flask", "Blueprint")
     if isinstance(func, ast.Name):
-        return func.id in ("APIRouter", "FastAPI")
+        return func.id in factories
     if isinstance(func, ast.Attribute):
-        return func.attr in ("APIRouter", "FastAPI")
+        return func.attr in factories
     return False
 
 
@@ -259,7 +261,10 @@ def _extract_router_assignment(node: ast.Assign) -> tuple[str, str] | None:
     name_target = next((t.id for t in node.targets if isinstance(t, ast.Name)), None)
     if name_target is None:
         return None
-    return name_target, _extract_str_keyword(node.value, "prefix")
+    pref = _extract_str_keyword(node.value, "prefix") or _extract_str_keyword(
+        node.value, "url_prefix"
+    )
+    return name_target, pref
 
 
 def _extract_router_prefixes(tree: ast.AST) -> dict[str, str]:
@@ -294,14 +299,27 @@ def _join_prefixes(*parts: str) -> str:
     return "/" + "/".join(cleaned) if cleaned else ""
 
 
+def _replace_flask_converter(match: re.Match[str]) -> str:
+    conv = match.group(1) or ""
+    name = match.group(2)
+    return f"{{{name}:path}}" if conv == "path" else f"{{{name}}}"
+
+
+def _normalize_flask_converters(sub_path: str) -> str:
+    return _FLASK_CONVERTER_RE.sub(_replace_flask_converter, sub_path)
+
+
 def _build_full_route_path(
     r_prefix: str, sub_path: str, dir_parts: tuple[str, ...]
 ) -> str:
+    clean_sub = _normalize_flask_converters(sub_path)
     norm_r = (
         r_prefix if r_prefix.startswith("/") else ("/" + r_prefix if r_prefix else "")
     )
     norm_sub = (
-        sub_path if sub_path.startswith("/") else ("/" + sub_path if sub_path else "")
+        clean_sub
+        if clean_sub.startswith("/")
+        else ("/" + clean_sub if clean_sub else "")
     )
     combined = norm_r.rstrip("/") + norm_sub
     if "v1" not in dir_parts:
@@ -338,16 +356,22 @@ def _extract_call_verbs(call: ast.Call, allow_add_api: bool = False) -> list[str
     upper = attr.upper()
     if upper in _HTTP_VERBS:
         return [upper]
-    if attr == "api_route" or (allow_add_api and attr == "add_api_route"):
+    if attr in ("api_route", "route") or (
+        allow_add_api and attr in ("add_api_route", "add_url_rule")
+    ):
         return _extract_methods_kw_ast(call)
     return []
 
 
-def _extract_call_subpath(call: ast.Call) -> str:
+def _extract_call_subpath(call: ast.Call) -> str | None:
     if call.args and isinstance(call.args[0], ast.Constant):
         if isinstance(call.args[0].value, str):
             return call.args[0].value
-    return _extract_str_keyword(call, "path")
+    for kw_name in ("path", "rule"):
+        val = _extract_str_keyword(call, kw_name)
+        if val:
+            return val
+    return None
 
 
 def _extract_decorator_routes(
@@ -360,8 +384,10 @@ def _extract_decorator_routes(
     verbs = _extract_call_verbs(deco)
     if not verbs:
         return []
-    r_var = _router_var_name(deco.func.value)
     sub_path = _extract_call_subpath(deco)
+    if sub_path is None:
+        return []
+    r_var = _router_var_name(deco.func.value)
     prefixes = effective_prefixes.get(r_var, [""])
     line_no = deco.lineno
     end_line = deco.end_lineno or deco.lineno
@@ -571,7 +597,7 @@ def _extract_include_child_expr(call: ast.Call) -> ast.expr | None:
     if call.args:
         return call.args[0]
     for kw in call.keywords:
-        if kw.arg == "router":
+        if kw.arg in ("router", "blueprint"):
             return kw.value
     return None
 
@@ -583,7 +609,10 @@ def _record_include_router_call(
     known_mods: set[str],
     graph: _RouterGraph,
 ) -> None:
-    if not isinstance(call.func, ast.Attribute) or call.func.attr != "include_router":
+    if not isinstance(call.func, ast.Attribute) or call.func.attr not in (
+        "include_router",
+        "register_blueprint",
+    ):
         return
     parent_parts = _expr_to_parts(call.func.value)
     child_expr = _extract_include_child_expr(call)
@@ -594,7 +623,9 @@ def _record_include_router_call(
         parent_parts, mod_key, imports_by_mod, known_mods
     )
     child_ref = _resolve_dotted_router(child_parts, mod_key, imports_by_mod, known_mods)
-    mount_pref = _extract_str_keyword(call, "prefix")
+    mount_pref = _extract_str_keyword(call, "prefix") or _extract_str_keyword(
+        call, "url_prefix"
+    )
     graph.parent_edges.setdefault(child_ref, []).append((parent_ref, mount_pref))
 
 
@@ -670,7 +701,10 @@ def _extract_add_api_route_call(
     dir_parts: tuple[str, ...],
     rel_file: str,
 ) -> list[_BackendRoute]:
-    if not isinstance(call.func, ast.Attribute) or call.func.attr != "add_api_route":
+    if not isinstance(call.func, ast.Attribute) or call.func.attr not in (
+        "add_api_route",
+        "add_url_rule",
+    ):
         return []
     verbs = _extract_call_verbs(call, allow_add_api=True)
     sub_path = _extract_call_subpath(call)
@@ -1525,17 +1559,25 @@ def _collect_generic_framework_routes(repo_root: Path) -> list[_BackendRoute]:
     return routes
 
 
+def _find_generic_python_src(repo_root: Path) -> Path | None:
+    candidates = (
+        repo_root / "backend" / "src",
+        repo_root / "python" / "src",
+        repo_root / "src",
+        repo_root / "backend",
+    )
+    return next((c for c in candidates if _has_fastapi_markers(c)), None)
+
+
 def _collect_generic_pair(
     repo_root: Path,
 ) -> tuple[list[_BackendRoute], list[_FrontendCall]]:
     fe_dirs = _collect_generic_fe_dirs(repo_root)
     be_routes: list[_BackendRoute] = []
-    root_src = repo_root / "src"
+    py_src = _find_generic_python_src(repo_root)
+    if py_src is not None:
+        be_routes.extend(_extract_fastapi_routes_from_src(py_src, repo_root))
     backend_src = repo_root / "backend" / "src"
-    if _has_fastapi_markers(backend_src):
-        be_routes.extend(_extract_fastapi_routes_from_src(backend_src, repo_root))
-    elif _has_fastapi_markers(root_src):
-        be_routes.extend(_extract_fastapi_routes_from_src(root_src, repo_root))
     if backend_src.exists():
         be_routes.extend(_extract_node_routes_from_dirs([backend_src], repo_root))
     be_routes.extend(_collect_generic_framework_routes(repo_root))

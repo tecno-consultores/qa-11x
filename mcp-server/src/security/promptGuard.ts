@@ -673,7 +673,13 @@ function sanitizeArrayNode(
   return items.map((item) => sanitizeValue(item, keyName, depth + 1, state));
 }
 
-const TRAJECTORY_EVAL_EXEMPT_KEYS = new Set<string>(['steps', 'rag', 'actualOutput', 'retrievalContext']);
+const TRAJECTORY_EVAL_EXEMPT_KEYS = new Set<string>([
+  'steps',
+  'rag',
+  'actualOutput',
+  'retrievalContext',
+  'rawTrace',
+]);
 
 function sanitizeStructuralRecord(
   record: Record<string, unknown>,
