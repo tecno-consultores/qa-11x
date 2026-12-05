@@ -855,11 +855,11 @@ def test_sh_quoted_heredoc_lines_ignored_while_bash_lines_still_enforced(
     assert rep.exit_code == vdc.EXIT_OK
     assert rep.status == "PASSED"
     assert (
-        vdc._filter_sh_heredoc_change(
+        vdc._filter_sh_non_traceable_lines(
             "scripts/missing.sh",
             vdc.DiffFileChange("scripts/missing.sh", False, {1: "echo x"}),
             repo,
-        ).added_lines
+        )[0].added_lines
         == {1: "echo x"}
     )
 
@@ -920,12 +920,12 @@ def test_sh_quoted_heredoc_lines_ignored_while_bash_lines_still_enforced(
         "#!/usr/bin/env bash\n"
         "echo \\# not_a_comment\n"
         "echo $'escaped \\' <<\\'EOF\\''\n"
-        "echo 'unclosed single quote\n"
         "cat <<'UNCLOSED_DELIM\n"
-        "cat <<'REAL'\nbody\nREAL\n",
+        "cat <<'REAL'\nbody\nREAL\n"
+        "echo 'unclosed single quote\n",
         encoding="utf-8",
     )
-    assert vdc._sh_quoted_heredoc_lines(ansi_sh) == {7}
+    assert vdc._sh_quoted_heredoc_lines(ansi_sh) == {6}
 
 
 def test_evasion_approved_exclusion_on_unmodified_previous_line(tmp_path: Path) -> None:
@@ -1017,6 +1017,338 @@ def test_php_var_www_prefix_test_exclusion_and_workspace_autodiscovery(
     assert [m.file_path for m in rep.file_metrics] == ["src/Billing.php"]
 
 
+def test_sh_multiline_single_quotes_and_ansi_c_covered_when_opened(
+    tmp_path: Path,
+) -> None:
+    """Literales multilínea '...'/$'...' y $(... awk '...') pasan si corrieron."""
+    repo = _init_repo(tmp_path / "sh_sq_ok")
+    _write(
+        repo,
+        "scripts/awk_ok.sh",
+        "#!/usr/bin/env bash\n"
+        "set -eu\n"
+        "awk '\n"
+        "  BEGIN { n = 0 }\n"
+        '  { printf "%s\\n", $1 }\n'
+        "' /dev/null\n"
+        "sed $'1i\\\\\n"
+        "  it\\'s ok\n"
+        "' /dev/null\n"
+        "out=$(printf 'a\\n' | awk '\n"
+        "  BEGIN { c = 0 }\n"
+        "  { c += 1 }\n"
+        "')\n"
+        'echo "$out"\n',
+    )
+    _git(repo, "add", "scripts/awk_ok.sh")
+    _write(
+        repo,
+        "cov/bash.xml",
+        "<coverage><packages><package><classes>"
+        '<class filename="scripts/awk_ok.sh"><lines>'
+        '<line number="2" hits="1"/>'
+        '<line number="3" hits="1"/>'
+        '<line number="4" hits="0"/>'
+        '<line number="5" hits="0"/>'
+        '<line number="6" hits="0"/>'
+        '<line number="7" hits="1"/>'
+        '<line number="8" hits="0"/>'
+        '<line number="9" hits="0"/>'
+        '<line number="10" hits="0"/>'
+        '<line number="11" hits="0"/>'
+        '<line number="12" hits="0"/>'
+        '<line number="13" hits="3"/>'
+        '<line number="14" hits="1"/>'
+        "</lines></class>"
+        "</classes></package></packages></coverage>",
+    )
+    rep = vdc.evaluate_diff_coverage(
+        vdc.DiffCoverageConfig(workspace=repo, base_ref="HEAD", reports_dir="cov")
+    )
+    assert rep.exit_code == vdc.EXIT_OK
+    assert rep.status == "PASSED"
 
 
+def test_sh_multiline_single_quotes_fail_when_uncovered_or_chained(
+    tmp_path: Path,
+) -> None:
+    """awk '...' sin hit, cierre '; cmd', \"...\" y comilla abierta fallan."""
+    repo = _init_repo(tmp_path / "sh_sq_fail")
+    _write(
+        repo,
+        "scripts/dead_awk.sh",
+        "#!/usr/bin/env bash\n"
+        "awk '\n"
+        "  BEGIN { x = 1 }\n"
+        "' /dev/null\n"
+        "out=$(printf 'a\\n' | awk '\n"
+        "  { print $0 }\n"
+        "')\n",
+    )
+    _write(
+        repo,
+        "scripts/chained_close.sh",
+        "#!/usr/bin/env bash\n"
+        "awk '\n"
+        "  BEGIN { x = 1 }\n"
+        "' /dev/null; echo uncovered_chain\n",
+    )
+    _write(
+        repo,
+        "scripts/dq_apostrophe.sh",
+        "#!/usr/bin/env bash\n"
+        'msg="hello\n'
+        "don't hide $(echo uncovered)\n"
+        'world"\n',
+    )
+    _write(
+        repo,
+        "scripts/unclosed_sq.sh",
+        "#!/usr/bin/env bash\n"
+        "echo 'unclosed single quote\n"
+        "echo must_remain_enforced\n",
+    )
+    _git(
+        repo,
+        "add",
+        "scripts/dead_awk.sh",
+        "scripts/chained_close.sh",
+        "scripts/dq_apostrophe.sh",
+        "scripts/unclosed_sq.sh",
+    )
+    _write(
+        repo,
+        "cov/bash.xml",
+        "<coverage><packages><package><classes>"
+        '<class filename="scripts/dead_awk.sh"><lines>'
+        '<line number="2" hits="0"/>'
+        '<line number="3" hits="0"/>'
+        '<line number="4" hits="0"/>'
+        '<line number="5" hits="0"/>'
+        '<line number="6" hits="0"/>'
+        '<line number="7" hits="0"/>'
+        "</lines></class>"
+        '<class filename="scripts/chained_close.sh"><lines>'
+        '<line number="2" hits="1"/>'
+        '<line number="3" hits="0"/>'
+        '<line number="4" hits="0"/>'
+        "</lines></class>"
+        '<class filename="scripts/dq_apostrophe.sh"><lines>'
+        '<line number="2" hits="1"/>'
+        '<line number="3" hits="0"/>'
+        '<line number="4" hits="1"/>'
+        "</lines></class>"
+        '<class filename="scripts/unclosed_sq.sh"><lines>'
+        '<line number="2" hits="1"/>'
+        '<line number="3" hits="0"/>'
+        "</lines></class>"
+        "</classes></package></packages></coverage>",
+    )
+    rep = vdc.evaluate_diff_coverage(
+        vdc.DiffCoverageConfig(workspace=repo, base_ref="HEAD", reports_dir="cov")
+    )
+    assert rep.exit_code == vdc.EXIT_COVERAGE_FAIL
+    by_file = {m.file_path: m.uncovered_lines for m in rep.file_metrics}
+    assert by_file["scripts/dead_awk.sh"] == (2, 5)
+    assert by_file["scripts/chained_close.sh"] == (4,)
+    assert by_file["scripts/dq_apostrophe.sh"] == (3,)
+    assert by_file["scripts/unclosed_sq.sh"] == (3,)
+
+
+def test_sh_cmd_subst_heredoc_reconciled_only_when_executed_in_same_block(
+    tmp_path: Path,
+) -> None:
+    """var=$(cat <<'EOF' ...) pasa si corrió en el bloque y falla en ramas muertas."""
+    repo = _init_repo(tmp_path / "sh_cmd_hd_ok")
+    _write(
+        repo,
+        "scripts/heredoc_cmd_ok.sh",
+        "#!/usr/bin/env bash\n"
+        "set -eu\n"
+        "prog=$(cat <<'EOF'\n"
+        "BEGIN { x = 1 }\n"
+        "{ print x, $0 }\n"
+        "EOF\n"
+        ")\n"
+        'prog2="$(cat <<-\'EOF2\'\n'
+        "\tBEGIN { y = 2 }\n"
+        '\t{ print "hi", $0 }\n'
+        "\tEOF2\n"
+        ')"\n'
+        "# comentario intermedio\n"
+        'awk "$prog" /dev/null\n'
+        'awk "$prog2" /dev/null\n',
+    )
+    _git(repo, "add", "scripts/heredoc_cmd_ok.sh")
+    _write(
+        repo,
+        "cov/bash.xml",
+        "<coverage><packages><package><classes>"
+        '<class filename="scripts/heredoc_cmd_ok.sh"><lines>'
+        '<line number="2" hits="1"/>'
+        '<line number="3" hits="0"/>'
+        '<line number="4" hits="0"/>'
+        '<line number="5" hits="0"/>'
+        '<line number="8" hits="0"/>'
+        '<line number="9" hits="0"/>'
+        '<line number="10" hits="0"/>'
+        '<line number="12" hits="2"/>'
+        '<line number="14" hits="1"/>'
+        '<line number="15" hits="1"/>'
+        "</lines></class>"
+        "</classes></package></packages></coverage>",
+    )
+    ok_rep = vdc.evaluate_diff_coverage(
+        vdc.DiffCoverageConfig(workspace=repo, base_ref="HEAD", reports_dir="cov")
+    )
+    assert ok_rep.exit_code == vdc.EXIT_OK
+    assert ok_rep.status == "PASSED"
+
+    dead_repo = _init_repo(tmp_path / "sh_cmd_hd_dead")
+    _write(
+        dead_repo,
+        "scripts/heredoc_cmd_dead.sh",
+        "#!/usr/bin/env bash\n"
+        'if [ "${FLAG:-0}" = "1" ]; then\n'
+        "  dead1=$(cat <<'D1'\n"
+        "  never\n"
+        "D1\n"
+        ")\n"
+        "fi\n"
+        'echo "after_if"\n'
+        'dead2="$(cat <<\'D2\'\n'
+        "never2\n"
+        "D2\n"
+        ')"\n'
+        'echo "always"\n'
+        "dead3=$(cat <<'D3'\n"
+        "never3\n"
+        "D3\n"
+        ")\n"
+        'echo "$dead3"\n',
+    )
+    _git(dead_repo, "add", "scripts/heredoc_cmd_dead.sh")
+    _write(
+        dead_repo,
+        "cov/bash.xml",
+        "<coverage><packages><package><classes>"
+        '<class filename="scripts/heredoc_cmd_dead.sh"><lines>'
+        '<line number="2" hits="1"/>'
+        '<line number="3" hits="0"/>'
+        '<line number="8" hits="1"/>'
+        '<line number="9" hits="0"/>'
+        '<line number="12" hits="0"/>'
+        '<line number="13" hits="1"/>'
+        '<line number="14" hits="0"/>'
+        '<line number="18" hits="0"/>'
+        "</lines></class>"
+        "</classes></package></packages></coverage>",
+    )
+    dead_rep = vdc.evaluate_diff_coverage(
+        vdc.DiffCoverageConfig(workspace=dead_repo, base_ref="HEAD", reports_dir="cov")
+    )
+    assert dead_rep.exit_code == vdc.EXIT_COVERAGE_FAIL
+    assert dead_rep.file_metrics[0].uncovered_lines == (3, 9, 12, 14, 18)
+
+
+def test_sh_scanner_edge_cases_and_missing_cov_report(tmp_path: Path) -> None:
+    """Cubre escapes en comillas dobles, subshells, gaps EOF y reporte ausente."""
+    repo = _init_repo(tmp_path / "sh_edges_full")
+    _write(
+        repo,
+        "scripts/edges_full.sh",
+        "#!/usr/bin/env bash\n"
+        'echo "escaped \\" quote"\n'
+        "sub=$( (echo nested) )\n"
+        "awk '\n"
+        "  { print $0 }\n"
+        '\' "`echo tail_backtick`"\n'
+        "already=$(cat <<'A'\n"
+        "body\n"
+        "A\n"
+        "\n"
+        ")\n"
+        "pipe_hd=$(cat <<'P'\n"
+        "body\n"
+        "P\n"
+        "| cat)\n"
+        "gap_hd=$(cat <<'G'\n"
+        "body\n"
+        "G\n"
+        ")\n"
+        "# comment gap\n"
+        'echo "$gap_hd"\n'
+        'if [ "${DEAD:-0}" = "1" ]; then\n'
+        "  same_fi=$(cat <<'SF'\n"
+        "  never\n"
+        "SF\n"
+        "); fi\n"
+        'echo "live_after_same_fi"\n'
+        "eof_hd=$(cat <<'Z'\n"
+        "body\n"
+        "Z\n"
+        ")\n",
+    )
+    _write(repo, "scripts/unreported.sh", "#!/usr/bin/env bash\necho missing\n")
+    _git(repo, "add", "scripts/edges_full.sh", "scripts/unreported.sh")
+    _write(
+        repo,
+        "cov/bash.xml",
+        "<coverage><packages><package><classes>"
+        '<class filename="scripts/edges_full.sh"><lines>'
+        '<line number="2" hits="1"/>'
+        '<line number="3" hits="1"/>'
+        '<line number="4" hits="1"/>'
+        '<line number="5" hits="0"/>'
+        '<line number="6" hits="0"/>'
+        '<line number="7" hits="1"/>'
+        '<line number="12" hits="1"/>'
+        '<line number="16" hits="0"/>'
+        '<line number="21" hits="1"/>'
+        '<line number="22" hits="1"/>'
+        '<line number="23" hits="0"/>'
+        '<line number="27" hits="1"/>'
+        '<line number="28" hits="0"/>'
+        "</lines></class>"
+        "</classes></package></packages></coverage>",
+    )
+    rep = vdc.evaluate_diff_coverage(
+        vdc.DiffCoverageConfig(workspace=repo, base_ref="HEAD", reports_dir="cov")
+    )
+    assert rep.exit_code == vdc.EXIT_SECURITY_OR_MISSING_REPORT
+    by_file = {m.file_path: m for m in rep.file_metrics}
+    assert by_file["scripts/edges_full.sh"].uncovered_lines == (6, 23, 28)
+    assert by_file["scripts/unreported.sh"].missing_from_reports is True
+
+    # Editing ONLY the closing line of an unexecuted awk '...' must still fail
+    dead_edit_repo = _init_repo(tmp_path / "sh_dead_close_edit")
+    _write(
+        dead_edit_repo,
+        "scripts/existing_dead.sh",
+        "#!/usr/bin/env bash\nawk '\n  { print $0 }\n' /old/arg\n",
+    )
+    _git(dead_edit_repo, "add", "scripts/existing_dead.sh")
+    _git(dead_edit_repo, "commit", "-q", "-m", "base dead awk")
+    _write(
+        dead_edit_repo,
+        "scripts/existing_dead.sh",
+        "#!/usr/bin/env bash\nawk '\n  { print $0 }\n' /new/arg\n",
+    )
+    _write(
+        dead_edit_repo,
+        "cov/bash.xml",
+        "<coverage><packages><package><classes>"
+        '<class filename="scripts/existing_dead.sh"><lines>'
+        '<line number="2" hits="0"/>'
+        '<line number="3" hits="0"/>'
+        '<line number="4" hits="0"/>'
+        "</lines></class></classes></package></packages></coverage>",
+    )
+    dead_close_rep = vdc.evaluate_diff_coverage(
+        vdc.DiffCoverageConfig(
+            workspace=dead_edit_repo, base_ref="HEAD", reports_dir="cov"
+        )
+    )
+    assert dead_close_rep.exit_code == vdc.EXIT_COVERAGE_FAIL
+    assert dead_close_rep.file_metrics[0].uncovered_lines == (4,)
 

@@ -34,12 +34,18 @@ _STACKS: tuple[str, ...] = (
 _SQ = "'"
 _DQ = '"'
 _BS = "\\"
-_HEREDOC_RE = re.compile(r"<<-?\s*" + _SQ + r"([A-Za-z_][A-Za-z0-9_]*)" + _SQ)
+_HEREDOC_RE = re.compile(
+    r"""<<(-?)\s*(?:'([A-Za-z_][A-Za-z0-9_]*)'|"([A-Za-z_][A-Za-z0-9_]*)")"""
+)
 _ARRAY_START_RE = re.compile(
     r"^(?:local\s+-a\s+|declare\s+-a\s+)?[A-Za-z_][A-Za-z0-9_]*=\($"
 )
-_CMD_SUBST_RE = re.compile(r'^(?:local\s+)?[A-Za-z_][A-Za-z0-9_]*="?\$\(')
-_BLOCK_END_RE = re.compile(r"^(?:fi|done|esac|else|elif\b|\}|;;)\b")
+_CMD_SUBST_RE = re.compile(
+    r'^(?:(?:local|readonly|export)\s+)?[A-Za-z_][A-Za-z0-9_]*="?\$\('
+)
+_BLOCK_END_RE = re.compile(r"^(?:fi|done|esac|else|elif\b|\}|;;|\))(?:[\s;]|$|#)")
+_CMD_CLOSE_RE = re.compile(r'^\)"?(?:\s*(?:#.*)?)$')
+_TAIL_EXEC_RE = re.compile(r"(?:;|&&|\||`|\$\()")
 _COND_FRAC_RE = re.compile(r"\((\d+)/(\d+)\)")
 _DOCTYPE_RE = re.compile(r"<!DOCTYPE\s+[^[\]<>]+>\s*", re.IGNORECASE)
 
@@ -123,65 +129,193 @@ def _is_comment_start(line: str, pos: int) -> bool:
     return line[pos] == "#" and (pos == 0 or line[pos - 1] in _COMMENT_PRECEDERS)
 
 
+@dataclass
+class _LineScanCtx:
+    act: list[str]
+    tail: list[str]
+    closed_sq: bool = False
+
+
+def _is_heredoc_prefix(act: list[str]) -> bool:
+    return "".join(act).rstrip().endswith(("<<", "<<-"))
+
+
+def _consume_heredoc_delim(
+    line: str, pos: int, quote: str, act: list[str]
+) -> int:
+    end = line.find(quote, pos + 1)
+    if end == -1:
+        act.extend(line[pos:])
+        return len(line)
+    act.extend(line[pos : end + 1])
+    return end + 1
+
+
+def _is_heredoc_end(line: str, marker: str, strip_tabs: bool) -> bool:
+    candidate = line.lstrip("\t") if strip_tabs else line
+    return candidate == marker
+
+
+def _append_tail(ctx: _LineScanCtx, token: str) -> None:
+    if ctx.closed_sq:
+        ctx.tail.append(token)
+
+
 def _step_unquoted(
-    line: str, pos: int, act: list[str]
-) -> tuple[int, str | None, bool]:
+    line: str, pos: int, stack: list[str], ctx: _LineScanCtx
+) -> tuple[int, bool]:
     ch = line[pos]
-    nxt_ok = pos + 1 < len(line)
-    if ch == _BS and nxt_ok:
-        act.extend((ch, line[pos + 1]))
-        return pos + 2, None, False
+    if ch == _BS and pos + 1 < len(line):
+        ctx.act.extend((ch, line[pos + 1]))
+        return pos + 2, False
     if _is_comment_start(line, pos):
-        return len(line), None, True
-    if ch == "$" and nxt_ok and line[pos + 1] == _SQ:
-        return pos + 2, "$" + _SQ, False
+        return len(line), True
+    return _step_unquoted_token(line, pos, stack, ctx), False
+
+
+def _step_unquoted_token(
+    line: str, pos: int, stack: list[str], ctx: _LineScanCtx
+) -> int:
+    if line.startswith("$" + _SQ, pos):
+        stack.append("$" + _SQ)
+        return pos + 2
+    if line.startswith("$(", pos):
+        stack.append("$(")
+        ctx.act.append("$(")
+        _append_tail(ctx, "$(")
+        return pos + 2
+    ch = line[pos]
+    if ch in (_SQ, _DQ) and _is_heredoc_prefix(ctx.act):
+        return _consume_heredoc_delim(line, pos, ch, ctx.act)
+    return _step_unquoted_char(ch, pos, stack, ctx)
+
+
+def _in_shell_mode(stack: list[str]) -> bool:
+    return not stack or stack[-1] in ("$(", "(")
+
+
+def _update_paren_stack(ch: str, stack: list[str]) -> None:
+    if ch == "(" and "$(" in stack:
+        stack.append("(")
+    elif ch == ")" and stack:
+        stack.pop()
+
+
+def _step_unquoted_char(
+    ch: str, pos: int, stack: list[str], ctx: _LineScanCtx
+) -> int:
+    if ch in (_SQ, _DQ):
+        stack.append(ch)
+        return pos + 1
+    _update_paren_stack(ch, stack)
+    ctx.act.append(ch)
+    _append_tail(ctx, ch)
+    return pos + 1
+
+
+def _step_dq_char(
+    line: str, pos: int, stack: list[str], ctx: _LineScanCtx
+) -> int:
+    ch = line[pos]
+    if ch == _BS:
+        return min(pos + 2, len(line))
     if ch == _DQ:
-        return pos + 1, _DQ, False
-    act.append(ch)
-    return pos + 1, (_SQ if ch == _SQ else None), False
+        stack.pop()
+        return pos + 1
+    if line.startswith("$(", pos):
+        stack.append("$(")
+        ctx.act.append("$(")
+        _append_tail(ctx, "$(")
+        return pos + 2
+    if ch == "`":
+        _append_tail(ctx, "`")
+    return pos + 1
+
+
+def _step_ansi_sq_char(
+    line: str, pos: int, stack: list[str], ctx: _LineScanCtx
+) -> int:
+    ch = line[pos]
+    if ch == _BS:
+        return min(pos + 2, len(line))
+    if ch == _SQ:
+        stack.pop()
+        ctx.closed_sq = True
+    return pos + 1
 
 
 def _step_quoted(
-    line: str, pos: int, state: str, act: list[str]
-) -> tuple[int, str | None]:
-    ch = line[pos]
+    line: str, pos: int, stack: list[str], ctx: _LineScanCtx
+) -> int:
+    state = stack[-1]
     if state == _SQ:
-        act.append(ch)
-        return pos + 1, (None if ch == _SQ else _SQ)
-    if ch == _BS and pos + 1 < len(line):
-        return pos + 2, state
-    end_ch = _SQ if state == "$" + _SQ else _DQ
-    return pos + 1, (None if ch == end_ch else state)
+        if line[pos] == _SQ:
+            stack.pop()
+            ctx.closed_sq = True
+        return pos + 1
+    if state == _DQ:
+        return _step_dq_char(line, pos, stack, ctx)
+    return _step_ansi_sq_char(line, pos, stack, ctx)
 
 
-def _scan_shell_line(line: str, state: str | None) -> tuple[str | None, str]:
+def _scan_shell_line(line: str, stack: list[str]) -> _LineScanCtx:
     pos = 0
-    act: list[str] = []
+    ctx = _LineScanCtx(act=[], tail=[])
     while pos < len(line):
-        if state is None:
-            pos, state, broke = _step_unquoted(line, pos, act)
+        if _in_shell_mode(stack):
+            pos, broke = _step_unquoted(line, pos, stack, ctx)
             if broke:
                 break
         else:
-            pos, state = _step_quoted(line, pos, state, act)
-    return state, "".join(act)
+            pos = _step_quoted(line, pos, stack, ctx)
+    return ctx
+
+
+def _match_heredoc_start(
+    stack: list[str], active_txt: str
+) -> tuple[str, bool] | None:
+    if not _in_shell_mode(stack):
+        return None
+    match = _HEREDOC_RE.search(active_txt)
+    if match is None:
+        return None
+    return (match.group(2) or match.group(3), bool(match.group(1)))
+
+
+def _commit_sq_line(
+    line_no: int,
+    ctx: _LineScanCtx,
+    sq_pending: list[int],
+    skipped: set[int],
+) -> None:
+    if not ctx.closed_sq:
+        sq_pending.append(line_no)
+        return
+    skipped.update(sq_pending)
+    sq_pending.clear()
+    if not _TAIL_EXEC_RE.search("".join(ctx.tail)):
+        skipped.add(line_no)
 
 
 def _compute_sq_continuations(lines: list[str]) -> set[int]:
-    state: str | None = None
-    heredoc: str | None = None
+    stack: list[str] = []
+    heredoc: tuple[str, bool] | None = None
+    hd_pending: list[int] = []
+    sq_pending: list[int] = []
     skipped: set[int] = set()
     for line_no, line in enumerate(lines, 1):
         if heredoc is not None:
-            skipped.add(line_no)
-            heredoc = None if line.strip() == heredoc else heredoc
+            hd_pending.append(line_no)
+            if _is_heredoc_end(line, heredoc[0], heredoc[1]):
+                skipped.update(hd_pending)
+                hd_pending.clear()
+                heredoc = None
             continue
-        if state in (_SQ, "$" + _SQ):
-            skipped.add(line_no)
-        state, active_txt = _scan_shell_line(line, state)
-        match = _HEREDOC_RE.search(active_txt) if state is None else None
-        if match:
-            heredoc = match.group(1)
+        started_in_sq = bool(stack) and stack[-1] in (_SQ, "$" + _SQ)
+        ctx = _scan_shell_line(line, stack)
+        if started_in_sq:
+            _commit_sq_line(line_no, ctx, sq_pending, skipped)
+        heredoc = _match_heredoc_start(stack, "".join(ctx.act))
     return skipped
 
 
@@ -294,21 +428,98 @@ def _propagate_multiline_array(
     return end + 1
 
 
+def _next_same_block_entry(
+    rl: list[str], fl: dict[int, _LineEntry], start: int
+) -> _LineEntry | None:
+    nxt = start
+    while nxt < len(rl) and (not rl[nxt].strip() or rl[nxt].strip().startswith("#")):
+        nxt += 1
+    if nxt < len(rl) and not _BLOCK_END_RE.match(rl[nxt].strip()):
+        return fl.get(nxt + 1)
+    return None
+
+
 def _propagate_multiline_cmd(
     rl: list[str], fl: dict[int, _LineEntry], start: int
 ) -> int:
     end = start + 1
     while end < len(rl) and rl[end].rstrip().endswith((_BS, "|")):
         end += 1
-    nxt = end + 1
-    while nxt < len(rl) and (not rl[nxt].strip() or rl[nxt].strip().startswith("#")):
-        nxt += 1
-    if nxt < len(rl) and not _BLOCK_END_RE.match(rl[nxt].strip()):
-        head = fl.get(start + 1)
-        tail = fl.get(nxt + 1)
-        if head and head.hits == 0 and tail and tail.hits > 0:
-            head.hits = tail.hits
+    head = fl.get(start + 1)
+    tail = _next_same_block_entry(rl, fl, end + 1)
+    if head and head.hits == 0 and tail and tail.hits > 0:
+        head.hits = tail.hits
     return end + 1
+
+
+def _find_heredoc_close(
+    rl: list[str], start: int, marker: str, strip_tabs: bool
+) -> int | None:
+    for pos in range(start + 1, len(rl)):
+        if _is_heredoc_end(rl[pos], marker, strip_tabs):
+            return pos
+    return None
+
+
+def _find_cmd_close_line(rl: list[str], eof_idx: int) -> int | None:
+    pos = eof_idx + 1
+    while pos < len(rl) and not rl[pos].strip():
+        pos += 1
+    if pos < len(rl) and _CMD_CLOSE_RE.match(rl[pos].strip()):
+        return pos
+    return None
+
+
+def _reconcile_heredoc_pair(
+    rl: list[str], fl: dict[int, _LineEntry], start: int, close_idx: int
+) -> None:
+    head = fl.get(start + 1)
+    if not head or head.hits > 0:
+        return
+    close_entry = fl.get(close_idx + 1)
+    source = (
+        close_entry
+        if close_entry is not None
+        else _next_same_block_entry(rl, fl, close_idx + 1)
+    )
+    if source and source.hits > 0:
+        head.hits = source.hits
+
+
+def _collect_heredoc_cmd_pair(
+    rl: list[str], pos: int, hd_pairs: list[tuple[int, int]]
+) -> int:
+    stack: list[str] = []
+    ctx = _scan_shell_line(rl[pos], stack)
+    hd_info = (
+        _match_heredoc_start(stack, "".join(ctx.act)) if "$(" in stack else None
+    )
+    if hd_info is None:
+        return pos + 1
+    eof_idx = _find_heredoc_close(rl, pos, hd_info[0], hd_info[1])
+    if eof_idx is None:
+        return pos + 1
+    close_idx = _find_cmd_close_line(rl, eof_idx)
+    if close_idx is None:
+        return eof_idx + 1
+    hd_pairs.append((pos, close_idx))
+    return close_idx + 1
+
+
+def _step_reconcile_line(
+    rl: list[str],
+    fl: dict[int, _LineEntry],
+    pos: int,
+    hd_pairs: list[tuple[int, int]],
+) -> int:
+    stripped = rl[pos].strip()
+    if _ARRAY_START_RE.match(stripped):
+        return _propagate_multiline_array(rl, fl, pos)
+    if _CMD_SUBST_RE.match(stripped):
+        if rl[pos].rstrip().endswith((_BS, "|")):
+            return _propagate_multiline_cmd(rl, fl, pos)
+        return _collect_heredoc_cmd_pair(rl, pos, hd_pairs)
+    return pos + 1
 
 
 def _reconcile_multiline_hits(
@@ -316,17 +527,12 @@ def _reconcile_multiline_hits(
 ) -> None:
     for rel, fl in merged.items():
         rl = _get_lines(idx, rel)
+        hd_pairs: list[tuple[int, int]] = []
         pos = 0
         while pos < len(rl):
-            stripped = rl[pos].strip()
-            if _ARRAY_START_RE.match(stripped):
-                pos = _propagate_multiline_array(rl, fl, pos)
-            elif _CMD_SUBST_RE.match(stripped) and rl[pos].rstrip().endswith(
-                (_BS, "|")
-            ):
-                pos = _propagate_multiline_cmd(rl, fl, pos)
-            else:
-                pos += 1
+            pos = _step_reconcile_line(rl, fl, pos, hd_pairs)
+        for start, close_idx in reversed(hd_pairs):
+            _reconcile_heredoc_pair(rl, fl, start, close_idx)
 
 
 def _calc_branches(lines_dict: dict[int, _LineEntry]) -> tuple[int, int]:
@@ -454,7 +660,9 @@ def _ingest_cobertura_file(
         fl = merged.setdefault(rel, {})
         skip = _sq_continuations(idx, rel)
         for le in les:
-            if int(le.attrib["number"]) not in skip:
+            ln = int(le.attrib["number"])
+            hits = int(float(le.attrib.get("hits", "0")))
+            if ln not in skip or hits > 0:
                 _merge_line_element(fl, le)
 
 

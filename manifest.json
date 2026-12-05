@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0.0",
   "blueprint_version": "3.17.0",
-  "generated_at_utc": "2026-12-04T20:12:52Z",
+  "generated_at_utc": "2026-12-05T14:32:10Z",
   "repository": "tecno-consultores/qa-11x",
   "default_branch": "main",
   "raw_base_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main",
@@ -95,9 +95,9 @@
     "bash-scripts": {
       "description": "POSIX / Bash DevOps Automation Scripts (ShellCheck, shfmt, BATS-core, kcov >= 95%)",
       "readme": "bash-scripts/README.md",
-      "readme_sha256": "fda8d03ba3fe68eb0eebeb1a66332d0c63d9b6d669cb19065e56aad64b63547f",
+      "readme_sha256": "2d056cf098a1a86dab0cdc7721af84a08d798e7fc7b0528a42ee9a29685aae51",
       "readme_es": "bash-scripts/README.es.md",
-      "readme_es_sha256": "714a7daee98020e23de5138855b646472a9d16542a464db0ad47143715c78dc8",
+      "readme_es_sha256": "ddfdfe225f10f460ff00b146eedbc4cbec3be2ed501fcb9589fd2d1e7d7da04d",
       "files": [
         {
           "path": "bash-scripts/Makefile.example",
@@ -1584,8 +1584,8 @@
       "path": ".agents/scripts/normalize_kcov_cobertura.py",
       "target_name": ".agents/scripts/normalize_kcov_cobertura.py",
       "merge_strategy": "overwrite_executable",
-      "sha256": "88826c5a935513726db8b0149450d90a5d66f3ad62d528e47ae71c39940d4bcc",
-      "size_bytes": 16226
+      "sha256": "6742c4e298c638be019e43dbae8dcf2dea147e8d580214f035c7cd4e32775415",
+      "size_bytes": 21657
     },
     {
       "path": ".agents/scripts/release_readiness_gate.py",
@@ -1633,8 +1633,8 @@
       "path": ".agents/scripts/verify_diff_coverage.py",
       "target_name": ".agents/scripts/verify_diff_coverage.py",
       "merge_strategy": "overwrite_executable",
-      "sha256": "f0ff35cc59e652dd5dc7d7f40653f36f6adae9cd840577c2e2843ee72cf5f6d5",
-      "size_bytes": 56625
+      "sha256": "35f2a4d2c2c093a06ae3f7f62236885e39ac20ee9dd8c6204c8eba5a7783b2ae",
+      "size_bytes": 66291
     },
     {
       "path": ".agents/scripts/verify_docs_invariants.py",
@@ -1731,8 +1731,8 @@
       "path": ".agents/skills/qa-11x-architect/references/05-stack-bash-devops.md",
       "target_name": ".agents/skills/qa-11x-architect/references/05-stack-bash-devops.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "589a5f8fd549398f0a67d4976755e2cf1b25c78d7c0e8df709e11f2f5a33ab73",
-      "size_bytes": 10327
+      "sha256": "558b34ba570b21d04704bedf5d58c9d8e933ce1c5cb2a3d699f268c7f2c20aea",
+      "size_bytes": 11072
     },
     {
       "path": ".agents/skills/qa-11x-architect/references/06-stack-php.md",
@@ -1822,8 +1822,8 @@
       "path": ".agents/skills/qa-11x-docker-certifier/SKILL.md",
       "target_name": ".agents/skills/qa-11x-docker-certifier/SKILL.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "0056d2fdd8dc1ecb47c646793c6adc3efd26a96e29b6a451392b19c09dd7b197",
-      "size_bytes": 17431
+      "sha256": "7ef57cda4ac31673ac2ca0afd295681c12abed79b0b0f871bf1bb47acd21d50e",
+      "size_bytes": 17695
     },
     {
       "path": ".agents/skills/qa-11x-llm-evaluator/SKILL.md",
@@ -1997,7 +1997,7 @@
       "path": "catalogs/skillsllm-manifest.json",
       "target_name": "catalogs/skillsllm-manifest.json",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "1aec99a68c54fbc6190184fb24701b8f994f1fdf38ff0e8c1837908bebd8c2c3",
+      "sha256": "01ae6e829aa1c8b2545321c4c88a7a13c0b13d669bfc4cb274998892ed864f07",
       "size_bytes": 12176
     },
     {

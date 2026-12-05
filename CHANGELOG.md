@@ -8,6 +8,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+### Fixed
+* **Shell `kcov` (`PS4`) Multiline Literals & Command-Substitution Heredoc Parity (`.agents/scripts/verify_diff_coverage.py`, `.agents/scripts/normalize_kcov_cobertura.py`, `tests/test_verify_diff_coverage.unit.py`, `tests/test_audit_remediation_wave_a.unit.py`):**
+  * Upgraded `_filter_sh_heredoc_change` to `_filter_sh_non_traceable_lines` with a quote-stack fail-closed shell scanner supporting multiline `'...'` / `$'...'` literals (preserving strict hit enforcement on unexecuted opening lines, double-quoted multiline strings containing apostrophes, unclosed quotes, and closing lines with chained commands like `;`, `&&`, `|`, `` ` ``, or `$(`) and quoted heredocs inside `"$(cat <<'EOF' ...)"`.
+  * Added conditional hit reconciliation against live `cov_data` (and parity in `normalize_kcov_cobertura.py`) for `var=$(cat <<'EOF' ...)` / `var="$(cat <<'EOF' ...)"` and `out=$(... awk '...')` strictly within the same control block (never bleeding across `fi`/`done`/`esac`/`else`/`elif`/`}`/`;;` or masking dead branches).
+
+### Changed
+* **POSIX Script Dual Invocation Documentation (`sh` + `bash` `BASH_ENV`) (`.agents/skills/qa-11x-docker-certifier/SKILL.md`, `.agents/skills/qa-11x-architect/references/05-stack-bash-devops.md`, `bash-scripts/README.{md,es.md}`, `docs/02_BUENAS_PRACTICAS_PROGRAMACION_11X.{md,es.md}`, `TESTING.{md,es.md}`):** Documented dual `sh` (POSIX conformance) + `bash` (`kcov` `BASH_ENV` xtrace, since `bash --posix` disables `BASH_ENV`) execution alongside Anti-XXE `<!DOCTYPE coverage ...>` sanitization and shell multiline diff-coverage behavior.
+
 ---
 
 ## [3.17.0] - 2026-12-04

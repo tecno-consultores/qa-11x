@@ -8,6 +8,14 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 
 ## [Unreleased]
 
+### Corregido
+* **Paridad de Literales Multilínea y Heredocs en Sustitución de Comando para `kcov` (`PS4`) (`.agents/scripts/verify_diff_coverage.py`, `.agents/scripts/normalize_kcov_cobertura.py`, `tests/test_verify_diff_coverage.unit.py`, `tests/test_audit_remediation_wave_a.unit.py`):**
+  * Evolucionado `_filter_sh_heredoc_change` a `_filter_sh_non_traceable_lines` con escáner shell fail-closed basado en pila de comillas para literales multilínea `'...'` / `$'...'` (manteniendo exigencia estricta en líneas de apertura no ejecutadas, cadenas multilínea `"..."` con apóstrofes, comillas sin cerrar y cierres con comandos encadenados `;`, `&&`, `|`, `` ` `` o `$(`) y heredocs comillados dentro de `"$(cat <<'EOF' ...)"`.
+  * Añadida reconciliación condicional de hits contra `cov_data` (y paridad en `normalize_kcov_cobertura.py`) para `var=$(cat <<'EOF' ...)` / `var="$(cat <<'EOF' ...)"` y `out=$(... awk '...')` estrictamente dentro del mismo bloque de control (sin cruzar `fi`/`done`/`esac`/`else`/`elif`/`}`/`;;` ni enmascarar ramas muertas).
+
+### Cambiado
+* **Documentación de Invocación Dual para Scripts POSIX (`sh` + `bash` `BASH_ENV`) (`.agents/skills/qa-11x-docker-certifier/SKILL.md`, `.agents/skills/qa-11x-architect/references/05-stack-bash-devops.md`, `bash-scripts/README.{md,es.md}`, `docs/02_BUENAS_PRACTICAS_PROGRAMACION_11X.{md,es.md}`, `TESTING.{md,es.md}`):** Documentada la ejecución dual con `sh` (conformidad POSIX) + `bash` (trazado `BASH_ENV` de `kcov`, ya que `bash --posix` deshabilita `BASH_ENV`) junto con el saneado Anti-XXE de `<!DOCTYPE coverage ...>` y el comportamiento de cobertura diferencial multilínea en `.sh`.
+
 ---
 
 ## [3.17.0] - 2026-12-04

@@ -826,6 +826,151 @@ class TestDiffCoverageAndStandaloneGuards(unittest.TestCase):
         self.assertEqual(adj["a"], ["b"])
         self.assertEqual(adj["b"], ["a"])
 
+    def test_normalize_kcov_reconciles_heredoc_cmd_subst_and_blocks_dead_branch(
+        self,
+    ) -> None:
+        norm = _import_script("normalize_kcov_cobertura")
+        with tempfile.TemporaryDirectory(prefix="qa11x_kcov_hd_cmd_") as tmp:
+            root = Path(tmp)
+            (root / "scripts").mkdir()
+            (root / "scripts" / "hd.sh").write_text(
+                "#!/usr/bin/env bash\n"
+                "prog=$(cat <<'EOF'\n"
+                "BEGIN { x = 1 }\n"
+                "EOF\n"
+                "\n"
+                ")\n"
+                'prog2="$(cat <<-"EOF2"\n'
+                "\tBEGIN { print 'hi' }\n"
+                "\tEOF2\n"
+                ')"\n'
+                'echo "$prog $prog2"\n'
+                'if [ "${FLAG:-0}" = "1" ]; then\n'
+                "  dead=$(cat <<'D'\n"
+                "  never\n"
+                "D\n"
+                ")\n"
+                "fi\n"
+                'echo "after"\n'
+                "f() {\n"
+                "  dead_fn=$(cat <<'DF'\n"
+                "  never_fn\n"
+                "DF\n"
+                ")\n"
+                "}\n"
+                "echo after_fn\n"
+                "case x in\n"
+                "  a)\n"
+                "    dead_case=$(cat <<'DC'\n"
+                "    never_case\n"
+                "DC\n"
+                ") ;;\n"
+                "esac\n"
+                "echo after_case\n"
+                "awk '\n"
+                "  { print $0 }\n"
+                "' /dev/null; echo chained_tail\n"
+                "awk '\n"
+                "  { print $0 }\n"
+                '\' "`echo bt_tail`"\n'
+                'sub="$( (echo a); echo "hi" )"\n'
+                "fake_cmt=$(echo nope) # <<'EOF'\n"
+                'fake_str=$(printf "%s" "<<\'EOF\'")\n'
+                "cat <<'UNCLOSED_DELIM\n"
+                "simple=$(echo ok)\n"
+                "piped=$(cat <<'P'\n"
+                "body\n"
+                "P\n"
+                "| cat)\n"
+                "unclosed=$(cat <<'U'\n"
+                "never_closed\n",
+                encoding="utf-8",
+            )
+            idx = norm._build_repo_index(root)
+            skipped = norm._sq_continuations(idx, "scripts/hd.sh")
+            self.assertIn(3, skipped)
+            self.assertIn(8, skipped)
+            self.assertIn(35, skipped)
+            self.assertNotIn(36, skipped)
+            self.assertIn(38, skipped)
+            self.assertNotIn(39, skipped)
+            self.assertNotIn(50, skipped)
+
+            fl: dict[int, Any] = {
+                2: norm._LineEntry(0, None, None),
+                7: norm._LineEntry(0, None, None),
+                10: norm._LineEntry(2, None, None),
+                11: norm._LineEntry(3, None, None),
+                12: norm._LineEntry(1, None, None),
+                13: norm._LineEntry(0, None, None),
+                18: norm._LineEntry(4, None, None),
+                20: norm._LineEntry(0, None, None),
+                25: norm._LineEntry(5, None, None),
+                28: norm._LineEntry(0, None, None),
+                33: norm._LineEntry(6, None, None),
+                41: norm._LineEntry(0, None, None),
+                42: norm._LineEntry(0, None, None),
+                44: norm._LineEntry(1, None, None),
+                45: norm._LineEntry(0, None, None),
+                49: norm._LineEntry(0, None, None),
+            }
+            norm._reconcile_multiline_hits(idx, {"scripts/hd.sh": fl})
+            self.assertEqual(fl[7].hits, 2)
+            self.assertEqual(fl[2].hits, 2)
+            self.assertEqual(fl[13].hits, 0)
+            self.assertEqual(fl[20].hits, 0)
+            self.assertEqual(fl[28].hits, 0)
+            self.assertEqual(fl[41].hits, 0)
+            self.assertEqual(fl[42].hits, 0)
+            self.assertEqual(fl[45].hits, 0)
+            self.assertEqual(fl[49].hits, 0)
+            # Re-running reconciliation is idempotent when head already has hits > 0
+            norm._reconcile_multiline_hits(idx, {"scripts/hd.sh": fl})
+            self.assertEqual(fl[2].hits, 2)
+            # Unclosed single quote fails closed (does not skip trailing lines)
+            self.assertEqual(
+                norm._compute_sq_continuations(
+                    ["#!/usr/bin/env bash", "echo 'unclosed", "echo alive"]
+                ),
+                set(),
+            )
+
+            # Verify hits>0 on closing ') line is preserved during XML ingest
+            (root / "scripts" / "sq_cmd.sh").write_text(
+                "#!/usr/bin/env bash\n"
+                "out=$(printf 'a\\n' | awk '\n"
+                "  { print $0 }\n"
+                "')\n"
+                "awk '\n"
+                "  { print $0 }\n"
+                "' /dev/null\n",
+                encoding="utf-8",
+            )
+            kcov_dir = root / "kcov_sq"
+            kcov_dir.mkdir()
+            (kcov_dir / "cobertura.xml").write_text(
+                '<coverage><sources><source>/repo</source></sources>'
+                '<packages><package name="sh"><classes>'
+                '<class name="sq" filename="scripts/sq_cmd.sh"><lines>'
+                '<line number="2" hits="0"/>'
+                '<line number="3" hits="0"/>'
+                '<line number="4" hits="3"/>'
+                '<line number="5" hits="1"/>'
+                '<line number="6" hits="0"/>'
+                '<line number="7" hits="0"/>'
+                "</lines></class></classes></package></packages></coverage>\n",
+                encoding="utf-8",
+            )
+            out_sq = root / "sq_out.xml"
+            self.assertEqual(norm.normalize_kcov_reports(root, kcov_dir, out_sq), 0)
+            sq_hits = {
+                int(el.attrib["number"]): int(el.attrib["hits"])
+                for el in ET.fromstring(out_sq.read_text(encoding="utf-8")).findall(
+                    ".//line"
+                )
+            }
+            self.assertEqual(sq_hits, {2: 0, 4: 3, 5: 1})
+
 
 if __name__ == "__main__":
     unittest.main()
