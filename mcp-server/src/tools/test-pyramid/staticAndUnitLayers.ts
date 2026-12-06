@@ -531,6 +531,52 @@ const NODE_TEST_COV_RE = /--test-coverage-(?:lines|branches|functions)[= ]+([0-9
 const KCOV_THRESHOLD_RE = /(?:pct\s*>=\s*|kcov[^\n]*-l\s*\d+,)([0-9.]+)/gi;
 
 const BRANCH_METRIC_RE = /\bbranches\b/i;
+const VITEST_V4_PLUS_PKG_RE = /"vitest"\s*:\s*"(?:\^|~|>=)?(?:[4-9]|\d{2,})\./;
+const VITEST_COVERAGE_BLOCK_RE = /\bcoverage\s*:\s*\{/g;
+const COVERAGE_INCLUDE_KEY_RE = /\binclude\s*:/;
+const COVERAGE_ALL_KEY_RE = /\ball\s*:\s*(?:true|false)\b/;
+
+function extractBalancedBraceBlock(source: string, openBraceIdx: number): string {
+  let depth = 0;
+  for (let i = openBraceIdx; i < source.length; i += 1) {
+    const ch = source[i];
+    if (ch === '{') depth += 1;
+    if (ch === '}') depth -= 1;
+    if (depth === 0) return source.slice(openBraceIdx, i + 1);
+  }
+  return source.slice(openBraceIdx);
+}
+
+function collectVitest4CoverageAudit(
+  pkgJson: string,
+  vitestOnlyConfig: string
+): { readonly evidence: string[]; readonly missingReqs: string[] } {
+  if (!VITEST_V4_PLUS_PKG_RE.test(pkgJson) || vitestOnlyConfig.length === 0) {
+    return { evidence: [], missingReqs: [] };
+  }
+  const blocks: string[] = [];
+  for (const match of vitestOnlyConfig.matchAll(VITEST_COVERAGE_BLOCK_RE)) {
+    blocks.push(extractBalancedBraceBlock(vitestOnlyConfig, match.index + match[0].length - 1));
+  }
+  if (blocks.length === 0) return { evidence: [], missingReqs: [] };
+  const missingReqs: string[] = [];
+  const hasInclude = blocks.some((b) => COVERAGE_INCLUDE_KEY_RE.test(b));
+  const hasRemovedAll = blocks.some((b) => COVERAGE_ALL_KEY_RE.test(b));
+  if (!hasInclude) {
+    missingReqs.push(
+      'Vitest 4+ eliminó coverage.all: declara coverage.include explícito (ej. include: ["src/**/*.{ts,tsx,vue}"]) en vitest.config para no omitir archivos sin tests.'
+    );
+  }
+  if (hasRemovedAll) {
+    missingReqs.push(
+      'Vitest 4+ eliminó la opción coverage.all en vitest.config: reemplázala por coverage.include explícito.'
+    );
+  }
+  return {
+    evidence: missingReqs.length === 0 ? ['Vitest 4+ coverage.include explícito verificado'] : [],
+    missingReqs,
+  };
+}
 
 function hasNumericThresholdAtLeast(content: string, patterns: readonly RegExp[], minVal: number): boolean {
   const entries: Array<{ readonly val: number; readonly min: number }> = [];
@@ -588,11 +634,13 @@ export function evaluateLayer03UnitIsolated(
   }
 
   const pyproject = readMergedConfigFiles(projectPath, files, [PYPROJECT_TOML]);
-  const vitestConfig = readMergedConfigFiles(projectPath, files, [
+  const vitestOnlyConfig = readMergedConfigFiles(projectPath, files, [
     'vitest.config.ts',
     'vitest.config.mts',
     'vitest.config.js',
     'vitest.config.mjs',
+  ]);
+  const jestConfig = readMergedConfigFiles(projectPath, files, [
     'jest.config.ts',
     'jest.config.mts',
     'jest.config.js',
@@ -600,6 +648,7 @@ export function evaluateLayer03UnitIsolated(
     'jest.config.cjs',
     'jest.config.json',
   ]);
+  const vitestConfig = [vitestOnlyConfig, jestConfig].filter(Boolean).join('\n');
   const pkgJson = readMergedConfigFiles(projectPath, files, [PACKAGE_JSON]);
   const makefile = readMergedConfigFiles(projectPath, files, [MAKEFILE_NAME]);
   const composer = readMergedConfigFiles(projectPath, files, [COMPOSER_JSON]);
@@ -626,15 +675,22 @@ export function evaluateLayer03UnitIsolated(
     polyglotBuild,
   });
 
+  const vitest4Audit = collectVitest4CoverageAudit(pkgJson, vitestOnlyConfig);
   const detected: string[] = [];
   if (unitFiles.length > 0) detected.push(`${unitFiles.length} archivos de pruebas unitarias`);
   if (threshold95) detected.push('Umbral de cobertura >= 95% configurado');
+  detected.push(...vitest4Audit.evidence);
 
-  const { status, missingReqs } = determineUnitStatus(
+  const unitEval = determineUnitStatus(
     unitFiles.length > 0,
     threshold95,
     orphans.length
   );
+  const missingReqs = [...unitEval.missingReqs, ...vitest4Audit.missingReqs];
+  const status: PyramidLayerStatus =
+    vitest4Audit.missingReqs.length > 0 && unitEval.status === STATUS_COVERED
+      ? STATUS_PARTIAL
+      : unitEval.status;
 
   return {
     layer_number: 3,

@@ -1572,4 +1572,105 @@ def create_item(): pass
     const l05Partial = evaluateLayer05ContractFuzzing(phpOnlyDir, ['routes/api.php', 'contracts/api.spec.yaml'], ['php']);
     expect(l05Partial.status).toBe('PARTIAL');
   });
+
+  it('audits Vitest 4+ coverage.include and flags removed coverage.all without false positives on Vitest 3', () => {
+    const v4MissingInc = path.join(tmpDir, 'vitest4-missing-include');
+    fs.mkdirSync(path.join(v4MissingInc, 'tests'), { recursive: true });
+    fs.writeFileSync(
+      path.join(v4MissingInc, 'package.json'),
+      JSON.stringify({ devDependencies: { vitest: '^4.1.12' } }),
+      'utf-8'
+    );
+    fs.writeFileSync(
+      path.join(v4MissingInc, 'vitest.config.ts'),
+      `export default { test: { include: ['tests/**/*.unit.ts'], coverage: { provider: 'v8', all: true, thresholds: { lines: 95, branches: 95 } } } };`,
+      'utf-8'
+    );
+    const l03Missing = evaluateLayer03UnitIsolated(
+      v4MissingInc,
+      ['package.json', 'vitest.config.ts', 'tests/app.unit.ts'],
+      ['node-backend'],
+      []
+    );
+    expect(l03Missing.status).toBe('PARTIAL');
+    expect(l03Missing.missing_requirements.some((m) => m.includes('coverage.include'))).toBe(true);
+    expect(l03Missing.missing_requirements.some((m) => m.includes('opción coverage.all'))).toBe(true);
+
+    const v4Clean = path.join(tmpDir, 'vitest4-clean');
+    fs.mkdirSync(path.join(v4Clean, 'tests'), { recursive: true });
+    fs.writeFileSync(
+      path.join(v4Clean, 'package.json'),
+      JSON.stringify({ devDependencies: { vitest: '^4.1.12' } }),
+      'utf-8'
+    );
+    fs.writeFileSync(
+      path.join(v4Clean, 'vitest.config.ts'),
+      `export default { test: { coverage: { provider: 'v8', include: ['src/**/*.ts'], thresholds: { lines: 95 } } } };`,
+      'utf-8'
+    );
+    const l03Clean = evaluateLayer03UnitIsolated(
+      v4Clean,
+      ['package.json', 'vitest.config.ts', 'tests/app.unit.ts'],
+      ['node-backend'],
+      []
+    );
+    expect(l03Clean.status).toBe('COVERED');
+    expect(l03Clean.detected_evidence).toContain('Vitest 4+ coverage.include explícito verificado');
+
+    const v4NoCovBlock = path.join(tmpDir, 'vitest4-nocov');
+    fs.mkdirSync(v4NoCovBlock, { recursive: true });
+    fs.writeFileSync(
+      path.join(v4NoCovBlock, 'package.json'),
+      JSON.stringify({ devDependencies: { vitest: '^4.1.12' } }),
+      'utf-8'
+    );
+    fs.writeFileSync(path.join(v4NoCovBlock, 'vitest.config.ts'), `export default { test: {} };`, 'utf-8');
+    const l03NoCov = evaluateLayer03UnitIsolated(
+      v4NoCovBlock,
+      ['package.json', 'vitest.config.ts', 'tests/app.unit.ts'],
+      ['node-backend'],
+      []
+    );
+    expect(l03NoCov.missing_requirements.some((m) => m.includes('Vitest 4+'))).toBe(false);
+
+    const v4Unclosed = path.join(tmpDir, 'vitest4-unclosed');
+    fs.mkdirSync(v4Unclosed, { recursive: true });
+    fs.writeFileSync(
+      path.join(v4Unclosed, 'package.json'),
+      JSON.stringify({ devDependencies: { vitest: '^4.1.12' } }),
+      'utf-8'
+    );
+    fs.writeFileSync(
+      path.join(v4Unclosed, 'vitest.config.ts'),
+      `export default { test: { coverage: { thresholds: { lines: 95 }`,
+      'utf-8'
+    );
+    const l03Unclosed = evaluateLayer03UnitIsolated(
+      v4Unclosed,
+      ['package.json', 'vitest.config.ts', 'tests/app.unit.ts'],
+      ['node-backend'],
+      []
+    );
+    expect(l03Unclosed.missing_requirements.some((m) => m.includes('coverage.include'))).toBe(true);
+
+    const v3Legacy = path.join(tmpDir, 'vitest3-legacy');
+    fs.mkdirSync(v3Legacy, { recursive: true });
+    fs.writeFileSync(
+      path.join(v3Legacy, 'package.json'),
+      JSON.stringify({ devDependencies: { vitest: '^3.2.7' } }),
+      'utf-8'
+    );
+    fs.writeFileSync(
+      path.join(v3Legacy, 'vitest.config.ts'),
+      `export default { test: { coverage: { provider: 'v8', thresholds: { lines: 95 } } } };`,
+      'utf-8'
+    );
+    const l03V3 = evaluateLayer03UnitIsolated(
+      v3Legacy,
+      ['package.json', 'vitest.config.ts', 'tests/app.unit.ts'],
+      ['node-backend'],
+      []
+    );
+    expect(l03V3.status).toBe('COVERED');
+  });
 });

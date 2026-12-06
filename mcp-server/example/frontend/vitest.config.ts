@@ -11,7 +11,7 @@ export default defineConfig({
       provider: 'v8',
       reporter: ['text', 'lcov'],
       include: ['src/**/*.{ts,vue}'],
-      exclude: ['src/**/*.unit.ts'],
+      exclude: ['src/**/*.unit.ts', 'src/main.ts'],
       thresholds: {
         lines: 95,
         functions: 95,

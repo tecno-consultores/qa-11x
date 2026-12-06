@@ -122,7 +122,7 @@ services:
         exec pnpm --silent exec vite preview --host 0.0.0.0 --port 5173
 
   qa-e2e:
-    image: mcr.microsoft.com/playwright:v1.52.0-noble@sha256:a021500a801bab0611049217ffad6b9697d827205c15babb86a53bc1a61c02d5
+    image: mcr.microsoft.com/playwright:v1.65.2-noble@sha256:d25b33f3d4d72b7cdc149823ebe8ced8df5d9cd2ceb543cfc92e1bfac071d2e5
     profiles:
       - e2e
     mem_limit: 4g

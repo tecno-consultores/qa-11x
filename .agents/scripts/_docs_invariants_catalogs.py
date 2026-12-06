@@ -85,6 +85,11 @@ _TESTING_S4_TESTS_RE = re.compile(
     r"\*\*(\d+)\*\*\s+(?:Vitest tests across|pruebas Vitest distribuidas en)\s+"
     r"\*\*(\d+)\s+(?:Vitest suites|suites Vitest)\*\*"
 )
+_TESTING_S4_COV_SPLIT_RE = re.compile(
+    r"\*\*(\d+(?:\.\d+)%)\s+(?:line /|de cobertura de líneas /)\s+"
+    r"(\d+(?:\.\d+)%)\s+(?:statement coverage and|de sentencias y)\s+"
+    r"(\d+(?:\.\d+)%)\s+(?:branch coverage|de cobertura de ramas)\*\*"
+)
 _TESTING_S4_COV_RE = re.compile(
     r"\*\*(\d+(?:\.\d+)%)\s+(?:line/statement coverage and|"
     r"de cobertura de líneas/sentencias y)\s+"
@@ -707,16 +712,26 @@ def _extract_s2_metrics(text: str) -> dict[str, str]:
     return out
 
 
+def _extract_s4_cov(text: str, out: dict[str, str]) -> None:
+    sm = _TESTING_S4_COV_SPLIT_RE.search(text)
+    if sm:
+        out["lines"] = sm.group(1)
+        out["statements"] = sm.group(2)
+        out["branches"] = sm.group(3)
+        return
+    cm = _TESTING_S4_COV_RE.search(text)
+    if cm:
+        out["lines"] = cm.group(1)
+        out["branches"] = cm.group(2)
+
+
 def _extract_s4_metrics(text: str) -> dict[str, str]:
     out: dict[str, str] = {}
     tm = _TESTING_S4_TESTS_RE.search(text)
     if tm:
         out["tests"] = tm.group(1)
         out["suites"] = tm.group(2)
-    cm = _TESTING_S4_COV_RE.search(text)
-    if cm:
-        out["lines"] = cm.group(1)
-        out["branches"] = cm.group(2)
+    _extract_s4_cov(text, out)
     fm = _TESTING_S4_FUNCS_RE.search(text)
     if fm:
         out["functions"] = fm.group(1)
@@ -725,11 +740,16 @@ def _extract_s4_metrics(text: str) -> dict[str, str]:
 
 def _compare_s2_s4(rel: str, s2: dict[str, str], s4: dict[str, str]) -> list[str]:
     errors: list[str] = []
-    if s2.get("statements") and s2.get("lines") and s2["statements"] != s2["lines"]:
+    if (
+        "statements" not in s4
+        and s2.get("statements")
+        and s2.get("lines")
+        and s2["statements"] != s2["lines"]
+    ):
         errors.append(
             f"{rel}: §2 Statements ({s2['statements']}) != Lines ({s2['lines']})."
         )
-    for key in ("tests", "suites", "lines", "branches", "functions"):
+    for key in ("tests", "suites", "statements", "lines", "branches", "functions"):
         v2, v4 = s2.get(key), s4.get(key)
         if v2 and v4 and v2 != v4:
             errors.append(f"{rel}: desfase §2 vs §4 en {key} ({v2} != {v4}).")

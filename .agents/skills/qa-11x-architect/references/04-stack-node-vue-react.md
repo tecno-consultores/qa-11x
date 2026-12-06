@@ -39,7 +39,7 @@ This reference provides technical rules, testing conventions, and ephemeral Dock
 Flow: `ESLint + SonarJS + vue-tsc/tsc` -> `Vitest (.unit.ts >= 95%)` -> `Stryker (MSI >= 80%)` -> `Playwright + @axe-core` -> `Karate HTTP/Edge/OSHP`.
 
 - **Unit Tests:** `src/**/*.unit.{ts,tsx}` (Vitest + `@vitest/coverage-v8`, `--max-warnings 0`, hermetic `globalThis.fetch` mocks, zero Playwright/network).
-- **E2E / A11y:** `e2e/**/*.e2e.ts` in Playwright (`mcr.microsoft.com/playwright:v1.52.0-noble`) + `@axe-core/playwright` (DOM, Anti-JSDOM geometry, WCAG 2.1 AA).
+- **E2E / A11y:** `e2e/**/*.e2e.ts` in Playwright (`mcr.microsoft.com/playwright:v1.65.2-noble`) + `@axe-core/playwright` (DOM, Anti-JSDOM geometry, WCAG 2.1 AA).
 - **UI BDD:** `test/ui_business_flow.feature` in `sinfallas/karatelabs:2.1.4` (no Chromium) certifying `http://ui-prod:8080`, SPA/SSG routes, OSHP headers, and XML/SEO (`* string xmlText = response`).
 - **Zero-Orphan & Anti-Silo UI Invariants (`Rule Zero`):**
   1. Every `.vue`, `.tsx`, `.jsx`, `.svelte`, and Angular `*.component.ts` (including Next.js App Router `app/**/page.tsx`, SvelteKit `src/routes/**/+page.svelte`, and Nuxt root `pages/`/`components/`; framework shells `layout.tsx`/`loading.tsx`/`error.tsx`/`not-found.tsx`/`+layout.svelte`/`+error.svelte`/`app.vue`/`error.vue`/`layouts/*.vue` exempt) needs a dedicated unit spec (`verify_zero_orphan_vue_components.py` / `certify_11x_gate`). Verify API route parity — including Express.js, Fastify (`register(plugin, { prefix })`, inline `register`, `export const autoPrefix`, `FastifyInstance`, multiline `fastify.route({ method, url })`, `@fastify/helmet` OSHP, `@fastify/swagger` fallback, `preHandler`/`onRequest` guards; excludes dynamic non-literal prefixes and test `fastify.inject(...)`), NestJS (`setGlobalPrefix`, `@Controller({ path, version })`, `@Version`), Koa (`@koa/router`), Hono HTTP/OpenAPI (`app.route`, `app.basePath`, `app.openapi(createRoute(...))`, excluding Hono RPC `hc<AppType>()`), Nuxt Nitro (`server/api/**`, `server/routes/**`, `$fetch`/`useFetch`/`useLazyFetch`), Next.js `app/**/route.ts`, SvelteKit `src/routes/**/+server.ts`, and Angular `HttpClient` (`http.get<T>` / `httpClient.get<T>`) — via `verify_no_orphan_api_endpoints.py` (`_api_parity_web_frameworks.py`). Under `QA-SSR-HYDRATION-01`, avoid pre-hydration client branching or unguarded browser globals in Vue/Nuxt (`pages/**/*.vue` without `onMounted`/`import.meta.client`), JSX ternaries, and Svelte `{#if}` (`svelte.config.*` / `next.config.*` / `nuxt.config.*` / `@angular/ssr`); exclude `.nuxt` from AST/clean hygiene and detect `NUXT_PUBLIC_*` secret leaks in Vibe-Rescue.
@@ -109,7 +109,7 @@ if (typeof globalThis.localStorage?.clear !== 'function') {
 ```
 
 ### `Makefile` Targets (Frontend & Node.js — Non-Root `ui-e2e`, `QA-PLAYWRIGHT-PIN-01` & Post-Deploy PSI)
-Pin exact `@playwright/test`/`playwright` (`"1.52.0"`) matching `mcr.microsoft.com/playwright:vX.Y.Z-noble` (`QA-PLAYWRIGHT-PIN-01`). Run containers non-root (`$(QA_UID):$(QA_GID)`, `HOME=/tmp`) preferring local `./node_modules/.bin/{playwright,lhci}`:
+Pin exact `@playwright/test`/`playwright` (`"1.65.2"`) matching `mcr.microsoft.com/playwright:vX.Y.Z-noble` (`QA-PLAYWRIGHT-PIN-01`). Run containers non-root (`$(QA_UID):$(QA_GID)`, `HOME=/tmp`) preferring local `./node_modules/.bin/{playwright,lhci}`:
 ```makefile
 .PHONY: build-ui qa-lint qa-unit qa-orphans qa-mutation qa-bdd qa-e2e qa-perf qa-psi qa-all clean-cache clean qa-clean
 

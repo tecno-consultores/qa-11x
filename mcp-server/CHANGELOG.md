@@ -8,7 +8,11 @@ All notable changes to the `@sinfallas/mcp-qa-11x` npm package and MCP server ar
 
 ## [Unreleased]
 
+### Added
+- **Vitest 4+ `coverage.include` / `coverage.all` Audit Check in `audit_test_pyramid_gaps` (`src/tools/test-pyramid/staticAndUnitLayers.ts`, `tests/test-pyramid-auditor.unit.ts`):** Added Layer-03 inspection of the balanced `coverage: { ... }` block in `vitest.config.*` when `vitest >= 4` is declared, flagging missing `coverage.include` or obsolete `coverage.all` options (`COVERED → PARTIAL`) with zero false positives on Vitest 3 / Jest.
+
 ### Changed
+- **Clean-Room Example Stack Modernization & Playwright `1.65.2` (`example/docker-compose.qa.yml`, `example/frontend/{package.json,pnpm-lock.yaml,vitest.config.ts}`):** Upgraded the clean-room frontend fixture to ESLint 10 (`10.16.0`), Vitest 4 (`4.1.12` + `coverage.exclude: ['src/main.ts']`), Vite `6.4.6`, Stryker `10.1.1`, `@playwright/test` `1.65.2`, `@axe-core/playwright` `4.14.1`, and multi-arch `mcr.microsoft.com/playwright:v1.65.2-noble` digest (`CVE-2025-59288`).
 - **ESLint 10 Dev Toolchain Migration (`package.json`, `pnpm-lock.yaml`, `src/`, `tests/`):** Upgraded `eslint` (`10.16.0`), `@eslint/js` (`10.0.1`), and `eslint-plugin-security` (`4.2.1`) achieving 0 vulnerabilities and 0 deprecated packages in `pnpm audit`, and fixed 15 ESLint 10 `no-useless-assignment` and `preserve-caught-error` findings.
 
 ## [3.17.1] - 2026-12-06

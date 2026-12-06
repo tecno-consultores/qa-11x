@@ -1513,6 +1513,33 @@ class TestVerifyDocsInvariants(unittest.TestCase):
                 )
             )
 
+            # 5. Formato desglosado Vitest 4 (line / statement distintos)
+            split_en = _en_doc(
+                stmts="98.96%", s2_ln="99.79%", s4_ln="99.79%"
+            ).replace(
+                "99.79% line/statement coverage",
+                "99.79% line / 98.96% statement coverage",
+            )
+            split_es = _es_doc(
+                stmts="98.96%", s2_ln="99.79%", s4_ln="99.79%"
+            ).replace(
+                "99.79% de cobertura de líneas/sentencias",
+                "99.79% de cobertura de líneas / 98.96% de sentencias",
+            )
+            (root / "TESTING.md").write_text(split_en, encoding="utf-8")
+            (root / "TESTING.es.md").write_text(split_es, encoding="utf-8")
+            self.assertEqual(verify_docs.check_testing_scoreboard_consistency(root), [])
+
+            (root / "TESTING.md").write_text(
+                split_en.replace("98.96% statement", "98.00% statement"),
+                encoding="utf-8",
+            )
+            split_errs = verify_docs.check_testing_scoreboard_consistency(root)
+            self.assertIn(
+                "TESTING.md: desfase §2 vs §4 en statements (98.96% != 98.00%).",
+                split_errs,
+            )
+
     def test_consumer_mode_universal_invariants_warnings_and_historical_links(
         self,
     ) -> None:

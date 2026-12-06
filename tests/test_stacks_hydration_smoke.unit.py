@@ -280,7 +280,7 @@ class TestStacksHydrationSmoke(unittest.TestCase):
         )
         compose = (fe_dir / "docker-compose.qa.yml").read_text(encoding="utf-8")
         for expected_tok in (
-            "mcr.microsoft.com/playwright:v1.52.0-noble",
+            "mcr.microsoft.com/playwright:v1.65.2-noble",
             "nginxinc/nginx-unprivileged",
             "qa-frontend",
             ":8080",
@@ -291,7 +291,7 @@ class TestStacksHydrationSmoke(unittest.TestCase):
         self.assertNotIn("qa-vue3", compose)
 
         pkg = json.loads((fe_dir / "package.json.example").read_text(encoding="utf-8"))
-        self.assertEqual(pkg["devDependencies"]["@playwright/test"], "1.52.0")
+        self.assertEqual(pkg["devDependencies"]["@playwright/test"], "1.65.2")
         self.assertIn("lighthouserc.cjs", pkg["scripts"]["test:perf"])
         self.assertNotIn("pnpm", pkg, f"Clave obsoleta package.json#pnpm en {fe}")
 

@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0.0",
   "blueprint_version": "3.17.1",
-  "generated_at_utc": "2026-12-06T12:17:30Z",
+  "generated_at_utc": "2026-12-06T12:44:03Z",
   "repository": "tecno-consultores/qa-11x",
   "default_branch": "main",
   "raw_base_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main",
@@ -900,7 +900,7 @@
           "path": "react-frontend/docker-compose.qa.yml",
           "target_name": "docker-compose.qa.yml",
           "merge_strategy": "copy_if_missing_or_update_qa",
-          "sha256": "34803383742a1cd73f2a999c610aca1aaf9f59b6441d575ff5c2c74f49e92f87",
+          "sha256": "61d6808af471a392dcad03cf53e0849bd852e18da8e6f96aafc19ffc6c49b1a3",
           "size_bytes": 5962
         },
         {
@@ -956,7 +956,7 @@
           "path": "react-frontend/package.json.example",
           "target_name": "package.json",
           "merge_strategy": "surgical_merge",
-          "sha256": "1f623b6bbc8567742cb60e3b0e1e216544ec764fec132f7c3ea8ab0ddfdf93bd",
+          "sha256": "587a79551f07456cd133a0269a6ebc0b91a766290ff12cb08466fca638d7bae6",
           "size_bytes": 2173
         },
         {
@@ -1172,7 +1172,7 @@
           "path": "vue3/docker-compose.qa.yml",
           "target_name": "docker-compose.qa.yml",
           "merge_strategy": "copy_if_missing_or_update_qa",
-          "sha256": "5c8167cf9cc3bbe1bd0308c0e13fc664b6f2217bb0444893c433784b02a13b6e",
+          "sha256": "a450439dce0fd4d90cd84d909300f544eb1f553cc3f597a5e22e27754117cafa",
           "size_bytes": 5938
         },
         {
@@ -1228,7 +1228,7 @@
           "path": "vue3/package.json.example",
           "target_name": "package.json",
           "merge_strategy": "surgical_merge",
-          "sha256": "ca6eca1675c6cebe2fece410d464914faecba24b8c2629cf6b8dfdc8935ac29d",
+          "sha256": "b2684cdbb8c5d8d76ad3b3681f4445ea43d64283533062eb9ae5730d0111c522",
           "size_bytes": 2009
         },
         {
@@ -1493,8 +1493,8 @@
       "path": ".agents/scripts/_docs_invariants_catalogs.py",
       "target_name": ".agents/scripts/_docs_invariants_catalogs.py",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "e43485942b066686a8448241816232f90f44881ec5e1a458d393b1ba03724845",
-      "size_bytes": 54607
+      "sha256": "d90283642574b5b44af84c9f4a7e35296d1dc3a6b9323492eaf4bb8b8898fa60",
+      "size_bytes": 55220
     },
     {
       "path": ".agents/scripts/_docs_invariants_config.py",
@@ -1724,7 +1724,7 @@
       "path": ".agents/skills/qa-11x-architect/references/04-stack-node-vue-react.md",
       "target_name": ".agents/skills/qa-11x-architect/references/04-stack-node-vue-react.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "39780b03fb786a3d1086c38b56aa556f5acbfcc878a9a3bf9414f9353799319a",
+      "sha256": "2e863a6f6c1301388046146d1b72ac8914c5769fd29ad5ab9167fa858aa5a8bc",
       "size_bytes": 23226
     },
     {
@@ -1850,7 +1850,7 @@
       "path": ".agents/skills/qa-11x-screenplay-builder/SKILL.md",
       "target_name": ".agents/skills/qa-11x-screenplay-builder/SKILL.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "1dc6d36a50cf1b51e1c08e42ac0678478ad24a8ff0a631f81bfd07b56b529139",
+      "sha256": "57cdb2a35b756cb24d298ff3ef843204c16edeb6e5099d249a97e15c803cb3c3",
       "size_bytes": 12070
     },
     {
@@ -1969,14 +1969,14 @@
       "path": "SECURITY.es.md",
       "target_name": "SECURITY.es.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "a229ad457fc0b64640473c6902d96f2571ffb3999b2f0555ec0e2f1354dc9095",
+      "sha256": "1c39bb3d7e128f6e231f0640a5f5d536217ac6a2893dd44aba90d8dc04fdb6c4",
       "size_bytes": 43913
     },
     {
       "path": "SECURITY.md",
       "target_name": "SECURITY.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "42dece50fd506408016fc3f04ef7bc8f37e068a273127688fd071df821054757",
+      "sha256": "ee8c6fa6951a3e05158f39912d528bfca3908bfd6c3ae98847ad4e28f49a2e66",
       "size_bytes": 40108
     },
     {
@@ -1997,7 +1997,7 @@
       "path": "catalogs/skillsllm-manifest.json",
       "target_name": "catalogs/skillsllm-manifest.json",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "d544c835b1ff7c7ff18239c21fd9dae8226b23bddf3cd785dd3e450c1b6583f7",
+      "sha256": "2d7a2f55e0236cbda0f8e98d7cb93b3dfbc51d86e21e9b5a3b5f737ea1fa4f82",
       "size_bytes": 12176
     },
     {

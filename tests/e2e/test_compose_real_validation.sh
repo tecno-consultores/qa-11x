@@ -45,7 +45,7 @@ echo "🌐 [Compose Real 3/3] Verificando mcp-server/example/ (frontend lint/uni
 EX_DIR="${REPO_ROOT}/mcp-server/example"
 EX_PROJ="qa11x_real_ex_$$"
 NODE_IMG="${QA_NODE_IMAGE:-sinfallas/base-node-ionic:26@sha256:4d5e0875682fc64f5063940093a24c422968662fe79a4555fb42fd4ecf1686a4}"
-PW_IMG="${QA_PLAYWRIGHT_IMAGE:-mcr.microsoft.com/playwright:v1.52.0-noble@sha256:a021500a801bab0611049217ffad6b9697d827205c15babb86a53bc1a61c02d5}"
+PW_IMG="${QA_PLAYWRIGHT_IMAGE:-mcr.microsoft.com/playwright:v1.65.2-noble@sha256:d25b33f3d4d72b7cdc149823ebe8ced8df5d9cd2ceb543cfc92e1bfac071d2e5}"
 
 cleanup_ex() {
   docker compose -p "${EX_PROJ}" --project-directory "${EX_DIR}" -f "${EX_DIR}/docker-compose.qa.yml" --profile "*" down -v --remove-orphans >/dev/null 2>&1 ||

@@ -3,7 +3,7 @@
 // Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)
 //
 // Real Playwright + Axe WCAG 2.1 AA browser E2E verification for impactExplorerRenderer.ts.
-// Runs inside mcr.microsoft.com/playwright:v1.52.0-noble against real rendered HTML at 1280x720.
+// Runs inside mcr.microsoft.com/playwright:v1.65.2-noble against real rendered HTML at 1280x720.
 
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
