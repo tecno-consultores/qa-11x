@@ -349,7 +349,7 @@ export function checkIgnoredTestsParity(
     ...(subRel && !subRel.startsWith('..') ? ['--', subRel] : []),
   ];
 
-  let statusOut = '';
+  let statusOut: string;
   try {
     statusOut = String(
       execFileSyncFn(GIT_CMD, statusArgs, {

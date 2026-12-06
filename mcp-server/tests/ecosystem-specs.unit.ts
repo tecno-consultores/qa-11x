@@ -4335,7 +4335,6 @@ describe('Tool #20 analyze_ecosystem_specs & Zero-Footprint Multi-Project Revers
     if (deferredClipboardResolve) {
       const resolveFn: () => void = deferredClipboardResolve;
       resolveFn();
-      deferredClipboardResolve = null;
     }
     await Promise.resolve();
     expect(staleBtn?.textContent).toBe('Copiar reporte de impacto (Markdown)');

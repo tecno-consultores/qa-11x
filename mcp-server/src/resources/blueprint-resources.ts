@@ -90,7 +90,7 @@ export class BlueprintResources {
     const promptEntry =
       manifest.agent_governance_files.find((f) => f.path === preferredPath) ??
       manifest.agent_governance_files.find((f) => f.path === 'AI_MASTER_PROMPT.md');
-    let content = '';
+    let content: string;
     if (promptEntry) {
       content = await this.fetcher.fetchFileContent(promptEntry.path, promptEntry.sha256);
     } else {
@@ -118,7 +118,7 @@ export class BlueprintResources {
     const enSecRef = manifest.agent_governance_files.find((f) =>
       f.path.endsWith('02-security-disa-owasp-22.md')
     );
-    let content = '';
+    let content: string;
     if (esSecRef) {
       content = await this.fetcher.fetchFileContent(esSecRef.path, esSecRef.sha256);
     } else if (enSecRef) {
@@ -149,7 +149,7 @@ export class BlueprintResources {
       f.path.endsWith(POSTGRES_EN_REF_SUFFIX)
     );
 
-    let content = '';
+    let content: string;
     if (esDocRef) {
       content = await this.fetcher.fetchFileContent(esDocRef.path, esDocRef.sha256);
     } else if (enRlsRef) {
@@ -211,7 +211,7 @@ export class BlueprintResources {
 
     const esTargetPath = esFile?.path ?? readmeEsPath;
     const esTargetSha = esFile?.sha256 ?? stackDef.readme_es_sha256;
-    let content = '';
+    let content: string;
     if (effectiveLang === 'es' && esTargetPath && esTargetSha) {
       try {
         content = await this.fetcher.fetchFileContent(esTargetPath, esTargetSha);
@@ -271,7 +271,7 @@ export class BlueprintResources {
     const taskEntry = manifest.agent_governance_files.find(
       (f) => f.path === '.agents/ACTIVE_TASK.md.example'
     );
-    let rawContent = '';
+    let rawContent: string;
     if (taskEntry) {
       rawContent = await this.fetcher.fetchFileContent(taskEntry.path, taskEntry.sha256);
     } else {

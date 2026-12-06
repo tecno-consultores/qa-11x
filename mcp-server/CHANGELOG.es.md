@@ -8,6 +8,9 @@ Todos los cambios notables en el paquete npm y servidor MCP `@sinfallas/mcp-qa-1
 
 ## [Unreleased]
 
+### Cambiado
+- **Migración del Toolchain de Desarrollo a ESLint 10 (`package.json`, `pnpm-lock.yaml`, `src/`, `tests/`):** Actualizados `eslint` (`10.16.0`), `@eslint/js` (`10.0.1`) y `eslint-plugin-security` (`4.2.1`) logrando 0 vulnerabilidades y 0 paquetes deprecados en `pnpm audit`, y corregidos 15 hallazgos de ESLint 10 (`no-useless-assignment` y `preserve-caught-error`).
+
 ## [3.17.1] - 2026-12-06
 
 ### Seguridad

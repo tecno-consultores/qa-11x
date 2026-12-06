@@ -394,7 +394,7 @@ async function trySubmitEvolutionViaGh(
     return { mode: 'none', remoteUrl: null, ghAuthenticated: false };
   }
 
-  let isExternalConsumerRepo = false;
+  let isExternalConsumerRepo: boolean;
   try {
     const { stdout: remotes } = await execRunner('git', ['remote', '-v'], { cwd, shell: false, timeout: 5000 });
     isExternalConsumerRepo = remotes.trim().length > 0 && !UPSTREAM_REPO_REMOTE_RE.test(remotes);

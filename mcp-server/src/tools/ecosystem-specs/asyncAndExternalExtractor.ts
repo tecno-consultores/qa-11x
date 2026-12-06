@@ -185,7 +185,7 @@ function collectExternalHttpIntegrations(
   const byHost = new Map<string, { paths: Set<string>; file: string; line: number }>();
   for (const call of consumerCalls) {
     if (!call.is_external) continue;
-    let host = 'external-http';
+    let host: string;
     try {
       host = new URL(call.raw_url).hostname.toLowerCase();
     } catch {
@@ -226,7 +226,7 @@ function collectManifestSdkIntegrations(project: DiscoveredProject): ExternalInt
   for (const manifest of POLYGLOT_MANIFEST_FILES) {
     const full = path.join(project.absPath, manifest);
     if (!isSafeRegularFile(full)) continue;
-    let raw = '';
+    let raw: string;
     try {
       raw = fs.readFileSync(full, UTF8_ENCODING).toLowerCase();
     } catch (err: unknown) {

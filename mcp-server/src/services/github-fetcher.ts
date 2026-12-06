@@ -354,7 +354,8 @@ export class GitHubFetcher {
       const fallback = this.readCachedManifest(cachedManifestPath);
       if (fallback) return fallback;
       throw new Error(
-        `Fallo al obtener manifest.json y no existe copia en caché local: ${err instanceof Error ? err.message : String(err)}`
+        `Fallo al obtener manifest.json y no existe copia en caché local: ${err instanceof Error ? err.message : String(err)}`,
+        { cause: err }
       );
     }
   }

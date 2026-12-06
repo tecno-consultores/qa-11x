@@ -968,7 +968,7 @@ describe('QA-11X v3.9.0 — Compliance Audit, AST Auto-Build, OpenCode, Email Te
     ];
     for (const [rel, expectedGitIgnored] of candidateFiles) {
       fs.writeFileSync(path.join(qDir, rel), `SECRET_KEY=${fakeSk}\n`, 'utf-8'); // # qa-secret-fixture-ok
-      let actualGitIgnored = false;
+      let actualGitIgnored: boolean;
       try {
         execFileSync('/usr/bin/git', ['-C', qDir, 'check-ignore', '-q', rel], { env: gitEnv });
         actualGitIgnored = true;

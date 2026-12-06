@@ -52,7 +52,7 @@ function joinRootPrefix(root: string, item: string): string {
 }
 
 function extractBoundaryRuleList(parsed: unknown): BoundaryRuleEntry[] {
-  let rawList: unknown[] = [];
+  let rawList: unknown[];
   if (Array.isArray(parsed)) {
     rawList = parsed;
   } else if (typeof parsed === 'object' && parsed !== null) {

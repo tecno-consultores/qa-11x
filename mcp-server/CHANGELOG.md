@@ -8,6 +8,9 @@ All notable changes to the `@sinfallas/mcp-qa-11x` npm package and MCP server ar
 
 ## [Unreleased]
 
+### Changed
+- **ESLint 10 Dev Toolchain Migration (`package.json`, `pnpm-lock.yaml`, `src/`, `tests/`):** Upgraded `eslint` (`10.16.0`), `@eslint/js` (`10.0.1`), and `eslint-plugin-security` (`4.2.1`) achieving 0 vulnerabilities and 0 deprecated packages in `pnpm audit`, and fixed 15 ESLint 10 `no-useless-assignment` and `preserve-caught-error` findings.
+
 ## [3.17.1] - 2026-12-06
 
 ### Security

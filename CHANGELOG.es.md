@@ -8,6 +8,9 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 
 ## [Unreleased]
 
+### Cambiado
+* **Migración del Toolchain de Desarrollo a ESLint 10 en `mcp-server` (`mcp-server/package.json`, `mcp-server/pnpm-lock.yaml`, `mcp-server/src/`, `mcp-server/tests/`):** Actualizados `eslint` (`9.39.5 → 10.16.0`), `@eslint/js` (`9.39.5 → 10.0.1`) y `eslint-plugin-security` (`3.0.1 → 4.2.1`) para eliminar la última alerta de paquete deprecado en Socket (`0` vulnerabilidades y `0` paquetes deprecados en `pnpm audit`), y corregidos 15 nuevos hallazgos de ESLint 10 (`no-useless-assignment` y `preserve-caught-error` con `{ cause: err }` en `github-fetcher.ts`).
+
 ---
 
 ## [3.17.1] - 2026-12-06

@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+### Changed
+* **ESLint 10 Dev Toolchain Migration in `mcp-server` (`mcp-server/package.json`, `mcp-server/pnpm-lock.yaml`, `mcp-server/src/`, `mcp-server/tests/`):** Upgraded `eslint` (`9.39.5 → 10.16.0`), `@eslint/js` (`9.39.5 → 10.0.1`), and `eslint-plugin-security` (`3.0.1 → 4.2.1`) to clear the final deprecated-package advisory in Socket (`0` vulnerabilities and `0` deprecated packages in `pnpm audit`), and resolved 15 new ESLint 10 lint findings (`no-useless-assignment` and `preserve-caught-error` with `{ cause: err }` in `github-fetcher.ts`).
+
 ---
 
 ## [3.17.1] - 2026-12-06

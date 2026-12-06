@@ -84,7 +84,7 @@ export async function auditTestPyramidGaps(
 
   const files = collectProjectFiles(resolvedPath);
 
-  let detectedStacks: StackName[] = [];
+  let detectedStacks: StackName[];
   if (stackFilter) {
     detectedStacks = [stackFilter];
   } else {

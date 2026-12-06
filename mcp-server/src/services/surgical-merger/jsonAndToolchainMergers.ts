@@ -445,7 +445,7 @@ export function mergeComposerJsonContent(
       };
     }
   }
-  let exampleObj: Record<string, unknown> = {};
+  let exampleObj: Record<string, unknown>;
   try {
     exampleObj = JSON.parse(exampleContent) as Record<string, unknown>;
   } catch (err: unknown) {
