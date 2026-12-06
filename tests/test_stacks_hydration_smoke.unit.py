@@ -506,6 +506,29 @@ class TestStacksHydrationSmoke(unittest.TestCase):
             ).exists()
         )
 
+        db_refs = (
+            REPO_ROOT
+            / ".agents"
+            / "skills"
+            / "qa-11x-architect"
+            / "references"
+            / "03-stack-python-fastapi.md",
+            REPO_ROOT
+            / ".agents"
+            / "skills"
+            / "qa-11x-architect"
+            / "references"
+            / "08-postgres-rls-zero-downtime-migrations.md",
+            REPO_ROOT / "docs" / "02_BUENAS_PRACTICAS_PROGRAMACION_11X.md",
+            REPO_ROOT / "docs" / "02_BUENAS_PRACTICAS_PROGRAMACION_11X.es.md",
+        )
+        for ref_path in db_refs:
+            ref_text = ref_path.read_text(encoding="utf-8")
+            self.assertIn("QA-DB-TYPES-01", ref_text, ref_path.name)
+            self.assertIn("QA-DB-CARDINALITY-01", ref_text, ref_path.name)
+            self.assertIn("MultipleResultsFound", ref_text, ref_path.name)
+            self.assertIn(".limit(1)", ref_text, ref_path.name)
+
     def test_php_node_and_bash_invariants(self) -> None:
         """Verifica PHP 8.4/8.5 ini, Karate Idempotency-Key y kcov rootless."""
         php_ini_lines = (

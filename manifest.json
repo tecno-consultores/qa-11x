@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0.0",
   "blueprint_version": "3.17.2",
-  "generated_at_utc": "2026-12-06T13:28:31Z",
+  "generated_at_utc": "2026-12-06T17:42:07Z",
   "repository": "tecno-consultores/qa-11x",
   "default_branch": "main",
   "raw_base_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main",
@@ -1717,8 +1717,8 @@
       "path": ".agents/skills/qa-11x-architect/references/03-stack-python-fastapi.md",
       "target_name": ".agents/skills/qa-11x-architect/references/03-stack-python-fastapi.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "0f92ad7f47fb399868d5664304d774577efdbcb12b7396011fe5ced891abb2f7",
-      "size_bytes": 23350
+      "sha256": "9e3fce9434612bcea18184d89e1380372fc537903743089fdf6977b840cd3f47",
+      "size_bytes": 24055
     },
     {
       "path": ".agents/skills/qa-11x-architect/references/04-stack-node-vue-react.md",
@@ -1752,8 +1752,8 @@
       "path": ".agents/skills/qa-11x-architect/references/08-postgres-rls-zero-downtime-migrations.md",
       "target_name": ".agents/skills/qa-11x-architect/references/08-postgres-rls-zero-downtime-migrations.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "b8475987f6ebd42b9e5424aff4e88516894839f380b6aed59d41c3337a01adba",
-      "size_bytes": 13620
+      "sha256": "ac0b6a7368fc17ade7d0548861d5bd8cde37ef3c04f391c688e3d152b488908b",
+      "size_bytes": 14962
     },
     {
       "path": ".agents/skills/qa-11x-architect/references/09-sre-observability-chaos-triage.md",
