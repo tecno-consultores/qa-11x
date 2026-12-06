@@ -8,6 +8,8 @@ All notable changes to the `@sinfallas/mcp-qa-11x` npm package and MCP server ar
 
 ## [Unreleased]
 
+## [3.17.2] - 2026-12-06
+
 ### Added
 - **Vitest 4+ `coverage.include` / `coverage.all` Audit Check in `audit_test_pyramid_gaps` (`src/tools/test-pyramid/staticAndUnitLayers.ts`, `tests/test-pyramid-auditor.unit.ts`):** Added Layer-03 inspection of the balanced `coverage: { ... }` block in `vitest.config.*` when `vitest >= 4` is declared, flagging missing `coverage.include` or obsolete `coverage.all` options (`COVERED → PARTIAL`) with zero false positives on Vitest 3 / Jest.
 

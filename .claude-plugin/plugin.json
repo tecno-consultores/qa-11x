@@ -1,7 +1,7 @@
 {
   "name": "qa-11x",
   "displayName": "qa-11x (QA-11X v3.17)",
-  "version": "3.17.1",
+  "version": "3.17.2",
   "description": "Enterprise QA & DevSecOps Standard (QA-11X v3.17): 12 Modular Skills & @sinfallas/mcp-qa-11x MCP Server (DISA STIG V6R5, OWASP v4.2, Graphify AST, Screenplay & FINOS CALM).",
   "author": {
     "name": "Jesus Palencia (Tecno Consultores)",
@@ -14,7 +14,7 @@
   "mcpServers": {
     "qa-11x": {
       "command": "npx",
-      "args": ["-y", "@sinfallas/mcp-qa-11x@3.17.1", "--stdio"]
+      "args": ["-y", "@sinfallas/mcp-qa-11x@3.17.2", "--stdio"]
     }
   }
 }

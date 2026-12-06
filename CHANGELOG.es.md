@@ -8,6 +8,10 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 
 ## [Unreleased]
 
+---
+
+## [3.17.2] - 2026-12-06
+
 ### Añadido
 * **Verificación de `coverage.include` / `coverage.all` para Vitest 4+ en `audit_test_pyramid_gaps` (`mcp-server/src/tools/test-pyramid/staticAndUnitLayers.ts`, `mcp-server/tests/test-pyramid-auditor.unit.ts`):** Añadida una comprobación en Capa 03 para proyectos con `vitest >= 4` que inspecciona el bloque balanceado `coverage: { ... }` en `vitest.config.*`, reporta la ausencia de `coverage.include` explícito o el uso obsoleto de `coverage.all` (degradando L03 de `COVERED` a `PARTIAL` con guía de remediación) y mantiene cero falsos positivos en Vitest 3 y Jest sin alterar las 39 reglas estáticas de seguridad.
 

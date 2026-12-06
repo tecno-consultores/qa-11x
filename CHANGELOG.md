@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+---
+
+## [3.17.2] - 2026-12-06
+
 ### Added
 * **Vitest 4+ `coverage.include` / `coverage.all` Audit Check in `audit_test_pyramid_gaps` (`mcp-server/src/tools/test-pyramid/staticAndUnitLayers.ts`, `mcp-server/tests/test-pyramid-auditor.unit.ts`):** Added a Vitest `>= 4` Layer-03 check that inspects the balanced `coverage: { ... }` block in `vitest.config.*`, flags missing explicit `coverage.include` or obsolete `coverage.all` entries (downgrading L03 from `COVERED` to `PARTIAL` with remediation guidance), and preserves zero false positives on Vitest 3 and Jest configs while keeping the 39 canonical static security rules unchanged.
 

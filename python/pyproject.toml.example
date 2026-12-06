@@ -1,6 +1,6 @@
 [project]
 name = "python-qa-blueprint"
-version = "3.17.1"
+version = "3.17.2"
 description = "Plantilla base corporativa (11X) para scripts de Python con pruebas exhaustivas, BDD, y Profiling"
 requires-python = ">=3.12"
 dependencies = [
