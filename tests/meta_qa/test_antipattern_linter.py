@@ -748,3 +748,87 @@ def test_e2e_suffix_outside_e2e_dir_exempt_from_ancestor_jsdom(
     )
     viols, _, _ = linter.audit_paths(["ui_pkg/tests"], base_dir=tmp_path)
     assert all(v.rule_id != "QA-UI-ANTI-005" for v in viols)
+
+
+def test_py_anti_004_orm_inet_string_mocks_and_false_positive_guards(
+    tmp_path: Path,
+) -> None:
+    """Valida QA-PY-ANTI-004 (QA-DB-TYPES-01): ORM INET/CIDR sin falsos positivos."""
+    # 1. Positivos reales en test con contexto SQLAlchemy/asyncpg/MockDbSession
+    _write_file(
+        tmp_path,
+        "tests/test_audit_export_orm.py",
+        (
+            "import ipaddress\n"
+            "from types import SimpleNamespace\n"
+            "from unittest.mock import MagicMock\n"
+            "import sqlalchemy\n"
+            "def test_export() -> None:\n"
+            "    row = SimpleNamespace(actor_ip='192.0.2.1', client_ip='2001:db8::1')\n"
+            "    mock_entry = MagicMock()\n"
+            "    mock_entry.source_cidr = '198.51.100.0/24'\n"
+            "    audit_row: object = object()\n"
+            "    audit_row.remote_ip: str = '10.0.0.1'\n"
+            "    safe = SimpleNamespace(\n"
+            "        actor_ip=ipaddress.IPv4Address('192.0.2.1'),\n"
+            "        client_ip='',\n"
+            "        source_ip='not-an-ip',\n"
+            "    )\n"
+            "    exempt = SimpleNamespace(actor_ip='192.0.2.9')  # qa-py-anti-ok\n"
+            "    other = object()\n"
+            "    other.actor_ip = '192.0.2.2'\n"
+            "    rows = [other]\n"
+            "    rows[0].actor_ip = '192.0.2.3'\n"
+            "    plain = 123\n"
+            "    assert (row, mock_entry, audit_row, safe, exempt, other, plain)\n"
+            "    assert (rows, sqlalchemy)\n"
+        ),
+    )
+    # 2. Contexto por import-from (asyncpg) y por símbolo MockDbSession sin import ORM
+    _write_file(
+        tmp_path,
+        "tests/test_asyncpg_export.py",
+        (
+            "from asyncpg.types import Range\n"
+            "from types import SimpleNamespace\n"
+            "def test_asyncpg() -> None:\n"
+            "    log_row = SimpleNamespace(ip_address='203.0.113.5')\n"
+            "    assert (Range, log_row)\n"
+        ),
+    )
+    _write_file(
+        tmp_path,
+        "tests/test_mock_db_session_symbol.py",
+        (
+            "from types import SimpleNamespace\n"
+            "class MockDbSession:\n"
+            "    pass\n"
+            "def test_sym() -> None:\n"
+            "    row = SimpleNamespace(actor_ip='198.51.100.42')\n"
+            "    assert (MockDbSession, row)\n"
+        ),
+    )
+    # 3. Cero falsos positivos en tests HTTP/Pydantic sin contexto ORM/DB
+    _write_file(
+        tmp_path,
+        "tests/test_http_schema_no_orm.py",
+        (
+            "from types import SimpleNamespace\n"
+            "def test_schema() -> None:\n"
+            "    payload = SimpleNamespace(actor_ip='192.0.2.10')\n"
+            "    row = SimpleNamespace(client_ip='192.0.2.11')\n"
+            "    row.remote_ip = '192.0.2.12'\n"
+            "    assert (payload, row)\n"
+        ),
+    )
+
+    viols, _, _ = linter.audit_paths(["tests"], base_dir=tmp_path)
+    py004 = [v for v in viols if v.rule_id == "QA-PY-ANTI-004"]
+    by_file: dict[str, list[int]] = {}
+    for v in py004:
+        by_file.setdefault(v.file, []).append(v.line)
+
+    assert by_file.get("tests/test_audit_export_orm.py") == [6, 6, 8, 10]
+    assert by_file.get("tests/test_asyncpg_export.py") == [4]
+    assert by_file.get("tests/test_mock_db_session_symbol.py") == [5]
+    assert "tests/test_http_schema_no_orm.py" not in by_file

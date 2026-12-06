@@ -8,6 +8,11 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 
 ## [Unreleased]
 
+### Añadido
+* **Paridad de Tipos Nativos del Driver PostgreSQL/`asyncpg` (`QA-DB-TYPES-01` / `QA-PY-ANTI-004`) (`.agents/scripts/lint_test_antipatterns.py`, `tests/meta_qa/test_antipattern_linter.py`, `.agents/skills/qa-11x-architect/references/{03-stack-python-fastapi,08-postgres-rls-zero-downtime-migrations}.md`, `.agents/README.md`, `docs/02_BUENAS_PRACTICAS_PROGRAMACION_11X.{md,es.md}`, `TESTING.{md,es.md}`):**
+  * Añadida la regla AST Python `QA-PY-ANTI-004` en `lint_test_antipatterns.py` para detectar literales `str` IP/CIDR asignados a columnas PostgreSQL `INET`/`CIDR` (`actor_ip`, `client_ip`, `source_ip`, `remote_ip`, `ip_address`, `source_cidr`, `network_cidr`) en mocks ORM dentro de tests con contexto SQLAlchemy/`asyncpg`/`MockDbSession`, con cero falsos positivos en tests de schemas HTTP/Pydantic y soporte de exención `# qa-py-anti-ok`.
+  * Ampliados `03-stack-python-fastapi.md`, `08-postgres-rls-zero-downtime-migrations.md` y el par bilingüe `docs/02_BUENAS_PRACTICAS_PROGRAMACION_11X.{md,es.md}` con paridad completa de tipos nativos `asyncpg` (`Decimal`, `IPv4Address`/`IPv6Address`/`IPv4Network`, `UUID`, `datetime` UTC, `bytes`), serialización explícita / `jsonable_encoder` / `pydantic.TypeAdapter` en exportaciones JSON manuales / `StreamingResponse` (evitando `default=str` genérico) y cobertura obligatoria en `tests/integration/` contra PostgreSQL real.
+
 ---
 
 ## [3.17.2] - 2026-12-06

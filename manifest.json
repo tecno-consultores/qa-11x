@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0.0",
   "blueprint_version": "3.17.2",
-  "generated_at_utc": "2026-12-06T12:48:57Z",
+  "generated_at_utc": "2026-12-06T13:28:31Z",
   "repository": "tecno-consultores/qa-11x",
   "default_branch": "main",
   "raw_base_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main",
@@ -1388,7 +1388,7 @@
       "path": ".agents/README.md",
       "target_name": ".agents/README.md",
       "merge_strategy": "copy_if_missing",
-      "sha256": "0a3b72ffa4e8e478c9efb6c218681c3901668f961f05a33ff81563272094e28e",
+      "sha256": "c3894592edba2cea9a1191371632b36ca4e9517b0aeec24b5b2a6afa30474b9f",
       "size_bytes": 13610
     },
     {
@@ -1570,8 +1570,8 @@
       "path": ".agents/scripts/lint_test_antipatterns.py",
       "target_name": ".agents/scripts/lint_test_antipatterns.py",
       "merge_strategy": "overwrite_executable",
-      "sha256": "85dfbcb92543e5b40604c30aee1e5a85f5703140fd4055031aab64e1b0055a4c",
-      "size_bytes": 40768
+      "sha256": "f72e793c6eeee4ed53775affacdb7550fb140c60f2d675bf76c7d575df775925",
+      "size_bytes": 45550
     },
     {
       "path": ".agents/scripts/lint_workflows.py",
@@ -1717,8 +1717,8 @@
       "path": ".agents/skills/qa-11x-architect/references/03-stack-python-fastapi.md",
       "target_name": ".agents/skills/qa-11x-architect/references/03-stack-python-fastapi.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "4fa9446b7dc754c4a4dbb292df2313118502ddfec92c186568a195423d8a4fc0",
-      "size_bytes": 22640
+      "sha256": "0f92ad7f47fb399868d5664304d774577efdbcb12b7396011fe5ced891abb2f7",
+      "size_bytes": 23350
     },
     {
       "path": ".agents/skills/qa-11x-architect/references/04-stack-node-vue-react.md",
@@ -1752,8 +1752,8 @@
       "path": ".agents/skills/qa-11x-architect/references/08-postgres-rls-zero-downtime-migrations.md",
       "target_name": ".agents/skills/qa-11x-architect/references/08-postgres-rls-zero-downtime-migrations.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "0fff2f789d147b24c933dbd7d03cf02847780c4d27f362cbd079ca9fa2c77a8c",
-      "size_bytes": 12788
+      "sha256": "b8475987f6ebd42b9e5424aff4e88516894839f380b6aed59d41c3337a01adba",
+      "size_bytes": 13620
     },
     {
       "path": ".agents/skills/qa-11x-architect/references/09-sre-observability-chaos-triage.md",

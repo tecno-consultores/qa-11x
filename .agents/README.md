@@ -57,7 +57,7 @@ This directory implements the portable, open agent-governance layout across Goog
     ├── verify_diff_coverage.py                       # Multi-stack differential coverage gate (100% lines / >=90% branches) & anti-evasion guard
     ├── track_findings_state.py                       # Line-shift-invariant finding state tracker & BREAKER-42 anti-loop circuit breaker (exit 42)
     ├── generate_pr_verdict.py                        # Deterministic PR_VERDICT.md & SHA-256/HMAC attestation generator
-    ├── lint_test_antipatterns.py                     # UI (QA-UI-ANTI-001..005) & Python AST (QA-PY-ANTI-001..003) anti-pattern linter
+    ├── lint_test_antipatterns.py                     # UI (QA-UI-ANTI-001..005) & Python AST (QA-PY-ANTI-001..004) anti-pattern linter
     ├── lint_workflows.py                             # GitHub Actions YAML & pinned-SHA security gate (make lint-workflows)
     ├── lint_docs_gate.py                             # Documentation Markdown, JSON & invariant gate (make lint-docs)
     ├── normalize_kcov_cobertura.py                   # kcov Cobertura XML path normalizer for Bash coverage gates

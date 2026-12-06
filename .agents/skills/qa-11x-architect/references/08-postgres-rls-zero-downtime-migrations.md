@@ -203,9 +203,10 @@ Never execute destructive or table-locking DDL statements directly on live table
 1. **Preventing `MissingGreenlet` After Commit/Rollback:**
    - By default, SQLAlchemy expires ORM attributes upon `await db.commit()` or `await db.rollback()`. Accessing `obj.id` or lazy relationships afterward in async code triggers `sqlalchemy.exc.MissingGreenlet`.
    - Configure `expire_on_commit=False` on `async_sessionmaker`, capture primitive values before `rollback()`, or explicitly call `await db.refresh(obj)` before accessing attributes post-commit.
-2. **`JSON`/`JSONB` Serialization & `Numeric(p, s)` `Decimal` Parity in `.unit.*` Tests:**
+2. **`JSON`/`JSONB` Serialization & Native `asyncpg` Driver Type Parity in `.unit.*` Tests & Manual JSON Exports (`QA-DB-TYPES-01` / `QA-PY-ANTI-004`):**
    - In isolated `.unit.*` tests using `MockDbSession` (strictly forbidden in integration/Anti-Silo suites), `add()` / `flush()` / `commit()` MUST validate all `JSON` / `JSONB` columns (`AuditLog.before_state`, `AuditLog.after_state`, `metadata_json`) by calling `json.dumps(val)` **without `default=str`** (matching PostgreSQL `asyncpg`'s strict JSON serializer).
-   - Always populate ORM `Numeric(p, s)` fields in test fixtures with `decimal.Decimal("...")` instances (never `float` or `int`), ensuring `TypeError: Object of type Decimal is not JSON serializable` is caught during unit testing if a service forgets to convert `Decimal` before writing to `JSONB`.
+   - Always populate typed PostgreSQL ORM columns in test fixtures with native `asyncpg` Python types — `Numeric(p, s)` → `decimal.Decimal("...")`, `INET`/`CIDR` → `ipaddress.IPv4Address`/`IPv6Address`/`IPv4Network` (checked by `lint_test_antipatterns.py` `QA-PY-ANTI-004`), `UUID` → `uuid.UUID`, `TIMESTAMPTZ` → timezone-aware `datetime` (`timezone.utc`), `BYTEA` → `bytes` — never plain `str`/`float`/`int`, preventing `TypeError: Object of type IPv4Address/Decimal is not JSON serializable` escapes.
+   - Endpoints building manual JSON downloads (`Response(content=json.dumps(...))`, `StreamingResponse`, forensic exports) bypass FastAPI's `jsonable_encoder` and MUST normalize typed columns explicitly (`str(row.actor_ip)`, `row.created_at.isoformat()`, `str(row.id)`) or delegate to `jsonable_encoder` / `pydantic.TypeAdapter` (never blanket `default=str`), plus cover at least one live PostgreSQL export round-trip in `tests/integration/`.
 
 ---
 
@@ -227,4 +228,4 @@ WHERE n.nspname = 'public'
 - [ ] Does every new/modified ORM model have a matching migration verified against a real `postgres:17-alpine` container (`run_ephemeral_qa(stage="integration")`)?
 - [ ] Does `docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$(pwd):/app:ro" -w /app sinfallas/base-python-uv:3.15 python3 .agents/scripts/verify_alembic_orm_parity.py` pass with 0 drift and `revision <= 32` chars?
 - [ ] Do all multi-tenant tables assert `relrowsecurity = true` AND `relforcerowsecurity = true` via `pg_class` + `pg_namespace`?
-- [ ] Do `MockDbSession` unit tests validate `JSONB` columns via `json.dumps()` without `default=str` and use `decimal.Decimal` for `Numeric` fields?
+- [ ] Do `MockDbSession` unit tests validate `JSONB` columns via `json.dumps()` without `default=str`, populate native `asyncpg` types (`Decimal`, `IPv4Address`/`IPv6Address`, `UUID`, UTC `datetime`, `bytes`), and cover manual JSON exports against live PG17?
