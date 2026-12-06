@@ -185,7 +185,7 @@ describe('stackBlueprints MCP resource (T4.4)', () => {
       'blueprint://unknown-stack/readme',
     ];
     for (const bad of invalidInputs) {
-      expect(() => readStackBlueprintResource(bad)).toThrowError(StackBlueprintResolutionError);
+      expect(() => readStackBlueprintResource(bad)).toThrow(StackBlueprintResolutionError);
     }
   });
 });
@@ -232,28 +232,28 @@ describe('mobile-appium/wdio.conf.ts (T4.4)', () => {
     expect(rnIos.capabilities[0]?.platformName).toBe('iOS');
     expect(rnIos.capabilities[0]?.['appium:autoWebview']).toBe(true);
 
-    expect(() => buildMobileWdioConfig({ APPIUM_PORT: '0' })).toThrowError(
+    expect(() => buildMobileWdioConfig({ APPIUM_PORT: '0' })).toThrow(
       MobileConfigValidationError,
     );
-    expect(() => buildMobileWdioConfig({ APPIUM_PORT: '65536' })).toThrowError(
+    expect(() => buildMobileWdioConfig({ APPIUM_PORT: '65536' })).toThrow(
       MobileConfigValidationError,
     );
-    expect(() => buildMobileWdioConfig({ APPIUM_PORT: 'abc' })).toThrowError(
+    expect(() => buildMobileWdioConfig({ APPIUM_PORT: 'abc' })).toThrow(
       MobileConfigValidationError,
     );
-    expect(() => buildMobileWdioConfig({ MOBILE_PROFILE: 'windows-phone' })).toThrowError(
+    expect(() => buildMobileWdioConfig({ MOBILE_PROFILE: 'windows-phone' })).toThrow(
       MobileConfigValidationError,
     );
-    expect(() => buildMobileWdioConfig({ APPIUM_HOST: 'bad host/name' })).toThrowError(
+    expect(() => buildMobileWdioConfig({ APPIUM_HOST: 'bad host/name' })).toThrow(
       MobileConfigValidationError,
     );
     expect(() =>
       buildMobileWdioConfig({ MOBILE_PROFILE: 'hybrid-ionic', APPIUM_HYBRID_PLATFORM: 'symbian' }),
-    ).toThrowError(MobileConfigValidationError);
+    ).toThrow(MobileConfigValidationError);
     expect(() =>
       buildMobileWdioConfig({ MOBILE_PROFILE: 'hybrid-rn', APPIUM_AUTO_WEBVIEW: 'maybe' }),
-    ).toThrowError(MobileConfigValidationError);
-    expect(() => buildMobileWdioConfig({ QA_MOBILE_ARTIFACT_DIR: '/var/log/evil' })).toThrowError(
+    ).toThrow(MobileConfigValidationError);
+    expect(() => buildMobileWdioConfig({ QA_MOBILE_ARTIFACT_DIR: '/var/log/evil' })).toThrow(
       MobileConfigValidationError,
     );
   });
@@ -420,7 +420,7 @@ describe('mobile-appium/tests/screenplay/MobileActor.ts (T4.4)', () => {
     });
     expect(actor.hasPermission('mobile:sync')).toBe(true);
     expect(actor.hasPermission('mobile:admin')).toBe(false);
-    expect(() => actor.abilityTo(InteractWithMobile)).toThrowError(MissingMobileAbilityError);
+    expect(() => actor.abilityTo(InteractWithMobile)).toThrow(MissingMobileAbilityError);
 
     expect(formatMobileLocator(ByAccessibilityId('~login-btn'))).toBe('~login-btn');
     expect(formatMobileLocator(ByIosPredicate('label == "Entrar"'))).toBe(
@@ -456,7 +456,7 @@ describe('mobile-appium/tests/screenplay/MobileActor.ts (T4.4)', () => {
 
     await expect(
       actor.attemptsTo(TapAccessibilityId('collapsed-widget')),
-    ).rejects.toThrowError(CollapsedMobileGeometryError);
+    ).rejects.toThrow(CollapsedMobileGeometryError);
 
     const bounds = await actor.asks(VisibleMobileBounds(ByAccessibilityId('sync-status-badge')));
     expect(bounds).toEqual({ x: 10, y: 20, width: 140, height: 42 });
@@ -522,7 +522,7 @@ describe('mobile-appium/tests/screenplay/MobileActor.ts (T4.4)', () => {
 
     await expect(
       actor.attemptsTo(SwitchMobileContext('WEBVIEW_inexistente')),
-    ).rejects.toThrowError(MobileContextNotFoundError);
+    ).rejects.toThrow(MobileContextNotFoundError);
 
     for (const unsafeLink of [
       '',
@@ -534,7 +534,7 @@ describe('mobile-appium/tests/screenplay/MobileActor.ts (T4.4)', () => {
     ]) {
       await expect(
         actor.attemptsTo(OpenVerifiedDeepLink(unsafeLink)),
-      ).rejects.toThrowError(UnsafeDeepLinkError);
+      ).rejects.toThrow(UnsafeDeepLinkError);
     }
 
     expect(await actor.asks(MobileTemporalLifecycleState({ startsAtMs: 100, endsAtMs: 200, nowMs: 50 }))).toBe(
@@ -551,7 +551,7 @@ describe('mobile-appium/tests/screenplay/MobileActor.ts (T4.4)', () => {
     ).toBe('expired');
     await expect(
       actor.asks(MobileTemporalLifecycleState({ startsAtMs: 200, endsAtMs: 100, nowMs: 150 })),
-    ).rejects.toThrowError(RangeError);
+    ).rejects.toThrow(RangeError);
 
     const customQ = await actor.asks(defineMobileQuestion('Contar pasos', (a) => a.getRecordedSteps().length));
     expect(customQ).toBeGreaterThan(5);

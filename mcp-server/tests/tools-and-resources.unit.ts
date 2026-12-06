@@ -413,7 +413,7 @@ describe('Tools and Resources Integration Suite', () => {
       }
       const result = await inspectAstBlastRadius(targetProjectDir, 'TruncSymbol', 3);
       expect(result.dependent_files_count).toBe(8);
-      expect(result.dependent_files.length).toBe(3);
+      expect(result.dependent_files).toHaveLength(3);
       expect(result.truncated_dependents_count).toBe(5);
       expect(result.suggested_tests_to_run.length).toBeLessThanOrEqual(3);
     });

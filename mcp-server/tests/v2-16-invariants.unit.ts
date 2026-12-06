@@ -347,7 +347,7 @@ describe('v2.16.0 Invariants, SEC-16, Gate Parity & CLI Suite', () => {
       const mcpRoot = path.resolve(__dirname, '..');
       const selfAudit = await auditSecurityStigOwasp(mcpRoot);
       expect(selfAudit.passed).toBe(true);
-      expect(selfAudit.findings.length).toBe(0);
+      expect(selfAudit.findings).toHaveLength(0);
 
       fs.writeFileSync(path.join(tmpDir, 'unsafe.html'), '<div onclick="innerHTML = userInput"></div>', 'utf8');
       fs.writeFileSync(path.join(tmpDir, 'index.html'), '<script>el.innerHTML = rawPayload;</script>', 'utf8');
@@ -483,7 +483,7 @@ describe('v2.16.0 Invariants, SEC-16, Gate Parity & CLI Suite', () => {
       const mergedLefthook = merger.mergeLefthookYaml(targetYaml, tplYaml);
       expect(mergedLefthook.merged).toContain('custom:');
       expect(mergedLefthook.merged).toContain('commit-msg:');
-      expect(mergedLefthook.changes.length).toBe(1);
+      expect(mergedLefthook.changes).toHaveLength(1);
 
       // Test via mergeFiles on existing lefthook.yml
       const projDir = path.join(tmpDir, 'proj');
@@ -601,7 +601,7 @@ describe('v2.16.0 Invariants, SEC-16, Gate Parity & CLI Suite', () => {
         '```',
       ].join('\n');
       const sections = splitMarkdownSections(mdWithBash);
-      expect(sections.length).toBe(1);
+      expect(sections).toHaveLength(1);
       expect(sections[0]).toContain('# Domain Rule Title');
       expect(sections[0]).toContain('# SPDX-License-Identifier: MIT');
       expect(sections[0]).toContain('docker run --rm alpine echo ok');
@@ -661,7 +661,7 @@ describe('v2.16.0 Invariants, SEC-16, Gate Parity & CLI Suite', () => {
       // ESLint stylish multi-line parser & unit Zero Hardcoded Pass
       const stylishLog = '/app/src/demo.ts\n  14:7  error  Unexpected any  @typescript-eslint/no-explicit-any\n';
       const lintIssues = parseLinterAndComplexity(stylishLog);
-      expect(lintIssues.length).toBe(1);
+      expect(lintIssues).toHaveLength(1);
       expect(lintIssues[0]?.file).toBe('/app/src/demo.ts');
 
       const noCovRes = parseQaOutput('Tests passed with no coverage table', '', 'unit', {

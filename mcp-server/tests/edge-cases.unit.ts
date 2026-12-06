@@ -82,7 +82,7 @@ describe('11X Comprehensive Branch and Edge-Case Coverage Suite', () => {
       );
 
       expect(ok).toBe(true);
-      expect(recordedCalls.length).toBe(1);
+      expect(recordedCalls).toHaveLength(1);
       const firstCall = recordedCalls[0];
       expect(firstCall).toBeDefined();
       if (!firstCall) {
@@ -173,7 +173,7 @@ describe('11X Comprehensive Branch and Edge-Case Coverage Suite', () => {
 
       const issues = parseLinterAndComplexity(log);
       const scIssues = issues.filter((i) => i.rule?.startsWith('shellcheck-'));
-      expect(scIssues.length).toBe(1);
+      expect(scIssues).toHaveLength(1);
       expect(scIssues[0]?.file).toBe('scripts/deploy.sh');
       expect(scIssues[0]?.line).toBe(42);
       expect(scIssues[0]?.rule).toBe('shellcheck-SC2086');
@@ -203,7 +203,7 @@ FAILED  - generic error without test name
 FAILED tests/empty_failure.py
       `;
       const failures = parseFailedTests(log);
-      expect(failures.length).toBe(3);
+      expect(failures).toHaveLength(3);
       expect(failures[0]?.test_name).toBe('tests/test_flow.py::test_step_two');
       expect(failures[0]?.error_summary).toContain('Expected status 200');
       expect(failures[1]?.test_name).toBe('- generic error without test name');
@@ -216,7 +216,7 @@ not ok 1 - bats assertion single line
 FAIL tests/simple.unit.ts > testSingle
       `;
       const failures = parseFailedTests(log);
-      expect(failures.length).toBe(2);
+      expect(failures).toHaveLength(2);
       expect(failures[0]?.error_summary).toBe('BATS assertion failed');
       expect(failures[1]?.error_summary).toBe('Test assertion failed');
     });
@@ -228,7 +228,7 @@ src/file.py:invalid: C 15 too complex
 file_without_colon.py: error: some error
       `;
       const issues = parseLinterAndComplexity(log);
-      expect(issues.length).toBe(1);
+      expect(issues).toHaveLength(1);
       expect(issues[0]?.line).toBe(1);
     });
 
@@ -466,7 +466,7 @@ strict = true
 
       const res = await auditSecurityStigOwasp(tempDir);
       const ui01s = res.findings.filter((f) => f.rule_id === 'UI-11X-01');
-      expect(ui01s.length).toBe(2);
+      expect(ui01s).toHaveLength(2);
     });
 
     it('aprueba innerHTML sanitizado y FastAPI con docs_url=None en producción', async () => {

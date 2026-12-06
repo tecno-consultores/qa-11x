@@ -53,10 +53,10 @@ All files          |   97.76 |    93.08 |   98.38 |   97.76 |
       `;
       const result = parseCoverage(vitestTable);
       expect(result.detected).toBe(true);
-      expect(result.percent).toBe(97.76);
+      expect(result.percent).toBeCloseTo(97.76, 2);
       expect(result.threshold).toBe(95.0);
       expect(result.passed).toBe(true);
-      expect(result.uncovered_files.length).toBe(1);
+      expect(result.uncovered_files).toHaveLength(1);
       expect(result.uncovered_files[0]?.file).toBe('src/tools/bar.ts');
       expect(result.uncovered_files[0]?.missing_lines).toBe('45-52');
     });
@@ -83,9 +83,9 @@ TOTAL                        70      3    95.7%
       `;
       const result = parseCoverage(pytestOutput);
       expect(result.detected).toBe(true);
-      expect(result.percent).toBe(95.7);
+      expect(result.percent).toBeCloseTo(95.7, 2);
       expect(result.passed).toBe(true);
-      expect(result.uncovered_files.length).toBe(1);
+      expect(result.uncovered_files).toHaveLength(1);
       expect(result.uncovered_files[0]?.file).toBe('src/api/auth.py');
     });
 
@@ -93,7 +93,7 @@ TOTAL                        70      3    95.7%
       const kcovOutput = 'Resumen final: Total coverage: 96.4%';
       const result = parseCoverage(kcovOutput);
       expect(result.detected).toBe(true);
-      expect(result.percent).toBe(96.4);
+      expect(result.percent).toBeCloseTo(96.4, 2);
       expect(result.passed).toBe(true);
     });
 
@@ -110,7 +110,7 @@ TOTAL                        70      3    95.7%
 
       const bashKcovLow = parseCoverage('Cobertura kcov: 92.35% (umbral >= 95.0%)');
       expect(bashKcovLow.detected).toBe(true);
-      expect(bashKcovLow.percent).toBe(92.35);
+      expect(bashKcovLow.percent).toBeCloseTo(92.35, 2);
       expect(bashKcovLow.passed).toBe(false);
     });
 
@@ -118,7 +118,7 @@ TOTAL                        70      3    95.7%
       const phpOutput = 'Code Coverage Report:\n  Lines: 97.20% (140/144)\n  Classes: 100.00%';
       const result = parseCoverage(phpOutput);
       expect(result.detected).toBe(true);
-      expect(result.percent).toBe(97.2);
+      expect(result.percent).toBeCloseTo(97.2, 2);
       expect(result.passed).toBe(true);
 
       const phpLow = 'Lines: 91.50%';
@@ -144,7 +144,7 @@ FAILED tests/test_token.py::test_expired
   Token has expired unexpectedly
       `;
       const failures = parseFailedTests(log);
-      expect(failures.length).toBe(2);
+      expect(failures).toHaveLength(2);
       expect(failures[0]?.test_name).toBe('tests/test_auth.py::test_login_invalid');
       expect(failures[0]?.error_summary).toContain('AssertionError: 401 != 200');
       expect(failures[1]?.test_name).toBe('tests/test_token.py::test_expired');
@@ -157,7 +157,7 @@ FAIL tests/user.unit.ts > UserService > should create user
   AssertionError: expected false to be true
       `;
       const failures = parseFailedTests(log);
-      expect(failures.length).toBe(1);
+      expect(failures).toHaveLength(1);
       expect(failures[0]?.test_name).toContain('tests/user.unit.ts');
       expect(failures[0]?.error_summary).toContain('AssertionError');
     });
@@ -169,7 +169,7 @@ not ok 2 - docker daemon is running
 #   \`docker info' failed with exit code 1
       `;
       const failures = parseFailedTests(log);
-      expect(failures.length).toBe(1);
+      expect(failures).toHaveLength(1);
       expect(failures[0]?.test_name).toBe('docker daemon is running');
       expect(failures[0]?.error_summary).toContain('in test file test.bats');
     });
@@ -191,7 +191,7 @@ In scripts/deploy.sh line 14:
            ^------^ SC2086 (info): Double quote to prevent globbing.
       `;
       const issues = parseLinterAndComplexity(log);
-      expect(issues.length).toBe(5);
+      expect(issues).toHaveLength(5);
 
       expect(issues[0]?.rule).toBe('radon-C');
       expect(issues[0]?.file).toBe('src/services/heavy.py');
@@ -216,7 +216,7 @@ ERROR: MissingReturnType - src/Models/User.php:28:12 - Method User::getName does
 src/Services/PaymentService.php:54:Call to an undefined method PaymentService::process()
       `;
       const issues = parseLinterAndComplexity(log);
-      expect(issues.length).toBe(2);
+      expect(issues).toHaveLength(2);
 
       expect(issues[0]?.rule).toBe('psalm-MissingReturnType');
       expect(issues[0]?.file).toBe('src/Models/User.php');
@@ -229,32 +229,35 @@ src/Services/PaymentService.php:54:Call to an undefined method PaymentService::p
   });
 
   describe('parseSecurityAlerts', () => {
-    it('parsea resumen consolidado de Trivy', () => {
-      const log = 'Target: pnpm-lock.yaml Total: 2 (CRITICAL: 1, HIGH: 1, MEDIUM: 0, LOW: 0)';
+    it.each([
+      {
+        label: 'parsea resumen consolidado de Trivy',
+        log: 'Target: pnpm-lock.yaml Total: 2 (CRITICAL: 1, HIGH: 1, MEDIUM: 0, LOW: 0)',
+        critical: 1,
+        high: 1,
+      },
+      {
+        label: 'parsea formato tabla con CRITICAL | N y HIGH | M',
+        log: 'Vulnerabilities: | CRITICAL | 2 | HIGH | 5 |',
+        critical: 2,
+        high: 5,
+      },
+      {
+        label: 'parsea menciones textuales de severidad en hallazgos',
+        log: 'Found item with CRITICAL severity in component and another with HIGH risk',
+        critical: 1,
+        high: 1,
+      },
+      {
+        label: 'detecta reporte limpio sin vulnerabilidades',
+        log: 'Report Summary: no security findings detected',
+        critical: 0,
+        high: 0,
+      },
+    ])('$label', ({ log, critical, high }) => {
       const alerts = parseSecurityAlerts(log);
-      expect(alerts.critical).toBe(1);
-      expect(alerts.high).toBe(1);
-    });
-
-    it('parsea formato tabla con CRITICAL | N y HIGH | M', () => {
-      const log = 'Vulnerabilities: | CRITICAL | 2 | HIGH | 5 |';
-      const alerts = parseSecurityAlerts(log);
-      expect(alerts.critical).toBe(2);
-      expect(alerts.high).toBe(5);
-    });
-
-    it('parsea menciones textuales de severidad en hallazgos', () => {
-      const log = 'Found item with CRITICAL severity in component and another with HIGH risk';
-      const alerts = parseSecurityAlerts(log);
-      expect(alerts.critical).toBe(1);
-      expect(alerts.high).toBe(1);
-    });
-
-    it('detecta reporte limpio sin vulnerabilidades', () => {
-      const log = 'Report Summary: no security findings detected';
-      const alerts = parseSecurityAlerts(log);
-      expect(alerts.critical).toBe(0);
-      expect(alerts.high).toBe(0);
+      expect(alerts.critical).toBe(critical);
+      expect(alerts.high).toBe(high);
     });
   });
 
@@ -283,7 +286,7 @@ src/Services/PaymentService.php:54:Call to an undefined method PaymentService::p
       const logInfection = 'Mutation Score Indicator (MSI): 86.4%\n5 escaped\n2 mutants were not covered';
       const mut = parseMutation(logInfection);
       expect(mut).not.toBeNull();
-      expect(mut?.mutation_score).toBe(86.4);
+      expect(mut?.mutation_score).toBeCloseTo(86.4, 2);
       expect(mut?.mutants_survived).toBe(5);
     });
 
@@ -302,7 +305,7 @@ src/Services/PaymentService.php:54:Call to an undefined method PaymentService::p
       expect(result.exit_code).toBe(0);
       expect(result.duration_ms).toBe(1200);
       expect(result.coverage.passed).toBe(true);
-      expect(result.failed_tests.length).toBe(0);
+      expect(result.failed_tests).toHaveLength(0);
     });
 
     it('falla en stage lint si hay issues de linter aunque el exitCode sea 0', () => {
@@ -331,7 +334,7 @@ src/Services/PaymentService.php:54:Call to an undefined method PaymentService::p
 
       expect(result.status).toBe('FAILED');
       expect(result.exit_code).toBe(1);
-      expect(result.failed_tests.length).toBe(1);
+      expect(result.failed_tests).toHaveLength(1);
     });
 
     it('F1.8: devuelve SKIPPED cuando se detectan 0 pruebas en unit, integration, bdd, e2e, contracts, ci, mutation, migration y all', () => {

@@ -8,11 +8,17 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { runQuickstart } from '../src/cli/quickstart.js';
 import { guardToolCallInput } from '../src/security/promptGuard.js';
 import { resolveAllowedToolNames } from '../src/server/toolsetFilter.js';
+import {
+  EvaluateReleaseGateInputSchema,
+  EvaluateTrajectoryInputSchema,
+} from '../src/server/v2Schemas.js';
 import { normalizeRawAiTrace } from '../src/tools/aiTraceAdapters.js';
 import { runAnalyzeEcosystemSpecs } from '../src/tools/analyzeEcosystemSpecs.js';
 import { certify11xGate } from '../src/tools/certify-gate.js';
 import {
   extractFlaskRoutesFromFiles,
+  extractKoaHonoRoutesFromFiles,
+  findMatchingDelimEnd,
   isFlaskPythonCode,
   normalizeFlaskRoutePath,
 } from '../src/tools/certifyWebFrameworksParity.js';
@@ -423,5 +429,208 @@ describe('Hito 38: Flask & 5 Agentic AI Frameworks (Zero-New-Image)', () => {
     const plainAllowed = resolveAllowedToolNames('auto', plainDir);
     expect(plainAllowed?.has('evaluate_agent_trajectory')).toBe(false);
     expect(plainAllowed?.has('run_llm_red_team')).toBe(false);
+  });
+
+  it('covers aiTraceAdapters edge branches across LangChain, LangGraph, AutoGen, LlamaIndex, CrewAI, and canonical formats', () => {
+    // Context extraction: string, blank string, array with blank + records (page_content/text/content, id/doc_id, pre-tagged, empty)
+    const canonical = normalizeRawAiTrace({
+      steps: [
+        { tool: '   ' },
+        { tool: 'inspect_ast', status: 'error', args: { symbol: 'zod' }, output: 'boom' },
+        { tool: 'run_qa', status: 'false' },
+        { tool: 'certify', status: 123 },
+      ],
+      actual_output: 'canonical-out',
+      retrievalContext: 'single-string-doc',
+      retrieval_context: [
+        '  ',
+        'plain-snippet',
+        { page_content: 'alpha', id: 'd1' },
+        { text: '[d2] already tagged', doc_id: 'd2' },
+        { content: 'beta-no-id' },
+        { content: '   ' },
+        42,
+      ],
+    });
+    expect(canonical.detectedFormat).toBe('canonical');
+    expect(canonical.steps).toHaveLength(3);
+    expect(canonical.steps[0]?.status).toBe('error');
+    expect(canonical.steps[1]?.status).toBe('failed');
+    expect(canonical.steps[2]?.status).toBe('passed');
+    expect(canonical.actualOutput).toBe('canonical-out');
+    expect(canonical.retrievalContext).toEqual([
+      'single-string-doc',
+      'plain-snippet',
+      '[d1] alpha',
+      '[d2] already tagged',
+      'beta-no-id',
+    ]);
+
+    // LangGraph auto-detection via checkpoint_id + tool call edge branches (missing name, function.name, invalid JSON args, is_error, unmatched id, explicit status/output)
+    const langgraph = normalizeRawAiTrace({
+      checkpoint_id: 'ckpt-1',
+      messages: [
+        {
+          type: 'ai',
+          tool_calls: [
+            { id: 'drop-no-name' },
+            { tool_call_id: 'c1', function: { name: 'fn_tool', arguments: '{not-json' } },
+            { tool: 'explicit_tool', status: 'failed', output: 'direct-fail' },
+            { name: 'unmatched_tool', id: 'c-missing' },
+          ],
+          content: '   ',
+        },
+        { type: 'tool', id: 'c1', is_error: true, output: 'err-out' },
+        { type: 'tool', content: 'orphan-without-id' },
+        { role: 'tool', tool_call_id: 'c-empty-out' },
+      ],
+      output: 'fallback-output',
+    });
+    expect(langgraph.detectedFormat).toBe('langgraph');
+    expect(langgraph.steps).toHaveLength(3);
+    expect(langgraph.steps[0]?.args).toBe('{not-json');
+    expect(langgraph.steps[0]?.status).toBe('error');
+    expect(langgraph.steps[0]?.output).toBe('err-out');
+    expect(langgraph.steps[1]?.status).toBe('failed');
+    expect(langgraph.steps[2]?.status).toBe('passed');
+    expect(langgraph.actualOutput).toBe('fallback-output');
+
+    // Explicit traceFormat override + AutoGen empty fallback
+    const autogenEmpty = normalizeRawAiTrace({ chat_history: [{ role: 'user', content: 'hi' }] });
+    expect(autogenEmpty.detectedFormat).toBe('autogen');
+    expect(autogenEmpty.steps).toHaveLength(0);
+    expect(autogenEmpty.actualOutput).toBeUndefined();
+    expect(autogenEmpty.retrievalContext).toBeUndefined();
+
+    const forcedLc = normalizeRawAiTrace({ messages: [], actual_output: 'lc-fallback' }, 'langchain');
+    expect(forcedLc.detectedFormat).toBe('langchain');
+    expect(forcedLc.actualOutput).toBe('lc-fallback');
+
+    // LlamaIndex: flat & nested source_nodes, metadata.doc_id (inner & outer), empty node, explicit tool_calls vs synthetic retrieve with input fallback
+    const llamaSynthetic = normalizeRawAiTrace({
+      input: 'find policy',
+      output: 'llama-out',
+      source_nodes: [
+        { node: { content: 'nested-content', metadata: { doc_id: 'meta-inner' } } },
+        { text: 'flat-entry', metadata: { doc_id: 'meta-outer' } },
+        { text: '[pre] already prefixed', id_: 'pre' },
+        { node: { text: '   ' } },
+      ],
+    });
+    expect(llamaSynthetic.detectedFormat).toBe('llamaindex');
+    expect(llamaSynthetic.steps).toHaveLength(1);
+    expect(llamaSynthetic.steps[0]?.tool).toBe('llamaindex_retrieve');
+    expect(llamaSynthetic.retrievalContext).toEqual([
+      '[meta-inner] nested-content',
+      '[meta-outer] flat-entry',
+      '[pre] already prefixed',
+    ]);
+    expect(llamaSynthetic.actualOutput).toBe('llama-out');
+
+    const llamaWithCalls = normalizeRawAiTrace({
+      source_nodes: [],
+      tool_calls: [{ name: 'custom_rag', args: { k: 3 } }],
+    });
+    expect(llamaWithCalls.steps).toHaveLength(1);
+    expect(llamaWithCalls.steps[0]?.tool).toBe('custom_rag');
+    expect(llamaWithCalls.actualOutput).toBeUndefined();
+
+    // CrewAI: task with explicit tool_calls, task without agent/raw using summary, and empty tasks fallback
+    const crew = normalizeRawAiTrace({
+      tasks_output: [
+        { tool_calls: [{ name: 'search_kb', arguments: '{"q":"11x"}' }], summary: 's1' },
+        { status: 'error', summary: 's2' },
+        { agent: 'auditor' },
+      ],
+    });
+    expect(crew.detectedFormat).toBe('crewai');
+    expect(crew.steps).toHaveLength(3);
+    expect(crew.steps[0]?.tool).toBe('search_kb');
+    expect(crew.steps[1]?.tool).toBe('crewai:worker');
+    expect(crew.steps[1]?.status).toBe('error');
+    expect(crew.steps[2]?.tool).toBe('crewai:auditor');
+    expect(crew.actualOutput).toBe('s2');
+
+    const crewEmpty = normalizeRawAiTrace({ tasks_output: [], actual_output: 'crew-top-fallback' });
+    expect(crewEmpty.actualOutput).toBe('crew-top-fallback');
+
+    const crewBare = normalizeRawAiTrace({ tasks_output: [] });
+    expect(crewBare.actualOutput).toBeUndefined();
+
+    const canonicalBare = normalizeRawAiTrace({});
+    expect(canonicalBare.detectedFormat).toBe('canonical');
+    expect(canonicalBare.actualOutput).toBeUndefined();
+
+    const untypedMsg = normalizeRawAiTrace({ messages: [{ content: 'no-role-or-type' }] });
+    expect(untypedMsg.steps).toHaveLength(0);
+
+    const llamaOuterMeta = normalizeRawAiTrace({
+      source_nodes: [
+        { node: { text: 'nested-outer-meta' }, metadata: { doc_id: 'om-1' } },
+        { text: 'plain-no-meta' },
+      ],
+    });
+    expect(llamaOuterMeta.steps[0]?.args).toEqual({ query: 'rag-query', sourceNodeCount: 2 });
+    expect(llamaOuterMeta.retrievalContext).toEqual(['[om-1] nested-outer-meta', 'plain-no-meta']);
+  });
+
+  it('validates Zod v4 z.record(z.string(), z.unknown()) contracts on V2 MCP schemas and Flask parity edge branches', () => {
+    expect(
+      EvaluateReleaseGateInputSchema.safeParse({
+        telemetry: { p95_ms: 120, error_rate_pct: 0.1 },
+        defects: { open_blockers: 0 },
+      }).success
+    ).toBe(true);
+    expect(EvaluateReleaseGateInputSchema.safeParse({ telemetry: 'invalid' }).success).toBe(false);
+    expect(
+      EvaluateTrajectoryInputSchema.safeParse({
+        rawTrace: { messages: [], checkpoint_id: 'c1' },
+      }).success
+    ).toBe(true);
+    expect(EvaluateTrajectoryInputSchema.safeParse({ rawTrace: ['not-a-record'] }).success).toBe(
+      false
+    );
+
+    expect(normalizeFlaskRoutePath('/items/<id>/<path:rest>/<123bad>')).toBe(
+      '/items/{id}/{rest:path}/<123bad>'
+    );
+    expect(findMatchingDelimEnd('("escaped \\" paren )")', 0, '(', ')')).toBe(21);
+    expect(findMatchingDelimEnd('(unclosed', 0, '(', ')')).toBe(9);
+
+    const flaskDir = makeTempDir('qa11x-flask-edges-');
+    writeTree(flaskDir, {
+      'app.py': [
+        'from flask import Flask, Blueprint # inline comment',
+        'from routes import bp_raw as bp_alias, 123invalid',
+        'app = Flask(__name__)',
+        'plain_bp = Blueprint("plain", __name__)',
+        'app.register_blueprint(blueprint=bp_alias)',
+        'app.register_blueprint(123)',
+        'plain_bp.add_url_rule(rule="/kw-rule", methods=["OPTIONS"])',
+        'plain_bp.add_url_rule(path="/kw-path", view_func=lambda: "quoted \\" # not comment")',
+        'plain_bp.add_url_rule(view_func=lambda: "no rule arg")',
+      ].join('\n'),
+    });
+    const routes = extractFlaskRoutesFromFiles(flaskDir, [path.join(flaskDir, 'app.py')]);
+    const routePaths = routes.map((r) => `${r.verb} ${r.path}`);
+    expect(routePaths).toContain('GET /kw-rule');
+    expect(routePaths).toContain('GET /kw-path');
+
+    const honoDir = makeTempDir('qa11x-hono-edges-');
+    writeTree(honoDir, {
+      'src/app.ts': [
+        'const brokenRoute = createRoute(noBrace);',
+        'const incompleteRoute = createRoute({ method: "get" });',
+        'const okRoute = createRoute({ method: "post", path: "/orders" });',
+        'app.openapi(createRoute(missingBrace));',
+        'app.openapi(createRoute({ method: "get", path: "/inline" }), handler);',
+        'app.openapi(okRoute, handler);',
+        'app.openapi(123, handler);',
+      ].join('\n'),
+    });
+    const honoRoutes = extractKoaHonoRoutesFromFiles(honoDir, [path.join(honoDir, 'src/app.ts')]);
+    const honoPaths = honoRoutes.map((r) => `${r.verb} ${r.path}`);
+    expect(honoPaths).toContain('GET /inline');
+    expect(honoPaths).toContain('POST /orders');
   });
 });

@@ -727,7 +727,6 @@ function resolveEffectiveLang(
   return detectAgentsMdLang(readTextSafe(path.join(projectRoot, AGENTS_MD_REL_PATH)));
 }
 
-// eslint-disable-next-line sonarjs/function-return-type -- AgentsTargetSpec intentionally unions 'auto' | 'all' modes with SupportedAiAgentId[]
 function resolveAgentsSpec(rawAgents?: readonly string[] | string): AgentsTargetSpec {
   let resolved: AgentsTargetSpec = 'auto';
   if (typeof rawAgents === 'string') {

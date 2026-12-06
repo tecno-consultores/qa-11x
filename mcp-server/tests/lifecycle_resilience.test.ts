@@ -171,7 +171,7 @@ describe('TaskStateGuard & Lifecycle Resilience (T1.4)', () => {
       expect(lease.taskId).toBe('manual-lease');
       expect(lease.signal.aborted).toBe(false);
       expect(guard.getState()).toBe('BUSY');
-      expect(() => guard.acquireSlot('second')).toThrowError(TaskGuardError);
+      expect(() => guard.acquireSlot('second')).toThrow(TaskGuardError);
 
       lease.release();
       lease.release();
@@ -493,7 +493,7 @@ describe('TaskStateGuard & Lifecycle Resilience (T1.4)', () => {
 
       await expect(
         probeTtyExitNonBlocking(() => Promise.resolve(undefined), 200)
-      ).rejects.toThrowError(TaskGuardError);
+      ).rejects.toThrow(TaskGuardError);
     });
 
     it('F2.7 & F2.6: imprime INTERACTIVE_TTY_NOTICE primero y sale <5s aunque autoSyncFn se cuelgue o rechace', async () => {

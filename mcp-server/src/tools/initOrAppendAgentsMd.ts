@@ -461,7 +461,6 @@ export function validateAgentId(rawAgentId: string): SupportedAiAgentId {
   return normalized as SupportedAiAgentId;
 }
 
-// eslint-disable-next-line sonarjs/function-return-type -- AgentsTargetSpec intentionally unions 'auto' | 'all' modes with SupportedAiAgentId[]
 export function parseAgentsOption(rawAgents: string): AgentsTargetSpec {
   const normalized = rawAgents.normalize('NFKC').trim();
   if (!normalized) {

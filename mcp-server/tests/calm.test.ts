@@ -659,9 +659,9 @@ describe('validateCalmArchitecture (FINOS CALM 11X Gate)', () => {
     }
   });
 
-  it('executes embedded JS payload from validate_calm_architecture.sh under real Node against nominal & negative fixtures ([30], M038)', () => {
+  it('executes embedded JS payload from validate_calm_architecture.sh under real Node against nominal & negative fixtures ([30], M038)', (ctx) => {
     if (!HAS_REAL_CALM_MODEL || !fs.existsSync(VALIDATE_CALM_SH_PATH)) {
-      return;
+      ctx.skip();
     }
     const shText = fs.readFileSync(VALIDATE_CALM_SH_PATH, 'utf8');
     const startMark = "node - <<'JSEOF'\n";

@@ -8,6 +8,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+### Security
+* **Socket Supply-Chain Hardening & `mcp-server` CVE Remediation (`socket.yml`, `mcp-server/package.json`, `mcp-server/pnpm-lock.yaml`, `mcp-server/src/server/v2Schemas.ts`, `mcp-server/tests/`):**
+  * Added root `socket.yml` (`version: 2`, `projectIgnorePaths: ["mcp-server/example/"]`) scoping the Socket GitHub App to the published `@sinfallas/mcp-qa-11x` package while excluding clean-room E2E fixture lockfiles.
+  * Upgraded production dependencies (`zod` `3.25.76 → 4.6.7` fixing `CVE-2023-54404`, `@hono/node-server` `2.1.5 → 2.1.11` fixing `CVE-2026-126343`/`CVE-2026-126210`) and adapted `z.record(z.string(), z.unknown())` schemas in `mcp-server/src/server/v2Schemas.ts` for Zod v4.
+  * Upgraded dev toolchain (`vitest` & `@vitest/coverage-v8` `3.2.7 → 4.1.12`, `vite` `5.4.21 → 8.4.1`, `eslint-plugin-sonarjs` `3.0.7 → 4.2.3`, `typescript-eslint` `8.73.0 → 8.74.0`, `minimatch` `→ 11.0.10`, removing `tinypool`, `esbuild`, and `glob` from `mcp-server/pnpm-lock.yaml`, achieving 0 `pnpm audit` vulnerabilities), modernized Vitest 4/SonarJS 4 test assertions, and expanded branch-coverage tests (`95.03%` branches / `98.97%` stmts).
+
 ### Fixed
 * **Shell `kcov` (`PS4`) Multiline Literals & Command-Substitution Heredoc Parity (`.agents/scripts/verify_diff_coverage.py`, `.agents/scripts/normalize_kcov_cobertura.py`, `tests/test_verify_diff_coverage.unit.py`, `tests/test_audit_remediation_wave_a.unit.py`):**
   * Upgraded `_filter_sh_heredoc_change` to `_filter_sh_non_traceable_lines` with a quote-stack fail-closed shell scanner supporting multiline `'...'` / `$'...'` literals (preserving strict hit enforcement on unexecuted opening lines, double-quoted multiline strings containing apostrophes, unclosed quotes, and closing lines with chained commands like `;`, `&&`, `|`, `` ` ``, or `$(`) and quoted heredocs inside `"$(cat <<'EOF' ...)"`.

@@ -8,6 +8,12 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 
 ## [Unreleased]
 
+### Seguridad
+* **Endurecimiento de Cadena de Suministro Socket y Remediación de CVEs en `mcp-server` (`socket.yml`, `mcp-server/package.json`, `mcp-server/pnpm-lock.yaml`, `mcp-server/src/server/v2Schemas.ts`, `mcp-server/tests/`):**
+  * Añadido `socket.yml` en la raíz (`version: 2`, `projectIgnorePaths: ["mcp-server/example/"]`) para enfocar la Socket GitHub App en el paquete publicado `@sinfallas/mcp-qa-11x` y excluir los lockfiles fixture E2E *clean-room*.
+  * Actualizadas las dependencias de producción (`zod` `3.25.76 → 4.6.7` corrigiendo `CVE-2023-54404`, `@hono/node-server` `2.1.5 → 2.1.11` corrigiendo `CVE-2026-126343`/`CVE-2026-126210`) y adaptados los esquemas `z.record(z.string(), z.unknown())` en `mcp-server/src/server/v2Schemas.ts` para Zod v4.
+  * Actualizado el toolchain de desarrollo (`vitest` y `@vitest/coverage-v8` `3.2.7 → 4.1.12`, `vite` `5.4.21 → 8.4.1`, `eslint-plugin-sonarjs` `3.0.7 → 4.2.3`, `typescript-eslint` `8.73.0 → 8.74.0`, `minimatch` `→ 11.0.10`, eliminando `tinypool`, `esbuild` y `glob` de `mcp-server/pnpm-lock.yaml` con 0 vulnerabilidades en `pnpm audit`), modernizadas las aserciones de pruebas para Vitest 4/SonarJS 4 y ampliadas las pruebas de ramas (`95.03%` ramas / `98.97%` sentencias).
+
 ### Corregido
 * **Paridad de Literales Multilínea y Heredocs en Sustitución de Comando para `kcov` (`PS4`) (`.agents/scripts/verify_diff_coverage.py`, `.agents/scripts/normalize_kcov_cobertura.py`, `tests/test_verify_diff_coverage.unit.py`, `tests/test_audit_remediation_wave_a.unit.py`):**
   * Evolucionado `_filter_sh_heredoc_change` a `_filter_sh_non_traceable_lines` con escáner shell fail-closed basado en pila de comillas para literales multilínea `'...'` / `$'...'` (manteniendo exigencia estricta en líneas de apertura no ejecutadas, cadenas multilínea `"..."` con apóstrofes, comillas sin cerrar y cierres con comandos encadenados `;`, `&&`, `|`, `` ` `` o `$(`) y heredocs comillados dentro de `"$(cat <<'EOF' ...)"`.

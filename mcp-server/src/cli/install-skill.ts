@@ -200,7 +200,6 @@ function parseProjectPathArg(args: string[]): string | undefined {
   return findLastFlagValue(args, ['--project-path', '-p', '--dir']);
 }
 
-// eslint-disable-next-line sonarjs/function-return-type -- AgentsTargetSpec intentionally unions 'auto' | 'all' modes with SupportedAiAgentId[]
 export function parseAgentsArg(args: string[]): AgentsTargetSpec | undefined {
   const allowed = new Set(['--agents', '-a']);
   const formatMissing = createMissingInstallOptionFormatter(resolveInstallErrorLang(args));

@@ -96,7 +96,7 @@ describe('certify-gate', () => {
         'unit_evidence_verified',
       ])
     );
-    expect(result.blockers.length).toBe(0);
+    expect(result.blockers).toHaveLength(0);
   });
 
   it('bloquea la certificación si existen archivos .example sin fusionar en la raíz', async () => {

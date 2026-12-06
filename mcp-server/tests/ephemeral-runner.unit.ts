@@ -48,7 +48,7 @@ describe('ephemeral-runner', () => {
     expect(result.status).toBe('FAILED');
     expect(result.exit_code).toBe(1);
     expect(result.stage).toBe('unit');
-    expect(result.failed_tests.length).toBe(1);
+    expect(result.failed_tests).toHaveLength(1);
     expect(result.failed_tests[0]?.error_summary).toContain('No se encontró archivo Makefile');
   });
 

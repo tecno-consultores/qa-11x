@@ -856,7 +856,7 @@ function extractYamlRunBlocks(rawYaml: string): string[] {
 
       // Extract every `run: |` block and verify ZERO `${{ inputs.` or `${{ github.` interpolations
       const runBlocks = extractYamlRunBlocks(raw);
-      expect(runBlocks.length).toBe(4);
+      expect(runBlocks).toHaveLength(4);
       for (const block of runBlocks) {
         expect(block).not.toContain('${{ inputs.');
         expect(block).not.toContain('${{ github.');

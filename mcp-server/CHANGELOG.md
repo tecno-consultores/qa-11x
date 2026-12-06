@@ -8,6 +8,9 @@ All notable changes to the `@sinfallas/mcp-qa-11x` npm package and MCP server ar
 
 ## [Unreleased]
 
+### Security
+- **Supply-Chain CVE Remediation & Zod v4 / Vitest 4 Upgrade (`package.json`, `pnpm-lock.yaml`, `src/server/v2Schemas.ts`, `tests/`):** Upgraded runtime dependencies `zod` (`3.25.76 → 4.6.7`, resolving `CVE-2023-54404`) and `@hono/node-server` (`2.1.5 → 2.1.11`, resolving `CVE-2026-126343`/`CVE-2026-126210`), adapted 2-arg `z.record(z.string(), z.unknown())` schemas for Zod v4, and upgraded dev dependencies (`vitest` & `@vitest/coverage-v8` `4.1.12`, `vite` `8.4.1`, `eslint-plugin-sonarjs` `4.2.3`, `typescript-eslint` `8.74.0`, `minimatch` `11.0.10`, dropping `tinypool`/`esbuild`/`glob`) with 0 `pnpm audit` findings and `95.03%` branch coverage.
+
 ## [3.17.0] - 2026-12-04
 
 ### Added

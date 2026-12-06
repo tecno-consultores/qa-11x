@@ -217,8 +217,8 @@ describe('Ola 1 — Real runtime timeout, loopback HTTP, hardened Docker runners
     try {
       const tools = await client.listTools();
       const resources = await client.listResources();
-      expect(tools.tools.length).toBe(20);
-      expect(resources.resources.length).toBe(11);
+      expect(tools.tools).toHaveLength(20);
+      expect(resources.resources).toHaveLength(11);
     } finally {
       await client.close();
     }

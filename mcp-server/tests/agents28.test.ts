@@ -220,7 +220,7 @@ describe('T2.8: 28 AI Agents Declarative Catalog, --lang es|en & Thin-Repo Bridg
       });
 
       expect(first.bridged_agents).toEqual(selected);
-      expect(first.bridge_files.length).toBe(13);
+      expect(first.bridge_files).toHaveLength(13);
 
       for (const bridge of first.bridge_files) {
         const lineCount = bridge.content.trimEnd().split('\n').length;
@@ -280,7 +280,7 @@ describe('T2.8: 28 AI Agents Declarative Catalog, --lang es|en & Thin-Repo Bridg
       const nextAider = fs.readFileSync(aiderPath, 'utf-8');
       expect(nextAider).toContain('model: claude-3-7-sonnet');
       expect(nextAider).toContain('- CONVENTIONS.md');
-      expect((nextAider.match(/^read:/gm) ?? []).length).toBe(1);
+      expect(nextAider.match(/^read:/gm) ?? []).toHaveLength(1);
       expect(nextAider).toContain('Existing read: key detected');
 
       // Re-run with existing frontmatter on cursor without markers edge case
@@ -333,7 +333,7 @@ describe('T2.8: 28 AI Agents Declarative Catalog, --lang es|en & Thin-Repo Bridg
         dryRun: true,
       });
       expect(dryRes.action).toBe('dry_run');
-      expect(dryRes.bridged_agents.length).toBe(SUPPORTED_AGENT_IDS.length);
+      expect(dryRes.bridged_agents).toHaveLength(SUPPORTED_AGENT_IDS.length);
       expect(dryRes.bridge_files.length).toBeGreaterThanOrEqual(20);
       expect(dryRes.bridge_files.every((f) => f.action === 'dry_run')).toBe(true);
       expect(fs.existsSync(path.join(tmpDir, 'AGENTS.md'))).toBe(false);
@@ -345,7 +345,7 @@ describe('T2.8: 28 AI Agents Declarative Catalog, --lang es|en & Thin-Repo Bridg
         agents: 'all',
         dryRun: false,
       });
-      expect(realAll.bridged_agents.length).toBe(28);
+      expect(realAll.bridged_agents).toHaveLength(28);
       expect(fs.existsSync(path.join(tmpDir, 'AGENTS.md'))).toBe(true);
       expect(fs.existsSync(path.join(tmpDir, '.goosehints'))).toBe(true);
       expect(fs.existsSync(path.join(tmpDir, '.kilocode/rules/qa-11x.md'))).toBe(true);

@@ -200,7 +200,7 @@ describe('SubagentStart hook & native extension manifests (Wave 2)', () => {
         exit: (c) => codes.push(c),
         write: (s) => emptyMatcherOut.push(s),
       });
-      expect(emptyMatcherOut.length).toBe(1);
+      expect(emptyMatcherOut).toHaveLength(1);
 
       process.env.QA_11X_SUBAGENT_MATCHER = 'explore';
       const dataOut: string[] = [];
@@ -214,7 +214,7 @@ describe('SubagentStart hook & native extension manifests (Wave 2)', () => {
       streamData.emit('data', '{"agent_type":"explore"}');
       streamData.emit('end');
       streamData.emit('error');
-      expect(dataOut.length).toBe(1);
+      expect(dataOut).toHaveLength(1);
 
       const errOut: string[] = [];
       const streamErr = makeStream();
@@ -225,7 +225,7 @@ describe('SubagentStart hook & native extension manifests (Wave 2)', () => {
         timeoutMs: 200,
       });
       streamErr.emit('error');
-      expect(errOut.length).toBe(1);
+      expect(errOut).toHaveLength(1);
 
       const timeoutOut: string[] = [];
       const streamTimeout = makeStream();
@@ -240,7 +240,7 @@ describe('SubagentStart hook & native extension manifests (Wave 2)', () => {
           timeoutMs: 15,
         });
       });
-      expect(timeoutOut.length).toBe(1);
+      expect(timeoutOut).toHaveLength(1);
     } finally {
       if (prevHooks === undefined) delete process.env.QA_11X_HOOKS;
       else process.env.QA_11X_HOOKS = prevHooks;

@@ -506,7 +506,7 @@ describe('stackBlueprints MCP resource blueprint://vibe-rescue/readme (T4.5)', (
     expect(blocked.source).toBe('embedded-fallback');
     expect(blocked.text).not.toContain('LEAKED_SECRET_DOC');
 
-    expect(() => readStackBlueprintResource('blueprint://vibe-rescue/bad')).toThrowError(
+    expect(() => readStackBlueprintResource('blueprint://vibe-rescue/bad')).toThrow(
       StackBlueprintResolutionError,
     );
   });

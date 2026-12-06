@@ -4420,7 +4420,7 @@ describe('Tool #20 analyze_ecosystem_specs & Zero-Footprint Multi-Project Revers
     zoomOutBtn.dispatch('click');
     expect(readScale()).toBeCloseTo(1 / 1.18, 4);
     for (let i = 0; i < 15; i += 1) zoomOutBtn.dispatch('click');
-    expect(readScale()).toBe(0.35);
+    expect(readScale()).toBeCloseTo(0.35, 4);
     zoomResetBtn.dispatch('click');
     canvasWrap.dispatch('wheel', { deltaY: -100 });
     expect(readScale()).toBeCloseTo(1.08, 4);

@@ -525,9 +525,9 @@ services:
     expect(result.summary_counts.missing).toBe(0);
     expect(result.summary_counts.covered).toBe(11); // 11 capas aplicables a fastapi (sin UI L07 ni A11y L09)
     expect(result.summary_counts.not_applicable).toBe(2);
-    expect(result.missing_test_inventory.orphan_source_files.length).toBe(0);
-    expect(result.missing_test_inventory.untested_api_endpoints.length).toBe(0);
-    expect(result.prioritized_action_plan.length).toBe(0);
+    expect(result.missing_test_inventory.orphan_source_files).toHaveLength(0);
+    expect(result.missing_test_inventory.untested_api_endpoints).toHaveLength(0);
+    expect(result.prioritized_action_plan).toHaveLength(0);
   });
 
   // ============================================================================
@@ -717,7 +717,7 @@ def create_item(): pass
     ];
 
     const untested = findUntestedUiViews(tmpDir, files);
-    expect(untested.length).toBe(2); // Dashboard falta BDD/E2E, Settings carece de todas las capas
+    expect(untested).toHaveLength(2); // Dashboard falta BDD/E2E, Settings carece de todas las capas
   });
 
   it('covers partial branches for Layer 01 (Static SAST & Linters)', () => {
@@ -1026,7 +1026,7 @@ def create_item(): pass
 
     const filesWithOrphan = ['src/Services/BillingService.php'];
     const orphans = findOrphanSourceFiles(tmpDir, filesWithOrphan, ['php']);
-    expect(orphans.length).toBe(1);
+    expect(orphans).toHaveLength(1);
     expect(orphans[0]?.source_file).toBe('src/Services/BillingService.php');
     expect(orphans[0]?.expected_unit_test).toBe('tests/BillingServiceTest.php');
     expect(orphans[0]?.stack).toBe('php');
@@ -1037,7 +1037,7 @@ def create_item(): pass
       'tests/BillingServiceTest.php',
     ];
     const noOrphans = findOrphanSourceFiles(tmpDir, filesWithTest, ['php']);
-    expect(noOrphans.length).toBe(0);
+    expect(noOrphans).toHaveLength(0);
 
     // 2. PHP L01, L02, L03, L08 evaluation
     fs.writeFileSync(
@@ -1205,7 +1205,7 @@ def create_item(): pass
     fs.writeFileSync(path.join(tmpDir, 'package.json'), JSON.stringify({ name: 'ts-app' }), 'utf-8');
 
     const result = await auditTestPyramidGaps(tmpDir, undefined, 2);
-    expect(result.missing_test_inventory.orphan_source_files.length).toBe(2);
+    expect(result.missing_test_inventory.orphan_source_files).toHaveLength(2);
     expect(result.missing_test_inventory.total_orphan_files_count).toBeGreaterThanOrEqual(4);
     expect(result.missing_test_inventory.total_untested_apis_count).toBeDefined();
     expect(result.missing_test_inventory.total_untested_views_count).toBeDefined();

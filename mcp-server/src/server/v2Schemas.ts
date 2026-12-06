@@ -60,7 +60,7 @@ export const EvaluateReleaseGateInputSchema = z
       .optional()
       .describe('Relative path to observability telemetry JSON (OTel/Prometheus/Datadog/Grafana).'),
     telemetry: z
-      .record(z.unknown())
+      .record(z.string(), z.unknown())
       .optional()
       .describe('Inline telemetry JSON snapshot (snake_case or camelCase).'),
     defectsJsonPath: z
@@ -68,7 +68,7 @@ export const EvaluateReleaseGateInputSchema = z
       .optional()
       .describe('Relative path to QA defects and escapes JSON.'),
     defects: z
-      .record(z.unknown())
+      .record(z.string(), z.unknown())
       .optional()
       .describe('Inline defect summary JSON (open_blockers, open_criticals, qa_escapes).'),
     thresholds: z
@@ -145,7 +145,7 @@ export const EvaluateTrajectoryInputSchema = z
       .optional()
       .describe('Tool execution steps recorded for the agent.'),
     rawTrace: z
-      .record(z.unknown())
+      .record(z.string(), z.unknown())
       .optional()
       .describe(
         'Raw framework JSON trace (LangChain/LangGraph messages, LlamaIndex source_nodes, CrewAI tasks_output, AutoGen chat_history) normalized offline.'

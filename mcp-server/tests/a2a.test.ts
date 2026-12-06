@@ -151,14 +151,14 @@ describe('Agent2Agent Card Generator (buildAgentCard)', () => {
     expect(validateTaskCapacityUri(CANONICAL_TASK_CAPACITY_URI)).toBe(CANONICAL_TASK_CAPACITY_URI);
 
     for (const invalidCapacity of [0, 33, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
-      expect(() => buildAgentCard({ capacity: invalidCapacity })).toThrowError(RangeError);
+      expect(() => buildAgentCard({ capacity: invalidCapacity })).toThrow(RangeError);
     }
 
-    expect(() => buildAgentCard({ taskCapacityExtensionUri: 'urn:evil:ext:v9' })).toThrowError(
+    expect(() => buildAgentCard({ taskCapacityExtensionUri: 'urn:evil:ext:v9' })).toThrow(
       /A2A_UNSUPPORTED_EXTENSION_URI/
     );
-    expect(() => buildAgentCard({ name: '   ' })).toThrowError(/A2A_INVALID_INPUT/);
-    expect(() => buildAgentCard({ description: 'bad\0desc' })).toThrowError(/A2A_INVALID_INPUT/);
+    expect(() => buildAgentCard({ name: '   ' })).toThrow(/A2A_INVALID_INPUT/);
+    expect(() => buildAgentCard({ description: 'bad\0desc' })).toThrow(/A2A_INVALID_INPUT/);
   });
 });
 
@@ -222,9 +222,9 @@ describe('Agent2Agent Capacity Evaluation (evaluateCapacityStatus)', () => {
     lease2.release();
     expect(evaluateCapacityStatus(guard.getActiveCount(), guard.getCapacity()).state).toBe('AVAILABLE');
 
-    expect(() => evaluateCapacityStatus(-1, 4)).toThrowError(RangeError);
-    expect(() => evaluateCapacityStatus(1.2, 4)).toThrowError(RangeError);
-    expect(() => evaluateCapacityStatus(0, 33)).toThrowError(RangeError);
+    expect(() => evaluateCapacityStatus(-1, 4)).toThrow(RangeError);
+    expect(() => evaluateCapacityStatus(1.2, 4)).toThrow(RangeError);
+    expect(() => evaluateCapacityStatus(0, 33)).toThrow(RangeError);
   });
 });
 
@@ -253,42 +253,42 @@ describe('Agent2Agent Card File Writer (writeAgentCardFile)', () => {
     const workspace = await makeTempWorkspace();
     const outsideDir = await makeTempWorkspace();
 
-    await expect(writeAgentCardFile(workspace, '../../etc/passwd')).rejects.toThrowError(
+    await expect(writeAgentCardFile(workspace, '../../etc/passwd')).rejects.toThrow(
       /A2A_PATH_TRAVERSAL/
     );
-    await expect(writeAgentCardFile(workspace, '/etc/passwd')).rejects.toThrowError(
+    await expect(writeAgentCardFile(workspace, '/etc/passwd')).rejects.toThrow(
       /A2A_PATH_TRAVERSAL/
     );
-    await expect(writeAgentCardFile(workspace, '.')).rejects.toThrowError(/A2A_PATH_TRAVERSAL/);
-    await expect(writeAgentCardFile(workspace, '   ')).rejects.toThrowError(/A2A_INVALID_INPUT/);
+    await expect(writeAgentCardFile(workspace, '.')).rejects.toThrow(/A2A_PATH_TRAVERSAL/);
+    await expect(writeAgentCardFile(workspace, '   ')).rejects.toThrow(/A2A_INVALID_INPUT/);
 
     // Bloqueo de escape por symlink en directorio intermedio
     const symlinkDir = path.join(workspace, 'linked-out');
     await fsPromises.symlink(outsideDir, symlinkDir);
-    await expect(writeAgentCardFile(workspace, 'linked-out/card.json')).rejects.toThrowError(
+    await expect(writeAgentCardFile(workspace, 'linked-out/card.json')).rejects.toThrow(
       /A2A_PATH_TRAVERSAL/
     );
 
     // Bloqueo si el archivo destino ya es un symlink o directorio
     const targetSubdir = path.join(workspace, 'dir-as-target');
     await fsPromises.mkdir(targetSubdir);
-    await expect(writeAgentCardFile(workspace, 'dir-as-target')).rejects.toThrowError(
+    await expect(writeAgentCardFile(workspace, 'dir-as-target')).rejects.toThrow(
       /A2A_UNSAFE_TARGET/
     );
 
     const outsideFile = path.join(outsideDir, 'target.json');
     await fsPromises.writeFile(outsideFile, '{}', 'utf-8');
     await fsPromises.symlink(outsideFile, path.join(workspace, 'sym-file.json'));
-    await expect(writeAgentCardFile(workspace, 'sym-file.json')).rejects.toThrowError(
+    await expect(writeAgentCardFile(workspace, 'sym-file.json')).rejects.toThrow(
       /A2A_UNSAFE_TARGET/
     );
 
     // Bloqueo si workspaceRoot es un archivo en vez de directorio
-    await expect(writeAgentCardFile(outsideFile)).rejects.toThrowError(/A2A_INVALID_ROOT/);
+    await expect(writeAgentCardFile(outsideFile)).rejects.toThrow(/A2A_INVALID_ROOT/);
 
     // Bloqueo previo a mkdirSync recursivo si un ancestro intermedio es symlink hacia outsideDir
     const deepEscapedRel = 'linked-out/nested-new/sub-dir/agent.json';
-    await expect(writeAgentCardFile(workspace, deepEscapedRel)).rejects.toThrowError(
+    await expect(writeAgentCardFile(workspace, deepEscapedRel)).rejects.toThrow(
       /A2A_PATH_TRAVERSAL/
     );
     await expect(fsPromises.access(path.join(outsideDir, 'nested-new'))).rejects.toThrow();

@@ -159,7 +159,7 @@ describe('evaluateReleaseGate MCP tool (T2.6)', () => {
     expect(result.junit.errors).toBe(1);
     expect(result.junit.failedTests).toHaveLength(20);
     expect(result.junit.failedTests[0]).toBe('suite::case-0');
-    expect(result.junit.passRatePct).toBe(4.17);
+    expect(result.junit.passRatePct).toBeCloseTo(4.17, 2);
     const codes = result.blockingReasons.map((r) => r.code);
     expect(codes).toEqual(
       expect.arrayContaining(['JUNIT_FAILURES', 'JUNIT_ERRORS', 'PASS_RATE_BELOW_THRESHOLD'])

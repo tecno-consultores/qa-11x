@@ -294,7 +294,7 @@ app = FastAPI(title="Mi API")
 
     const result = await auditSecurityStigOwasp(tempDir);
     const uiIssues = result.findings.filter((f) => f.rule_id === 'UI-11X-01');
-    expect(uiIssues.length).toBe(3);
+    expect(uiIssues).toHaveLength(3);
     expect(uiIssues[0]?.severity).toBe('MEDIUM');
   });
 
@@ -311,7 +311,7 @@ passthru("whoami");
 
     const result = await auditSecurityStigOwasp(tempDir);
     const sec03s = result.findings.filter((f) => f.rule_id === 'SEC-03');
-    expect(sec03s.length).toBe(4);
+    expect(sec03s).toHaveLength(4);
     expect(sec03s.every((f) => f.severity === 'CRITICAL')).toBe(true);
   });
 
@@ -325,7 +325,7 @@ $data = unserialize($payload, ["allowed_classes" => false]);
 
     const result = await auditSecurityStigOwasp(tempDir);
     const sec03s = result.findings.filter((f) => f.rule_id === 'SEC-03');
-    expect(sec03s.length).toBe(0);
+    expect(sec03s).toHaveLength(0);
   });
 
   it('detecta violación SEC-04 en PHP (XML sin LIBXML_NONET)', async () => {
@@ -475,7 +475,7 @@ export function buildAudit(payload: { sub: string }) {
 
     const result = await auditSecurityStigOwasp(tempDir);
     const sec11s = result.findings.filter((f) => f.rule_id === 'SEC-11');
-    expect(sec11s.length).toBe(2);
+    expect(sec11s).toHaveLength(2);
     expect(sec11s.every((f) => f.severity === 'HIGH')).toBe(true);
     expect(result.passed).toBe(false);
   });
@@ -523,7 +523,7 @@ async def test_create_router():
 
     const result = await auditSecurityStigOwasp(tempDir);
     const sec11s = result.findings.filter((f) => f.rule_id === 'SEC-11');
-    expect(sec11s.length).toBe(0);
+    expect(sec11s).toHaveLength(0);
   });
 
   it('detecta violaciones UI-11X-02 (else return MAINTENANCE y setInterval sin clearInterval)', async () => {
@@ -546,7 +546,7 @@ onMounted(() => {
 
     const result = await auditSecurityStigOwasp(tempDir);
     const ui02s = result.findings.filter((f) => f.rule_id === 'UI-11X-02');
-    expect(ui02s.length).toBe(2);
+    expect(ui02s).toHaveLength(2);
     expect(ui02s.some((f) => f.severity === 'MEDIUM')).toBe(true);
     expect(ui02s.some((f) => f.severity === 'HIGH')).toBe(true);
   });
@@ -577,7 +577,7 @@ setInterval(() => {}, 1000);
 
     const result = await auditSecurityStigOwasp(tempDir);
     const ui02s = result.findings.filter((f) => f.rule_id === 'UI-11X-02');
-    expect(ui02s.length).toBe(0);
+    expect(ui02s).toHaveLength(0);
   });
 
   it('agrupa hallazgos correctamente con groupFindingsByRule y respeta límite de ubicaciones', () => {
@@ -612,11 +612,11 @@ setInterval(() => {}, 1000);
     ];
 
     const grouped = groupFindingsByRule(rawFindings, 1);
-    expect(grouped.length).toBe(2);
+    expect(grouped).toHaveLength(2);
     const sec01 = grouped.find((g) => g.rule_id === 'SEC-11-01');
     expect(sec01).toBeDefined();
     expect(sec01?.occurrences_count).toBe(2);
-    expect(sec01?.locations.length).toBe(1);
+    expect(sec01?.locations).toHaveLength(1);
     expect(sec01?.locations[0]).toBe('src/a.ts:10');
 
     const sec02 = grouped.find((g) => g.rule_id === 'SEC-11-02');
@@ -638,7 +638,7 @@ setInterval(() => {}, 1000);
     expect(fullResult.findings.length).toBeGreaterThanOrEqual(4);
 
     const limitedResult = await auditSecurityStigOwasp(tempDir, 2);
-    expect(limitedResult.findings.length).toBe(2);
+    expect(limitedResult.findings).toHaveLength(2);
     expect(limitedResult.findings_count.CRITICAL).toBe(fullResult.findings_count.CRITICAL);
     expect(limitedResult.truncated_findings_count).toBe(fullResult.findings.length - 2);
     expect(limitedResult.grouped_findings).toBeDefined();
@@ -666,7 +666,7 @@ async def test_write_audit_log_hash_chain():
 
     const result = await auditSecurityStigOwasp(tempDir);
     const sec11 = result.findings.filter((f) => f.rule_id === 'SEC-11');
-    expect(sec11.length).toBe(0);
+    expect(sec11).toHaveLength(0);
   });
 
   it('detecta SEC-13 (RLS sin after_begin), SEC-14 (WORM sin seq_num + pg_advisory_xact_lock) y QA-COV-01 (pytest -o addopts="" sin --cov)', async () => {

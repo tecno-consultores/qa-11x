@@ -53,7 +53,7 @@ describe('reconcile-agents (Hito 13: Governance Reconciliation & Deduplication)'
       ].join('\n');
 
       const sections = splitMarkdownSections(markdown);
-      expect(sections.length).toBe(4);
+      expect(sections).toHaveLength(4);
       expect(sections[0]).toContain('# Title 1');
       expect(sections[1]).toContain('## Section A');
       expect(sections[2]).toContain('### Subsection A.1');
@@ -196,7 +196,7 @@ describe('reconcile-agents (Hito 13: Governance Reconciliation & Deduplication)'
       }
 
       const result = await reconcileAgentsGovernance({ projectPath: projectDir, dryRun: false });
-      expect(result.reconciled_items.length).toBe(CANONICAL_GLOBAL_RULE_FILES.size);
+      expect(result.reconciled_items).toHaveLength(CANONICAL_GLOBAL_RULE_FILES.size);
       for (const item of result.reconciled_items) {
         expect(item.classification).toBe('CANONICAL_CLEAN');
       }

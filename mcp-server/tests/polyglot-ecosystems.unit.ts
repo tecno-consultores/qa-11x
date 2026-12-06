@@ -395,7 +395,7 @@ describe('Wave 3 Polyglot Ecosystems (dotnet, java, go, flutter, rust)', () => {
         'Mutation Score: 88.50%',
       ].join('\n');
       const goParsed = parseQaOutput(goOut, '', 'unit', { exitCode: 1 });
-      expect(goParsed.coverage.percent).toBe(96.4);
+      expect(goParsed.coverage.percent).toBeCloseTo(96.4, 2);
       expect(goParsed.failed_tests.some((t) => t.test_name.includes('TestBroken'))).toBe(true);
       expect(goParsed.mutation_summary?.mutation_score).toBe(88.5);
       expect(goParsed.linter_and_complexity_issues.length).toBeGreaterThan(0);
@@ -411,7 +411,7 @@ describe('Wave 3 Polyglot Ecosystems (dotnet, java, go, flutter, rust)', () => {
       ].join('\n');
       const rustParsed = parseQaOutput(rustOut, '', 'unit', { exitCode: 1 });
       expect(rustParsed.tests_detected).toBe(16);
-      expect(rustParsed.coverage.percent).toBe(96.67);
+      expect(rustParsed.coverage.percent).toBeCloseTo(96.67, 2);
       expect(
         rustParsed.linter_and_complexity_issues.some((e) => (e.file ?? '').includes('src/main.rs'))
       ).toBe(true);
@@ -428,7 +428,7 @@ describe('Wave 3 Polyglot Ecosystems (dotnet, java, go, flutter, rust)', () => {
       ].join('\n');
       const dotnetParsed = parseQaOutput(dotnetOut, '', 'unit', { exitCode: 0 });
       expect(dotnetParsed.tests_detected).toBe(25);
-      expect(dotnetParsed.coverage.percent).toBe(97.2);
+      expect(dotnetParsed.coverage.percent).toBeCloseTo(97.2, 2);
       expect(dotnetParsed.mutation_summary?.mutation_score).toBe(91.25);
 
       const javaOut = [
