@@ -9,6 +9,10 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 ## [Unreleased]
 
 ### Cambiado
+* **Modernización de Blueprints de Consumidor a ESLint 10 y Vitest 4 (`node-backend/`, `vue3/`, `react-frontend/`, `mobile-appium/`, `.agents/skills/qa-11x-architect/references/04-stack-node-vue-react.md`, `tests/test_stacks_hydration_smoke.unit.py`, `manifest.json`):**
+  * Actualizadas las plantillas de `node-backend`, `vue3` y `mobile-appium` a ESLint 10 (`eslint@^10.16.0`, `@eslint/js@^10.0.1`, `eslint-plugin-security@^4.2.1`, `eslint-plugin-sonarjs@^4.2.3`, `typescript-eslint@^8.74.0`, `eslint-plugin-vue@^10.13.0`, `vue-eslint-parser@^10.5.1`) y actualizados `node-backend`, `vue3` y `react-frontend` a Vitest 4 (`vitest@^4.1.12`, `@vitest/coverage-v8@^4.1.12`).
+  * Mantenido `react-frontend` en `eslint@^9.39.5` / `@eslint/js@^9.39.5` (actualizando `eslint-plugin-security@^4.2.1`, `eslint-plugin-sonarjs@^4.2.3` y `typescript-eslint@^8.74.0`) por restricción de `peerDependencies` de `eslint-plugin-react@7.37.5` y `eslint-plugin-jsx-a11y@6.10.2`.
+  * Añadido `coverage.include` explícito (`src/**`) en `vitest.config.ts.example` de `node-backend`, `vue3` y `react-frontend` dado que Vitest 4 eliminó `coverage.all`, evitando que archivos fuente sin pruebas queden omitidos silenciosamente del umbral `>=95%`.
 * **Migración del Toolchain de Desarrollo a ESLint 10 en `mcp-server` (`mcp-server/package.json`, `mcp-server/pnpm-lock.yaml`, `mcp-server/src/`, `mcp-server/tests/`):** Actualizados `eslint` (`9.39.5 → 10.16.0`), `@eslint/js` (`9.39.5 → 10.0.1`) y `eslint-plugin-security` (`3.0.1 → 4.2.1`) para eliminar la última alerta de paquete deprecado en Socket (`0` vulnerabilidades y `0` paquetes deprecados en `pnpm audit`), y corregidos 15 nuevos hallazgos de ESLint 10 (`no-useless-assignment` y `preserve-caught-error` con `{ cause: err }` en `github-fetcher.ts`).
 
 ---

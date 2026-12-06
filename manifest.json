@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0.0",
   "blueprint_version": "3.17.1",
-  "generated_at_utc": "2026-12-06T11:44:20Z",
+  "generated_at_utc": "2026-12-06T12:17:30Z",
   "repository": "tecno-consultores/qa-11x",
   "default_branch": "main",
   "raw_base_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main",
@@ -514,8 +514,8 @@
           "path": "mobile-appium/package.json.example",
           "target_name": "package.json",
           "merge_strategy": "surgical_merge",
-          "sha256": "431449e4155815960bd000a064df051a383fd532de978a5e972151d4570e8e88",
-          "size_bytes": 2173
+          "sha256": "82de1d5758b6e461b62cd62a970f72bfde8b973342d5c576b5265462f7a00345",
+          "size_bytes": 2174
         },
         {
           "path": "mobile-appium/tests/e2e/mobile_app_smoke.spec.ts",
@@ -621,8 +621,8 @@
           "path": "node-backend/package.json.example",
           "target_name": "package.json",
           "merge_strategy": "surgical_merge",
-          "sha256": "86cc8b349edb36b759e08c09dc4c247b3bf1ff25b736bcadb4beef7bea871f7c",
-          "size_bytes": 2077
+          "sha256": "e47b58cffc3415f405d30c6bcd0d99641c4b62623eddb4cca46260d93dbff249",
+          "size_bytes": 2080
         },
         {
           "path": "node-backend/pnpm-workspace.yaml.example",
@@ -677,8 +677,8 @@
           "path": "node-backend/vitest.config.ts.example",
           "target_name": "vitest.config.ts",
           "merge_strategy": "surgical_merge",
-          "sha256": "8a8c66cd6642fec07cb1e195ee1360d9b55387ff6ffaaa8add809e1c76df878d",
-          "size_bytes": 1100
+          "sha256": "62323525509b2c4102d06b8af921b1a1c7e0d2fa407867524948f6670f49088b",
+          "size_bytes": 1248
         },
         {
           "path": "node-backend/zap.yaml.example",
@@ -956,8 +956,8 @@
           "path": "react-frontend/package.json.example",
           "target_name": "package.json",
           "merge_strategy": "surgical_merge",
-          "sha256": "c30e846a5ec2e386fe61c757729b34ff555565ad3af10ac51e5fcb4523607418",
-          "size_bytes": 2171
+          "sha256": "1f623b6bbc8567742cb60e3b0e1e216544ec764fec132f7c3ea8ab0ddfdf93bd",
+          "size_bytes": 2173
         },
         {
           "path": "react-frontend/playwright.config.ts.example",
@@ -1019,8 +1019,8 @@
           "path": "react-frontend/vitest.config.ts.example",
           "target_name": "vitest.config.ts",
           "merge_strategy": "surgical_merge",
-          "sha256": "16505dd99b5d8a5d45c54e730ac50ed18067e8000d3190cec5a75e5d19029406",
-          "size_bytes": 1540
+          "sha256": "1f4d10d1e218e02cf30bf2aadc05f59348341e232743a7bf6132e1addaa15056",
+          "size_bytes": 1696
         },
         {
           "path": "react-frontend/vitest.setup.ts.example",
@@ -1228,8 +1228,8 @@
           "path": "vue3/package.json.example",
           "target_name": "package.json",
           "merge_strategy": "surgical_merge",
-          "sha256": "98ed8d2d543482b1eafe536c3938192741c119d463038342e2c83276a5076f1f",
-          "size_bytes": 2006
+          "sha256": "ca6eca1675c6cebe2fece410d464914faecba24b8c2629cf6b8dfdc8935ac29d",
+          "size_bytes": 2009
         },
         {
           "path": "vue3/playwright.config.ts.example",
@@ -1291,8 +1291,8 @@
           "path": "vue3/vitest.config.ts.example",
           "target_name": "vitest.config.ts",
           "merge_strategy": "surgical_merge",
-          "sha256": "c9d5710b1b329d3e136730e2cb5eb869f467f267ee645ebbe07d6ee443d16d4e",
-          "size_bytes": 1533
+          "sha256": "6e7f9357ede495e1b33bea7f91bdef319099d963a1c3e657161e0fb6f06ab994",
+          "size_bytes": 1686
         },
         {
           "path": "vue3/vitest.setup.ts.example",
@@ -1724,8 +1724,8 @@
       "path": ".agents/skills/qa-11x-architect/references/04-stack-node-vue-react.md",
       "target_name": ".agents/skills/qa-11x-architect/references/04-stack-node-vue-react.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "981c3d3228b8b0bc39aea2d4e04c736a209a34852fdb936ce03d0bb08fd95fc5",
-      "size_bytes": 22770
+      "sha256": "39780b03fb786a3d1086c38b56aa556f5acbfcc878a9a3bf9414f9353799319a",
+      "size_bytes": 23226
     },
     {
       "path": ".agents/skills/qa-11x-architect/references/05-stack-bash-devops.md",

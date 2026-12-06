@@ -21,6 +21,8 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       reporter: ['text', 'lcov', 'html'],
+      // Vitest 4 eliminó `coverage.all`; declarar `include` garantiza auditar archivos no importados en src/
+      include: ['src/**/*.{ts,tsx,vue}'],
       // Exigencia corporativa: Falla el pipeline si no se cumple el 95%
       thresholds: {
         lines: 95,

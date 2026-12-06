@@ -25,7 +25,7 @@
   },
   "devDependencies": {
     "@cyclonedx/cyclonedx-npm": "^7.0.1",
-    "@eslint/js": "^9.39.4",
+    "@eslint/js": "^10.0.1",
     "@types/node": "^26.0.0",
     "@wdio/appium-service": "^9.16.0",
     "@wdio/cli": "^9.16.0",
@@ -33,12 +33,12 @@
     "@wdio/mocha-framework": "^9.16.0",
     "@wdio/spec-reporter": "^9.16.0",
     "appium": "^3.0.0",
-    "eslint": "^9.39.5",
+    "eslint": "^10.16.0",
     "eslint-config-prettier": "^10.1.8",
-    "eslint-plugin-security": "^3.0.1",
-    "eslint-plugin-sonarjs": "^3.0.7",
+    "eslint-plugin-security": "^4.2.1",
+    "eslint-plugin-sonarjs": "^4.2.3",
     "prettier": "^3.2.5",
     "typescript": "^5.8.2",
-    "typescript-eslint": "^8.73.0"
+    "typescript-eslint": "^8.74.0"
   }
 }

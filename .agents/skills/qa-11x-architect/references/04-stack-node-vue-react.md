@@ -20,7 +20,7 @@ This reference provides technical rules, testing conventions, and ephemeral Dock
    - Pass `-u "$(id -u):$(id -g)"` (`user: "${QA_UID:-1000}:${QA_GID:-1000}"`) so host/CI mounts (`1000`/`1001`/`501`) avoid `ERR_PNPM_PACKAGE_MANAGER_CREATE_SLOT_DIR` (`os error 13`).
    - Declare `pnpm-store-init` (`user: "0:0"`, `command: ["chmod", "-R", "a+rwX", "/pnpm"]`) with `depends_on: { pnpm-store-init: { condition: service_completed_successfully } }`, `HOME: /tmp`, and `pnpm_config_store_dir: /pnpm/store`.
    - Wrap `os.homedir()` in `try/catch` preferring `process.env.HOME || process.env.USERPROFILE` and falling back to `os.tmpdir()` under arbitrary UIDs (`ENOENT`).
-3. **Node 26 + pnpm 12 `allowBuilds`, ESLint 9 Flat Config & `vue-tsc`:**
+3. **Node 26 + pnpm 12 `allowBuilds`, ESLint 10 Flat Config, Vitest 4 & `vue-tsc`:**
    - With `.npmrc` `ignore-scripts=true` (`SEC-09`), omit `"pnpm"` from `package.json` (`ERR_PNPM_IGNORED_BUILDS`) and declare `pnpm-workspace.yaml` as a **boolean map** (`Record<string, boolean>`, NEVER a YAML list `- pkg`):
      ```yaml
      allowBuilds:
@@ -29,7 +29,8 @@ This reference provides technical rules, testing conventions, and ephemeral Dock
        '@playwright/test': true
        vue-demi: false
      ```
-   - Standardize on **ESLint 9 Flat Config (`eslint.config.mjs`)** with `eslint-plugin-security@^3.0.0`, `eslint-plugin-sonarjs@^3.0.7`, and `typescript-eslint@^8.x` (`@typescript-eslint/no-floating-promises`, `@typescript-eslint/no-misused-promises`), ignoring `["dist/", "dist-ssr/", "coverage/", "playwright-report/", "lhci-reports/", "target/", "graphify-out/", ".stryker-tmp/**"]`. Pin `"vue-tsc": "^2.2.12"` (`TS 5.7+`, `Vite 6`). *(ESLint `8.57.x` legacy `.eslintrc.json` remains audited by `SEC-09`.)*
+   - Standardize on **ESLint 10 Flat Config (`eslint.config.mjs`)** (`eslint@^10.16.0`, `@eslint/js@^10.0.1`, `eslint-plugin-security@^4.2.1`, `eslint-plugin-sonarjs@^4.2.3`, `typescript-eslint@^8.74.0`, `@typescript-eslint/no-floating-promises`, `@typescript-eslint/no-misused-promises`; `react-frontend` retains `eslint@^9.39.5` until `eslint-plugin-react` & `eslint-plugin-jsx-a11y` declare ESLint 10 peers), ignoring `["dist/", "dist-ssr/", "coverage/", "playwright-report/", "lhci-reports/", "target/", "graphify-out/", ".stryker-tmp/**"]`. Pin `"vue-tsc": "^2.2.12"` (`TS 5.8+`, `Vite 6.4.6+`). *(ESLint `8.57.x` legacy `.eslintrc.json` remains audited by `SEC-09`.)*
+   - Under **Vitest 4 (`vitest@^4.1.12`, `@vitest/coverage-v8@^4.1.12`)**, `coverage.all` was removed: ALWAYS declare explicit `coverage.include` (`src/**/*.{ts,tsx,vue,js,jsx}`) in `vitest.config.ts` so untested source files are never silently omitted from the `>=95%` threshold.
 
 ---
 
