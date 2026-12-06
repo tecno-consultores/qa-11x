@@ -8,6 +8,10 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 
 ## [Unreleased]
 
+---
+
+## [3.17.1] - 2026-12-06
+
 ### Seguridad
 * **Endurecimiento de Cadena de Suministro Socket y Remediación de CVEs en `mcp-server` (`socket.yml`, `mcp-server/package.json`, `mcp-server/pnpm-lock.yaml`, `mcp-server/src/server/v2Schemas.ts`, `mcp-server/tests/`):**
   * Añadido `socket.yml` en la raíz (`version: 2`, `projectIgnorePaths: ["mcp-server/example/"]`) para enfocar la Socket GitHub App en el paquete publicado `@sinfallas/mcp-qa-11x` y excluir los lockfiles fixture E2E *clean-room*.

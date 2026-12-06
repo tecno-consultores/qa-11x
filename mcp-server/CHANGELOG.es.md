@@ -8,6 +8,8 @@ Todos los cambios notables en el paquete npm y servidor MCP `@sinfallas/mcp-qa-1
 
 ## [Unreleased]
 
+## [3.17.1] - 2026-12-06
+
 ### Seguridad
 - **Remediación de CVEs de Cadena de Suministro y Actualización a Zod v4 / Vitest 4 (`package.json`, `pnpm-lock.yaml`, `src/server/v2Schemas.ts`, `tests/`):** Actualizadas las dependencias de runtime `zod` (`3.25.76 → 4.6.7`, resolviendo `CVE-2023-54404`) y `@hono/node-server` (`2.1.5 → 2.1.11`, resolviendo `CVE-2026-126343`/`CVE-2026-126210`), adaptados los esquemas `z.record(z.string(), z.unknown())` de 2 argumentos para Zod v4 y actualizadas las dependencias de desarrollo (`vitest` y `@vitest/coverage-v8` `4.1.12`, `vite` `8.4.1`, `eslint-plugin-sonarjs` `4.2.3`, `typescript-eslint` `8.74.0`, `minimatch` `11.0.10`, eliminando `tinypool`/`esbuild`/`glob`) con 0 hallazgos en `pnpm audit` y `95.03%` de cobertura de ramas.
 

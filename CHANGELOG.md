@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+---
+
+## [3.17.1] - 2026-12-06
+
 ### Security
 * **Socket Supply-Chain Hardening & `mcp-server` CVE Remediation (`socket.yml`, `mcp-server/package.json`, `mcp-server/pnpm-lock.yaml`, `mcp-server/src/server/v2Schemas.ts`, `mcp-server/tests/`):**
   * Added root `socket.yml` (`version: 2`, `projectIgnorePaths: ["mcp-server/example/"]`) scoping the Socket GitHub App to the published `@sinfallas/mcp-qa-11x` package while excluding clean-room E2E fixture lockfiles.

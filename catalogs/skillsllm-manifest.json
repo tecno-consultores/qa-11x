@@ -2,7 +2,7 @@
   "schema_version": "1.0.0",
   "name": "qa-11x (QA-11X v3.17)",
   "slug": "qa-11x",
-  "version": "3.17.0",
+  "version": "3.17.1",
   "standard_edition": "QA-11X v3.17",
   "license": "MIT",
   "author": "Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)",
@@ -145,7 +145,7 @@
       "path": ".agents/skills/qa-11x-architect/SKILL.md",
       "upstream_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/.agents/skills/qa-11x-architect/SKILL.md",
       "size_bytes": 10774,
-      "sha256": "d5d4ef7e7b4f8e59fa0b8f7543fd2602e49d558e297c2430310619cc5bb81c73",
+      "sha256": "9d14d9fa19a6c2f174e04d0bc2e346e78f118f78a31ff6928fd471ffb8ddec4e",
       "description": "Master QA 11X & DevSecOps orchestrator (@sinfallas/mcp-qa-11x). Use whenever initializing or auditing QA in a repository, merging .example blueprints, writing or updating unit/BDD/mutation/E2E tests, enforcing STIG/OWASP controls, running ephemeral Docker QA, or certifying tasks before local commit."
     },
     {
