@@ -9,7 +9,7 @@ All notable changes to the `@sinfallas/mcp-qa-11x` npm package and MCP server ar
 ## [Unreleased]
 
 ### Added
-- **mcprush Directory Badge (`README.{md,es.md}`):** Added the mcprush badge to the `@sinfallas/mcp-qa-11x` package bilingual READMEs.
+- **mcprush Directory Badge (`README.{md,es.md}`):** Added the direct `compact.svg` mcprush badge to the `@sinfallas/mcp-qa-11x` package bilingual READMEs.
 
 ## [3.17.2] - 2026-12-06
 

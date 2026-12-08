@@ -14,7 +14,7 @@
 [![Skills Modulares IA](https://img.shields.io/badge/AI%20Skills-12%20Modulares%20(%3C20KB)-6f42c1)](.agents/skills/qa-11x-architect/SKILL.md)
 [![Agentes IA](https://img.shields.io/badge/AI%20Agents-28%20Soportados-ff69b4)](docs/agent-setup.es.md)
 [![FINOS CALM](https://img.shields.io/badge/Architecture-FINOS%20CALM-orange)](architecture/qa-11x.calm.json)
-[![mcprush](https://img.shields.io/endpoint?url=https%3A%2F%2Fmcprush.com%2Fbadge%2Fqa-testing-blueprints-qa-11x-mcp%2Fshields.json)](https://mcprush.com/to/qa-testing-blueprints-qa-11x-mcp?ref=badge)
+[![QA-11X MCP server](https://mcprush.com/badge/qa-testing-blueprints-qa-11x-mcp/compact.svg)](https://mcprush.com/to/qa-testing-blueprints-qa-11x-mcp?ref=badge)
 
 **QA-11X v3.17** transforma a **28 Agentes de IA** (Google Antigravity, Claude Code, Cursor, Windsurf, Codex, Copilot, Hermes Agent, OpenCode y 20 clientes más) y a **equipos humanos de ingeniería** en operadores deterministas de QA y DevSecOps nivel Staff — imponiendo cobertura `>= 95%`, paridad real con bases de datos/contratos, evaluaciones de IA en modo dual y controles **DISA ASD STIG V6R5 + OWASP v4.2** desde el día uno.
 
