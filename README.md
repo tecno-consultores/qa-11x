@@ -14,6 +14,7 @@
 [![Modular AI Skills](https://img.shields.io/badge/AI%20Skills-12%20Modular%20(%3C20KB)-6f42c1)](.agents/skills/qa-11x-architect/SKILL.md)
 [![AI Coding Agents](https://img.shields.io/badge/AI%20Agents-28%20Supported-ff69b4)](docs/agent-setup.md)
 [![FINOS CALM](https://img.shields.io/badge/Architecture-FINOS%20CALM-orange)](architecture/qa-11x.calm.json)
+[![mcprush](https://img.shields.io/endpoint?url=https%3A%2F%2Fmcprush.com%2Fbadge%2Fqa-testing-blueprints-qa-11x-mcp%2Fshields.json)](https://mcprush.com/to/qa-testing-blueprints-qa-11x-mcp?ref=badge)
 
 **QA-11X v3.17** turns **28 AI Coding Agents** (Google Antigravity, Claude Code, Cursor, Windsurf, Codex, Copilot, Hermes Agent, OpenCode, and 20 more) and **human engineering teams** into deterministic Staff-level QA & DevSecOps operators — enforcing `>= 95%` coverage, real database/contract parity, dual-mode AI evals, and **DISA ASD STIG V6R5 + OWASP v4.2** controls from day one.
 

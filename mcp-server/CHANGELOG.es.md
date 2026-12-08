@@ -8,6 +8,9 @@ Todos los cambios notables en el paquete npm y servidor MCP `@sinfallas/mcp-qa-1
 
 ## [Unreleased]
 
+### Añadido
+- **Badge del Directorio mcprush (`README.{md,es.md}`):** Añadido el badge de mcprush a los README bilingües del paquete `@sinfallas/mcp-qa-11x`.
+
 ## [3.17.2] - 2026-12-06
 
 ### Añadido
