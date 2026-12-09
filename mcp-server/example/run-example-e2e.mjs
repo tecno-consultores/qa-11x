@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)
 //
-// Arnés End-to-End (E2E) sobre stdio real para @sinfallas/mcp-qa-11x v3.17.2.
+// Arnés End-to-End (E2E) sobre stdio real para @sinfallas/mcp-qa-11x v3.18.0.
 // Conecta un cliente MCP oficial (@modelcontextprotocol/sdk) contra el binario
 // compilado dist/index.js y certifica empíricamente los 13 recursos, las 20 tools
 // (en escenarios negativos y limpios) y los 13 subcomandos CLI sobre una copia
@@ -765,6 +765,7 @@ async function verifyCliAndBackgroundAutoSync(ctx) {
     'qa-11x-vibe-rescue',
     'tactical-patterns-11x',
     'qa-11x-reverse-specs',
+    'qa-11x-spec-driven',
   ]) {
     assert.equal(
       fs.existsSync(path.join(globalSkillsDir, skillName, 'SKILL.md')),

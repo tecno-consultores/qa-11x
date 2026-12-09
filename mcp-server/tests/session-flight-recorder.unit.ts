@@ -779,4 +779,157 @@ describe('Flight Recorder Atómico (Tool #19 session_flight_recorder & Resource 
     expect(cpJson).not.toContain(antToken);
     expect(cpJson).toContain('[REDACTED_TOKEN]');
   });
+
+  it('persiste, proyecta, preserva y limpia spec_path rechazando traversal y symlinks (SEC-PATH-01)', async () => {
+    const wsDir = makeTempDir('qa11x-spec-path-');
+    const noGitExec = (() => {
+      throw new Error('git unavailable');
+    }) as unknown as typeof execFileSync;
+
+    // Traversal y extensión inválida bloqueados
+    const badTrav = await runSessionFlightRecorder(
+      {
+        project_path: wsDir,
+        action: 'save',
+        task_id: 'SP-1',
+        active_step: 'F1',
+        intent_140chars: 'Intent con traversal',
+        spec_path: '../escape.md',
+      },
+      { execFileSyncFn: noGitExec, preferPythonCtl: false }
+    );
+    expect(badTrav.status).toBe('FAILED');
+    expect(badTrav.error).toContain('spec_path inválido');
+
+    // Symlink bloqueado
+    const realFile = path.join(wsDir, 'real.md');
+    fs.writeFileSync(realFile, '# spec\n', 'utf8');
+    fs.symlinkSync(realFile, path.join(wsDir, 'sym.md'));
+    const badSym = await runSessionFlightRecorder(
+      {
+        project_path: wsDir,
+        action: 'save',
+        task_id: 'SP-2',
+        active_step: 'F1',
+        intent_140chars: 'Intent con symlink',
+        spec_path: 'sym.md',
+      },
+      { execFileSyncFn: noGitExec, preferPythonCtl: false }
+    );
+    expect(badSym.status).toBe('FAILED');
+
+    // Save nominal con ./docs/specs/features/orders.spec.md
+    const saved = await runSessionFlightRecorder(
+      {
+        project_path: wsDir,
+        action: 'save',
+        task_id: 'SP-3',
+        active_step: 'F1',
+        intent_140chars: 'Implementar spec orders',
+        spec_path: './docs/specs/features/orders.spec.md',
+      },
+      { execFileSyncFn: noGitExec, preferPythonCtl: false }
+    );
+    expect(saved.status).toBe('PASSED');
+    expect(saved.checkpoint?.spec_path).toBe('docs/specs/features/orders.spec.md');
+    expect(saved.active_task_markdown).toContain('**Spec Activa:** `docs/specs/features/orders.spec.md`');
+
+    // Save posterior sin spec_path preserva spec_path previo
+    const saved2 = await runSessionFlightRecorder(
+      {
+        project_path: wsDir,
+        action: 'save',
+        task_id: 'SP-3',
+        active_step: 'F2',
+        intent_140chars: 'Verificar spec orders',
+      },
+      { execFileSyncFn: noGitExec, preferPythonCtl: false }
+    );
+    expect(saved2.checkpoint?.spec_path).toBe('docs/specs/features/orders.spec.md');
+
+    // python-ctl recibe --spec-path
+    const pyScript = path.join(wsDir, '.agents', 'scripts', 'checkpoint_ctl.py');
+    fs.mkdirSync(path.dirname(pyScript), { recursive: true });
+    fs.writeFileSync(pyScript, '# stub\n', 'utf8');
+    const pySha = crypto.createHash('sha256').update('# stub\n').digest('hex');
+    let capturedArgs: readonly string[] = [];
+    const mockPyExec = ((_b: string, cliArgs: readonly string[], _o: unknown, cb: (e: null, out: string, err: string) => void) => {
+      capturedArgs = cliArgs;
+      cb(null, '[PASS] CHECKPOINT | Task: SP-3', '');
+    }) as unknown as typeof execFile;
+    await runSessionFlightRecorder(
+      {
+        project_path: wsDir,
+        action: 'save',
+        task_id: 'SP-3',
+        active_step: 'F3',
+        intent_140chars: 'Verificar CLI',
+        spec_path: './docs/specs/features/orders.spec.md',
+      },
+      { execFileFn: mockPyExec, execFileSyncFn: noGitExec, preferPythonCtl: true, expectedScriptSha256: pySha }
+    );
+    expect(capturedArgs).toContain('--spec-path=docs/specs/features/orders.spec.md');
+
+    // python-ctl recibe --spec-path= vacío para limpiar spec_path
+    await runSessionFlightRecorder(
+      {
+        project_path: wsDir,
+        action: 'save',
+        task_id: 'SP-3',
+        active_step: 'F3',
+        intent_140chars: 'Limpiar spec',
+        spec_path: '',
+      },
+      { execFileFn: mockPyExec, execFileSyncFn: noGitExec, preferPythonCtl: true, expectedScriptSha256: pySha }
+    );
+    expect(capturedArgs).toContain('--spec-path=');
+
+    // python-ctl clear limpia spec_path del checkpoint devuelto cuando el archivo ya fue purgado
+    const mockPyClear = ((_b: string, _a: readonly string[], _o: unknown, cb: (e: null, out: string, err: string) => void) => {
+      fs.rmSync(path.join(wsDir, '.agents', '.cache', 'session_checkpoint.json'), { force: true });
+      cb(null, '[PASS] CLEAR', '');
+    }) as unknown as typeof execFile;
+    const pyCleared = await runSessionFlightRecorder(
+      { project_path: wsDir, action: 'clear' },
+      { execFileFn: mockPyClear, execFileSyncFn: noGitExec, preferPythonCtl: true, expectedScriptSha256: pySha }
+    );
+    expect(pyCleared.status).toBe('PASSED');
+    expect(pyCleared.checkpoint?.spec_path).toBeUndefined();
+
+    // Tampered on-disk spec_path (traversal / non-string) is sanitized on readExistingCheckpoint
+    const ckptFile = path.join(wsDir, '.agents', '.cache', 'session_checkpoint.json');
+    fs.writeFileSync(ckptFile, JSON.stringify({ ...saved.checkpoint, spec_path: '../evil.md' }), 'utf8');
+    const recTraversal = await runSessionFlightRecorder(
+      { project_path: wsDir, action: 'recover' },
+      { execFileSyncFn: noGitExec, preferPythonCtl: false }
+    );
+    expect(recTraversal.checkpoint?.spec_path).toBeUndefined();
+
+    fs.writeFileSync(ckptFile, JSON.stringify({ ...saved.checkpoint, spec_path: 123 }), 'utf8');
+    const recNonStr = await runSessionFlightRecorder(
+      { project_path: wsDir, action: 'recover' },
+      { execFileSyncFn: noGitExec, preferPythonCtl: false }
+    );
+    expect(recNonStr.checkpoint?.spec_path).toBeUndefined();
+
+    // Re-save valid spec_path and verify native clear removes it
+    await runSessionFlightRecorder(
+      {
+        project_path: wsDir,
+        action: 'save',
+        task_id: 'SP-3',
+        active_step: 'F4',
+        intent_140chars: 'Re-anclar antes de cerrar',
+        spec_path: 'docs/specs/features/orders.spec.md',
+      },
+      { execFileSyncFn: noGitExec, preferPythonCtl: false }
+    );
+    const cleared = await runSessionFlightRecorder(
+      { project_path: wsDir, action: 'clear' },
+      { execFileSyncFn: noGitExec, preferPythonCtl: false }
+    );
+    expect(cleared.status).toBe('PASSED');
+    expect(cleared.checkpoint?.spec_path).toBeUndefined();
+    expect(cleared.active_task_markdown).not.toContain('**Spec Activa:**');
+  });
 });

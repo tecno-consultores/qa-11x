@@ -6,7 +6,7 @@ description: >-
   controls, running ephemeral Docker QA, or certifying tasks before local commit.
 ---
 
-# Master QA-11X v3.17 Routing Orchestrator (`qa-11x-architect`)
+# Master QA-11X v3.18 Routing Orchestrator (`qa-11x-architect`)
 
 > **OUTPUT LANGUAGE & DYNAMIC MIRRORING (Spec 19):** Reply in user's prompt language; human docs/commits match `README.md`/`CHANGELOG.md` (`.agents/**` EN).
 
@@ -20,9 +20,9 @@ Read `.qa-11x.json` v3 (`tier: starter|standard|enterprise`; default `standard` 
 
 - **`DOCS_ONLY` (human `*.md`/`docs/**`; excludes `.agents/{skills,rules,schemas}/`):** `0` Docker QA/AST -> sync docs/`CHANGELOG.md` -> `make sync-governance` -> `certify_11x_gate` -> local commit.
 - **`MICRO_CHANGE` (`<=3` files, `<5` callers, `0` routes/ORM):** 3-line plan -> `inspect_ast_blast_radius` -> `QA-TEST-SYNC-01` + `run_ephemeral_qa` -> AST refresh -> `CHANGELOG.md` -> `certify_11x_gate` -> `clean_workspace_11x(dry_run=false)` -> local commit.
-- **`FULL_11X` (`>3` files, new API/UI/ORM/security, `MED`/`HIGH` blast):** `/plan`, `session_flight_recorder` (`ACTIVE_TASK.md <=40L`), full pyramid + `QA-TEST-SYNC-01`, docs, AST, `certify_11x_gate`, `clean_workspace_11x(dry_run=false)`, local commit.
+- **`FULL_11X` (`>3` files, new API/UI/ORM/security, `MED`/`HIGH` blast):** `/plan`, `qa-11x-spec-driven` (`REQ-NNN` -> human approval -> `spec_path`), `session_flight_recorder` (`ACTIVE_TASK.md <=40L`), full pyramid + `QA-TEST-SYNC-01`, `verify_spec_conformance.py`, docs/Living Roadmap graduation, AST, `certify_11x_gate`, `clean_workspace_11x(dry_run=false)`, local commit.
 
-### 1.1. MCP Server `qa-11x` (`@sinfallas/mcp-qa-11x` v3.17.2 — 20 Tools + 13 Resources)
+### 1.1. MCP Server `qa-11x` (`@sinfallas/mcp-qa-11x` v3.18.0 — 20 Tools + 13 Resources)
 - **Discovery & AST:** `inspect_ast_blast_radius` (impact/hotspots), `inspect_project_config` (15 stacks, readiness, updates), `audit_test_pyramid_gaps` (L1–L13 + meta-gates), `analyze_ecosystem_specs` (zero-footprint multi-repo specs/DTOs, no vuln audit).
 - **Bootstrap & Governance:** `fetch_blueprint_bundle` (SHA-256 index, `include_content:false`), `bootstrap_or_merge_11x` (surgical `.example` merge), `init_or_append_agents_md` (Thin-Repo connector), `reconcile_agents_governance` (prunes local copies), `propose_skill_evolution_pr` (`soporte@tecnoconsultores.net`), `session_flight_recorder` (`0600` checkpoint + `ACTIVE_TASK.md`).
 - **Execution & Hygiene:** `run_ephemeral_qa` (`lint|unit|migration|integration|ci|parity|orphans|contracts|bdd|mutation|dast|e2e|perf|chaos|profile|all`, opt-in `expect_red`, auto-cleans L1 caches), `clean_workspace_11x` (3-level purge; L1 incl. `target/` build cache; preserves reports & Docker images).
@@ -69,6 +69,6 @@ Read `.qa-11x.json` v3 (`tier: starter|standard|enterprise`; default `standard` 
 
 ## 3. On-Demand Sub-Skills & References (`references/01..15.md`)
 
-- **Sub-Skills (lazy-load only):** `qa-11x-devsecops-hardener` (STIG/RLS/crypto), `qa-11x-systematic-debugging` (4-phase root cause), `qa-11x-screenplay-builder` (RBAC E2E/Playwright/SSR), `qa-11x-llm-evaluator` (DeepEval/Promptfoo), `qa-11x-vibe-rescue` (prototype hardening), `tactical-patterns-11x` (CC/Outbox/idempotency), `qa-11x-reverse-specs` (zero-footprint multi-repo specs), `qa-11x-docker-certifier`, `docker-trivy-keydb-hardening`, `graphify-ast-navigator`, `refactoring-ui`.
+- **Sub-Skills (lazy-load only):** `qa-11x-devsecops-hardener` (STIG/RLS/crypto), `qa-11x-systematic-debugging` (4-phase root cause), `qa-11x-screenplay-builder` (RBAC E2E/Playwright/SSR), `qa-11x-llm-evaluator` (DeepEval/Promptfoo), `qa-11x-vibe-rescue` (prototype hardening), `tactical-patterns-11x` (CC/Outbox/idempotency), `qa-11x-reverse-specs` (zero-footprint multi-repo specs), `qa-11x-spec-driven` (forward EARS `REQ-NNN` authoring, spec-vs-code conformance & `DRAFT` backfill), `qa-11x-docker-certifier`, `docker-trivy-keydb-hardening`, `graphify-ast-navigator`, `refactoring-ui`.
 - **Core References:** [`01-core-13-layers.md`](references/01-core-13-layers.md) | [`02-security-disa-owasp-22.md`](references/02-security-disa-owasp-22.md) | [`07-mcp-agentic-security-governance.md`](references/07-mcp-agentic-security-governance.md) | [`08-postgres-rls-zero-downtime-migrations.md`](references/08-postgres-rls-zero-downtime-migrations.md) | [`09-sre-observability-chaos-triage.md`](references/09-sre-observability-chaos-triage.md) | [`10-sdd-ears-traceability.md`](references/10-sdd-ears-traceability.md).
 - **Stack References:** [`03-stack-python-fastapi.md`](references/03-stack-python-fastapi.md) (Python/FastAPI/Django) | [`04-stack-node-vue-react.md`](references/04-stack-node-vue-react.md) (Node/Vue/React/Next/Angular/Svelte) | [`05-stack-bash-devops.md`](references/05-stack-bash-devops.md) (Bash/BATS/kcov) | [`06-stack-php.md`](references/06-stack-php.md) (PHP/Laravel/Symfony) | [`11-stack-dotnet.md`](references/11-stack-dotnet.md) (.NET 10/11, ASP.NET/EF Core, Roslyn, Stryker.NET) | [`12-stack-java.md`](references/12-stack-java.md) (Java 21/25, Spring Boot, Maven/Gradle, JaCoCo, PITest, FindSecBugs) | [`13-stack-go.md`](references/13-stack-go.md) (Go 1.26/1.27, Gin/Echo/Chi/Fiber, `golangci-lint`, `gremlins`, `goose`/`migrate`/`sqlc`) | [`14-stack-flutter.md`](references/14-stack-flutter.md) (Flutter 3.50/Dart, Dio/GoRouter, `mutation_test`, Appium bridge) | [`15-stack-rust.md`](references/15-stack-rust.md) (Rust stable, Axum/Actix, SQLx/Diesel, `clippy`, `llvm-cov`, `cargo-mutants`).

@@ -339,6 +339,8 @@ export interface CompanionMcpDiscoverySummary {
 
 export type StandardTier = 'starter' | 'standard' | 'enterprise';
 
+export type RoadmapPolicy = 'living' | 'cumulative';
+
 export type Qa11xExecutionPath = 'DOCS_ONLY' | 'MICRO_CHANGE' | 'FULL_11X' | 'AUTO';
 
 export type GovernanceDocDecision = 'enabled' | 'declined' | 'legacy_preserved';
@@ -395,6 +397,9 @@ export interface Qa11xProjectConfigV3 {
   readonly ruleZeroEphemeralDocker: true;
   readonly vibePrototypeDetected?: boolean;
   readonly requireRedGreenEvidence?: boolean;
+  readonly specsDir?: string;
+  readonly requireFeatureSpecs?: boolean;
+  readonly roadmapPolicy?: RoadmapPolicy;
 }
 
 export type StandardPillarStatus = 'PRESENT' | 'PARTIAL' | 'MISSING' | 'PENDING_VERIFICATION';
@@ -740,6 +745,7 @@ export interface CertifyGateResult {
   skipped_remediations?: Record<string, string>;
   ast_graph_auto_built?: boolean;
   blockers: string[];
+  warnings?: string[];
   upstream_evolution_reminder?: string;
   update_available?: UpdateAvailabilityInfo;
 }
@@ -831,6 +837,17 @@ export interface TestPyramidMetaGateAudit {
   readonly remediation: string;
 }
 
+export interface SpecCoverageSummary {
+  readonly specs_dir: string;
+  readonly spec_files_count: number;
+  readonly approved_specs_count: number;
+  readonly draft_specs_count: number;
+  readonly backfill_draft_count: number;
+  readonly unspecced_modules: string[];
+  readonly total_unspecced_modules_count: number;
+  readonly recommended_action: string;
+}
+
 export interface TestPyramidGapResult {
   project_path: string;
   effective_tier?: StandardTier;
@@ -846,6 +863,7 @@ export interface TestPyramidGapResult {
   };
   layers_audit: PyramidLayerAudit[]; // Las 13 capas evaluadas
   meta_gates_audit?: TestPyramidMetaGateAudit[];
+  spec_coverage?: SpecCoverageSummary;
   missing_test_inventory: MissingTestInventory;
   prioritized_action_plan: PrioritizedTestAction[];
 }

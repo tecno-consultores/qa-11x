@@ -209,6 +209,13 @@ export const QA_11X_SKILLS: readonly AgentSkillDescriptor[] = [
       'Zero-footprint multi-project reverse specifications, cross-project HTTP/.env contract mapping, and functional/AST inconsistency reports without vulnerability audits.',
     tags: [TAG_ARCHITECTURE, 'reverse-specs', 'contracts'],
   },
+  {
+    id: 'qa-11x-spec-driven',
+    name: 'QA 11X Spec-Driven Lifecycle & Conformance',
+    description:
+      'Forward REQ-NNN EARS spec authoring with human approval, bidirectional spec-vs-code conformance audits, and Just-In-Time as-built DRAFT backfills.',
+    tags: [TAG_ARCHITECTURE, TAG_GOVERNANCE, 'sdd', 'ears'],
+  },
 ] as const;
 
 export const QA_11X_V2_SKILLS = QA_11X_SKILLS;

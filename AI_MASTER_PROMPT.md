@@ -69,7 +69,7 @@ Before writing code or suggesting commands, inspect the specialized guide for th
 * 🤖 **Dual-Mode AI Evals & Red Team:** `ai-evals/README.md`
 * 🛡️ **Vibe-to-Enterprise Rescue:** `vibe-rescue/README.md`
 * 🏗️ **Architecture-as-Code (FINOS CALM):** `architecture/README.md` (`architecture/qa-11x.calm.json`)
-* 🧠 **MCP Server (`20` Tools + `13` Resources) & 12 Skills:** `docs/specs/03_SPEC_MCP_SERVER_NODE_TS_CORE_Y_TOOLS.md` + `docs/ai-integration.md` (including **v3.1** `session_flight_recorder` + `blueprint://skills/tactical-patterns-11x`, **v3.7** `QA-DOCKER-LOOP-01` / `docker_health`, and `analyze_ecosystem_specs` + `qa-11x-reverse-specs`)
+* 🧠 **MCP Server (`20` Tools + `13` Resources) & 13 Skills:** `docs/specs/03_SPEC_MCP_SERVER_NODE_TS_CORE_Y_TOOLS.md` + `docs/ai-integration.md` (including **v3.1** `session_flight_recorder` + `blueprint://skills/tactical-patterns-11x`, **v3.7** `QA-DOCKER-LOOP-01` / `docker_health`, `analyze_ecosystem_specs` + `qa-11x-reverse-specs`, and **v3.18** `qa-11x-spec-driven` + `verify_spec_conformance.py`)
 
 ---
 

@@ -394,7 +394,7 @@ payload = {
     "attachments": [],
     "labels": [
         {"name": "agent", "value": os.environ.get("QA_AGENT_NAME", "qa-11x-certifier")},
-        {"name": "agent_version", "value": os.environ.get("QA_AGENT_VERSION", "3.17.2")},
+        {"name": "agent_version", "value": os.environ.get("QA_AGENT_VERSION", "3.18.0")},
         {"name": "environment", "value": os.environ.get("QA_ENVIRONMENT", "docker-ephemeral")},
     ],
 }
@@ -1023,7 +1023,25 @@ run_gate 8 "Manifest SHA-256 Sync" \
   gate_08_manifest
 
 gate_09_roadmap() {
-  run_validator_gate "${SCRIPT_DIR}/verify_roadmap_consistency.py"
+  local roadmap_rc=0
+  run_validator_gate "${SCRIPT_DIR}/verify_roadmap_consistency.py" || roadmap_rc=$?
+  if [ "${roadmap_rc}" -ne 0 ] && [ "${roadmap_rc}" -ne 20 ]; then
+    return "${roadmap_rc}"
+  fi
+  if [ -f "${SCRIPT_DIR}/verify_spec_conformance.py" ]; then
+    local spec_rc=0
+    run_validator_gate "${SCRIPT_DIR}/verify_spec_conformance.py" || spec_rc=$?
+    if [ "${spec_rc}" -ne 0 ] && [ "${spec_rc}" -ne 20 ]; then
+      return "${spec_rc}"
+    fi
+    if [ "${roadmap_rc}" -eq 20 ] && [ "${spec_rc}" -eq 0 ]; then
+      return 0
+    fi
+    if [ "${roadmap_rc}" -eq 0 ] && [ "${spec_rc}" -eq 20 ]; then
+      echo "✔ [Gate 9] Roadmap verificado (sin spec de feature activa que bloquear)."
+    fi
+  fi
+  return "${roadmap_rc}"
 }
 
 run_gate 9 "Roadmap & ActiveTask Sync" \

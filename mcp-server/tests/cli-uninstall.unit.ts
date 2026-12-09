@@ -272,7 +272,7 @@ describe('CLI uninstall subcommand & removeDelimitedSection (Wave 3)', () => {
     });
     expect(res.exitCode).toBe(1);
     expect(res.output).toContain('symlink');
-    expect(CANONICAL_GLOBAL_SKILL_DIRS.size).toBe(12);
+    expect(CANONICAL_GLOBAL_SKILL_DIRS.size).toBe(13);
   });
 
   it('covers unchanged, not_found, non-object JSON, explicit --clients, and Spanish malformed JSON warnings', () => {

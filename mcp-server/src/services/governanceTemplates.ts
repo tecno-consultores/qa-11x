@@ -327,7 +327,9 @@ function renderChangelogTemplate(meta: ProjectGovernanceMetadata, lang: 'es' | '
 function renderRoadmapTemplate(meta: ProjectGovernanceMetadata, lang: 'es' | 'en'): string {
   if (lang === 'es') {
     return [
-      `# 🗺️ Hoja de Ruta — ${meta.projectName}`,
+      `# 🗺️ Hoja de Ruta Viva — ${meta.projectName}`,
+      '',
+      '> **Política Patrón A (Roadmap Vivo):** conserva únicamente hitos en curso o planificados. Al cerrar un hito al `100%`, resume los cambios orientados al usuario bajo `## [Unreleased]` en [`CHANGELOG.md`](CHANGELOG.md) y retíralo de este archivo (`verify_roadmap_consistency.py --graduate <N> --apply`).',
       '',
       '| Hito | Alcance | Prioridad | Estado | Progreso |',
       '| :--- | :--- | :--- | :--- | :--- |',
@@ -340,7 +342,9 @@ function renderRoadmapTemplate(meta: ProjectGovernanceMetadata, lang: 'es' | 'en
     ].join('\n');
   }
   return [
-    `# 🗺️ Roadmap — ${meta.projectName}`,
+    `# 🗺️ Living Roadmap — ${meta.projectName}`,
+    '',
+    '> **Pattern A Policy (Living Roadmap):** track only active and planned milestones here. Once a milestone reaches `100%`, summarize user-facing changes under `## [Unreleased]` in [`CHANGELOG.md`](CHANGELOG.md) and remove it from this file (`verify_roadmap_consistency.py --graduate <N> --apply`).',
     '',
     '| Milestone | Scope | Priority | Status | Progress |',
     '| :--- | :--- | :--- | :--- | :--- |',

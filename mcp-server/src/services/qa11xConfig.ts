@@ -9,6 +9,7 @@ import type {
   OutputLanguageMode,
   Qa11xExecutionPath,
   Qa11xProjectConfigV3,
+  RoadmapPolicy,
   StandardTier,
 } from '../types.js';
 import { reportDebugCatchError } from '../utils/diagnosticFormatter.js';
@@ -18,6 +19,9 @@ const UTF8 = 'utf-8';
 export const QA_11X_CONFIG_FILENAME = '.qa-11x.json' as const;
 export const QA_11X_CONFIG_SCHEMA_VERSION = 3 as const;
 export const DEFAULT_QA_11X_TIER: StandardTier = 'standard';
+export const DEFAULT_SPECS_DIR = 'docs/specs/features' as const;
+export const ROADMAP_POLICY_LIVING: RoadmapPolicy = 'living';
+export const ROADMAP_POLICY_CUMULATIVE: RoadmapPolicy = 'cumulative';
 
 export const TIER_STARTER: StandardTier = 'starter';
 export const TIER_STANDARD: StandardTier = 'standard';
@@ -88,6 +92,7 @@ export const TIER_ACTIVE_GATES: Readonly<Record<StandardTier, readonly string[]>
 
 const VALID_GOVERNANCE_DECISIONS = new Set<string>(['enabled', 'declined', 'legacy_preserved']);
 const VALID_LANGS = new Set<string>(['auto', 'es', 'en']);
+const VALID_ROADMAP_POLICIES = new Set<string>([ROADMAP_POLICY_LIVING, ROADMAP_POLICY_CUMULATIVE]);
 
 export interface LoadedQa11xConfig {
   readonly exists: boolean;
@@ -101,6 +106,9 @@ export interface LoadedQa11xConfig {
   readonly governanceDocs: Readonly<Record<string, GovernanceDocDecision>>;
   readonly vibePrototypeDetected: boolean | undefined;
   readonly requireRedGreenEvidence: boolean;
+  readonly specsDir: string;
+  readonly requireFeatureSpecs: boolean;
+  readonly roadmapPolicy: RoadmapPolicy | undefined;
   readonly raw: Record<string, unknown> | null;
 }
 
@@ -147,6 +155,38 @@ function parseOptionalLang(raw: unknown): OutputLanguageMode | undefined {
   }
   const normalized = raw.normalize('NFKC').trim().toLowerCase();
   return VALID_LANGS.has(normalized) ? (normalized as OutputLanguageMode) : undefined;
+}
+
+function stripTrailingSlashes(value: string): string {
+  let end = value.length;
+  while (end > 0 && value.charAt(end - 1) === '/') {
+    end -= 1;
+  }
+  return value.slice(0, end);
+}
+
+export function parseSafeSpecsDir(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') {
+    return undefined;
+  }
+  const normalized = raw.normalize('NFKC').trim().replace(/\\/g, '/').replace(/^\.\//, '');
+  const cleaned = stripTrailingSlashes(normalized);
+  if (!cleaned || cleaned.length > 180 || cleaned.startsWith('/') || cleaned.includes('\0')) {
+    return undefined;
+  }
+  const segments = cleaned.split('/');
+  if (segments.some((seg) => !seg || seg === '.' || seg === '..' || seg.includes(':'))) {
+    return undefined;
+  }
+  return cleaned;
+}
+
+export function parseRoadmapPolicy(raw: unknown): RoadmapPolicy | undefined {
+  if (typeof raw !== 'string') {
+    return undefined;
+  }
+  const normalized = raw.normalize('NFKC').trim().toLowerCase();
+  return VALID_ROADMAP_POLICIES.has(normalized) ? (normalized as RoadmapPolicy) : undefined;
 }
 
 function parseStringArray(raw: unknown): string[] {
@@ -212,6 +252,9 @@ export function readQa11xConfig(projectPath: string): LoadedQa11xConfig {
       governanceDocs: Object.freeze({}),
       vibePrototypeDetected: undefined,
       requireRedGreenEvidence: false,
+      specsDir: DEFAULT_SPECS_DIR,
+      requireFeatureSpecs: false,
+      roadmapPolicy: undefined,
       raw: null,
     };
   }
@@ -230,6 +273,9 @@ export function readQa11xConfig(projectPath: string): LoadedQa11xConfig {
     vibePrototypeDetected:
       typeof raw.vibePrototypeDetected === 'boolean' ? raw.vibePrototypeDetected : undefined,
     requireRedGreenEvidence: raw.requireRedGreenEvidence === true,
+    specsDir: parseSafeSpecsDir(raw.specsDir) ?? DEFAULT_SPECS_DIR,
+    requireFeatureSpecs: raw.requireFeatureSpecs === true,
+    roadmapPolicy: parseRoadmapPolicy(raw.roadmapPolicy),
     raw,
   };
 }
@@ -242,18 +288,47 @@ export interface BuildQa11xConfigV3Input {
   readonly governanceDocs?: Readonly<Record<string, GovernanceDocDecision>>;
   readonly vibePrototypeDetected?: boolean;
   readonly requireRedGreenEvidence?: boolean;
+  readonly specsDir?: string;
+  readonly requireFeatureSpecs?: boolean;
+  readonly roadmapPolicy?: RoadmapPolicy;
   readonly existingRaw?: Record<string, unknown> | null;
   readonly force?: boolean;
 }
 
-function resolveOptionalRedGreenConfig(input: BuildQa11xConfigV3Input): boolean | undefined {
-  if (input.requireRedGreenEvidence !== undefined) {
-    return input.requireRedGreenEvidence;
+function resolveOptionalBooleanConfig(
+  explicit: boolean | undefined,
+  existingRaw: Record<string, unknown> | null | undefined,
+  key: string,
+  force: boolean | undefined
+): boolean | undefined {
+  if (explicit !== undefined) {
+    return explicit;
   }
-  if (!input.force && typeof input.existingRaw?.requireRedGreenEvidence === 'boolean') {
-    return input.existingRaw.requireRedGreenEvidence;
+  if (!force && typeof existingRaw?.[key] === 'boolean') {
+    return existingRaw[key];
   }
   return undefined;
+}
+
+function resolveOptionalSpecsDirConfig(input: BuildQa11xConfigV3Input): string | undefined {
+  const explicit = parseSafeSpecsDir(input.specsDir);
+  if (explicit !== undefined) {
+    return explicit;
+  }
+  return input.force ? undefined : parseSafeSpecsDir(input.existingRaw?.specsDir);
+}
+
+function resolveOptionalRoadmapPolicyConfig(
+  input: BuildQa11xConfigV3Input
+): RoadmapPolicy | undefined {
+  const explicit = parseRoadmapPolicy(input.roadmapPolicy);
+  if (explicit !== undefined) {
+    return explicit;
+  }
+  if (!input.force && input.existingRaw) {
+    return parseRoadmapPolicy(input.existingRaw.roadmapPolicy);
+  }
+  return ROADMAP_POLICY_LIVING;
 }
 
 export function buildQa11xConfigV3Payload(input: BuildQa11xConfigV3Input): {
@@ -265,7 +340,20 @@ export function buildQa11xConfigV3Payload(input: BuildQa11xConfigV3Input): {
     ...(input.force ? {} : parseGovernanceDocsMap(input.existingRaw?.governanceDocs)),
     ...(input.governanceDocs ?? {}),
   };
-  const effectiveRequireRedGreen = resolveOptionalRedGreenConfig(input);
+  const effectiveRequireRedGreen = resolveOptionalBooleanConfig(
+    input.requireRedGreenEvidence,
+    input.existingRaw,
+    'requireRedGreenEvidence',
+    input.force
+  );
+  const effectiveRequireFeatureSpecs = resolveOptionalBooleanConfig(
+    input.requireFeatureSpecs,
+    input.existingRaw,
+    'requireFeatureSpecs',
+    input.force
+  );
+  const effectiveSpecsDir = resolveOptionalSpecsDirConfig(input);
+  const effectiveRoadmapPolicy = resolveOptionalRoadmapPolicyConfig(input);
   const canonical: Qa11xProjectConfigV3 = {
     schemaVersion: QA_11X_CONFIG_SCHEMA_VERSION,
     tier: input.tier,
@@ -280,6 +368,11 @@ export function buildQa11xConfigV3Payload(input: BuildQa11xConfigV3Input): {
     ...(effectiveRequireRedGreen !== undefined
       ? { requireRedGreenEvidence: effectiveRequireRedGreen }
       : {}),
+    ...(effectiveSpecsDir !== undefined ? { specsDir: effectiveSpecsDir } : {}),
+    ...(effectiveRequireFeatureSpecs !== undefined
+      ? { requireFeatureSpecs: effectiveRequireFeatureSpecs }
+      : {}),
+    ...(effectiveRoadmapPolicy !== undefined ? { roadmapPolicy: effectiveRoadmapPolicy } : {}),
   };
   const preservedExtras: Record<string, unknown> = {};
   if (!input.force && input.existingRaw) {
@@ -295,6 +388,9 @@ export function buildQa11xConfigV3Payload(input: BuildQa11xConfigV3Input): {
       'ruleZeroEphemeralDocker',
       'vibePrototypeDetected',
       'requireRedGreenEvidence',
+      'specsDir',
+      'requireFeatureSpecs',
+      'roadmapPolicy',
     ]);
     for (const [k, v] of Object.entries(input.existingRaw)) {
       if (!managedKeys.has(k)) {

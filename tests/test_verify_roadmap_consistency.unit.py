@@ -655,6 +655,199 @@ class TestVerifyRoadmapConsistency(unittest.TestCase):
             )
             self.assertEqual(vrc.main(target_root=base), 0)
 
+    def test_living_roadmap_policy_warnings_and_graduate_helper(self) -> None:
+        """Hito 40: Patrón A living vs cumulative y helper fail-closed --graduate."""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            base = Path(tmpdir)
+            rm_en = base / "ROADMAP.md"
+            rm_es = base / "ROADMAP.es.md"
+            cl = base / "CHANGELOG.md"
+            rm_en.write_text(
+                "# Roadmap\n\n"
+                "| Milestone | Name | Spec | Status | Progress |\n"
+                "| :--- | :--- | :--- | :---: | :---: |\n"
+                "| **Milestone 1** | Done | `spec` | ✅ Completed | `100%` |\n"
+                "| **Milestone 2** | Active | `spec` | 🚧 In Progress | `50%` |\n\n"
+                "---\n\n"
+                "## ✅ Milestone 1: Done\n"
+                "- [x] Task 1\n\n"
+                "---\n\n"
+                "## 🚧 Milestone 2: Active\n"
+                "- [x] Task A\n"
+                "- [ ] Task B\n",
+                encoding="utf-8",
+            )
+            rm_es.write_text(
+                "# Roadmap\n\n"
+                "| Hito | Nombre | Spec | Estado | Progreso |\n"
+                "| :--- | :--- | :--- | :---: | :---: |\n"
+                "| **Hito 1** | Hecho | `spec` | ✅ Completado | `100%` |\n"
+                "| **Hito 2** | Activo | `spec` | 🚧 En Progreso | `50%` |\n\n"
+                "---\n\n"
+                "## ✅ Hito 1: Hecho\n"
+                "- [x] Tarea 1\n\n"
+                "---\n\n"
+                "## 🚧 Hito 2: Activo\n"
+                "- [x] Tarea A\n"
+                "- [ ] Tarea B\n",
+                encoding="utf-8",
+            )
+
+            # Default cumulative mode on consumer: passes with graduation warning
+            self.assertEqual(vrc.main(target_root=base), 0)
+            self.assertEqual(len(vrc.collect_roadmap_graduation_warnings(rm_en)), 1)
+
+            # Living mode (flag or .qa-11x.json roadmapPolicy=living): blocks
+            self.assertEqual(vrc.main(target_root=base, require_living_roadmap=True), 1)
+            (base / ".qa-11x.json").write_text(
+                json.dumps({"roadmapPolicy": "living"}), encoding="utf-8"
+            )
+            self.assertEqual(vrc.main(target_root=base), 1)
+
+            # Fail-closed --graduate when CHANGELOG missing or ## [Unreleased] empty
+            cl.write_text(
+                "# Changelog\n\n## [Unreleased]\n\n## [1.0.0]\n- init\n",
+                encoding="utf-8",
+            )
+            self.assertEqual(
+                vrc.cli_main(["--workspace", str(base), "--graduate", "1", "--apply"]),
+                1,
+            )
+            # Fail-closed when milestone still has pending tasks
+            cl.write_text(
+                "# Changelog\n\n## [Unreleased]\n- Shipped M1.\n", encoding="utf-8"
+            )
+            self.assertEqual(
+                vrc.cli_main(["--workspace", str(base), "--graduate", "2", "--apply"]),
+                1,
+            )
+            # Dry-run does not modify disk
+            self.assertEqual(
+                vrc.cli_main(
+                    ["--workspace", str(base), "--graduate", "1", "--dry-run"]
+                ),
+                0,
+            )
+            self.assertIn("Milestone 1", rm_en.read_text(encoding="utf-8"))
+            # Apply graduates Milestone 1 from EN & ES cleanly
+            self.assertEqual(
+                vrc.cli_main(["--workspace", str(base), "--graduate", "1", "--apply"]),
+                0,
+            )
+            self.assertNotIn("Milestone 1", rm_en.read_text(encoding="utf-8"))
+            self.assertNotIn("Hito 1", rm_es.read_text(encoding="utf-8"))
+            self.assertEqual(vrc.main(target_root=base), 0)
+
+            # Graduating final milestone produces clean empty-state Living Roadmap
+            rm_en.write_text(
+                rm_en.read_text(encoding="utf-8")
+                .replace("🚧 In Progress | `50%`", "✅ Completed | `100%`")
+                .replace("## 🚧 Milestone 2", "## ✅ Milestone 2")
+                .replace("- [ ] Task B", "- [x] Task B"),
+                encoding="utf-8",
+            )
+            rm_es.write_text(
+                rm_es.read_text(encoding="utf-8")
+                .replace("🚧 En Progreso | `50%`", "✅ Completado | `100%`")
+                .replace("## 🚧 Hito 2", "## ✅ Hito 2")
+                .replace("- [ ] Tarea B", "- [x] Tarea B"),
+                encoding="utf-8",
+            )
+            self.assertEqual(
+                vrc.cli_main(["--workspace", str(base), "--graduate", "2", "--apply"]),
+                0,
+            )
+            self.assertIn(
+                "No active or planned milestones", rm_en.read_text(encoding="utf-8")
+            )
+            self.assertIn(
+                "Sin hitos activos ni pendientes", rm_es.read_text(encoding="utf-8")
+            )
+            self.assertEqual(vrc.main(target_root=base), 0)
+
+            # Edge cases for 100% diff coverage: 0-task completed living row,
+            # missing files, non-milestone section boundary, excess separators,
+            # atomic write failure cleanup, and missing target milestone
+            zero_rm = base / "ROADMAP_ZERO.md"
+            zero_rm.write_text(
+                "| Milestone | Name | Spec | Status | Progress |\n"
+                "| :--- | :--- | :--- | :---: | :---: |\n"
+                "| **Milestone 9** | EmptyDone | `spec` | ✅ Completed | `100%` |\n\n"
+                "---\n"
+                "## ✅ Milestone 9: EmptyDone\n"
+                "## Notes\n---\n---\nKeep me.\n",
+                encoding="utf-8",
+            )
+            self.assertTrue(
+                any(
+                    "ROADMAP-GRADUATE-01" in e
+                    for e in vrc.validate_roadmap_consistency(
+                        zero_rm, require_living=True
+                    )
+                )
+            )
+            stripped_txt, did_strip = vrc.remove_milestone_from_roadmap_text(
+                zero_rm.read_text(encoding="utf-8"), "9", lang="en"
+            )
+            self.assertTrue(did_strip)
+            self.assertIn("## Notes", stripped_txt)
+            self.assertIn("Keep me.", stripped_txt)
+            self.assertEqual(
+                vrc.remove_milestone_from_roadmap_text(stripped_txt, "99"),
+                (stripped_txt, False),
+            )
+            self.assertFalse(vrc.has_unreleased_changelog_entries(base / "NOPE.md"))
+            self.assertTrue(
+                vrc._check_milestone_ready_to_graduate(base / "NOPE.md", "1")
+            )
+            self.assertTrue(vrc._check_milestone_ready_to_graduate(zero_rm, "99"))
+            self.assertIsNone(
+                vrc._graduate_single_roadmap(base / "NOPE.md", "es", "9", False)
+            )
+            self.assertIsNone(
+                vrc._graduate_single_roadmap(zero_rm, "en", "99", False)
+            )
+            with mock.patch.object(vrc.os, "replace", side_effect=OSError("disk full")):
+                with self.assertRaises(OSError):
+                    vrc._atomic_write_utf8(base / "atomic_fail.md", "data")
+
+            # Fail-closed --graduate: missing section, 0-task pending, and ES mirror
+            pend_rm = base / "ROADMAP_PEND.md"
+            pend_rm.write_text(
+                "| Milestone | Name | Spec | Status | Progress |\n"
+                "| :--- | :--- | :--- | :---: | :---: |\n"
+                "| **Milestone 5** | NoSec | `s` | ⏳ Pending | `0%` |\n"
+                "| **Milestone 6** | ZeroPend | `s` | ⏳ Pending | `0%` |\n\n"
+                "## ⏳ Milestone 6: ZeroPend\n",
+                encoding="utf-8",
+            )
+            self.assertTrue(vrc._check_milestone_ready_to_graduate(pend_rm, "5"))
+            self.assertTrue(vrc._check_milestone_ready_to_graduate(pend_rm, "6"))
+
+            # Fail-closed when CHANGELOG.es.md exists but lacks ## [Unreleased] bullets
+            (base / "CHANGELOG.es.md").write_text(
+                "# Historial\n\n## [Unreleased]\n\n## [1.0.0]\n- Init\n",
+                encoding="utf-8",
+            )
+            (base / "ROADMAP.md").write_text(
+                "| Milestone | Name | Spec | Status | Progress |\n"
+                "| :--- | :--- | :--- | :---: | :---: |\n"
+                "| **Milestone 7** | Done | `s` | ✅ Completed | `100%` |\n\n"
+                "## ✅ Milestone 7: Done\n- [x] Ok\n",
+                encoding="utf-8",
+            )
+            (base / "ROADMAP.es.md").write_text(
+                "| Hito | Nombre | Spec | Estado | Progreso |\n"
+                "| :--- | :--- | :--- | :---: | :---: |\n"
+                "| **Hito 7** | Listo | `s` | ✅ Completado | `100%` |\n\n"
+                "## ✅ Hito 7: Listo\n- [ ] Pendiente en ES\n",
+                encoding="utf-8",
+            )
+            rc_es_fail, es_errs = vrc.graduate_milestone(base, "7", apply_changes=True)
+            self.assertEqual(rc_es_fail, 1)
+            self.assertTrue(any("ROADMAP.es.md" in e for e in es_errs))
+            self.assertTrue(any("CHANGELOG.es.md" in e for e in es_errs))
+
 
 if __name__ == "__main__":
     unittest.main()

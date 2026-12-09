@@ -26,7 +26,7 @@ This directory implements the portable, open agent-governance layout across Goog
 │   └── git_closure_gate.md                           # QA-GIT-GATE-01 (certified local git commit; zero automatic git push)
 ├── schemas/                                          # JSON Schema Draft 2020-12 state & telemetry schemas
 │   └── session_checkpoint.schema.json                # Strict 0600 schema for session_checkpoint.json (Flight Recorder)
-├── skills/                                           # Domain playbooks & progressive-disclosure skills (12 modular skills)
+├── skills/                                           # Domain playbooks & progressive-disclosure skills (13 modular skills)
 │   ├── qa-11x-architect/                             # Master orchestrator: 13 layers, 10 laws, 11 UAT Anti-Blindness rules & 10 references/
 │   ├── qa-11x-docker-certifier/                      # Ephemeral Docker Rule Zero certification (>=95% coverage)
 │   ├── qa-11x-devsecops-hardener/                    # DISA ASD STIG V6R5 & OWASP v4.2 hardening (22 ref controls / 39 scanner rules)
@@ -38,8 +38,9 @@ This directory implements the portable, open agent-governance layout across Goog
 │   ├── graphify-ast-navigator/                       # Bidirectional AST Knowledge Graph navigation & blast-radius analysis
 │   ├── refactoring-ui/                               # Visual hierarchy, discrete scales, OKLCH contrast, tabular-nums & WCAG 2.1 AA (SKILL.md + 9 references/)
 │   ├── tactical-patterns-11x/                        # Ultra-compact JIT tactical patterns <= 2.5 KB (CC <= 5, max-params: 4, Port/Adapter, Outbox)
-│   └── qa-11x-reverse-specs/                         # Zero-footprint multi-project reverse specs, HTTP/.env integration contracts & AST findings (no vuln audit)
-└── scripts/                                          # Deterministic automation gates & utilities (31 files: 7 internal _*.py helpers + 24 CLI scripts)
+│   ├── qa-11x-reverse-specs/                         # Zero-footprint multi-project reverse specs, HTTP/.env integration contracts & AST findings (no vuln audit)
+│   └── qa-11x-spec-driven/                           # SDD/EARS lifecycle: chat-to-spec authoring (REQ-NNN), spec-vs-code conformance & DRAFT as-built backfill
+└── scripts/                                          # Deterministic automation gates & utilities (33 files: 8 internal _*.py helpers + 25 CLI scripts)
     ├── _budgets.py                                   # Single-source cognitive budgets (incl. 36 KB rules cap) & AST blast-radius thresholds
     ├── _common.py                                    # Shared CANONICAL_IGNORED_DIRS, SECRET_PATTERNS, private-leak guards, atomic writes & safe.directory
     ├── _api_parity_frameworks.py                     # Framework-specific route extractors (FastAPI/Django/DRF/Next.js/SvelteKit/Laravel/Symfony/Angular)
@@ -52,7 +53,8 @@ This directory implements the portable, open agent-governance layout across Goog
     ├── select_tests_by_blast_radius.py               # Deterministic QA suite selector from AST blast radius
     ├── verify_zero_orphan_vue_components.py          # Zero-orphan UI component test parity validator
     ├── verify_no_orphan_api_endpoints.py             # Bidirectional frontend-backend API route parity validator
-    ├── verify_roadmap_consistency.py                 # Bidirectional ROADMAP.md & ACTIVE_TASK.md consistency validator
+    ├── verify_roadmap_consistency.py                 # Bidirectional Living Roadmap (Pattern A --graduate) & ACTIVE_TASK.md validator
+    ├── verify_spec_conformance.py                    # Deterministic REQ-NNN spec-vs-code/test traceability & DRAFT guardrail validator
     ├── verify_docs_invariants.py                     # Cognitive-budget, Spec 19 bilingual/Dual-Consumer parity, MCP CLI parity & leak-guard validator
     ├── verify_diff_coverage.py                       # Multi-stack differential coverage gate (100% lines / >=90% branches) & anti-evasion guard
     ├── track_findings_state.py                       # Line-shift-invariant finding state tracker & BREAKER-42 anti-loop circuit breaker (exit 42)

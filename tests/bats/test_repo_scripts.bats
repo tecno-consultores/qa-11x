@@ -2861,3 +2861,43 @@ EOF
   ! grep -Fq "ai-evals.xml" "${call_log}"
   ! grep -Fq "python.xml" "${call_log}"
 }
+
+@test "certify_task_completion.sh (Gate 9 v3.18): propaga fallo de roadmap y combina verify_spec_conformance.py" {
+  local work="${BATS_TEST_TMPDIR}/gate09_spec_ws"
+  mkdir -p "${work}/.agents/scripts" "${work}/scripts" "${work}/graphify-out"
+  printf '{"nodes":[],"links":[]}\n' >"${work}/graphify-out/graph.json"
+  cp "${REPO_ROOT}/.agents/scripts/certify_task_completion.sh" "${work}/.agents/scripts/certify_task_completion.sh"
+  chmod +x "${work}/.agents/scripts/certify_task_completion.sh"
+  printf '#!/usr/bin/env bash\nexit 0\n' >"${work}/scripts/verificar-secretos.sh"
+  printf '#!/usr/bin/env bash\nexit 0\n' >"${work}/scripts/auditar-infra.sh"
+  chmod +x "${work}/scripts/verificar-secretos.sh" "${work}/scripts/auditar-infra.sh"
+  printf 'print("ok")\n' >"${work}/scripts/generar-manifiesto.py"
+  for stub in verify_json_no_duplicate_keys.py verify_zero_orphan_vue_components.py verify_no_orphan_api_endpoints.py verify_topological_health.py verify_alembic_orm_parity.py; do
+    printf 'print("ok")\n' >"${work}/.agents/scripts/${stub}"
+  done
+
+  # 1. Roadmap fail propagates directly (lines 1029)
+  printf 'import sys; sys.exit(1)\n' >"${work}/.agents/scripts/verify_roadmap_consistency.py"
+  printf 'import sys; sys.exit(0)\n' >"${work}/.agents/scripts/verify_spec_conformance.py"
+  run bash -c "cd '${work}' && QA11X_DOCKERENV_OVERRIDE='${HERMETIC_DOCKERENV}' bash .agents/scripts/certify_task_completion.sh"
+  assert_failure
+
+  # 2. Roadmap SKIPPED (20) + spec conformance FAIL (1) blocks Gate 9 (lines 1032-1035)
+  printf 'import sys; sys.exit(20)\n' >"${work}/.agents/scripts/verify_roadmap_consistency.py"
+  printf 'import sys; sys.exit(1)\n' >"${work}/.agents/scripts/verify_spec_conformance.py"
+  run bash -c "cd '${work}' && QA11X_DOCKERENV_OVERRIDE='${HERMETIC_DOCKERENV}' bash .agents/scripts/certify_task_completion.sh"
+  assert_failure
+
+  # 3. Roadmap SKIPPED (20) + spec conformance PASS (0) promotes Gate 9 to PASS (lines 1037-1038)
+  printf 'import sys; sys.exit(20)\n' >"${work}/.agents/scripts/verify_roadmap_consistency.py"
+  printf 'import sys; sys.exit(0)\n' >"${work}/.agents/scripts/verify_spec_conformance.py"
+  run bash -c "cd '${work}' && QA11X_DOCKERENV_OVERRIDE='${HERMETIC_DOCKERENV}' bash .agents/scripts/certify_task_completion.sh"
+  assert_success
+
+  # 4. Roadmap PASS (0) + spec conformance SKIPPED (20) with '⚠️ SKIPPED' stdout stays PASS under --strict
+  printf 'print("✔ [Roadmap] OK")\n' >"${work}/.agents/scripts/verify_roadmap_consistency.py"
+  printf 'import sys; print("⚠️ SKIPPED [Spec Conformance]: Sin spec."); sys.exit(20)\n' >"${work}/.agents/scripts/verify_spec_conformance.py"
+  run bash -c "cd '${work}' && QA11X_DOCKERENV_OVERRIDE='${HERMETIC_DOCKERENV}' bash .agents/scripts/certify_task_completion.sh --strict"
+  assert_success
+  assert_output --partial "✔ [Gate 9]"
+}

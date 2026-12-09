@@ -1,9 +1,9 @@
 {
   "schema_version": "1.0.0",
   "pack_id": "qa-11x-enterprise-pack",
-  "name": "qa-11x (QA-11X v3.17)",
-  "version": "3.17.2",
-  "standard_edition": "QA-11X v3.17",
+  "name": "qa-11x (QA-11X v3.18)",
+  "version": "3.18.0",
+  "standard_edition": "QA-11X v3.18",
   "license": "MIT",
   "author": "Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)",
   "repository": "https://github.com/tecno-consultores/qa-11x",
@@ -191,6 +191,21 @@
         "zero-footprint"
       ],
       "description": "Multi-project reverse specifications, cross-project integration mapping, and functional/AST inconsistency reporting skill (@sinfallas/mcp-qa-11x). Use whenever documenting sibling client repositories (API, web, mobile) inside a container workspace into an isolated analysis folder without writing to source repos or running vulnerability audits."
+    },
+    {
+      "id": "qa-11x-spec-driven",
+      "name": "qa-11x-spec-driven",
+      "path": ".agents/skills/qa-11x-spec-driven/SKILL.md",
+      "max_size_kb": 20,
+      "tags": [
+        "architecture",
+        "sdd",
+        "ears",
+        "spec-conformance",
+        "traceability",
+        "anti-drift"
+      ],
+      "description": "Spec-Driven Development (SDD/EARS) lifecycle skill (@sinfallas/mcp-qa-11x). Use whenever turning chat feature requests into approved REQ-NNN specifications (author), auditing implemented code and tests against active specs for requirement drift or YAGNI over-implementation (verify), or drafting Just-In-Time as-built DRAFT specs for legacy unspecced modules pending human review (backfill)."
     }
   ]
 }

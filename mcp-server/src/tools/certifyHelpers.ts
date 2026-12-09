@@ -351,9 +351,16 @@ function parseRoadmapSections(content: string): Map<string, RoadmapSectionStats>
 function validateCompletedRoadmapRow(
   row: RoadmapTableRow,
   sec: RoadmapSectionStats,
-  label: string
+  label: string,
+  requireLiving: boolean
 ): string[] {
   const errors: string[] = [];
+  if (requireLiving) {
+    errors.push(
+      `[ROADMAP-GRADUATE-01] ${label}: Milestone/Hito ${row.hitoNum} está al 100%; gradúa el resumen en CHANGELOG.md (## [Unreleased]) y retíralo de ${label}.`
+    );
+    return errors;
+  }
   if (!row.isCompleted || row.progresoPct !== 100) {
     errors.push(
       `${label}: Milestone/Hito ${row.hitoNum} tiene ${sec.completedTasks}/${sec.totalTasks} tareas [x] pero la tabla indica '${row.estadoRaw} | ${row.progresoPct}%'.`
@@ -408,15 +415,27 @@ function validatePartialRoadmapRow(
 function validateRoadmapRowAgainstSection(
   row: RoadmapTableRow,
   sec: RoadmapSectionStats,
-  label: string
+  label: string,
+  requireLiving: boolean
 ): string[] {
-  if (sec.totalTasks === 0) return [];
-  if (sec.isAllCompleted) return validateCompletedRoadmapRow(row, sec, label);
+  if (sec.totalTasks === 0) {
+    if (requireLiving && row.isCompleted && row.progresoPct === 100) {
+      return [
+        `[ROADMAP-GRADUATE-01] ${label}: Milestone/Hito ${row.hitoNum} está al 100%; gradúa el resumen en CHANGELOG.md (## [Unreleased]) y retíralo de ${label}.`,
+      ];
+    }
+    return [];
+  }
+  if (sec.isAllCompleted) return validateCompletedRoadmapRow(row, sec, label, requireLiving);
   if (sec.isAllPending) return validatePendingRoadmapRow(row, sec, label);
   return validatePartialRoadmapRow(row, sec, label);
 }
 
-export function validateSingleRoadmapFile(roadmapPath: string, label: string): string[] {
+export function validateSingleRoadmapFile(
+  roadmapPath: string,
+  label: string,
+  requireLiving = false
+): string[] {
   if (!fs.existsSync(roadmapPath)) return [];
   const content = fs.readFileSync(roadmapPath, 'utf8');
   const tableRows = parseRoadmapTableRows(content);
@@ -438,7 +457,7 @@ export function validateSingleRoadmapFile(roadmapPath: string, label: string): s
       errors.push(`${label}: Hito/Milestone ${row.hitoNum} figura en tabla pero carece de sección en cuerpo.`);
       continue;
     }
-    errors.push(...validateRoadmapRowAgainstSection(row, sec, label));
+    errors.push(...validateRoadmapRowAgainstSection(row, sec, label, requireLiving));
   }
   for (const orphanNum of Array.from(sections.keys()).sort((a, b) => a.localeCompare(b))) {
     if (!tableIds.has(orphanNum)) {
@@ -446,6 +465,22 @@ export function validateSingleRoadmapFile(roadmapPath: string, label: string): s
     }
   }
   return errors;
+}
+
+export function collectRoadmapGraduationWarnings(roadmapPath: string, label: string): string[] {
+  if (!fs.existsSync(roadmapPath)) return [];
+  const content = fs.readFileSync(roadmapPath, 'utf8');
+  const sections = parseRoadmapSections(content);
+  const warnings: string[] = [];
+  for (const row of parseRoadmapTableRows(content)) {
+    const sec = sections.get(row.hitoNum);
+    if (sec && (sec.isAllCompleted || (row.isCompleted && row.progresoPct === 100))) {
+      warnings.push(
+        `[ROADMAP-GRADUATE-01] ${label}: Milestone/Hito ${row.hitoNum} al 100% pendiente de graduarse a CHANGELOG.md (--graduate ${row.hitoNum} --apply).`
+      );
+    }
+  }
+  return warnings;
 }
 
 export function validateBilingualRoadmapFiles(enPath: string, esPath: string): string[] {

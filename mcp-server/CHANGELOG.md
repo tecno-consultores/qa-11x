@@ -8,7 +8,11 @@ All notable changes to the `@sinfallas/mcp-qa-11x` npm package and MCP server ar
 
 ## [Unreleased]
 
+## [3.18.0] - 2026-12-09
+
 ### Added
+- **Spec-Driven Conformance, `spec_path`, `spec_coverage` & Living Roadmap Pattern A (`src/tools/certifySpecConformance.ts`, `src/tools/test-pyramid/specCoverage.ts`, `src/tools/sessionFlightRecorder.ts`, `src/services/qa11xConfig.ts`, `src/tools/certifyHelpers.ts`, `src/tools/certify-gate.ts`, `src/services/governanceTemplates.ts`, `src/a2a/agentCard.ts`):** Added `.qa-11x.json` v3 keys (`specsDir`, `requireFeatureSpecs`, `roadmapPolicy`), optional `spec_path` anchoring in `session_flight_recorder` (`SEC-PATH-01`), deterministic `REQ-NNN` physical `file:line` + test token verification & `SPEC-MISSING-01`/`DRAFT` guardrails inside `certify_11x_gate`, informational `spec_coverage` in `audit_test_pyramid_gaps`, Pattern A living roadmap validation/templates, and Skill #13 `qa-11x-spec-driven` catalog parity (preserving `20` MCP tools).
+- **Atomic `3.18.0` Minor Rotation (`QA-11X v3.18`):** Synchronized package version, edition label, clean-room E2E fixtures, bilingual docs, and tests to `3.18.0`.
 - **mcprush Directory Badge (`README.{md,es.md}`):** Added the direct `compact.svg` mcprush badge to the `@sinfallas/mcp-qa-11x` package bilingual READMEs.
 
 ## [3.17.2] - 2026-12-06

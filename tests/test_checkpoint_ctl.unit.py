@@ -1000,3 +1000,179 @@ def test_wave3_warn_skipped_non_certify_clear_no_resurrect_and_pending_compact(
         ckpt_file.write_text(json.dumps(mutated), encoding="utf-8")
         with pytest.raises(ValueError, match=err_pat):
             ctl.load_checkpoint(repo, snap)
+
+
+def test_spec_path_anchoring_preservation_projection_and_sec_path_01(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    repo = _init_repo(tmp_path / "spec_anchor")
+    spec_rel = "docs/specs/features/orders.spec.md"
+    rc = ctl.main(
+        [
+            "set",
+            "--workspace",
+            str(repo),
+            "--task-id",
+            "SPEC-1",
+            "--step",
+            "F1",
+            "--intent",
+            "Implementar pedidos segun spec",
+            "--spec-path",
+            f"./{spec_rel}",
+        ]
+    )
+    assert rc == 0
+    ckpt_json = json.loads(
+        (repo / ".agents" / ".cache" / "session_checkpoint.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    assert ckpt_json["spec_path"] == spec_rel
+    active_md = (repo / ".agents" / "ACTIVE_TASK.md").read_text(encoding="utf-8")
+    assert f"**Spec Activa:** `{spec_rel}`" in active_md
+
+    # Preserves spec_path across subsequent set without --spec-path and record-cmd
+    assert (
+        ctl.main(
+            [
+                "set",
+                "--workspace",
+                str(repo),
+                "--task-id",
+                "SPEC-1",
+                "--step",
+                "F2",
+                "--intent",
+                "Verificar conformidad",
+            ]
+        )
+        == 0
+    )
+    assert (
+        ctl.main(
+            [
+                "record-cmd",
+                "--workspace",
+                str(repo),
+                "--cmd",
+                "qa-unit",
+                "--rc",
+                "0",
+                "--summary",
+                "ok",
+            ]
+        )
+        == 0
+    )
+    ckpt_after = json.loads(
+        (repo / ".agents" / ".cache" / "session_checkpoint.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    assert ckpt_after["spec_path"] == spec_rel
+
+    # Clear removes spec_path projection
+    assert ctl.main(["clear", "--workspace", str(repo)]) == 0
+    cleared_md = (repo / ".agents" / "ACTIVE_TASK.md").read_text(encoding="utf-8")
+    assert "**Spec Activa:**" not in cleared_md
+
+    # Rejects traversal, non-.md, and symlink spec_path (SEC-PATH-01)
+    assert (
+        ctl.main(
+            [
+                "set",
+                "--workspace",
+                str(repo),
+                "--task-id",
+                "SPEC-BAD",
+                "--step",
+                "F1",
+                "--intent",
+                "bad",
+                "--spec-path",
+                "../escape.md",
+            ]
+        )
+        == ctl.EXIT_ERROR
+    )
+    assert (
+        ctl.main(
+            [
+                "set",
+                "--workspace",
+                str(repo),
+                "--task-id",
+                "SPEC-BAD2",
+                "--step",
+                "F1",
+                "--intent",
+                "bad",
+                "--spec-path",
+                "docs/not_markdown.txt",
+            ]
+        )
+        == ctl.EXIT_ERROR
+    )
+    real_md = repo / "real.md"
+    real_md.write_text("# real\n", encoding="utf-8")
+    (repo / "sym.md").symlink_to(real_md)
+    assert (
+        ctl.main(
+            [
+                "set",
+                "--workspace",
+                str(repo),
+                "--task-id",
+                "SPEC-SYM",
+                "--step",
+                "F1",
+                "--intent",
+                "bad",
+                "--spec-path",
+                "sym.md",
+            ]
+        )
+        == ctl.EXIT_ERROR
+    )
+    # Non-string spec_path in checkpoint JSON fails TypeError
+    snap = ctl.capture_live_git(repo)
+    ckpt_file = repo / ".agents" / ".cache" / "session_checkpoint.json"
+    ckpt_file.parent.mkdir(parents=True, exist_ok=True)
+    ckpt_file.write_text(
+        json.dumps(
+            {
+                "schema_version": ctl.SCHEMA_VERSION,
+                "status": "IN_PROGRESS",
+                "updated_at": "2026-12-09T12:00:00Z",
+                "git_available": True,
+                "branch": snap.branch,
+                "base_sha": snap.head_sha,
+                "task_id": "SPEC-TYPE",
+                "completed_steps": [],
+                "active_step": "F1",
+                "planned_steps": [],
+                "allowed_globs": [],
+                "forbidden_globs": [],
+                "intent_140chars": "demo",
+                "last_script_run": None,
+                "spec_path": 123,
+            }
+        ),
+        encoding="utf-8",
+    )
+    with pytest.raises(TypeError, match="spec_path"):
+        ctl.load_checkpoint(repo, snap)
+
+    # Defense-in-depth relative_to escape when resolve leaves workspace
+    orig_resolve = Path.resolve
+
+    def _fake_resolve(self: Path, strict: bool = False) -> Path:
+        if self.name == "escape.md":
+            return Path("/outside/escape.md")
+        return orig_resolve(self, strict=strict)
+
+    monkeypatch.setattr(Path, "resolve", _fake_resolve)
+    with pytest.raises(ValueError, match="escapa del workspace"):
+        ctl._validate_optional_spec_path(repo, "docs/escape.md")

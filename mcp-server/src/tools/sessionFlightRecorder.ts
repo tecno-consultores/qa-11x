@@ -20,6 +20,7 @@ export interface SessionFlightRecorderArgs {
   readonly planned_steps?: readonly string[];
   readonly allowed_globs?: readonly string[];
   readonly forbidden_globs?: readonly string[];
+  readonly spec_path?: string;
   readonly reason?: string;
 }
 
@@ -45,6 +46,7 @@ export interface SessionCheckpointDocument {
   forbidden_globs: string[];
   intent_140chars: string;
   last_script_run: LastScriptRunRecord | null;
+  spec_path?: string;
 }
 
 export interface FlightRecorderResult {
@@ -343,16 +345,39 @@ function hydrateFromExistingActiveTask(
   };
 }
 
+function sanitizeLoadedCheckpointDoc(
+  doc: SessionCheckpointDocument,
+  realRoot?: string
+): SessionCheckpointDocument {
+  if (!realRoot || doc.spec_path === undefined) {
+    return doc;
+  }
+  const rawSpec: unknown = doc.spec_path;
+  if (typeof rawSpec !== 'string') {
+    const copy = { ...doc };
+    delete copy.spec_path;
+    return copy;
+  }
+  const checked = validateOptionalSpecPath(realRoot, rawSpec);
+  if (checked.ok && checked.value) {
+    return { ...doc, spec_path: checked.value };
+  }
+  const copy = { ...doc };
+  delete copy.spec_path;
+  return copy;
+}
+
 function readExistingCheckpoint(
   checkpointPath: string,
   activeTaskPath: string,
-  gitInfo: { readonly git_available: boolean; readonly branch: string; readonly head_sha: string }
+  gitInfo: { readonly git_available: boolean; readonly branch: string; readonly head_sha: string },
+  realRoot?: string
 ): SessionCheckpointDocument | null {
   if (fs.existsSync(checkpointPath)) {
     try {
       const raw = JSON.parse(fs.readFileSync(checkpointPath, UTF8_ENCODING)) as unknown;
       if (typeof raw === 'object' && raw !== null && !Array.isArray(raw)) {
-        return raw as SessionCheckpointDocument;
+        return sanitizeLoadedCheckpointDoc(raw as SessionCheckpointDocument, realRoot);
       }
       return null;
     } catch (err: unknown) {
@@ -374,6 +399,9 @@ function renderActiveTaskProjection(doc: SessionCheckpointDocument): string {
     `**Fecha:** ${datePart} | **Tarea:** \`${doc.task_id}\` | **Rama:** \`${doc.branch}@${doc.base_sha}\` | **Estado:** ${stateLabel}`,
     `**Objetivo Activo (\`${doc.active_step}\`):** ${doc.intent_140chars}`,
   ];
+  if (doc.spec_path) {
+    lines.push(`**Spec Activa:** \`${doc.spec_path}\``);
+  }
   if (doc.allowed_globs.length > 0) {
     lines.push(`allowed_globs: [${doc.allowed_globs.join(', ')}]`);
   }
@@ -452,6 +480,13 @@ function buildPythonCliArgs(
   if (args.forbidden_globs && args.forbidden_globs.length > 0) {
     cli.push(`--forbidden-globs=${sanitizeCsvList(args.forbidden_globs)}`);
   }
+  if (args.spec_path !== undefined) {
+    const trimmedSpec = args.spec_path.trim();
+    const cleanSpec = trimmedSpec
+      ? sanitizeSingleLineSec06(trimmedSpec).replace(/\\/g, '/').replace(/^\.\//, '')
+      : '';
+    cli.push(`--spec-path=${cleanSpec}`);
+  }
   return cli;
 }
 
@@ -500,7 +535,36 @@ function persistCheckpointAndProjection(
   return projectedMd;
 }
 
-function validateSaveInputs(args: SessionFlightRecorderArgs): string | null {
+function validateOptionalSpecPath(
+  realRoot: string,
+  rawSpec?: string
+): { readonly ok: true; readonly value?: string } | { readonly ok: false; readonly error: string } {
+  if (rawSpec === undefined || !rawSpec.trim()) {
+    return { ok: true, value: undefined };
+  }
+  const clean = sanitizeSingleLineSec06(rawSpec).replace(/\\/g, '/').replace(/^\.\//, '');
+  const parts = clean.split('/');
+  if (
+    !clean ||
+    clean.length > 256 ||
+    clean.startsWith('/') ||
+    !clean.toLowerCase().endsWith('.md') ||
+    parts.some((p) => !p || p === '.' || p === '..' || p.includes(':'))
+  ) {
+    return {
+      ok: false,
+      error: "spec_path inválido: debe ser una ruta relativa .md <= 256 caracteres sin traversal.",
+    };
+  }
+  try {
+    assertSafeTargetPath(realRoot, clean);
+    return { ok: true, value: clean };
+  } catch (err) {
+    return { ok: false, error: (err as Error).message };
+  }
+}
+
+function validateSaveInputs(args: SessionFlightRecorderArgs, realRoot: string): string | null {
   const taskId = sanitizeSingleLineSec06(args.task_id ?? '');
   const activeStep = sanitizeSingleLineSec06(args.active_step ?? '');
   const intent = sanitizeSingleLineSec06(args.intent_140chars ?? '');
@@ -511,7 +575,8 @@ function validateSaveInputs(args: SessionFlightRecorderArgs): string | null {
   if (intentLength > MAX_INTENT_CHARS) {
     return `intent_140chars excede el límite estricto de ${MAX_INTENT_CHARS} caracteres (${intentLength}).`;
   }
-  return null;
+  const specCheck = validateOptionalSpecPath(realRoot, args.spec_path);
+  return specCheck.ok ? null : specCheck.error;
 }
 
 interface NativeActionContext {
@@ -521,26 +586,29 @@ interface NativeActionContext {
   readonly execFileSyncFn: typeof execFileSync;
 }
 
+function resolveStepList(incoming: readonly string[] | undefined, fallback?: readonly string[]): string[] {
+  return incoming !== undefined ? normalizeStringList(incoming) : [...(fallback ?? [])];
+}
+
+function resolveSaveSpecPath(rawSpec: string | undefined, priorSpec?: string): string | undefined {
+  if (rawSpec === undefined) return priorSpec;
+  const trimmed = rawSpec.trim();
+  return trimmed ? sanitizeSingleLineSec06(trimmed).replace(/\\/g, '/').replace(/^\.\//, '') : undefined;
+}
+
 function executeNativeSave(
   args: SessionFlightRecorderArgs,
   ctx: NativeActionContext
 ): FlightRecorderResult {
   const gitLive = collectLiveGitSnapshot(ctx.realRoot, ctx.execFileSyncFn);
-  const prior = readExistingCheckpoint(ctx.checkpointPath, ctx.activeTaskPath, gitLive);
-  const doneSteps = args.completed_steps !== undefined
-    ? normalizeStringList(args.completed_steps)
-    : prior?.completed_steps ?? [];
-  const plannedSteps = args.planned_steps !== undefined
-    ? normalizeStringList(args.planned_steps)
-    : prior?.planned_steps ?? [];
-  const allowedGlobs = args.allowed_globs !== undefined
-    ? normalizeStringList(args.allowed_globs)
-    : prior?.allowed_globs ?? [];
-  const forbiddenGlobs = args.forbidden_globs !== undefined
-    ? normalizeStringList(args.forbidden_globs)
-    : prior?.forbidden_globs ?? [];
+  const prior = readExistingCheckpoint(ctx.checkpointPath, ctx.activeTaskPath, gitLive, ctx.realRoot);
+  const doneSteps = resolveStepList(args.completed_steps, prior?.completed_steps);
+  const plannedSteps = resolveStepList(args.planned_steps, prior?.planned_steps);
+  const allowedGlobs = resolveStepList(args.allowed_globs, prior?.allowed_globs);
+  const forbiddenGlobs = resolveStepList(args.forbidden_globs, prior?.forbidden_globs);
   const activeStep = normalizeSchemaActiveStep(args.active_step as string, 'STEP-1');
   const cleanIntent = sanitizeSingleLineSec06(args.intent_140chars as string);
+  const resolvedSpecPath = resolveSaveSpecPath(args.spec_path, prior?.spec_path);
   const nextDoc: SessionCheckpointDocument = {
     schema_version: '1.0',
     status: 'IN_PROGRESS',
@@ -556,6 +624,7 @@ function executeNativeSave(
     forbidden_globs: forbiddenGlobs,
     intent_140chars: cleanIntent,
     last_script_run: prior?.last_script_run ?? null,
+    ...(resolvedSpecPath ? { spec_path: resolvedSpecPath } : {}),
   };
   const projected = persistCheckpointAndProjection(ctx.checkpointPath, ctx.activeTaskPath, nextDoc);
   return {
@@ -576,7 +645,7 @@ function executeNativeRecover(
   ctx: NativeActionContext
 ): FlightRecorderResult {
   const gitLive = collectLiveGitSnapshot(ctx.realRoot, ctx.execFileSyncFn);
-  const doc = readExistingCheckpoint(ctx.checkpointPath, ctx.activeTaskPath, gitLive);
+  const doc = readExistingCheckpoint(ctx.checkpointPath, ctx.activeTaskPath, gitLive, ctx.realRoot);
   if (!doc) {
     return {
       status: 'FAILED',
@@ -611,7 +680,7 @@ function executeNativeClear(
   ctx: NativeActionContext
 ): FlightRecorderResult {
   const gitLive = collectLiveGitSnapshot(ctx.realRoot, ctx.execFileSyncFn);
-  const existing = readExistingCheckpoint(ctx.checkpointPath, ctx.activeTaskPath, gitLive);
+  const existing = readExistingCheckpoint(ctx.checkpointPath, ctx.activeTaskPath, gitLive, ctx.realRoot);
   if (!existing) {
     return {
       status: 'PASSED',
@@ -645,6 +714,7 @@ function executeNativeClear(
       summary_1line: sanitizeSingleLineSec06(`[PASS] CLEAR${reasonSuffix}`),
     },
   };
+  delete closedDoc.spec_path;
   const projected = persistCheckpointAndProjection(ctx.checkpointPath, ctx.activeTaskPath, closedDoc);
   return {
     status: 'PASSED',
@@ -876,15 +946,16 @@ function finalizePythonCtlSuccess(input: {
   if (!diskParsed.ok) {
     return buildPythonCtlFailure(action, ctx, diskParsed.error, gitLive);
   }
-  const closedDoc =
-    !diskParsed.doc && action === ACTION_CLEAR && priorClearDoc
-      ? {
-          ...priorClearDoc,
-          status: 'CERTIFIED_CLEAN' as const,
-          active_step: priorClearDoc.active_step.trim() || 'CLOSED',
-          planned_steps: [],
-        }
-      : diskParsed.doc;
+  let closedDoc: SessionCheckpointDocument | null = diskParsed.doc;
+  if (!diskParsed.doc && action === ACTION_CLEAR && priorClearDoc) {
+    closedDoc = {
+      ...priorClearDoc,
+      status: 'CERTIFIED_CLEAN' as const,
+      active_step: priorClearDoc.active_step.trim() || 'CLOSED',
+      planned_steps: [],
+    };
+    delete closedDoc.spec_path;
+  }
   return {
     status: 'PASSED',
     action,
@@ -994,7 +1065,7 @@ function resolveValidatedRecorderContext(
   } catch (err) {
     return { ok: false, errorResult: buildErrorResult(action, '', '', (err as Error).message) };
   }
-  const validationError = action === ACTION_SAVE ? validateSaveInputs(rawArgs) : null;
+  const validationError = action === ACTION_SAVE ? validateSaveInputs(rawArgs, ws.realRoot) : null;
   if (validationError) {
     return {
       ok: false,

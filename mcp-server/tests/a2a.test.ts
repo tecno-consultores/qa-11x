@@ -52,7 +52,7 @@ afterEach(async () => {
 });
 
 describe('Agent2Agent Card Generator (buildAgentCard)', () => {
-  it('genera el manifiesto por defecto con las 12 skills QA-11X, extensión task-capacity y seguridad 11X', () => {
+  it('genera el manifiesto por defecto con las 13 skills QA-11X, extensión task-capacity y seguridad 11X', () => {
     const card = buildAgentCard();
     const expectedStandardVersion = deriveStandardVersion(MCP_SERVER_VERSION);
 
@@ -68,7 +68,7 @@ describe('Agent2Agent Card Generator (buildAgentCard)', () => {
       },
     ]);
     expect(DEFAULT_STANDARD_VERSION).toBe(MCP_STANDARD_EDITION);
-    expect(card.standardVersion).toBe('QA-11X v3.17');
+    expect(card.standardVersion).toBe('QA-11X v3.18');
     expect(card.standardVersion).toBe(DEFAULT_STANDARD_VERSION);
     expect(card.standardVersion).toBe(expectedStandardVersion);
     expect(deriveStandardVersion()).toBe(DEFAULT_STANDARD_VERSION);
@@ -84,7 +84,7 @@ describe('Agent2Agent Card Generator (buildAgentCard)', () => {
       pushNotifications: false,
       stateTransitionHistory: true,
     });
-    expect(card.skills).toHaveLength(12);
+    expect(card.skills).toHaveLength(13);
     expect(QA_11X_V2_SKILLS).toBe(QA_11X_SKILLS);
     expect(card.skills.map((s) => s.id)).toEqual(QA_11X_SKILLS.map((s) => s.id));
     expect(card.extensions).toHaveLength(1);

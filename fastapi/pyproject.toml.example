@@ -1,6 +1,6 @@
 [project]
 name = "fastapi-qa-blueprint"
-version = "3.17.2"
+version = "3.18.0"
 description = "Plantilla base para APIs en FastAPI con auditoría profunda, mocking, profiling y BDD"
 requires-python = ">=3.12"
 dependencies = [

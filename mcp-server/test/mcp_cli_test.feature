@@ -235,15 +235,15 @@ Feature: Validación BDD de Contratos y Comportamiento del MCP Server y CLI (@si
     * assert typesSrc5.contains("'SKIPPED'")
 
   # ==============================================================================
-  # Grupo 6: Contrato CLI para install-skill (Autodetección y 12 Skills)
+  # Grupo 6: Contrato CLI para install-skill (Autodetección y 13 Skills)
   # ==============================================================================
 
-  Scenario: 6. El catálogo de gobernanza indexa las 12 skills corporativas y soporta autodetección
+  Scenario: 6. El catálogo de gobernanza indexa las 13 skills corporativas y soporta autodetección
     * def isSkill = function(item) { return item.path.startsWith('.agents/skills/') && item.path.endsWith('/SKILL.md') }
     * def skillFiles = karate.filter(manifest.agent_governance_files, isSkill)
-    * match skillFiles == '#[12]'
+    * match skillFiles == '#[13]'
 
-    # Verificar que las 12 skills corporativas y sub-skills modulares estén presentes
+    # Verificar que las 13 skills corporativas y sub-skills modulares estén presentes
     * def skillPaths = karate.map(skillFiles, function(x) { return x.path })
     * match skillPaths contains '.agents/skills/qa-11x-architect/SKILL.md'
     * match skillPaths contains '.agents/skills/refactoring-ui/SKILL.md'
@@ -257,6 +257,7 @@ Feature: Validación BDD de Contratos y Comportamiento del MCP Server y CLI (@si
     * match skillPaths contains '.agents/skills/qa-11x-vibe-rescue/SKILL.md'
     * match skillPaths contains '.agents/skills/tactical-patterns-11x/SKILL.md'
     * match skillPaths contains '.agents/skills/qa-11x-reverse-specs/SKILL.md'
+    * match skillPaths contains '.agents/skills/qa-11x-spec-driven/SKILL.md'
 
     # Contrato real de opciones CLI de install-skill
     * def installSkillSrc6 = karate.readAsString(mcpRoot + '/src/cli/install-skill.ts')
@@ -996,7 +997,7 @@ Feature: Validación BDD de Contratos y Comportamiento del MCP Server y CLI (@si
     * json qaskills = qaskillsRaw
     * match qaskills.version == pkg.version
     * match qaskills.license == 'MIT'
-    * match qaskills.skills == '#[12]'
+    * match qaskills.skills == '#[13]'
     * string skillsllmRaw = karate.readAsString(repoRoot + '/catalogs/skillsllm-manifest.json')
     * json skillsllm = skillsllmRaw
     * match skillsllm.version == pkg.version
@@ -1006,7 +1007,7 @@ Feature: Validación BDD de Contratos y Comportamiento del MCP Server y CLI (@si
     * match skillsllm.mcp_capabilities.tools == '#[20]'
     * match skillsllm.mcp_capabilities.resources == '#[13]'
     * match skillsllm.blueprints == '#[15]'
-    * match skillsllm.skills == '#[12]'
+    * match skillsllm.skills == '#[13]'
     * def agenticskills = karate.readAsString(repoRoot + '/catalogs/agenticskills-submission.md')
     * assert agenticskills.contains(pkg.version)
     * assert agenticskills.contains('qa-11x-architect')
@@ -2057,7 +2058,7 @@ Feature: Validación BDD de Contratos y Comportamiento del MCP Server y CLI (@si
     * assert invCfg58.contains('"analyze_ecosystem_specs"')
     * assert invCfg58.contains('"qa-11x-reverse-specs"')
     * assert invCfg58.contains('EXPECTED_TOOLS_COUNT = 20')
-    * assert invCfg58.contains('EXPECTED_SKILLS_COUNT = 12')
+    * assert invCfg58.contains('EXPECTED_SKILLS_COUNT = 13')
 
   Scenario: 59. Hito 35 (v3.12.0) — Motor profundo analyze_ecosystem_specs v2.0.0 (.skeletons/ + 6 entregables + 8 categorías), projectContextDetector y preservación SECURITY
     * def findEntry59 = function(list, pathStr) { return karate.filter(list, function(x) { return x.path == pathStr })[0] }
@@ -2320,6 +2321,35 @@ Feature: Validación BDD de Contratos y Comportamiento del MCP Server y CLI (@si
     * assert setupEs68.contains('reconcile-agents --scan-workspaces')
     * def agentsMd68 = karate.readAsString(repoRoot + '/AGENTS.md')
     * assert agentsMd68.contains('run-lab.sh all')
+
+  Scenario: 69. Hito 40 (v3.18.0) — Skill #13 qa-11x-spec-driven, Conformidad Determinista REQ-NNN, spec_path, spec_coverage y Roadmap Vivo (Patrón A)
+    * def findEntry69 = function(list, target){ var m = karate.filter(list, function(x){ return x.path == target }); return m.length > 0 ? m[0] : null }
+    * def specSkillEntry69 = findEntry69(manifest.agent_governance_files, '.agents/skills/qa-11x-spec-driven/SKILL.md')
+    * match specSkillEntry69 != null
+    * def specRefEntry69 = findEntry69(manifest.agent_governance_files, '.agents/skills/qa-11x-spec-driven/references/spec-template-and-matrix.md')
+    * match specRefEntry69 != null
+    * def specValEntry69 = findEntry69(manifest.agent_governance_files, '.agents/scripts/verify_spec_conformance.py')
+    * match specValEntry69 != null
+    * def specSkillMd69 = karate.readAsString(repoRoot + '/.agents/skills/qa-11x-spec-driven/SKILL.md')
+    * assert specSkillMd69.contains('REQ-NNN')
+    * assert specSkillMd69.contains('BACKFILL_AS_BUILT')
+    * assert specSkillMd69.contains('SPEC-MISSING-01')
+    * def tsSpecVal69 = karate.readAsString(mcpRoot + '/src/tools/certifySpecConformance.ts')
+    * assert tsSpecVal69.contains('checkActiveSpecConformance')
+    * assert tsSpecVal69.contains('SPEC-MISSING-01')
+    * def tsSpecCov69 = karate.readAsString(mcpRoot + '/src/tools/test-pyramid/specCoverage.ts')
+    * assert tsSpecCov69.contains('evaluateSpecCoverage')
+    * def tsCfg69 = karate.readAsString(mcpRoot + '/src/services/qa11xConfig.ts')
+    * assert tsCfg69.contains('ROADMAP_POLICY_LIVING')
+    * assert tsCfg69.contains('requireFeatureSpecs')
+    * assert tsCfg69.contains('specsDir')
+    * def pyRm69 = karate.readAsString(repoRoot + '/.agents/scripts/verify_roadmap_consistency.py')
+    * assert pyRm69.contains('ROADMAP-GRADUATE-01')
+    * assert pyRm69.contains('--graduate')
+    * def pyCtl69 = karate.readAsString(repoRoot + '/.agents/scripts/checkpoint_ctl.py')
+    * assert pyCtl69.contains('--spec-path')
+    * def a2a69 = karate.readAsString(mcpRoot + '/src/a2a/agentCard.ts')
+    * assert a2a69.contains('qa-11x-spec-driven')
 
 
 

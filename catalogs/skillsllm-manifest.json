@@ -1,9 +1,9 @@
 {
   "schema_version": "1.0.0",
-  "name": "qa-11x (QA-11X v3.17)",
+  "name": "qa-11x (QA-11X v3.18)",
   "slug": "qa-11x",
-  "version": "3.17.2",
-  "standard_edition": "QA-11X v3.17",
+  "version": "3.18.0",
+  "standard_edition": "QA-11X v3.18",
   "license": "MIT",
   "author": "Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)",
   "homepage": "https://github.com/tecno-consultores/qa-11x",
@@ -144,8 +144,8 @@
       "name": "qa-11x-architect",
       "path": ".agents/skills/qa-11x-architect/SKILL.md",
       "upstream_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/.agents/skills/qa-11x-architect/SKILL.md",
-      "size_bytes": 10774,
-      "sha256": "cdd662f50fb0f5ddb31e031ea7d29ab1c02dcba15ca66d3d6153bb389d5479a7",
+      "size_bytes": 10999,
+      "sha256": "d156bdfae866539e76d4847b9d83a0591d903126276c2eba87d23897a7eac3c9",
       "description": "Master QA 11X & DevSecOps orchestrator (@sinfallas/mcp-qa-11x). Use whenever initializing or auditing QA in a repository, merging .example blueprints, writing or updating unit/BDD/mutation/E2E tests, enforcing STIG/OWASP controls, running ephemeral Docker QA, or certifying tasks before local commit."
     },
     {
@@ -246,6 +246,15 @@
       "size_bytes": 12811,
       "sha256": "a892697a9ae54c16c85a47af462f22d5484921a0ba7dc5b4d2ff17962c294ea6",
       "description": "Multi-project reverse specifications, cross-project integration mapping, and functional/AST inconsistency reporting skill (@sinfallas/mcp-qa-11x). Use whenever documenting sibling client repositories (API, web, mobile) inside a container workspace into an isolated analysis folder without writing to source repos or running vulnerability audits."
+    },
+    {
+      "id": "qa-11x-spec-driven",
+      "name": "qa-11x-spec-driven",
+      "path": ".agents/skills/qa-11x-spec-driven/SKILL.md",
+      "upstream_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/.agents/skills/qa-11x-spec-driven/SKILL.md",
+      "size_bytes": 8416,
+      "sha256": "985bc1e5f5e1ef256241bd82946b2cb21c7d6216346c9584e169cb5f8a150518",
+      "description": "Spec-Driven Development (SDD/EARS) lifecycle skill (@sinfallas/mcp-qa-11x). Use whenever turning chat feature requests into approved REQ-NNN specifications (author), auditing implemented code and tests against active specs for requirement drift or YAGNI over-implementation (verify), or drafting Just-In-Time as-built DRAFT specs for legacy unspecced modules pending human review (backfill)."
     }
   ]
 }

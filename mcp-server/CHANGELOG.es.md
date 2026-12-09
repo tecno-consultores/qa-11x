@@ -8,7 +8,11 @@ Todos los cambios notables en el paquete npm y servidor MCP `@sinfallas/mcp-qa-1
 
 ## [Unreleased]
 
+## [3.18.0] - 2026-12-09
+
 ### Añadido
+- **Conformidad Spec-Driven, `spec_path`, `spec_coverage` y Roadmap Vivo Patrón A (`src/tools/certifySpecConformance.ts`, `src/tools/test-pyramid/specCoverage.ts`, `src/tools/sessionFlightRecorder.ts`, `src/services/qa11xConfig.ts`, `src/tools/certifyHelpers.ts`, `src/tools/certify-gate.ts`, `src/services/governanceTemplates.ts`, `src/a2a/agentCard.ts`):** Añadidas las claves `.qa-11x.json` v3 (`specsDir`, `requireFeatureSpecs`, `roadmapPolicy`), anclaje opcional `spec_path` en `session_flight_recorder` (`SEC-PATH-01`), verificación determinista `archivo:línea` + token `REQ-NNN` en pruebas y guardias `SPEC-MISSING-01`/`DRAFT` dentro de `certify_11x_gate`, `spec_coverage` informativo en `audit_test_pyramid_gaps`, validación/plantillas Patrón A de Roadmap Vivo y paridad de Skill #13 `qa-11x-spec-driven` (manteniendo `20` tools MCP).
+- **Rotación Menor Atómica `3.18.0` (`QA-11X v3.18`):** Sincronizados versión del paquete, etiqueta de edición, fixtures E2E *clean-room*, documentación bilingüe y pruebas a `3.18.0`.
 - **Badge del Directorio mcprush (`README.{md,es.md}`):** Añadido el badge SVG directo (`compact.svg`) de mcprush a los README bilingües del paquete `@sinfallas/mcp-qa-11x`.
 
 ## [3.17.2] - 2026-12-06

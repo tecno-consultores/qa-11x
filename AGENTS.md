@@ -13,7 +13,7 @@ All AI coding assistants and developers in this monorepo MUST enforce Level-11X 
 
 ## 1. Active Rules in `.agents/rules/`
 
-1. [mandatory_qa_pyramid_and_doc_sync.md](.agents/rules/mandatory_qa_pyramid_and_doc_sync.md): 11X multi-layer tests (`>=95%` cov, zero-orphan UI, proportional Karate BDD with dynamic `Idempotency-Key`), `QA-TEST-SYNC-01` co-evolution, Anti-Silo live propagation, zero hardcoded pass, Spec 19 bilingual sync.
+1. [mandatory_qa_pyramid_and_doc_sync.md](.agents/rules/mandatory_qa_pyramid_and_doc_sync.md): 11X multi-layer tests (`>=95%` cov, zero-orphan UI/API, Karate BDD + `Idempotency-Key`), `QA-TEST-SYNC-01`, Anti-Silo, zero hardcoded pass, Living Roadmap (Pattern A), Spec 19 sync.
 2. [secure_development_and_testing_guidelines.md](.agents/rules/secure_development_and_testing_guidelines.md): DISA ASD STIG V6R5 & OWASP v4.2 (PG17 RLS `NOBYPASSRLS`+`after_begin`, AES-256-GCM Vault, Service RBAC, WORM `seq_num`+`pg_advisory_xact_lock`, OSHP/SBOM, `COVERAGE_FILE=/tmp/.coverage`, non-root UID, Anti-JSDOM).
 3. [frontend_parity_and_closure.md](.agents/rules/frontend_parity_and_closure.md): Terminal ↔ frontend parity, actionable tables, dual auto+manual refresh, per-item batch validation (`results[].status`), clean ephemeral closure.
 4. [continuous_agent_evolution.md](.agents/rules/continuous_agent_evolution.md): Autonomous 3-layer Dual-Consumer updates (`.agents/` + MCP auditors + bilingual `docs/`), Thin-Repo separation (zero local duplication), Consumer Fast-Path.
@@ -26,11 +26,11 @@ All AI coding assistants and developers in this monorepo MUST enforce Level-11X 
 
 ## 2. Rule Zero: Mandatory Ephemeral Docker Execution
 
-Docker Engine is a **mandatory physical prerequisite** (`qa-11x doctor` fails hard if absent). **NEVER** run tests, migrations, compilers, linters, or SAST/SCA scanners (`semgrep`, `trivy`, `codeql`) directly on host OS. Unless delegated to a user-configured Companion MCP (`playwright`, `chrome-devtools`, `semgrep`, `serena`, `sonarqube`, `snyk`, `trivy`, `appium`), execute exclusively in non-root ephemeral Docker (`Makefile` / `docker-compose.qa.yml` / `run_ephemeral_qa`) **serialized 1 container at a time** (`QA_MAX_CONCURRENT_CONTAINERS=1`; no parallel `docker run` fan-out; `--rm --restart=no --network none` offline; frozen lockfiles `uv sync --frozen` / `pnpm install --frozen-lockfile --prefer-offline` honoring `QA_OFFLINE=1`; opt-in `RED -> GREEN` gate via `expect_red`/`require_red_green_evidence`; `QA-DOCKER-LOOP-01`).
+Docker Engine is a **mandatory prerequisite** (`qa-11x doctor` fails if absent). **NEVER** run tests, migrations, compilers, linters, or SAST/SCA (`semgrep`, `trivy`, `codeql`) on host OS. Unless delegated to a Companion MCP (`playwright`, `chrome-devtools`, `semgrep`, `serena`, `sonarqube`, `snyk`, `trivy`, `appium`), run exclusively in non-root ephemeral Docker (`Makefile`/`docker-compose.qa.yml`/`run_ephemeral_qa`), **serialized 1 container at a time** (`QA_MAX_CONCURRENT_CONTAINERS=1`; `--rm --restart=no --network none` offline; frozen lockfiles `uv sync --frozen`/`pnpm install --frozen-lockfile --prefer-offline` honoring `QA_OFFLINE=1`; opt-in `expect_red`/`require_red_green_evidence`; `QA-DOCKER-LOOP-01`).
 
 ---
 
-## 3. Skills Catalog in `.agents/skills/` (12 Modular Skills)
+## 3. Skills Catalog in `.agents/skills/` (13 Modular Skills)
 
 1. `qa-11x-architect` (`<=12 KB` + 10 refs): Master pyramid (13 layers), 10 laws, 11 UAT rules, 22 STIG/OWASP controls, 39 scanner rules, Token Economy + Objective Critique.
 2. `qa-11x-docker-certifier`: Ephemeral Docker QA (`>=95%` cov, SonarJS, Karate, Stryker/Mutmut).
@@ -43,15 +43,16 @@ Docker Engine is a **mandatory physical prerequisite** (`qa-11x doctor` fails ha
 9. `qa-11x-llm-evaluator`: Offline CI deterministic contracts + live DeepEval/Promptfoo red-teaming.
 10. `qa-11x-vibe-rescue`: 5-stage Vibe-to-Enterprise prototype rescue (`CC<=5`, RLS, `>=95%` cov).
 11. `tactical-patterns-11x` (`<=2.5 KB`): JIT refactor patterns (`CC<=5`, `SonarJS<=15`, `max-params:4`, `max-depth:3`, Outbox).
-12. `qa-11x-reverse-specs`: Zero-footprint multi-repo reverse specs, deep DTO/flow map & `00..05` deliverables (no vuln audit).
+12. `qa-11x-reverse-specs`: Zero-footprint multi-repo reverse specs, DTO/flow map & `00..05` deliverables (no vuln audit).
+13. `qa-11x-spec-driven`: SDD/EARS lifecycle (`author` -> human approval -> `spec_path` -> `verify` conformance -> `backfill` `DRAFT`).
 
 ---
 
-## 4. Automation Scripts in `.agents/scripts/` (32 Gates & Utilities)
+## 4. Automation Scripts in `.agents/scripts/` (33 Gates & Utilities)
 
-> **Surface Inventory:** `11` scripts in `scripts/`, `32` files in `.agents/scripts/` (`31` Python total incl. `scripts/generar-manifiesto.py`), `34` files in `tests/`.
+> **Surface Inventory:** `11` scripts in `scripts/`, `33` files in `.agents/scripts/` (`32` Python total incl. `scripts/generar-manifiesto.py`), `35` files in `tests/`.
 
-`_budgets.py` (`8 KB` root `AGENTS.md` / `1.5 KB` connectors / `36 KB` rules cap), `_common.py` (ignore dirs, secret/leak patterns, atomic writes, `safe.directory`), `_api_parity_frameworks.py`, `_api_parity_web_frameworks.py`, `checkpoint_ctl.py`, `certify_task_completion.sh` (10-stage gate + ephemeral session), `bump_version_11x.py`, `sync_governance.py`, `verify_roadmap_consistency.py`, `verify_docs_invariants.py` (+ `_docs_invariants_{config,counts,bilingual,catalogs}.py`), `verify_alembic_orm_parity.py` (SQLAlchemy/Django ORM), `verify_zero_orphan_vue_components.py`, `verify_no_orphan_api_endpoints.py`, `verify_json_no_duplicate_keys.py`, `inspect_blast_radius.py`, `select_tests_by_blast_radius.py`, `verify_topological_health.py` (`.agents/boundaries.json`, `--metrics`), `verify_diff_coverage.py`, `track_findings_state.py` (`BREAKER-42`), `generate_pr_verdict.py`, `lint_test_antipatterns.py`, `lint_workflows.py`, `lint_docs_gate.py`, `normalize_kcov_cobertura.py`, `compact_context_11x.py`, `release_readiness_gate.py`, `audit_pagespeed_insights.py`, `validate_calm_architecture.sh`.
+`_budgets.py` (`8 KB` root `AGENTS.md`/`1.5 KB` connectors/`36 KB` rules), `_common.py`, `_api_parity_frameworks.py`, `_api_parity_web_frameworks.py`, `checkpoint_ctl.py` (`spec_path`), `certify_task_completion.sh` (10-stage gate), `bump_version_11x.py`, `sync_governance.py`, `verify_roadmap_consistency.py` (Living Roadmap `--graduate`), `verify_spec_conformance.py` (`REQ-NNN` traceability), `verify_docs_invariants.py` (+ `_docs_invariants_{config,counts,bilingual,catalogs}.py`), `verify_alembic_orm_parity.py`, `verify_zero_orphan_vue_components.py`, `verify_no_orphan_api_endpoints.py`, `verify_json_no_duplicate_keys.py`, `inspect_blast_radius.py`, `select_tests_by_blast_radius.py`, `verify_topological_health.py`, `verify_diff_coverage.py`, `track_findings_state.py` (`BREAKER-42`), `generate_pr_verdict.py`, `lint_test_antipatterns.py`, `lint_workflows.py`, `lint_docs_gate.py`, `normalize_kcov_cobertura.py`, `compact_context_11x.py`, `release_readiness_gate.py`, `audit_pagespeed_insights.py`, `validate_calm_architecture.sh`.
 
 ---
 

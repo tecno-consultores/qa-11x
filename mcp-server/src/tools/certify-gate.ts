@@ -27,6 +27,7 @@ import { resolveSafeProjectPath } from '../security/workspacePathValidator.js';
 import { resolveSafeChildPath } from '../services/github-fetcher.js';
 import {
   findFirstCalmArchitectureRelPath,
+  isUpstreamBlueprintsRepo,
   resolveEffectiveQa11xTier,
 } from '../services/projectContextDetector.js';
 import { auditSecurityStigOwasp } from './security-auditor.js';
@@ -38,11 +39,13 @@ import { pickAt, reportDebugCatchError } from '../utils/diagnosticFormatter.js';
 import { CANONICAL_IGNORED_DIRS } from '../utils/ignoredDirs.js';
 import {
   type BoundaryRuleEntry,
+  collectRoadmapGraduationWarnings,
   evaluateDeclarativeBoundaryEdge,
   loadProjectBoundaryRules,
   validateBilingualRoadmapFiles,
   validateSingleRoadmapFile,
 } from './certifyHelpers.js';
+import { checkActiveSpecConformance } from './certifySpecConformance.js';
 import { checkIgnoredTestsParity } from './certifyGitignoreParity.js';
 import {
   type CertifyBackendRoute,
@@ -86,13 +89,19 @@ interface GateCheckOutcome {
   passed: boolean;
   status: GateCheckStatus;
   blockers: string[];
+  warnings?: string[];
 }
 
-function buildCheckOutcome(status: GateCheckStatus, blockers: string[] = []): GateCheckOutcome {
+function buildCheckOutcome(
+  status: GateCheckStatus,
+  blockers: string[] = [],
+  warnings: string[] = []
+): GateCheckOutcome {
   return {
     passed: status === GATE_STATUS_PASSED,
     status,
     blockers,
+    ...(warnings.length > 0 ? { warnings } : {}),
   };
 }
 
@@ -1794,22 +1803,43 @@ function checkManifestCryptographicParity(projectPath: string): string[] {
   return blockers;
 }
 
+const ROADMAP_EN_FILE = 'ROADMAP.md';
+const ROADMAP_ES_FILE = 'ROADMAP.es.md';
+
+function optionalWarningsField(warnings?: string[]): { warnings?: string[] } {
+  return warnings && warnings.length > 0 ? { warnings } : {};
+}
+
 function checkRoadmapConsistency(
   projectPath: string,
   loadedConfig?: LoadedQa11xConfig
-): string[] {
-  if (loadedConfig?.governanceDocs['ROADMAP.md'] === 'legacy_preserved') {
-    return [];
+): { readonly blockers: string[]; readonly warnings: string[] } {
+  if (loadedConfig?.governanceDocs[ROADMAP_EN_FILE] === 'legacy_preserved') {
+    return { blockers: [], warnings: [] };
   }
-  const roadmapPath = resolveWithParentFallback(projectPath, 'ROADMAP.md');
-  const roadmapEsPath = resolveWithParentFallback(projectPath, 'ROADMAP.es.md');
+  const isUpstreamLiving =
+    isUpstreamBlueprintsRepo(projectPath) &&
+    fs.existsSync(path.join(projectPath, 'scripts', 'generar-manifiesto.py')) &&
+    fs.existsSync(path.join(projectPath, 'mcp-server', 'package.json'));
+  const requireLiving =
+    loadedConfig?.roadmapPolicy === 'living' ||
+    (loadedConfig?.roadmapPolicy === undefined && isUpstreamLiving);
+  const roadmapPath = resolveWithParentFallback(projectPath, ROADMAP_EN_FILE);
+  const roadmapEsPath = resolveWithParentFallback(projectPath, ROADMAP_ES_FILE);
   const blockers: string[] = [];
+  const warnings: string[] = [];
   try {
     if (fs.existsSync(roadmapPath)) {
-      blockers.push(...validateSingleRoadmapFile(roadmapPath, 'ROADMAP.md'));
+      blockers.push(...validateSingleRoadmapFile(roadmapPath, ROADMAP_EN_FILE, requireLiving));
+      if (!requireLiving) {
+        warnings.push(...collectRoadmapGraduationWarnings(roadmapPath, ROADMAP_EN_FILE));
+      }
     }
     if (fs.existsSync(roadmapEsPath)) {
-      blockers.push(...validateSingleRoadmapFile(roadmapEsPath, 'ROADMAP.es.md'));
+      blockers.push(...validateSingleRoadmapFile(roadmapEsPath, ROADMAP_ES_FILE, requireLiving));
+      if (!requireLiving) {
+        warnings.push(...collectRoadmapGraduationWarnings(roadmapEsPath, ROADMAP_ES_FILE));
+      }
     }
     blockers.push(...validateBilingualRoadmapFiles(roadmapPath, roadmapEsPath));
   } catch (err: unknown) {
@@ -1817,7 +1847,7 @@ function checkRoadmapConsistency(
     reportDebugCatchError('certifyGate.checkRoadmapConsistency', err);
     blockers.push('No se pudo leer ROADMAP.md.');
   }
-  return blockers;
+  return { blockers, warnings };
 }
 
 function checkChangelogFile(changelogMd: string, requireCoreDocs: boolean): string[] {
@@ -1862,13 +1892,17 @@ function checkDocumentationSync(
 
   blockers.push(...checkActiveTaskGovernance(projectPath));
   blockers.push(...checkManifestCryptographicParity(projectPath));
-  blockers.push(...checkRoadmapConsistency(projectPath, tierCtx.loadedConfig));
+  const roadmapCheck = checkRoadmapConsistency(projectPath, tierCtx.loadedConfig);
+  blockers.push(...roadmapCheck.blockers);
+  const specCheck = checkActiveSpecConformance(projectPath, tierCtx.loadedConfig);
+  blockers.push(...specCheck.blockers);
+  const warnings = [...roadmapCheck.warnings, ...specCheck.warnings];
   blockers.push(...checkCalmForTier(projectPath, tierCtx.effectiveTier));
 
   if (!requireCoreDocs && blockers.length === 0 && !hasTesting && !hasChangelog && !hasSecurity) {
-    return buildCheckOutcome(GATE_STATUS_SKIPPED);
+    return buildCheckOutcome(GATE_STATUS_SKIPPED, [], warnings);
   }
-  return buildCheckOutcome(blockers.length === 0 ? GATE_STATUS_PASSED : GATE_STATUS_FAILED, blockers);
+  return buildCheckOutcome(blockers.length === 0 ? GATE_STATUS_PASSED : GATE_STATUS_FAILED, blockers, warnings);
 }
 
 function collectSecurityOutcome(
@@ -2164,6 +2198,7 @@ export async function certify11xGate(
     ...(skippedRemediations ? { skipped_remediations: skippedRemediations } : {}),
     ...(astTopology.autoBuilt ? { ast_graph_auto_built: true } : {}),
     blockers: allBlockers,
+    ...optionalWarningsField(docCheck.warnings),
     upstream_evolution_reminder: EVOLUTION_REMINDER_TEXT,
     update_available: updateAvailable,
   };

@@ -312,6 +312,12 @@ export const SessionFlightRecorderInputSchema = z
       .array(z.string())
       .optional()
       .describe('Optional diff blast-radius forbidden globs.'),
+    spec_path: z
+      .string()
+      .optional()
+      .describe(
+        "Optional workspace-relative path to the active feature spec (e.g. 'docs/specs/features/orders.spec.md') anchored for certify_11x_gate conformance verification."
+      ),
     reason: z.string().optional().describe("Optional closure/abort reason for 'clear'."),
   })
   .strict();

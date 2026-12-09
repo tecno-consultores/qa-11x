@@ -68,6 +68,7 @@ export const CANONICAL_GLOBAL_SKILL_DIRS = new Set([
   'refactoring-ui',
   'tactical-patterns-11x',
   'qa-11x-reverse-specs',
+  'qa-11x-spec-driven',
 ]);
 
 /**

@@ -48,7 +48,9 @@ setup() {
   [ -f "${TEST_DIR}/.agents/skills/refactoring-ui/SKILL.md" ]
   [ -f "${TEST_DIR}/.agents/skills/tactical-patterns-11x/SKILL.md" ]
   [ -f "${TEST_DIR}/.agents/skills/qa-11x-reverse-specs/SKILL.md" ]
+  [ -f "${TEST_DIR}/.agents/skills/qa-11x-spec-driven/SKILL.md" ]
   [ -f "${TEST_DIR}/.agents/schemas/session_checkpoint.schema.json" ]
+  [ -f "${TEST_DIR}/.agents/scripts/verify_spec_conformance.py" ]
   [ -f "${TEST_DIR}/.agents/scripts/certify_task_completion.sh" ]
   [ ! -f "${TEST_DIR}/scripts/publicar-mcp.sh" ]
 }

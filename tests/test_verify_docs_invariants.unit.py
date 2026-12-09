@@ -361,7 +361,7 @@ class TestVerifyDocsInvariants(unittest.TestCase):
         import tempfile
 
         counts = verify_docs.derive_expected_counts(REPO_ROOT)
-        self.assertEqual(counts.skills, 12)
+        self.assertEqual(counts.skills, 13)
         self.assertEqual(counts.tools, 20)
         self.assertEqual(counts.resources, 13)
         self.assertEqual(counts.blueprints, 15)

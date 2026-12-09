@@ -3,7 +3,7 @@
 > **OUTPUT LANGUAGE & DYNAMIC MIRRORING:** Respond in **user's prompt language** (unless `AGENTS.md` fixes it); docs/commits match `README.md`/`CHANGELOG.md` (Spec 19; `.agents/**` English).
 
 > **ON-DEMAND PROGRESSIVE DISCLOSURE MODULE (0 Prompt Overhead until loaded)**  
-> Load for `FULL_11X` specs, `REQ-NNN` -> Karate BDD mapping, pre-code `Analyze` gate, disjoint `[P]` waves, brownfield `Delta Specs`, or ADRs.
+> Load for `FULL_11X` specs, `REQ-NNN` -> Karate BDD mapping, pre-code `Analyze` gate, disjoint `[P]` waves, brownfield `Delta Specs`, or ADRs. For the executable 3-mode workflow (`author` / `verify` / `backfill`) and deterministic gate validation, invoke modular skill **`qa-11x-spec-driven`** (`.agents/skills/qa-11x-spec-driven/SKILL.md`) and `.agents/scripts/verify_spec_conformance.py`.
 
 ---
 

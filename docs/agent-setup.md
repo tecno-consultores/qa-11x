@@ -146,7 +146,7 @@ Claude Code supports MCP registration at both user and project levels.
   }
   ```
 - **Rule Reference in `CLAUDE.md`:** You can reference governance directives by adding `@AGENTS.md` to your project's `CLAUDE.md`.
-- **Native Plugin Marketplace (`.claude-plugin/`):** Install all 12 skills and the `@sinfallas/mcp-qa-11x` MCP server natively inside Claude Code:
+- **Native Plugin Marketplace (`.claude-plugin/`):** Install all 13 skills and the `@sinfallas/mcp-qa-11x` MCP server natively inside Claude Code:
   ```text
   /plugin marketplace add tecno-consultores/qa-11x
   /plugin install qa-11x@tecno-consultores-qa-11x
@@ -383,7 +383,7 @@ Choose the command matching the cleanup scope you need:
 
 | Scope | What it cleans / updates | Recommended command |
 | :--- | :--- | :--- |
-| **1. Host & MCP Server** | Purges stale `@sinfallas/mcp-qa-11x` caches (`~/.npm/_npx`, `~/.cache/qa-11x-blueprints`), re-syncs the 12 global skills, and optionally refreshes IDE MCP configs. | `npx -y @sinfallas/mcp-qa-11x@latest upgrade` |
+| **1. Host & MCP Server** | Purges stale `@sinfallas/mcp-qa-11x` caches (`~/.npm/_npx`, `~/.cache/qa-11x-blueprints`), re-syncs the 13 global skills, and optionally refreshes IDE MCP configs. | `npx -y @sinfallas/mcp-qa-11x@latest upgrade` |
 | **2. Repo Governance (`.agents/`)** | Deduplicates promoted global rules/skills, isolates project rules in `domain_<project>_rules.md`, consolidates backups, and optionally prunes pure QA-11X bridges (1 repo or batch). | `npx -y @sinfallas/mcp-qa-11x@latest reconcile-agents --scan-workspaces <dir>` |
 | **3. Workspace Caches & Containers** | Purges Level-1 build/test caches and stopped/CrashLoop containers without `sudo`, preserving human reports and Docker images by default. | `make clean` / `./scripts/limpieza.sh` (or MCP `clean_workspace_11x`) |
 
@@ -481,4 +481,4 @@ npx -y @sinfallas/mcp-qa-11x@latest completion zsh > ~/.zsh/completions/_mcp-qa-
 > [!NOTE]
 > **Why `npx --no-install @sinfallas/mcp-qa-11x --version` fails with `npm ERR! canceled`:** When registered via `mcpServers` (`npx -y @sinfallas/mcp-qa-11x@latest`), npm caches the package inside an isolated `~/.npm/_npx/<hash>/` directory rather than global `$PATH`. In npm v7+, `--no-install` only searches `./node_modules/.bin` and `$PATH`, ignoring `~/.npm/_npx/`.
 >
-> **Verifying the active version inside your IDE (Antigravity, Cursor, Claude, VS Code):** Open the IDE's MCP / Customizations panel — `v3.17.2` registers **20 MCP tools** and **13 MCP resources** (`11` static URIs + `2` URI templates). If fewer tools appear from an older cached release, run `npx -y @sinfallas/mcp-qa-11x@latest upgrade` and **reload/restart the MCP server (or IDE window)** so the long-lived `stdio` process restarts on the updated binary. You can also check `update_available` telemetry in `doctor`, `inspect_project_config`, or `certify_11x_gate`, and verify clean-room tarball compliance across **all 13 CLI subcommands** and **20 tools** via `mcp-server/example/verify-v2.sh` (`make test-example`).
+> **Verifying the active version inside your IDE (Antigravity, Cursor, Claude, VS Code):** Open the IDE's MCP / Customizations panel — `v3.18.0` registers **20 MCP tools** and **13 MCP resources** (`11` static URIs + `2` URI templates). If fewer tools appear from an older cached release, run `npx -y @sinfallas/mcp-qa-11x@latest upgrade` and **reload/restart the MCP server (or IDE window)** so the long-lived `stdio` process restarts on the updated binary. You can also check `update_available` telemetry in `doctor`, `inspect_project_config`, or `certify_11x_gate`, and verify clean-room tarball compliance across **all 13 CLI subcommands** and **20 tools** via `mcp-server/example/verify-v2.sh` (`make test-example`).

@@ -412,11 +412,12 @@ To eliminate gratuitous complexity refactoring without polluting normal prompt c
 
 ---
 
-## 11. SDD/EARS Traceability, Pre-Code `Analyze`, `Delta Specs`, and Declarative Boundaries
+## 11. SDD/EARS Traceability, Spec-Driven Conformance (`qa-11x-spec-driven`), `Delta Specs`, and Living Roadmap
 
-To eliminate ambiguity between specifications, modular boundaries, and Karate BDD suites (`qa-11x-architect/references/10-sdd-ears-traceability.md`):
-- **EARS `REQ-NNN` -> Karate BDD:** Author behavioral requirements using the 5 EARS clauses (`Ubiquitous`, `Event-driven`, `State-driven`, `Optional`, and mandatory `Unwanted: IF...THEN` failure/timeout/idempotency contracts) and trace `1:N` to Karate `.feature` scenarios and `sync_enterprise_tms`.
-- **Pre-Code `Analyze` Gate & Brownfield `Delta Specs`:** On `FULL_11X` tasks, verify `MUST REQ -> Task -> Test` completeness, numeric thresholds, canonical glossary, `Decimal`/UTC/index alignment, and acyclic DAGs prior to implementation; express brownfield shifts as `ADDED / MODIFIED / REMOVED` deltas, retire removed `REQ-NNN` IDs permanently, and fold deltas into the baseline spec in the same closure commit.
+To eliminate silent requirement drift between chat requests, specifications, modular boundaries, and test suites (`qa-11x-spec-driven` + `qa-11x-architect/references/10-sdd-ears-traceability.md`):
+- **Executable 3-Mode Spec Lifecycle (`author` / `verify` / `backfill`):** On `FULL_11X` tasks, author `<specsDir>/<slug>.spec.md` (default `docs/specs/features/`, overrideable via `.qa-11x.json` `specsDir`) using the 5 EARS clauses (`Ubiquitous`, `Event-driven`, `State-driven`, `Optional`, and mandatory `Unwanted: IF...THEN`) with explicit `Out of Scope`, obtain human `Status: APPROVED` before writing production code, and anchor `spec_path` in `session_flight_recorder`. Legacy unspecced modules use Just-In-Time `backfill` generating `Origin: BACKFILL_AS_BUILT` + `Status: DRAFT` drafts that require human review before certifying code.
+- **Deterministic Spec Conformance & Traceability (`verify_spec_conformance.py` + `certify_11x_gate`):** Every `PASS` row in the Conformance Matrix is mechanically verified for real on-disk `file:line` pointers (code + test) and the literal `REQ-NNN` token inside the cited test file across all 15 stacks. Omitting `spec_path` on a `FULL_11X` diff emits `SPEC-MISSING-01` (warning by default; blocking when `.qa-11x.json` sets `"requireFeatureSpecs": true`), and `audit_test_pyramid_gaps` reports informational `spec_coverage` without penalizing `pyramid_score_pct`.
+- **Living Roadmap (Pattern A — `ROADMAP.md` -> `CHANGELOG.md`):** Keep `ROADMAP.md` strictly active/planned (`🚧` / `⏳`). Once a milestone hits `100%`, summarize user-facing changes under `## [Unreleased]` in `CHANGELOG.md` and graduate it via `verify_roadmap_consistency.py --graduate <N> --apply` (`roadmapPolicy: "living"` blocks ungraduated `100%` milestones while honoring `legacy_preserved`).
 - **Modular Monolith & `.agents/boundaries.json` (`independence`):** Enforce declarative `layers`, `independence` (horizontal bounded-context isolation with `shared` allowlists), and `forbidden` dependency contracts in `verify_topological_health.py` (with fail-closed `0`-node guards and Martin Instability `--metrics`: $I = C_e / (C_a + C_e)$).
 
 ---

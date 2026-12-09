@@ -412,11 +412,12 @@ Para erradicar refactorizaciones superficiales de complejidad sin sobrecargar el
 
 ---
 
-## 11. Trazabilidad SDD/EARS, Compuerta `Analyze`, `Delta Specs` y Fronteras Declarativas
+## 11. Trazabilidad SDD/EARS, Conformidad Spec-Driven (`qa-11x-spec-driven`), `Delta Specs` y Roadmap Vivo
 
-Para eliminar la ambigüedad entre especificaciones, límites modulares y suites BDD Karate (`qa-11x-architect/references/10-sdd-ears-traceability.md`):
-- **EARS `REQ-NNN` -> Karate BDD:** Redacta cada requisito conductual con las 5 cláusulas EARS (`Ubiquitous`, `Event-driven`, `State-driven`, `Optional` y la cláusula obligatoria `Unwanted: IF...THEN` para fallos/timeouts/idempotencia) mapeando `1:N` hacia escenarios `.feature` y `sync_enterprise_tms`.
-- **Compuerta Pre-Código `Analyze` y `Delta Specs` *Brownfield*:** En tareas `FULL_11X`, verifica cobertura `MUST REQ -> Task -> Test`, umbrales numéricos, glosario único, tipos `Decimal`/UTC/índices y DAG acíclico antes de codificar; expresa cambios *brownfield* como deltas `ADDED / MODIFIED / REMOVED`, retira permanentemente los `REQ-NNN` eliminados y pliega los deltas en el mismo commit de cierre.
+Para eliminar la deriva silenciosa de requisitos entre solicitudes de chat, especificaciones, límites modulares y pruebas (`qa-11x-spec-driven` + `qa-11x-architect/references/10-sdd-ears-traceability.md`):
+- **Ciclo Ejecutable de 3 Modos (`author` / `verify` / `backfill`):** En tareas `FULL_11X`, redacta `<specsDir>/<slug>.spec.md` (por defecto `docs/specs/features/`, configurable vía `specsDir` en `.qa-11x.json`) con las 5 cláusulas EARS (`Ubiquitous`, `Event-driven`, `State-driven`, `Optional` y la cláusula obligatoria `Unwanted: IF...THEN`) más `Out of Scope` explícito, obtén `Status: APPROVED` del humano antes de programar y registra `spec_path` en `session_flight_recorder`. Para módulos legacy sin spec usa `backfill` *Just-In-Time* generando borradores `Origin: BACKFILL_AS_BUILT` + `Status: DRAFT` sujetos a revisión humana antes de certificar código.
+- **Conformidad Determinista y Trazabilidad (`verify_spec_conformance.py` + `certify_11x_gate`):** Cada fila `PASS` de la Matriz de Conformidad verifica físicamente en disco la existencia y rango `archivo:línea` (código + test) y la presencia del token literal `REQ-NNN` dentro del archivo de prueba en cualquiera de los 15 stacks. Omitir `spec_path` en un diff `FULL_11X` emite `SPEC-MISSING-01` (aviso por defecto; bloqueo con `"requireFeatureSpecs": true` en `.qa-11x.json`), y `audit_test_pyramid_gaps` reporta `spec_coverage` informativo sin penalizar `pyramid_score_pct`.
+- **Roadmap Vivo (Patrón A — `ROADMAP.md` -> `CHANGELOG.md`):** Mantén `ROADMAP.md` estrictamente con hitos activos/planificados (`🚧` / `⏳`). Al llegar al `100%`, resume los cambios orientados al usuario bajo `## [Unreleased]` en `CHANGELOG.md` y gradúalo mediante `verify_roadmap_consistency.py --graduate <N> --apply` (`roadmapPolicy: "living"` bloquea hitos al `100%` sin graduar respetando `legacy_preserved`).
 - **Monolito Modular y `.agents/boundaries.json` (`independence`):** Aplica contratos declarativos `layers`, `independence` (aislamiento horizontal de contextos con listas `shared`) y `forbidden` en `verify_topological_health.py` (con guardia *fail-closed* de `0` nodos y métricas de Inestabilidad de Martin `--metrics`: $I = C_e / (C_a + C_e)$).
 
 ---

@@ -21,6 +21,7 @@ import {
 import {
   findOrphanSourceFiles, findUntestedApiEndpoints, findUntestedUiViews,
 } from './test-pyramid/inventory.js';
+import { evaluateSpecCoverage } from './test-pyramid/specCoverage.js';
 import { STATUS_COVERED, STATUS_MISSING, STATUS_NOT_APPLICABLE, STATUS_PARTIAL } from './test-pyramid/shared.js';
 import {
   evaluateLayer01StaticSast, evaluateLayer02StrictTyping, evaluateLayer03UnitIsolated,
@@ -152,6 +153,7 @@ export async function auditTestPyramidGaps(
     standardReadiness.effective_tier
   );
   const metaGatesAudit = buildPyramidMetaGatesAudit(standardReadiness);
+  const specCoverage = evaluateSpecCoverage(resolvedPath, files, maxItems);
   const prioritizedPlan = buildPrioritizedActionPlan(
     tieredLayersAudit,
     fullMissingInventory,
@@ -192,6 +194,7 @@ export async function auditTestPyramidGaps(
     summary_counts: summaryCounts,
     layers_audit: tieredLayersAudit,
     meta_gates_audit: metaGatesAudit,
+    spec_coverage: specCoverage,
     missing_test_inventory: missingInventory,
     prioritized_action_plan: prioritizedPlan,
   };
