@@ -278,3 +278,8 @@ Feature: API Behavioral & Security Contracts
     When method post
     Then status 422
 ```
+
+### 2025–2026 Python Hardening (`v3.19.0`)
+- **Supply Chain Cooldown (`uv`):** Pin `[tool.uv] exclude-newer = "24 hours"` in `pyproject.toml` (or `uv lock --exclude-newer "24 hours"`) to mitigate zero-day PyPI supply-chain compromises without breaking `uv sync --frozen --offline`.
+- **Ruff Modern Rulesets:** Enable `"ASYNC"`, `"PIE"`, and `"RUF"` alongside `C901 <= 5` and `mypy --strict` to catch blocking I/O inside `async def` handlers and subtle bug patterns.
+- **PEP 750 `t-strings` (Python 3.14+):** Prefer structured template strings (`t"..."`) with parameterized sinks over raw `f-strings` when building SQL/HTML/shell fragments so interpolation values remain separated from static grammar.

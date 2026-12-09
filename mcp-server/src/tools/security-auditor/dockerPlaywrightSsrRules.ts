@@ -686,6 +686,48 @@ function findNuxtSsrGlobalViolations(relPath: string, content: string): Security
   });
 }
 
+function isExportedModuleReactiveLine(line: string): boolean {
+  const trimmed = line.trimStart();
+  if (!trimmed.startsWith('export const ') && !trimmed.startsWith('export let ')) {
+    return false;
+  }
+  const eqIdx = trimmed.indexOf('=');
+  if (eqIdx === -1) return false;
+  const rhs = trimmed.slice(eqIdx + 1).trimStart();
+  return (
+    rhs.startsWith('ref(') ||
+    rhs.startsWith('ref<') ||
+    rhs.startsWith('reactive(') ||
+    rhs.startsWith('reactive<')
+  );
+}
+
+function findModuleLevelSsrReactiveViolations(relPath: string, content: string): SecurityFinding[] {
+  if (!/\.(?:ts|js|mts|mjs)$/i.test(relPath) || content.includes('defineStore(')) {
+    return [];
+  }
+  const lines = content.split(/\r?\n/);
+  const findings: SecurityFinding[] = [];
+  for (const [idx, line] of lines.entries()) {
+    if (!isExportedModuleReactiveLine(line)) continue;
+    const prevLine = pickAt(lines, idx - 1);
+    if (line.includes(QA_SSR_HYDRATION_OK_PRAGMA) || isStandalonePragmaComment(prevLine)) {
+      continue;
+    }
+    findings.push({
+      rule_id: QA_SSR_HYDRATION_RULE,
+      severity: 'HIGH',
+      stig_owasp_ref: QA_SSR_HYDRATION_REF,
+      file: relPath,
+      line: idx + 1,
+      message:
+        'Estado reactivo mutable exportado a nivel de módulo (ref/reactive) en proyecto SSR fuera de defineStore (riesgo de contaminación cross-request de estado).',
+      remediation: `Encapsular estado SSR por petición dentro de useState() (Nuxt) o defineStore() (Pinia), nunca como singleton global exportado (o eximir con ${QA_SSR_HYDRATION_OK_PRAGMA}).`,
+    });
+  }
+  return findings;
+}
+
 function inspectUnguardedSsrGlobals(
   projectPath: string,
   scopeFiles: readonly string[],
@@ -697,15 +739,23 @@ function inspectUnguardedSsrGlobals(
     if (seenGlobalFiles.has(norm) || !isScopeProductionSource(norm)) {
       continue;
     }
-    if (!isNextAppRscFile(norm) && !SVELTEKIT_ROUTE_FILE_RE.test(norm) && !NUXT_PAGE_VUE_RE.test(norm)) {
+    const isRouteSsr =
+      isNextAppRscFile(norm) || SVELTEKIT_ROUTE_FILE_RE.test(norm) || NUXT_PAGE_VUE_RE.test(norm);
+    const isJsModule = /\.(?:ts|js|mts|mjs)$/i.test(norm);
+    if (!isRouteSsr && !isJsModule) {
       continue;
     }
     seenGlobalFiles.add(norm);
     const content = readTextFileSafe(path.join(projectPath, rel));
     if (!content) continue;
-    findings.push(...findNextRscGlobalViolations(norm, content));
-    findings.push(...findSvelteKitSsrGlobalViolations(norm, content));
-    findings.push(...findNuxtSsrGlobalViolations(norm, content));
+    if (isRouteSsr) {
+      findings.push(...findNextRscGlobalViolations(norm, content));
+      findings.push(...findSvelteKitSsrGlobalViolations(norm, content));
+      findings.push(...findNuxtSsrGlobalViolations(norm, content));
+    }
+    if (isJsModule) {
+      findings.push(...findModuleLevelSsrReactiveViolations(norm, content));
+    }
   }
   return findings;
 }

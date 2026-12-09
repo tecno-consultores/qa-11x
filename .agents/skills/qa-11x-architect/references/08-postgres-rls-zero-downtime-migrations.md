@@ -225,9 +225,10 @@ SELECT c.relname AS tablename,
 FROM pg_catalog.pg_class c
 JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
 WHERE n.nspname = 'public'
-  AND c.relkind = 'r'
+  AND c.relkind IN ('r', 'p')
   AND c.relname = ANY(:tenant_tables);
 ```
+- **PostgreSQL 15–17+ RLS Views (`QA-PG17-RLS` / `VIBE-RLS-002`):** Every multi-tenant `CREATE [OR REPLACE] VIEW` (excluding `MATERIALIZED` / `TEMP` views) MUST declare `WITH (security_invoker = true)` so queries evaluate RLS policies as the calling `NOBYPASSRLS` role rather than the view owner.
 
 - [ ] Does every new/modified ORM model have a matching migration verified against a real `postgres:17-alpine` container (`run_ephemeral_qa(stage="integration")`)?
 - [ ] Does `docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$(pwd):/app:ro" -w /app sinfallas/base-python-uv:3.15 python3 .agents/scripts/verify_alembic_orm_parity.py` pass with 0 drift and `revision <= 32` chars?

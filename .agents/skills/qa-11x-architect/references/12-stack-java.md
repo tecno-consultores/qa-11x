@@ -18,3 +18,7 @@
 - **API Parity:** Spring `@RestController`, `@RequestMapping`, `@GetMapping`/`@PostMapping`/`@PutMapping`/`@PatchMapping`/`@DeleteMapping` are extracted and audited for 0 orphan routes.
 - **Workspace Hygiene:** `target/` compilation outputs are Level-1 cache while `target/site/jacoco/`, `target/pit-reports/`, `target/karate-reports/`, and `build/reports/` are preserved as Level-2 human reports.
 - **SBOM:** `mvn -B -ntp org.cyclonedx:cyclonedx-maven-plugin:makeAggregateBom` (run inside `--network none` without `-o` due to Mojo `requiresOnline` metadata) or `gradle cyclonedxBom`.
+
+## 4. 2025–2026 Java / Spring Boot Hardening (`v3.19.0`)
+- **Spring Boot Actuator Lockdown (`SEC-07`):** Never expose `management.endpoints.web.exposure.include=*`, `env`, or `heapdump` in production `application*.{yml,yaml,properties}`; restrict to `health,info,prometheus` on an internal management port.
+- **Null-Safety, Dependency Verification & Architecture Fitness:** Adopt **JSpecify** (`@NullMarked` / `@Nullable`) enforced at compile time via **NullAway** (Error Prone), commit Gradle **`gradle/verification-metadata.xml`** checksums for supply-chain pinning, and enforce layer boundaries with **ArchUnit** in unit tests.

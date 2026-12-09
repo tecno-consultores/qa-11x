@@ -133,7 +133,7 @@ qa-parity:
 	bash -c 'set -euo pipefail; trap "docker compose --project-directory \"$(PROJECT_DIR)\" -f docker-compose.qa.yml --profile \"*\" down --remove-orphans >/dev/null 2>&1 || true" EXIT; \
 		docker compose --project-directory "$(PROJECT_DIR)" -f docker-compose.qa.yml --profile integration up -d --wait --wait-timeout 60 postgres-qa keydb-qa && \
 		docker compose --project-directory "$(PROJECT_DIR)" -f docker-compose.qa.yml run --rm -T -u "$(QA_UID):$(QA_GID)" qa-php sh -c "[ -f vendor/autoload.php ] || php -d allow_url_fopen=1 \"\$$(command -v composer)\" install --no-interaction --prefer-dist --quiet; if [ -f bin/console ]; then DATABASE_URL=\"\$$MIGRATION_DATABASE_URL\" php bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration && DATABASE_URL=\"\$$MIGRATION_DATABASE_URL\" php bin/console doctrine:schema:validate; elif [ -f artisan ]; then DB_URL=\"\$$MIGRATION_DATABASE_URL\" php artisan migrate --force --no-interaction && DB_URL=\"\$$MIGRATION_DATABASE_URL\" php artisan migrate:status; else echo \"[SKIPPED] ORM console absent (Doctrine/Laravel).\"; fi" && \
-		unprotected=$$(docker compose --project-directory "$(PROJECT_DIR)" -f docker-compose.qa.yml --profile integration exec -T postgres-qa psql -U qa_user -d qa_db -tAc "SELECT COUNT(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='\''public'\'' AND c.relkind='\''r'\'' AND c.relname NOT IN ('\''doctrine_migration_versions'\'', '\''migrations'\'') AND (NOT c.relrowsecurity OR NOT c.relforcerowsecurity);" | tr -d "[:space:]"); \
+		unprotected=$$(docker compose --project-directory "$(PROJECT_DIR)" -f docker-compose.qa.yml --profile integration exec -T postgres-qa psql -U qa_user -d qa_db -tAc "SELECT COUNT(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='\''public'\'' AND c.relkind IN ('\''r'\'','\''p'\'') AND c.relname NOT IN ('\''doctrine_migration_versions'\'', '\''migrations'\'') AND (NOT c.relrowsecurity OR NOT c.relforcerowsecurity);" | tr -d "[:space:]"); \
 		[[ "$$unprotected" =~ ^[0-9]+$$ ]] && [ "$$unprotected" -eq 0 ]'
 
 qa-contracts:
@@ -181,3 +181,7 @@ clean: clean-cache
 
 qa-clean: clean
 ```
+
+### 2025–2026 PHP Hardening (`v3.19.0`)
+- **Stack-Trace Secret Redaction:** Annotate every password, token, API key, and private key parameter with PHP 8.2+ `#[\SensitiveParameter]` to prevent accidental credential leaks in exception stack traces and logs.
+- **Deterministic Supply Chain Audit:** Enable `"config": { "audit": { "block-insecure": true } }` in `composer.json` and run `composer audit --locked --format=json` whenever `QA_OFFLINE != 1`.

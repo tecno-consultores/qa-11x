@@ -18,3 +18,7 @@
 - **API Parity:** ASP.NET Core `[ApiController]` + `[Route]` + `[HttpGet..Delete]` (including `[controller]`/`[action]` tokens) and Minimal APIs (`MapGroup`/`MapGet..Delete`) are audited for 0 orphan routes.
 - **PG17 RLS:** Set `app.current_tenant` inside `DbConnectionInterceptor.ConnectionOpenedAsync` / transaction begin using `NOBYPASSRLS` role (`app_user`).
 - **SBOM:** `dotnet CycloneDX <solution.sln> -F Json -u /nuget/packages -o reports -fn sbom.cdx.json --disable-package-restore`.
+
+## 4. 2025–2026 .NET Hardening (`v3.19.0`)
+- **Transitive Vulnerability Auditing & CPM:** Enable `<NuGetAuditMode Condition="'$(QA_OFFLINE)' != '1'">all</NuGetAuditMode>` in `Directory.Build.props` alongside Central Package Management (`Directory.Packages.props` + `<ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>`).
+- **Deterministic Clocks & Async Safety (`BannedSymbols.txt`):** Register `Microsoft.CodeAnalysis.BannedApiAnalyzers` banning `DateTime.Now`/`DateTime.UtcNow` (enforce injected `TimeProvider` / `FakeTimeProvider` for 3-phase clock tests) and blocking `.Result`/`.Wait()` on `Task` to prevent thread-pool starvation.

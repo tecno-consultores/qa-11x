@@ -20,3 +20,7 @@
 - **ORM / Migration Parity:** **SQLx** (`migrations/*.sql`) and **Diesel** (`migrations/*/up.sql` + `schema.rs` `diesel::table!`) schemas are audited for table parity.
 - **Workspace Hygiene:** `target/` compilation outputs are purged at Level-1 while `target/karate-reports/` is preserved at Level-2.
 - **SBOM:** `cargo cyclonedx --format json --override-filename sbom.cdx`.
+
+## 4. 2025–2026 Rust Hardening (`v3.19.0`)
+- **Edition 2024 & Memory Safety:** Target `edition = "2024"` (strict `unsafe_op_in_unsafe_fn`, `unsafe` `env::set_var` auditability) and declare `#![forbid(unsafe_code)]` at crate root in application services unless isolated in an audited FFI crate verified with **Miri** (`cargo +nightly miri test`).
+- **Secret Zeroization & Auditable Supply Chain:** Wrap credentials and keys in **`secrecy`** (`SecretString`/`SecretBox`) backed by **`zeroize`** (never `Debug`-print secrets), build release binaries with **`cargo-auditable`** (embeds dependency graph for Trivy/SBOM), and audit transitive crate changes with **`cargo-vet`** alongside `cargo-deny`.

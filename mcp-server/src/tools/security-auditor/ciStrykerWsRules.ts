@@ -347,6 +347,214 @@ export function checkSecWsPubsub01(relPath: string, lines: string[]): SecurityFi
   return findings;
 }
 
+export const SEC_CI_INJECT_RULE = 'SEC-CI-INJECT-01';
+export const SEC_CI_PR_TARGET_RULE = 'SEC-CI-PR-TARGET-01';
+export const SEC_CI_ARTIPACKED_RULE = 'SEC-CI-ARTIPACKED-01';
+
+const SEC_CI_ZIZMOR_REF = 'OWASP CI/CD Top 10 / zizmor / GitHub Actions Hardening';
+const SEC_CI_INJECT_OK_PRAGMA = 'sec-ci-inject-ok';
+const SEC_CI_PR_TARGET_OK_PRAGMA = 'sec-ci-pr-target-ok';
+const SEC_CI_ARTIPACKED_OK_PRAGMA = 'sec-ci-artipacked-ok';
+
+const UNTRUSTED_GHA_EXPR_RES: readonly RegExp[] = [
+  /\$\{\{\s*github\.head_ref\s*\}\}/,
+  /\$\{\{\s*github\.event\.(?:pull_request|issue|comment|discussion|commits|head_commit|pages|review)\.[A-Za-z0-9_.[\]]{1,80}\s*\}\}/,
+];
+const PR_HEAD_REF_RE = /github\.event\.pull_request\.head\b/;
+const BLOCK_SCALAR_RE = /^[|>][+-]?\d*$/;
+
+function getLeadingSpaces(line: string): number {
+  let count = 0;
+  while (count < line.length && line[count] === ' ') {
+    count += 1;
+  }
+  return count;
+}
+
+function parseRunDirective(line: string): { indent: number; afterColon: string } | null {
+  const indent = getLeadingSpaces(line);
+  let rest = line.slice(indent);
+  if (rest.startsWith('- ')) {
+    rest = rest.slice(2).trimStart();
+  }
+  if (!rest.startsWith('run')) return null;
+  const tail = rest.slice(3).trimStart();
+  if (!tail.startsWith(':')) return null;
+  return { indent, afterColon: tail.slice(1).trim() };
+}
+
+function hasUntrustedGhaExpr(text: string): boolean {
+  return UNTRUSTED_GHA_EXPR_RES.some((re) => re.test(text));
+}
+
+function buildCiInjectFinding(relPath: string, lineNo: number): SecurityFinding {
+  return {
+    rule_id: SEC_CI_INJECT_RULE,
+    severity: 'CRITICAL',
+    confidence: 'HIGH',
+    stig_owasp_ref: SEC_CI_ZIZMOR_REF,
+    file: relPath,
+    line: lineNo,
+    message:
+      'Inyección de plantilla GitHub Actions (template-injection) en run: usando expresión no confiable (${{ github.head_ref / github.event.* }}).',
+    remediation:
+      'Pasar la expresión a través de env: (ej. PR_TITLE: ${{ github.event.pull_request.title }}) y referenciar "$PR_TITLE" entrecomillado en run:.',
+  };
+}
+
+function findInjectFindingIfUnsafe(
+  relPath: string,
+  lineNo: number,
+  lineText: string,
+  prevLine: string
+): SecurityFinding | null {
+  if (isLineCommentOrPragmaExempt(lineText, prevLine, SEC_CI_INJECT_OK_PRAGMA) || !hasUntrustedGhaExpr(lineText)) {
+    return null;
+  }
+  return buildCiInjectFinding(relPath, lineNo);
+}
+
+interface RunBlockScanState {
+  inRunBlock: boolean;
+  runBlockIndent: number;
+}
+
+function advanceRunBlockLine(
+  relPath: string,
+  line: string,
+  lineIdx: number,
+  lines: readonly string[],
+): { readonly enterIndent: number | null; readonly finding: SecurityFinding | null } {
+  const prevLine = pickAt(lines, lineIdx - 1);
+  const parsed = parseRunDirective(line);
+  if (!parsed) return { enterIndent: null, finding: null };
+  if (BLOCK_SCALAR_RE.test(parsed.afterColon)) {
+    return { enterIndent: parsed.indent, finding: null };
+  }
+  return {
+    enterIndent: null,
+    finding: findInjectFindingIfUnsafe(relPath, lineIdx + 1, parsed.afterColon, prevLine),
+  };
+}
+
+function checkRunTemplateInjection(relPath: string, lines: readonly string[]): SecurityFinding[] {
+  if (lines.slice(0, 5).some((l) => l.includes(SEC_CI_INJECT_OK_PRAGMA))) return [];
+  const findings: SecurityFinding[] = [];
+  const state: RunBlockScanState = { inRunBlock: false, runBlockIndent: -1 };
+
+  for (const [i, line] of lines.entries()) {
+    if (state.inRunBlock && line.trim().length > 0 && getLeadingSpaces(line) <= state.runBlockIndent) {
+      state.inRunBlock = false;
+    }
+    if (state.inRunBlock) {
+      const hit = findInjectFindingIfUnsafe(relPath, i + 1, line, pickAt(lines, i - 1));
+      if (hit) findings.push(hit);
+      continue;
+    }
+    const step = advanceRunBlockLine(relPath, line, i, lines);
+    if (step.enterIndent !== null) {
+      state.inRunBlock = true;
+      state.runBlockIndent = step.enterIndent;
+    }
+    if (step.finding) findings.push(step.finding);
+  }
+  return findings;
+}
+
+function hasPullRequestTargetTrigger(lines: readonly string[]): boolean {
+  return lines.some((line) => {
+    const trimmed = line.trim();
+    if (trimmed.startsWith('#')) return false;
+    return /\bpull_request_target\b/.test(trimmed);
+  });
+}
+
+function collectStepWithBlock(lines: readonly string[], usesIdx: number): string[] {
+  const usesLine = pickAt(lines, usesIdx);
+  const stepIndent = getLeadingSpaces(usesLine);
+  const block: string[] = [];
+  for (let j = usesIdx + 1; j < lines.length; j += 1) {
+    const cur = pickAt(lines, j);
+    const trimmed = cur.trim();
+    if (!trimmed || trimmed.startsWith('#')) continue;
+    const curIndent = getLeadingSpaces(cur);
+    if (curIndent < stepIndent) break;
+    if (curIndent === stepIndent && trimmed.startsWith('-')) break;
+    if (curIndent <= stepIndent && /^\w[\w-]*\s*:/.test(trimmed) && !trimmed.startsWith('with:')) {
+      if (trimmed.startsWith('name:') || trimmed.startsWith('uses:') || trimmed.startsWith('run:')) {
+        break;
+      }
+    }
+    block.push(trimmed);
+  }
+  return block;
+}
+
+function isActionsCheckoutLine(line: string): boolean {
+  const target = extractThirdPartyActionTarget(line);
+  return Boolean(target && target.toLowerCase().startsWith('actions/checkout'));
+}
+
+function checkCheckoutHardening(relPath: string, lines: readonly string[]): SecurityFinding[] {
+  const hasPrTarget = hasPullRequestTargetTrigger(lines);
+  const skipPrTarget = lines.slice(0, 5).some((l) => l.includes(SEC_CI_PR_TARGET_OK_PRAGMA));
+  const skipArtipacked = lines.slice(0, 5).some((l) => l.includes(SEC_CI_ARTIPACKED_OK_PRAGMA));
+  const findings: SecurityFinding[] = [];
+
+  for (const [i, line] of lines.entries()) {
+    if (!isActionsCheckoutLine(line)) continue;
+    const prevLine = pickAt(lines, i - 1);
+    const withLines = collectStepWithBlock(lines, i);
+    const withText = withLines.join('\n');
+
+    if (
+      hasPrTarget &&
+      !skipPrTarget &&
+      !isLineCommentOrPragmaExempt(line, prevLine, SEC_CI_PR_TARGET_OK_PRAGMA) &&
+      withLines.some((wl) => /^ref\s*:/.test(wl) && PR_HEAD_REF_RE.test(wl))
+    ) {
+      findings.push({
+        rule_id: SEC_CI_PR_TARGET_RULE,
+        severity: 'CRITICAL',
+        confidence: 'HIGH',
+        stig_owasp_ref: SEC_CI_ZIZMOR_REF,
+        file: relPath,
+        line: i + 1,
+        message:
+          'Pwn Request detectado: workflow pull_request_target ejecuta actions/checkout con ref apuntando a github.event.pull_request.head.*.',
+        remediation:
+          'Evitar checkout de código no confiable bajo pull_request_target; usar pull_request sin privilegios o aislar el procesamiento de artefactos.',
+      });
+    }
+
+    const hasPersistFalse = /persist-credentials\s*:\s*false\b/i.test(withText);
+    if (
+      !skipArtipacked &&
+      !isLineCommentOrPragmaExempt(line, prevLine, SEC_CI_ARTIPACKED_OK_PRAGMA) &&
+      !hasPersistFalse
+    ) {
+      findings.push({
+        rule_id: SEC_CI_ARTIPACKED_RULE,
+        severity: 'MEDIUM',
+        confidence: 'HIGH',
+        stig_owasp_ref: SEC_CI_ZIZMOR_REF,
+        file: relPath,
+        line: i + 1,
+        message:
+          'Paso actions/checkout omite with.persist-credentials: false (riesgo artipacked de fuga del GITHUB_TOKEN en .git/config).',
+        remediation:
+          'Agregar persist-credentials: false dentro del bloque with: de actions/checkout (bloqueante en tier enterprise).',
+      });
+    }
+  }
+  return findings;
+}
+
+export function checkSecCiZizmorRules(relPath: string, lines: string[]): SecurityFinding[] {
+  if (!isGithubWorkflowOrActionFile(relPath)) return [];
+  return [...checkRunTemplateInjection(relPath, lines), ...checkCheckoutHardening(relPath, lines)];
+}
+
 export function checkQaMakeCurdir01SubMakefile(relPath: string, lines: string[]): SecurityFinding[] {
   if (!isSubdirectoryMakefile(relPath)) return [];
   if (lines.slice(0, 5).some((l) => l.includes(QA_MAKE_CURDIR_OK_PRAGMA))) return [];

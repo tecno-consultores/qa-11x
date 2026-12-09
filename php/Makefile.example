@@ -38,7 +38,7 @@ qa-parity:
 			else \
 				echo \"[SKIPPED] Sin consola ORM (Doctrine/Laravel); migración omitida.\"; \
 			fi" && \
-		unprotected=$$(docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" --profile integration exec -T postgres-qa psql -U qa_user -d qa_db -tAc "SELECT COUNT(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = '\''public'\'' AND c.relkind = '\''r'\'' AND c.relname NOT IN ('\''doctrine_migration_versions'\'', '\''migrations'\'') AND (NOT c.relrowsecurity OR NOT c.relforcerowsecurity);"); \
+		unprotected=$$(docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" --profile integration exec -T postgres-qa psql -U qa_user -d qa_db -tAc "SELECT COUNT(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = '\''public'\'' AND c.relkind IN ('\''r'\'', '\''p'\'') AND c.relname NOT IN ('\''doctrine_migration_versions'\'', '\''migrations'\'') AND (NOT c.relrowsecurity OR NOT c.relforcerowsecurity);"); \
 		unprotected="$${unprotected//[[:space:]]/}"; \
 		if ! [[ "$${unprotected}" =~ ^[0-9]+$$ ]]; then echo "❌ [RLS] Consulta RLS inválida: '\''$${unprotected}'\''" >&2; exit 1; fi; \
 		if [ "$${unprotected}" -gt 0 ]; then echo "❌ [RLS] $${unprotected} tablas sin FORCE ROW LEVEL SECURITY." >&2; exit 1; fi'

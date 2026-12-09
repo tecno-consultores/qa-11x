@@ -37,6 +37,10 @@ from _vibe_rules import (  # noqa: E402
     scan_sql_file,
     scan_tsconfig_or_docker,
 )
+from _vibe_v319_rules import (  # noqa: E402
+    detect_workspace_has_rls_v319,
+    scan_workspace_lockfiles_v319,
+)
 
 __all__ = [
     "AuditFinding",
@@ -152,7 +156,9 @@ def _scan_decoded_file(
         scan_env_file(rel, lines, ctx)
         return
     if fpath.suffix == ".sql":
-        scan_sql_file(rel, text, ctx.findings)
+        scan_sql_file(
+            rel, text, ctx.findings, workspace_has_rls=ctx.workspace_has_rls
+        )
         return
     if fpath.suffix in CODE_EXTENSIONS:
         if not has_test:
@@ -290,14 +296,22 @@ def _scan_directory_tree(
     max_lines: int,
     emit_dir: Path | None,
 ) -> tuple[list[AuditFinding], set[str]]:
+    project_files = _collect_project_files(target_dir, emit_dir)
     ctx = ScanContext(
         target_dir=target_dir,
         env_ignored=False,
         max_lines=max_lines,
         gitignore_patterns=_read_gitignore_patterns(target_dir),
+        workspace_has_rls=detect_workspace_has_rls_v319(project_files),
     )
-    for fpath in _collect_project_files(target_dir, emit_dir):
+    for fpath in project_files:
         _process_single_file(fpath, ctx)
+    scan_workspace_lockfiles_v319(
+        target_dir,
+        lambda rid, loc, msg, sev: add_finding(
+            ctx.findings, rid, loc, msg, severity=sev
+        ),
+    )
 
     if not ctx.has_any_test:
         add_finding(

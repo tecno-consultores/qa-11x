@@ -358,6 +358,95 @@ class TestOrphanApiAndExtractedGates(unittest.TestCase):
             self.assertTrue(any("falta jobs:" in e for e in errs2))
             self.assertTrue(any("runs.using == composite" in e for e in errs2))
 
+    def test_lint_workflows_zizmor_v319_rules(self) -> None:
+        """REQ-004: SEC-CI-INJECT-01, PR-TARGET-01 y ARTIPACKED-01."""
+        lw = _import_script("lint_workflows")
+        sha_checkout = "actions/checkout@" + "a" * 40
+        with tempfile.TemporaryDirectory(prefix="qa11x_lw_v319_") as tmp:
+            ws = Path(tmp)
+            wf_dir = ws / ".github" / "workflows"
+            wf_dir.mkdir(parents=True)
+
+            (wf_dir / "bad.yml").write_text(
+                "name: Bad\n"
+                "on:\n"
+                "  pull_request_target:\n"
+                "permissions:\n"
+                "  contents: read\n"
+                "jobs:\n"
+                "  build:\n"
+                "    timeout-minutes: 10\n"
+                "    steps:\n"
+                f"      - uses: {sha_checkout}\n"
+                "        with:\n"
+                "          ref: ${{ github.event.pull_request.head.sha }}\n"
+                "      - run: |\n"
+                '          echo "${{ github.event.pull_request.title }}"\n',
+                encoding="utf-8",
+            )
+            rc, errs, _, _ = lw.lint_workflows_workspace(ws)
+            self.assertEqual(rc, 1)
+            self.assertTrue(any("SEC-CI-INJECT-01" in e for e in errs))
+            self.assertTrue(any("SEC-CI-PR-TARGET-01" in e for e in errs))
+            self.assertTrue(any("SEC-CI-ARTIPACKED-01" in e for e in errs))
+
+            (wf_dir / "bad.yml").write_text(
+                "name: Safe\n"
+                "on:\n"
+                "  pull_request:\n"
+                "permissions:\n"
+                "  contents: read\n"
+                "jobs:\n"
+                "  build:\n"
+                "    timeout-minutes: 10\n"
+                "    steps:\n"
+                f"      - uses: {sha_checkout}\n"
+                "        with:\n"
+                "          persist-credentials: false\n"
+                "      - env:\n"
+                "          PR_TITLE: ${{ github.event.pull_request.title }}\n"
+                '        run: echo "$PR_TITLE"\n',
+                encoding="utf-8",
+            )
+            rc_safe, errs_safe, _, _ = lw.lint_workflows_workspace(ws)
+            self.assertEqual((rc_safe, errs_safe), (0, []))
+
+            (wf_dir / "bad.yml").write_text(
+                "name: Pragma\n"
+                "on:\n"
+                "  pull_request_target:\n"
+                "permissions:\n"
+                "  contents: read\n"
+                "jobs:\n"
+                "  build:\n"
+                "    timeout-minutes: 10\n"
+                "    steps:\n"
+                f"      - uses: {sha_checkout} # sec-ci-artipacked-ok\n"
+                "        with:\n"
+                "          ref: ${{ github.event.pull_request.head.ref }}"
+                " # sec-ci-pr-target-ok\n"
+                '      - run: echo "${{ github.head_ref }}" # sec-ci-inject-ok\n',
+                encoding="utf-8",
+            )
+            rc_pragma, errs_pragma, _, _ = lw.lint_workflows_workspace(ws)
+            self.assertEqual((rc_pragma, errs_pragma), (0, []))
+
+            (wf_dir / "bad.yml").write_text(
+                "# sec-ci-inject-ok\n"
+                "name: HeaderExempt\n"
+                "on: [push]\n"
+                "permissions:\n"
+                "  contents: read\n"
+                "jobs:\n"
+                "  build:\n"
+                "    timeout-minutes: 10\n"
+                "    steps:\n"
+                '      - run: echo "${{ github.head_ref }}"\n',
+                encoding="utf-8",
+            )
+            rc_hdr, errs_hdr, _, _ = lw.lint_workflows_workspace(ws)
+            self.assertEqual((rc_hdr, errs_hdr), (0, []))
+
     def test_normalize_kcov_cobertura_shell_quotes_heredoc_and_merge(self) -> None:
         norm = _import_script("normalize_kcov_cobertura")
         lines = [

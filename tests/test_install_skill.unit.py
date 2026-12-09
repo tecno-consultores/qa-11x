@@ -613,6 +613,12 @@ class TestInstallSkill(unittest.TestCase):
         self.assertNotIn("missing_unprompted", installer_sh)
         self.assertNotIn("present_legacy", installer_sh)
 
+    def test_install_skill_mentions_13_modular_skills(self) -> None:
+        """REQ-009: install-skill.sh declara 13 skills modulares (sin texto 12)."""
+        installer_sh = INSTALL_SCRIPT.read_text(encoding="utf-8")
+        self.assertIn("13 skills modulares", installer_sh)
+        self.assertNotIn("12 skills modulares", installer_sh)
+
 
 if __name__ == "__main__":
     unittest.main()

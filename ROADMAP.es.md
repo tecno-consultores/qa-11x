@@ -9,7 +9,7 @@
 > **POLÍTICA DE HOJA DE RUTA VIVA (Patrón A):**
 > 1. Este archivo registra **únicamente hitos activos (`🚧 En Progreso`) y planificados (`⏳ Pendiente`)** para que agentes IA y mantenedores vean siempre las prioridades vigentes sin ruido histórico de tokens.
 > 2. Al alcanzar el `100%` en un hito, resume los entregables orientados al usuario bajo `## [Unreleased]` en [`CHANGELOG.es.md`](CHANGELOG.es.md) (y su par canónico `CHANGELOG.md`), y gradúalo fuera de `ROADMAP.{md,es.md}` mediante `.agents/scripts/verify_roadmap_consistency.py --graduate <N> --apply`.
-> 3. **Historial Entregado (`Hitos 1–40`, `v1.0.0–v3.18.0`):** Preservado permanentemente en [`CHANGELOG.es.md`](CHANGELOG.es.md), [`docs/specs/README.es.md`](docs/specs/README.es.md) y `git log -p ROADMAP.es.md`.
+> 3. **Historial Entregado (`Hitos 1–41`, `v1.0.0–v3.19.0`):** Preservado permanentemente en [`CHANGELOG.es.md`](CHANGELOG.es.md), [`docs/specs/README.es.md`](docs/specs/README.es.md) y `git log -p ROADMAP.es.md`.
 
 ---
 

@@ -1341,8 +1341,113 @@ function hasLangGraphRecursionGuard(
   return false;
 }
 
+const SPRING_NON_PROD_PROFILES = new Set(['application-test', 'application-local', 'application-dev']);
+const SPRING_DANGEROUS_ACTUATOR_RE = /(?:^|[\s,'"*[])(?:\*|env|heapdump)(?:$|[\s,'"*\]])/i;
+const GO_LISTEN_AND_SERVE_RE = /\bhttp\.ListenAndServe(?:TLS)?\s*\(/;
+
+function isProdSpringConfigPath(normPath: string): boolean {
+  const base = normPath.slice(normPath.lastIndexOf('/') + 1).toLowerCase();
+  const dotIdx = base.lastIndexOf('.');
+  if (dotIdx <= 0) return false;
+  const stem = base.slice(0, dotIdx);
+  const ext = base.slice(dotIdx);
+  if (ext !== '.yml' && ext !== '.yaml' && ext !== '.properties') return false;
+  if (stem !== 'application' && !stem.startsWith('application-')) return false;
+  return !SPRING_NON_PROD_PROFILES.has(stem);
+}
+
+function buildSpringActuatorFinding(relPath: string, lineNo: number): SecurityFinding {
+  return {
+    rule_id: 'SEC-07',
+    severity: 'HIGH',
+    stig_owasp_ref: 'OWASP API8:2023 / OWASP ASVS 5.0 / Spring Boot Actuator Exposure',
+    file: relPath,
+    line: lineNo,
+    message:
+      'Spring Boot Actuator expone endpoints peligrosos (*, env o heapdump) en management.endpoints.web.exposure.include.',
+    remediation:
+      'Restringir management.endpoints.web.exposure.include=health,info,prometheus y proteger Actuator en un puerto interno autenticado.',
+  };
+}
+
+function checkSpringPropsActuator(relPath: string, lines: readonly string[]): SecurityFinding[] {
+  const findings: SecurityFinding[] = [];
+  for (const [i, line] of lines.entries()) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('#')) continue;
+    const eqIdx = trimmed.indexOf('=');
+    if (eqIdx === -1) continue;
+    const key = trimmed.slice(0, eqIdx).trim();
+    const val = trimmed.slice(eqIdx + 1).trim();
+    if (key === 'management.endpoints.web.exposure.include' && SPRING_DANGEROUS_ACTUATOR_RE.test(val)) {
+      findings.push(buildSpringActuatorFinding(relPath, i + 1));
+    }
+  }
+  return findings;
+}
+
+function checkSpringYamlActuator(relPath: string, lines: readonly string[]): SecurityFinding[] {
+  const fullText = lines.join('\n');
+  if (!fullText.includes('management:') || !fullText.includes('exposure:')) {
+    return [];
+  }
+  const findings: SecurityFinding[] = [];
+  for (const [i, line] of lines.entries()) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('#') || !trimmed.startsWith('include')) continue;
+    const colonIdx = trimmed.indexOf(':');
+    if (colonIdx === -1 || trimmed.slice(0, colonIdx).trim() !== 'include') continue;
+    const val = trimmed.slice(colonIdx + 1).trim();
+    const preview = val.length > 0 ? val : lines.slice(i + 1, i + 6).join(' ');
+    if (SPRING_DANGEROUS_ACTUATOR_RE.test(preview)) {
+      findings.push(buildSpringActuatorFinding(relPath, i + 1));
+    }
+  }
+  return findings;
+}
+
+function checkSec07SpringActuator(relPath: string, lines: readonly string[]): SecurityFinding[] {
+  const norm = relPath.replace(/\\/g, '/');
+  if (!isProdSpringConfigPath(norm)) {
+    return [];
+  }
+  return norm.toLowerCase().endsWith('.properties')
+    ? checkSpringPropsActuator(relPath, lines)
+    : checkSpringYamlActuator(relPath, lines);
+}
+
+function checkSec07GoSlowloris(relPath: string, lines: readonly string[]): SecurityFinding[] {
+  if (!relPath.toLowerCase().endsWith('.go')) return [];
+  const findings: SecurityFinding[] = [];
+  for (const [i, line] of lines.entries()) {
+    const trimmed = line.trimStart();
+    if (trimmed.startsWith('//') || trimmed.startsWith('/*') || line.includes('sec-07-ok')) {
+      continue;
+    }
+    if (GO_LISTEN_AND_SERVE_RE.test(line)) {
+      findings.push({
+        rule_id: 'SEC-07',
+        severity: 'HIGH',
+        stig_owasp_ref: 'CWE-400 / OWASP ASVS 5.0 / Go Slowloris ReadHeaderTimeout',
+        file: relPath,
+        line: i + 1,
+        message:
+          'Servidor Go invoca http.ListenAndServe / ListenAndServeTLS directamente sin ReadHeaderTimeout (vulnerable a Slowloris DoS).',
+        remediation:
+          'Instanciar &http.Server{Addr: addr, Handler: handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second} y llamar srv.ListenAndServe().',
+      });
+    }
+  }
+  return findings;
+}
+
 export function checkSec07SwaggerInProd(relPath: string, lines: string[]): SecurityFinding[] {
-  if (!relPath.endsWith('.py') || isTestFilePath(relPath) || isAuditorSelfDefinition(relPath)) return [];
+  if (isTestFilePath(relPath) || isAuditorSelfDefinition(relPath) || relPath.endsWith('.example')) {
+    return [];
+  }
+  if (!relPath.endsWith('.py')) {
+    return [...checkSec07SpringActuator(relPath, lines), ...checkSec07GoSlowloris(relPath, lines)];
+  }
   const findings: SecurityFinding[] = [];
   const fullText = lines.join('\n');
   const hasFlaskMarker = SEC07_FLASK_MARKER_RE.test(fullText);

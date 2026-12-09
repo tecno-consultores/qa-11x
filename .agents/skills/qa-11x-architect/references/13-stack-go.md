@@ -17,3 +17,7 @@
 - **API Parity:** Routes in `net/http` (`HandleFunc`/`Handle`, Go 1.22+ `"GET /path"`), **Gin**, **Echo**, **Chi**, and **Fiber** are extracted and audited for 0 orphan endpoints.
 - **ORM / Migration Parity:** `golang-migrate` (`migrations/*.up.sql`), `goose`, and `sqlc` (`sqlc.yaml` + schema/queries) tables are cross-checked against domain structs/queries.
 - **SBOM:** `cyclonedx-gomod mod -json -licenses -output reports/sbom.cdx.json`.
+
+## 4. 2025–2026 Go Hardening (`v3.19.0`)
+- **Anti-Slowloris HTTP Server (`SEC-07`):** Never call `http.ListenAndServe` or `http.ListenAndServeTLS` directly in production; always construct `&http.Server{Addr: addr, Handler: handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, IdleTimeout: 60 * time.Second}`.
+- **Modern Stdlib Hardening (Go 1.24–1.27):** Confine file access against symlink traversal using `os.Root` (`os.OpenRoot`), enable native FIPS 140-3 crypto via `crypto/fips140` (`GODEBUG=fips140=only`), and test concurrent timeouts/timers deterministically with `testing/synctest` (zero `time.Sleep` flakiness).

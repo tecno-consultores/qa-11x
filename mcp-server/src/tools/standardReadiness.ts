@@ -446,11 +446,11 @@ function buildDynamicVerificationPillars(snap: ReadinessSnapshot): StandardReadi
     },
     {
       id: 'security_stig_owasp',
-      name: 'Seguridad Estática DISA STIG V6R5 / OWASP v4.2 (22 controles / 39 reglas + SARIF)',
+      name: 'Seguridad Estática DISA STIG V6R5 / OWASP ASVS 5.0 (22 controles / 45 reglas + SARIF)',
       status: STATUS_PENDING,
       required_for_tier: true,
       min_tier: TIER_STARTER,
-      missing_items: ['Ejecutar audit_security_stig_owasp para validar las 39 reglas estáticas y SARIF'],
+      missing_items: ['Ejecutar audit_security_stig_owasp para validar las 45 reglas estáticas y SARIF'],
       remediation: 'Invoca audit_security_stig_owasp(project_path) y certifica con certify_11x_gate.',
     },
   ];

@@ -5,7 +5,8 @@
 # Cumple estrictamente con la Regla Cero (100% Docker efímero sin runners externos).
 
 LC_ALL=C
-set -euo pipefail
+set -Eeuo pipefail
+shopt -s inherit_errexit 2>/dev/null || true
 
 # 1. Comprobación de no-root (solo aplicable fuera de contenedores)
 if [[ "${EUID}" -eq 0 ]] && [ ! -f /.dockerenv ]; then
@@ -293,7 +294,7 @@ publish_mcp_registry() {
   local reg_mode="validate"
   if [ "${DRY_RUN}" = false ]; then
     reg_mode="publish"
-    if [ "${GITHUB_ACTIONS:-false}" = "true" ] && [ -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ]; then
+    if [ -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ]; then
       auth_method="github-oidc"
       reg_auth_env_args+=(-e GITHUB_ACTIONS -e ACTIONS_ID_TOKEN_REQUEST_URL -e ACTIONS_ID_TOKEN_REQUEST_TOKEN)
     elif [ -n "${MCP_GITHUB_TOKEN:-}" ]; then
@@ -469,7 +470,7 @@ export NPM_OTP="${NPM_OTP:-}"
 export NPM_REGISTRY
 PROVENANCE_ARG=""
 DOCKER_PROVENANCE_ENV_ARGS=()
-if [ "${GITHUB_ACTIONS:-false}" = "true" ] && [ -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ]; then
+if [ -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ]; then
   PROVENANCE_ARG=" --provenance"
   for oidc_var in \
     GITHUB_ACTIONS \

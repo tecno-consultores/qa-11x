@@ -27,6 +27,7 @@ Feature: Validación BDD de Contratos y Comportamiento del MCP Server y CLI (@si
           '/src/services/surgical-merger.ts': ['/src/services/surgical-merger']
         };
         var extraFiles = {
+          '/src/server.ts': ['/tools-catalog.json'],
           '/src/index.ts': ['/src/cli/commandCatalog.ts'],
           '/src/cli.ts': ['/src/cli/commandCatalog.ts'],
           '/src/cli/completion.ts': ['/src/cli/commandCatalog.ts'],
@@ -825,7 +826,7 @@ Feature: Validación BDD de Contratos y Comportamiento del MCP Server y CLI (@si
   Scenario: 26. Contrato v3.x — Arnés E2E Real sobre stdio (mcp-server/example/) + Clean-Room Tarball verify-v2.sh y 4 Barreras
     * match pkg.version == expectedSemver3x
     * match pkg.scripts['test:example'] == 'node example/run-example-e2e.mjs'
-    * match pkg.files == ['dist/**/*', 'LICENSE', 'README.md', 'README.es.md', 'CHANGELOG.md', 'CHANGELOG.es.md']
+    * match pkg.files == ['dist/**/*', 'tools-catalog.json', 'LICENSE', 'README.md', 'README.es.md', 'CHANGELOG.md', 'CHANGELOG.es.md']
 
     * def e2eRunner = karate.readAsString(mcpRoot + '/example/run-example-e2e.mjs')
     * assert e2eRunner.contains('StdioClientTransport')
@@ -1090,7 +1091,7 @@ Feature: Validación BDD de Contratos y Comportamiento del MCP Server y CLI (@si
     * assert secAuditor.contains('extractPythonTestBlocks')
     * assert secAuditor.contains('isUncheckedSupervisorWindow')
     * def serverTs = readModule(repoRoot + '/mcp-server/src/server.ts')
-    * assert serverTs.contains('22 DISA ASD STIG V6R5 / OWASP v4.2 reference controls + 39 static scanner rules')
+    * assert serverTs.contains('22 DISA ASD STIG V6R5 / OWASP ASVS 5.0 reference controls + 45 static scanner rules')
     * assert serverTs.contains('QA-SSR-HYDRATION-01')
     * assert serverTs.contains('QA-STRYKER-CFG-01')
     * assert serverTs.contains('SEC-WS-PUBSUB-01')
@@ -1449,20 +1450,20 @@ Feature: Validación BDD de Contratos y Comportamiento del MCP Server y CLI (@si
 
     * def serverTs43 = readModule(mcpRoot + '/src/server.ts')
     * assert serverTs43.contains('getRegisteredServerSurface')
-    * assert serverTs43.contains('22 DISA ASD STIG V6R5 / OWASP v4.2 reference controls + 39 static scanner rules')
+    * assert serverTs43.contains('22 DISA ASD STIG V6R5 / OWASP ASVS 5.0 reference controls + 45 static scanner rules')
 
     * def agentCardTs43 = karate.readAsString(mcpRoot + '/src/a2a/agentCard.ts')
     * assert agentCardTs43.contains('deriveStandardVersion')
     * assert !agentCardTs43.contains("DEFAULT_STANDARD_VERSION = 'QA-11X v3.0'")
 
     * def mcpReadmeEn43 = karate.readAsString(mcpRoot + '/README.md')
-    * assert mcpReadmeEn43.contains('22 DISA ASD STIG V6R5 / OWASP v4.2 reference controls + 39 static scanner rules')
+    * assert mcpReadmeEn43.contains('22 DISA ASD STIG V6R5 / OWASP ASVS 5.0 reference controls + 45 static scanner rules')
     * assert mcpReadmeEn43.contains('16 QA stages')
     * assert mcpReadmeEn43.contains('mutation`, `dast`, `e2e`, `perf`, `chaos`, `profile`, `all`')
     * assert mcpReadmeEn43.contains('`mobile-appium`, `ai-evals`, `vibe-rescue`, `dotnet`, `java`, `go`, `flutter`, and `rust`')
 
     * def mcpReadmeEs43 = karate.readAsString(mcpRoot + '/README.es.md')
-    * assert mcpReadmeEs43.contains('22 controles de referencia DISA ASD STIG V6R5 / OWASP v4.2 + 39 reglas del escáner estático')
+    * assert mcpReadmeEs43.contains('22 controles de referencia DISA ASD STIG V6R5 / OWASP ASVS 5.0 + 45 reglas del escáner estático')
     * assert mcpReadmeEs43.contains('16 etapas QA')
     * assert mcpReadmeEs43.contains('mutation`, `dast`, `e2e`, `perf`, `chaos`, `profile`, `all`')
     * assert mcpReadmeEs43.contains('`mobile-appium`, `ai-evals`, `vibe-rescue`, `dotnet`, `java`, `go`, `flutter` y `rust`')
@@ -1602,7 +1603,7 @@ Feature: Validación BDD de Contratos y Comportamiento del MCP Server y CLI (@si
     * match pkg.dependencies['@modelcontextprotocol/sdk'] == '^1.32.2'
     * match pkg.engines.node == '>=24.0.0'
     * match pkg.packageManager == 'pnpm@12.18.0'
-    * match pkg.files == ['dist/**/*', 'LICENSE', 'README.md', 'README.es.md', 'CHANGELOG.md', 'CHANGELOG.es.md']
+    * match pkg.files == ['dist/**/*', 'tools-catalog.json', 'LICENSE', 'README.md', 'README.es.md', 'CHANGELOG.md', 'CHANGELOG.es.md']
 
     * def syncGov46 = karate.readAsString(repoRoot + '/.agents/scripts/sync_governance.py')
     * assert !syncGov46.contains('commitlint.config.js')
@@ -1670,11 +1671,11 @@ Feature: Validación BDD de Contratos y Comportamiento del MCP Server y CLI (@si
     * def aiIntEn47 = karate.readAsString(repoRoot + '/docs/ai-integration.md')
     * assert aiIntEn47.contains('11 static')
     * assert aiIntEn47.contains('eslint.config.mjs')
-    * assert aiIntEn47.contains('22 DISA ASD STIG V6R5 and OWASP Developer Guide v4.2 reference controls')
+    * assert aiIntEn47.contains('22 DISA ASD STIG V6R5 and OWASP ASVS 5.0 reference controls')
     * def aiIntEs47 = karate.readAsString(repoRoot + '/docs/ai-integration.es.md')
     * assert aiIntEs47.contains('11 estáticos')
     * assert aiIntEs47.contains('eslint.config.mjs')
-    * assert aiIntEs47.contains('22 controles de referencia DISA ASD STIG V6R5 y OWASP Developer Guide v4.2')
+    * assert aiIntEs47.contains('22 controles de referencia DISA ASD STIG V6R5 y OWASP ASVS 5.0')
 
   Scenario: 48. Regresión BATS UID sin /etc/passwd (_USER), kcov rootless sin SYS_PTRACE y filtrado Pass-Quiet en CI
     * def repoRoot48 = Files.exists(Paths.get('/repo/manifest.json')) ? 'file:/repo' : 'file:..'
@@ -2350,6 +2351,46 @@ Feature: Validación BDD de Contratos y Comportamiento del MCP Server y CLI (@si
     * assert pyCtl69.contains('--spec-path')
     * def a2a69 = karate.readAsString(mcpRoot + '/src/a2a/agentCard.ts')
     * assert a2a69.contains('qa-11x-spec-driven')
+
+  Scenario: 70. Hito 41 (v3.19.0) — Endurecimiento Multientorno 2025-2026, OWASP ASVS 5.0, Anti-Rug-Pull MCP, 45 Reglas Estáticas, OpenVEX y SDD Dogfooding
+    * match manifest.mcp_tools_catalog_sha256 == '#regex ^[0-9a-f]{64}$'
+    * def toolsCat70 = read(mcpRoot + '/tools-catalog.json')
+    * match toolsCat70 == '#[20]'
+    * def digestTs70 = karate.readAsString(mcpRoot + '/src/server/toolsCatalogDigest.ts')
+    * assert digestTs70.contains('computeCanonicalToolsCatalogSha256')
+    * assert digestTs70.contains('verifyMcpToolsCatalogIntegrity')
+    * def guardTs70 = karate.readAsString(mcpRoot + '/src/security/promptGuard.ts')
+    * assert guardTs70.contains('extractVariationSelectorBytes')
+    * assert guardTs70.contains('0xe0100')
+    * def secAud70 = readModule(mcpRoot + '/src/tools/security-auditor.ts')
+    * assert secAud70.contains('SEC-17')
+    * assert secAud70.contains('SEC-CI-INJECT-01')
+    * assert secAud70.contains('SEC-CI-PR-TARGET-01')
+    * assert secAud70.contains('SEC-CI-ARTIPACKED-01')
+    * assert secAud70.contains('SEC-RSC-01')
+    * assert secAud70.contains('SEC-MOB-01')
+    * assert secAud70.contains('security_invoker')
+    * assert secAud70.contains('ReadHeaderTimeout')
+    * def lwPy70 = karate.readAsString(repoRoot + '/.agents/scripts/lint_workflows.py')
+    * assert lwPy70.contains('SEC-CI-INJECT-01')
+    * assert lwPy70.contains('SEC-CI-PR-TARGET-01')
+    * assert lwPy70.contains('SEC-CI-ARTIPACKED-01')
+    * def audInfra70 = karate.readAsString(repoRoot + '/scripts/auditar-infra.sh')
+    * assert audInfra70.contains('.openvex.json')
+    * assert audInfra70.contains('inherit_errexit')
+    * def pubMcp70 = karate.readAsString(repoRoot + '/scripts/publicar-mcp.sh')
+    * assert pubMcp70.contains('ACTIONS_ID_TOKEN_REQUEST_URL')
+    * assert pubMcp70.contains('inherit_errexit')
+    * def pnpmWs70 = karate.readAsString(repoRoot + '/node-backend/pnpm-workspace.yaml.example')
+    * assert pnpmWs70.contains('minimumReleaseAge: 1440')
+    * def pyProj70 = karate.readAsString(repoRoot + '/fastapi/pyproject.toml.example')
+    * assert pyProj70.contains('exclude-newer = "24 hours"')
+    * def spec70 = karate.readAsString(repoRoot + '/docs/specs/features/v319-multi-stack-security-and-asvs5.spec.md')
+    * assert spec70.contains('REQ-001')
+    * assert spec70.contains('REQ-012')
+    * def invCfg70 = karate.readAsString(repoRoot + '/.agents/scripts/_docs_invariants_config.py')
+    * assert invCfg70.contains('EXPECTED_SCANNER_RULES = 45')
+
 
 
 

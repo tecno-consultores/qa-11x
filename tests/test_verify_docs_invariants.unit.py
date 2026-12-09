@@ -21,6 +21,7 @@ spec.loader.exec_module(verify_docs)
 
 class TestVerifyDocsInvariants(unittest.TestCase):
     def test_live_repository_passes_all_invariants(self) -> None:
+        """REQ-011: Valida 45 reglas estáticas, ASVS 5.0 y presupuestos."""
         errors = verify_docs.validate_repository_docs(REPO_ROOT)
         self.assertEqual(errors, [])
         self.assertEqual(verify_docs.main([str(REPO_ROOT)]), 0)
@@ -367,7 +368,7 @@ class TestVerifyDocsInvariants(unittest.TestCase):
         self.assertEqual(counts.blueprints, 15)
         self.assertEqual(counts.calm_controls, 7)
         self.assertEqual(counts.ref_controls, 22)
-        self.assertEqual(counts.scanner_rules, 39)
+        self.assertEqual(counts.scanner_rules, 45)
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -414,13 +415,13 @@ class TestVerifyDocsInvariants(unittest.TestCase):
             (root / "docs" / "specs").mkdir(parents=True, exist_ok=True)
 
             # Casos válidos sin falsos positivos (sub-skills, 22 reference controls,
-            # 32+7=39, 17 environments, 15 stacks)
+            # 39+6=45, 17 environments, 15 stacks)
             (root / "README.md").write_text(
                 "# OK\n"
                 "Loads 11 specialized sub-skills and 10 sub-skills with "
                 "SHA-256 skills.\n"
                 "Enforces 22 reference controls, 22 controls, "
-                "32+7=39 scanner rules.\n"
+                "39+6=45 scanner rules.\n"
                 "Covers 17 environments, 7 controls (CALM), 15 stacks, "
                 "Top 5 blueprints.\n"
                 "Historical: `18` MCP tools and `12` MCP resources, "

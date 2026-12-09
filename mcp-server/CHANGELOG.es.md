@@ -8,6 +8,16 @@ Todos los cambios notables en el paquete npm y servidor MCP `@sinfallas/mcp-qa-1
 
 ## [Unreleased]
 
+## [3.19.0] - 2026-12-09
+
+### Seguridad
+- **Contrabando Unicode Invisible y Auditor `.mcp.json` (`SEC-17`, `src/security/promptGuard.ts`, `src/tools/security-auditor/sec17UnicodeAndMcpRules.ts`):** Extendido `promptGuard.ts` (`U+2066..U+2069`, `U+FE00..U+FE0F`, `U+E0100..U+E01EF` + decodificación `extractVariationSelectorBytes`) y añadida la regla `SEC-17` (`CRITICAL`, confianza `HIGH`) sobre código, Markdown, reglas IA y secretos/`npx` sin fijar/tool-poisoning en `.mcp.json` con cero falsos positivos en emojis estándar y banderas ISO.
+- **Fijación SHA-256 Anti-Rug-Pull del Catálogo MCP (`tools-catalog.json`, `src/server/toolsCatalogDigest.ts`, `src/server/coreToolsRegistry.ts`, `src/tools/certify-gate.ts`, `src/cli/doctor.ts`):** Añadido `tools-catalog.json` empaquetado en `@sinfallas/mcp-qa-11x` y verificado contra `manifest.json#mcp_tools_catalog_sha256` en `certify_11x_gate` y `qa-11x doctor`.
+- **6 Nuevas Reglas Multi-Stack y CI (`39 -> 45` Reglas Estáticas) (`src/tools/security-auditor/{ciStrykerWsRules,rbacRlsWormRules,rscAndMobileRules,dockerPlaywrightSsrRules,coreSecRules}.ts`, `src/tools/auditVibePrototype.ts`):** Añadidas `SEC-CI-INJECT-01`, `SEC-CI-PR-TARGET-01`, `SEC-CI-ARTIPACKED-01` (bloqueante en tier `enterprise`), `SEC-RSC-01`, `SEC-MOB-01`, vistas PG17 `security_invoker` (`QA-PG17-RLS`), fugas SSR de `ref()/reactive()` a nivel de módulo (`QA-SSR-HYDRATION-01`), Spring Boot Actuator / Go `ReadHeaderTimeout` (`SEC-07`) y paridad Vibe-Rescue (vistas PG17, `'use server'`, webhooks sin firma, lockfile/dependencias comodín).
+
+### Añadido
+- **Fusión de Cooldown de Cadena de Suministro y Rotación OWASP ASVS 5.0 (`3.19.0` / `QA-11X v3.19`) (`src/services/surgical-merger/jsonAndToolchainMergers.ts`, `src/server/resourcesRegistry.ts`, `src/cli/commandCatalog.ts`, `src/tools/standardReadiness.ts`):** Añadida fusión idempotente de `minimumReleaseAge` / `minimumReleaseAgeExclude` en `mergePnpmWorkspaceYamlContent`, migrada la terminología a **OWASP ASVS 5.0** + **45 reglas estáticas del escáner** y rotado el paquete atómicamente a `3.19.0`.
+
 ## [3.18.0] - 2026-12-09
 
 ### Añadido

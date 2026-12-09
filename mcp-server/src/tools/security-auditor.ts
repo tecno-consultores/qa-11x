@@ -18,8 +18,11 @@ import {
   checkUi11x01VisualGeometry, checkUi11x02DualRefreshAndSemanticElse, isNonHttpNodeCliEntry,
 } from './security-auditor/auditAndNodeRules.js';
 import {
+  SEC_CI_ARTIPACKED_RULE,
+  SEC_CI_INJECT_RULE,
+  SEC_CI_PR_TARGET_RULE,
   checkQaCiEscape01WorkflowExpansion, checkQaMakeCurdir01SubMakefile,
-  checkQaStrykerCfg01, checkSecCiActionRef, checkSecWsPubsub01,
+  checkQaStrykerCfg01, checkSecCiActionRef, checkSecCiZizmorRules, checkSecWsPubsub01,
 } from './security-auditor/ciStrykerWsRules.js';
 import {
   checkSec01MassAssignment, checkSec02AntiCswsh, checkSec03CommandAndDeserialization,
@@ -36,10 +39,17 @@ import {
 import { checkUi11x03FaviconPwaAndEdgeHeaders } from './security-auditor/pwaAndEdgeRules.js';
 import {
   checkQaCov01AddoptsBypass, checkQaKarateStaticIdempotency, checkQaPg17RlsInvalidCatalog,
+  checkQaPg17RlsViewsProjectLevel,
   checkQaSmoke01SettingsSingletonSync, checkSec12McpServiceRbac, checkSec13RlsMultiTxPersistence,
   checkSec14WormDeterministicChain, checkSec15EphemeralProdPipelineCreds,
   checkSec16PreAuthMultiStepContinuity,
 } from './security-auditor/rbacRlsWormRules.js';
+import {
+  SEC_MOB_01_RULE,
+  SEC_RSC_01_RULE,
+  checkSecMob01MobileSecurity,
+  checkSecRsc01ServerActions,
+} from './security-auditor/rscAndMobileRules.js';
 import { collectFiles, normalizeExampleRelPath, type AuditSecurityOptions } from './security-auditor/shared.js';
 import {
   QA_IGNORE_EXPIRED_RULE,
@@ -53,6 +63,11 @@ import {
   checkQaHealth01SupervisorTaskExit,
 } from './security-auditor/ttyAndDockerRules.js';
 import { checkQaDockerLoop01Containment } from './security-auditor/dockerLoopRules.js';
+import {
+  SEC_17_RULE,
+  checkSec17MarkdownAndAiRules,
+  checkSec17UnicodeAndMcp,
+} from './security-auditor/sec17UnicodeAndMcpRules.js';
 
 export { isNonHttpNodeCliEntry, type AuditSecurityOptions };
 
@@ -61,6 +76,7 @@ function checkProjectLevelRules(
   allRelFiles: string[],
   options?: AuditSecurityOptions
 ): SecurityFinding[] {
+  const scannedRelSet = new Set(allRelFiles.map((f) => f.replace(/\\/g, '/')));
   return [
     ...checkSec09Npmrc(projectPath),
     ...checkSec08Oshp(projectPath, allRelFiles),
@@ -71,6 +87,8 @@ function checkProjectLevelRules(
     ...checkQaPlaywrightPin01VersionParity(projectPath, allRelFiles, options),
     ...checkQaSsrHydration01DualScheme(projectPath, allRelFiles),
     ...checkUi11x03FaviconPwaAndEdgeHeaders(projectPath, allRelFiles),
+    ...checkSec17MarkdownAndAiRules(projectPath, scannedRelSet, options),
+    ...checkQaPg17RlsViewsProjectLevel(projectPath, allRelFiles),
   ];
 }
 
@@ -79,6 +97,7 @@ const HEURISTIC_CONFIDENCE_RULES = new Set([
   'SEC-05',
   'SEC-06',
   'SEC-11',
+  SEC_RSC_01_RULE,
   'UI-11X-01',
   'UI-11X-02',
 ]);
@@ -87,7 +106,12 @@ const HIGH_CONFIDENCE_RULES = new Set([
   'SEC-08',
   'SEC-09',
   'SEC-10',
+  SEC_17_RULE,
   'SEC-CI-ACTION-REF',
+  SEC_CI_INJECT_RULE,
+  SEC_CI_PR_TARGET_RULE,
+  SEC_CI_ARTIPACKED_RULE,
+  SEC_MOB_01_RULE,
   'QA-COV-01',
   'QA-MYPY-01',
   'QA-PG17-RLS',
@@ -245,7 +269,11 @@ function scanSingleFile(
     ...checkSec14WormDeterministicChain(effectiveRel, lines),
     ...checkSec15EphemeralProdPipelineCreds(effectiveRel, lines),
     ...checkSec16PreAuthMultiStepContinuity(effectiveRel, lines),
+    ...checkSec17UnicodeAndMcp(effectiveRel, lines),
     ...checkSecCiActionRef(effectiveRel, lines),
+    ...checkSecCiZizmorRules(effectiveRel, lines),
+    ...checkSecRsc01ServerActions(effectiveRel, lines),
+    ...checkSecMob01MobileSecurity(effectiveRel, lines),
     ...checkQaCiEscape01WorkflowExpansion(effectiveRel, lines),
     ...checkQaMakeCurdir01SubMakefile(effectiveRel, lines),
     ...checkQaCov01AddoptsBypass(effectiveRel, lines),

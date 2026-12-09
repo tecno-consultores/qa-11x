@@ -28,6 +28,10 @@ import {
   formatQa11xStatusBanner,
   readQa11xConfig,
 } from '../services/qa11xConfig.js';
+import {
+  type McpToolsCatalogVerificationResult,
+  verifyMcpToolsCatalogIntegrity,
+} from '../server/toolsCatalogDigest.js';
 import { inspectProjectConfig } from '../tools/inspect-project.js';
 import type { CompanionMcpDiscoverySummary, ProjectAuditResult, StandardTier } from '../types.js';
 import { detectCompanionMcps } from '../utils/companionMcpDetector.js';
@@ -143,6 +147,7 @@ export interface DoctorReport {
   readonly docker_daemon_ok: boolean;
   readonly docker_health?: DockerHostHealth;
   readonly companion_mcps: CompanionMcpDiscoverySummary;
+  readonly mcp_tools_catalog: McpToolsCatalogVerificationResult;
   readonly blockers: readonly string[];
   readonly graphify_graph_present: boolean;
   readonly project_inspection: ProjectAuditResult;
@@ -704,6 +709,7 @@ function formatDoctorHeaderLines(
       `  Active tier: ${report.effective_tier} (${tierNote})`,
       `  Docker (mandatory Rule Zero): ${dockerText} | Graphify AST: ${graphText}`,
       `  Companion MCPs: ${companionSummary}`,
+      `  MCP tools catalog SHA-256: ${report.mcp_tools_catalog.status} (${report.mcp_tools_catalog.tool_count} tools, ${report.mcp_tools_catalog.live_sha256.slice(0, 12)}…)`,
       `  _npx caches: ${report.npx_cache.entries.length}${multiCache}`,
     ];
   }
@@ -722,6 +728,7 @@ function formatDoctorHeaderLines(
     `  Tier activo: ${report.effective_tier} (${tierNote})`,
     `  Docker (Rule Zero obligatorio): ${dockerText} | Graphify AST: ${graphText}`,
     `  Companion MCPs: ${companionSummary}`,
+    `  Catálogo MCP tools SHA-256: ${report.mcp_tools_catalog.status} (${report.mcp_tools_catalog.tool_count} tools, ${report.mcp_tools_catalog.live_sha256.slice(0, 12)}…)`,
     `  Cachés _npx: ${report.npx_cache.entries.length}${multiCache}`,
   ];
 }
@@ -837,15 +844,28 @@ function resolveDoctorTierSummary(
   };
 }
 
-function buildDoctorBlockers(dockerDaemonOk: boolean, lang: ResolvedCliLang): string[] {
-  if (dockerDaemonOk) {
-    return [];
+function buildDoctorBlockers(
+  dockerDaemonOk: boolean,
+  mcpCatalog: McpToolsCatalogVerificationResult,
+  lang: ResolvedCliLang
+): string[] {
+  const blockers: string[] = [];
+  if (!dockerDaemonOk) {
+    blockers.push(
+      lang === 'en'
+        ? '[RULE-ZERO] A running Docker Engine is mandatory for QA-11X (`docker info` failed). Install or start the Docker daemon before running QA-11X.'
+        : '[RULE-ZERO] Docker Engine operativo es obligatorio e innegociable para QA-11X (`docker info` falló). Instala o inicia el daemon Docker antes de ejecutar QA-11X.'
+    );
   }
-  return [
-    lang === 'en'
-      ? '[RULE-ZERO] A running Docker Engine is mandatory for QA-11X (`docker info` failed). Install or start the Docker daemon before running QA-11X.'
-      : '[RULE-ZERO] Docker Engine operativo es obligatorio e innegociable para QA-11X (`docker info` falló). Instala o inicia el daemon Docker antes de ejecutar QA-11X.',
-  ];
+  if (mcpCatalog.status === 'MISMATCH') {
+    const manifestLabel = String(mcpCatalog.manifest_source);
+    blockers.push(
+      lang === 'en'
+        ? `[MCP-ANTI-RUG-PULL] mcp_tools_catalog_sha256 mismatch against ${manifestLabel} (expected=${String(mcpCatalog.expected_sha256)}, live=${mcpCatalog.live_sha256}).`
+        : `[MCP-ANTI-RUG-PULL] Desfase mcp_tools_catalog_sha256 contra ${manifestLabel} (esperado=${String(mcpCatalog.expected_sha256)}, vivo=${mcpCatalog.live_sha256}).`
+    );
+  }
+  return blockers;
 }
 
 async function buildDoctorReport(
@@ -885,6 +905,7 @@ async function buildDoctorReport(
   const dockerHealth = resolveDoctorDockerHealth(deps, dockerVersion);
   const companionMcps =
     projectInspection.companion_mcps ?? detectCompanionMcps(homeDir, deps.platform);
+  const mcpToolsCatalog = verifyMcpToolsCatalogIntegrity(projectPath, homeDir);
   const tierSummary = resolveDoctorTierSummary(inHomeMode, projectPath, projectInspection);
 
   return {
@@ -915,7 +936,8 @@ async function buildDoctorReport(
     docker_daemon_ok: dockerDaemonOk,
     ...(dockerHealth ? { docker_health: dockerHealth } : {}),
     companion_mcps: companionMcps,
-    blockers: buildDoctorBlockers(dockerDaemonOk, parsed.lang),
+    mcp_tools_catalog: mcpToolsCatalog,
+    blockers: buildDoctorBlockers(dockerDaemonOk, mcpToolsCatalog, parsed.lang),
     graphify_graph_present:
       !inHomeMode && fs.existsSync(path.join(projectPath, 'graphify-out', 'graph.json')),
     project_inspection: projectInspection,

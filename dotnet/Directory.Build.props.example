@@ -9,5 +9,6 @@
     <NoWarn>$(NoWarn);CS1591</NoWarn>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
     <NuGetAudit Condition="'$(QA_OFFLINE)' == '1'">false</NuGetAudit>
+    <NuGetAuditMode Condition="'$(QA_OFFLINE)' != '1'">all</NuGetAuditMode>
   </PropertyGroup>
 </Project>

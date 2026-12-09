@@ -14,6 +14,7 @@ Valida:
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -643,6 +644,87 @@ class TestPublicarMcp(unittest.TestCase):
             )
             self.assertEqual(res_ok.returncode, 0, res_ok.stdout + res_ok.stderr)
             self.assertIn("Simulación completada", res_ok.stdout)
+
+    def test_oidc_provenance_driven_solely_by_token_request_url(self) -> None:
+        """REQ-009: --provenance aplica solo si existe ACTIONS_ID_TOKEN_REQUEST_URL."""
+        docker_stub = (
+            "#!/usr/bin/env bash\n"
+            'printf "%s\\n" "$*" >> "${DOCKER_LOG_FILE}"\n'
+            'if [[ "$*" == *"npm publish"* ]]; then touch "${PUB_FLAG}"; exit 0; fi\n'
+            'if [[ "$*" == *"npm view"* ]]; then\n'
+            '  [ -f "${PUB_FLAG}" ] && echo "3.1.0" && exit 0\n'
+            "  exit 1\n"
+            "fi\n"
+            "exit 0\n"
+        )
+        token_val = "npm_" + "oidcSoleUrlTokenSecret987654"
+        with tempfile.TemporaryDirectory() as tmpdir:
+            fake_root, fake_script, fake_bin = self._create_publish_sandbox(
+                tmpdir, docker_stub, with_dist=True
+            )
+            subprocess.run(["git", "init", "-q"], cwd=fake_root, check=True)
+            subprocess.run(
+                ["git", "config", "user.email", "qa@example.com"],
+                cwd=fake_root,
+                check=True,
+            )
+            subprocess.run(
+                ["git", "config", "user.name", "QA Bot"], cwd=fake_root, check=True
+            )
+            subprocess.run(["git", "add", "."], cwd=fake_root, check=True)
+            subprocess.run(
+                ["git", "commit", "-q", "-m", "chore: clean"],
+                cwd=fake_root,
+                check=True,
+            )
+
+            # Caso 1: Solo ACTIONS_ID_TOKEN_REQUEST_URL -> incluye --provenance
+            log_dir = Path(tempfile.mkdtemp(prefix="qa_pub_logs_"))
+            self.addCleanup(shutil.rmtree, log_dir, True)
+            log_oidc = log_dir / "oidc_only.log"
+            flag_oidc = log_dir / "oidc_only.flag"
+            env_oidc = self._isolated_env(
+                log_dir / "home_oidc",
+                PATH=f"{fake_bin}:{os.environ.get('PATH', '')}",
+                NPM_TOKEN=token_val,
+                DOCKER_LOG_FILE=str(log_oidc),
+                PUB_FLAG=str(flag_oidc),
+                ACTIONS_ID_TOKEN_REQUEST_URL="https://token.actions.example.com",
+            )
+            env_oidc.pop("GITHUB_ACTIONS", None)
+            res_oidc = subprocess.run(
+                [str(fake_script), "--skip-tests"],
+                capture_output=True,
+                text=True,
+                cwd=str(fake_root),
+                env=env_oidc,
+            )
+            self.assertEqual(res_oidc.returncode, 0, res_oidc.stdout + res_oidc.stderr)
+            self.assertIn("--provenance", log_oidc.read_text(encoding="utf-8"))
+
+            # Caso 2: Sin ACTIONS_ID_TOKEN_REQUEST_URL -> omite --provenance
+            log_local = log_dir / "local_only.log"
+            flag_local = log_dir / "local_only.flag"
+            env_local = self._isolated_env(
+                log_dir / "home_local",
+                PATH=f"{fake_bin}:{os.environ.get('PATH', '')}",
+                NPM_TOKEN=token_val,
+                DOCKER_LOG_FILE=str(log_local),
+                PUB_FLAG=str(flag_local),
+            )
+            env_local.pop("GITHUB_ACTIONS", None)
+            env_local.pop("ACTIONS_ID_TOKEN_REQUEST_URL", None)
+            res_local = subprocess.run(
+                [str(fake_script), "--skip-tests"],
+                capture_output=True,
+                text=True,
+                cwd=str(fake_root),
+                env=env_local,
+            )
+            self.assertEqual(
+                res_local.returncode, 0, res_local.stdout + res_local.stderr
+            )
+            self.assertNotIn("--provenance", log_local.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

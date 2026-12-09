@@ -57,7 +57,7 @@ from _common import (  # noqa: E402
 )
 
 SCHEMA_VERSION = "1.0.0"
-DEFAULT_BLUEPRINT_VERSION = "3.18.0"
+DEFAULT_BLUEPRINT_VERSION = "3.19.0"
 REPOSITORY = "tecno-consultores/qa-11x"
 DEFAULT_BRANCH = "main"
 RAW_BASE_URL = f"https://raw.githubusercontent.com/{REPOSITORY}/{DEFAULT_BRANCH}"
@@ -606,6 +606,42 @@ def _build_stacks_dict(
     return stacks_dict
 
 
+def compute_mcp_tools_catalog_sha256(repo_root: Path) -> str | None:
+    """Calcula el digest SHA-256 canónico del catálogo de 20 tools MCP."""
+    catalog_path = repo_root / "mcp-server" / "tools-catalog.json"
+    if not catalog_path.is_file() or catalog_path.is_symlink():
+        return None
+    raw = json.loads(
+        catalog_path.read_text(encoding="utf-8"),
+        object_pairs_hook=reject_duplicate_json_keys,
+    )
+    if not isinstance(raw, list):
+        raise ValueError("mcp-server/tools-catalog.json debe ser un arreglo JSON.")
+    canonical: list[dict[str, Any]] = []
+    for item in raw:
+        if not isinstance(item, dict) or not isinstance(item.get("name"), str):
+            raise ValueError("Entrada inválida en mcp-server/tools-catalog.json.")
+        raw_ann = item.get("annotations")
+        ann = raw_ann if isinstance(raw_ann, dict) else {}
+        canonical.append(
+            {
+                "annotations": {
+                    "destructiveHint": bool(ann.get("destructiveHint", False)),
+                    "idempotentHint": bool(ann.get("idempotentHint", False)),
+                    "openWorldHint": bool(ann.get("openWorldHint", False)),
+                    "readOnlyHint": bool(ann.get("readOnlyHint", False)),
+                },
+                "description": str(item.get("description", "")),
+                "name": item["name"],
+            }
+        )
+    canonical.sort(key=lambda entry: entry["name"])
+    payload = json.dumps(
+        canonical, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    )
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
 def build_expected_manifest(
     repo_root: Path, existing_manifest: dict[str, Any], generated_at_utc: str
 ) -> dict[str, Any]:
@@ -620,7 +656,7 @@ def build_expected_manifest(
     )
     blueprint_version = get_blueprint_version(repo_root, fallback=fallback_version)
 
-    return {
+    manifest_out: dict[str, Any] = {
         "schema_version": str(
             existing_manifest.get("schema_version") or SCHEMA_VERSION
         ),
@@ -631,10 +667,20 @@ def build_expected_manifest(
             existing_manifest.get("default_branch") or DEFAULT_BRANCH
         ),
         "raw_base_url": str(existing_manifest.get("raw_base_url") or RAW_BASE_URL),
-        "stacks": _build_stacks_dict(repo_root, existing_manifest),
-        "common_files": scan_common_files(repo_root, common_list),
-        "agent_governance_files": scan_agent_governance_files(repo_root, gov_list),
     }
+    tools_digest = compute_mcp_tools_catalog_sha256(repo_root)
+    if tools_digest is not None:
+        manifest_out["mcp_tools_catalog_sha256"] = tools_digest
+    elif isinstance(existing_manifest.get("mcp_tools_catalog_sha256"), str):
+        manifest_out["mcp_tools_catalog_sha256"] = existing_manifest[
+            "mcp_tools_catalog_sha256"
+        ]
+    manifest_out["stacks"] = _build_stacks_dict(repo_root, existing_manifest)
+    manifest_out["common_files"] = scan_common_files(repo_root, common_list)
+    manifest_out["agent_governance_files"] = scan_agent_governance_files(
+        repo_root, gov_list
+    )
+    return manifest_out
 
 
 def _compare_single_file_entry(
@@ -714,6 +760,7 @@ def _compare_root_metadata(
         "repository",
         "default_branch",
         "raw_base_url",
+        "mcp_tools_catalog_sha256",
     ):
         exp_val = existing_manifest.get(field)
         act_val = actual_manifest.get(field)

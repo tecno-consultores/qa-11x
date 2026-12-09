@@ -648,8 +648,8 @@ export const CLI_COMMAND_CATALOG: readonly CliSubcommandSpec[] = [
     aliases: [],
     usageArgs: USAGE_DIR_OPTIONS,
     summary: {
-      en: 'Static Zero-LLM audit (security 39 rules incl. QA-DOCKER-LOOP-01 | pyramid | vibe | calm | all) with text/json/sarif output',
-      es: 'Auditoría estática Zero-LLM (security 39 reglas incl. QA-DOCKER-LOOP-01 | pyramid | vibe | calm | all) en formato text/json/sarif',
+      en: 'Static Zero-LLM audit (security 45 rules incl. SEC-17, CI zizmor, RSC & Mobile | pyramid | vibe | calm | all) with text/json/sarif output',
+      es: 'Auditoría estática Zero-LLM (security 45 reglas incl. SEC-17, CI zizmor, RSC y Mobile | pyramid | vibe | calm | all) en formato text/json/sarif',
     },
     flags: [
       COMMON_PROJECT_FLAG,

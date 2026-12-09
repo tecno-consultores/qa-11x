@@ -16,24 +16,25 @@ Because this repository acts as the corporate architectural blueprint and knowle
 
 | Version | Support Status | Infrastructure Requirements |
 | :--- | :--- | :--- |
-| **`3.18.x` (`main` / Active)** | ✅ Active Support | Docker 26+, PostgreSQL 17, Multi-Threaded KeyDB |
-| **`3.17.x`** | ⚠️ Security Fixes Only | Superseded by `3.18.x` (`upgrade recommended`) |
-| **`3.16.x`** | ⚠️ Security Fixes Only | Superseded by `3.18.x` (`upgrade recommended`) |
-| **`3.15.x`** | ⚠️ Security Fixes Only | Superseded by `3.18.x` (`upgrade recommended`) |
-| **`3.14.x`** | ⚠️ Security Fixes Only | Superseded by `3.18.x` (`upgrade recommended`) |
-| **`3.13.x`** | ⚠️ Security Fixes Only | Superseded by `3.18.x` (`upgrade recommended`) |
-| **`3.12.x`** | ⚠️ Security Fixes Only | Superseded by `3.18.x` (`upgrade recommended`) |
-| **`3.11.x`** | ⚠️ Security Fixes Only | Superseded by `3.18.x` (`upgrade recommended`) |
-| **`3.10.x`** | ⚠️ Security Fixes Only | Superseded by `3.18.x` (`upgrade recommended`) |
-| **`3.9.x`** | ⚠️ Security Fixes Only | Superseded by `3.18.x` (`upgrade recommended`) |
-| **`3.8.x`** | ⚠️ Security Fixes Only | Superseded by `3.18.x` (`upgrade recommended`) |
-| **`3.7.x`** | ⚠️ Security Fixes Only | Superseded by `3.18.x` (`upgrade recommended`) |
-| **`3.6.x`** | ⚠️ Security Fixes Only | Superseded by `3.18.x` (`upgrade recommended`) |
-| **`3.5.x`** | ⚠️ Security Fixes Only | Superseded by `3.18.x` (`upgrade recommended`) |
-| **`3.3.x`** | ⚠️ Security Fixes Only | Superseded by `3.18.x` (`upgrade recommended`) |
-| **`3.2.x`** | ⚠️ Security Fixes Only | Superseded by `3.18.x` (`upgrade recommended`) |
-| **`3.1.x`** | ⚠️ Security Fixes Only | Superseded by `3.18.x` (`upgrade recommended`) |
-| **`3.0.x`** | ⚠️ Security Fixes Only | Superseded by `3.18.x` (`upgrade recommended`) |
+| **`3.19.x` (`main` / Active)** | ✅ Active Support | Docker 26+, PostgreSQL 17, Multi-Threaded KeyDB |
+| **`3.18.x`** | ⚠️ Security Fixes Only | Superseded by `3.19.x` (`upgrade recommended`) |
+| **`3.17.x`** | ⚠️ Security Fixes Only | Superseded by `3.19.x` (`upgrade recommended`) |
+| **`3.16.x`** | ⚠️ Security Fixes Only | Superseded by `3.19.x` (`upgrade recommended`) |
+| **`3.15.x`** | ⚠️ Security Fixes Only | Superseded by `3.19.x` (`upgrade recommended`) |
+| **`3.14.x`** | ⚠️ Security Fixes Only | Superseded by `3.19.x` (`upgrade recommended`) |
+| **`3.13.x`** | ⚠️ Security Fixes Only | Superseded by `3.19.x` (`upgrade recommended`) |
+| **`3.12.x`** | ⚠️ Security Fixes Only | Superseded by `3.19.x` (`upgrade recommended`) |
+| **`3.11.x`** | ⚠️ Security Fixes Only | Superseded by `3.19.x` (`upgrade recommended`) |
+| **`3.10.x`** | ⚠️ Security Fixes Only | Superseded by `3.19.x` (`upgrade recommended`) |
+| **`3.9.x`** | ⚠️ Security Fixes Only | Superseded by `3.19.x` (`upgrade recommended`) |
+| **`3.8.x`** | ⚠️ Security Fixes Only | Superseded by `3.19.x` (`upgrade recommended`) |
+| **`3.7.x`** | ⚠️ Security Fixes Only | Superseded by `3.19.x` (`upgrade recommended`) |
+| **`3.6.x`** | ⚠️ Security Fixes Only | Superseded by `3.19.x` (`upgrade recommended`) |
+| **`3.5.x`** | ⚠️ Security Fixes Only | Superseded by `3.19.x` (`upgrade recommended`) |
+| **`3.3.x`** | ⚠️ Security Fixes Only | Superseded by `3.19.x` (`upgrade recommended`) |
+| **`3.2.x`** | ⚠️ Security Fixes Only | Superseded by `3.19.x` (`upgrade recommended`) |
+| **`3.1.x`** | ⚠️ Security Fixes Only | Superseded by `3.19.x` (`upgrade recommended`) |
+| **`3.0.x`** | ⚠️ Security Fixes Only | Superseded by `3.19.x` (`upgrade recommended`) |
 | **`<= 2.x`** | ❌ Unsupported | Discontinued versions |
 
 ---
@@ -140,8 +141,8 @@ Integrating SPAs (Vue 3, React) with REST/WebSocket APIs (FastAPI, Node.js) crea
 
 ### 4.10. Security in the MCP Ecosystem and Autonomous AI Agents
 - **Execution Isolation & `Rule Zero`:** MCP tools executed by AI agents (`run_ephemeral_qa`, `certify_11x_gate`) operate strictly inside isolated ephemeral containers (`sinfallas/*`), preventing host escape.
-- **Cryptographic Zero-Clone Download Verification (DISA ASD STIG V6R5 `V-222513` / `APSC-DV-001430`):** Every blueprint or skill dynamically fetched via `fetch_blueprint_bundle` or `install-skill` is verified against its precomputed SHA-256 hash in `manifest.json`, blocking in-transit tampering or poisoning.
-- **Sovereign Artifact Publishing & Human Gate (`QA-GIT-GATE-01`):** Storing package publishing credentials (`NPM_TOKEN`) in third-party CI/CD runners is prohibited. All publishing runs from controlled volatile in-memory sessions via `scripts/publicar-mcp.sh` (`.env` with `0600` permissions) destroying the token immediately after execution, and **strictly requires explicit human authorization** (`QA-GIT-GATE-01` — automated `git push` or `npm publish` by AI agents is forbidden).
+- **Cryptographic Zero-Clone Download & Tool-Catalog Anti-Rug-Pull Pinning (DISA ASD STIG V6R5 `V-222513` / `APSC-DV-001430`):** Every blueprint or skill dynamically fetched via `fetch_blueprint_bundle` or `install-skill` is verified against its precomputed SHA-256 hash in `manifest.json`, and `mcp_tools_catalog_sha256` pins the canonical SHA-256 digest of all 20 registered MCP tool definitions (`name`, `description`, `annotations`) verified in `certify_11x_gate` and `qa-11x doctor`.
+- **Sovereign Artifact Publishing, OIDC Provenance & Human Gate (`QA-GIT-GATE-01`):** Storing package publishing credentials (`NPM_TOKEN`) in third-party CI/CD runners is prohibited. All publishing runs from controlled volatile in-memory sessions via `scripts/publicar-mcp.sh` (`.env` with `0600` permissions, automatically adding `--provenance` when `ACTIONS_ID_TOKEN_REQUEST_URL` is present in GitHub OIDC) destroying the token immediately after execution, and **strictly requires explicit human authorization** (`QA-GIT-GATE-01` — automated `git push` or `npm publish` by AI agents is forbidden).
 
 ### 4.11. Concurrent Race Tolerance (*5s Grace Period Leeway*) on Refresh Tokens
 - **Risk:** When a user opens multiple browser tabs, all tabs attempt to refresh the JWT nearly simultaneously. Strict token rotation treats the second request as "malicious reuse" and abruptly terminates the session.
@@ -153,10 +154,11 @@ Integrating SPAs (Vue 3, React) with REST/WebSocket APIs (FastAPI, Node.js) crea
 - **Mitigation:**
   - Namespace keys in KeyDB under composite identifiers: `idemp:{tenant_id}:{user_id}:{idempotency_key}`.
 
-### 4.13. Disabling Swagger / ReDoc / OpenAPI in Production
-- **Risk:** Public exposure of the full endpoint map, input schemas, and administrative routes, facilitating targeted attacks.
+### 4.13. Disabling Swagger / ReDoc / OpenAPI, Spring Boot Actuator Wildcards & Go Slowloris (`SEC-07`)
+- **Risk:** Public exposure of the full endpoint map, Spring Boot Actuator debug endpoints (`*`, `env`, `heapdump`), or Go `http.ListenAndServe` without `ReadHeaderTimeout` facilitates reconnaissance, credential dumps, and Slowloris DoS.
 - **Mitigation:**
   - In production (`APP_ENV=production`), configure FastAPI with `docs_url=None`, `redoc_url=None`, and `openapi_url=None` (also syncing the `settings` singleton in post-import smoke tests, `QA-SMOKE-01`).
+  - Restrict Spring Boot `management.endpoints.web.exposure.include` to `health,info,prometheus` outside local/test profiles, and serve Go HTTP endpoints exclusively through `http.Server{ReadHeaderTimeout: 5 * time.Second, ...}`.
 
 ### 4.14. Session Governance, Role-Tiered Timeouts, and Logout Purge (`DISA STIG V-222387..V-222392, V-222578..V-222583` & `OWASP 4.3.7`)
 - **Risk:** Session hijacking or fixation, indefinite orphan sessions, and sensitive data lingering in browser storage after logout.
@@ -204,10 +206,10 @@ Integrating SPAs (Vue 3, React) with REST/WebSocket APIs (FastAPI, Node.js) crea
   - Consume the challenge **atomically and single-use** in KeyDB/Redis (`GETDEL` or Lua script) or under namespace `idemp:preauth:{challenge_id}:{key}`, with `TTL <= 300s` and immediate purge after exceeding `3–5` failed attempts (`APSC-DV-000530`).
   - Symmetrically share the explicit allowlist `PREAUTH_PUBLIC_ROUTES` across backend middlewares and the frontend `401` HTTP interceptor, validating the full chain in a single continuous mock-free test.
 
-### 4.21. PostgreSQL 15–17+ RLS Catalog Audit Integrity (`QA-PG17-RLS` — `DISA STIG V-222543` & `Standard 11X Law 7`)
-- **Risk:** Test or validation queries verifying `FORCE ROW LEVEL SECURITY` via `pg_tables.forcerowsecurity` fail on real PostgreSQL 15–17+ engines (where that column does not exist on `pg_tables`), masking errors in mocked suites or breaking CI pipelines.
+### 4.21. PostgreSQL 15–17+ RLS Catalog Audit Integrity & `security_invoker` Views (`QA-PG17-RLS` — `DISA STIG V-222543`, `OWASP ASVS 5.0` & `Standard 11X Law 7`)
+- **Risk:** Queries verifying `FORCE ROW LEVEL SECURITY` via `pg_tables.forcerowsecurity` fail on real PostgreSQL 15–17+ engines, filtering only `relkind = 'r'` misses partitioned tables (`'p'`), and `CREATE VIEW` executes by default with `SECURITY DEFINER` owner privileges, silently bypassing RLS on underlying multi-tenant tables.
 - **Mitigation:**
-  - Always audit RLS state by querying `pg_catalog.pg_class` (`relrowsecurity` and `relforcerowsecurity`) joined with `pg_catalog.pg_namespace` (`nspname = 'public' AND relkind = 'r'`), statically blocking any reference to `pg_tables.forcerowsecurity` via `QA-PG17-RLS`.
+  - Always audit RLS state via `pg_catalog.pg_class` (`relrowsecurity` and `relforcerowsecurity`) joined with `pg_catalog.pg_namespace` (`nspname = 'public' AND relkind IN ('r', 'p')`), statically blocking `pg_tables.forcerowsecurity` and requiring `WITH (security_invoker = true)` on non-materialized SQL views in multi-tenant projects (`QA-PG17-RLS`).
 
 ### 4.22. Real Container Health Contract & Exit Semantics in Async Supervisors (`QA-HEALTH-01` — `DISA APSC-DV-002310`, `APSC-DV-002770` & `Standard 11X UAT Rule #9`)
 - **Risk:** Background orchestrators and worker runners pass `>= 95%` coverage using mocked sub-workers (`AsyncMock`), yet enter an `unhealthy` crash loop in real containers because `asyncio` supervisors treat clean returns (`return None`) of disabled opt-in workers as fatal failures (`task.done() and not task.cancelled()`) or never verify physical writes of the `HEALTHCHECK` probe (`/tmp/worker_heartbeat`).
@@ -259,7 +261,7 @@ Integrating SPAs (Vue 3, React) with REST/WebSocket APIs (FastAPI, Node.js) crea
 ### 4.30. SSR/SSG Hydration Parity under Dual Color Schemes in Playwright (`QA-SSR-HYDRATION-01` — `Standard 11X Layer 9 (L09 Playwright/SSR)` & `APSC-DV-002310`)
 - **Risk:** In SSR/SSG apps with light/dark theme switching, an inline `<head>` script mutating `dataset.theme` or `.dark` before hydration causes silent DOM mismatches (*Hydration completed but contains mismatches*) when components use client-dependent `v-if` or when `playwright.config.ts` hardcodes only one `colorScheme` (e.g., `'dark'`), hiding production regressions under `prefers-color-scheme: light`.
 - **Mitigation:**
-  - Avoid branching initial HTML structure (`v-if` in Vue or conditional JSX/TSX outside `useEffect`) on `localStorage` or `dataset.theme` before mount; render both variants via CSS (`display: none` / `hidden dark:block`) and sync reactive state in `onMounted` / `useEffect`.
+  - Avoid branching initial HTML structure (`v-if` in Vue or conditional JSX/TSX outside `useEffect`) on `localStorage` or `dataset.theme` before mount, and never declare shared module-level `export const/let ... = ref()/reactive()` outside `defineStore()` in SSR applications (prevents cross-request state pollution). Render theme variants via CSS (`display: none` / `hidden dark:block`) and sync reactive state in `onMounted` / `useEffect`.
   - On SSR/SSG projects with dual theming, add explicit Playwright coverage for both schemes (`'light'` and `'dark'` via `browser.newContext({ colorScheme })` or `page.emulateMedia({ colorScheme })`) plus `console` and `pageerror` listeners failing on any `/hydration/i` message (audited by `QA-SSR-HYDRATION-01` in `audit_security_stig_owasp`, exemptable with `# qa-ssr-hydration-ok`).
 
 ### 4.31. Non-Root Bounded Stryker Mutation Execution (`QA-STRYKER-CFG-01` — `Standard 11X Layer 8 (L08 Mutation)` & `APSC-DV-003210`)
@@ -292,6 +294,26 @@ Integrating SPAs (Vue 3, React) with REST/WebSocket APIs (FastAPI, Node.js) crea
     - **`EXPIRED` (`QA-IGNORE-EXPIRED`, `MEDIUM`):** When `expires`/`until` is earlier than the UTC reference date, the suppression no longer hides the original finding (it returns to `findings[]`) and `QA-IGNORE-EXPIRED` is emitted alongside `expired_suppressions_count`.
     - **`NO_TRIGGER` (`QA-IGNORE-NO-TRIGGER`, `LOW`):** By default (`strictIgnoreTriggers: false`), legacy suppressions stay suppressed while incrementing `suppressed_without_trigger_count`; under `strict_ignore_triggers: true` (`--strict-ignore-triggers`), `QA-IGNORE-NO-TRIGGER` is emitted so teams close untracked exceptions.
 
+### 4.36. Invisible Unicode Smuggling, Trojan Source BiDi & `.mcp.json` Poisoning (`SEC-17` — `CVE-2021-42574`, `OWASP LLM01:2025` & `Agentic Security`)
+- **Risk:** Attackers smuggle hidden prompt-injection instructions into code, Markdown, AI rule files (`AGENTS.md`, `CLAUDE.md`, `.cursor/**`, `.agents/**`), or MCP configs using invisible Unicode Variation Selectors (`U+E0100..U+E01EF`, consecutive `U+FE00..U+FE0F`), Unicode Tag blocks (`U+E0000..U+E007F`), or Trojan Source BiDi overrides (`U+202A..U+202E`, `U+2066..U+2069`), or abuse `.mcp.json` with plaintext secrets, unpinned `npx` packages, and tool-poisoning directives.
+- **Mitigation:**
+  - `promptGuard.ts` decodes hidden Variation Selector channels before scanning for prompt-injection rules, while `SEC-17` (`CRITICAL`, `HIGH` confidence) blocks BiDi controls, Variation Selector runs (permitting single standard emoji selectors `U+FE0E`/`U+FE0F` and valid ISO regional flag sequences), Unicode Tags, and unsafe `.mcp.json` / `mcp_config.json` definitions.
+
+### 4.37. GitHub Actions Supply-Chain & Script Injection Hardening (`SEC-CI-INJECT-01`, `SEC-CI-PR-TARGET-01`, `SEC-CI-ARTIPACKED-01` — `OWASP CICD-SEC` & `zizmor`)
+- **Risk:** Interpolating attacker-controlled `${{ github.event.* }}` expressions directly in `run:` shells permits arbitrary command injection (`SEC-CI-INJECT-01`), checking out untrusted PR head refs under `pull_request_target` escalates secrets/write tokens (`SEC-CI-PR-TARGET-01`), and leaving `actions/checkout` with default persisted credentials risks Artipacked token exfiltration (`SEC-CI-ARTIPACKED-01`).
+- **Mitigation:**
+  - Pass untrusted event payloads exclusively via step `env:` variables (`"$VAR"`), never checkout untrusted fork heads in `pull_request_target`, and declare `persist-credentials: false` on every `actions/checkout` step (`SEC-CI-ARTIPACKED-01` is `MEDIUM`, blocking in `enterprise` tier; verified in both `audit_security_stig_owasp` and `.agents/scripts/lint_workflows.py`).
+
+### 4.38. React Server Components / Server Actions Validation & Authz (`SEC-RSC-01` — `OWASP ASVS 5.0` & `CWE-862`)
+- **Risk:** Files annotated with `'use server'` automatically expose public HTTP endpoints; mutating Server Actions without schema validation (`zod`/`valibot`/`arktype`) or server-side session/RBAC verification allow direct unauthenticated or malformed invocations bypassing client-side UI gates.
+- **Mitigation:**
+  - Validate inputs with a strict schema and enforce server-side session/auth verification inside every private `'use server'` action (pre-auth flows such as `login*`/`register*`/`signup*` remain exempt from session checks while still requiring schema validation; audited via `SEC-RSC-01` `MEDIUM`/`HEURISTIC` and `VIBE-TYPE-003`).
+
+### 4.39. Mobile Security & OWASP MASVS Controls (`SEC-MOB-01` — `OWASP MASVS-NETWORK / PLATFORM / STORAGE`)
+- **Risk:** Cleartext transport (`android:usesCleartextTraffic="true"`, `NSAllowsArbitraryLoads`, Capacitor `server.cleartext: true`), WebView local file URL access (`setAllowFileAccessFromFileURLs(true)` / `setAllowUniversalAccessFromFileURLs(true)`), and storing tokens/secrets in unencrypted `AsyncStorage` or `SharedPreferences` expose mobile sessions to MITM and local device compromise.
+- **Mitigation:**
+  - Enforce HTTPS-only transport, disable cross-origin WebView file access, and persist credentials exclusively in hardware-backed storage (`Keychain` / `Keystore` / `Expo SecureStore` / `EncryptedSharedPreferences`, statically audited via `SEC-MOB-01`).
+
 ---
 
 ## 5. Preventive Vulnerability Auditing and Shift-Left Security
@@ -307,8 +329,9 @@ flowchart LR
     GATE -->|"100% Pass"| GIT["Local Git Commit (QA-GIT-GATE-01)"]
 ```
 
-### 5.1. Lockfile Governance (`uv.lock` and `pnpm-lock.yaml`)
-- **Hermetic Reproducible Builds:** Direct and transitive dependency versions must be strictly pinned with their SHA-256 hashes in lockfiles to neutralize *Supply Chain Attacks*.
+### 5.1. Lockfile Governance, Supply-Chain Cooldown & OpenVEX (`uv.lock`, `pnpm-lock.yaml`, `.openvex.json`)
+- **Hermetic Reproducible Builds & Release Cooldown:** Direct and transitive dependency versions must be strictly pinned with their SHA-256 hashes in lockfiles, backed by optional 24-hour supply-chain cooldown policies (`pnpm-workspace.yaml` `minimumReleaseAge: 1440`, `pyproject.toml` `[tool.uv] exclude-newer = "24 hours"`, `composer.json` `audit.block-insecure: true`, and NuGet `NuGetAuditMode=all`).
+- **OpenVEX Vulnerability Filtering:** When `.openvex.json` exists in the repository root, `scripts/auditar-infra.sh` includes it in the SHA-256 cache fingerprint and passes `--vex .openvex.json` to `trivy fs` so documented `not_affected` verdicts remain auditable.
 - **Selective Patching Protocol:**
   - For Python: run `uv lock --upgrade-package <package>` in Docker.
   - For Frontend: run `pnpm update <package>` in Docker.

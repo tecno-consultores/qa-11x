@@ -10,6 +10,14 @@ from collections.abc import Collection, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from _vibe_v319_rules import (
+    EmitFindingFn,
+    scan_dockerfile_v319,
+    scan_sql_views_v319,
+    scan_use_server_actions_v319,
+    scan_webhook_hmac_v319,
+)
+
 IGNORED_DIRS = frozenset({
     "node_modules", ".git", "dist", "build", ".next", ".nuxt", ".output",
     ".svelte-kit", ".angular", ".venv", "venv", "vendor",
@@ -126,10 +134,6 @@ FIXED_WAIT_RE = re.compile(
     r"\b(?:waitFor" r"Timeout|time\." r"sleep)\s*\("
     r"|\bcy\." r"wait\s*\(\s*\d+"
 )
-DOCKER_FROM_LINE_RE = re.compile(r"^\s*FROM\s+(.+)$", re.IGNORECASE)
-DOCKER_FROM_LATEST_RE = re.compile(r":latest(?:@|$)", re.IGNORECASE)
-DOCKER_USER_LINE_RE = re.compile(r"^\s*USER\s+(\S+)", re.IGNORECASE)
-DOCKER_ROOT_VALUE_RE = re.compile(r"^(?:root|0(?::0)?)$", re.IGNORECASE)
 
 STAGE_NAMES = {
     "VIBE-SEC-001": "Stage 1: Secret Quarantine",
@@ -170,6 +174,7 @@ class ScanContext:
     findings: list[AuditFinding] = field(default_factory=list)
     env_keys: set[str] = field(default_factory=set)
     has_any_test: bool = False
+    workspace_has_rls: bool = False
 
 
 def redact_secrets(text: str) -> str:
@@ -204,6 +209,8 @@ def add_finding(
     rule_id: str,
     location: tuple[str, int],
     message: str,
+    *,
+    severity: str | None = None,
 ) -> None:
     """Registra un hallazgo redactado con severidad y etapa canonicas."""
     rel, line = location
@@ -211,7 +218,7 @@ def add_finding(
         AuditFinding(
             rule_id=rule_id,
             stage=STAGE_NAMES[rule_id],
-            severity=RULE_SEVERITY[rule_id],
+            severity=severity or RULE_SEVERITY[rule_id],
             file=rel,
             line=line,
             message=redact_secrets(message),
@@ -349,8 +356,23 @@ def _collect_sql_rls_tables(cleaned: str) -> tuple[set[str], set[str]]:
     return enabled, forced
 
 
-def scan_sql_file(rel: str, raw_text: str, findings: list[AuditFinding]) -> None:
-    """Audita politicas RLS por cada tabla SQL y detecta BYPASSRLS."""
+def _make_emitter(findings: list[AuditFinding]) -> EmitFindingFn:
+    def _emit(
+        rule_id: str, loc: tuple[str, int], msg: str, sev: str | None
+    ) -> None:
+        add_finding(findings, rule_id, loc, msg, severity=sev)
+
+    return _emit
+
+
+def scan_sql_file(
+    rel: str,
+    raw_text: str,
+    findings: list[AuditFinding],
+    *,
+    workspace_has_rls: bool = False,
+) -> None:
+    """Audita politicas RLS por cada tabla SQL, vistas PG17 y detecta BYPASSRLS."""
     cleaned = strip_sql_comments(raw_text)
     lines = cleaned.splitlines()
     if SQL_PERMISSIVE_RE.search(cleaned):
@@ -368,6 +390,13 @@ def scan_sql_file(rel: str, raw_text: str, findings: list[AuditFinding]) -> None
             line_no = cleaned[: match.start()].count("\n") + 1
             msg = f"CREATE TABLE '{table_name}' sin ENABLE + FORCE ROW LEVEL SECURITY"
             add_finding(findings, "VIBE-RLS-002", (rel, line_no), msg)
+    scan_sql_views_v319(
+        rel,
+        raw_text,
+        cleaned,
+        _make_emitter(findings),
+        workspace_has_rls=workspace_has_rls,
+    )
 
 
 def _is_client_source(rel_path: Path, rel: str) -> bool:
@@ -395,6 +424,9 @@ def _scan_non_test_code(
         msg = "Endpoint mutador sin verificacion de cabecera Idempotency-Key"
         loc = (rel, text[: mut_match.start()].count("\n") + 1)
         add_finding(findings, "VIBE-TYPE-003", loc, msg)
+    emit = _make_emitter(findings)
+    scan_use_server_actions_v319(rel, text, lines, emit)
+    scan_webhook_hmac_v319(rel, text, lines, emit)
     if len(lines) > max_lines:
         msg = f"Archivo monolitico ({len(lines)} > {max_lines} lineas); CC<=5"
         add_finding(findings, "VIBE-ARCH-004", (rel, 1), msg)
@@ -414,69 +446,6 @@ def scan_code_file(
         _scan_non_test_code(rel_path, text, max_lines, findings)
 
 
-def _parse_from_spec(line: str) -> tuple[str, str | None] | None:
-    match = DOCKER_FROM_LINE_RE.match(line)
-    if not match:
-        return None
-    tokens = [t for t in match.group(1).split() if not t.startswith("--")]
-    if not tokens:
-        return None
-    alias = tokens[2] if len(tokens) >= 3 and tokens[1].lower() == "as" else None
-    return tokens[0], alias
-
-
-def _is_unpinned_image(image_ref: str, stage_aliases: set[str]) -> bool:
-    lower = image_ref.lower()
-    if lower == "scratch" or lower in stage_aliases or image_ref.startswith("$"):
-        return False
-    if DOCKER_FROM_LATEST_RE.search(lower):
-        return True
-    last_segment = image_ref.rsplit("/", maxsplit=1)[-1]
-    return "@" not in image_ref and ":" not in last_segment
-
-
-def _check_dockerfile_from_images(
-    rel: str, lines: Sequence[str], findings: list[AuditFinding]
-) -> None:
-    stage_aliases: set[str] = set()
-    for idx, line in enumerate(lines, start=1):
-        spec = _parse_from_spec(line)
-        if spec is None:
-            continue
-        image_ref, alias = spec
-        if _is_unpinned_image(image_ref, stage_aliases):
-            msg = "Dockerfile usa etiqueta mutable :latest o imagen sin etiqueta"
-            add_finding(findings, "VIBE-QA-005", (rel, idx), msg)
-        if alias is not None:
-            stage_aliases.add(alias.lower())
-
-
-def _extract_last_stage(lines: Sequence[str]) -> tuple[int, list[tuple[int, str]]]:
-    from_lines = [
-        idx
-        for idx, line in enumerate(lines, start=1)
-        if DOCKER_FROM_LINE_RE.match(line)
-    ]
-    start_line = from_lines[-1] if from_lines else 1
-    return start_line, list(enumerate(lines[start_line - 1 :], start=start_line))
-
-
-def _scan_dockerfile(
-    rel: str, lines: Sequence[str], findings: list[AuditFinding]
-) -> None:
-    _check_dockerfile_from_images(rel, lines, findings)
-    stage_line, stage_lines = _extract_last_stage(lines)
-    users = [
-        (idx, match.group(1))
-        for idx, line in stage_lines
-        if (match := DOCKER_USER_LINE_RE.match(line)) is not None
-    ]
-    if not users or DOCKER_ROOT_VALUE_RE.match(users[-1][1]):
-        target_line = users[-1][0] if users else stage_line
-        msg = "Dockerfile ejecuta como root o carece de directiva USER no-root"
-        add_finding(findings, "VIBE-QA-005", (rel, target_line), msg)
-
-
 def scan_tsconfig_or_docker(
     rel: str, fname: str, text: str, findings: list[AuditFinding]
 ) -> None:
@@ -489,4 +458,4 @@ def scan_tsconfig_or_docker(
             add_finding(findings, "VIBE-TYPE-003", loc, msg)
         return
     if fname == "Dockerfile" or fname.startswith("Dockerfile."):
-        _scan_dockerfile(rel, lines, findings)
+        scan_dockerfile_v319(rel, lines, _make_emitter(findings))

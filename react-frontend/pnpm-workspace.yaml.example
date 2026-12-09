@@ -1,3 +1,6 @@
+minimumReleaseAge: 1440
+minimumReleaseAgeExclude:
+  - '@sinfallas/*'
 allowBuilds:
   esbuild: true
   playwright: true

@@ -67,8 +67,10 @@ SELECT n.nspname AS schema_name,
 FROM pg_catalog.pg_class c
 JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
 WHERE n.nspname = 'public'
-  AND c.relkind = 'r'
+  AND c.relkind IN ('r', 'p')
   AND c.relname = 'tenant_resources';
+-- Multi-tenant views MUST enforce invoker RLS policies (PostgreSQL 15-17+):
+-- CREATE OR REPLACE VIEW v_tenant_resources WITH (security_invoker = true) AS SELECT id, tenant_id FROM tenant_resources;
 ```
 
 ### SQLAlchemy 2.0 `AsyncSession` Multi-Transaction `after_begin` Persistence

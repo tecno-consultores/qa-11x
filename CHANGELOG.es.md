@@ -10,6 +10,26 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 
 ---
 
+## [3.19.0] - 2026-12-09
+
+### Seguridad
+* **Contrabando Unicode Invisible y Auditoría de `.mcp.json` (`SEC-17`, `mcp-server/src/security/promptGuard.ts`, `mcp-server/src/tools/security-auditor/sec17UnicodeAndMcpRules.ts`):**
+  * Extendido `promptGuard.ts` con saneamiento de `U+2066..U+2069`, `U+FE00..U+FE0F` y `U+E0100..U+E01EF`, más decodificación de canales ocultos (`extractVariationSelectorBytes` / `extractSneakyVariationSelectorBytes`) para payloads directos y base64 de prompt-injection.
+  * Añadida la regla estática `SEC-17` (`CRITICAL`, confianza `HIGH`) sobre código, configuración, Markdown, reglas IA (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.cursor/**`, `.windsurf/**`, `.agents/**`, `docs/**/*.md`) y `.mcp.json`/`mcp_config.json` (secretos en texto claro, `npx` sin fijar, tool-poisoning) con cero falsos positivos en emojis estándar (`U+FE0E`/`U+FE0F`) y secuencias de banderas ISO válidas.
+* **Fijación SHA-256 Anti-Rug-Pull del Catálogo MCP (`mcp-server/tools-catalog.json`, `mcp-server/src/server/toolsCatalogDigest.ts`, `mcp-server/src/server/coreToolsRegistry.ts`, `mcp-server/src/tools/certify-gate.ts`, `mcp-server/src/cli/doctor.ts`, `.agents/scripts/sync_governance.py`):** Añadidas definiciones canónicas de fuente única (`tools-catalog.json`) fijadas en `manifest.json#mcp_tools_catalog_sha256` y verificadas deterministamente en `certify_11x_gate` y `qa-11x doctor`.
+* **Reglas GitHub Actions Equivalentes a `zizmor` (`SEC-CI-INJECT-01`, `SEC-CI-PR-TARGET-01`, `SEC-CI-ARTIPACKED-01`) (`mcp-server/src/tools/security-auditor/ciStrykerWsRules.ts`, `mcp-server/src/tools/certify-gate.ts`, `.agents/scripts/lint_workflows.py`):** Añadidas inyección de plantillas en `run:` (`CRITICAL`), checkout inseguro en `pull_request_target` (`CRITICAL`) y ausencia de `persist-credentials: false` en `actions/checkout` (`MEDIUM`, bloqueante en tier `enterprise`) con paridad Dual-Consumer MCP + Python.
+* **Expansión de Seguridad Multientorno (`39 -> 45` Reglas Estáticas) y Paridad Vibe-Rescue (`mcp-server/src/tools/security-auditor/{rbacRlsWormRules,rscAndMobileRules,dockerPlaywrightSsrRules,coreSecRules}.ts`, `mcp-server/src/tools/auditVibePrototype.ts`, `vibe-rescue/{_vibe_rules,_vibe_v319_rules,audit_vibe_prototype}.py`, `vibe-rescue/templates/rls_hardening.sql`):**
+  * Extendida `QA-PG17-RLS` para exigir `WITH (security_invoker = true)` en vistas SQL no materializadas en workspaces multi-tenant y actualizadas las consultas de catálogo a `relkind IN ('r', 'p')` (cubriendo tablas particionadas).
+  * Añadidas `SEC-RSC-01` (`MEDIUM`, `HEURISTIC`) para Server Actions `'use server'` (esquema + sesión, eximiendo flujos pre-auth `login*`/`register*` del chequeo de sesión), `SEC-MOB-01` (`HIGH`, OWASP MASVS Android/iOS/Capacitor/WebView/`AsyncStorage`/`SharedPreferences`), `QA-SSR-HYDRATION-01` extendida para fugas SSR de `ref()/reactive()` a nivel de módulo, `SEC-07` extendida para comodines Spring Boot Actuator y Slowloris Go `http.ListenAndServe` (`ReadHeaderTimeout`), y paridad 1:1 en Vibe-Rescue (vistas PG17 `VIBE-RLS-002`, `'use server'` `VIBE-TYPE-003`, webhooks sin firma `VIBE-SEC-001` y falta de lockfile / dependencias `*`/`latest` `VIBE-QA-005`).
+
+### Añadido
+* **Plantillas de Cooldown de Cadena de Suministro, OpenVEX y Proveniencia SLSA OIDC (`{node-backend,vue3,react-frontend}/pnpm-workspace.yaml.example`, `mcp-server/src/services/surgical-merger/jsonAndToolchainMergers.ts`, `{python,fastapi}/pyproject.toml.example`, `php/{composer.json,Makefile}.example`, `dotnet/Directory.Build.props.example`, `scripts/{auditar-infra,publicar-mcp,install-skill}.sh`, `bash-scripts/clean_artifacts.sh`):**
+  * Añadidas políticas de enfriamiento de 24 horas (`pnpm` `minimumReleaseAge: 1440` con soporte idempotente en `SurgicalMerger`, `uv` `exclude-newer = "24 hours"` + Ruff `"ASYNC"`/`"PIE"`/`"RUF"`, Composer `audit.block-insecure: true`, NuGet `NuGetAuditMode=all`).
+  * Habilitado filtrado automático `--vex .openvex.json` en Trivy + huella SHA-256 en `scripts/auditar-infra.sh`, `--provenance` automático por OIDC cuando existe `ACTIONS_ID_TOKEN_REQUEST_URL` en `scripts/publicar-mcp.sh`, modo estricto `set -Eeuo pipefail` + `shopt -s inherit_errexit` en scripts Bash modernizados y corrección `12 -> 13 skills modulares` en `scripts/install-skill.sh`.
+* **Primer Dogfooding SDD/EARS y Alineación de Gobernanza a OWASP ASVS 5.0 (`docs/specs/features/v319-multi-stack-security-and-asvs5.spec.md`, `.agents/skills/`, `SECURITY.{md,es.md}`, `docs/04*.{md,es.md}`, documentación bilingüe, Escenario 70 Karate, Escenarios `21` y `22` en `qa-11x-lab`):** Migrada la gobernanza de referencia a **OWASP ASVS 5.0**, sincronizadas las 45 reglas estáticas en documentación bilingüe EN/ES y referencias cognitivas respetando presupuestos de bytes, aplicado dogfooding de Skill #13 `qa-11x-spec-driven` (`REQ-001..REQ-012`) y rotado el monorepo atómicamente a `3.19.0` (`QA-11X v3.19`).
+
+---
+
 ## [3.18.0] - 2026-12-09
 
 ### Añadido

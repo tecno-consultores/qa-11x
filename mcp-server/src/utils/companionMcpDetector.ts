@@ -34,7 +34,7 @@ const CAPABILITY_RULES: readonly CapabilityRuleSpec[] = [
       { id: 'snyk', tokens: ['snyk-mcp', 'snyk'] },
     ],
     delegationDirective:
-      'SAST MCP detectado: delega taint analysis inter-archivo al SAST MCP y conserva audit_security_stig_owasp para las 39 invariantes 11X STIG/RLS/Docker.',
+      'SAST MCP detectado: delega taint analysis inter-archivo al SAST MCP y conserva audit_security_stig_owasp para las 45 invariantes 11X STIG/ASVS 5.0/RLS/Docker.',
   },
   {
     category: 'sca_container',

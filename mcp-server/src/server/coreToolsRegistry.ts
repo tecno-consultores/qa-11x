@@ -32,6 +32,7 @@ import {
   RunEphemeralQaInputSchema,
 } from '../types.js';
 import { getToolAnnotations, toJsonToolResult } from './toolResults.js';
+import { getCanonicalToolDescription } from './toolsCatalogDigest.js';
 
 export const CORE_REGISTERED_TOOL_NAMES = [
   'inspect_project_config',
@@ -56,8 +57,7 @@ export function registerCoreAnalysisTools(
   server.registerTool(
     'inspect_project_config',
     {
-      description:
-        'Audits user project directory, detecting stacks, strict linter flags, missing 11X files, and QA 11X version/skill update availability.',
+      description: getCanonicalToolDescription('inspect_project_config'),
       inputSchema: InspectProjectInputSchema,
       annotations: getToolAnnotations('inspect_project_config'),
     },
@@ -70,8 +70,7 @@ export function registerCoreAnalysisTools(
   server.registerTool(
     'fetch_blueprint_bundle',
     {
-      description:
-        'Downloads on-demand blueprint templates and scripts for the requested stack with SHA-256 validation.',
+      description: getCanonicalToolDescription('fetch_blueprint_bundle'),
       inputSchema: FetchBundleInputSchema,
       annotations: getToolAnnotations('fetch_blueprint_bundle'),
     },
@@ -89,8 +88,7 @@ export function registerCoreAnalysisTools(
   server.registerTool(
     'bootstrap_or_merge_11x',
     {
-      description:
-        'Surgically injects or merges 11X quality standard templates without altering existing production dependencies or code (dry_run default true).',
+      description: getCanonicalToolDescription('bootstrap_or_merge_11x'),
       inputSchema: BootstrapMergeInputSchema,
       annotations: getToolAnnotations('bootstrap_or_merge_11x'),
     },
@@ -109,8 +107,7 @@ export function registerCoreAnalysisTools(
   server.registerTool(
     'inspect_ast_blast_radius',
     {
-      description:
-        'Queries the AST knowledge graph (graphify-out/graph.json) for code/architecture Q&A and pre-refactoring blast-radius analysis.',
+      description: getCanonicalToolDescription('inspect_ast_blast_radius'),
       inputSchema: BlastRadiusInputSchema,
       annotations: getToolAnnotations('inspect_ast_blast_radius'),
     },
@@ -140,8 +137,7 @@ export function registerCoreAnalysisTools(
   server.registerTool(
     'clean_workspace_11x',
     {
-      description:
-        'Audits or executes 3-level workspace sanitation: removes Level-1 technical caches, workspace status=restarting/exited/dead containers (found_containers/removed_containers), and orphan Compose networks while preserving human-readable logs/reports by default (unless include_reports or deep_prune is true) and never deleting Docker images (dry_run default).',
+      description: getCanonicalToolDescription('clean_workspace_11x'),
       inputSchema: CleanWorkspaceInputSchema,
       annotations: getToolAnnotations('clean_workspace_11x'),
     },
@@ -158,8 +154,7 @@ export function registerCoreAnalysisTools(
   server.registerTool(
     'audit_security_stig_owasp',
     {
-      description:
-        'Statically audits project source code against 22 DISA ASD STIG V6R5 / OWASP v4.2 reference controls + 39 static scanner rules covering Anti-Silo QA/Healthcheck/TTY/CI/Contract/Docker/Loop-Containment/Playwright/SSR/Stryker/WS-PubSub/Suppression-Debt/UI patterns (including QA-HEALTH-01, QA-CLI-TTY-01, QA-DOCKER-TTY-01, QA-DOCKER-LOOP-01, QA-CI-ESCAPE-01, QA-MAKE-CURDIR-01, QA-CONTRACT-SDK-01, QA-DOCKER-LOCK-01, QA-PLAYWRIGHT-PIN-01, QA-SSR-HYDRATION-01, QA-STRYKER-CFG-01, QA-IGNORE-EXPIRED, QA-IGNORE-NO-TRIGGER, SEC-WS-PUBSUB-01, and UI-11X-01..03).',
+      description: getCanonicalToolDescription('audit_security_stig_owasp'),
       inputSchema: AuditSecurityInputSchema,
       annotations: getToolAnnotations('audit_security_stig_owasp'),
     },
@@ -181,8 +176,7 @@ export function registerQaGovernanceTools(server: McpServer, fetcher: GitHubFetc
   server.registerTool(
     'run_ephemeral_qa',
     {
-      description:
-        'Safely runs a Makefile QA target (lint, unit, bdd, e2e, perf, chaos, profile, all) inside ephemeral Docker containers (Rule Zero) with atomic cross-process FIFO slot serialization (QA_MAX_CONCURRENT_CONTAINERS=1, COMPOSE_PARALLEL_LIMIT=1), passive Linux RAM/thermal guards (exit_code=75 exempt from BREAKER-42), TDD RED-phase verification (expect_red), automatic Level-1 technical cache cleanup on PASSED (auto_clean_caches, preserving human reports and Docker images), pre-flight CrashLoop detection/remediation, guaranteed Compose teardown on timeout/abort, and token-saving log parsers.',
+      description: getCanonicalToolDescription('run_ephemeral_qa'),
       inputSchema: RunEphemeralQaInputSchema,
       annotations: getToolAnnotations('run_ephemeral_qa'),
     },
@@ -202,8 +196,7 @@ export function registerQaGovernanceTools(server: McpServer, fetcher: GitHubFetc
   server.registerTool(
     'certify_11x_gate',
     {
-      description:
-        'Executes 11X certification gates (secrets, JSON, orphan UI/API, ORM parity, fresh lint+unit evidence, STIG + external SARIF audit, docs) and checks version/skill update status before local git commit.',
+      description: getCanonicalToolDescription('certify_11x_gate'),
       inputSchema: CertifyGateInputSchema,
       annotations: getToolAnnotations('certify_11x_gate'),
     },
@@ -228,8 +221,7 @@ export function registerQaGovernanceTools(server: McpServer, fetcher: GitHubFetc
   server.registerTool(
     'audit_test_pyramid_gaps',
     {
-      description:
-        'Audits existing project against the 13 layers of the 11X pyramid, reporting uncovered files/endpoints and a prioritized rescue plan.',
+      description: getCanonicalToolDescription('audit_test_pyramid_gaps'),
       inputSchema: AuditTestPyramidInputSchema,
       annotations: getToolAnnotations('audit_test_pyramid_gaps'),
     },
@@ -242,8 +234,7 @@ export function registerQaGovernanceTools(server: McpServer, fetcher: GitHubFetc
   server.registerTool(
     'init_or_append_agents_md',
     {
-      description:
-        'Creates AGENTS.md or additively injects the QA 11X connector block with dynamic language policy, optional tier confirmation, and contextual governance doc templates without overwriting existing content.',
+      description: getCanonicalToolDescription('init_or_append_agents_md'),
       inputSchema: InitAgentsMdInputSchema,
       annotations: getToolAnnotations('init_or_append_agents_md'),
     },
@@ -267,8 +258,7 @@ export function registerQaGovernanceTools(server: McpServer, fetcher: GitHubFetc
   server.registerTool(
     'propose_skill_evolution_pr',
     {
-      description:
-        'Generates a Dual-Consumer improvement email template ready to send to soporte@tecnoconsultores.net (primary channel; never sends email from MCP) plus local proposal file and optional GitHub URL/gh CLI secondary channel.',
+      description: getCanonicalToolDescription('propose_skill_evolution_pr'),
       inputSchema: ProposeEvolutionPrInputSchema,
       annotations: getToolAnnotations('propose_skill_evolution_pr'),
     },
@@ -281,8 +271,7 @@ export function registerQaGovernanceTools(server: McpServer, fetcher: GitHubFetc
   server.registerTool(
     'reconcile_agents_governance',
     {
-      description:
-        'Reconciles .agents/ governance rules in consumer projects: creates backup, prunes promoted duplicates, and extracts domain rules (dry_run default true).',
+      description: getCanonicalToolDescription('reconcile_agents_governance'),
       inputSchema: ReconcileAgentsInputSchema,
       annotations: getToolAnnotations('reconcile_agents_governance'),
     },

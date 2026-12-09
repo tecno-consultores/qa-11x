@@ -648,6 +648,31 @@ qa-unit:
           .changes
       ).toHaveLength(0);
 
+      // REQ-010: merge minimumReleaseAge & minimumReleaseAgeExclude cleanly and idempotently
+      const wsCooldown = merger.mergePnpmWorkspaceYaml(
+        "packages:\n  - 'apps/*'\nallowBuilds:\n  esbuild: true\n",
+        "minimumReleaseAge: 1440\nminimumReleaseAgeExclude:\n  - '@sinfallas/*'\nallowBuilds:\n  esbuild: true\n"
+      );
+      expect(wsCooldown.merged).toContain('minimumReleaseAge: 1440');
+      expect(wsCooldown.merged).toContain('minimumReleaseAgeExclude:');
+      expect(wsCooldown.merged).toContain("  - '@sinfallas/*'");
+      expect(
+        merger.mergePnpmWorkspaceYaml(
+          wsCooldown.merged,
+          "minimumReleaseAge: 1440\nminimumReleaseAgeExclude:\n  - '@sinfallas/*'\nallowBuilds:\n  esbuild: true\n"
+        ).changes
+      ).toHaveLength(0);
+
+      // Existing custom minimumReleaseAge and minimumReleaseAgeExclude are preserved non-destructively
+      const wsCustomCooldown = merger.mergePnpmWorkspaceYaml(
+        "minimumReleaseAge: 2880\nminimumReleaseAgeExclude:\n  - '@acme/*'\n",
+        "minimumReleaseAge: 1440\nminimumReleaseAgeExclude:\n  - '@sinfallas/*'\n"
+      );
+      expect(wsCustomCooldown.merged).toContain('minimumReleaseAge: 2880');
+      expect(wsCustomCooldown.merged).not.toContain('minimumReleaseAge: 1440');
+      expect(wsCustomCooldown.merged).toContain("  - '@acme/*'");
+      expect(wsCustomCooldown.changes).toHaveLength(0);
+
       const eslintEmpty = merger.mergeEslintrcJson('', '{"extends":["plugin:security/recommended-legacy"]}\n');
       expect(eslintEmpty.changes).toHaveLength(1);
       expect(merger.mergeEslintrcJson('{invalid', '{}').changes).toHaveLength(0);

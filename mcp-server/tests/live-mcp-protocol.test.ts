@@ -23,6 +23,11 @@ import {
   resolveExplicitStdioLang,
 } from '../src/index.js';
 import { createMcpServer, getServerDispatcherRegistry } from '../src/server.js';
+import {
+  computeCanonicalToolsCatalogSha256,
+  computeLiveRegisteredToolsCatalogSha256,
+  loadCanonicalToolsCatalog,
+} from '../src/server/toolsCatalogDigest.js';
 import { GitHubFetcher, MCP_SERVER_VERSION, MCP_STANDARD_EDITION } from '../src/services/github-fetcher.js';
 import { SessionUpdateNotifier } from '../src/services/session-update-notifier.js';
 import { LATEST_CHECK_CACHE_FILENAME } from '../src/services/version-manager.js';
@@ -283,8 +288,20 @@ describe('Live MCP Protocol & CLI Parity Integration (InMemoryTransport + StdioC
       expect(toolsList.tools).toHaveLength(runtimeCounts.tools);
       const secTool = toolsList.tools.find((t) => t.name === 'audit_security_stig_owasp');
       expect(secTool?.description).toContain(
-        '22 DISA ASD STIG V6R5 / OWASP v4.2 reference controls + 39 static scanner rules'
+        '22 DISA ASD STIG V6R5 / OWASP ASVS 5.0 reference controls + 45 static scanner rules'
       );
+
+      // REQ-003: Live tools/list canonical catalog SHA-256 parity with mcp-server/tools-catalog.json
+      const canonicalCatalog = loadCanonicalToolsCatalog();
+      const canonicalDigest = computeCanonicalToolsCatalogSha256(canonicalCatalog);
+      const liveToolsDigest = computeLiveRegisteredToolsCatalogSha256(
+        toolsList.tools.map((t) => ({
+          name: t.name,
+          description: t.description ?? '',
+          annotations: t.annotations ?? {},
+        }))
+      );
+      expect(liveToolsDigest).toBe(canonicalDigest);
 
       for (const v2ToolName of [
         'validate_calm_architecture',
@@ -572,7 +589,7 @@ describe('Live MCP Protocol & CLI Parity Integration (InMemoryTransport + StdioC
     const card = buildAgentCard();
     expect(card.version).toBe(MCP_SERVER_VERSION);
     expect(DEFAULT_STANDARD_VERSION).toBe(MCP_STANDARD_EDITION);
-    expect(card.standardVersion).toBe('QA-11X v3.18');
+    expect(card.standardVersion).toBe('QA-11X v3.19');
     expect(card.standardVersion).toBe(DEFAULT_STANDARD_VERSION);
     expect(card.standardVersion).toBe(deriveStandardVersion(MCP_SERVER_VERSION));
     expect(deriveStandardVersion('3.1.0')).toBe('QA-11X v3.1');

@@ -121,3 +121,9 @@ clean: clean-cache
 
 qa-clean: clean
 ```
+
+### 2025–2026 Bash & CI/CD Hardening (`v3.19.0`)
+- **Strict Error Propagation:** Standardize scripts on `set -Eeuo pipefail` + `shopt -s inherit_errexit 2>/dev/null || true` so `ERR` traps fire inside functions/subshells and command substitutions fail fast.
+- **ShellCheck Extra Masked Returns (`SC2312`):** Enable `# shellcheck enable=check-extra-masked-returns` on critical automation scripts to catch masked exit codes inside `local x="$(cmd)"` or process substitutions.
+- **GitHub Actions `zizmor` Parity (`SEC-CI-*`):** Enforce `SEC-CI-INJECT-01` (never interpolate `${{ github.head_ref / github.event.* }}` inside `run:`, pass via `env:`), `SEC-CI-PR-TARGET-01` (ban untrusted head checkout under `pull_request_target`), and `SEC-CI-ARTIPACKED-01` (`persist-credentials: false` on every `actions/checkout`, blocking in `enterprise`).
+- **OpenVEX & SLSA Provenance:** Commit `.openvex.json` (`--vex` auto-wired in `auditar-infra.sh`) and emit npm `--provenance` automatically when `ACTIONS_ID_TOKEN_REQUEST_URL` is present (`publicar-mcp.sh`).

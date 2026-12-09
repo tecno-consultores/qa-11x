@@ -30,6 +30,7 @@ export interface Manifest {
   repository: string;
   default_branch: string;
   raw_base_url: string;
+  mcp_tools_catalog_sha256?: string;
   stacks: Record<string, StackDefinition>;
   common_files: ManifestFileEntry[];
   agent_governance_files: ManifestFileEntry[];

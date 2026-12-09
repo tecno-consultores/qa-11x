@@ -8,6 +8,16 @@ All notable changes to the `@sinfallas/mcp-qa-11x` npm package and MCP server ar
 
 ## [Unreleased]
 
+## [3.19.0] - 2026-12-09
+
+### Security
+- **Invisible Unicode Smuggling & `.mcp.json` Auditor (`SEC-17`, `src/security/promptGuard.ts`, `src/tools/security-auditor/sec17UnicodeAndMcpRules.ts`):** Extended `promptGuard.ts` (`U+2066..U+2069`, `U+FE00..U+FE0F`, `U+E0100..U+E01EF` + `extractVariationSelectorBytes` hidden-channel decoding) and added `SEC-17` (`CRITICAL`, `HIGH` confidence) covering code, Markdown, AI rules, and `.mcp.json` secrets/unpinned `npx`/tool-poisoning with zero false positives on standard emojis and ISO regional flags.
+- **MCP Anti-Rug-Pull Catalog SHA-256 Pinning (`tools-catalog.json`, `src/server/toolsCatalogDigest.ts`, `src/server/coreToolsRegistry.ts`, `src/tools/certify-gate.ts`, `src/cli/doctor.ts`):** Added single-source `tools-catalog.json` packaged with `@sinfallas/mcp-qa-11x` and verified against `manifest.json#mcp_tools_catalog_sha256` in `certify_11x_gate` and `qa-11x doctor`.
+- **6 New Multi-Stack & CI Rules (`39 -> 45` Static Scanner Rules) (`src/tools/security-auditor/{ciStrykerWsRules,rbacRlsWormRules,rscAndMobileRules,dockerPlaywrightSsrRules,coreSecRules}.ts`, `src/tools/auditVibePrototype.ts`):** Added `SEC-CI-INJECT-01`, `SEC-CI-PR-TARGET-01`, `SEC-CI-ARTIPACKED-01` (blocking in `enterprise` tier), `SEC-RSC-01`, `SEC-MOB-01`, PG17 `security_invoker` views (`QA-PG17-RLS`), module-level SSR `ref()/reactive()` leaks (`QA-SSR-HYDRATION-01`), Spring Boot Actuator / Go `ReadHeaderTimeout` (`SEC-07`), and Vibe-Rescue parity (PG17 views, `'use server'`, unsigned webhooks, lockfile/wildcard deps).
+
+### Added
+- **Supply-Chain Cooldown Merge & OWASP ASVS 5.0 Rotation (`3.19.0` / `QA-11X v3.19`) (`src/services/surgical-merger/jsonAndToolchainMergers.ts`, `src/server/resourcesRegistry.ts`, `src/cli/commandCatalog.ts`, `src/tools/standardReadiness.ts`):** Added idempotent `minimumReleaseAge` / `minimumReleaseAgeExclude` merging in `mergePnpmWorkspaceYamlContent`, migrated reference terminology to **OWASP ASVS 5.0** + **45 static scanner rules**, and rotated the package atomically to `3.19.0`.
+
 ## [3.18.0] - 2026-12-09
 
 ### Added

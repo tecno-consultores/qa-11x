@@ -680,3 +680,43 @@ EOF
 
   rm -rf "${FAKE_ROOT}/.agents/.cache/trivy" 2>/dev/null || true
 }
+
+@test "auditar-infra.sh (REQ-009): pasa --vex .openvex.json a trivy fs e invalida cache SHA-256 al cambiar" {
+  local vex_bin="${BATS_TEST_TMPDIR}/vex_bin"
+  local log_file="${BATS_TEST_TMPDIR}/vex_docker.log"
+  mkdir -p "${vex_bin}"
+  for tool in bash dirname cd pwd find awk sort xargs id rm touch mkdir chmod date sha256sum grep; do
+    resolved="$(command -v "${tool}" || true)"
+    [ -n "${resolved}" ] && ln -sf "${resolved}" "${vex_bin}/${tool}"
+  done
+  cat >"${vex_bin}/docker" <<EOF
+#!/usr/bin/env bash
+printf '%s\n' "\$*" >>"${log_file}"
+exit 0
+EOF
+  chmod +x "${vex_bin}/docker"
+
+  printf 'all:\n\techo ok\n' >"${FAKE_ROOT}/Makefile"
+  rm -rf "${FAKE_ROOT}/.agents/.cache/trivy" "${FAKE_ROOT}/.openvex.json" "${log_file}"
+
+  # Sin .openvex.json: no pasa --vex
+  run env PATH="${vex_bin}" LC_ALL=C bash "${FAKE_ROOT}/scripts/auditar-infra.sh" --force
+  assert_success
+  ! grep -Fq -- "--vex" "${log_file}"
+
+  # Con .openvex.json: pasa --vex .openvex.json y cachea huella
+  : >"${log_file}"
+  printf '{"@context":"https://openvex.dev/ns/v0.2.0","statements":[]}\n' >"${FAKE_ROOT}/.openvex.json"
+  run env PATH="${vex_bin}" LC_ALL=C bash "${FAKE_ROOT}/scripts/auditar-infra.sh"
+  assert_success
+  grep -Fq -- "--vex .openvex.json" "${log_file}"
+
+  # Al mutar .openvex.json la huella SHA-256 cambia y vuelve a correr trivy fs
+  : >"${log_file}"
+  printf '{"@context":"https://openvex.dev/ns/v0.2.0","statements":[{"status":"not_affected"}]}\n' >"${FAKE_ROOT}/.openvex.json"
+  run env PATH="${vex_bin}" LC_ALL=C bash "${FAKE_ROOT}/scripts/auditar-infra.sh"
+  assert_success
+  grep -Fq -- "--vex .openvex.json" "${log_file}"
+
+  rm -rf "${FAKE_ROOT}/.agents/.cache/trivy" "${FAKE_ROOT}/.openvex.json" 2>/dev/null || true
+}

@@ -20,3 +20,7 @@
 - **Zero-Orphan Widgets & Reverse Specs:** `verify_zero_orphan_vue_components.py` and `analyze_ecosystem_specs` inspect `lib/` widgets, `GoRouter`/`GoRoute` routes, and `Dio`/`http` API clients to verify UI-to-API connectivity.
 - **Appium Flutter Integration Driver Bridge:** Use the `e2e` profile (`mobile-appium` service in `flutter/docker-compose.qa.yml`) for real device/emulator W3C acceptance tests alongside `mobile-appium/`.
 - **SBOM:** `trivy fs --format cyclonedx --output reports/sbom.cdx.json .` over `pubspec.lock`.
+
+## 4. 2025–2026 Mobile MASVS v2.1 & Store Compliance (`v3.19.0`)
+- **Static Mobile Controls (`SEC-MOB-01`):** Forbid `android:usesCleartextTraffic="true"`, iOS `NSAllowsArbitraryLoads <true/>`, Capacitor `cleartext: true`, WebView `setAllowUniversalAccessFromFileURLs(true)` / `setAllowFileAccessFromFileURLs(true)`, and plaintext secrets in `SharedPreferences` / `AsyncStorage` (use `flutter_secure_storage` / Keychain / Android Keystore).
+- **Release Hardening & Store Mandates:** Build release binaries with `--obfuscate --split-debug-info=build/symbols`, maintain Apple **`PrivacyInfo.xcprivacy`** required-reason API manifests, and validate **16 KB page-size** native ELF alignment for Android 15+/Google Play compliance.

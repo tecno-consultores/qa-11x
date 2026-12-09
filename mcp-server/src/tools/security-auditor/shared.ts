@@ -51,6 +51,8 @@ export const SCANNABLE_EXTS = new Set([
   '.sql',
   '.yml',
   '.yaml',
+  '.properties',
+  '.plist',
   WEBMANIFEST_EXT,
 ]);
 

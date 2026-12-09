@@ -33,6 +33,9 @@ import {
 import { auditSecurityStigOwasp } from './security-auditor.js';
 import { defaultGraphifyBuilder } from './blast-radius.js';
 import { hasAnalyzableSourceCode } from './standardReadiness.js';
+import {
+  verifyMcpToolsCatalogIntegrity,
+} from '../server/toolsCatalogDigest.js';
 import { validateCalmArchitecture } from './validateCalmArchitecture.js';
 import { CertifyGateResult, GateCheckStatus, StandardTier } from '../types.js';
 import { pickAt, reportDebugCatchError } from '../utils/diagnosticFormatter.js';
@@ -1796,6 +1799,19 @@ function checkManifestCryptographicParity(projectPath: string): string[] {
       const issue = verifyManifestEntrySafe(projectPath, entry);
       if (issue) blockers.push(issue);
     }
+    const toolsCheck = verifyMcpToolsCatalogIntegrity(projectPath);
+    if (toolsCheck.status === 'MISMATCH') {
+      blockers.push(
+        `[MCP-ANTI-RUG-PULL] Desfase mcp_tools_catalog_sha256 en manifest.json (esperado=${toolsCheck.expected_sha256}, vivo=${toolsCheck.live_sha256}). Ejecute .agents/scripts/sync_governance.py.`
+      );
+    } else if (
+      toolsCheck.status === 'MISSING_PIN' &&
+      fs.existsSync(path.join(projectPath, 'mcp-server', 'tools-catalog.json'))
+    ) {
+      blockers.push(
+        '[MCP-ANTI-RUG-PULL] Falta mcp_tools_catalog_sha256 en manifest.json. Ejecute .agents/scripts/sync_governance.py.'
+      );
+    }
   } catch (err: unknown) {
     reportDebugCatchError('certifyGate.checkManifestCryptographicParity', err);
     blockers.push('No se pudo validar la integridad criptográfica de manifest.json.');
@@ -1912,12 +1928,17 @@ function collectSecurityOutcome(
   const blockers: string[] = [];
   let secretsExposed = false;
   const blockHigh = isTierAtLeast(effectiveTier, TIER_STANDARD);
+  const isEnterprise = effectiveTier === TIER_ENTERPRISE;
 
   for (const finding of securityAudit.findings) {
     if (finding.rule_id === 'SEC-10') {
       secretsExposed = true;
       blockers.push(`Secreto detectado (${finding.file}:${finding.line}): ${finding.message}`);
-    } else if (finding.severity === 'CRITICAL' || (blockHigh && finding.severity === 'HIGH')) {
+    } else if (
+      finding.severity === 'CRITICAL' ||
+      (blockHigh && finding.severity === 'HIGH') ||
+      (isEnterprise && finding.rule_id === 'SEC-CI-ARTIPACKED-01')
+    ) {
       blockers.push(
         `Vulnerabilidad ${finding.severity} (${finding.rule_id} en ${finding.file}:${finding.line}): ${finding.message}`
       );

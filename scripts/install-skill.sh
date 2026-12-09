@@ -842,7 +842,7 @@ sync_global_agent_connectors 0
 
 if [ "${IN_HOME_DIR}" -eq 1 ] && { [ "${INCLUDE_SCRIPTS}" -eq 1 ] || [ "${INIT_AGENTS}" -eq 1 ]; }; then
   log_info "[Modo Global \$HOME] Omitiendo escritura de archivos de proyecto (AGENTS.md, scripts/, .agents/, lefthook.yml) en el directorio personal (${HOME_DIR})."
-  printf "✅ Instalación de Skills QA 11X Completada con Éxito (12 skills modulares instaladas y verificadas por SHA-256).\n"
+  printf "✅ Instalación de Skills QA 11X Completada con Éxito (13 skills modulares instaladas y verificadas por SHA-256).\n"
   exit 0
 fi
 
@@ -948,4 +948,4 @@ if [ "${INIT_AGENTS}" -eq 1 ]; then
   sync_project_agents_md
 fi
 
-printf "✅ Instalación de Skills QA 11X Completada con Éxito (12 skills modulares instaladas y verificadas por SHA-256).\n"
+printf "✅ Instalación de Skills QA 11X Completada con Éxito (13 skills modulares instaladas y verificadas por SHA-256).\n"

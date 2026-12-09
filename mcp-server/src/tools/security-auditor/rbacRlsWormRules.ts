@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)
 
+import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { SecurityFinding } from '../../types.js';
 import { pickAt } from '../../utils/diagnosticFormatter.js';
-import { SEC_16_REF, isAuditorSelfDefinition, isTestFilePath } from './shared.js';
+import { SEC_16_REF, isAuditorSelfDefinition, isTestFilePath, readTextFileSafe } from './shared.js';
 
 export function checkQaKarateStaticIdempotency(relPath: string, lines: string[]): SecurityFinding[] {
   if (!relPath.endsWith('.feature')) return [];
@@ -388,6 +389,128 @@ function stripScriptHashComments(text: string): string {
     i += 1;
   }
   return out;
+}
+
+const QA_PG17_RLS_RULE = 'QA-PG17-RLS';
+const PG17_MULTI_TENANT_RE = /\bENABLE\s+ROW\s+LEVEL\s+SECURITY\b|\btenant_id\b|app\.current_tenant/i;
+const PG17_CREATE_KW_RE = /\bCREATE\b/i;
+const PG17_VIEW_KW_RE = /\bVIEW\b/i;
+const PG17_EXCLUDED_VIEW_RE = /\b(?:MATERIALIZED|TEMP|TEMPORARY)\s+VIEW\b/i;
+const PG17_SECURITY_INVOKER_RE = /\bsecurity_invoker\s*=\s*(?:true|on|1)\b/i;
+
+function lineHasPg17Ignore(text: string): boolean {
+  const lower = text.toLowerCase();
+  const idx = lower.indexOf('qa-11x-ignore');
+  if (idx === -1) return false;
+  const after = text.slice(idx + 'qa-11x-ignore'.length);
+  const colonIdx = after.indexOf(':');
+  if (colonIdx === -1) return false;
+  const rules = after.slice(0, colonIdx).toUpperCase();
+  const reason = after.slice(colonIdx + 1).trim();
+  return rules.includes(QA_PG17_RLS_RULE) && reason.length >= 12;
+}
+
+function hasInlinePg17Ignore(rawLines: readonly string[], lineNo: number): boolean {
+  return lineHasPg17Ignore(rawLines[lineNo - 1] ?? '') || lineHasPg17Ignore(rawLines[lineNo - 2] ?? '');
+}
+
+function extractPg17ViewName(header: string): string {
+  const viewMatch = PG17_VIEW_KW_RE.exec(header);
+  if (!viewMatch) return 'view';
+  const words = header.slice(viewMatch.index + viewMatch[0].length).trim().split(/\s+/);
+  let idx = 0;
+  for (const kw of ['IF', 'NOT', 'EXISTS']) {
+    if (words[idx]?.toUpperCase() === kw) idx += 1;
+  }
+  return (words[idx] ?? 'view').split('(')[0] ?? 'view';
+}
+
+function scanSqlViewsWithoutSecurityInvoker(relPath: string, rawText: string): SecurityFinding[] {
+  const sanitized = stripSqlCommentsPreservingLines(rawText);
+  const rawLines = rawText.split(/\r?\n/);
+  const findings: SecurityFinding[] = [];
+  let offset = 0;
+
+  for (const stmt of sanitized.split(';')) {
+    const createMatch = PG17_CREATE_KW_RE.exec(stmt);
+    const asMatch = /\bAS\b/i.exec(stmt);
+    if (createMatch && asMatch && PG17_VIEW_KW_RE.test(stmt.slice(createMatch.index, asMatch.index))) {
+      const header = stmt.slice(createMatch.index, asMatch.index);
+      const lineNo = (sanitized.slice(0, offset + createMatch.index).match(/\n/g) ?? []).length + 1;
+      if (
+        !PG17_EXCLUDED_VIEW_RE.test(header) &&
+        !PG17_SECURITY_INVOKER_RE.test(header) &&
+        !hasInlinePg17Ignore(rawLines, lineNo)
+      ) {
+        findings.push({
+          rule_id: QA_PG17_RLS_RULE,
+          severity: 'HIGH',
+          confidence: 'HIGH',
+          stig_owasp_ref: 'PostgreSQL 15-17+ RLS Views / CWE-284 / OWASP ASVS 5.0',
+          file: relPath,
+          line: lineNo,
+          message: `Vista SQL '${extractPg17ViewName(header)}' declarada sin WITH (security_invoker = true) en esquema multi-tenant (bypassa políticas RLS del invocador).`,
+          remediation:
+            'Declarar CREATE [OR REPLACE] VIEW <vista> WITH (security_invoker = true) AS ... (o eximir explícitamente con -- qa-11x-ignore QA-PG17-RLS: <justificación>).',
+        });
+      }
+    }
+    offset += stmt.length + 1;
+  }
+  return findings;
+}
+
+function isProductionSqlRel(rel: string): boolean {
+  const norm = rel.replace(/\\/g, '/');
+  return (
+    norm.toLowerCase().endsWith('.sql') &&
+    !norm.endsWith('.example') &&
+    !isTestFilePath(norm) &&
+    !isAuditorSelfDefinition(norm)
+  );
+}
+
+function workspaceHasMultiTenantCode(
+  projectPath: string,
+  allRelFiles: readonly string[],
+  sqlContents: ReadonlyMap<string, string>
+): boolean {
+  for (const text of sqlContents.values()) {
+    if (PG17_MULTI_TENANT_RE.test(stripSqlCommentsPreservingLines(text))) {
+      return true;
+    }
+  }
+  for (const rel of allRelFiles) {
+    if (rel.toLowerCase().endsWith('.sql') || isTestFilePath(rel)) continue;
+    const abs = path.join(projectPath, rel);
+    if (!fs.existsSync(abs)) continue;
+    const text = readTextFileSafe(abs);
+    if (text && PG17_MULTI_TENANT_RE.test(text)) return true;
+  }
+  return false;
+}
+
+export function checkQaPg17RlsViewsProjectLevel(
+  projectPath: string,
+  allRelFiles: readonly string[]
+): SecurityFinding[] {
+  const sqlRels = allRelFiles.filter(isProductionSqlRel);
+  if (sqlRels.length === 0) return [];
+
+  const sqlContents = new Map<string, string>();
+  for (const rel of sqlRels) {
+    const text = readTextFileSafe(path.join(projectPath, rel));
+    if (text !== null) sqlContents.set(rel, text);
+  }
+  if (!workspaceHasMultiTenantCode(projectPath, allRelFiles, sqlContents)) {
+    return [];
+  }
+
+  const findings: SecurityFinding[] = [];
+  for (const [rel, rawText] of sqlContents.entries()) {
+    findings.push(...scanSqlViewsWithoutSecurityInvoker(rel, rawText));
+  }
+  return findings;
 }
 
 export function checkQaPg17RlsInvalidCatalog(relPath: string, lines: string[]): SecurityFinding[] {

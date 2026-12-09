@@ -545,6 +545,44 @@ class TestGenerarManifiesto(unittest.TestCase):
             self.assertNotIn("readme_sha256", empty_stack)
             self.assertNotIn("readme_es", empty_stack)
 
+    def test_manifest_includes_mcp_tools_catalog_sha256_and_detects_drift(self) -> None:
+        """REQ-003: Fija mcp_tools_catalog_sha256 en manifest y detecta deriva."""
+        manifest = gm.build_manifest(REPO_ROOT)
+        digest = manifest.get("mcp_tools_catalog_sha256")
+        self.assertIsInstance(digest, str)
+        self.assertRegex(str(digest), r"^[0-9a-f]{64}$")
+
+        tampered = json.loads(json.dumps(manifest))
+        tampered["mcp_tools_catalog_sha256"] = "0" * 64
+        diffs = gm.compare_manifests(tampered, manifest)
+        self.assertTrue(
+            any("mcp_tools_catalog_sha256" in d for d in diffs),
+            f"Esperaba diff de mcp_tools_catalog_sha256, recibido: {diffs}",
+        )
+
+        # Repos sin mcp-server/tools-catalog.json omiten el campo limpiamente
+        empty_manifest = gm.build_manifest(self.temp_path)
+        self.assertNotIn("mcp_tools_catalog_sha256", empty_manifest)
+
+        # Preserva existing_manifest['mcp_tools_catalog_sha256'] si falta catalogo
+        preserved = gm.build_manifest(
+            self.temp_path, existing_manifest={"mcp_tools_catalog_sha256": "a" * 64}
+        )
+        self.assertEqual(preserved.get("mcp_tools_catalog_sha256"), "a" * 64)
+
+        # Valida rechazo fail-closed de tools-catalog.json malformado
+        from sync_governance import compute_mcp_tools_catalog_sha256
+
+        bad_cat = self.temp_path / "mcp-server" / "tools-catalog.json"
+        bad_cat.parent.mkdir(parents=True, exist_ok=True)
+        bad_cat.write_text('{"not":"a-list"}\n', encoding="utf-8")
+        with self.assertRaises(ValueError):
+            compute_mcp_tools_catalog_sha256(self.temp_path)
+
+        bad_cat.write_text('[{"missing_name": true}]\n', encoding="utf-8")
+        with self.assertRaises(ValueError):
+            compute_mcp_tools_catalog_sha256(self.temp_path)
+
 
 if __name__ == "__main__":
     unittest.main()

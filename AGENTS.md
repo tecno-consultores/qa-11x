@@ -14,7 +14,7 @@ All AI coding assistants and developers in this monorepo MUST enforce Level-11X 
 ## 1. Active Rules in `.agents/rules/`
 
 1. [mandatory_qa_pyramid_and_doc_sync.md](.agents/rules/mandatory_qa_pyramid_and_doc_sync.md): 11X multi-layer tests (`>=95%` cov, zero-orphan UI/API, Karate BDD + `Idempotency-Key`), `QA-TEST-SYNC-01`, Anti-Silo, zero hardcoded pass, Living Roadmap (Pattern A), Spec 19 sync.
-2. [secure_development_and_testing_guidelines.md](.agents/rules/secure_development_and_testing_guidelines.md): DISA ASD STIG V6R5 & OWASP v4.2 (PG17 RLS `NOBYPASSRLS`+`after_begin`, AES-256-GCM Vault, Service RBAC, WORM `seq_num`+`pg_advisory_xact_lock`, OSHP/SBOM, `COVERAGE_FILE=/tmp/.coverage`, non-root UID, Anti-JSDOM).
+2. [secure_development_and_testing_guidelines.md](.agents/rules/secure_development_and_testing_guidelines.md): DISA ASD STIG V6R5 & OWASP ASVS 5.0 (PG17 RLS `NOBYPASSRLS`+`after_begin`+`security_invoker`, AES-256-GCM Vault, Service RBAC, WORM `seq_num`+`pg_advisory_xact_lock`, OSHP/SBOM, `COVERAGE_FILE=/tmp/.coverage`, non-root UID, Anti-JSDOM).
 3. [frontend_parity_and_closure.md](.agents/rules/frontend_parity_and_closure.md): Terminal ↔ frontend parity, actionable tables, dual auto+manual refresh, per-item batch validation (`results[].status`), clean ephemeral closure.
 4. [continuous_agent_evolution.md](.agents/rules/continuous_agent_evolution.md): Autonomous 3-layer Dual-Consumer updates (`.agents/` + MCP auditors + bilingual `docs/`), Thin-Repo separation (zero local duplication), Consumer Fast-Path.
 5. [anti_regression_and_side_effects_guardrail.md](.agents/rules/anti_regression_and_side_effects_guardrail.md): Graphify AST blast-radius pre/post audit (`./scripts/actualizar-grafos-graphify.sh`), High-IQ Token Economy, Objective Pre-Execution Critique (skip praise; verify premises; never debate routine cmds).
@@ -32,7 +32,7 @@ Docker Engine is a **mandatory prerequisite** (`qa-11x doctor` fails if absent).
 
 ## 3. Skills Catalog in `.agents/skills/` (13 Modular Skills)
 
-1. `qa-11x-architect` (`<=12 KB` + 10 refs): Master pyramid (13 layers), 10 laws, 11 UAT rules, 22 STIG/OWASP controls, 39 scanner rules, Token Economy + Objective Critique.
+1. `qa-11x-architect` (`<=12 KB` + 10 refs): Master pyramid (13 layers), 10 laws, 11 UAT rules, 22 STIG/ASVS 5.0 controls, 45 scanner rules, Token Economy + Objective Critique.
 2. `qa-11x-docker-certifier`: Ephemeral Docker QA (`>=95%` cov, SonarJS, Karate, Stryker/Mutmut).
 3. `docker-trivy-keydb-hardening`: Container hardening (Trivy HIGH/CRITICAL=0), KeyDB, non-root runtime.
 4. `graphify-ast-navigator`: Bidirectional AST Knowledge Graph navigation & layer boundaries.

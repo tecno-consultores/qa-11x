@@ -559,7 +559,70 @@ function collectSqlRlsTables(cleaned: string): { enabled: Set<string>; forced: S
   return { enabled, forced };
 }
 
-function scanSqlFile(rel: string, rawText: string, findings: VibeFinding[]): void {
+const SQL_VIEW_HEADER_RE = /\bCREATE\b/i;
+const SQL_VIEW_KEYWORD_RE = /\bVIEW\b/i;
+const SQL_VIEW_EXCLUDED_RE = /\b(?:MATERIALIZED|TEMP|TEMPORARY)\s+VIEW\b/i;
+const SQL_VIEW_SECURITY_INVOKER_RE = /\bsecurity_invoker\s*=\s*(?:true|on|1)\b/i;
+const SQL_MULTI_TENANT_RE = /\bENABLE\s+ROW\s+LEVEL\s+SECURITY\b|\btenant_id\b|app\.current_tenant/i;
+
+function hasSqlViewIgnoreMarker(rawLines: readonly string[], lineNo: number): boolean {
+  const cur = (rawLines[lineNo - 1] ?? '').toLowerCase();
+  const prev = (rawLines[lineNo - 2] ?? '').toLowerCase();
+  return cur.includes('qa-11x-ignore') || prev.includes('qa-11x-ignore');
+}
+
+function extractSqlViewNameFromHeader(header: string): string {
+  const viewMatch = SQL_VIEW_KEYWORD_RE.exec(header);
+  if (!viewMatch) return 'view';
+  const after = header.slice(viewMatch.index + viewMatch[0].length);
+  return extractSqlTableToken(after, ['IF', 'NOT', 'EXISTS']) || 'view';
+}
+
+interface ScanSqlViewsInput {
+  readonly rel: string;
+  readonly rawText: string;
+  readonly cleaned: string;
+  readonly workspaceHasRls: boolean;
+  readonly findings: VibeFinding[];
+}
+
+function scanSqlViewsForRls(input: ScanSqlViewsInput): void {
+  const { rel, rawText, cleaned, workspaceHasRls, findings } = input;
+  if (!workspaceHasRls && !SQL_MULTI_TENANT_RE.test(cleaned)) {
+    return;
+  }
+  const rawLines = rawText.split(/\r?\n/);
+  let offset = 0;
+  for (const stmt of cleaned.split(';')) {
+    const createMatch = SQL_VIEW_HEADER_RE.exec(stmt);
+    const asMatch = /\bAS\b/i.exec(stmt);
+    if (createMatch && asMatch && SQL_VIEW_KEYWORD_RE.test(stmt.slice(createMatch.index, asMatch.index))) {
+      const header = stmt.slice(createMatch.index, asMatch.index);
+      const lineNo = (cleaned.slice(0, offset + createMatch.index).match(/\n/g) ?? []).length + 1;
+      if (
+        !SQL_VIEW_EXCLUDED_RE.test(header) &&
+        !SQL_VIEW_SECURITY_INVOKER_RE.test(header) &&
+        !hasSqlViewIgnoreMarker(rawLines, lineNo)
+      ) {
+        addFinding(findings, {
+          ruleId: VIBE_RULE_RLS,
+          severity: VIBE_SEVERITY_HIGH,
+          file: rel,
+          line: lineNo,
+          message: `CREATE VIEW '${extractSqlViewNameFromHeader(header)}' sin WITH (security_invoker = true) en esquema multi-tenant`,
+        });
+      }
+    }
+    offset += stmt.length + 1;
+  }
+}
+
+function scanSqlFile(
+  rel: string,
+  rawText: string,
+  findings: VibeFinding[],
+  workspaceHasRls = false
+): void {
   const cleaned = rawText
     .replace(SQL_BLOCK_COMMENT_RE, (m) => '\n'.repeat((m.match(/\n/g) ?? []).length))
     .replace(SQL_LINE_COMMENT_RE, '');
@@ -601,6 +664,7 @@ function scanSqlFile(rel: string, rawText: string, findings: VibeFinding[]): voi
       });
     }
   }
+  scanSqlViewsForRls({ rel, rawText, cleaned, workspaceHasRls, findings });
 }
 
 interface NonTestCodeScanInput {
@@ -629,6 +693,135 @@ function findMutatingRouteLine(lines: readonly string[], text: string): number {
   const objMatch = FASTIFY_MUTATING_ROUTE_OBJ_RE.exec(text);
   if (!objMatch) return -1;
   return text.slice(0, objMatch.index).split('\n').length;
+}
+
+const VIBE_USE_SERVER_DIRECTIVES = new Set([
+  "'use server'",
+  "'use server';",
+  '"use server"',
+  '"use server";',
+]);
+
+function hasVibeUseServerDirective(lines: readonly string[]): boolean {
+  return lines.some((line) => {
+    const commentIdx = line.indexOf('//');
+    const codePart = (commentIdx === -1 ? line : line.slice(0, commentIdx)).trim();
+    return VIBE_USE_SERVER_DIRECTIVES.has(codePart);
+  });
+}
+const VIBE_EXPORT_FN_RES: readonly RegExp[] = [
+  /^\s*export\s+async\s+function\s+([A-Za-z_$]\w*)\s*\(/,
+  /^\s*export\s+function\s+([A-Za-z_$]\w*)\s*\(/,
+  /^\s*export\s+const\s+([A-Za-z_$]\w*)\s*=\s*async\s*\(/,
+  /^\s*export\s+const\s+([A-Za-z_$]\w*)\s*=\s*\(/,
+];
+const VIBE_PREAUTH_ACTION_RE =
+  /^(?:login|signIn|signUp|register|logout|forgotPassword|resetPassword)/i;
+const VIBE_SCHEMA_CALLS = ['.parse(', '.safeParse(', '.safeParseAsync(', '.parseAsync(', 'v.parse(', 'v.safeParse('];
+const VIBE_SCHEMA_LIBS = ['zod', 'valibot', 'arktype', 'superstruct', ...VIBE_SCHEMA_CALLS];
+const VIBE_SESSION_GUARDS = ['auth(', 'getServerSession', 'getUser(', 'verifySession', 'requireRole', 'requireSession', 'cookies('];
+const VIBE_WEBHOOK_ROUTE_RE = /['"`][^'"`\r\n]{0,80}\/webhooks?\b/i;
+const VIBE_WEBHOOK_PROVIDER_RE = /\b(?:stripe|svix|clerk)\b/i;
+const VIBE_HMAC_MARKERS = [
+  'constructEvent',
+  'webhooks.verify',
+  'timingSafeEqual',
+  'createHmac',
+  'hmac.compare_digest',
+  'hmac.new',
+  'verifyWebhook',
+];
+
+function extractVibeExportedFn(line: string): string | null {
+  for (const re of VIBE_EXPORT_FN_RES) {
+    const match = re.exec(line);
+    if (match?.[1]) return match[1];
+  }
+  return null;
+}
+
+function sliceVibeFunctionBody(lines: readonly string[], startIdx: number): string {
+  const out: string[] = [];
+  let depth = 0;
+  let opened = false;
+  for (let i = startIdx; i < Math.min(lines.length, startIdx + 80); i += 1) {
+    const cur = lines[i] ?? '';
+    out.push(cur);
+    for (const ch of cur) {
+      if (ch === '{') {
+        depth += 1;
+        opened = true;
+      } else if (ch === '}') {
+        depth -= 1;
+      }
+    }
+    if (opened && depth <= 0) break;
+  }
+  return out.join('\n');
+}
+
+function scanVibeUseServerActions(
+  rel: string,
+  text: string,
+  lines: readonly string[],
+  findings: VibeFinding[]
+): void {
+  if (!hasVibeUseServerDirective(lines)) return;
+  const fileHasSchema = VIBE_SCHEMA_LIBS.some((m) => text.includes(m));
+  for (const [idx, line] of lines.entries()) {
+    const fnName = extractVibeExportedFn(line);
+    if (!fnName) continue;
+    const body = sliceVibeFunctionBody(lines, idx);
+    const hasSchema = fileHasSchema && VIBE_SCHEMA_CALLS.some((m) => body.includes(m));
+    const hasSession = VIBE_SESSION_GUARDS.some((m) => body.includes(m));
+    const isPreAuth = VIBE_PREAUTH_ACTION_RE.test(fnName);
+    if (!hasSchema) {
+      addFinding(findings, {
+        ruleId: VIBE_RULE_TYPE,
+        severity: VIBE_SEVERITY_HIGH,
+        file: rel,
+        line: idx + 1,
+        message: `Server Action '${fnName}' ('use server') sin validación Zod/esquema (SEC-RSC-01)`,
+      });
+    }
+    if (!isPreAuth && !hasSession) {
+      addFinding(findings, {
+        ruleId: VIBE_RULE_TYPE,
+        severity: VIBE_SEVERITY_HIGH,
+        file: rel,
+        line: idx + 1,
+        message: `Server Action privada '${fnName}' ('use server') sin guardia de sesión/rol (SEC-RSC-01)`,
+      });
+    }
+  }
+}
+
+function scanVibeWebhookHmac(
+  rel: string,
+  text: string,
+  lines: readonly string[],
+  findings: VibeFinding[]
+): void {
+  const isWebhookPath = /webhook/i.test(rel);
+  const hasWebhookRoute = VIBE_WEBHOOK_ROUTE_RE.test(text);
+  const hasProviderHandler =
+    VIBE_WEBHOOK_PROVIDER_RE.test(text) && (isWebhookPath || /webhook/i.test(text));
+  if (!isWebhookPath && !hasWebhookRoute && !hasProviderHandler) {
+    return;
+  }
+  const hasVerification =
+    VIBE_HMAC_MARKERS.some((m) => text.includes(m)) ||
+    (text.includes('Webhook(') && text.includes('.verify('));
+  if (hasVerification) return;
+  const line = hasWebhookRoute ? findMatchingLine(lines, VIBE_WEBHOOK_ROUTE_RE) : 1;
+  addFinding(findings, {
+    ruleId: VIBE_RULE_SEC,
+    severity: VIBE_SEVERITY_CRITICAL,
+    file: rel,
+    line,
+    message:
+      'Handler webhook sin verificación criptográfica de firma HMAC (constructEvent/webhooks.verify/timingSafeEqual/createHmac)',
+  });
 }
 
 function scanNonTestCode(input: NonTestCodeScanInput): void {
@@ -662,6 +855,8 @@ function scanNonTestCode(input: NonTestCodeScanInput): void {
       message: 'Endpoint mutador sin verificación de cabecera Idempotency-Key',
     });
   }
+  scanVibeUseServerActions(rel, text, lines, findings);
+  scanVibeWebhookHmac(rel, text, lines, findings);
   if (lines.length > maxLines) {
     addFinding(findings, {
       ruleId: VIBE_RULE_ARCH,
@@ -748,6 +943,7 @@ interface ProcessSingleFileInput {
   readonly targetReal: string;
   readonly gitignorePatterns: readonly string[];
   readonly maxLines: number;
+  readonly workspaceHasRls: boolean;
   readonly findings: VibeFinding[];
   readonly envKeys: Set<string>;
   readonly stats: ScanCoverageStats;
@@ -778,7 +974,7 @@ function scanDecodedVibeFile(
     const envIgnored = isEnvFileIgnored(relPosix, baseName, gitignorePatterns);
     scanEnvLines({ rel: relPosix, lines, envIgnored, findings, envKeys });
   } else if (ext === '.sql') {
-    scanSqlFile(relPosix, text, findings);
+    scanSqlFile(relPosix, text, findings, input.workspaceHasRls);
   } else if (CODE_EXTENSIONS.has(ext)) {
     if (FIXED_WAIT_RE.test(text)) {
       addFinding(findings, {
@@ -953,6 +1149,91 @@ function buildSecurityErrorResult(
   };
 }
 
+const JS_LOCKFILES = ['pnpm-lock.yaml', 'package-lock.json', 'yarn.lock', 'bun.lock', 'bun.lockb'] as const;
+const PY_LOCKFILES = ['uv.lock', 'poetry.lock', 'pdm.lock', 'Pipfile.lock'] as const;
+const PACKAGE_JSON_NAME = 'package.json';
+
+function scanDependencyVersionEntries(
+  deps: Record<string, unknown>,
+  lines: readonly string[],
+  findings: VibeFinding[]
+): void {
+  for (const [pkgName, ver] of Object.entries(deps)) {
+    if (typeof ver !== 'string') continue;
+    const cleanVer = ver.trim().toLowerCase();
+    if (cleanVer !== '*' && cleanVer !== 'latest' && cleanVer !== '') continue;
+    const lineIdx = lines.findIndex((l) => l.includes(`"${pkgName}"`));
+    addFinding(findings, {
+      ruleId: VIBE_RULE_QA,
+      severity: VIBE_SEVERITY_HIGH,
+      file: PACKAGE_JSON_NAME,
+      line: Math.max(1, lineIdx + 1),
+      message: `Dependencia no fijada '${pkgName}': '${ver}' (* o latest prohibido; riesgo de slopsquatting/supply-chain)`,
+    });
+  }
+}
+
+function scanPackageJsonDependencies(pkgPath: string, findings: VibeFinding[]): void {
+  try {
+    const raw = fs.readFileSync(pkgPath, UTF8_ENCODING);
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const lines = raw.split(/\r?\n/);
+    for (const section of ['dependencies', 'devDependencies']) {
+      const deps = parsed[section];
+      if (deps && typeof deps === 'object' && !Array.isArray(deps)) {
+        scanDependencyVersionEntries(deps as Record<string, unknown>, lines, findings);
+      }
+    }
+  } catch {
+    // Malformed package.json is handled elsewhere without crashing vibe scan
+  }
+}
+
+function scanWorkspaceSupplyChainLockfiles(targetReal: string, findings: VibeFinding[]): void {
+  const pkgPath = path.join(targetReal, PACKAGE_JSON_NAME);
+  if (fs.existsSync(pkgPath) && fs.statSync(pkgPath).isFile()) {
+    scanPackageJsonDependencies(pkgPath, findings);
+    const hasJsLock = JS_LOCKFILES.some((lf) => fs.existsSync(path.join(targetReal, lf)));
+    if (!hasJsLock) {
+      addFinding(findings, {
+        ruleId: VIBE_RULE_QA,
+        severity: VIBE_SEVERITY_HIGH,
+        file: PACKAGE_JSON_NAME,
+        line: 1,
+        message:
+          'Ausencia de lockfile (pnpm-lock.yaml/package-lock.json/yarn.lock/bun.lock) en proyecto JS/TS (anti-slopsquatting)',
+      });
+    }
+  }
+  const pyPath = path.join(targetReal, 'pyproject.toml');
+  if (fs.existsSync(pyPath) && fs.statSync(pyPath).isFile()) {
+    const hasPyLock = PY_LOCKFILES.some((lf) => fs.existsSync(path.join(targetReal, lf)));
+    if (!hasPyLock) {
+      addFinding(findings, {
+        ruleId: VIBE_RULE_QA,
+        severity: VIBE_SEVERITY_HIGH,
+        file: 'pyproject.toml',
+        line: 1,
+        message:
+          'Ausencia de lockfile Python (uv.lock/poetry.lock/pdm.lock) en proyecto con pyproject.toml (anti-slopsquatting)',
+      });
+    }
+  }
+}
+
+function detectWorkspaceHasRlsSql(files: readonly string[]): boolean {
+  for (const fpath of files) {
+    if (path.extname(fpath) !== '.sql') continue;
+    try {
+      const content = fs.readFileSync(fpath, UTF8_ENCODING);
+      if (SQL_MULTI_TENANT_RE.test(content)) return true;
+    } catch {
+      // skip unreadable file
+    }
+  }
+  return false;
+}
+
 function scanPrototypeFiles(
   targetReal: string,
   emitDir: string | undefined,
@@ -966,6 +1247,7 @@ function scanPrototypeFiles(
   const envKeys = new Set<string>();
   const gitignorePatterns = readGitignorePatterns(targetReal);
   const { files, stats } = collectFiles(targetReal, emitDir);
+  const workspaceHasRls = detectWorkspaceHasRlsSql(files);
   let hasAnyTest = false;
   for (const fpath of files) {
     if (
@@ -974,6 +1256,7 @@ function scanPrototypeFiles(
         targetReal,
         gitignorePatterns,
         maxLines,
+        workspaceHasRls,
         findings,
         envKeys,
         stats,
@@ -982,6 +1265,7 @@ function scanPrototypeFiles(
       hasAnyTest = true;
     }
   }
+  scanWorkspaceSupplyChainLockfiles(targetReal, findings);
   if (!hasAnyTest) {
     addFinding(findings, {
       ruleId: VIBE_RULE_QA,

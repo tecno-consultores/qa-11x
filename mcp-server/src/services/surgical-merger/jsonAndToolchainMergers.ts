@@ -215,8 +215,60 @@ function normalizeYamlPkgKey(rawKey: string): string {
   return rawKey.replace(/^['"]|['"]$/g, '');
 }
 
+function appendCooldownPoliciesToPnpmWorkspace(
+  content: string,
+  exampleContent: string,
+  changes: string[]
+): string {
+  const lines = content.trimEnd().split(/\r?\n/);
+  const additions: string[] = [];
+  if (
+    /^minimumReleaseAge\s*:/m.test(exampleContent) &&
+    !/^minimumReleaseAge\s*:/m.test(content)
+  ) {
+    const m = /^minimumReleaseAge\s*:\s*(\d+)/m.exec(exampleContent);
+    const age = m?.[1] ?? '1440';
+    additions.push(`minimumReleaseAge: ${age}`);
+    changes.push(`Añadido minimumReleaseAge: ${age} (cooldown supply-chain 24h)`);
+  }
+  if (
+    /^minimumReleaseAgeExclude\s*:/m.test(exampleContent) &&
+    !/^minimumReleaseAgeExclude\s*:/m.test(content)
+  ) {
+    additions.push("minimumReleaseAgeExclude:\n  - '@sinfallas/*'");
+    changes.push("Añadido minimumReleaseAgeExclude: ['@sinfallas/*']");
+  }
+  if (additions.length === 0) {
+    return `${lines.join('\n')}\n`;
+  }
+  return `${additions.join('\n')}\n${lines.join('\n')}\n`;
+}
+
+function insertAllowBuildsLines(targetContent: string, missingLines: string[]): string {
+  const trimmed = targetContent.trimEnd();
+  if (missingLines.length === 0) return `${trimmed}\n`;
+  const targetLines = trimmed.split(/\r?\n/);
+  const headerIdx = targetLines.findIndex((line) => parseAllowBuildsHeaderLine(line).isHeader);
+  if (headerIdx === -1) {
+    return `${trimmed}\nallowBuilds:\n${missingLines.join('\n')}\n`;
+  }
+  if ((targetLines[headerIdx] ?? '').includes('{}')) {
+    targetLines[headerIdx] = 'allowBuilds:';
+  }
+  let insertAt = headerIdx + 1;
+  while (insertAt < targetLines.length) {
+    const candidateLine = targetLines[insertAt];
+    if (candidateLine === undefined || /^[A-Za-z0-9_.-]+:/.test(candidateLine)) {
+      break;
+    }
+    insertAt++;
+  }
+  targetLines.splice(insertAt, 0, ...missingLines);
+  return `${targetLines.join('\n')}\n`;
+}
+
 /**
- * Fusión quirúrgica e idempotente para pnpm-workspace.yaml (mapa booleano allowBuilds en pnpm 12+)
+ * Fusión quirúrgica e idempotente para pnpm-workspace.yaml (mapa booleano allowBuilds + cooldown 24h en pnpm 12+)
  */
 export function mergePnpmWorkspaceYamlContent(
   targetContent: string,
@@ -230,12 +282,9 @@ export function mergePnpmWorkspaceYamlContent(
   }
 
   const exampleEntries = extractAllowBuildsEntries(exampleContent);
-  if (exampleEntries.length === 0) {
-    return { merged: targetContent.trimEnd() + '\n', changes: [] };
-  }
-
-  const existingEntries = extractAllowBuildsEntries(targetContent);
-  const existingKeys = new Set(existingEntries.map(([k]) => normalizeYamlPkgKey(k)));
+  const existingKeys = new Set(
+    extractAllowBuildsEntries(targetContent).map(([k]) => normalizeYamlPkgKey(k))
+  );
   const missingLines: string[] = [];
   const changes: string[] = [];
 
@@ -247,33 +296,9 @@ export function mergePnpmWorkspaceYamlContent(
     }
   }
 
-  if (missingLines.length === 0) {
-    return { merged: targetContent.trimEnd() + '\n', changes: [] };
-  }
-
-  const targetLines = targetContent.trimEnd().split(/\r?\n/);
-  const headerIdx = targetLines.findIndex((line) => parseAllowBuildsHeaderLine(line).isHeader);
-  if (headerIdx === -1) {
-    return {
-      merged: `${targetContent.trimEnd()}\nallowBuilds:\n${missingLines.join('\n')}\n`,
-      changes,
-    };
-  }
-
-  if ((targetLines[headerIdx] ?? '').includes('{}')) {
-    targetLines[headerIdx] = 'allowBuilds:';
-  }
-
-  let insertAt = headerIdx + 1;
-  while (insertAt < targetLines.length) {
-    const candidateLine = targetLines[insertAt];
-    if (candidateLine === undefined || /^[A-Za-z0-9_.-]+:/.test(candidateLine)) {
-      break;
-    }
-    insertAt++;
-  }
-  targetLines.splice(insertAt, 0, ...missingLines);
-  return { merged: targetLines.join('\n') + '\n', changes };
+  const baseMerged = insertAllowBuildsLines(targetContent, missingLines);
+  const finalMerged = appendCooldownPoliciesToPnpmWorkspace(baseMerged, exampleContent, changes);
+  return { merged: finalMerged, changes };
 }
 
 function migrateSecurityRecommendedLegacy(

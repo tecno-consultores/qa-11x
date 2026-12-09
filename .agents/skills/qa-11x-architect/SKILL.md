@@ -6,7 +6,7 @@ description: >-
   controls, running ephemeral Docker QA, or certifying tasks before local commit.
 ---
 
-# Master QA-11X v3.18 Routing Orchestrator (`qa-11x-architect`)
+# Master QA-11X v3.19 Routing Orchestrator (`qa-11x-architect`)
 
 > **OUTPUT LANGUAGE & DYNAMIC MIRRORING (Spec 19):** Reply in user's prompt language; human docs/commits match `README.md`/`CHANGELOG.md` (`.agents/**` EN).
 
@@ -22,7 +22,7 @@ Read `.qa-11x.json` v3 (`tier: starter|standard|enterprise`; default `standard` 
 - **`MICRO_CHANGE` (`<=3` files, `<5` callers, `0` routes/ORM):** 3-line plan -> `inspect_ast_blast_radius` -> `QA-TEST-SYNC-01` + `run_ephemeral_qa` -> AST refresh -> `CHANGELOG.md` -> `certify_11x_gate` -> `clean_workspace_11x(dry_run=false)` -> local commit.
 - **`FULL_11X` (`>3` files, new API/UI/ORM/security, `MED`/`HIGH` blast):** `/plan`, `qa-11x-spec-driven` (`REQ-NNN` -> human approval -> `spec_path`), `session_flight_recorder` (`ACTIVE_TASK.md <=40L`), full pyramid + `QA-TEST-SYNC-01`, `verify_spec_conformance.py`, docs/Living Roadmap graduation, AST, `certify_11x_gate`, `clean_workspace_11x(dry_run=false)`, local commit.
 
-### 1.1. MCP Server `qa-11x` (`@sinfallas/mcp-qa-11x` v3.18.0 — 20 Tools + 13 Resources)
+### 1.1. MCP Server `qa-11x` (`@sinfallas/mcp-qa-11x` v3.19.0 — 20 Tools + 13 Resources)
 - **Discovery & AST:** `inspect_ast_blast_radius` (impact/hotspots), `inspect_project_config` (15 stacks, readiness, updates), `audit_test_pyramid_gaps` (L1–L13 + meta-gates), `analyze_ecosystem_specs` (zero-footprint multi-repo specs/DTOs, no vuln audit).
 - **Bootstrap & Governance:** `fetch_blueprint_bundle` (SHA-256 index, `include_content:false`), `bootstrap_or_merge_11x` (surgical `.example` merge), `init_or_append_agents_md` (Thin-Repo connector), `reconcile_agents_governance` (prunes local copies), `propose_skill_evolution_pr` (`soporte@tecnoconsultores.net`), `session_flight_recorder` (`0600` checkpoint + `ACTIVE_TASK.md`).
 - **Execution & Hygiene:** `run_ephemeral_qa` (`lint|unit|migration|integration|ci|parity|orphans|contracts|bdd|mutation|dast|e2e|perf|chaos|profile|all`, opt-in `expect_red`, auto-cleans L1 caches), `clean_workspace_11x` (3-level purge; L1 incl. `target/` build cache; preserves reports & Docker images).
@@ -43,7 +43,7 @@ Read `.qa-11x.json` v3 (`tier: starter|standard|enterprise`; default `standard` 
   4. **Anti-JSDOM, SSR & Dual Refresh:** Ban `position: fixed` footers (`UI-11X-01`), unguarded SSR browser globals (`QA-SSR-HYDRATION-01`), and unpinned Playwright images (`QA-PLAYWRIGHT-PIN-01`); pair WebSocket/timers (`clearInterval`) with **`[ 🔄 Refrescar ]`** (`?refresh=true`).
   5. **Surgical Merge & Thin-Repo:** Merge `.example` safely; zero local copies of global skills/rules (`reconcile-agents`).
   6. **Proportional BDD, Zero Orphans & `QA-TEST-SYNC-01`:** Dynamic `Idempotency-Key` UUIDs (`QA-KARATE-IDEMP`); `0` orphan UI/API; co-evolve unit/integration/BATS/Karate suites.
-  7. **22 STIG V6R5 & OWASP v4.2 Controls:** RLS `NOBYPASSRLS`+`after_begin` (`QA-PG17-RLS`), WORM `seq_num`+`pg_advisory_xact_lock`, Service RBAC+`ApprovalRequest`, AES-256-GCM, anti-SSRF, `NFKC`, anti-XXE, OSHP, Argon2id, CycloneDX SBOM, SHA-40 Actions (`SEC-CI-ACTION-REF`), Redis/KeyDB WebSocket Pub/Sub (`SEC-WS-PUBSUB-01`).
+  7. **22 STIG V6R5 & OWASP ASVS 5.0 Controls (45 Static Rules):** RLS `NOBYPASSRLS`+`after_begin`+`security_invoker` (`QA-PG17-RLS`), WORM `seq_num`+`pg_advisory_xact_lock`, Service RBAC+`ApprovalRequest`, AES-256-GCM, anti-SSRF, `NFKC`+Unicode Smuggling (`SEC-17`), anti-XXE, OSHP/`Sec-Fetch-Site`/Trusted Types, Argon2id/Passkeys L3, CycloneDX SBOM+OpenVEX, SHA-40+`zizmor` Actions (`SEC-CI-*`), RSC DAL (`SEC-RSC-01`), Mobile MASVS v2.1 (`SEC-MOB-01`), KeyDB WebSocket Pub/Sub (`SEC-WS-PUBSUB-01`).
   8. **RED Pre-Chaos:** Expose `/metrics` (`trace_id`) before load/chaos profiles.
   9. **Trimodal & 3-Phase Clock:** Test Virgin/Nominal/Degraded across 3 clock phases; AST blast-radius pre-edit + refresh post-edit.
   10. **Closure & `QA-GIT-GATE-01`:** Audits run `inspect_project_config` + `audit_test_pyramid_gaps` + `audit_security_stig_owasp` + `certify_11x_gate`. Keep `ACTIVE_TASK.md <=40L`, run `make sync-governance` + `make certify` + `clean_workspace_11x(dry_run=false)`, local commit (never `git push`), log escapes via `propose_skill_evolution_pr`.

@@ -33,7 +33,7 @@
 22. [Patrón 22: Cadena de Suministro (CycloneDX SBOM/CBOM), Firma de Artefactos y Threat Modeling como Código](#patrón-22-cadena-de-suministro-cyclonedx-sbomcbom-firma-de-artefactos-y-threat-modeling-como-código)
 * [Anexo Operativo: Prevención de Envenenamiento de Caché de Borde y Colisión MIME en Activos SPA (`UI-11X-03`)](#anexo-operativo-prevención-de-envenenamiento-de-caché-de-borde-y-colisión-mime-en-activos-spa-ui-11x-03)
 
-### 🧭 Mapa de Trazabilidad con el Auditor Estático (`audit_security_stig_owasp` — 39 Reglas: `SEC-01`..`SEC-16`, `QA-*`, `UI-11X-*`)
+### 🧭 Mapa de Trazabilidad con el Auditor Estático (`audit_security_stig_owasp` — 45 Reglas: `SEC-01`..`SEC-17`, `SEC-CI-*`, `SEC-RSC-01`, `SEC-MOB-01`, `QA-*`, `UI-11X-*`)
 
 | Regla MCP | Control / Vector Mitigado | Patrón Humano de Referencia |
 | :--- | :--- | :--- |
@@ -43,7 +43,7 @@
 | `SEC-04` | Entidades externas XML / XXE (`defusedxml` / `resolve_entities=False`) | Patrón 17 |
 | `SEC-05` | Canonicalización Unicode `NFKC` previa a validaciones | Patrón 16 |
 | `SEC-06` | XSS (`v-html` / `dangerouslySetInnerHTML`) y *Prototype Pollution* en frontend | Patrón 9 |
-| `SEC-07` | Exposición de Swagger / ReDoc / OpenAPI en `APP_ENV=production` | Patrón 12 |
+| `SEC-07` | Exposición de Swagger / ReDoc / OpenAPI en `APP_ENV=production`, comodines de Spring Boot Actuator (`*`/`env`/`heapdump`) y Go `http.ListenAndServe` sin `http.Server{ReadHeaderTimeout}` | Patrón 12 y `SECURITY.es.md` §4.13 |
 | `SEC-08` | Ausencia de cabeceras HTTP de seguridad (OWASP OSHP: HSTS, CSP, `nosniff`) | Patrón 20 |
 | `SEC-09` | Ejecución de scripts arbitrarios post-instalación npm (`.npmrc` `ignore-scripts=true`), uso obsoleto de `pnpm.onlyBuiltDependencies` en `pnpm 12+` o `plugin:security/recommended` sin `-legacy` en ESLint 8 | Patrón 13 y Patrón 22 |
 | `SEC-10` | Secretos, llaves privadas o tokens hardcodeados en código o logs | Patrón 18 y Patrón 19 |
@@ -53,14 +53,20 @@
 | `SEC-14` | Condición de carrera en cadena HMAC WORM ordenando por `created_at` sin `seq_num` + `pg_advisory_xact_lock` | Patrón 18 y `SECURITY.es.md` |
 | `SEC-15` | Reutilización de credenciales estáticas en smoke productivo sin secretos efímeros ni `docker exec -e` | Patrón 15 y `docs/02` §1.1 |
 | `SEC-16` | Asimetría de interceptores `401` y consumo no atómico de `challenge_id` en flujos Pre-Auth multi-etapa | Patrón 15 y `SECURITY.es.md` §4.20 |
+| `SEC-17` | Contrabando invisible Unicode Variation Selectors (`U+E0100..U+E01EF`, `U+FE00..U+FE0F`), Trojan Source BiDi (`U+202A..U+202E`, `U+2066..U+2069`), Unicode Tags y secretos en texto claro / `npx` sin fijar / tool-poisoning en `.mcp.json` | Patrón 16 y `SECURITY.es.md` §4.36 |
 | `QA-COV-01` | Supresión de `--cov` con `-o addopts=""`, ausencia de `COVERAGE_FILE=/tmp/.coverage` para Docker no-root o falta de `--import-mode=importlib` en `.unit.py`/`.int.py` | `docs/02` §1.1 y `TESTING.es.md` §1 |
 | `QA-MYPY-01` | Ausencia de verificación estricta de tipos (`mypy --strict`) en targets `qa-lint` de Makefiles Python/FastAPI | `docs/02` §1.1 y `TESTING.es.md` §1 |
 | `QA-KARATE-IDEMP` | Escenarios Karate BDD API mutables (`POST`/`PUT`/`PATCH`/`DELETE`) con UUID estático o sin `Idempotency-Key` dinámico | Patrón 11 y `docs/03` §6 |
-| `QA-PG17-RLS` | PostgreSQL 15–17+ `FORCE ROW LEVEL SECURITY`, rol `NOBYPASSRLS` no-root y paridad catálogo/fixtures RLS multi-transacción | Patrón 5 y `docs/02` §3.1 |
+| `QA-PG17-RLS` | PostgreSQL 15–17+ `FORCE ROW LEVEL SECURITY`, rol `NOBYPASSRLS` no-root, `pg_class` (`relkind IN ('r', 'p')`), `CREATE VIEW ... WITH (security_invoker = true)` y paridad RLS multi-transacción | Patrón 5 y `docs/02` §3.1, `SECURITY.es.md` §4.21 |
 | `QA-SMOKE-01` | Fuga OpenAPI/Swagger en producción o desincronización singleton en smoke test en proceso (`APSC-DV-002430`) | Patrón 12 y `SECURITY.es.md` |
 | `QA-HEALTH-01` | Caída en `unhealthy` de contenedores/workers por supervisores `asyncio` sin `task.exception()` o sondas `HEALTHCHECK` no probadas | `docs/02` §1.1 (Regla #9) y `SECURITY.es.md` §4.22 |
 | `QA-CLI-TTY-01` | Bloqueo indefinido en consola interactiva (`TTY`) de binarios duales CLI + Servidor MCP `stdio` sin verificar `isTTY` / `isatty()` | `docs/02` §1.1 (Regla #10) y `SECURITY.es.md` §4.23 |
 | `SEC-CI-ACTION-REF` | Referencias `uses:` en GitHub Actions sin fijación por commit SHA de 40 caracteres (ramas mutables o tags eliminados como `trivy-action@0.28.0`) | Patrón 22 y `SECURITY.es.md` §4.24 |
+| `SEC-CI-INJECT-01` | Inyección de plantilla no confiable `${{ github.event.* }}` directamente dentro de shells `run:` en GitHub Actions (equivalente `zizmor`) | Patrón 22 y `SECURITY.es.md` §4.37 |
+| `SEC-CI-PR-TARGET-01` | Workflow peligroso `pull_request_target` haciendo checkout de ramas head no confiables (`github.event.pull_request.head.sha`/`ref`) | Patrón 22 y `SECURITY.es.md` §4.37 |
+| `SEC-CI-ARTIPACKED-01` | Pasos `actions/checkout` sin `persist-credentials: false` (`MEDIUM`, bloqueante en tier `enterprise`) | Patrón 22 y `SECURITY.es.md` §4.37 |
+| `SEC-RSC-01` | React / Next.js Server Actions (`'use server'`) sin validación de esquema (`zod`/`valibot`/`arktype`) o verificación de sesión/autorización en servidor (`HEURISTIC`) | Patrón 1 y `SECURITY.es.md` §4.38 |
+| `SEC-MOB-01` | Malas configuraciones móviles / OWASP MASVS (`usesCleartextTraffic`, `NSAllowsArbitraryLoads`, Capacitor `cleartext`, WebView `setAllowFileAccessFromFileURLs`, secretos en `AsyncStorage`/`SharedPreferences`) | Patrón 19 y `SECURITY.es.md` §4.39 |
 | `QA-DOCKER-TTY-01` | Asignación de pseudo-TTY (`docker compose run` sin `-T`) en pipelines `CI=true` y despliegues Wrangler v4 sobre `read_only: true` sin `tmpfs` `noexec` en `.wrangler` o sin `--force` | `docs/02` §5.1 y `SECURITY.es.md` §4.25 |
 | `UI-11X-01` | `<footer>` fijo flotante robando viewport, `outline-none` sin `:focus-visible` y bajo contraste `text-white/30..50` (`WCAG 2.1 AA`, Anti-JSDOM) | `docs/02` §2 y `SECURITY.es.md` |
 | `UI-11X-02` | Fallbacks catch-all `else return 'MAINTENANCE'` en badges y fugas `setInterval` sin limpieza `clearInterval` | `docs/02` §1.1 y `SECURITY.es.md` |
@@ -70,7 +76,7 @@
 | `QA-CONTRACT-SDK-01` | Servidores MCP/JSON-RPC/ACP probados únicamente invocando handlers con `MagicMock` sin conectar el transporte/cliente real del SDK en proceso (oculta rupturas de firma como `mcp 1.x -> 2.x`) | `docs/02` §1.1 (Regla #11) y `SECURITY.es.md` §4.28 |
 | `QA-DOCKER-LOCK-01` | `Dockerfile` con lista manual de paquetes (`pip install ...`, `npm install <pkg>`) o `uv sync` sin `--frozen` en lugar de instalar desde el lockfile, más ausencia de smoke test sobre la imagen construida (`import`, `id -u != 0`, `401`) | `docs/02` §1.1 (Regla #11) y `SECURITY.es.md` §4.28 |
 | `QA-PLAYWRIGHT-PIN-01` | Desalineación o rango SemVer (`^`/`~`) entre `@playwright/test`/`playwright` en `package.json` e imagen `mcr.microsoft.com/playwright:vX.Y.Z` (o `:latest`) en Compose, además de protección Anti-SSRF DNS/IP (Patrón 4) y redacción de API keys (`SEC-10`) en `audit_pagespeed_insights.py` | `docs/02` §7, §9 y `SECURITY.es.md` §4.29 |
-| `QA-SSR-HYDRATION-01` | Ramificación DOM pre-hidratación (`v-if` o expresiones JSX/TSX fuera de `useEffect` sobre `localStorage`/`dataset.theme`) en apps SSR/SSG o ausencia de barrido Playwright dual `'light'`/`'dark'` con guardia `console`/`pageerror` (`/hydration/i`) | `docs/02` §7 y `SECURITY.es.md` §4.30 |
+| `QA-SSR-HYDRATION-01` | Ramificación DOM pre-hidratación (`v-if` o JSX/TSX condicional fuera de `useEffect` sobre `localStorage`/`dataset.theme`), fugas de estado SSR `ref()`/`reactive()` a nivel de módulo entre peticiones o falta de barrido Playwright dual `'light'`/`'dark'` | `docs/02` §7 y `SECURITY.es.md` §4.30 |
 | `QA-STRYKER-CFG-01` | Ausencia de `"ignoreStatic": true`, exclusiones `!src/**/*.{unit,spec,test}.*` en `mutate` o `"concurrency" > 4` excesivo en `stryker.conf.json(.example)` provocando OOM en contenedores (con shim `/tmp/qa-bin/ps` en `Makefile.example`) | `docs/02` §7.8 y `SECURITY.es.md` §4.31 |
 | `SEC-WS-PUBSUB-01` | Canales PubSub Redis/KeyDB en WebSockets sin aislamiento por `tenant_id` u omisión de `pubsub.aclose()`/`close()` garantizado en `finally:` agotando el pool en suites E2E | Patrón 2 y `SECURITY.es.md` §4.32 |
 | `QA-DOCKER-LOOP-01` | Políticas ilimitadas `restart: always|unless-stopped|on-failure` en Compose QA/test/deploy, `docker run` sin `--rm`, `up --wait` sin `--wait-timeout`, `compose build` paralelo sin `COMPOSE_PARALLEL_LIMIT=1` o `deploy*.sh` sin teardown de `docker-compose.qa.yml` | `docs/02` §5.1 y `SECURITY.es.md` §4.33 |
@@ -1140,7 +1146,7 @@ sha256sum --check sbom-backend.cdx.json.sha256
 
 ---
 
-## Anexo PHP 8.2–8.5 (`sinfallas/basephpcomposer`): Recetario de Seguridad DISA ASD STIG V6R5 + OWASP v4.2
+## Anexo PHP 8.2–8.5 (`sinfallas/basephpcomposer`): Recetario de Seguridad DISA ASD STIG V6R5 + OWASP ASVS 5.0
 
 En aplicaciones y APIs construidas sobre **PHP 8.2 a 8.5** utilizando la imagen base oficial multi-arquitectura (`amd64`/`arm64`) `sinfallas/basephpcomposer` (tags `8.2`, `8.3`, `8.4`, `8.5` y `latest`), se deben aplicar de forma innegociable los siguientes controles nativos:
 

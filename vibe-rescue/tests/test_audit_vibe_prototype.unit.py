@@ -648,3 +648,145 @@ def test_fastify_mutating_routes_vibe_type_003(tmp_path: Path) -> None:
     assert not any(f["file"] == "src/safe.ts" for f in findings)
 
 
+def test_v319_pg17_views_rsc_webhooks_and_supply_chain_rules(tmp_path: Path) -> None:
+    """REQ-005/REQ-006/REQ-007: PG17 views, RSC actions, webhooks y lockfiles."""
+    app = tmp_path / "v319_vibe"
+    (app / "sql").mkdir(parents=True)
+    (app / "src" / "actions").mkdir(parents=True)
+    (app / "src" / "webhooks").mkdir(parents=True)
+    (app / "tests").mkdir(parents=True)
+    (app / "tests" / "ok.unit.ts").write_text("export const ok = true;\n", "utf-8")
+
+    # PG17 views: unsafe vs security_invoker vs MATERIALIZED vs qa-11x-ignore
+    (app / "sql" / "views.sql").write_text(
+        "CREATE TABLE orders (id UUID PRIMARY KEY, tenant_id UUID NOT NULL);\n"
+        "ALTER TABLE orders ENABLE ROW LEVEL SECURITY;\n"
+        "ALTER TABLE orders FORCE ROW LEVEL SECURITY;\n"
+        "CREATE VIEW public.v_unsafe_orders AS SELECT * FROM orders;\n"
+        "CREATE VIEW public.v_safe_orders WITH (security_invoker = true) AS\n"
+        "  SELECT * FROM orders;\n"
+        "CREATE MATERIALIZED VIEW public.mv_totals AS SELECT count(*) FROM orders;\n"
+        "-- qa-11x-ignore QA-PG17-RLS: vista agregada publica\n"
+        "CREATE VIEW public.v_ignored AS SELECT 1;\n",
+        encoding="utf-8",
+    )
+
+    # React Server Actions: unsafe private vs pre-auth login vs hardened private
+    (app / "src" / "actions" / "unsafe.ts").write_text(
+        "'use server';\n"
+        "export async function deleteInvoice(id: string) {\n"
+        "  return db.invoices.delete(id);\n"
+        "}\n",
+        encoding="utf-8",
+    )
+    (app / "src" / "actions" / "login.ts").write_text(
+        "'use server';\n"
+        "import { z } from 'zod';\n"
+        "const S = z.object({ email: z.string().email() });\n"
+        "export async function loginAction(raw: unknown) {\n"
+        "  const input = S.safeParse(raw);\n"
+        "  return input.success;\n"
+        "}\n",
+        encoding="utf-8",
+    )
+    (app / "src" / "actions" / "safe.ts").write_text(
+        "'use server';\n"
+        "import { z } from 'zod';\n"
+        "const S = z.object({ id: z.string().uuid() });\n"
+        "export async function archiveOrder(raw: unknown) {\n"
+        "  const session = await getServerSession();\n"
+        "  if (!session) throw new Error('401');\n"
+        "  return S.parse(raw);\n"
+        "}\n",
+        encoding="utf-8",
+    )
+
+    # Webhooks: unsigned vs signed
+    (app / "src" / "webhooks" / "stripe.ts").write_text(
+        "app.post('/webhooks/stripe', async (req, res) => {\n"
+        "  const event = req.body;\n"
+        "  await processEvent(event);\n"
+        "  return res.json({ ok: true });\n"
+        "});\n",
+        encoding="utf-8",
+    )
+    (app / "src" / "webhooks" / "signed.ts").write_text(
+        "app.post('/webhooks/github', async (req, res) => {\n"
+        "  const sig = req.headers['x-hub-signature-256'];\n"
+        "  if (!crypto.timingSafeEqual(expected, Buffer.from(sig))) return 401;\n"
+        "  return res.json({ ok: true });\n"
+        "});\n",
+        encoding="utf-8",
+    )
+
+    # Supply chain: missing lockfile + wildcard dependency + pinned + non-string dep
+    (app / "package.json").write_text(
+        json.dumps(
+            {
+                "name": "vibe-demo",
+                "dependencies": {
+                    "zod": "latest",
+                    "lodash": "*",
+                    "react": "^19.0.0",
+                    "weird": 123,
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    (app / "pyproject.toml").write_text('[project]\nname = "demo"\n', encoding="utf-8")
+
+    rep = auditor.audit_prototype(app)
+    findings = rep["findings"]
+    assert any(
+        f["rule_id"] == "VIBE-RLS-002"
+        and "v_unsafe_orders" in f["message"]
+        and "security_invoker" in f["message"]
+        for f in findings
+    )
+    assert not any(
+        f["rule_id"] == "VIBE-RLS-002"
+        and any(k in f["message"] for k in ("v_safe_orders", "mv_totals", "v_ignored"))
+        for f in findings
+    )
+    assert any(
+        f["rule_id"] == "VIBE-TYPE-003" and f["file"] == "src/actions/unsafe.ts"
+        for f in findings
+    )
+    assert not any(
+        f["rule_id"] == "VIBE-TYPE-003"
+        and f["file"] in {"src/actions/login.ts", "src/actions/safe.ts"}
+        for f in findings
+    )
+    assert any(
+        f["rule_id"] == "VIBE-SEC-001" and f["file"] == "src/webhooks/stripe.ts"
+        for f in findings
+    )
+    assert not any(
+        f["rule_id"] == "VIBE-SEC-001" and f["file"] == "src/webhooks/signed.ts"
+        for f in findings
+    )
+    qa005 = [f for f in findings if f["rule_id"] == "VIBE-QA-005"]
+    assert any("lockfile" in f["message"].lower() for f in qa005)
+    assert any("pyproject.toml" in f["file"] for f in qa005)
+    assert any("latest" in f["message"] or "*" in f["message"] for f in qa005)
+    assert not any("react" in f["message"] for f in qa005)
+
+    # Edge cases: malformed package.json, non-dict package.json, unreadable SQL path
+    from _vibe_v319_rules import detect_workspace_has_rls_v319
+
+    assert detect_workspace_has_rls_v319([app / "does_not_exist.sql"]) is False
+    bad_pkg_app = tmp_path / "bad_pkg_app"
+    bad_pkg_app.mkdir()
+    (bad_pkg_app / "package.json").write_text("{broken-json", encoding="utf-8")
+    auditor.audit_prototype(bad_pkg_app)
+    (bad_pkg_app / "package.json").write_text("[]", encoding="utf-8")
+    auditor.audit_prototype(bad_pkg_app)
+
+    rls_sql = (_VIBE_DIR / "templates" / "rls_hardening.sql").read_text(
+        encoding="utf-8"
+    )
+    assert "c.relkind IN ('r', 'p')" in rls_sql
+
+
+

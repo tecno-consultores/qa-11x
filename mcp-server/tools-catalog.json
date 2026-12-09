@@ -1,0 +1,202 @@
+[
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "description": "Multi-project deep reverse-spec & integration analyzer (Zero-Footprint v2.1): discovers sibling projects across all 15 QA-11X stacks (incl. .NET/C#/EF Core/MAUI, Java Spring Boot, Go, Flutter/Dart, Rust), sequentially builds read-only (:ro) Graphify AST graphs into <outputDir>/.graphs/<slug>/, extracts HTTP endpoints + DTO/enum schemas + realtime/async jobs + AST E2E flows, conditionally generates OpenAPI 3.1 YAML contracts (<outputDir>/contracts/<slug>.openapi.yaml) when no static/runtime Swagger exists, correlates HTTP + shared DB tables + async/realtime channels into <outputDir>/ecosystem-impact.json and an offline interactive HTML explorer (<outputDir>/impact-explorer.html), detects 8 functional/AST inconsistency categories into <outputDir>/ecosystem-inventory.json, and pre-renders 00..05 skeletons strictly without vulnerability audits or writes inside source repos.",
+    "name": "analyze_ecosystem_specs"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "Statically audits project source code against 22 DISA ASD STIG V6R5 / OWASP ASVS 5.0 reference controls + 45 static scanner rules covering Anti-Silo QA/Healthcheck/TTY/CI/Contract/Docker/Loop-Containment/Playwright/SSR/Stryker/WS-PubSub/Suppression-Debt/UI/Unicode/RSC/Mobile patterns (including SEC-17, SEC-CI-INJECT-01, SEC-CI-PR-TARGET-01, SEC-CI-ARTIPACKED-01, SEC-RSC-01, SEC-MOB-01, QA-HEALTH-01, QA-CLI-TTY-01, QA-DOCKER-TTY-01, QA-DOCKER-LOOP-01, QA-CI-ESCAPE-01, QA-MAKE-CURDIR-01, QA-CONTRACT-SDK-01, QA-DOCKER-LOCK-01, QA-PLAYWRIGHT-PIN-01, QA-SSR-HYDRATION-01, QA-STRYKER-CFG-01, QA-IGNORE-EXPIRED, QA-IGNORE-NO-TRIGGER, SEC-WS-PUBSUB-01, and UI-11X-01..03).",
+    "name": "audit_security_stig_owasp"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "Audits existing project against the 13 layers of the 11X pyramid, reporting uncovered files/endpoints and a prioritized rescue plan.",
+    "name": "audit_test_pyramid_gaps"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "description": "Audits and hardens vibe-coded prototypes (Bolt.new, Lovable, v0, Replit Agent) under the 5-stage QA-11X protocol (VIBE-SEC-001..VIBE-QA-005), with secret redaction, PostgreSQL 15-17+ RLS template, and optional non-destructive dryRun=false emission.",
+    "name": "audit_vibe_prototype"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true,
+      "readOnlyHint": false
+    },
+    "description": "Surgically injects or merges 11X quality standard templates without altering existing production dependencies or code (dry_run default true).",
+    "name": "bootstrap_or_merge_11x"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true,
+      "readOnlyHint": false
+    },
+    "description": "Executes 11X certification gates (secrets, JSON, orphan UI/API, ORM parity, fresh lint+unit evidence, STIG + external SARIF audit, docs) and checks version/skill update status before local git commit.",
+    "name": "certify_11x_gate"
+  },
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "description": "Audits or executes 3-level workspace sanitation: removes Level-1 technical caches, workspace status=restarting/exited/dead containers (found_containers/removed_containers), and orphan Compose networks while preserving human-readable logs/reports by default (unless include_reports or deep_prune is true) and never deleting Docker images (dry_run default).",
+    "name": "clean_workspace_11x"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true,
+      "readOnlyHint": true
+    },
+    "description": "Evaluates agentic trajectories and RAG outputs in deterministic offline mode (AST order, QA-GIT-GATE-01, promptGuard, compilation/regeneration rates, hallucination < 0.05; supports native rawTrace adapters for LangChain, LangGraph, LlamaIndex, CrewAI, and AutoGen) or ephemeral Docker live mode.",
+    "name": "evaluate_agent_trajectory"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "Evaluates the multi-signal GO/NO_GO release readiness gate combining JUnit XML results (with anti-XXE defense), observability telemetry, and QA defects.",
+    "name": "evaluate_release_gate"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true,
+      "readOnlyHint": true
+    },
+    "description": "Downloads on-demand blueprint templates and scripts for the requested stack with SHA-256 validation.",
+    "name": "fetch_blueprint_bundle"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "description": "Creates AGENTS.md or additively injects the QA 11X connector block with dynamic language policy, optional tier confirmation, and contextual governance doc templates without overwriting existing content.",
+    "name": "init_or_append_agents_md"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "Queries the AST knowledge graph (graphify-out/graph.json) for code/architecture Q&A and pre-refactoring blast-radius analysis.",
+    "name": "inspect_ast_blast_radius"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true,
+      "readOnlyHint": true
+    },
+    "description": "Audits user project directory, detecting stacks, strict linter flags, missing 11X files, and QA 11X version/skill update availability.",
+    "name": "inspect_project_config"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": true,
+      "readOnlyHint": false
+    },
+    "description": "Generates a Dual-Consumer improvement email template ready to send to soporte@tecnoconsultores.net (primary channel; never sends email from MCP) plus local proposal file and optional GitHub URL/gh CLI secondary channel.",
+    "name": "propose_skill_evolution_pr"
+  },
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "description": "Reconciles .agents/ governance rules in consumer projects: creates backup, prunes promoted duplicates, and extracts domain rules (dry_run default true).",
+    "name": "reconcile_agents_governance"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true,
+      "readOnlyHint": false
+    },
+    "description": "Safely runs a Makefile QA target (lint, unit, bdd, e2e, perf, chaos, profile, all) inside ephemeral Docker containers (Rule Zero) with atomic cross-process FIFO slot serialization (QA_MAX_CONCURRENT_CONTAINERS=1, COMPOSE_PARALLEL_LIMIT=1), passive Linux RAM/thermal guards (exit_code=75 exempt from BREAKER-42), TDD RED-phase verification (expect_red), automatic Level-1 technical cache cleanup on PASSED (auto_clean_caches, preserving human reports and Docker images), pre-flight CrashLoop detection/remediation, guaranteed Compose teardown on timeout/abort, and token-saving log parsers.",
+    "name": "run_ephemeral_qa"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true,
+      "readOnlyHint": true
+    },
+    "description": "Audits Promptfoo configurations against OWASP LLM Top 10 (prompt-injection, jailbreak, pii, rbac, excessive-agency), checks for literal secrets, and runs synthetic promptGuard probes offline or Promptfoo eval in ephemeral Docker.",
+    "name": "run_llm_red_team"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "description": "Atomic Flight Recorder (QA-11X): saves, recovers (with live Git diff/status cross-check), or clears session state in .agents/.cache/session_checkpoint.json (0600) and deterministically projects <=40-line Spanish .agents/ACTIVE_TASK.md.",
+    "name": "session_flight_recorder"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": true,
+      "readOnlyHint": false
+    },
+    "description": "Synchronizes bidirectional Zero-Infra traceability (inventory, push-results, pull-stories) with Jira, Zephyr Scale, Xray, and GitHub Issues using dry-run mode by default, anti-SSRF validation, and promptGuard sanitization.",
+    "name": "sync_enterprise_tms"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "Validates FINOS CALM architecture models for structural, referential, and mandatory 7 QA-11X security control compliance.",
+    "name": "validate_calm_architecture"
+  }
+]

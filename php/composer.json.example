@@ -31,6 +31,9 @@
     "vimeo/psalm": "^6.0"
   },
   "config": {
+    "audit": {
+      "block-insecure": true
+    },
     "optimize-autoloader": true,
     "preferred-install": "dist",
     "sort-packages": true,
@@ -45,7 +48,7 @@
     "qa:cs": "php-cs-fixer fix --dry-run --diff --using-cache=no --config=.php-cs-fixer.dist.php",
     "qa:phpstan": "phpstan analyse --memory-limit=1G --no-progress",
     "qa:psalm": "psalm --no-progress --taint-analysis",
-    "qa:audit": "@composer audit --format=json",
+    "qa:audit": "@composer audit --locked --format=json",
     "qa:lint": [
       "@qa:cs",
       "@qa:phpstan",

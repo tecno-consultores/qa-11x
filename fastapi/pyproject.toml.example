@@ -1,6 +1,6 @@
 [project]
 name = "fastapi-qa-blueprint"
-version = "3.18.0"
+version = "3.19.0"
 description = "Plantilla base para APIs en FastAPI con auditoría profunda, mocking, profiling y BDD"
 requires-python = ">=3.12"
 dependencies = [
@@ -77,13 +77,17 @@ markers = [
     "integration: Pruebas internas que requieren conexión a internet o bases de datos (deseleccionar con '-m \"not integration\"')",
 ]
 
+[tool.uv]
+# Cooldown anti-supply-chain de 24h (compatible con uv lock --exclude-newer "24 hours")
+exclude-newer = "24 hours"
+
 [tool.ruff]
 line-length = 88
 target-version = "py312"
 src = ["src"]
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "I", "B", "C901", "PLR0911", "PLR0913"]
+select = ["E", "F", "W", "I", "B", "C901", "PLR0911", "PLR0913", "ASYNC", "PIE", "RUF"]
 ignore = ["B008", "E501"]
 
 [tool.ruff.lint.mccabe]

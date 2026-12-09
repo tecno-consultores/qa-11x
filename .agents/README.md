@@ -17,7 +17,7 @@ This directory implements the portable, open agent-governance layout across Goog
 ├── ACTIVE_TASK.md.example                            # Compact <= 40-line task projection template
 ├── rules/                                            # Enforced behavioral directives (8 canonical global files)
 │   ├── mandatory_qa_pyramid_and_doc_sync.md          # Multi-layer test pyramid, Anti-Silo cross-module propagation & doc sync
-│   ├── secure_development_and_testing_guidelines.md  # DISA ASD STIG V6R5 + OWASP v4.2: Anti-Mock, PG17 RLS, sessions, NFKC, XXE, WORM audit, SBOM & visual geometry
+│   ├── secure_development_and_testing_guidelines.md  # DISA ASD STIG V6R5 + OWASP ASVS 5.0: Anti-Mock, PG17 RLS, sessions, NFKC, XXE, WORM audit, SBOM & visual geometry
 │   ├── frontend_parity_and_closure.md                # Terminal-UI parity, mutable operational tables, Dual Refresh ([ 🔄 Refrescar ]) & closure protocol
 │   ├── continuous_agent_evolution.md                 # Autonomous .agents/ evolution & consumer domain-rule isolation (domain_*.md)
 │   ├── anti_regression_and_side_effects_guardrail.md # Anti-regression guardrails, AST blast-radius checks & BREAKER-42 protocol
@@ -29,7 +29,7 @@ This directory implements the portable, open agent-governance layout across Goog
 ├── skills/                                           # Domain playbooks & progressive-disclosure skills (13 modular skills)
 │   ├── qa-11x-architect/                             # Master orchestrator: 13 layers, 10 laws, 11 UAT Anti-Blindness rules & 10 references/
 │   ├── qa-11x-docker-certifier/                      # Ephemeral Docker Rule Zero certification (>=95% coverage)
-│   ├── qa-11x-devsecops-hardener/                    # DISA ASD STIG V6R5 & OWASP v4.2 hardening (22 ref controls / 39 scanner rules)
+│   ├── qa-11x-devsecops-hardener/                    # DISA ASD STIG V6R5 & OWASP ASVS 5.0 hardening (22 ref controls / 45 scanner rules)
 │   ├── qa-11x-systematic-debugging/                  # 4-phase deterministic root-cause debugging (Rule Zero + AST Blast Radius)
 │   ├── qa-11x-screenplay-builder/                    # Proportional Screenplay E2E pattern, Anti-JSDOM & 3-phase temporal assertions
 │   ├── qa-11x-llm-evaluator/                         # Dual-mode LLM, RAG, voice & OWASP LLM Top 10 red-team evaluation
@@ -82,7 +82,7 @@ This directory implements the portable, open agent-governance layout across Goog
 1. **Context-Window Token Economy (~35% Token Savings):**
    - BPE tokenizers split Spanish inflectional suffixes and conjugations into significantly more sub-tokens than compact technical English. Keeping `.agents/**` monolingual in technical English maximizes context capacity for source code, schemas, and traces while eliminating dual-language rule drift.
 2. **Lower Latency & Higher Normative Precision:**
-   - Security and engineering standards (RFCs, DISA ASD STIG V6R5, OWASP v4.2 / ASVS / API Top 10 / OSHP / CycloneDX, CIS Benchmarks, PostgreSQL RLS, FIPS 140-3 AES-256-GCM, WCAG 2.1 AA) align with peak semantic precision in technical English.
+   - Security and engineering standards (RFCs, DISA ASD STIG V6R5, OWASP ASVS 5.0 / API Top 10 / OSHP / CycloneDX, CIS Benchmarks, PostgreSQL RLS, FIPS 140-3 AES-256-GCM, WCAG 2.1 AA) align with peak semantic precision in technical English.
 3. **Intentional Spanish CLI Diagnostics in `.agents/scripts/*`:**
    - Terminal `stdout`/`stderr` diagnostic messages, error tables, and projected `.agents/ACTIVE_TASK.md` / `PR_VERDICT.md` human operator summaries emitted by `.agents/scripts/*.{py,sh}` (e.g., `certify_task_completion.sh`, `verify_docs_invariants.py`, `verify_roadmap_consistency.py`, `checkpoint_ctl.py`) remain **intentionally in Spanish**. Because LLMs only inspect script failures on demand (`Pass-Quiet / Fail-Verbose`), keeping operator CLI diagnostics in Spanish preserves operator ergonomics with zero prompt-bloat penalty.
 4. **Dynamic Output Language Mirroring:**

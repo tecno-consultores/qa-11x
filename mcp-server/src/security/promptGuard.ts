@@ -69,9 +69,13 @@ const MIN_DECODED_BYTES = 8;
 const INVISIBLE_CODEPOINT_RANGES: ReadonlyArray<readonly [number, number]> = [
   [0x200b, 0x200f],
   [0x202a, 0x202e],
-  [0x2060, 0x206f],
+  [0x2060, 0x2065],
+  [0x2066, 0x2069],
+  [0x206a, 0x206f],
+  [0xfe00, 0xfe0f],
   [0xfeff, 0xfeff],
   [0xe0000, 0xe007f],
+  [0xe0100, 0xe01ef],
 ];
 
 const INSTRUCTION_OVERRIDE_EN_RE =
@@ -251,6 +255,45 @@ function extractUnicodeTagAscii(raw: string): string {
     }
   }
   return decoded.join('');
+}
+
+function decodeCleanUtf8Bytes(bytes: readonly number[]): string {
+  if (bytes.length === 0) {
+    return '';
+  }
+  const rawUtf8 = Buffer.from(bytes).toString('utf8');
+  const kept: string[] = [];
+  for (const ch of rawUtf8) {
+    const cp = ch.codePointAt(0) ?? 0;
+    if (cp !== 0xfffd && !isDisallowedControlChar(cp)) {
+      kept.push(ch);
+    }
+  }
+  return normalizeAndStripInvisible(kept.join(''));
+}
+
+export function extractVariationSelectorBytes(raw: string): string {
+  const bytes: number[] = [];
+  for (const ch of raw) {
+    const cp = ch.codePointAt(0) ?? 0;
+    if (cp >= 0xe0100 && cp <= 0xe01ef) {
+      bytes.push(cp - 0xe0100);
+    }
+  }
+  return decodeCleanUtf8Bytes(bytes);
+}
+
+function extractSneakyVariationSelectorBytes(raw: string): string {
+  const bytes: number[] = [];
+  for (const ch of raw) {
+    const cp = ch.codePointAt(0) ?? 0;
+    if (cp >= 0xfe00 && cp <= 0xfe0f) {
+      bytes.push(cp - 0xfe00);
+    } else if (cp >= 0xe0100 && cp <= 0xe01ef) {
+      bytes.push(cp - 0xe0100 + 16);
+    }
+  }
+  return bytes.length >= 4 ? decodeCleanUtf8Bytes(bytes) : '';
 }
 
 function collapseHorizontalWhitespace(text: string): string {
@@ -526,6 +569,22 @@ function collectRuleMatches(
   return totalWeight;
 }
 
+function inspectHiddenChannel(
+  channelText: string,
+  matchedSet: Set<string>,
+  currentWeight: number
+): number {
+  if (channelText.length === 0) {
+    return currentWeight;
+  }
+  let totalWeight = collectRuleMatches(channelText, matchedSet, currentWeight);
+  if (!matchedSet.has(RULE_ENCODED_EVASION) && hasEncodedInjectionPayload(channelText)) {
+    matchedSet.add(RULE_ENCODED_EVASION);
+    totalWeight += 0.95;
+  }
+  return totalWeight;
+}
+
 export function inspectPromptSafety(
   text: string,
   options?: PromptGuardOptions
@@ -538,12 +597,15 @@ export function inspectPromptSafety(
   const matchedSet = new Set<string>();
   let totalWeight = collectRuleMatches(normalizedText, matchedSet, 0);
 
-  const tagText = extractUnicodeTagAscii(text);
-  if (tagText.length > 0) {
-    totalWeight = collectRuleMatches(tagText, matchedSet, totalWeight);
-  }
+  totalWeight = inspectHiddenChannel(extractUnicodeTagAscii(text), matchedSet, totalWeight);
+  totalWeight = inspectHiddenChannel(extractVariationSelectorBytes(text), matchedSet, totalWeight);
+  totalWeight = inspectHiddenChannel(
+    extractSneakyVariationSelectorBytes(text),
+    matchedSet,
+    totalWeight
+  );
 
-  if (hasEncodedInjectionPayload(normalizedText)) {
+  if (!matchedSet.has(RULE_ENCODED_EVASION) && hasEncodedInjectionPayload(normalizedText)) {
     matchedSet.add(RULE_ENCODED_EVASION);
     totalWeight += 0.95;
   }

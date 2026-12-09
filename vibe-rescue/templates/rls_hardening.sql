@@ -79,7 +79,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE tenant_records TO app_runtime_user
 -- SELECT n.nspname, c.relname, c.relrowsecurity, c.relforcerowsecurity
 -- FROM pg_catalog.pg_class c
 -- JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
--- WHERE n.nspname = 'public' AND c.relkind = 'r' AND c.relname = 'tenant_records';
+-- WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND c.relname = 'tenant_records';
 
 -- ============================================================================
 -- 4. Funcion Pre-Auth Segura (SECURITY DEFINER) y Cadena WORM Inmutable (SEC-14)

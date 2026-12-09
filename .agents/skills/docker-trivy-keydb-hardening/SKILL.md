@@ -100,3 +100,16 @@ When deploying cache, rate-limiting, idempotency locks (`idemp:{tenant_id}:{user
       timeout: 3s
       retries: 5
   ```
+
+### KeyDB / Valkey ACL Hardening (`user default off`, OWASP ASVS 5.0)
+- For staging/production caches, mount a read-only `users.acl` (`0400`) disabling the anonymous `default` account and granting least-privilege prefixes to named service users:
+  ```text
+  # users.acl (mounted :ro at /etc/keydb/users.acl with --aclfile /etc/keydb/users.acl)
+  user default off
+  user app_worker on >${KEYDB_APP_PASSWORD} ~idemp:* ~session:* ~ws:* &ws:* +@read +@write +@pubsub -@admin -@dangerous
+  user healthcheck on >${KEYDB_HC_PASSWORD} -@all +ping
+  ```
+
+### OpenVEX Suppressions & SLSA / Cosign OIDC Provenance
+- Prefer versioned **OpenVEX** documents (`.openvex.json` with `status: not_affected` + `justification`) over broad `.trivyignore` lines; `./scripts/auditar-infra.sh` automatically hashes `.openvex.json` into its SHA-256 cache key and passes `--vex .openvex.json` to `trivy fs`.
+- Sign release images with keyless **Cosign OIDC** (`cosign sign --yes <image>@sha256:<digest>`) and emit npm **SLSA provenance** (`npm publish --provenance`) automatically in `./scripts/publicar-mcp.sh` whenever `ACTIONS_ID_TOKEN_REQUEST_URL` is present.
