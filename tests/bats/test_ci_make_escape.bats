@@ -644,7 +644,18 @@ EOF
     assert_success
     run sh -c 'make -C "'"${REPO_ROOT}"'" -n test-ai-offline | /bin/sh -n'
     assert_success
+    run sh -c 'make -C "'"${REPO_ROOT}"'" -n test-meta-qa | /bin/sh -n'
+    assert_success
   fi
+}
+
+@test "Makefile test-meta-qa ejecuta la suite unitaria de vibe-rescue junto a --cov=vibe-rescue" {
+  local recipe
+  recipe="$(awk '/^test-meta-qa:/,/^$/' "${REPO_ROOT}/Makefile")"
+  [[ "${recipe}" == *"--cov=vibe-rescue"* ]]
+  [[ "${recipe}" == *"tests/meta_qa/test_antipattern_linter.py"* ]]
+  [[ "${recipe}" == *"tests/meta_qa/test_governance_scripts.py"* ]]
+  [[ "${recipe}" == *"vibe-rescue/tests/test_audit_vibe_prototype.unit.py"* ]]
 }
 
 @test "auditar-infra.sh: usa shasum -a 256 cuando sha256sum no esta disponible" {

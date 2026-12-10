@@ -183,7 +183,7 @@ pr-verdict:
 	fi
 
 test-meta-qa:
-	@cmd='ruff check --select E,F,W,I,UP,B,C901,FLY --config "lint.mccabe.max-complexity=5" .agents/scripts scripts tests vibe-rescue && MYPYPATH=.agents/scripts:ai-evals:vibe-rescue mypy --strict --cache-dir=/tmp/mypy .agents/scripts/*.py scripts/*.py tests/*.unit.py tests/meta_qa/*.py tests/evals/*.py vibe-rescue/*.py vibe-rescue/tests/*.py && PYTHONPATH=.agents/scripts:vibe-rescue pytest --cov=lint_test_antipatterns --cov=select_tests_by_blast_radius --cov=audit_pagespeed_insights --cov=vibe-rescue --cov-branch --cov-fail-under=95 --cov-report=term-missing tests/meta_qa/test_antipattern_linter.py tests/meta_qa/test_governance_scripts.py -q'; \
+	@cmd='ruff check --select E,F,W,I,UP,B,C901,FLY --config "lint.mccabe.max-complexity=5" .agents/scripts scripts tests vibe-rescue && MYPYPATH=.agents/scripts:ai-evals:vibe-rescue mypy --strict --cache-dir=/tmp/mypy .agents/scripts/*.py scripts/*.py tests/*.unit.py tests/meta_qa/*.py tests/evals/*.py vibe-rescue/*.py vibe-rescue/tests/*.py && PYTHONPATH=.agents/scripts:vibe-rescue pytest --cov=lint_test_antipatterns --cov=select_tests_by_blast_radius --cov=audit_pagespeed_insights --cov=vibe-rescue --cov-branch --cov-fail-under=95 --cov-report=term-missing tests/meta_qa/test_antipattern_linter.py tests/meta_qa/test_governance_scripts.py vibe-rescue/tests/test_audit_vibe_prototype.unit.py -q'; \
 	if [ -f /.dockerenv ] && ! command -v docker >/dev/null 2>&1; then \
 		if ! out=$$(PYTHONDONTWRITEBYTECODE=1 RUFF_CACHE_DIR=/tmp/ruff-cache COVERAGE_FILE=/tmp/.coverage UV_CACHE_DIR=/tmp/uv-cache sh -c "$$cmd" 2>&1); then \
 			printf '%s\n' "$$out" >&2; \

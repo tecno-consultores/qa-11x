@@ -8,6 +8,9 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 
 ## [Unreleased]
 
+### Corregido
+* **Paridad de Cobertura Vibe-Rescue en CI `test-meta-qa` (`Makefile`, `tests/bats/test_ci_make_escape.bats`):** Incluido `vibe-rescue/tests/test_audit_vibe_prototype.unit.py` en la invocación de una pasada de `pytest` dentro de `make test-meta-qa` junto a `--cov=vibe-rescue` (restaurando la cobertura de ramas de `84.58%` a `98.62%` tras la extracción de `_vibe_parsers.py` y `_vibe_v319_rules.py`) y añadida guardia de regresión en BATS.
+
 ---
 
 ## [3.19.0] - 2026-12-10

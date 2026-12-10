@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+### Fixed
+* **CI `test-meta-qa` Vibe-Rescue Coverage Parity (`Makefile`, `tests/bats/test_ci_make_escape.bats`):** Included `vibe-rescue/tests/test_audit_vibe_prototype.unit.py` in the single-pass `make test-meta-qa` pytest invocation alongside `--cov=vibe-rescue` (restoring branch coverage from `84.58%` to `98.62%` after extracting `_vibe_parsers.py` and `_vibe_v319_rules.py`) and added a BATS regression guard.
+
 ---
 
 ## [3.19.0] - 2026-12-10
