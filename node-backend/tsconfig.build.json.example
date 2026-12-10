@@ -6,7 +6,8 @@
     "noEmit": false,
     "rewriteRelativeImportExtensions": true,
     "declaration": true,
-    "sourceMap": true
+    "sourceMap": true,
+    "types": ["node"]
   },
   "include": ["src/**/*"],
   "exclude": ["tests/**/*", "**/*.test.*", "**/*.spec.*", "**/*.unit.*"]

@@ -1,4 +1,4 @@
-.PHONY: qa-lint qa-unit qa-migration qa-integration qa-mutation qa-bdd qa-dast qa-load qa-sbom qa-ci certify qa-all clean-cache down-caches clean qa-clean
+.PHONY: qa-lint qa-unit qa-migration qa-integration qa-mutation qa-bdd qa-dast qa-load qa-perf qa-sbom qa-ci certify qa-all clean-cache down-caches clean qa-clean
 
 # ==============================================================================
 # MAKEFILE QA GO 1.26/1.27 (ESTÁNDAR CORPORATIVO 11X)
@@ -7,6 +7,7 @@
 COMPOSE_FILE ?= docker-compose.qa.yml
 SERVICE_NAME ?= qa-go
 PROJECT_DIR ?= $(CURDIR)
+PYTHON_QA_IMAGE = sinfallas/base-python-uv:3.15@sha256:74c174a5e7f7eaa76a37f76e299ef0262e072e2c892b15fd4b4273c6f7a6175d
 QA_UID ?= $(shell id -u)
 QA_GID ?= $(shell id -g)
 QA_OFFLINE ?= 0
@@ -15,12 +16,16 @@ export QA_UID QA_GID QA_OFFLINE
 
 GO_DOWNLOAD := $(if $(filter 1 true,$(QA_OFFLINE)),true,go mod download)
 GO_VULN_CMD := $(if $(filter 1 true,$(QA_OFFLINE)),true,govulncheck ./...)
+GO_OFFLINE_ENV := $(if $(filter 1 true,$(QA_OFFLINE)),GOPROXY=off,)
 
 qa-lint:
-	@echo "🔍 [11X Go] Ejecutando go vet -mod=readonly, golangci-lint v2 (gosec/cyclop<=5/gocognit<=15) y govulncheck..."
+	@echo "🔍 [11X Go] Ejecutando gofmt, go vet -mod=readonly, golangci-lint v2 (gosec/cyclop<=5/gocognit<=15) y govulncheck..."
 	@[ ! -x ./scripts/verificar-secretos.sh ] || ./scripts/verificar-secretos.sh
 	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) bash -euo pipefail -c '\
 		$(GO_DOWNLOAD) && \
+		fmt_out="$$(gofmt -l .)" && \
+		if [ -n "$$fmt_out" ]; then printf "❌ Archivos Go sin gofmt:\n%s\n" "$$fmt_out" >&2; exit 1; fi && \
+		( [ ! -f .golangci.yml ] || golangci-lint fmt --diff ./... ) && \
 		go vet -mod=readonly ./... && \
 		golangci-lint run --modules-download-mode=readonly ./... && \
 		$(GO_VULN_CMD)'
@@ -39,18 +44,27 @@ qa-unit:
 		awk -v cov="$$total" -v min_cov="$(MIN_COV)" "BEGIN { if (cov + 0 < min_cov + 0) { printf \"❌ Coverage: %.2f%% (< %s%%)\\n\", cov, min_cov; exit 1 } printf \"✔ Coverage: %.2f%% (>= %s%%)\\n\", cov, min_cov }"'
 
 qa-migration:
-	@echo "🗄️ [11X Go] Verificando migraciones goose / golang-migrate / sqlc contra PostgreSQL 17..."
-	@bash -c 'trap "docker compose --project-directory \"$(PROJECT_DIR)\" -f \"$(COMPOSE_FILE)\" down --remove-orphans >/dev/null 2>&1 || true" EXIT; \
+	@echo "🗄️ [11X Go] Verificando migraciones goose / golang-migrate / sqlc y FORCE RLS contra PostgreSQL 17..."
+	@if [ -f .agents/scripts/verify_alembic_orm_parity.py ]; then \
+		docker run --rm --restart=no --network none --cap-drop=ALL --cpus=1.0 --memory=512m --pids-limit=128 --security-opt=no-new-privileges:true -u "$(QA_UID):$(QA_GID)" -e HOME=/tmp -e PYTHONDONTWRITEBYTECODE=1 -v "$(PROJECT_DIR):/app:ro" -w /app $(PYTHON_QA_IMAGE) python3 .agents/scripts/verify_alembic_orm_parity.py; \
+	fi
+	@bash -c 'set -euo pipefail; trap "docker compose --project-directory \"$(PROJECT_DIR)\" -f \"$(COMPOSE_FILE)\" down --remove-orphans >/dev/null 2>&1 || true" EXIT; \
 		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" up -d --wait --wait-timeout 60 postgres && \
 		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) bash -euo pipefail -c "\
-			if [ -f sqlc.yaml ] || [ -f sqlc.yml ]; then sqlc compile; fi; \
+			ran=0; \
+			if [ -f sqlc.yaml ] || [ -f sqlc.yml ]; then sqlc compile; ran=1; fi; \
 			if [ -d migrations ]; then \
 				if ls migrations/*.up.sql >/dev/null 2>&1; then \
 					migrate -path migrations -database \"\$$MIGRATION_DATABASE_URL\" up; \
 				else \
 					goose -dir migrations postgres \"\$$MIGRATION_DATABASE_URL\" up; \
 				fi; \
-			fi"'
+				ran=1; \
+			fi; \
+			if [ \"\$$ran\" -eq 0 ]; then \
+				echo \"⚠️ [SKIPPED] Sin sqlc.yaml ni migrations/; migración Go omitida.\"; \
+			fi" && \
+		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" exec -T postgres psql -v ON_ERROR_STOP=1 -U qa_user -d qa_db -c "DO \$$rls\$$ DECLARE u int; BEGIN SELECT COUNT(*) INTO u FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = '\''public'\'' AND ((c.relkind IN ('\''r'\'', '\''p'\'') AND c.relname NOT IN ('\''goose_db_version'\'', '\''schema_migrations'\'') AND (NOT c.relrowsecurity OR NOT c.relforcerowsecurity)) OR (c.relkind = '\''v'\'' AND NOT (COALESCE(c.reloptions, ARRAY[]::text[]) @> ARRAY['\''security_invoker=true'\'']))); IF u > 0 THEN RAISE EXCEPTION '\''[RLS] % tablas sin FORCE ROW LEVEL SECURITY o vistas sin security_invoker=true'\'', u; END IF; END \$$rls\$$;"'
 
 qa-integration:
 	@echo "🔗 [11X Go] Ejecutando pruebas de integración reales (-tags=integration) contra PostgreSQL 17 + KeyDB..."
@@ -68,16 +82,17 @@ qa-mutation:
 
 qa-bdd:
 	@echo "📚 [11X Go] Ejecutando pruebas BDD de caja negra (Karate Labs API)..."
+	@mkdir -p "$(PROJECT_DIR)/target/karate-reports"
 	@bash -c 'trap "docker compose --project-directory \"$(PROJECT_DIR)\" -f \"$(COMPOSE_FILE)\" down --remove-orphans >/dev/null 2>&1 || true" EXIT; \
 		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" up -d --wait --wait-timeout 60 postgres keydb api && \
-		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T karatelabs mvn -B clean test'
+		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" karatelabs sh -c "rm -rf /app/target/karate-reports/* 2>/dev/null || true; case \"\$${QA_OFFLINE:-0}\" in 1|true) exec mvn -B -o test;; *) exec mvn -B test;; esac"'
 
 qa-dast:
 	@echo "🛡️ [11X Go] Ejecutando DAST (OWASP ZAP)..."
 	@mkdir -p "$(PROJECT_DIR)/reports"
 	@bash -c 'trap "docker compose --project-directory \"$(PROJECT_DIR)\" -f \"$(COMPOSE_FILE)\" down --remove-orphans >/dev/null 2>&1 || true" EXIT; \
 		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" up -d --wait --wait-timeout 60 postgres keydb api && \
-		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" zap sh -c "zap.sh -dir /tmp/.ZAP -cmd -quickurl http://api:8080 -quickout /reports/zap-report.html"'
+		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e HOME=/tmp -e _JAVA_OPTIONS="-Duser.home=/tmp" zap sh -c "if [ -f /zap/wrk/zap.yaml ]; then zap.sh -dir /tmp/.ZAP -cmd -autorun /zap/wrk/zap.yaml; else zap.sh -dir /tmp/.ZAP -cmd -quickurl http://api:8080 -quickout /reports/zap-report.html && zap.sh -dir /tmp/.ZAP -cmd -quickurl http://api:8080 -quickout /reports/zap-report.json; fi"'
 
 qa-load:
 	@echo "⚡ [11X Go] Ejecutando carga base (k6)..."
@@ -86,11 +101,14 @@ qa-load:
 		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" up -d --wait --wait-timeout 60 postgres keydb api && \
 		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" --profile load run --rm -T -u "$(QA_UID):$(QA_GID)" k6-smoke'
 
+qa-perf: qa-load
+
 qa-sbom:
 	@echo "📜 [11X Go] Generando SBOM CycloneDX..."
 	@mkdir -p "$(PROJECT_DIR)/reports"
-	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) \
-		cyclonedx-gomod mod -json -licenses -output reports/sbom.cdx.json
+	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) bash -euo pipefail -c '\
+		$(GO_DOWNLOAD) && \
+		GOFLAGS=-mod=readonly $(GO_OFFLINE_ENV) cyclonedx-gomod mod -json -licenses -output reports/sbom.cdx.json'
 
 qa-ci: qa-lint qa-unit qa-migration qa-integration
 	@echo "✅ [11X Go] Paridad CI (lint + unit + migration + integration) certificada."

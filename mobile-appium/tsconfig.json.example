@@ -12,8 +12,9 @@
     "allowImportingTsExtensions": true,
     "noEmit": true,
     "skipLibCheck": true,
+    "typeRoots": ["/opt/qa11x/node_modules/@types", "./node_modules/@types"],
     "types": ["node"]
   },
-  "include": ["wdio.conf.ts", "tests/**/*.ts"],
+  "include": ["src/**/*.ts", "wdio.conf.ts", "tests/**/*.ts"],
   "exclude": ["node_modules", "dist", "coverage", "reports"]
 }

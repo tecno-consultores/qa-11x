@@ -165,7 +165,7 @@ STACK_METADATA: dict[str, dict[str, str]] = {
         "description": (
             "Flutter 3.50 / Dart Multiplatform Apps "
             "(Dio, GoRouter, dart analyze, flutter test lcov >= 95%, "
-            "mutation_test, Appium Flutter Integration Driver)"
+            "mutation_test, Appium 3 W3C Bridge uiautomator2/xcuitest)"
         ),
         "readme": "flutter/README.md",
     },
@@ -210,6 +210,7 @@ _EXACT_STACK_EXAMPLES: dict[str, tuple[str, str]] = {
         "docker-compose.qa.yml",
         "copy_if_missing_or_update_qa",
     ),
+    "clean_artifacts.sh": ("clean_artifacts.sh", "copy_if_missing"),
 }
 
 _SURGICAL_MERGE_BASENAMES: frozenset[str] = frozenset(

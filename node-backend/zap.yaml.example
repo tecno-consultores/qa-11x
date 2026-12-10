@@ -30,6 +30,20 @@ jobs:
         name: "healthcheck"
         method: "GET"
         responseCode: 200
+      - url: "http://api:3000/api/v1/status"
+        name: "api-v1-status"
+        method: "GET"
+      - url: "http://api:3000/api/v1/items"
+        name: "api-v1-items"
+        method: "GET"
+      - url: "http://api:3000/metrics"
+        name: "prometheus-metrics"
+        method: "GET"
+  # Opcional (solo si el proyecto expone OpenAPI en entorno QA protegido; omitir si SEC-07 deshabilita /openapi.json):
+  # - type: openapi
+  #   parameters:
+  #     apiFile: "/zap/wrk/openapi.yaml"
+  #     targetUrl: "http://api:3000"
   - type: passiveScan-wait
     parameters:
       maxDuration: 5
@@ -59,3 +73,10 @@ jobs:
     parameters:
       format: "Long"
       summaryFile: "/reports/zap-summary.json"
+  - type: exitStatus
+    parameters:
+      errorLevel: "High"
+      warnLevel: "Medium"
+      okExitValue: 0
+      errorExitValue: 2
+      warnExitValue: 0

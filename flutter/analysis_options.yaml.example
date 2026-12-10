@@ -1,4 +1,11 @@
+# Opt-in recommended lints for greenfield projects (add flutter_lints in pubspec.yaml, see pubspec.yaml.example;
+# leave commented in brownfield repositories using custom rulesets such as very_good_analysis):
+# include: package:flutter_lints/flutter.yaml
+
 analyzer:
+  exclude:
+    - "**/*.g.dart"
+    - "**/*.freezed.dart"
   language:
     strict-casts: true
     strict-inference: true

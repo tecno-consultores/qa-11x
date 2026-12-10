@@ -23,7 +23,7 @@ The FastAPI validation strategy spans 13 cross-cutting layers (Corporate Standar
 
 1.  **Quality and Strict Typing:** `ruff` and `mypy` (`strict = true`).
 2.  **Static Security (SAST):** `pip-audit` (CVEs) and `bandit`.
-3.  **Dynamic Security (DAST):** `OWASP ZAP` (`zaproxy/zap-stable`) in *Baseline* scan mode.
+3.  **Dynamic Security (DAST):** `OWASP ZAP` (`zaproxy/zap-stable`) via **Automation Framework** (`zap.yaml` from `zap.yaml.example`, `API-minimal` policy with fail-closed `exitStatus`, or quick-scan fallback).
 4.  **Technical Debt:** `radon` (Cyclomatic complexity Grade A, `CC <= 5`; maintainability Grade A).
 5.  **Profiling:** `py-spy` (CPU/RAM analysis via *Flamegraphs* without blocking the Event Loop).
 6.  **Unit Logic & Interception:** `pytest`, `pytest-cov` (>= 95%), and `pytest-mock` (pure isolation of external I/O).
@@ -62,7 +62,7 @@ The FastAPI validation strategy spans 13 cross-cutting layers (Corporate Standar
 
 ### E. Contracts & Dynamic Security (`Schemathesis` + `OWASP ZAP`)
 *   `schemathesis` will bombard `openapi.json` with thousands of malformed combinations looking to trigger unhandled HTTP 500 errors bypassed by Pydantic.
-*   `OWASP ZAP` will run in *Baseline Scan* mode intercepting missing headers (CORS, HSTS, X-Frame-Options) without choking the pipeline.
+*   `OWASP ZAP` runs via the **Automation Framework** (`zap.yaml` with `API-minimal` active policy and fail-closed `exitStatus`, falling back to quick URL scan when `zap.yaml` is absent) intercepting missing OSHP headers (CORS, HSTS, X-Frame-Options) and high-risk API findings without choking the pipeline.
 
 ### F. Extreme Resilience (Chaos Engineering with Pumba)
 *   Traditional stress tests assume a perfect network. With the `--profile chaos` configuration, Pumba will inject random latency (Jitter) and temporary Linux Kernel-level dropouts directly onto the FastAPI container while Locust sends waves of concurrent users. The goal is to certify that the architecture does not enter a deadlock when underlying infrastructure fails.

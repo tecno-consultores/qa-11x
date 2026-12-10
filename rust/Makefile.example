@@ -1,4 +1,4 @@
-.PHONY: qa-lint qa-unit qa-migration qa-integration qa-mutation qa-bdd qa-dast qa-load qa-sbom qa-ci certify qa-all clean-cache down-caches clean qa-clean
+.PHONY: qa-lint qa-unit qa-migration qa-integration qa-mutation qa-bdd qa-dast qa-load qa-perf qa-sbom qa-ci certify qa-all clean-cache down-caches clean qa-clean
 
 # ==============================================================================
 # MAKEFILE QA RUST STABLE (ESTÁNDAR CORPORATIVO 11X)
@@ -7,10 +7,12 @@
 COMPOSE_FILE ?= docker-compose.qa.yml
 SERVICE_NAME ?= qa-rust
 PROJECT_DIR ?= $(CURDIR)
+PYTHON_QA_IMAGE = sinfallas/base-python-uv:3.15@sha256:74c174a5e7f7eaa76a37f76e299ef0262e072e2c892b15fd4b4273c6f7a6175d
 QA_UID ?= $(shell id -u)
 QA_GID ?= $(shell id -g)
 QA_OFFLINE ?= 0
 MIN_COV ?= 95
+MIN_MSI ?= 80
 export QA_UID QA_GID QA_OFFLINE
 
 CARGO_LOCK_FLAGS := --locked $(if $(filter 1 true,$(QA_OFFLINE)),--offline,)
@@ -37,17 +39,25 @@ qa-unit:
 		awk -v r="$$rate" -v min_cov="$(MIN_COV)" "BEGIN { pct = (r + 0) * 100.0; printf \"✔ Coverage: %.2f%% (>= %s%%)\\n\", pct, min_cov }"'
 
 qa-migration:
-	@echo "🗄️ [11X Rust] Verificando migraciones SQLx / Diesel contra PostgreSQL 17..."
-	@bash -c 'trap "docker compose --project-directory \"$(PROJECT_DIR)\" -f \"$(COMPOSE_FILE)\" down --remove-orphans >/dev/null 2>&1 || true" EXIT; \
+	@echo "🗄️ [11X Rust] Verificando migraciones SQLx / Diesel y FORCE RLS contra PostgreSQL 17..."
+	@if [ -f .agents/scripts/verify_alembic_orm_parity.py ]; then \
+		docker run --rm --restart=no --network none --cap-drop=ALL --cpus=1.0 --memory=512m --pids-limit=128 --security-opt=no-new-privileges:true -u "$(QA_UID):$(QA_GID)" -e HOME=/tmp -e PYTHONDONTWRITEBYTECODE=1 -v "$(PROJECT_DIR):/app:ro" -w /app $(PYTHON_QA_IMAGE) python3 .agents/scripts/verify_alembic_orm_parity.py; \
+	fi
+	@bash -c 'set -euo pipefail; trap "docker compose --project-directory \"$(PROJECT_DIR)\" -f \"$(COMPOSE_FILE)\" down --remove-orphans >/dev/null 2>&1 || true" EXIT; \
 		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" up -d --wait --wait-timeout 60 postgres && \
 		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) bash -euo pipefail -c "\
-			if command -v sqlx >/dev/null 2>&1 && [ -d migrations ]; then \
-				DATABASE_URL=\"\$$MIGRATION_DATABASE_URL\" sqlx migrate run; \
-			elif command -v diesel >/dev/null 2>&1 && [ -d migrations ]; then \
-				DATABASE_URL=\"\$$MIGRATION_DATABASE_URL\" diesel migration run; \
+			if [ -d migrations ]; then \
+				if command -v sqlx >/dev/null 2>&1; then \
+					DATABASE_URL=\"\$$MIGRATION_DATABASE_URL\" sqlx migrate run; \
+				elif command -v diesel >/dev/null 2>&1; then \
+					DATABASE_URL=\"\$$MIGRATION_DATABASE_URL\" diesel migration run; \
+				else \
+					echo \"❌ [11X Rust] Directorio migrations/ presente sin CLI sqlx ni diesel en el contenedor.\" >&2; exit 1; \
+				fi; \
 			else \
-				echo \"✔ [11X Rust] Migraciones verificadas estáticamente (sin CLI SQLx/Diesel en contenedor).\"; \
-			fi"'
+				echo \"⚠️ [SKIPPED] Sin directorio migrations/; migración Rust omitida.\"; \
+			fi" && \
+		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" exec -T postgres psql -v ON_ERROR_STOP=1 -U qa_user -d qa_db -c "DO \$$rls\$$ DECLARE u int; BEGIN SELECT COUNT(*) INTO u FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = '\''public'\'' AND ((c.relkind IN ('\''r'\'', '\''p'\'') AND c.relname NOT IN ('\''_sqlx_migrations'\'', '\''__diesel_schema_migrations'\'') AND (NOT c.relrowsecurity OR NOT c.relforcerowsecurity)) OR (c.relkind = '\''v'\'' AND NOT (COALESCE(c.reloptions, ARRAY[]::text[]) @> ARRAY['\''security_invoker=true'\'']))); IF u > 0 THEN RAISE EXCEPTION '\''[RLS] % tablas sin FORCE ROW LEVEL SECURITY o vistas sin security_invoker=true'\'', u; END IF; END \$$rls\$$;"'
 
 qa-integration:
 	@echo "🔗 [11X Rust] Ejecutando pruebas de integración reales contra PostgreSQL 17 + KeyDB..."
@@ -58,23 +68,29 @@ qa-integration:
 			if command -v cargo-nextest >/dev/null 2>&1; then cargo nextest run $(CARGO_LOCK_FLAGS) --tests; else cargo test $(CARGO_LOCK_FLAGS) --tests; fi"'
 
 qa-mutation:
-	@echo "👽 [11X Rust] Ejecutando pruebas de mutación (cargo-mutants, MSI >= 80%)..."
+	@echo "👽 [11X Rust] Ejecutando pruebas de mutación (cargo-mutants, MSI >= $(MIN_MSI)%)..."
 	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) bash -euo pipefail -c '\
-		$(CARGO_FETCH) && \
-		cargo mutants --jobs 1 --output mutants.out -- $(CARGO_LOCK_FLAGS)'
+		$(CARGO_FETCH); \
+		rc=0; cargo mutants --jobs 1 --output mutants.out -- $(CARGO_LOCK_FLAGS) || rc=$$?; \
+		if [ "$$rc" -ne 0 ] && [ "$$rc" -ne 2 ]; then exit "$$rc"; fi; \
+		caught=0; missed=0; \
+		[ ! -f mutants.out/caught.txt ] || caught="$$(grep -c . mutants.out/caught.txt || true)"; \
+		[ ! -f mutants.out/missed.txt ] || missed="$$(grep -c . mutants.out/missed.txt || true)"; \
+		awk -v c="$$caught" -v m="$$missed" -v min_msi="$(MIN_MSI)" "BEGIN { tot = c + m; if (tot == 0) { printf \"❌ MSI: 0 mutantes evaluados (caught=0, missed=0)\\n\"; exit 1 } msi = (c * 100.0) / tot; if (msi < min_msi + 0) { printf \"❌ MSI: %.2f%% (%d/%d < %s%%)\\n\", msi, c, tot, min_msi; exit 1 } printf \"✔ MSI: %.2f%% (%d/%d >= %s%%)\\n\", msi, c, tot, min_msi }"'
 
 qa-bdd:
 	@echo "📚 [11X Rust] Ejecutando pruebas BDD de caja negra (Karate Labs API)..."
+	@mkdir -p "$(PROJECT_DIR)/target/karate-reports"
 	@bash -c 'trap "docker compose --project-directory \"$(PROJECT_DIR)\" -f \"$(COMPOSE_FILE)\" down --remove-orphans >/dev/null 2>&1 || true" EXIT; \
 		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" up -d --wait --wait-timeout 60 postgres keydb api && \
-		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T karatelabs mvn -B clean test'
+		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" karatelabs sh -c "rm -rf /app/target/karate-reports/* 2>/dev/null || true; case \"\$${QA_OFFLINE:-0}\" in 1|true) exec mvn -B -o test;; *) exec mvn -B test;; esac"'
 
 qa-dast:
 	@echo "🛡️ [11X Rust] Ejecutando DAST (OWASP ZAP)..."
 	@mkdir -p "$(PROJECT_DIR)/reports"
 	@bash -c 'trap "docker compose --project-directory \"$(PROJECT_DIR)\" -f \"$(COMPOSE_FILE)\" down --remove-orphans >/dev/null 2>&1 || true" EXIT; \
 		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" up -d --wait --wait-timeout 60 postgres keydb api && \
-		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" zap sh -c "zap.sh -dir /tmp/.ZAP -cmd -quickurl http://api:8080 -quickout /reports/zap-report.html"'
+		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e HOME=/tmp -e _JAVA_OPTIONS="-Duser.home=/tmp" zap sh -c "if [ -f /zap/wrk/zap.yaml ]; then zap.sh -dir /tmp/.ZAP -cmd -autorun /zap/wrk/zap.yaml; else zap.sh -dir /tmp/.ZAP -cmd -quickurl http://api:8080 -quickout /reports/zap-report.html && zap.sh -dir /tmp/.ZAP -cmd -quickurl http://api:8080 -quickout /reports/zap-report.json; fi"'
 
 qa-load:
 	@echo "⚡ [11X Rust] Ejecutando carga base (k6)..."
@@ -83,11 +99,26 @@ qa-load:
 		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" up -d --wait --wait-timeout 60 postgres keydb api && \
 		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" --profile load run --rm -T -u "$(QA_UID):$(QA_GID)" k6-smoke'
 
+qa-perf: qa-load
+
 qa-sbom:
 	@echo "📜 [11X Rust] Generando SBOM CycloneDX..."
 	@mkdir -p "$(PROJECT_DIR)/reports"
-	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) \
-		bash -euo pipefail -c "cargo cyclonedx --format json --override-filename sbom.cdx && mv -f sbom.cdx.json reports/sbom.cdx.json"
+	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) bash -euo pipefail -c '\
+		case "$${QA_OFFLINE:-0}" in 1|true) export CARGO_NET_OFFLINE=true;; esac; \
+		cargo cyclonedx --format json --override-filename sbom.cdx && \
+		sbom_files="$$(find . -maxdepth 4 -name "sbom.cdx.json" ! -path "./reports/*" ! -path "./target/*" | sort)" && \
+		[ -n "$$sbom_files" ] && \
+		count="$$(printf "%s\n" "$$sbom_files" | wc -l)" && \
+		if [ "$$count" -eq 1 ]; then \
+			mv -f "$$sbom_files" reports/sbom.cdx.json; \
+		elif command -v jq >/dev/null 2>&1; then \
+			jq -s ".[0] | .components = ([.[].components[]?] | unique_by(.[\"bom-ref\"] // .purl // .name)) | .dependencies = ([.[].dependencies[]?] | unique_by(.ref))" $$sbom_files > reports/sbom.cdx.json && rm -f $$sbom_files; \
+		elif command -v python3 >/dev/null 2>&1; then \
+			python3 -c "import json,sys; docs=[json.load(open(p)) for p in sys.argv[1:]]; base=docs[0]; base[\"components\"]=list({c.get(\"bom-ref\") or c.get(\"purl\") or c.get(\"name\"):c for d in docs for c in d.get(\"components\",[])}.values()); base[\"dependencies\"]=list({dep.get(\"ref\"):dep for d in docs for dep in d.get(\"dependencies\",[])}.values()); json.dump(base,open(\"reports/sbom.cdx.json\",\"w\"),indent=2)" $$sbom_files && rm -f $$sbom_files; \
+		else \
+			echo "❌ Workspace Cargo multi-crate requiere jq o python3 para fusionar *.cdx.json" >&2; exit 1; \
+		fi'
 
 qa-ci: qa-lint qa-unit qa-migration qa-integration
 	@echo "✅ [11X Rust] Paridad CI (lint + unit + migration + integration) certificada."

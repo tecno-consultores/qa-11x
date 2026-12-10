@@ -25,6 +25,7 @@ import {
   InteractWithMobile,
   MissingMobileAbilityError,
   MobileActor,
+  MobileContextNotFoundError,
   MobileTemporalLifecycleState,
   OpenVerifiedDeepLink,
   SetMobileNetworkState,
@@ -71,11 +72,7 @@ function readJsonBody(req: http.IncomingMessage): Promise<Record<string, unknown
         resolve({});
         return;
       }
-      try {
-        resolve(JSON.parse(raw) as Record<string, unknown>);
-      } catch (err) {
-        reject(err instanceof Error ? err : new Error('Payload JSON invalido'));
-      }
+      resolve(JSON.parse(raw) as Record<string, unknown>);
     });
     req.on('error', reject);
   });
@@ -363,8 +360,18 @@ async function assertFailVerboseArtifacts(tmpArtifacts: string): Promise<void> {
   );
   assert.ok(artifact);
   assert.equal(artifact.context, 'WEBVIEW_com.sinfallas.fieldops');
+  assert.match(path.basename(artifact.metadataPath), /^[0-9a-f-]+-result\.json$/i);
   // eslint-disable-next-line security/detect-non-literal-fs-filename
   assert.equal(fs.existsSync(artifact.metadataPath), true);
+  // eslint-disable-next-line security/detect-non-literal-fs-filename
+  const parsedAllure = JSON.parse(fs.readFileSync(artifact.metadataPath, 'utf-8')) as {
+    uuid: string;
+    stage: string;
+    attachments: Array<{ name: string; source: string }>;
+  };
+  assert.ok(parsedAllure.uuid.length >= 32);
+  assert.equal(parsedAllure.stage, 'finished');
+  assert.equal(parsedAllure.attachments.every((a) => !path.isAbsolute(a.source)), true);
   // eslint-disable-next-line security/detect-non-literal-fs-filename
   assert.equal(fs.existsSync(artifact.pageSourcePath), true);
   // eslint-disable-next-line security/detect-non-literal-fs-filename
@@ -521,6 +528,22 @@ async function assertParityBatchAndTemporal(actor: MobileActor): Promise<void> {
     ),
     'expired',
   );
+  await assert.rejects(
+    () =>
+      Promise.resolve().then(() =>
+        actor.asks(MobileTemporalLifecycleState({ startsAtMs: 200, endsAtMs: 100, nowMs: 150 })),
+      ),
+    RangeError,
+  );
+  await assert.rejects(
+    () => actor.attemptsTo(SwitchMobileContext('WEBVIEW_missing_context')),
+    MobileContextNotFoundError,
+  );
+  await assert.rejects(() => actor.attemptsTo(OpenVerifiedDeepLink('   ')), UnsafeDeepLinkError);
+  await assert.rejects(
+    () => actor.attemptsTo(OpenVerifiedDeepLink('https://evil.example.com/steal')),
+    UnsafeDeepLinkError,
+  );
 }
 
 async function assertFailClosedVisibilityAndAbilityGuards(
@@ -537,11 +560,16 @@ async function assertFailClosedVisibilityAndAbilityGuards(
     UnsafeDeepLinkError,
   );
 
+  let hiddenReadBoundsCalls = 0;
   const hiddenDriver: MobileDriverPort = {
     ...harness.driver,
     locate(locator) {
       const base = harness.driver.locate(locator);
-      return { ...base, isVisible: () => Promise.resolve(false) };
+      return {
+        ...base,
+        isVisible: () => Promise.resolve(false),
+        readBounds: () => Promise.resolve({ width: (hiddenReadBoundsCalls += 1), height: 1 }),
+      };
     },
   };
   const hiddenActor = MobileActor.named('HiddenGuard', { tenantId: 'tenant-fieldops' }).whoCan(
@@ -554,6 +582,26 @@ async function assertFailClosedVisibilityAndAbilityGuards(
   await assert.rejects(
     () => hiddenActor.asks(VisibleMobileBounds(ByAccessibilityId('submit-order-btn'))),
     HiddenMobileElementError,
+  );
+  assert.equal(hiddenReadBoundsCalls, 0);
+
+  const nanBoundsDriver: MobileDriverPort = {
+    ...harness.driver,
+    locate(locator) {
+      const base = harness.driver.locate(locator);
+      return {
+        ...base,
+        isVisible: () => Promise.resolve(true),
+        readBounds: () => Promise.resolve({ x: 0, y: 0, width: Number.NaN, height: 40 }),
+      };
+    },
+  };
+  const nanActor = MobileActor.named('NanBoundsGuard', { tenantId: 'tenant-fieldops' }).whoCan(
+    InteractWithMobile.using(nanBoundsDriver),
+  );
+  await assert.rejects(
+    () => nanActor.asks(VisibleMobileBounds(ByAccessibilityId('submit-order-btn'))),
+    CollapsedMobileGeometryError,
   );
 
   const collapsedDriver: MobileDriverPort = {
@@ -676,11 +724,24 @@ async function assertWdioConfigValidationAndEmptyErrors(): Promise<void> {
   assert.equal(passRes, null);
   const noDriverDir = fs.mkdtempSync(path.join(os.tmpdir(), 'qa-11x-mobile-nodrv-'));
   try {
-    const noDrvCfg = buildMobileWdioConfig({ QA_MOBILE_ARTIFACT_DIR: noDriverDir });
+    const nestedArtifactDir = path.join(noDriverDir, 'nested', 'allure');
+    const noDrvCfg = buildMobileWdioConfig({
+      QA_MOBILE_ARTIFACT_DIR: nestedArtifactDir,
+      QA_TENANT_ID: 'tenant-env-prop',
+    });
     const noDrvRes = await noDrvCfg.afterTest?.({ title: 'empty-err' }, {}, { passed: false });
     assert.ok(noDrvRes);
     assert.equal(noDrvRes.errorSummary, 'Fallo sin detalle');
     assert.equal(noDrvRes.context, 'UNKNOWN_CONTEXT');
+    assert.equal(noDrvRes.tenantId, 'tenant-env-prop');
+
+    const symlinkEscape = path.join(noDriverDir, 'escape-etc');
+    // eslint-disable-next-line security/detect-non-literal-fs-filename
+    fs.symlinkSync('/etc', symlinkEscape);
+    assert.throws(
+      () => buildMobileWdioConfig({ QA_MOBILE_ARTIFACT_DIR: path.join(symlinkEscape, 'sub') }),
+      MobileConfigValidationError,
+    );
   } finally {
     fs.rmSync(noDriverDir, { recursive: true, force: true });
   }
@@ -747,17 +808,42 @@ async function assertHeaderSpoofAndIdempotency(
   await actor.abilityTo(CallMobileApi).request(actor, {
     method: 'PUT',
     path: '/api/v1/item',
-    idempotencyKey: 'explicit-idem-99',
+    idempotencyKey: '  explicit-idem-99  ',
     headers: { 'idempotency-key': 'old-idem' },
   });
   const secondHeaders = calls[1]?.headers ?? {};
   assert.equal(secondHeaders['Idempotency-Key'], 'explicit-idem-99');
   assert.equal(secondHeaders['idempotency-key'], undefined);
+
+  await actor.abilityTo(CallMobileApi).request(actor, {
+    method: 'PATCH',
+    path: '/api/v1/item',
+    idempotencyKey: '   ',
+    headers: { 'idempotency-key': 'fallback-idem-77' },
+  });
+  assert.equal(calls[2]?.headers?.['Idempotency-Key'], 'fallback-idem-77');
+
+  const invalidBatch = actor.abilityTo(CallMobileApi).inspectBatchSync({
+    status: 200,
+    data: { results: 'not-an-array' } as unknown as MobileBatchSyncEnvelope,
+  });
+  assert.equal(invalidBatch.allSucceeded, false);
+  assert.equal(invalidBatch.totalItems, 0);
+
+  const nullBatch = actor.abilityTo(CallMobileApi).inspectBatchSync({
+    status: 200,
+    data: null as unknown as MobileBatchSyncEnvelope,
+  });
+  assert.equal(nullBatch.allSucceeded, false);
+  assert.equal(nullBatch.totalItems, 0);
 }
 
 async function assertSecurityAndHeaderGuards(): Promise<void> {
   assert.throws(() => ByAccessibilityId('~//android.widget.Button'), /XPath/);
   assert.throws(() => ByAccessibilityId('(//android.widget.Button)[1]'), /XPath/);
+  assert.throws(() => ByAccessibilityId('./android.widget.Button'), /XPath/);
+  assert.throws(() => ByAccessibilityId('../android.widget.Button'), /XPath/);
+  assert.throws(() => ByAccessibilityId('descendant::android.widget.Button'), /XPath/);
   assert.throws(() => ByAccessibilityId('   '), /vacio/);
   assert.throws(() => MobileActor.named('   ', { tenantId: 'tenant-sec' }), Error);
   assert.throws(() => ByIosPredicate('   '), /vacio/);
@@ -840,6 +926,9 @@ void describe('QA 11X Mobile Appium Screenplay & WDIO Contract', () => {
     async () => {
       const statusRes = await fetch(`${baseUrl}/status`);
       assert.equal(statusRes.status, 200);
+      assert.equal((await fetch(`${baseUrl}/unknown`)).status, 404);
+      assert.equal((await fetch(`${baseUrl}/unknown`, { method: 'POST' })).status, 404);
+      assert.equal((await fetch(`${baseUrl}/unknown`, { method: 'PUT' })).status, 404);
 
       const harness = await createHttpW3cDriverHarness(baseUrl);
       const apiLog: MobileApiRequestSpec[] = [];

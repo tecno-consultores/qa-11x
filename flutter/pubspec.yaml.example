@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)
+# Minimal Standard 11X Flutter pubspec.yaml template.
+# Greenfield projects: uncomment `include: package:flutter_lints/flutter.yaml` in analysis_options.yaml.
+
+name: qa_11x_flutter_app
+description: Standard 11X Flutter application template with strict linting and accessibility testing.
+publish_to: "none"
+version: 1.0.0+1
+
+environment:
+  sdk: ">=3.11.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true

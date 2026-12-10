@@ -6,6 +6,7 @@
  * Cero dependencias externas, 0 any, CC <= 5, Fail-Closed y diagnostico Pass-Quiet / Fail-Verbose.
  */
 
+import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -188,20 +189,36 @@ function isUnderDir(baseDir: string, candidate: string): boolean {
   return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
 }
 
+function resolveRealTarget(candidate: string): string {
+  const tail: string[] = [];
+  let cursor = candidate;
+  // eslint-disable-next-line security/detect-non-literal-fs-filename
+  while (!fs.existsSync(cursor)) {
+    tail.unshift(path.basename(cursor));
+    cursor = path.dirname(cursor);
+  }
+  // eslint-disable-next-line security/detect-non-literal-fs-filename
+  return path.join(fs.realpathSync(cursor), ...tail);
+}
+
 function resolveArtifactDir(env: Readonly<Record<string, string | undefined>>): string {
   const raw =
     readTrimmed(env, 'QA_MOBILE_ARTIFACT_DIR') ??
     readTrimmed(env, 'QA_MOBILE_ARTIFACTS_DIR') ??
     DEFAULT_MOBILE_ARTIFACT_DIR;
   const resolved = path.resolve(raw);
-  const tmpRoots = [path.resolve(path.sep, 'tmp'), path.resolve(os.tmpdir())];
-  if (!tmpRoots.some((root) => isUnderDir(root, resolved))) {
+  const realTarget = resolveRealTarget(resolved);
+  const tmpRoots = [
+    resolveRealTarget(path.resolve(path.sep, 'tmp')),
+    resolveRealTarget(path.resolve(os.tmpdir())),
+  ];
+  if (!tmpRoots.some((root) => isUnderDir(root, realTarget))) {
     throw new MobileConfigValidationError(
       'QA_MOBILE_ARTIFACT_DIR',
-      `Directorio de artefactos debe residir bajo /tmp o os.tmpdir(); recibido "${resolved}".`,
+      `Directorio de artefactos debe residir bajo /tmp o os.tmpdir(); recibido "${realTarget}".`,
     );
   }
-  return resolved;
+  return realTarget;
 }
 
 function resolveHybridPlatform(
@@ -411,22 +428,33 @@ function buildAllureAttachments(
   screenshotPath: string,
 ): Array<{ name: string; source: string; type: string }> {
   const attachments = [
-    { name: 'mobile-xml-tree', source: pageSourcePath, type: 'application/xml' },
+    { name: 'mobile-xml-tree', source: path.basename(pageSourcePath), type: 'application/xml' },
   ];
   if (screenshotPath.length > 0) {
-    attachments.push({ name: 'mobile-screenshot', source: screenshotPath, type: 'image/png' });
+    attachments.push({
+      name: 'mobile-screenshot',
+      source: path.basename(screenshotPath),
+      type: 'image/png',
+    });
   }
   return attachments;
 }
 
 function buildAllureEnvelope(
+  uuid: string,
   payload: DiagnosticPayloadCore,
   pageSourcePath: string,
   screenshotPath: string,
 ): Record<string, unknown> {
+  const now = Date.now();
   return {
+    uuid,
     name: payload.testTitle,
+    fullName: payload.testTitle,
     status: 'failed',
+    stage: 'finished',
+    start: now,
+    stop: now,
     statusDetails: { message: payload.errorSummary },
     labels: [
       { name: 'deviceProfile', value: payload.deviceProfile },
@@ -443,9 +471,10 @@ function writeFailureDiagnosticFiles(
   // eslint-disable-next-line security/detect-non-literal-fs-filename
   fs.mkdirSync(input.artifactDir, { recursive: true });
   diagnosticSequence = (diagnosticSequence + 1) % 1_000_000;
+  const resultUuid = crypto.randomUUID();
   const baseName = `${input.slug}-${Date.now()}-${diagnosticSequence}`;
   const pageSourcePath = path.join(input.artifactDir, `${baseName}.xml`);
-  const metadataPath = path.join(input.artifactDir, `${baseName}.allure.json`);
+  const metadataPath = path.join(input.artifactDir, `${resultUuid}-result.json`);
   const hasShot = input.screenshotBase64.trim().length > 0;
   const screenshotPath = hasShot ? path.join(input.artifactDir, `${baseName}.png`) : '';
 
@@ -455,7 +484,12 @@ function writeFailureDiagnosticFiles(
     // eslint-disable-next-line security/detect-non-literal-fs-filename
     fs.writeFileSync(screenshotPath, Buffer.from(input.screenshotBase64, 'base64'));
   }
-  const allureEnvelope = buildAllureEnvelope(input.payload, pageSourcePath, screenshotPath);
+  const allureEnvelope = buildAllureEnvelope(
+    resultUuid,
+    input.payload,
+    pageSourcePath,
+    screenshotPath,
+  );
   // eslint-disable-next-line security/detect-non-literal-fs-filename
   fs.writeFileSync(metadataPath, JSON.stringify(allureEnvelope, null, 2), 'utf8');
   return {
@@ -513,6 +547,7 @@ export function buildMobileWdioConfig(
     maxValue: 300,
   });
   const artifactDir = resolveArtifactDir(env);
+  const defaultTenantId = readTrimmed(env, 'QA_TENANT_ID') ?? 'unknown-tenant';
 
   return {
     profile,
@@ -556,7 +591,7 @@ export function buildMobileWdioConfig(
           testTitle,
           deviceProfile: profile,
           context: activeContext,
-          tenantId: context.tenantId ?? 'unknown-tenant',
+          tenantId: context.tenantId?.trim() || defaultTenantId,
           errorSummary: extractErrorSummary(result.error),
         },
       });

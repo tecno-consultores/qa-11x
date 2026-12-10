@@ -738,3 +738,49 @@ EOF
   assert_success
   [ ! -d "${ws_empty}/target" ]
 }
+
+@test "limpieza.sh: fallo de rm en host activa fallback Alpine endurecido (--cap-drop=ALL, --cpus, --memory, --pids-limit, --network none)" {
+  local ws="${BATS_TEST_TMPDIR}/limp_rm_fail_ws"
+  local bin_dir="${BATS_TEST_TMPDIR}/limp_rm_fail_bin"
+  local docker_log="${BATS_TEST_TMPDIR}/limp_rm_fail_docker.log"
+  local fake_home="${BATS_TEST_TMPDIR}/limp_rm_fail_home"
+  local real_rm
+  real_rm="$(command -v rm)"
+  mkdir -p "${ws}/scripts" "${ws}/.pytest_cache" "${ws}/src" "${bin_dir}" "${fake_home}"
+  cp "${CLEAN_SCRIPT}" "${ws}/scripts/limpieza.sh"
+  chmod +x "${ws}/scripts/limpieza.sh"
+  printf 'locked\n' >"${ws}/.pytest_cache/root_owned.tmp"
+  printf 'user-backup\n' >"${ws}/src/keep.bak"
+
+  cat >"${bin_dir}/rm" <<EOF
+#!/usr/bin/env bash
+for arg in "\$@"; do
+  if [[ "\$arg" == *".pytest_cache"* ]]; then
+    exit 1
+  fi
+done
+exec "${real_rm}" "\$@"
+EOF
+  chmod +x "${bin_dir}/rm"
+
+  cat >"${bin_dir}/docker" <<EOF
+#!/usr/bin/env bash
+printf '%s\n' "\$*" >>"${docker_log}"
+exit 0
+EOF
+  chmod +x "${bin_dir}/docker"
+
+  run env HOME="${fake_home}" TMPDIR="${BATS_TEST_TMPDIR}" PATH="${bin_dir}:/usr/bin:/bin" LC_ALL=C "${ws}/scripts/limpieza.sh" --quiet
+  assert_success
+  [ -f "${ws}/src/keep.bak" ]
+  run grep -F -- "--cap-drop=ALL" "${docker_log}"
+  assert_success
+  run grep -F -- "--network none" "${docker_log}"
+  assert_success
+  run grep -F -- "--cpus=" "${docker_log}"
+  assert_success
+  run grep -F -- "--memory=" "${docker_log}"
+  assert_success
+  run grep -F -- "--pids-limit=" "${docker_log}"
+  assert_success
+}

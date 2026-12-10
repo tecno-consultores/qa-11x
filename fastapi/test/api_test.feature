@@ -15,12 +15,14 @@ Feature: Validación BDD de Caja Negra de la API REST FastAPI y Manejo de Errore
   # Grupo 1: Observabilidad, Salud y Métricas
   # ==============================================================================
 
-  Scenario: 1. Healthcheck activo de la API con estado del servicio y dependencias
+  Scenario: 1. Healthcheck activo de la API con estado del servicio y cabeceras OSHP
     Given path '/health'
     When method get
     Then status 200
     And match response.status == 'healthy'
     And match response.service == '#string'
+    And match responseHeaders['X-Content-Type-Options'][0] == 'nosniff'
+    And match responseHeaders['X-Frame-Options'][0] == 'DENY'
 
   Scenario: 2. Métricas del sistema expuestas en formato estándar Prometheus
     Given path '/metrics'
@@ -99,3 +101,35 @@ Feature: Validación BDD de Caja Negra de la API REST FastAPI y Manejo de Errore
     And match response.title == 'Router Core 11X'
     * match response.actor_username == '#string'
     And match response.actor_username != '#regex (?i)^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+
+  Scenario: 9. Colisión de Idempotency-Key con payload mutado devuelve 409 RFC 7807
+    * def conflictKey = newIdempotencyKey()
+    Given path '/api/v1/items'
+    And header Idempotency-Key = conflictKey
+    And header X-Tenant-ID = 'tenant-alpha'
+    And request { title: "Router Core A", quantity: 1 }
+    When method post
+    Then status 201
+
+    Given path '/api/v1/items'
+    And header Idempotency-Key = conflictKey
+    And header X-Tenant-ID = 'tenant-alpha'
+    And request { title: "Router Core B", quantity: 2 }
+    When method post
+    Then status 409
+    And match responseHeaders['Content-Type'][0] contains 'application/problem+json'
+    And match response.title == '#string'
+
+  Scenario: 10. Aislamiento estricto multi-tenant entre X-Tenant-ID distintos
+    Given path '/api/v1/items'
+    And header Idempotency-Key = newIdempotencyKey()
+    And header X-Tenant-ID = 'tenant-alpha'
+    And request { title: "Router Tenant Alpha", quantity: 1 }
+    When method post
+    Then status 201
+    * def alphaItemId = response.id
+
+    Given path '/api/v1/items', alphaItemId
+    And header X-Tenant-ID = 'tenant-omega'
+    When method get
+    Then status 404

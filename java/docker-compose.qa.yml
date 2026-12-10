@@ -125,6 +125,9 @@ services:
       FLYWAY_URL: 'jdbc:postgresql://postgres:5432/qa_db'
       FLYWAY_USER: 'qa_user'
       FLYWAY_PASSWORD: 'qa_password'
+      LIQUIBASE_COMMAND_URL: 'jdbc:postgresql://postgres:5432/qa_db'
+      LIQUIBASE_COMMAND_USERNAME: 'qa_user'
+      LIQUIBASE_COMMAND_PASSWORD: 'qa_password'
       SPRING_DATA_REDIS_HOST: 'keydb'
       SPRING_DATA_REDIS_PORT: '6379'
     volumes:
@@ -162,6 +165,7 @@ services:
       TZ: '${TZ:-UTC}'
       MAVEN_OPTS: '-Duser.home=/tmp -Dmaven.repo.local=/m2/repository'
       GRADLE_USER_HOME: /gradle/cache
+      QA_OFFLINE: '${QA_OFFLINE:-0}'
       SERVER_PORT: '8080'
       SPRING_DATASOURCE_URL: 'jdbc:postgresql://postgres:5432/qa_db'
       SPRING_DATASOURCE_USERNAME: 'app_runtime_user'
@@ -181,7 +185,7 @@ services:
       timeout: 3s
       retries: 12
       start_period: 30s
-    command: bash -c "if [ -f pom.xml ]; then exec mvn -B spring-boot:run; else exec gradle bootRun --no-daemon; fi"
+    command: bash -c 'MVN_OFF=""; GRADLE_OFF=""; if [ "$${QA_OFFLINE:-0}" = "1" ] || [ "$${QA_OFFLINE:-0}" = "true" ]; then MVN_OFF="-o"; GRADLE_OFF="--offline"; fi; if [ -f pom.xml ]; then exec mvn -B $$MVN_OFF spring-boot:run; else exec gradle bootRun --no-daemon $$GRADLE_OFF; fi'
 
   karatelabs:
     image: sinfallas/karatelabs:2.1.4@sha256:f6e88a5936594eb2f64528b177f25a34f55ca21e8b3dac1a7c1d015d7c620465
@@ -192,19 +196,25 @@ services:
     cpus: "${QA_CPU_LIMIT:-2.0}"
     pids_limit: 512
     user: "${QA_UID:-1000}:${QA_GID:-1000}"
+    read_only: true
     cap_drop:
       - ALL
     security_opt:
       - no-new-privileges:true
+    tmpfs:
+      - /tmp:rw,exec,nosuid,nodev
+      - /app/target:rw,nosuid,nodev
     environment:
       HOME: /tmp
       TZ: '${TZ:-UTC}'
+      QA_OFFLINE: '${QA_OFFLINE:-0}'
       API_BASE_URL: ${API_BASE_URL:-http://api:8080}
     depends_on:
       api:
         condition: service_healthy
     volumes:
       - ./test:/app/src/test/java/examples/test:ro
+      - ./target/karate-reports:/app/target/karate-reports:rw
     command: bash -c "echo 'Contenedor Karate listo para Spring Boot BDD'; sleep infinity"
 
   zap:
@@ -216,10 +226,13 @@ services:
     cpus: "${QA_CPU_LIMIT:-2.0}"
     pids_limit: 512
     user: "${QA_UID:-1000}:${QA_GID:-1000}"
+    read_only: true
     cap_drop:
       - ALL
     security_opt:
       - no-new-privileges:true
+    tmpfs:
+      - /tmp:rw,exec,nosuid,nodev
     environment:
       HOME: /tmp
       TZ: '${TZ:-UTC}'
@@ -254,6 +267,12 @@ services:
       HOME: /tmp
       TZ: '${TZ:-UTC}'
       API_BASE_URL: ${API_BASE_URL:-http://api:8080}
+      K6_HEALTH_PATH: '${K6_HEALTH_PATH:-/actuator/health}'
+      QA_TENANT_ID: ${QA_TENANT_ID:-tenant-alpha}
+      K6_PROFILE: ${K6_PROFILE:-smoke}
+      K6_P95_MS: ${K6_P95_MS:-250}
+      K6_P99_MS: ${K6_P99_MS:-500}
+      K6_SUMMARY_PATH: /tmp/k6-reports/k6-summary.json
     volumes:
       - ./tests/load:/scripts:ro
       - ./reports:/tmp/k6-reports:rw

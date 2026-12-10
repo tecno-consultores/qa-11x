@@ -13,9 +13,11 @@ dependencies = [
 dev = [
     # Core Testing & Mocking
     "pytest>=8.0.0",
+    "pytest-asyncio>=0.24.0",
     "pytest-cov>=4.1.0",
     "pytest-mock>=3.14.0",
     "hypothesis>=6.100.0",
+    "respx>=0.21.1",
     
     # BDD & Benchmarking
     "pytest-bdd>=7.1.2",
@@ -38,6 +40,7 @@ dev = [
     # Complexity & Profiling
     "radon>=6.0.1",
     "py-spy>=0.3.14",
+    "memray>=1.12.0; sys_platform == 'linux'",
     
     # Contracts (Zero-Infra CDCT)
     "pact-python>=3.0.0",
@@ -57,13 +60,23 @@ packages = ["src"]
 [tool.pytest.ini_options]
 python_files = ["*.unit.py", "*.spec.py", "*.int.py", "test_*.py"]
 pythonpath = ["src"]
-addopts = "--import-mode=importlib --strict-markers --cov=src/ --cov-branch --cov-fail-under=95 --cov-report=html:/tmp/htmlcov --cov-report=term-missing"
+addopts = "--import-mode=importlib --strict-markers --cov=src/ --cov-branch --cov-fail-under=95 --cov-report=html:reports/htmlcov --cov-report=term-missing"
 markers = [
     "integration: Pruebas que requieren conexión a internet (deseleccionar con '-m \"not integration\"')",
     "bdd: Pruebas de comportamiento Gherkin",
     "benchmark: Pruebas de rendimiento interno"
 ]
 testpaths = ["tests"]
+
+[tool.coverage.report]
+fail_under = 95
+show_missing = true
+skip_covered = false
+exclude_lines = [
+    "pragma: no cover",
+    "if TYPE_CHECKING:",
+    "if __name__ == .__main__.:",
+]
 
 [tool.uv]
 # Cooldown anti-supply-chain de 24h (compatible con uv lock --exclude-newer "24 hours")
@@ -75,7 +88,7 @@ target-version = "py312"
 src = ["src"]
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "I", "B", "C901", "PLR0911", "PLR0913", "ASYNC", "PIE", "RUF"]
+select = ["E", "F", "W", "I", "UP", "B", "S", "PT", "C901", "PLR0911", "PLR0913", "ASYNC", "PIE", "RUF"]
 ignore = ["E501"]
 
 [tool.ruff.lint.mccabe]
@@ -86,7 +99,7 @@ max-args = 4
 max-returns = 4
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**/*.py" = ["PLR0913"]
+"tests/**/*.py" = ["PLR0913", "S101", "S105", "S106"]
 
 [tool.mypy]
 strict = true

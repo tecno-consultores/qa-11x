@@ -27,7 +27,10 @@ import type {
 } from '../screenplay/MobileActor.ts';
 
 declare function describe(title: string, fn: () => void): void;
-declare function it(title: string, fn: () => Promise<void> | void): void;
+declare function it(
+  title: string,
+  fn: (this: { tenantId?: string; activeContext?: string }) => Promise<void> | void,
+): void;
 
 interface WdioRect {
   readonly x?: number;
@@ -52,6 +55,8 @@ interface WdioBrowserLike {
   getContext?(): Promise<string>;
   switchContext?(context: string): Promise<void>;
   url?(targetUrl: string): Promise<void>;
+  execute?<T = unknown>(script: string, args?: Readonly<Record<string, unknown>>): Promise<T>;
+  setNetworkConnection?(mode: number): Promise<void>;
 }
 
 function escapeCssAttr(value: string): string {
@@ -68,10 +73,11 @@ function toWdioSelector(locator: MobileLocator): string {
   if (locator.strategy === 'androidUiAutomator') {
     return `-android uiautomator:${locator.value}`;
   }
+  const roleSelector = `[role="${escapeCssAttr(locator.role)}"]`;
   if (locator.name !== undefined && locator.name.length > 0) {
-    return `aria/${locator.name}`;
+    return `${roleSelector}[aria-label="${escapeCssAttr(locator.name)}"]`;
   }
-  return `[role="${escapeCssAttr(locator.role)}"]`;
+  return roleSelector;
 }
 
 async function readLegacyWdioBounds(el: WdioElementLike): Promise<MobileElementBounds> {
@@ -136,21 +142,30 @@ function createWdioDriverPort(browser: WdioBrowserLike): MobileDriverPort {
       return browser.getContext ? await browser.getContext() : 'NATIVE_APP';
     },
     async switchContext(targetContext: string): Promise<void> {
-      if (browser.switchContext !== undefined) {
-        await browser.switchContext(targetContext);
+      if (browser.switchContext === undefined) {
+        throw new Error('WebdriverIO browser.switchContext no disponible en esta sesion.');
       }
+      await browser.switchContext(targetContext);
     },
     async openDeepLink(url: string): Promise<void> {
-      if (browser.url !== undefined) {
-        await browser.url(url);
+      if (browser.url === undefined) {
+        throw new Error('WebdriverIO browser.url no disponible para abrir deep links.');
       }
+      await browser.url(url);
     },
-    authenticateBiometric(matched: boolean): Promise<boolean> {
-      return Promise.resolve(matched);
+    async authenticateBiometric(matched: boolean, method): Promise<boolean> {
+      if (browser.execute === undefined) {
+        throw new Error('WebdriverIO browser.execute no disponible para simular biometria.');
+      }
+      await browser.execute('mobile: fingerPrint', { fingerprintId: matched ? 1 : 2, method });
+      return matched;
     },
-    setNetworkState(state: MobileNetworkState): Promise<void> {
+    async setNetworkState(state: MobileNetworkState): Promise<void> {
+      if (browser.setNetworkConnection === undefined) {
+        throw new Error('WebdriverIO browser.setNetworkConnection no disponible.');
+      }
+      await browser.setNetworkConnection(state === 'offline' ? 1 : 6);
       networkState = state;
-      return Promise.resolve();
     },
     getNetworkState(): Promise<MobileNetworkState> {
       return Promise.resolve(networkState);
@@ -165,19 +180,23 @@ function resolveActiveWdioBrowser(): WdioBrowserLike {
 }
 
 describe('QA 11X Mobile Appium E2E Smoke (Screenplay W3C)', () => {
-  it('verifica contexto activo, geometría anti-colapso y tap semántico en sesión W3C', async () => {
+  it('verifica contexto activo, geometría anti-colapso y tap semántico en sesión W3C', async function () {
     const activeBrowser = resolveActiveWdioBrowser();
+    const tenantId = process.env.QA_TENANT_ID?.trim() || 'tenant-fieldops';
+    this.tenantId = tenantId;
     const actor = MobileActor.named('OperadorMovilE2E', {
       role: 'operator',
-      tenantId: 'tenant-fieldops',
+      tenantId,
       platform: 'android',
       hybridShell: 'ionic-capacitor',
       permissions: ['workorders:sync'],
     }).whoCan(InteractWithMobile.using(createWdioDriverPort(activeBrowser)));
 
     const contexts = await actor.abilityTo(InteractWithMobile).getCurrentContext();
+    this.activeContext = contexts;
     assert.ok(contexts.length > 0);
     await actor.attemptsTo(SwitchMobileContext('NATIVE_APP'));
+    this.activeContext = 'NATIVE_APP';
     assert.equal(await actor.asks(ActiveMobileContext()), 'NATIVE_APP');
 
     const syncButton = ByAccessibilityId('btn-sync-tenant');

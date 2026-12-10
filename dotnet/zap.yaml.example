@@ -1,0 +1,82 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)
+# OWASP ZAP Automation Framework — .NET 10/11 (Rule Zero / contenedor no-root, /zap/wrk:ro -> salida en /reports)
+
+env:
+  contexts:
+    - name: "dotnet-qa-target"
+      urls:
+        - "http://api:8080"
+      includePaths:
+        - "http://api:8080/.*"
+      excludePaths:
+        - "http://api:8080/swagger.*"
+        - "http://api:8080/openapi.*"
+  parameters:
+    failOnError: true
+    failOnWarning: false
+    progressToStdout: true
+
+jobs:
+  - type: passiveScan-config
+    parameters:
+      maxAlertsPerRule: 10
+      scanOnlyInScope: true
+  - type: alertFilter
+    alertFilters: []
+  - type: requestor
+    requests:
+      - url: "http://api:8080/health"
+        name: "healthcheck"
+        method: "GET"
+        responseCode: 200
+      - url: "http://api:8080/api/v1/status"
+        name: "api-v1-status"
+        method: "GET"
+      - url: "http://api:8080/api/v1/items"
+        name: "api-v1-items"
+        method: "GET"
+      - url: "http://api:8080/metrics"
+        name: "prometheus-metrics"
+        method: "GET"
+  # Opcional (solo si el proyecto expone OpenAPI en entorno QA protegido; omitir si SEC-07 deshabilita /openapi):
+  # - type: openapi
+  #   parameters:
+  #     apiFile: "/zap/wrk/openapi.yaml"
+  #     targetUrl: "http://api:8080"
+  - type: passiveScan-wait
+    parameters:
+      maxDuration: 5
+  - type: activeScan
+    parameters:
+      context: "dotnet-qa-target"
+      policy: "API-minimal"
+      maxRuleDurationInMins: 2
+      maxScanDurationInMins: 5
+  - type: report
+    parameters:
+      template: "traditional-html"
+      reportDir: "/reports"
+      reportFile: "zap-report.html"
+      reportTitle: "QA-11X .NET OWASP ZAP DAST Report"
+    risks:
+      - high
+      - medium
+      - low
+      - info
+  - type: report
+    parameters:
+      template: "traditional-json"
+      reportDir: "/reports"
+      reportFile: "zap-report.json"
+  - type: outputSummary
+    parameters:
+      format: "Long"
+      summaryFile: "/reports/zap-summary.json"
+  - type: exitStatus
+    parameters:
+      errorLevel: "High"
+      warnLevel: "Medium"
+      okExitValue: 0
+      errorExitValue: 2
+      warnExitValue: 0

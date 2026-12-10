@@ -68,12 +68,12 @@ class _RepoIndex:
 
 
 def _iter_dir_shell_files(repo: pathlib.Path, rel_dir: str) -> set[str]:
-    pdir = repo / rel_dir
+    pdir = repo if rel_dir == "." else repo / rel_dir
     if not pdir.is_dir():
         return set()
     return {
         f.relative_to(repo).as_posix()
-        for pattern in ("*.sh", "*.sh.example")
+        for pattern in ("*.sh", "*.bash", "*.sh.example")
         for f in pdir.glob(pattern)
         if f.is_file()
     }
@@ -85,7 +85,7 @@ def _collect_tracked_shell_files(repo: pathlib.Path) -> set[str]:
         for rel_file in ("instalar-hooks.sh", "mcp-server/example/verify-v2.sh")
         if (repo / rel_file).is_file()
     }
-    for rel_dir in ("scripts", ".agents/scripts", "bash-scripts"):
+    for rel_dir in (".", "src", "bin", "scripts", ".agents/scripts", "bash-scripts"):
         tracked.update(_iter_dir_shell_files(repo, rel_dir))
     tracked.update(
         f"{stack}/limpieza.sh"

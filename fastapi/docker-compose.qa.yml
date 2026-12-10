@@ -39,8 +39,11 @@ services:
     environment:
       HOME: /tmp
       TZ: '${TZ:-UTC}'
+      UV_PYTHON_DOWNLOADS: 'false'
       UV_CACHE_DIR: /tmp/uv-cache
       UV_PROJECT_ENVIRONMENT: /tmp/qa-venv
+      QA_OFFLINE: '${QA_OFFLINE:-0}'
+      PYTHONDONTWRITEBYTECODE: '1'
       DATABASE_URL: 'postgresql+asyncpg://app_runtime_user:app_password@postgres:5432/qa_db'
       MIGRATION_DATABASE_URL: 'postgresql+asyncpg://qa_user:qa_password@postgres:5432/qa_db'
       REDIS_URL: 'redis://keydb:6379/0'
@@ -65,7 +68,7 @@ services:
       timeout: 3s
       retries: 10
       start_period: 30s
-    command: bash -c "uv sync --all-extras -q && ([ ! -f alembic.ini ] || DATABASE_URL=\"$$MIGRATION_DATABASE_URL\" /tmp/qa-venv/bin/alembic upgrade head) && exec /tmp/qa-venv/bin/uvicorn main:app --host 0.0.0.0 --port 8000 --reload"
+    command: bash -c 'UV_OFF=""; if [ "$${QA_OFFLINE:-0}" = "1" ] || [ "$${QA_OFFLINE:-0}" = "true" ]; then UV_OFF="--offline"; fi; uv sync --frozen --all-extras $$UV_OFF -q && ([ ! -f alembic.ini ] || DATABASE_URL="$$MIGRATION_DATABASE_URL" /tmp/qa-venv/bin/alembic upgrade head) && exec /tmp/qa-venv/bin/uvicorn main:app --host 0.0.0.0 --port 8000'
 
   postgres:
     image: postgres:17-alpine@sha256:d3244e8ce3f165ee3c93d9c4a4b1d0fe48b3a89e2287b717fdcbbde92d405065
@@ -158,6 +161,7 @@ services:
       UV_PYTHON_DOWNLOADS: 'false'
       UV_CACHE_DIR: /tmp/uv-cache
       UV_PROJECT_ENVIRONMENT: /tmp/qa-venv
+      QA_OFFLINE: '${QA_OFFLINE:-0}'
       DATABASE_URL: 'postgresql+asyncpg://app_runtime_user:app_password@postgres:5432/qa_db'
       MIGRATION_DATABASE_URL: 'postgresql+asyncpg://qa_user:qa_password@postgres:5432/qa_db'
       REDIS_URL: 'redis://keydb:6379/0'
@@ -181,19 +185,25 @@ services:
     cpus: "${QA_CPU_LIMIT:-2.0}"
     pids_limit: 512
     user: "${QA_UID:-1000}:${QA_GID:-1000}"
+    read_only: true
     security_opt:
       - no-new-privileges:true
     cap_drop:
       - ALL
+    tmpfs:
+      - /tmp:rw,exec,nosuid,nodev
+      - /app/target:rw,nosuid,nodev
     environment:
       HOME: /tmp
+      QA_OFFLINE: '${QA_OFFLINE:-0}'
       API_BASE_URL: ${API_BASE_URL:-http://api:8000}
     depends_on:
       api:
         condition: service_healthy
     volumes:
       - ./test:/app/src/test/java/examples/test:ro
-    command: bash -c "echo 'Contenedor Karate listo. Usa docker compose run --rm -T karatelabs mvn clean test'; sleep infinity"
+      - ./target/karate-reports:/app/target/karate-reports:rw
+    command: bash -c "echo 'Contenedor Karate listo. Usa docker compose run --rm -T karatelabs mvn test'; sleep infinity"
 
   zap:
     image: zaproxy/zap-stable:2.15.0@sha256:8dc78e39fafc3281ac2cf54eab05c3ea02721a1ea58f1c135f981a57f4e218b1
@@ -204,10 +214,13 @@ services:
     cpus: "${QA_CPU_LIMIT:-2.0}"
     pids_limit: 512
     user: "${QA_UID:-1000}:${QA_GID:-1000}"
+    read_only: true
     cap_drop:
       - ALL
     security_opt:
       - no-new-privileges:true
+    tmpfs:
+      - /tmp:rw,exec,nosuid,nodev
     environment:
       HOME: /tmp
       _JAVA_OPTIONS: -Duser.home=/tmp
@@ -249,10 +262,14 @@ services:
     restart: "no"
     cpus: "${QA_CPU_LIMIT:-2.0}"
     pids_limit: 256
+    read_only: true
     cap_drop:
       - ALL
     security_opt:
       - no-new-privileges:true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev
+      - /prometheus:rw,noexec,nosuid,nodev
     profiles:
       - chaos
       - observability
@@ -304,6 +321,8 @@ services:
       API_BASE_URL: ${API_BASE_URL:-http://api:8000}
       QA_TENANT_ID: ${QA_TENANT_ID:-tenant-alpha}
       K6_PROFILE: ${K6_PROFILE:-smoke}
+      K6_P95_MS: ${K6_P95_MS:-250}
+      K6_P99_MS: ${K6_P99_MS:-500}
       K6_SUMMARY_PATH: '/tmp/k6-reports/k6-summary.json'
     volumes:
       - ./tests/load:/scripts:ro
@@ -335,13 +354,17 @@ services:
         condition: service_healthy
     environment:
       HOME: /tmp
+      UV_PYTHON_DOWNLOADS: 'false'
       UV_CACHE_DIR: /tmp/uv-cache
       UV_PROJECT_ENVIRONMENT: /tmp/qa-venv
+      QA_OFFLINE: '${QA_OFFLINE:-0}'
+      PYTHONDONTWRITEBYTECODE: '1'
+      PYTHONPATH: /app/src
     volumes:
       - .:/app
       - uv-cache:/tmp/uv-cache
     working_dir: /app
-    command: bash -c "mkdir -p reports && uv sync --all-extras -q && echo 'Esperando estabilización...' && sleep 5 && /tmp/qa-venv/bin/locust -f locustfile.py --headless -u 200 -r 20 -t 1m --host http://api:8000 --html reports/chaos-report.html"
+    command: bash -c 'mkdir -p reports && UV_OFF=""; if [ "$${QA_OFFLINE:-0}" = "1" ] || [ "$${QA_OFFLINE:-0}" = "true" ]; then UV_OFF="--offline"; fi; uv sync --frozen --all-extras $$UV_OFF -q && echo "Esperando estabilización..." && sleep 5 && /tmp/qa-venv/bin/locust -f locustfile.py --headless -u 200 -r 20 -t 1m --host http://api:8000 --html reports/chaos-report.html'
 
   profiler:
     image: sinfallas/base-python-uv:3.15@sha256:74c174a5e7f7eaa76a37f76e299ef0262e072e2c892b15fd4b4273c6f7a6175d
@@ -371,8 +394,11 @@ services:
         condition: service_healthy
     environment:
       HOME: /tmp
+      UV_PYTHON_DOWNLOADS: 'false'
       UV_CACHE_DIR: /tmp/uv-cache
       UV_PROJECT_ENVIRONMENT: /tmp/qa-venv
+      QA_OFFLINE: '${QA_OFFLINE:-0}'
+      PYTHONDONTWRITEBYTECODE: '1'
       QA_UID: ${QA_UID:-1000}
       QA_GID: ${QA_GID:-1000}
     volumes:
@@ -380,7 +406,7 @@ services:
       - ./reports:/reports:rw
       - uv-cache:/tmp/uv-cache
     working_dir: /app
-    command: bash -c "(uv sync --frozen --all-extras --no-install-project -q 2>/dev/null || (cd /tmp && uv venv -q /tmp/qa-venv && uv pip install --no-config --python /tmp/qa-venv/bin/python -q py-spy)) && pid=\$$(python3 -c 'import os, pathlib; me=str(os.getpid()); p=[d.name for d in pathlib.Path(\"/proc\").iterdir() if d.name.isdigit() and d.name!=me and \"uvicorn\" in (d/\"cmdline\").read_bytes().decode(errors=\"ignore\")]; print(p[0] if p else 1)') && /tmp/qa-venv/bin/py-spy record --idle -o /reports/flamegraph.svg --subprocesses --duration 15 --pid \"\$$pid\" && chown \"$${QA_UID}:$${QA_GID}\" /reports/flamegraph.svg"
+    command: bash -c 'UV_OFF=""; if [ "$${QA_OFFLINE:-0}" = "1" ] || [ "$${QA_OFFLINE:-0}" = "true" ]; then UV_OFF="--offline"; fi; uv sync --frozen --all-extras --no-install-project $$UV_OFF -q && test -x /tmp/qa-venv/bin/py-spy && pid=$$(python3 -c '\''import os, pathlib; me=str(os.getpid()); p=[d.name for d in pathlib.Path("/proc").iterdir() if d.name.isdigit() and d.name!=me and "uvicorn" in (d/"cmdline").read_bytes().decode(errors="ignore")]; print(p[0] if p else 1)'\'') && /tmp/qa-venv/bin/py-spy record --idle -o /reports/flamegraph.svg --subprocesses --duration 15 --pid "$$pid" && chown "$${QA_UID}:$${QA_GID}" /reports/flamegraph.svg'
 
 networks:
   default:

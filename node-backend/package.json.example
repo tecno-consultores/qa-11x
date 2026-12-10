@@ -22,8 +22,8 @@
     "audit:deps": "pnpm audit --prod",
     "qa:sbom": "mkdir -p reports && pnpm sbom --sbom-format cyclonedx --sbom-spec-version 1.6 --out reports/sbom-node.cdx.json",
     "test:load": "artillery run artillery.yml",
-    "profile:cpu": "pnpm run build && clinic flame -- node dist/server.js",
-    "profile:memory": "pnpm run build && clinic heapprofiler -- node dist/server.js"
+    "profile:cpu": "mkdir -p reports && pnpm run build && node --cpu-prof --cpu-prof-dir=reports dist/server.js",
+    "profile:memory": "mkdir -p reports && pnpm run build && node --heap-prof --heap-prof-dir=reports dist/server.js"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -35,11 +35,11 @@
     "@vitest/coverage-v8": "^4.1.12",
     "artillery": "^2.0.9",
     "artillery-plugin-expect": "^2.0.0",
-    "clinic": "^13.0.0",
     "eslint": "^10.16.0",
     "eslint-config-prettier": "^10.1.8",
     "eslint-plugin-security": "^4.2.1",
     "eslint-plugin-sonarjs": "^4.2.3",
+    "globals": "^16.0.0",
     "nock": "^13.5.4",
     "prettier": "^3.2.5",
     "supertest": "^6.3.4",

@@ -23,7 +23,7 @@ La estrategia de validación de FastAPI abarca 13 capas transversales (Estándar
 
 1.  **Calidad y Tipado Estricto:** `ruff` y `mypy` (`strict = true`).
 2.  **Seguridad Estática (SAST):** `pip-audit` (CVEs) y `bandit`.
-3.  **Seguridad Dinámica (DAST):** `OWASP ZAP` (`zaproxy/zap-stable`) en escaneo *Baseline*.
+3.  **Seguridad Dinámica (DAST):** `OWASP ZAP` (`zaproxy/zap-stable`) mediante **Automation Framework** (`zap.yaml` desde `zap.yaml.example`, política `API-minimal` con `exitStatus` fail-closed, o fallback de escaneo rápido).
 4.  **Deuda Técnica:** `radon` (Complejidad ciclomática Grado A, `CC <= 5`; mantenibilidad Grado A).
 5.  **Profiling:** `py-spy` (Análisis de CPU/RAM mediante *Flamegraphs* sin bloquear Event Loop).
 6.  **Lógica Unitaria e Intercepción:** `pytest`, `pytest-cov` (>= 95%), y `pytest-mock` (aislamiento puro de I/O externo).
@@ -62,7 +62,7 @@ La estrategia de validación de FastAPI abarca 13 capas transversales (Estándar
 
 ### E. Contratos y Seguridad Dinámica (`Schemathesis` + `OWASP ZAP`)
 *   `schemathesis` bombardeará el `openapi.json` con miles de combinaciones malformadas buscando provocar errores HTTP 500 no controlados por Pydantic.
-*   `OWASP ZAP` actuará en modo *Baseline Scan* interceptando cabeceras faltantes (CORS, HSTS, X-Frame-Options) sin asfixiar el pipeline.
+*   `OWASP ZAP` se ejecuta mediante el **Automation Framework** (`zap.yaml` con política activa `API-minimal` y `exitStatus` fail-closed, o fallback de escaneo rápido si `zap.yaml` no existe) interceptando cabeceras OSHP faltantes (CORS, HSTS, X-Frame-Options) y hallazgos API de alto riesgo sin asfixiar el pipeline.
 
 ### F. Resiliencia Extrema (Ingeniería del Caos con Pumba)
 *   Las pruebas de estrés tradicionales asumen una red perfecta. Con la configuración de perfil `--profile chaos`, Pumba inyectará latencia aleatoria (Jitter) y cortes temporales a nivel del Kernel de Linux directamente sobre el contenedor de FastAPI, mientras Locust envía oleadas de usuarios concurrentes. El objetivo es certificar que la arquitectura no entra en un interbloqueo (*deadlock*) cuando la infraestructura subyacente falla.

@@ -85,10 +85,20 @@ Ready-to-adopt consumer templates live under `mobile-appium/` alongside the mono
 
 - [`docker-compose.qa.yml`](docker-compose.qa.yml): Orchestrates `pnpm-store-init`, non-root `qa-mobile` (`sinfallas/base-mobile-appium:26`, `${QA_UID:-1000}:${QA_GID:-1000}`, `HOME=/tmp`, `ANDROID_HOME=/opt/android-sdk`, `APPIUM_HOME=/opt/appium-home`, `NODE_PATH=/opt/qa11x/node_modules`), and `appium-bridge` (profile `appium-live`, `ADB_SERVER_SOCKET` via `host.docker.internal:5037`, W3C `/status` `HEALTHCHECK` on port `4723`).
 - [`package.json.example`](package.json.example): ESM descriptor (`pnpm@12.18.0`, `webdriverio@^9.16.0`, `appium@^3.0.0`, `typescript@^5.8.2`, ESLint/SonarJS/Security/Prettier/CycloneDX `devDependencies`) providing `type-check`, `lint`, `format:check`, `test:unit` (emitting `coverage/lcov.info`), `test:e2e`, `appium:drivers`, `adb:devices`, `audit:deps`, and `qa:sbom`.
-- [`tsconfig.json.example`](tsconfig.json.example), [`eslint.config.mjs.example`](eslint.config.mjs.example), [`.prettierrc.example`](.prettierrc.example): Strict TypeScript (`--erasableSyntaxOnly`), ESLint (`CC <= 5`, `SonarJS <= 15`, `security`), and Prettier templates for hydrated consumer apps.
+- [`tsconfig.json.example`](tsconfig.json.example), [`eslint.config.mjs.example`](eslint.config.mjs.example), [`.prettierrc.example`](.prettierrc.example), [`pnpm-workspace.yaml.example`](pnpm-workspace.yaml.example): Strict TypeScript (`--erasableSyntaxOnly` + pre-baked `typeRoots`), ESLint (`CC <= 5`, `SonarJS <= 15`, `security`), Prettier, and pnpm Zero-Trust build allowlist templates for hydrated consumer apps.
 - [`tests/e2e/mobile_app_smoke.spec.ts`](tests/e2e/mobile_app_smoke.spec.ts): Runnable Mocha WDIO E2E smoke spec discovered by `wdio run wdio.conf.ts` using `MobileActor` and semantic locators (`ByAccessibilityId`, `ByWebviewRole`).
 - [`Makefile.example`](Makefile.example): Ephemeral container targets anchored with `$(CURDIR)` (`QA-MAKE-CURDIR-01`) — `qa-lint`, `qa-unit` (emitting `coverage/lcov.info`), `qa-drivers`, `qa-bridge`, `qa-e2e`, `qa-sbom` (`reports/sbom-mobile.cdx.json`), `qa-all`, `clean-cache`, `clean`, and `qa-clean`.
 - `make test-mobile-blueprints` (monorepo root [`Makefile`](../Makefile)): Certifies `java`/`adb`/`appium` binaries, strict `tsc --noEmit`, `node --test mobile-appium/tests/mobile_screenplay.spec.ts` inside `sinfallas/base-mobile-appium:26`, and `lint_test_antipatterns.py mobile-appium` inside `sinfallas/base-python-uv:3.15`.
+
+---
+
+## 6. Mobile Security by Design (OWASP MASVS v2.1 & `SEC-MOB-01`)
+
+All native and hybrid apps tested with this blueprint MUST enforce **OWASP MASVS v2.1** and Standard 11X **`SEC-MOB-01`**:
+
+- **MASVS-PLATFORM (`SEC-MOB-01`):** Deep-link and Intent handlers MUST enforce scheme/host allowlists (`OpenVerifiedDeepLink` blocks `javascript:`, `file:`, `data:`, `content:` and userinfo credentials), WebViews MUST disable `setAllowFileAccessFromFileURLs`, and E2E suites MUST keep `appium:autoGrantPermissions: false` and `appium:autoAcceptAlerts: false`.
+- **MASVS-STORAGE & MASVS-CRYPTO:** Store secrets exclusively in Android Keystore / iOS Keychain; never leak tokens or PII into Allure diagnostic XML trees, screenshots, or console logs.
+- **MASVS-NETWORK & MASVS-AUTH:** Enforce TLS 1.3 with certificate pinning, multi-tenant header isolation (`X-Tenant-ID`), idempotency keys (`Idempotency-Key` UUIDv4) on mutating offline syncs, and explicit biometric verification (`SimulateBiometricPrompt`).
 
 ```bash
 # Monorepo root full mobile blueprint certification (Rule Zero)

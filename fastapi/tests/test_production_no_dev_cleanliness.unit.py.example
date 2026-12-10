@@ -38,6 +38,8 @@ FORBIDDEN_DEV_MODULES = {
     "tox",
     "tox_uv",
     "py_spy",
+    "memray",
+    "respx",
     "pact",
     "unittest.mock",
 }

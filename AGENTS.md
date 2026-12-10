@@ -50,7 +50,7 @@ Docker Engine is a **mandatory prerequisite** (`qa-11x doctor` fails if absent).
 
 ## 4. Automation Scripts in `.agents/scripts/` (33 Gates & Utilities)
 
-> **Surface Inventory:** `11` scripts in `scripts/`, `33` files in `.agents/scripts/` (`32` Python total incl. `scripts/generar-manifiesto.py`), `39` files in `tests/`.
+> **Surface Inventory:** `11` scripts in `scripts/`, `33` files in `.agents/scripts/` (`32` Python total incl. `scripts/generar-manifiesto.py`), `42` files in `tests/`.
 
 `_budgets.py` (`8 KB` root `AGENTS.md`/`1.5 KB` connectors/`36 KB` rules), `_common.py`, `_api_parity_frameworks.py`, `_api_parity_web_frameworks.py`, `checkpoint_ctl.py` (`spec_path`), `certify_task_completion.sh` (10-stage gate), `bump_version_11x.py`, `sync_governance.py`, `verify_roadmap_consistency.py` (Living Roadmap `--graduate`), `verify_spec_conformance.py` (`REQ-NNN` traceability), `verify_docs_invariants.py` (+ `_docs_invariants_{config,counts,bilingual,catalogs}.py`), `verify_alembic_orm_parity.py`, `verify_zero_orphan_vue_components.py`, `verify_no_orphan_api_endpoints.py`, `verify_json_no_duplicate_keys.py`, `inspect_blast_radius.py`, `select_tests_by_blast_radius.py`, `verify_topological_health.py`, `verify_diff_coverage.py`, `track_findings_state.py` (`BREAKER-42`), `generate_pr_verdict.py`, `lint_test_antipatterns.py`, `lint_workflows.py`, `lint_docs_gate.py`, `normalize_kcov_cobertura.py`, `compact_context_11x.py`, `release_readiness_gate.py`, `audit_pagespeed_insights.py`, `validate_calm_architecture.sh`.
 

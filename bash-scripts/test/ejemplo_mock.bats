@@ -17,15 +17,17 @@ setup() {
   run bash "${BASH_STACK_DIR}/clean_artifacts.sh" --help
   assert_success
   assert_output --partial "clean_artifacts.sh"
+  assert_output --partial "--include-reports"
 }
 
 @test "clean_artifacts.sh soporta --dry-run y rechaza opciones o rutas invalidas" {
   work_dir="${BATS_TEST_TMPDIR}/dry-work"
-  mkdir -p "${work_dir}/coverage_report"
+  mkdir -p "${work_dir}/coverage_report" "${work_dir}/.bats-battery"
   run bash "${BASH_STACK_DIR}/clean_artifacts.sh" --target "${work_dir}" --dry-run
   assert_success
   assert_output --partial "[DRY-RUN]"
   [ -d "${work_dir}/coverage_report" ]
+  [ -d "${work_dir}/.bats-battery" ]
 
   run bash "${BASH_STACK_DIR}/clean_artifacts.sh" --unknown-flag
   assert_failure 2
@@ -34,34 +36,57 @@ setup() {
   assert_failure 1
 }
 
-@test "clean_artifacts.sh purga artefactos y propaga error cuando docker compose falla (bats-mock)" {
+@test "clean_artifacts.sh protege coverage_report salvo --include-reports, detiene compose antes de metricas y soporta fallback" {
   work_dir="${BATS_TEST_TMPDIR}/live-work"
-  mkdir -p "${work_dir}/coverage_report" "${work_dir}/.pytest_cache"
+  mkdir -p "${work_dir}/coverage_report" "${work_dir}/.bats-battery"
 
   mock_docker="$(mock_create)"
   mock_set_status "${mock_docker}" 0 1
   mock_set_output "${mock_docker}" "Contenedores QA detenidos" 1
   mock_set_status "${mock_docker}" 1 2
   mock_set_output "${mock_docker}" "Error simulado de Docker" 2
+  mock_set_status "${mock_docker}" 1 3
+  mock_set_output "${mock_docker}" "unknown flag: --profile" 3
+  mock_set_status "${mock_docker}" 0 4
+  mock_set_output "${mock_docker}" "Fallback compose OK" 4
+
+  mock_curl="$(mock_create)"
+  mock_set_status "${mock_curl}" 0 1
 
   ln -s "${mock_docker}" "${BATS_TEST_TMPDIR}/docker"
+  ln -s "${mock_curl}" "${BATS_TEST_TMPDIR}/curl"
   PATH="${BATS_TEST_TMPDIR}:$PATH"
 
-  # Sin docker-compose.qa.yml no invoca docker compose y sale con 0
+  # Nivel 1 por defecto: borra .bats-battery y preserva coverage_report
   run bash "${BASH_STACK_DIR}/clean_artifacts.sh" --target "${work_dir}"
   assert_success
-  [ ! -d "${work_dir}/coverage_report" ]
-  [ ! -d "${work_dir}/.pytest_cache" ]
+  [ -d "${work_dir}/coverage_report" ]
+  [ ! -d "${work_dir}/.bats-battery" ]
   [ "$(mock_get_call_num "${mock_docker}")" -eq 0 ]
 
+  # Con --include-reports purga tambien coverage_report
+  run bash "${BASH_STACK_DIR}/clean_artifacts.sh" --target "${work_dir}" --include-reports
+  assert_success
+  [ ! -d "${work_dir}/coverage_report" ]
+
+  # Con docker-compose.qa.yml detiene compose con --project-directory
   touch "${work_dir}/docker-compose.qa.yml"
   run bash "${BASH_STACK_DIR}/clean_artifacts.sh" --target "${work_dir}"
   assert_success
   assert_output --partial "Contenedores QA detenidos"
+  assert_equal "$(mock_get_call_args "${mock_docker}" 1 | grep -c -- '--project-directory')" "1"
 
-  run bash "${BASH_STACK_DIR}/clean_artifacts.sh" --target "${work_dir}"
+  # Si docker compose down falla, NO debe emitir metrica de exito a Pushgateway
+  run bash "${BASH_STACK_DIR}/clean_artifacts.sh" --target "${work_dir}" --pushgateway-url "http://pushgateway:9091"
   assert_failure 1
   assert_output --partial "Error simulado de Docker"
+  [ "$(mock_get_call_num "${mock_curl}")" -eq 0 ]
+
+  # Si compose rechaza --profile con unknown flag, reintenta sin --profile y luego emite metrica
+  run bash "${BASH_STACK_DIR}/clean_artifacts.sh" --target "${work_dir}" --pushgateway-url "http://pushgateway:9091"
+  assert_success
+  assert_output --partial "Fallback compose OK"
+  [ "$(mock_get_call_num "${mock_curl}")" -eq 1 ]
 }
 
 @test "clean_artifacts.sh emite metrica HTTPS con --tlsv1.2 y normaliza esquema/host mayuscula" {
@@ -154,28 +179,41 @@ setup() {
   [ "$(mock_get_call_num "${mock_curl}")" -eq 0 ]
 }
 
-@test "clean_artifacts.sh rechaza HTTP externo o esquema invalido y permite override con --allow-insecure-local" {
+@test "clean_artifacts.sh rechaza HTTP publico incluso con --allow-insecure-local y permite solo RFC1918/.local/docker" {
   work_dir="${BATS_TEST_TMPDIR}/push-policy"
   mkdir -p "${work_dir}/coverage_report"
 
   mock_curl="$(mock_create)"
   mock_set_status "${mock_curl}" 0 1
+  mock_set_status "${mock_curl}" 0 2
+  mock_set_status "${mock_curl}" 0 3
   ln -s "${mock_curl}" "${BATS_TEST_TMPDIR}/curl"
   PATH="${BATS_TEST_TMPDIR}:$PATH"
 
   run bash "${BASH_STACK_DIR}/clean_artifacts.sh" --target "${work_dir}" --pushgateway-url "http://example.com:9091"
   assert_failure 1
   assert_output --partial "Pushgateway HTTP bloqueado"
-  [ "$(mock_get_call_num "${mock_curl}")" -eq 0 ]
+
+  run bash "${BASH_STACK_DIR}/clean_artifacts.sh" --target "${work_dir}" --pushgateway-url "http://example.com:9091" --allow-insecure-local
+  assert_failure 1
+  assert_output --partial "Pushgateway HTTP bloqueado"
+
+  run bash "${BASH_STACK_DIR}/clean_artifacts.sh" --target "${work_dir}" --pushgateway-url "http://169.254.169.254:9091" --allow-insecure-local
+  assert_failure 1
+  assert_output --partial "Pushgateway HTTP bloqueado"
 
   run bash "${BASH_STACK_DIR}/clean_artifacts.sh" --target "${work_dir}" --pushgateway-url "file:///tmp/x"
   assert_failure 1
   assert_output --partial "Esquema de Pushgateway invalido"
   [ "$(mock_get_call_num "${mock_curl}")" -eq 0 ]
 
-  run bash "${BASH_STACK_DIR}/clean_artifacts.sh" --target "${work_dir}" --pushgateway-url "http://example.com:9091" --allow-insecure-local
+  run bash "${BASH_STACK_DIR}/clean_artifacts.sh" --target "${work_dir}" --pushgateway-url "http://10.0.0.5:9091" --allow-insecure-local
   assert_success
-  [ "$(mock_get_call_num "${mock_curl}")" -eq 1 ]
+  run bash "${BASH_STACK_DIR}/clean_artifacts.sh" --target "${work_dir}" --pushgateway-url "http://metrics.local:9091" --allow-insecure-local
+  assert_success
+  run bash "${BASH_STACK_DIR}/clean_artifacts.sh" --target "${work_dir}" --pushgateway-url "http://metrics_gw:9091" --allow-insecure-local
+  assert_success
+  [ "$(mock_get_call_num "${mock_curl}")" -eq 3 ]
 }
 
 @test "clean_artifacts.sh falla con codigo 1 cuando curl falta o falla en --pushgateway-url explicito" {

@@ -1,4 +1,4 @@
-.PHONY: qa-lint qa-unit qa-migration qa-integration qa-mutation qa-bdd qa-dast qa-load qa-sbom qa-ci certify qa-all clean-cache down-caches clean qa-clean
+.PHONY: qa-lint qa-unit qa-migration qa-integration qa-mutation qa-bdd qa-dast qa-load qa-perf qa-sbom qa-ci certify qa-all clean-cache down-caches clean qa-clean
 
 # ==============================================================================
 # MAKEFILE QA JAVA 21/25 — AUTODETECCIÓN MAVEN + GRADLE (ESTÁNDAR 11X / D10)
@@ -7,6 +7,7 @@
 COMPOSE_FILE ?= docker-compose.qa.yml
 SERVICE_NAME ?= qa-java
 PROJECT_DIR ?= $(CURDIR)
+PYTHON_QA_IMAGE = sinfallas/base-python-uv:3.15@sha256:74c174a5e7f7eaa76a37f76e299ef0262e072e2c892b15fd4b4273c6f7a6175d
 QA_UID ?= $(shell id -u)
 QA_GID ?= $(shell id -g)
 QA_OFFLINE ?= 0
@@ -21,7 +22,10 @@ qa-lint:
 	@[ ! -x ./scripts/verificar-secretos.sh ] || ./scripts/verificar-secretos.sh
 	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) bash -euo pipefail -c '\
 		if [ -f pom.xml ]; then \
-			mvn $(MVN_FLAGS) test-compile checkstyle:check pmd:check spotbugs:check; \
+			cs_flag=""; pmd_flag=""; \
+			[ ! -f checkstyle.xml ] || cs_flag="-Dcheckstyle.config.location=checkstyle.xml"; \
+			[ ! -f pmd-ruleset.xml ] || pmd_flag="-Dpmd.rulesets=pmd-ruleset.xml"; \
+			mvn $(MVN_FLAGS) $$cs_flag $$pmd_flag test-compile checkstyle:check pmd:check spotbugs:check; \
 			[ ! -d target/classes ] || spotbugs -textui -exitcode target/classes; \
 		elif [ -f build.gradle ] || [ -f build.gradle.kts ]; then \
 			gradle $(GRADLE_FLAGS) compileJava compileTestJava check -x test; \
@@ -52,15 +56,27 @@ qa-unit:
 		awk -v m="$${missed:-0}" -v c="$${covered:-0}" -v min_cov="$(MIN_COV)" "BEGIN { tot = m + c; pct = (tot > 0) ? (c * 100.0 / tot) : 0.0; if (pct < min_cov + 0) { printf \"❌ Coverage: %.2f%% (< %s%%)\\n\", pct, min_cov; exit 1 } printf \"✔ Coverage: %.2f%% (>= %s%%)\\n\", pct, min_cov }"'
 
 qa-migration:
-	@echo "🗄️ [11X Java] Verificando migraciones Flyway/Liquibase contra PostgreSQL 17..."
-	@bash -c 'trap "docker compose --project-directory \"$(PROJECT_DIR)\" -f \"$(COMPOSE_FILE)\" down --remove-orphans >/dev/null 2>&1 || true" EXIT; \
+	@echo "🗄️ [11X Java] Verificando migraciones Flyway/Liquibase y FORCE RLS contra PostgreSQL 17..."
+	@if [ -f .agents/scripts/verify_alembic_orm_parity.py ]; then \
+		docker run --rm --restart=no --network none --cap-drop=ALL --cpus=1.0 --memory=512m --pids-limit=128 --security-opt=no-new-privileges:true -u "$(QA_UID):$(QA_GID)" -e HOME=/tmp -e PYTHONDONTWRITEBYTECODE=1 -v "$(PROJECT_DIR):/app:ro" -w /app $(PYTHON_QA_IMAGE) python3 .agents/scripts/verify_alembic_orm_parity.py; \
+	fi
+	@bash -c 'set -euo pipefail; trap "docker compose --project-directory \"$(PROJECT_DIR)\" -f \"$(COMPOSE_FILE)\" down --remove-orphans >/dev/null 2>&1 || true" EXIT; \
 		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" up -d --wait --wait-timeout 60 postgres && \
 		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) bash -euo pipefail -c "\
 			if [ -f pom.xml ]; then \
-				mvn $(MVN_FLAGS) flyway:validate || mvn $(MVN_FLAGS) liquibase:validate; \
+				if [ -d src/main/resources/db/changelog ] && [ ! -d src/main/resources/db/migration ]; then \
+					mvn $(MVN_FLAGS) liquibase:update liquibase:validate; \
+				else \
+					mvn $(MVN_FLAGS) flyway:migrate flyway:validate || mvn $(MVN_FLAGS) liquibase:update liquibase:validate; \
+				fi; \
 			elif [ -f build.gradle ] || [ -f build.gradle.kts ]; then \
-				gradle $(GRADLE_FLAGS) flywayValidate || gradle $(GRADLE_FLAGS) liquibaseValidate; \
-			fi"'
+				if [ -d src/main/resources/db/changelog ] && [ ! -d src/main/resources/db/migration ]; then \
+					gradle $(GRADLE_FLAGS) liquibaseUpdate liquibaseValidate; \
+				else \
+					gradle $(GRADLE_FLAGS) flywayMigrate flywayValidate || gradle $(GRADLE_FLAGS) liquibaseUpdate liquibaseValidate; \
+				fi; \
+			fi" && \
+		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" exec -T postgres psql -v ON_ERROR_STOP=1 -U qa_user -d qa_db -c "DO \$$rls\$$ DECLARE u int; BEGIN SELECT COUNT(*) INTO u FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = '\''public'\'' AND ((c.relkind IN ('\''r'\'', '\''p'\'') AND c.relname NOT IN ('\''flyway_schema_history'\'', '\''databasechangelog'\'', '\''databasechangeloglock'\'') AND (NOT c.relrowsecurity OR NOT c.relforcerowsecurity)) OR (c.relkind = '\''v'\'' AND NOT (COALESCE(c.reloptions, ARRAY[]::text[]) @> ARRAY['\''security_invoker=true'\'']))); IF u > 0 THEN RAISE EXCEPTION '\''[RLS] % tablas sin FORCE ROW LEVEL SECURITY o vistas sin security_invoker=true'\'', u; END IF; END \$$rls\$$;"'
 
 qa-integration:
 	@echo "🔗 [11X Java] Ejecutando pruebas de integración reales contra PostgreSQL 17 + KeyDB..."
@@ -70,7 +86,12 @@ qa-integration:
 			if [ -f pom.xml ]; then \
 				mvn $(MVN_FLAGS) failsafe:integration-test failsafe:verify; \
 			elif [ -f build.gradle ] || [ -f build.gradle.kts ]; then \
-				gradle $(GRADLE_FLAGS) integrationTest || gradle $(GRADLE_FLAGS) check; \
+				tasks_out=\"\$$(gradle $(GRADLE_FLAGS) tasks --all)\"; \
+				if printf \"%s\n\" \"\$$tasks_out\" | grep -qE \"(^|[[:space:]:])integrationTest([[:space:]]|\$$)\"; then \
+					gradle $(GRADLE_FLAGS) integrationTest; \
+				else \
+					echo \"⚠️ [SKIPPED] Tarea Gradle integrationTest no definida.\"; \
+				fi; \
 			fi"'
 
 qa-mutation:
@@ -84,16 +105,17 @@ qa-mutation:
 
 qa-bdd:
 	@echo "📚 [11X Java] Ejecutando pruebas BDD de caja negra (Karate Labs API)..."
+	@mkdir -p "$(PROJECT_DIR)/target/karate-reports"
 	@bash -c 'trap "docker compose --project-directory \"$(PROJECT_DIR)\" -f \"$(COMPOSE_FILE)\" down --remove-orphans >/dev/null 2>&1 || true" EXIT; \
 		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" up -d --wait --wait-timeout 60 postgres keydb api && \
-		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T karatelabs mvn -B clean test'
+		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" karatelabs sh -c "rm -rf /app/target/karate-reports/* 2>/dev/null || true; case \"\$${QA_OFFLINE:-0}\" in 1|true) exec mvn -B -o test;; *) exec mvn -B test;; esac"'
 
 qa-dast:
 	@echo "🛡️ [11X Java] Ejecutando DAST (OWASP ZAP)..."
 	@mkdir -p "$(PROJECT_DIR)/reports"
 	@bash -c 'trap "docker compose --project-directory \"$(PROJECT_DIR)\" -f \"$(COMPOSE_FILE)\" down --remove-orphans >/dev/null 2>&1 || true" EXIT; \
 		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" up -d --wait --wait-timeout 60 postgres keydb api && \
-		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" zap sh -c "zap.sh -dir /tmp/.ZAP -cmd -quickurl http://api:8080 -quickout /reports/zap-report.html"'
+		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e HOME=/tmp -e _JAVA_OPTIONS="-Duser.home=/tmp" zap sh -c "if [ -f /zap/wrk/zap.yaml ]; then zap.sh -dir /tmp/.ZAP -cmd -autorun /zap/wrk/zap.yaml; else zap.sh -dir /tmp/.ZAP -cmd -quickurl http://api:8080/actuator/health -quickout /reports/zap-report.html && zap.sh -dir /tmp/.ZAP -cmd -quickurl http://api:8080/actuator/health -quickout /reports/zap-report.json; fi"'
 
 qa-load:
 	@echo "⚡ [11X Java] Ejecutando carga base (k6)..."
@@ -102,14 +124,16 @@ qa-load:
 		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" up -d --wait --wait-timeout 60 postgres keydb api && \
 		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" --profile load run --rm -T -u "$(QA_UID):$(QA_GID)" k6-smoke'
 
+qa-perf: qa-load
+
 qa-sbom:
 	@echo "📜 [11X Java] Generando SBOM CycloneDX..."
 	@mkdir -p "$(PROJECT_DIR)/reports"
 	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) bash -euo pipefail -c '\
 		if [ -f pom.xml ]; then \
-			mvn $(MVN_FLAGS) org.cyclonedx:cyclonedx-maven-plugin:makeAggregateBom && cp -f target/bom.json reports/sbom.cdx.json; \
+			mvn -B -ntp org.cyclonedx:cyclonedx-maven-plugin:makeAggregateBom && cp -f target/bom.json reports/sbom.cdx.json; \
 		elif [ -f build.gradle ] || [ -f build.gradle.kts ]; then \
-			gradle $(GRADLE_FLAGS) cyclonedxBom; \
+			gradle $(GRADLE_FLAGS) cyclonedxBom && cp -f build/reports/bom.json reports/sbom.cdx.json; \
 		fi'
 
 qa-ci: qa-lint qa-unit qa-migration qa-integration

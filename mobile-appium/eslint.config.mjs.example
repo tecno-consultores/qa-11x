@@ -27,7 +27,7 @@ export default tseslint.config(
   security.configs.recommended,
   eslintConfigPrettier,
   {
-    files: ['**/*.ts'],
+    files: ['src/**/*.ts', '**/*.ts'],
     languageOptions: {
       parserOptions: {
         projectService: true,
@@ -55,6 +55,7 @@ export default tseslint.config(
   },
   {
     files: ['tests/**/*', 'test/**/*', '**/*.test.*', '**/*.spec.*', '**/*.unit.*'],
+    ignores: ['tests/screenplay/**'],
     rules: {
       'max-params': 'off',
       'sonarjs/no-duplicate-string': 'off',

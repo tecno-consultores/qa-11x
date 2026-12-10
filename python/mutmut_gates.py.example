@@ -15,10 +15,10 @@ from dataclasses import dataclass
 from pathlib import Path
 
 MIN_MSI_PCT = 80.0
-MAX_MUTANT_TIMEOUT_SECONDS = 60
-MAX_BASELINE_TIMEOUT_SECONDS = 30
+MAX_RESULTS_TIMEOUT_SECONDS = 30
 EXIT_OK = 0
 EXIT_GATE_FAIL = 1
+_NON_SOURCE_DJANGO_DIRS = frozenset({"tests", "test", ".venv", "venv", "docs"})
 
 
 @dataclass(frozen=True)
@@ -53,45 +53,53 @@ def _extract_mutmut_targets(mutmut_cfg: dict[str, object]) -> list[object]:
     for key in ("paths_to_mutate", "source_paths"):
         if key in mutmut_cfg:
             raw = mutmut_cfg[key]
-            return (
-                [raw]
-                if isinstance(raw, str)
-                else (list(raw) if isinstance(raw, list) else [])
-            )
+            if isinstance(raw, str):
+                return [raw]
+            return list(raw) if isinstance(raw, list) else []
     raise ValueError(
         "[QA-MUT-01] Falta [tool.mutmut].source_paths o "
         "paths_to_mutate en pyproject.toml"
     )
 
 
+def _is_valid_mutation_target(raw_target: object, project_root: Path) -> bool:
+    target = Path(str(raw_target).strip())
+    if target.is_absolute() or not target.parts or ".." in target.parts:
+        return False
+    first = target.parts[0]
+    if first == "src":
+        return True
+    is_django = (project_root / "manage.py").is_file()
+    return is_django and first not in _NON_SOURCE_DJANGO_DIRS
+
+
 def _verify_pyproject_targets(pyproject_path: Path) -> None:
     if not pyproject_path.is_file():
-        return
+        raise FileNotFoundError(
+            f"[QA-MUT-01] Falta {pyproject_path} requerido para compuerta de mutación."
+        )
     data = tomllib.loads(pyproject_path.read_text(encoding="utf-8"))
     mutmut_cfg = data.get("tool", {}).get("mutmut", {})
     targets = _extract_mutmut_targets(mutmut_cfg)
-    if not any(str(t).lstrip("./").startswith("src") for t in targets):
+    project_root = pyproject_path.parent
+    if not any(_is_valid_mutation_target(t, project_root) for t in targets):
         raise ValueError(
-            f"[QA-MUT-01] paths_to_mutate debe apuntar a 'src/': {targets!r}"
+            f"[QA-MUT-01] paths_to_mutate debe apuntar a 'src/' (o app Django): "
+            f"{targets!r}"
         )
 
 
-def verify_execution_contracts(pyproject_path: Path) -> None:
-    """Valida objetivos `src/` en `pyproject.toml` y límites de timeout (30s/60s)."""
+def verify_execution_contracts(pyproject_path: Path) -> int:
+    """Valida objetivos en `pyproject.toml` y retorna timeout efectivo (<= 30s)."""
     _verify_pyproject_targets(pyproject_path)
-    baseline_s = _read_timeout_int(
-        "MUTMUT_BASELINE_TIMEOUT_SEC", MAX_BASELINE_TIMEOUT_SECONDS
+    results_timeout_s = _read_timeout_int(
+        "MUTMUT_BASELINE_TIMEOUT_SEC", MAX_RESULTS_TIMEOUT_SECONDS
     )
-    mutant_s = _read_timeout_int("MUTMUT_TIMEOUT_SEC", MAX_MUTANT_TIMEOUT_SECONDS)
-    if baseline_s > MAX_BASELINE_TIMEOUT_SECONDS or baseline_s <= 0:
-        raise ValueError(f"[QA-MUT-02] Timeout baseline fuera de rango: {baseline_s}s")
-    if mutant_s > MAX_MUTANT_TIMEOUT_SECONDS or mutant_s <= 0:
-        raise ValueError(f"[QA-MUT-03] Timeout por mutante fuera de rango: {mutant_s}s")
-
-
-def _extract_summary_count(raw_text: str, label: str) -> int | None:
-    match = re.search(rf"\b{label}\b\s*:\s*(\d+)", raw_text, re.IGNORECASE)
-    return int(match.group(1)) if match else None
+    if results_timeout_s > MAX_RESULTS_TIMEOUT_SECONDS or results_timeout_s <= 0:
+        raise ValueError(
+            f"[QA-MUT-02] Timeout de resultados fuera de rango: {results_timeout_s}s"
+        )
+    return results_timeout_s
 
 
 MUTANT_STATUS_KEYS = (
@@ -106,33 +114,63 @@ MUTANT_STATUS_KEYS = (
 )
 _STATUS_ALIAS_MAP = {
     "not checked": "not_checked",
+    "not_checked": "not_checked",
     "caught by type check": "killed",
     "no tests": "survived",
 }
+_SUMMARY_LABELS = (
+    "killed",
+    "survived",
+    "timeout",
+    "suspicious",
+    "skipped",
+    "not checked",
+    "not_checked",
+    "caught by type check",
+    "no tests",
+)
 
 
-def _tally_line_status(counts: dict[str, int], stripped: str) -> None:
+def _extract_anchored_summary_count(raw_text: str, label: str) -> int:
+    pattern = rf"^\s*{re.escape(label)}\s*:\s*(\d+)\s*$"
+    return sum(
+        int(match.group(1))
+        for match in re.finditer(pattern, raw_text, re.IGNORECASE | re.MULTILINE)
+    )
+
+
+def _tally_line_status(counts: dict[str, int], stripped: str) -> bool:
     lower = stripped.lower()
     for key in MUTANT_STATUS_KEYS:
         if lower.endswith(f": {key}") or lower.endswith(f" {key}"):
             norm_key = _STATUS_ALIAS_MAP.get(key, key)
             counts[norm_key] += 1
-            return
+            return True
+    return False
+
+
+def _parse_summary_fallback(raw_text: str, counts: dict[str, int]) -> None:
+    for label in _SUMMARY_LABELS:
+        found = _extract_anchored_summary_count(raw_text, label)
+        if found > 0:
+            norm_key = _STATUS_ALIAS_MAP.get(label, label)
+            counts[norm_key] += found
 
 
 def parse_mutmut_results(raw_text: str) -> MutationSummary:
-    """Parsea la salida de `mutmut results` soportando formatos v2 y v3."""
+    """Parsea la salida de `mutmut results` priorizando formato v3 línea a línea."""
     counts = {
-        "killed": _extract_summary_count(raw_text, "killed") or 0,
-        "survived": _extract_summary_count(raw_text, "survived") or 0,
-        "timeout": _extract_summary_count(raw_text, "timeout") or 0,
-        "suspicious": _extract_summary_count(raw_text, "suspicious") or 0,
-        "skipped": _extract_summary_count(raw_text, "skipped") or 0,
-        "not_checked": _extract_summary_count(raw_text, "not_checked") or 0,
+        "killed": 0,
+        "survived": 0,
+        "timeout": 0,
+        "suspicious": 0,
+        "skipped": 0,
+        "not_checked": 0,
     }
+    for line in raw_text.splitlines():
+        _tally_line_status(counts, line.strip())
     if sum(counts.values()) == 0:
-        for line in raw_text.splitlines():
-            _tally_line_status(counts, line.strip())
+        _parse_summary_fallback(raw_text, counts)
     return MutationSummary(
         killed=counts["killed"],
         survived=counts["survived"],
@@ -164,26 +202,33 @@ def evaluate_mutation_score(
     return passed, msi, msg
 
 
-def _load_mutmut_output(report_file: Path | None) -> str:
-    if report_file is not None:
-        return report_file.read_text(encoding="utf-8")
-    proc = subprocess.run(
-        ["mutmut", "results", "--all", "true"],
+def _run_mutmut_results(
+    cmd: list[str], timeout_s: int
+) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        cmd,
         capture_output=True,
         text=True,
-        timeout=MAX_BASELINE_TIMEOUT_SECONDS,
+        timeout=timeout_s,
         check=False,
     )
+
+
+def _load_mutmut_output(
+    report_file: Path | None, timeout_s: int = MAX_RESULTS_TIMEOUT_SECONDS
+) -> str:
+    if report_file is not None:
+        return report_file.read_text(encoding="utf-8")
+    proc = _run_mutmut_results(["mutmut", "results", "--all", "true"], timeout_s)
     if (
         proc.returncode != 0
         and "no such option" in f"{proc.stdout}\n{proc.stderr}".lower()
     ):
-        proc = subprocess.run(
-            ["mutmut", "results"],
-            capture_output=True,
-            text=True,
-            timeout=MAX_BASELINE_TIMEOUT_SECONDS,
-            check=False,
+        proc = _run_mutmut_results(["mutmut", "results"], timeout_s)
+    if proc.returncode != 0:
+        detail = (proc.stderr or proc.stdout).strip()
+        raise RuntimeError(
+            f"[QA-MUT-04] 'mutmut results' falló con código {proc.returncode}: {detail}"
         )
     return f"{proc.stdout}\n{proc.stderr}"
 
@@ -198,9 +243,9 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     verify_tests_importable(args.tests_pkg)
-    verify_execution_contracts(Path(args.pyproject))
+    timeout_s = verify_execution_contracts(Path(args.pyproject))
     report_path = Path(args.report_file) if args.report_file else None
-    raw_output = _load_mutmut_output(report_path)
+    raw_output = _load_mutmut_output(report_path, timeout_s=timeout_s)
     summary = parse_mutmut_results(raw_output)
     passed, _msi, message = evaluate_mutation_score(summary, args.min_msi)
     stream = sys.stdout if passed else sys.stderr

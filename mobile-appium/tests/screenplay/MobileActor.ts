@@ -117,12 +117,16 @@ export type MobileLocator =
   | { readonly strategy: 'androidUiAutomator'; readonly value: string }
   | { readonly strategy: 'webviewRole'; readonly role: string; readonly name?: string };
 
+const RELATIVE_XPATH_RE =
+  /^(?:\.\.?\/|(?:descendant|ancestor|following-sibling|preceding-sibling|child|parent|self)::)/;
+
 function isRawXpathLocator(trimmed: string): boolean {
   const normalized = trimmed.replace(/^\(+/, '').trimStart().toLowerCase();
   return (
     normalized.startsWith('xpath=') ||
     normalized.startsWith('//') ||
-    /^\/[a-z*]/.test(normalized)
+    /^\/[a-z*]/.test(normalized) ||
+    RELATIVE_XPATH_RE.test(normalized)
   );
 }
 
@@ -275,6 +279,15 @@ function validateDeepLinkHost(parsed: URL, rawUrl: string, policy: DeepLinkPolic
   }
 }
 
+function hasCollapsedBounds(bounds: MobileElementBounds): boolean {
+  return (
+    !Number.isFinite(bounds.width) ||
+    !Number.isFinite(bounds.height) ||
+    bounds.width <= 0 ||
+    bounds.height <= 0
+  );
+}
+
 export class InteractWithMobile implements MobileAbility {
   static readonly abilityName = 'InteractWithMobile';
   readonly abilityName = InteractWithMobile.abilityName;
@@ -297,14 +310,12 @@ export class InteractWithMobile implements MobileAbility {
     locator: MobileLocator,
   ): Promise<{ readonly element: MobileElementPort; readonly bounds: MobileElementBounds }> {
     const element = this.driver.locate(locator);
-    const [visible, bounds] = await Promise.all([
-      element.isVisible(),
-      element.readBounds(),
-    ]);
+    const visible = await element.isVisible();
     if (!visible) {
       throw new HiddenMobileElementError(formatMobileLocator(locator));
     }
-    if (bounds.width <= 0 || bounds.height <= 0) {
+    const bounds = await element.readBounds();
+    if (hasCollapsedBounds(bounds)) {
       throw new CollapsedMobileGeometryError(formatMobileLocator(locator), bounds);
     }
     return { element, bounds };
@@ -440,13 +451,13 @@ function deleteHeaderIgnoreCase(headers: Record<string, string>, targetLower: st
 
 function applyIdempotencyHeader(merged: Record<string, string>, spec: MobileApiRequestSpec): void {
   const existingIdem = findHeaderIgnoreCase(merged, 'idempotency-key');
-  if (spec.idempotencyKey !== undefined) {
-    deleteHeaderIgnoreCase(merged, 'idempotency-key');
-    merged['Idempotency-Key'] = spec.idempotencyKey;
+  const explicit = spec.idempotencyKey?.trim();
+  deleteHeaderIgnoreCase(merged, 'idempotency-key');
+  if (explicit !== undefined && explicit.length > 0) {
+    merged['Idempotency-Key'] = explicit;
     return;
   }
-  deleteHeaderIgnoreCase(merged, 'idempotency-key');
-  merged['Idempotency-Key'] = existingIdem?.value ?? globalThis.crypto.randomUUID();
+  merged['Idempotency-Key'] = existingIdem?.value.trim() || globalThis.crypto.randomUUID();
 }
 
 function buildMobileApiHeaders(
@@ -461,6 +472,14 @@ function buildMobileApiHeaders(
     applyIdempotencyHeader(merged, spec);
   }
   return merged;
+}
+
+function extractBatchItems(data: unknown): readonly MobileBatchItemResult[] {
+  if (typeof data !== 'object' || data === null) {
+    return [];
+  }
+  const results = (data as { readonly results?: unknown }).results;
+  return Array.isArray(results) ? (results as readonly MobileBatchItemResult[]) : [];
 }
 
 function partitionBatchItemIds(
@@ -499,7 +518,7 @@ export class CallMobileApi implements MobileAbility {
   inspectBatchSync(
     response: MobileApiResponsePayload<MobileBatchSyncEnvelope>,
   ): MobileBatchSyncSummary {
-    const items = response.data.results;
+    const items = extractBatchItems(response.data);
     const { succeededIds, failedIds } = partitionBatchItemIds(items);
     const isOkHttp = response.status >= 200 && response.status < 300;
     return {

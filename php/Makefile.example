@@ -11,30 +11,33 @@ QA_UID ?= $(shell id -u)
 QA_GID ?= $(shell id -g)
 QA_OFFLINE ?= 0
 COMPOSER_INSTALL_CMD = if [ ! -f vendor/autoload.php ]; then case $${QA_OFFLINE:-0} in 1|true) echo "❌ [QA_OFFLINE=1] vendor/autoload.php ausente en modo offline." >&2; exit 1;; *) php -d allow_url_fopen=1 "$$(command -v composer)" install --no-interaction --prefer-dist --quiet;; esac; fi
+# Montaje condicional de ./php.ini (solo si el consumidor lo hidrata desde php.ini.example; evita crear directorios root-owned en Compose).
+PHP_INI_MOUNT := $(if $(wildcard $(PROJECT_DIR)/php.ini),-v "$(PROJECT_DIR)/php.ini:/usr/local/etc/php/conf.d/zz-qa11x.ini:ro",)
 export QA_UID QA_GID QA_OFFLINE
 # Para sobrescribir la imagen PHP por defecto, exporta PHP_IMAGE con digest SHA-256 fijado (sin tags mutables).
 
 qa-lint:
 	@echo "🔍 [11X] Ejecutando PHP-CS-Fixer, PHPStan (Max), Psalm Taint y Composer Audit..."
 	@[ ! -x ./scripts/verificar-secretos.sh ] || ./scripts/verificar-secretos.sh
-	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) sh -c '$(COMPOSER_INSTALL_CMD) && case $${QA_OFFLINE:-0} in 1|true) php -d allow_url_fopen=1 "$$(command -v composer)" run-script qa:cs && php -d allow_url_fopen=1 "$$(command -v composer)" run-script qa:phpstan && php -d allow_url_fopen=1 "$$(command -v composer)" run-script qa:psalm;; *) php -d allow_url_fopen=1 "$$(command -v composer)" run-script qa:lint;; esac'
+	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T $(PHP_INI_MOUNT) -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) sh -c '$(COMPOSER_INSTALL_CMD) && case $${QA_OFFLINE:-0} in 1|true) php -d allow_url_fopen=1 "$$(command -v composer)" run-script qa:cs && php -d allow_url_fopen=1 "$$(command -v composer)" run-script qa:phpstan && php -d allow_url_fopen=1 "$$(command -v composer)" run-script qa:psalm;; *) php -d allow_url_fopen=1 "$$(command -v composer)" run-script qa:lint;; esac'
 
 qa-unit:
 	@echo "🧪 [11X] Ejecutando Pruebas Unitarias Aisladas con PCOV y Cobertura >= 95% (Pest/PHPUnit)..."
-	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) sh -c '$(COMPOSER_INSTALL_CMD) && php -d allow_url_fopen=1 "$$(command -v composer)" run-script qa:unit'
+	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T $(PHP_INI_MOUNT) -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) sh -c '$(COMPOSER_INSTALL_CMD) && php -d allow_url_fopen=1 "$$(command -v composer)" run-script qa:unit'
 
 qa-parity:
 	@echo "🗄️ [11X] Verificando paridad de esquema, migraciones y FORCE RLS en PostgreSQL 17..."
 	@bash -c 'set -euo pipefail; trap "docker compose --project-directory \"$(PROJECT_DIR)\" -f \"$(COMPOSE_FILE)\" --profile \"*\" down --remove-orphans >/dev/null 2>&1 || true" EXIT; \
 		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" --profile integration up -d --wait --wait-timeout 60 postgres-qa keydb-qa && \
-		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) sh -c "\
-			if [ ! -f vendor/autoload.php ]; then if [ \"\$${QA_OFFLINE:-0}\" = \"1\" ]; then echo \"❌ [QA_OFFLINE=1] vendor/autoload.php ausente en modo offline.\" >&2; exit 1; else php -d allow_url_fopen=1 \"\$$(command -v composer)\" install --no-interaction --prefer-dist --quiet; fi; fi && \
+		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T $(PHP_INI_MOUNT) -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) sh -c "\
+			if [ ! -f vendor/autoload.php ]; then case \"\$${QA_OFFLINE:-0}\" in 1|true) echo \"❌ [QA_OFFLINE=1] vendor/autoload.php ausente en modo offline.\" >&2; exit 1;; *) php -d allow_url_fopen=1 \"\$$(command -v composer)\" install --no-interaction --prefer-dist --quiet;; esac; fi && \
 			if [ -f bin/console ]; then \
 				DATABASE_URL=\"\$$MIGRATION_DATABASE_URL\" php bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration && \
 				DATABASE_URL=\"\$$MIGRATION_DATABASE_URL\" php bin/console doctrine:schema:validate; \
 			elif [ -f artisan ]; then \
-				DB_URL=\"\$$MIGRATION_DATABASE_URL\" php artisan migrate --force --no-interaction && \
-				DB_URL=\"\$$MIGRATION_DATABASE_URL\" php artisan migrate:status; \
+				LARAVEL_DB_URL=\"\$${MIGRATION_DATABASE_URL%%\?*}\" && \
+				DB_CONNECTION=pgsql DB_URL=\"\$$LARAVEL_DB_URL\" php artisan migrate --force --no-interaction && \
+				DB_CONNECTION=pgsql DB_URL=\"\$$LARAVEL_DB_URL\" php artisan migrate:status; \
 			else \
 				echo \"[SKIPPED] Sin consola ORM (Doctrine/Laravel); migración omitida.\"; \
 			fi" && \
@@ -45,17 +48,18 @@ qa-parity:
 
 qa-contracts:
 	@echo "📐 [11X] Verificando contratos de esquema OpenAPI 3.1..."
-	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) sh -c '$(COMPOSER_INSTALL_CMD) && if [ -f vendor/bin/openapi ]; then ./vendor/bin/openapi src/ -o openapi.json --format json; else echo "[SKIPPED] Generador OpenAPI no instalado; omitiendo."; fi'
+	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T $(PHP_INI_MOUNT) -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) sh -c '$(COMPOSER_INSTALL_CMD) && if [ -f vendor/bin/openapi ]; then ./vendor/bin/openapi src/ -o openapi.json --format json; else echo "[SKIPPED] Generador OpenAPI no instalado; omitiendo."; fi'
 
 qa-bdd:
 	@echo "📚 [11X] Ejecutando Pruebas BDD de Caja Negra (Karate Labs API)..."
+	@mkdir -p "$(PROJECT_DIR)/target/karate-reports"
 	@bash -c 'trap "docker compose --project-directory \"$(PROJECT_DIR)\" -f \"$(COMPOSE_FILE)\" --profile \"*\" down --remove-orphans >/dev/null 2>&1 || true" EXIT; \
 		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" --profile integration up -d --wait --wait-timeout 60 postgres-qa keydb-qa php-api && \
-		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" --profile integration run --rm -T karatelabs mvn -B clean test'
+		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" --profile integration run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" karatelabs sh -c "rm -rf /app/target/karate-reports/* 2>/dev/null || true; case \"\$${QA_OFFLINE:-0}\" in 1|true) exec mvn -B -o test;; *) exec mvn -B test;; esac"'
 
 qa-mutation:
 	@echo "👽 [11X] Ejecutando Pruebas de Mutación con Infection (MSI >= 80%)..."
-	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) sh -c '$(COMPOSER_INSTALL_CMD) && php -d allow_url_fopen=1 "$$(command -v composer)" run-script qa:mutation'
+	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T $(PHP_INI_MOUNT) -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) sh -c '$(COMPOSER_INSTALL_CMD) && php -d allow_url_fopen=1 "$$(command -v composer)" run-script qa:mutation'
 
 qa-dast:
 	@echo "🛡️ [11X] Ejecutando Auditoría Dinámica DAST y Verificación OSHP (OWASP ZAP)..."
@@ -88,7 +92,7 @@ qa-observability:
 qa-sbom:
 	@echo "📜 [11X] Generando SBOM CycloneDX 1.6 Criptográfico..."
 	@mkdir -p "$(PROJECT_DIR)/reports"
-	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) sh -c '$(COMPOSER_INSTALL_CMD) && php -d allow_url_fopen=1 "$$(command -v composer)" run-script qa:sbom && ([ ! -f sbom-php.cdx.json ] || mv sbom-php.cdx.json reports/sbom-php.cdx.json)'
+	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T $(PHP_INI_MOUNT) -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) sh -c '$(COMPOSER_INSTALL_CMD) && php -d allow_url_fopen=1 "$$(command -v composer)" run-script qa:sbom && ([ ! -f sbom-php.cdx.json ] || mv sbom-php.cdx.json reports/sbom-php.cdx.json)'
 
 qa-ci: qa-lint qa-unit
 	@echo "✅ [11X] Paridad Pre-Push 1:1 con CI (lint + unit PHP) certificada."

@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)
+"""Plantilla semilla unitaria y property-based (Hypothesis) para Python 11X."""
+
+from __future__ import annotations
+
+from decimal import Decimal
+
+from hypothesis import given
+from hypothesis import strategies as st
+
+
+def normalize_currency_amount(raw_amount: Decimal) -> str:
+    """Normaliza importes financieros a string decimal exacto de 2 decimales."""
+    if raw_amount < Decimal("0.00"):
+        raise ValueError("El importe no puede ser negativo.")
+    return f"{raw_amount.quantize(Decimal('0.01')):.2f}"
+
+
+@given(
+    st.decimals(
+        min_value=Decimal("0.00"),
+        max_value=Decimal("999999.99"),
+        allow_nan=False,
+        allow_infinity=False,
+        places=2,
+    )
+)
+def test_normalize_currency_amount_preserves_two_decimals(amount: Decimal) -> None:
+    """Invariante: todo importe válido produce exactamente 2 decimales sin float."""
+    formatted = normalize_currency_amount(amount)
+    assert "." in formatted
+    assert len(formatted.split(".")[1]) == 2

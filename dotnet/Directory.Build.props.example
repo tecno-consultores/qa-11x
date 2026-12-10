@@ -8,7 +8,15 @@
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);CS1591</NoWarn>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
-    <NuGetAudit Condition="'$(QA_OFFLINE)' == '1'">false</NuGetAudit>
-    <NuGetAuditMode Condition="'$(QA_OFFLINE)' != '1'">all</NuGetAuditMode>
+    <NuGetAudit Condition="'$(QA_OFFLINE)' == '1' Or '$(QA_OFFLINE)' == 'true'">false</NuGetAudit>
+    <NuGetAuditMode Condition="'$(QA_OFFLINE)' != '1' And '$(QA_OFFLINE)' != 'true'">all</NuGetAuditMode>
   </PropertyGroup>
+  <!-- Standard 11X: enforce CA1502 (CC <= 5) and deterministic clocks / async safety when hydrated -->
+  <!-- Note: BannedSymbols.txt is enforced when Microsoft.CodeAnalysis.BannedApiAnalyzers is referenced. -->
+  <ItemGroup>
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)CodeMetricsConfig.txt"
+                     Condition="Exists('$(MSBuildThisFileDirectory)CodeMetricsConfig.txt')" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)BannedSymbols.txt"
+                     Condition="Exists('$(MSBuildThisFileDirectory)BannedSymbols.txt')" />
+  </ItemGroup>
 </Project>

@@ -25,7 +25,7 @@ dependencies = [
 dev = [
     # Core Testing & Coverage
     "pytest>=8.0.0",
-    "pytest-asyncio>=0.23.5",
+    "pytest-asyncio>=0.24.0",
     "pytest-cov>=4.1.0",
     "pytest-mock>=3.14.0",
     
@@ -72,9 +72,19 @@ asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
 python_files = ["*.unit.py", "*.spec.py", "*.int.py", "test_*.py"]
 pythonpath = ["src"]
-addopts = "--import-mode=importlib --strict-markers --cov=src --cov-branch --cov-fail-under=95 --cov-report=html:/tmp/htmlcov --cov-report=term-missing"
+addopts = "--import-mode=importlib --strict-markers --cov=src --cov-branch --cov-fail-under=95 --cov-report=html:reports/htmlcov --cov-report=term-missing"
 markers = [
     "integration: Pruebas internas que requieren conexión a internet o bases de datos (deseleccionar con '-m \"not integration\"')",
+]
+
+[tool.coverage.report]
+fail_under = 95
+show_missing = true
+skip_covered = false
+exclude_lines = [
+    "pragma: no cover",
+    "if TYPE_CHECKING:",
+    "if __name__ == .__main__.:",
 ]
 
 [tool.uv]
@@ -87,7 +97,7 @@ target-version = "py312"
 src = ["src"]
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "I", "B", "C901", "PLR0911", "PLR0913", "ASYNC", "PIE", "RUF"]
+select = ["E", "F", "W", "I", "UP", "B", "S", "PT", "C901", "PLR0911", "PLR0913", "ASYNC", "PIE", "RUF"]
 ignore = ["B008", "E501"]
 
 [tool.ruff.lint.mccabe]
@@ -100,7 +110,7 @@ max-returns = 4
 [tool.ruff.lint.per-file-ignores]
 "src/**/api/**/*.py" = ["PLR0913"]
 "src/**/routers/**/*.py" = ["PLR0913"]
-"tests/**/*.py" = ["PLR0913"]
+"tests/**/*.py" = ["PLR0913", "S101", "S105", "S106"]
 
 [tool.mypy]
 strict = true

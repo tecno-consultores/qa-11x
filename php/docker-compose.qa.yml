@@ -123,6 +123,7 @@ services:
       HOME: /tmp
       APP_ENV: testing
       COMPOSER_CACHE_DIR: /tmp/composer-cache
+      QA_OFFLINE: '${QA_OFFLINE:-0}'
       DATABASE_URL: postgresql://app_runtime_user:app_password@postgres-qa:5432/qa_db?serverVersion=17&charset=utf8
       MIGRATION_DATABASE_URL: postgresql://qa_user:qa_password_ephemeral@postgres-qa:5432/qa_db?serverVersion=17&charset=utf8
       REDIS_URL: redis://keydb-qa:6379/0
@@ -159,6 +160,7 @@ services:
       HOME: /tmp
       APP_ENV: testing
       COMPOSER_CACHE_DIR: /tmp/composer-cache
+      QA_OFFLINE: '${QA_OFFLINE:-0}'
       DATABASE_URL: postgresql://app_runtime_user:app_password@postgres-qa:5432/qa_db?serverVersion=17&charset=utf8
       MIGRATION_DATABASE_URL: postgresql://qa_user:qa_password_ephemeral@postgres-qa:5432/qa_db?serverVersion=17&charset=utf8
       REDIS_URL: redis://keydb-qa:6379/0
@@ -176,7 +178,8 @@ services:
       interval: 3s
       timeout: 3s
       retries: 10
-    command: sh -c '([ -f vendor/autoload.php ] || php -d allow_url_fopen=1 "$$(command -v composer)" install --no-interaction --prefer-dist -q) && if [ -d public ]; then php -d expose_php=0 -S 0.0.0.0:8000 -t public; else php -d expose_php=0 -S 0.0.0.0:8000; fi'
+      start_period: 60s
+    command: sh -c 'if [ ! -f vendor/autoload.php ]; then if [ "$${QA_OFFLINE:-0}" = "1" ] || [ "$${QA_OFFLINE:-0}" = "true" ]; then echo "❌ [QA_OFFLINE] Falta vendor/autoload.php en modo offline." >&2; exit 1; fi; php -d allow_url_fopen=1 "$$(command -v composer)" install --no-interaction --prefer-dist --no-progress -q; fi && if [ -d public ]; then exec php -d expose_php=0 -d pcov.enabled=0 -S 0.0.0.0:8000 -t public; else exec php -d expose_php=0 -d pcov.enabled=0 -S 0.0.0.0:8000; fi'
 
   karatelabs:
     image: sinfallas/karatelabs:2.1.4@sha256:f6e88a5936594eb2f64528b177f25a34f55ca21e8b3dac1a7c1d015d7c620465
@@ -188,19 +191,25 @@ services:
     profiles:
       - integration
     user: "${QA_UID:-1000}:${QA_GID:-1000}"
+    read_only: true
     security_opt:
       - no-new-privileges:true
     cap_drop:
       - ALL
+    tmpfs:
+      - /tmp:rw,exec,nosuid,nodev
+      - /app/target:rw,nosuid,nodev
     volumes:
       - ./test:/app/src/test/java/examples/test:ro
+      - ./target/karate-reports:/app/target/karate-reports:rw
     environment:
       HOME: /tmp
+      QA_OFFLINE: '${QA_OFFLINE:-0}'
       API_BASE_URL: http://php-api:8000
     depends_on:
       php-api:
         condition: service_healthy
-    command: bash -c "echo 'Contenedor Karate listo. Usa docker compose --profile integration run --rm -T karatelabs mvn -B clean test'; sleep infinity"
+    command: bash -c "echo 'Contenedor Karate listo. Usa docker compose --profile integration run --rm -T karatelabs mvn -B test'; sleep infinity"
 
   zap:
     image: zaproxy/zap-stable:2.15.0@sha256:8dc78e39fafc3281ac2cf54eab05c3ea02721a1ea58f1c135f981a57f4e218b1
@@ -212,10 +221,13 @@ services:
     profiles:
       - integration
     user: "${QA_UID:-1000}:${QA_GID:-1000}"
+    read_only: true
     cap_drop:
       - ALL
     security_opt:
       - no-new-privileges:true
+    tmpfs:
+      - /tmp:rw,exec,nosuid,nodev
     environment:
       HOME: /tmp
       _JAVA_OPTIONS: -Duser.home=/tmp
@@ -235,10 +247,14 @@ services:
     restart: "no"
     cpus: "${QA_CPU_LIMIT:-2.0}"
     pids_limit: 256
+    read_only: true
     cap_drop:
       - ALL
     security_opt:
       - no-new-privileges:true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev
+      - /prometheus:rw,noexec,nosuid,nodev
     profiles:
       - chaos
       - observability

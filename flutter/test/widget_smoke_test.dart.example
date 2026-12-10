@@ -1,0 +1,49 @@
+// SPDX-License-Identifier: MIT
+// Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)
+// Seed widget & Semantics accessibility smoke test (Standard 11X Flutter).
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+class QaSmokeBanner extends StatelessWidget {
+  const QaSmokeBanner({required this.title, super.key});
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      home: Scaffold(
+        body: Center(
+          child: Semantics(
+            label: 'Primary action button',
+            button: true,
+            child: ElevatedButton(
+              onPressed: () {},
+              child: Text(title),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+void main() {
+  testWidgets('renders semantic action button meeting tap target guidelines', (
+    WidgetTester tester,
+  ) async {
+    final SemanticsHandle handle = tester.ensureSemantics();
+    try {
+      await tester.pumpWidget(const QaSmokeBanner(title: 'Confirm Operation'));
+
+      expect(find.bySemanticsLabel('Primary action button'), findsOneWidget);
+      expect(find.text('Confirm Operation'), findsOneWidget);
+      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+    } finally {
+      handle.dispose();
+    }
+  });
+}

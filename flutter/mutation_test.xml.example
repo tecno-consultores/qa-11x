@@ -3,6 +3,11 @@
   <directories>
     <directory recursive="true">lib</directory>
   </directories>
+  <exclude>
+    <file>lib/main.dart</file>
+    <file>lib/**/*.g.dart</file>
+    <file>lib/**/*.freezed.dart</file>
+  </exclude>
   <commands>
     <command group="unit" expected-return="0">flutter test --no-pub</command>
   </commands>

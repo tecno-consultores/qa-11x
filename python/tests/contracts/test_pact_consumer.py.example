@@ -1,0 +1,42 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)
+"""Plantilla semilla de contrato consumidor Pact V4 Zero-Infra para Python 11X."""
+
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+from typing import Any
+
+
+def build_sample_pact_contract() -> dict[str, Any]:
+    """Genera un contrato Pact V4 mínimo con X-Tenant-ID e Idempotency-Key."""
+    return {
+        "consumer": {"name": "python-worker-consumer"},
+        "provider": {"name": "inventory-api-provider"},
+        "interactions": [
+            {
+                "description": "consulta de salud del proveedor",
+                "request": {
+                    "method": "GET",
+                    "path": "/health",
+                    "headers": {"X-Tenant-ID": "tenant-alpha"},
+                },
+                "response": {"status": 200, "body": {"status": "ok"}},
+            }
+        ],
+        "metadata": {"pactSpecification": {"version": "4.0"}},
+    }
+
+
+def test_emit_python_consumer_pact(tmp_path: Path) -> None:
+    """Emite contrato Pact JSON determinista sin levantar infraestructura externa."""
+    out_dir = Path(os.environ.get("PACT_OUTPUT_DIR", str(tmp_path)))
+    out_dir.mkdir(parents=True, exist_ok=True)
+    pact_file = out_dir / "python-worker-consumer-inventory-api-provider.json"
+    pact_file.write_text(
+        json.dumps(build_sample_pact_contract(), indent=2) + "\n", encoding="utf-8"
+    )
+    loaded = json.loads(pact_file.read_text(encoding="utf-8"))
+    assert loaded["metadata"]["pactSpecification"]["version"] == "4.0"

@@ -38,9 +38,10 @@
 ### C. Calidad de Código, Complejidad y SAST Estático -> `ESLint` + `Prettier` + `SonarJS`
 *   **Regla:** `Prettier` formatea estéticamente el código. `ESLint` gestiona las reglas lógicas.
 *   **Deuda Técnica:** El plugin `eslint-plugin-sonarjs` fallará el pipeline si detecta "Código Espagueti" (Complejidad cognitiva alta) o vulnerabilidades lógicas (`eslint-plugin-security`).
+*   **TypeScript (`tsconfig.json` / `tsconfig.build.json`):** `tsconfig.build.json` fija `"types": ["node"]` para impedir que `vitest/globals` se filtren en el build de producción. En proyectos **NestJS** que utilicen propiedades de parámetros en constructores (`constructor(private readonly svc: Svc)`) o decoradores legados, configura `"erasableSyntaxOnly": false` en `tsconfig.json` (opt-out) manteniendo `"strict": true`.
 
-### D. Profiling (CPU/RAM) -> `Clinic.js`
-*   **Regla:** Antes de salir a producción, se debe generar un *Flamegraph* (`clinic flame`) para detectar si algún endpoint bloquea el *Event Loop* asíncrono de Node.js o causa fugas de memoria (*Memory Leaks*).
+### D. Profiling (CPU/RAM) -> Profiler Nativo de Node 26 (`--cpu-prof` / `--heap-prof`)
+*   **Regla:** Antes de salir a producción, captura perfiles V8 de CPU y memoria (`node --cpu-prof --heap-prof`) para detectar si algún endpoint bloquea el *Event Loop* asíncrono de Node.js o causa fugas de memoria (*Memory Leaks*).
 
 ### E. Pruebas de Mutación -> `Stryker`
 *   **Regla:** Se utiliza para alterar el código fuente y verificar si la suite de Vitest atrapa los errores. Está preconfigurado en `stryker.conf.json`.
@@ -49,7 +50,7 @@
 *   **Regla:** Usa Karate exclusivamente para evaluar la API viva desde la perspectiva de un cliente externo, escribiendo flujos en sintaxis Gherkin.
 
 ### G. Seguridad Dinámica (DAST) -> `OWASP ZAP`
-*   **Regla:** Utilizamos ZAP en modo *Baseline Scan* para auditar la API en tiempo de ejecución. Evalúa cabeceras de seguridad, fugas de información y configuraciones vulnerables sin asfixiar el entorno.
+*   **Regla:** Ejecutamos ZAP mediante el **Automation Framework** (`zap.yaml` hidratado desde `zap.yaml.example`, política activa `API-minimal` con `exitStatus` fail-closed), recurriendo a escaneo rápido únicamente si `zap.yaml` está ausente. Evalúa cabeceras OSHP, fugas de información y vulnerabilidades API de alto riesgo sin asfixiar el entorno.
 
 ### H. Resiliencia Extrema (Ingeniería del Caos) -> `Pumba` + `Artillery`
 *   **Regla:** Ejecutado exclusivamente mediante el perfil `--profile chaos`. Pumba inyectará 500ms de latencia de red impredecible sobre el contenedor de Node.js, mientras `Artillery` inyecta oleadas de usuarios concurrentes y Prometheus extrae las métricas. Certifica que la arquitectura no colapsa ni entra en *timeout* permanente cuando la red falla.

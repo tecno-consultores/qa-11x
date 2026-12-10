@@ -51,8 +51,8 @@ Feature: Validación BDD de Caja Negra de la API REST PHP (8.2-8.5) y Manejo de 
   # ==============================================================================
 
   Scenario: 5. Envío de petición mutante sin Idempotency-Key devuelve 400
-    Given path '/api/v1/transfers'
-    And request { amount: "100.00", currency: "USD", recipient: "USR-001" }
+    Given path '/api/v1/reservations'
+    And request { sku: "ROUTER-CCR2004", quantity: 1, unitPrice: "149.95" }
     When method post
     Then status 400
     And match response.error contains 'Idempotency-Key'
@@ -69,22 +69,24 @@ Feature: Validación BDD de Caja Negra de la API REST PHP (8.2-8.5) y Manejo de 
     And match response.service != '#regex (?i)^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
 
   Scenario: 7. Propagación transversal Read-After-Write con Idempotency-Key dinámica
-    Given path '/api/v1/transfers'
+    Given path '/api/v1/reservations'
     And header Idempotency-Key = newIdempotencyKey()
-    And request { amount: "250.00", currency: "USD", recipient: "USR-11X" }
+    And header X-Tenant-ID = 'tenant-alpha'
+    And request { sku: "ROUTER-CCR2004", quantity: 1, unitPrice: "149.95" }
     When method post
     Then status 201
-    * def transferId = response.id
+    * def reservationId = response.reservationId
 
-    Given path '/api/v1/transfers', transferId
+    Given path '/api/v1/reservations', reservationId
+    And header X-Tenant-ID = 'tenant-alpha'
     When method get
     Then status 200
-    And match response.amount == '250.00'
+    And match response.unitPrice == '149.95'
     And match response.actor_username == '#string'
     And match response.actor_username != '#regex (?i)^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
 
   Scenario: 8. Consulta de recurso inexistente (virgin_empty) devuelve 404 RFC 7807
-    Given path '/api/v1/transfers/00000000-0000-0000-0000-000000000000'
+    Given path '/api/v1/reservations/00000000-0000-0000-0000-000000000000'
     And header X-Tenant-ID = 'tenant-alpha'
     When method get
     Then status 404
@@ -94,17 +96,17 @@ Feature: Validación BDD de Caja Negra de la API REST PHP (8.2-8.5) y Manejo de 
 
   Scenario: 9. Colisión de Idempotency-Key con payload mutado (degraded_conflict) devuelve 409 RFC 7807
     * def conflictKey = newIdempotencyKey()
-    Given path '/api/v1/transfers'
+    Given path '/api/v1/reservations'
     And header Idempotency-Key = conflictKey
     And header X-Tenant-ID = 'tenant-alpha'
-    And request { amount: "120.00", currency: "USD", recipient: "USR-11X" }
+    And request { sku: "ROUTER-CCR2004", quantity: 1, unitPrice: "149.95" }
     When method post
     Then status 201
 
-    Given path '/api/v1/transfers'
+    Given path '/api/v1/reservations'
     And header Idempotency-Key = conflictKey
     And header X-Tenant-ID = 'tenant-alpha'
-    And request { amount: "999.99", currency: "USD", recipient: "USR-11X" }
+    And request { sku: "ROUTER-CCR2004", quantity: 5, unitPrice: "999.99" }
     When method post
     Then status 409
     And match responseHeaders['Content-Type'][0] contains 'application/problem+json'
@@ -112,15 +114,15 @@ Feature: Validación BDD de Caja Negra de la API REST PHP (8.2-8.5) y Manejo de 
     And match response.title == '#string'
 
   Scenario: 10. Aislamiento estricto multi-tenant entre X-Tenant-ID distintos
-    Given path '/api/v1/transfers'
+    Given path '/api/v1/reservations'
     And header Idempotency-Key = newIdempotencyKey()
     And header X-Tenant-ID = 'tenant-alpha'
-    And request { amount: "310.00", currency: "USD", recipient: "USR-ALPHA" }
+    And request { sku: "SWITCH-CRS326", quantity: 1, unitPrice: "199.00" }
     When method post
     Then status 201
-    * def alphaTransferId = response.id
+    * def alphaReservationId = response.reservationId
 
-    Given path '/api/v1/transfers', alphaTransferId
+    Given path '/api/v1/reservations', alphaReservationId
     And header X-Tenant-ID = 'tenant-beta'
     When method get
     Then status 404

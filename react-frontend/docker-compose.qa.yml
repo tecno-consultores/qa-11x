@@ -46,7 +46,7 @@ services:
       - DAC_OVERRIDE
     volumes:
       - pnpm-store:/pnpm
-    command: ["sh", "-c", "chmod -R a+rwX /pnpm && mkdir -p /pnpm/store && chmod -R a+rwX /pnpm"]
+    command: ["sh", "-c", "chmod -R a+rwX /pnpm && mkdir -p /pnpm/store /pnpm/.corepack && chmod -R a+rwX /pnpm"]
 
   qa-frontend:
     image: sinfallas/base-node-ionic:26@sha256:4d5e0875682fc64f5063940093a24c422968662fe79a4555fb42fd4ecf1686a4
@@ -68,6 +68,7 @@ services:
       TZ: '${TZ:-UTC}'
       HOME: /tmp
       PNPM_HOME: /pnpm
+      QA_OFFLINE: '${QA_OFFLINE:-0}'
       pnpm_config_store_dir: /pnpm/store
       pnpm_config_manage_package_manager_versions: 'false'
       PATH: /pnpm:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
@@ -97,8 +98,9 @@ services:
     environment:
       TZ: '${TZ:-UTC}'
       HOME: /tmp
-      COREPACK_HOME: /tmp/.corepack
+      COREPACK_HOME: /pnpm/.corepack
       PNPM_HOME: /pnpm
+      QA_OFFLINE: '${QA_OFFLINE:-0}'
       pnpm_config_store_dir: /pnpm/store
       pnpm_config_engine_strict: 'false'
       pnpm_config_manage_package_manager_versions: 'false'
@@ -120,19 +122,25 @@ services:
     cpus: "${QA_CPU_LIMIT:-2.0}"
     pids_limit: 512
     user: "${QA_UID:-1000}:${QA_GID:-1000}"
+    read_only: true
     security_opt:
       - no-new-privileges:true
     cap_drop:
       - ALL
+    tmpfs:
+      - /tmp:rw,exec,nosuid,nodev
+      - /app/target:rw,nosuid,nodev
     depends_on:
       ui-prod:
         condition: service_healthy
     environment:
       - HOME=/tmp
+      - QA_OFFLINE=${QA_OFFLINE:-0}
       - UI_BASE_URL=http://ui-prod:8080
     volumes:
       - ./test:/app/src/test/java/examples/test:ro
-    command: bash -c "echo 'Contenedor Karate listo. Usa docker compose run --rm -T karatelabs mvn clean test'; sleep infinity"
+      - ./target/karate-reports:/app/target/karate-reports:rw
+    command: bash -c "echo 'Contenedor Karate listo. Usa docker compose run --rm -T karatelabs mvn test'; sleep infinity"
 
   nginx-exporter:
     image: nginx/nginx-prometheus-exporter:1.3.0@sha256:6477cf3bddc4e042d3496856fb2e8e382301bac47fb18cb83924389717261cb1
@@ -142,6 +150,7 @@ services:
     restart: "no"
     cpus: "${QA_CPU_LIMIT:-2.0}"
     pids_limit: 256
+    read_only: true
     cap_drop:
       - ALL
     security_opt:
@@ -152,6 +161,11 @@ services:
       - "-nginx.scrape-uri=http://ui-prod:8080/stub_status"
     ports:
       - "127.0.0.1:9113:9113"
+    healthcheck:
+      test: ["CMD", "/usr/bin/nginx-prometheus-exporter", "--version"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
     depends_on:
       ui-prod:
         condition: service_healthy
@@ -164,10 +178,14 @@ services:
     restart: "no"
     cpus: "${QA_CPU_LIMIT:-2.0}"
     pids_limit: 256
+    read_only: true
     cap_drop:
       - ALL
     security_opt:
       - no-new-privileges:true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev
+      - /prometheus:rw,noexec,nosuid,nodev
     profiles:
       - observability
     entrypoint:
@@ -191,7 +209,8 @@ services:
       timeout: 3s
       retries: 10
     depends_on:
-      - nginx-exporter
+      nginx-exporter:
+        condition: service_healthy
 
 networks:
   default:

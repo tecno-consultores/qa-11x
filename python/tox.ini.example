@@ -9,23 +9,16 @@ setenv =
     COVERAGE_FILE = /tmp/.coverage
     UV_CACHE_DIR = /tmp/uv-cache
     UV_PROJECT_ENVIRONMENT = /tmp/qa-venv
+    PYTHONPATH = {toxinidir}/src
+    PYTHONDONTWRITEBYTECODE = 1
 deps =
     .[dev]
 commands =
-    # 1. Calidad de código y Formateo
     ruff check src/ tests/
     ruff format --check src/ tests/
-
-    # 2. Análisis estricto de tipos
     mypy --strict --cache-dir=/tmp/mypy src/
-
-    # 3. Complejidad Ciclomática Grado A (CC <= 5; falla si existe cualquier bloque B o peor)
     python -c "import subprocess, sys; out = subprocess.check_output(['radon', 'cc', '--min', 'B', 'src/'], text=True).strip(); sys.exit('Complejidad > Grado A:\n' + out if out else 0)"
     python -c "import subprocess, sys; out = subprocess.check_output(['radon', 'mi', '--min', 'B', 'src/'], text=True).strip(); sys.exit('Mantenibilidad < Grado A:\n' + out if out else 0)"
-
-    # 4. Auditoría de seguridad de dependencias y código
     pip-audit
     bandit -c pyproject.toml -r src/
-
-    # 5. Suite unitaria, Mocks, BDD y Benchmarking (Cobertura >= 95% desde pyproject.toml)
     pytest -m "not integration"

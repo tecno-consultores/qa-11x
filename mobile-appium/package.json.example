@@ -18,7 +18,7 @@
     "appium:drivers": "appium driver list --installed",
     "adb:devices": "adb devices -l",
     "audit:deps": "pnpm audit --prod",
-    "qa:sbom": "mkdir -p reports && cyclonedx-npm --ignore-npm-errors --output-file reports/sbom-mobile.cdx.json"
+    "qa:sbom": "mkdir -p reports && pnpm sbom --sbom-format cyclonedx --sbom-spec-version 1.6 > reports/sbom-mobile.cdx.json"
   },
   "dependencies": {
     "webdriverio": "^9.16.0"

@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)
+# Standard 11X Banned APIs (requires Microsoft.CodeAnalysis.BannedApiAnalyzers package)
+# Enforce injected TimeProvider / FakeTimeProvider for deterministic 3-phase clock tests:
+P:System.DateTime.Now;Use injected TimeProvider.GetLocalNow() instead of DateTime.Now (Standard 11X).
+P:System.DateTime.UtcNow;Use injected TimeProvider.GetUtcNow() instead of DateTime.UtcNow (Standard 11X).
+P:System.DateTimeOffset.Now;Use injected TimeProvider.GetLocalNow() instead of DateTimeOffset.Now (Standard 11X).
+P:System.DateTimeOffset.UtcNow;Use injected TimeProvider.GetUtcNow() instead of DateTimeOffset.UtcNow (Standard 11X).
+# Prevent thread-pool starvation and sync-over-async deadlocks:
+P:System.Threading.Tasks.Task`1.Result;Use await instead of blocking .Result (Standard 11X).
+M:System.Threading.Tasks.Task.Wait;Use await instead of blocking .Wait() (Standard 11X).
+M:System.Threading.Tasks.Task.Wait(System.Int32);Use await with CancellationToken instead of blocking .Wait() (Standard 11X).
+M:System.Threading.Tasks.Task.Wait(System.TimeSpan);Use await with CancellationToken instead of blocking .Wait() (Standard 11X).

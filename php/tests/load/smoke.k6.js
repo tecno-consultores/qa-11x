@@ -7,8 +7,14 @@ import { check } from 'k6';
 
 const PROFILES = {
   smoke: {
-    vus: 1,
-    iterations: 4,
+    scenarios: {
+      default: {
+        executor: 'shared-iterations',
+        vus: 1,
+        iterations: 4,
+        maxDuration: '15s',
+      },
+    },
   },
   load: {
     scenarios: {

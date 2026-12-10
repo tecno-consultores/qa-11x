@@ -663,9 +663,10 @@ class TestStacksHydrationSmoke(unittest.TestCase):
             self.assertIn(
                 "pnpm-store-init:", compose_text, f"Falta pnpm-store-init en {folder}"
             )
-            self.assertIn(
-                "chmod -R a+rwX /pnpm && mkdir -p /pnpm/store && chmod -R a+rwX /pnpm",
+            self.assertRegex(
                 compose_text,
+                r"chmod -R a\+rwX /pnpm && mkdir -p /pnpm/store"
+                r"(?: /pnpm/\.corepack)? && chmod -R a\+rwX /pnpm",
                 f"Falta chmod+mkdir anti-reset copy-up en {folder}",
             )
             self.assertIn(
@@ -1421,18 +1422,51 @@ class TestStacksHydrationSmoke(unittest.TestCase):
 
             bash_xml = cov_dir / "bash.xml"
             ok_run = subprocess.run(
-                [sys.executable, "-c", py_gate, str(ws / "kcov-out"), str(bash_xml)],
+                [
+                    sys.executable,
+                    "-c",
+                    py_gate,
+                    str(ws / "kcov-out"),
+                    str(bash_xml),
+                    str(ws),
+                ],
                 capture_output=True,
                 text=True,
                 check=False,
             )
             self.assertEqual(ok_run.returncode, 0, msg=ok_run.stderr)
             self.assertIn("96.00%", ok_run.stdout)
+            self.assertEqual(bash_xml.stat().st_mode & 0o777, 0o600)
             sanitized = bash_xml.read_text(encoding="utf-8")
             self.assertNotIn("<!DOCTYPE", sanitized.upper())
             cov_map: dict[str, Any] = {}
             vdc.parse_cobertura_xml(sanitized, ws, cov_map, "bash")
             self.assertEqual(cov_map["clean_artifacts.sh"].line_hits[2], 3)
+
+            # Verificar invocación automática de normalize_kcov_cobertura.py
+            norm_dest = ws / ".agents" / "scripts" / "normalize_kcov_cobertura.py"
+            norm_dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(
+                REPO_ROOT / ".agents" / "scripts" / "normalize_kcov_cobertura.py",
+                norm_dest,
+            )
+            norm_run = subprocess.run(
+                [
+                    sys.executable,
+                    "-c",
+                    py_gate,
+                    str(ws / "kcov-out"),
+                    str(bash_xml),
+                    str(ws),
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(norm_run.returncode, 0, msg=norm_run.stderr)
+            self.assertIn("100.00%", norm_run.stdout)
+            self.assertEqual(bash_xml.stat().st_mode & 0o777, 0o600)
+            norm_dest.unlink()
 
             xxe_xml = (
                 '<?xml version="1.0"?>\n'
@@ -1440,23 +1474,63 @@ class TestStacksHydrationSmoke(unittest.TestCase):
                 "<coverage>&xxe;</coverage>\n"
             )
             (kout / "cobertura.xml").write_text(xxe_xml, encoding="utf-8")
-            subprocess.run(
-                [sys.executable, "-c", py_gate, str(ws / "kcov-out"), str(bash_xml)],
+            bash_xml.unlink(missing_ok=True)
+            xxe_run = subprocess.run(
+                [
+                    sys.executable,
+                    "-c",
+                    py_gate,
+                    str(ws / "kcov-out"),
+                    str(bash_xml),
+                    str(ws),
+                ],
                 capture_output=True,
                 text=True,
                 check=False,
             )
-            with self.assertRaises(vdc.SecurityValidationError):
-                vdc.parse_cobertura_xml(
-                    bash_xml.read_text(encoding="utf-8"), ws, {}, "bash"
-                )
+            self.assertNotEqual(xxe_run.returncode, 0)
+            self.assertFalse(
+                bash_xml.exists(), "XML XXE no debe escribirse en bash.xml"
+            )
 
+            dtd_subset_xml = (
+                '<?xml version="1.0"?>\n'
+                "<!DOCTYPE coverage [ <!ELEMENT coverage EMPTY> ]>\n"
+                "<coverage/>\n"
+            )
+            (kout / "cobertura.xml").write_text(dtd_subset_xml, encoding="utf-8")
+            dtd_run = subprocess.run(
+                [
+                    sys.executable,
+                    "-c",
+                    py_gate,
+                    str(ws / "kcov-out"),
+                    str(bash_xml),
+                    str(ws),
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(dtd_run.returncode, 0)
+            self.assertFalse(
+                bash_xml.exists(), "DTD interno no debe escribirse en bash.xml"
+            )
+
+            (kout / "cobertura.xml").write_text(raw_dtd_xml, encoding="utf-8")
             (kout / "coverage.json").write_text(
                 '{"covered_lines": 94, "total_lines": 100, "percent_covered": "94.00"}',
                 encoding="utf-8",
             )
             low_run = subprocess.run(
-                [sys.executable, "-c", py_gate, str(ws / "kcov-out"), str(bash_xml)],
+                [
+                    sys.executable,
+                    "-c",
+                    py_gate,
+                    str(ws / "kcov-out"),
+                    str(bash_xml),
+                    str(ws),
+                ],
                 capture_output=True,
                 text=True,
                 check=False,
@@ -1468,7 +1542,14 @@ class TestStacksHydrationSmoke(unittest.TestCase):
                 encoding="utf-8",
             )
             empty_run = subprocess.run(
-                [sys.executable, "-c", py_gate, str(ws / "kcov-out"), str(bash_xml)],
+                [
+                    sys.executable,
+                    "-c",
+                    py_gate,
+                    str(ws / "kcov-out"),
+                    str(bash_xml),
+                    str(ws),
+                ],
                 capture_output=True,
                 text=True,
                 check=False,

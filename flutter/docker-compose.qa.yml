@@ -53,9 +53,9 @@ services:
     working_dir: /workspace
     command: bash -c "echo 'Contenedor QA Flutter 3.50 listo para dart format, dart analyze, flutter test --coverage, lcov y mutation_test'; sleep infinity"
 
-  mobile-appium:
+  appium-bridge:
     image: sinfallas/base-mobile-appium:26@sha256:0b2e17d0cd62ffcbc778172562469ef033726c2706ac43d27a8bf461f061b444
-    hostname: flutter_mobile_appium
+    hostname: flutter_appium_bridge
     pull_policy: if_not_present
     mem_limit: 2g
     restart: "no"
@@ -74,13 +74,58 @@ services:
     environment:
       HOME: /tmp
       TZ: '${TZ:-UTC}'
-      APPIUM_HOST: '${APPIUM_HOST:-127.0.0.1}'
-      APPIUM_PORT: '${APPIUM_PORT:-4723}'
-      FLUTTER_INTEGRATION_DRIVER: 'true'
+      ANDROID_HOME: /opt/android-sdk
+      ANDROID_SDK_ROOT: /opt/android-sdk
+      APPIUM_HOME: /opt/appium-home
+      ADB_SERVER_SOCKET: "${ADB_SERVER_SOCKET:-tcp:host.docker.internal:5037}"
     volumes:
       - .:/app
     working_dir: /app
-    command: bash -c "echo 'Puente Appium Flutter Integration Driver listo'; sleep infinity"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:4723:4723"
+    healthcheck:
+      test: ["CMD-SHELL", "node -e 'fetch(\"http://127.0.0.1:4723/status\").then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))'"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    command: ["appium", "--address", "0.0.0.0", "--port", "4723", "--base-path", "/", "--allow-insecure=uiautomator2:get_server_logs"]
+
+  mobile-appium:
+    image: sinfallas/base-mobile-appium:26@sha256:0b2e17d0cd62ffcbc778172562469ef033726c2706ac43d27a8bf461f061b444
+    hostname: flutter_mobile_appium
+    pull_policy: if_not_present
+    mem_limit: 2g
+    restart: "no"
+    cpus: "${QA_CPU_LIMIT:-2.0}"
+    pids_limit: 512
+    user: "${QA_UID:-1000}:${QA_GID:-1000}"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:rw,exec,nosuid,nodev
+    profiles:
+      - e2e
+    depends_on:
+      appium-bridge:
+        condition: service_healthy
+    environment:
+      HOME: /tmp
+      TZ: '${TZ:-UTC}'
+      NODE_PATH: /opt/qa11x/node_modules
+      APPIUM_HOST: '${APPIUM_HOST:-appium-bridge}'
+      APPIUM_PORT: '${APPIUM_PORT:-4723}'
+      ADB_SERVER_SOCKET: "${ADB_SERVER_SOCKET:-tcp:host.docker.internal:5037}"
+    volumes:
+      - .:/app
+    working_dir: /app
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    command: bash -c "echo 'Puente Appium W3C (uiautomator2/xcuitest) listo para Flutter E2E'; sleep infinity"
 
 networks:
   default:

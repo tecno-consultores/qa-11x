@@ -22,6 +22,7 @@ deny = [
   { crate = "md-5", reason = "Broken cryptographic hash (DISA STIG / OWASP)" },
   { crate = "sha-1", reason = "Broken cryptographic hash (DISA STIG / OWASP)" },
   { crate = "des", reason = "Broken symmetric cipher (DISA STIG / OWASP)" },
+  { crate = "ecb", reason = "Insecure ECB block cipher mode (SEC-04 / DISA STIG / OWASP ASVS 5.0)" },
 ]
 
 [sources]

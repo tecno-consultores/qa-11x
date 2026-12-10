@@ -199,153 +199,12 @@ test-meta-qa:
 	echo "✅ [test-meta-qa] Meta-QA + linter + blast-selector + vibe-rescue OK ($${summary:-0 fallos}, cob_linter=$${lint_cov:-N/A}, cob_blast=$${blast_cov:-N/A}, cob_vibe=$${vibe_cov:-N/A})"
 
 test-frontend-blueprints:
-	@node_script=$$(printf '%s\n' \
-	'import assert from "node:assert/strict";' \
-	'import * as VueSP from "/app/vue3/tests/screenplay/Actor.ts";' \
-	'import * as ReactSP from "/app/react-frontend/tests/screenplay/Actor.ts";' \
-	'import * as VueLoc from "/app/vue3/tests/utils/semanticLocator.ts";' \
-	'import * as ReactLoc from "/app/react-frontend/tests/utils/semanticLocator.ts";' \
-	'assert.throws(() => VueSP.Actor.named("Bad", { tenantId: "  " }), /tenantId/);' \
-	'assert.throws(() => ReactSP.Actor.named("", { tenantId: "t1" }), /name/);' \
-	'const makeDriver = (initialUrl: string, textMap: Record<string, string>) => {' \
-	'  let url = initialUrl;' \
-	'  return {' \
-	'    async goto(nextUrl: string) { url = nextUrl; },' \
-	'    currentUrl() { return url; },' \
-	'    locate(loc: VueSP.SemanticLocator) {' \
-	'      const key = loc.strategy === "role" ? `role:$${loc.role}:$${String(loc.name ?? "")}` : loc.strategy === "label" ? `label:$${String(loc.label)}` : loc.strategy === "text" ? `text:$${String(loc.text)}` : `testid:$${loc.testId}`;' \
-	'      return {' \
-	'        async click() { textMap[`clicked:$${key}`] = "yes"; },' \
-	'        async fill(v: string) { textMap[key] = v; },' \
-	'        async textContent() { return textMap[key] ?? null; },' \
-	'        async isVisible() { return true; },' \
-	'      };' \
-	'    },' \
-	'  };' \
-	'};' \
-	'const vueDom: Record<string, string> = { "role:status:badge": "OPERACION" };' \
-	'const apiLog: Array<Record<string, unknown>> = [];' \
-	'const apiPort: VueSP.ApiClientPort = {' \
-	'  async send(spec) {' \
-	'    apiLog.push({ method: spec.method, path: spec.path, headers: spec.headers });' \
-	'    return { status: 200, data: { badge: "OPERACION" } } as never;' \
-	'  },' \
-	'};' \
-	'let intervals = 1;' \
-	'const piniaPort: VueSP.PiniaStoreInspectorPort = {' \
-	'  storeId: "nocWallboard",' \
-	'  readState() { return { tenantId: "tenant-alpha", nodes: ["edge-1"], status: "OPERACION" }; },' \
-	'  activeIntervalCount() { return intervals; },' \
-	'  triggerUnmount() { intervals = 0; },' \
-	'};' \
-	'const operator = VueSP.Actor.named("OpA", { role: "operator", tenantId: "tenant-alpha", permissions: ["noc:mutate"] });' \
-	'assert.throws(() => operator.abilityTo(VueSP.CallAnApi), VueSP.MissingAbilityError);' \
-	'assert.equal(operator.hasPermission("noc:mutate"), true);' \
-	'operator.whoCan(VueSP.BrowseTheWeb.using(makeDriver("/noc", vueDom)), VueSP.CallAnApi.using(apiPort), VueSP.InspectPiniaStore.using(piniaPort));' \
-	'await operator.attemptsTo(' \
-	'  VueSP.FillField(VueSP.ByLabel("Host"), "edge-01"),' \
-	'  VueSP.ClickSemantic(VueSP.ByTestId("save-btn")),' \
-	'  VueSP.defineTask("Publicar cambio", async (a) => {' \
-	'    const res = await a.abilityTo(VueSP.CallAnApi).request(a, { method: "POST", path: "/api/v1/nodes", body: { id: "edge-01" } });' \
-	'    a.remember("lastStatus", res.status);' \
-	'  }),' \
-	'  VueSP.RefreshView({ path: "/noc" }),' \
-	');' \
-	'assert.equal(operator.recall<number>("lastStatus"), 200);' \
-	'assert.equal(vueDom["label:Host"], "edge-01");' \
-	'assert.equal(vueDom["clicked:testid:save-btn"], "yes");' \
-	'assert.equal(vueDom["clicked:role:button:/Refrescar/i"], "yes");' \
-	'const postHeaders = apiLog[0].headers as Record<string, string>;' \
-	'assert.equal(postHeaders["X-Tenant-ID"], "tenant-alpha");' \
-	'assert.equal(postHeaders["X-Actor-Role"], "operator");' \
-	'assert.ok(postHeaders["Idempotency-Key"] && postHeaders["Idempotency-Key"].length > 8);' \
-	'await operator.abilityTo(VueSP.CallAnApi).request(operator, { method: "POST", path: "/api/v1/nodes", headers: { "idempotency-key": "fixed-caller-key-11x" }, body: { id: "edge-02" } });' \
-	'assert.equal((apiLog[1].headers as Record<string, string>)["Idempotency-Key"], "fixed-caller-key-11x");' \
-	'const parity = await operator.asks(VueSP.AntiSiloParityQuestion(VueSP.ByRole("status", "badge"), "/api/v1/status", (d) => String((d as { badge: string }).badge)));' \
-	'assert.equal(parity.inSync, true);' \
-	'assert.equal(parity.tenantId, "tenant-alpha");' \
-	'const dual = await operator.asks(VueSP.VerifyDualRefreshContract({ viewPath: "/wallboard#noc-live", expectedStateKey: "nodes" }));' \
-	'assert.equal(dual.contractSatisfied, true);' \
-	'assert.equal(dual.activeIntervalsAfterUnmount, 0);' \
-	'const vueIso = await operator.asks(VueSP.VerifyVueTenantIsolation());' \
-	'assert.equal(vueIso.tenantIsolated, true);' \
-	'assert.equal(vueIso.renderedTenantId, "tenant-alpha");' \
-	'assert.equal((await operator.asks(VueSP.VerifyVueTenantIsolation("missingTenant"))).renderedTenantId, null);' \
-	'const crossTenantVue = VueSP.Actor.named("CrossVue", { role: "admin", tenantId: "tenant-omega" }).whoCan(VueSP.InspectPiniaStore.using(piniaPort));' \
-	'assert.equal((await crossTenantVue.asks(VueSP.VerifyVueTenantIsolation())).tenantIsolated, false);' \
-	'assert.equal(await operator.asks(VueSP.TemporalLifecycleQuestion({ startsAtMs: 100, endsAtMs: 200, nowMs: 50 })), "pending");' \
-	'assert.equal(await operator.asks(VueSP.TemporalLifecycleQuestion({ startsAtMs: 100, endsAtMs: 200, nowMs: 150 })), "active");' \
-	'assert.equal(await operator.asks(VueSP.TemporalLifecycleQuestion({ startsAtMs: 100, endsAtMs: 200, nowMs: 250 })), "expired");' \
-	'assert.equal(await operator.asks(VueSP.TemporalLifecycleQuestion({ startsAtMs: 100, endsAtMs: 200, nowMs: 150, cancelled: true })), "expired");' \
-	'const batchPartial = await operator.asks(VueSP.InspectBatchExecutionQuestion({ status: 200, data: { results: [{ id: "a", status: "ok" }, { id: "b", status: "failed" }] } }));' \
-	'assert.equal(batchPartial.allSucceeded, false);' \
-	'assert.deepEqual(batchPartial.failedIds, ["b"]);' \
-	'const batchFull = await operator.asks(VueSP.InspectBatchExecutionQuestion({ status: 200, data: { results: [{ id: "a", status: "success" }] } }));' \
-	'assert.equal(batchFull.allSucceeded, true);' \
-	'assert.equal(Object.isFrozen(operator.getRecordedSteps()), true);' \
-	'assert.ok(operator.getRecordedSteps().length >= 8);' \
-	'let pending = true;' \
-	'let reactIntervals = 1;' \
-	'const reactDom: Record<string, string> = {};' \
-	'const reactActor = ReactSP.Actor.named("AuditorB", { role: "auditor", tenantId: "tenant-beta", permissions: ["audit:read"] });' \
-	'assert.throws(() => reactActor.abilityTo(ReactSP.InspectReactState), ReactSP.MissingAbilityError);' \
-	'reactActor.whoCan(ReactSP.BrowseTheWeb.using(makeDriver("/audit", reactDom)), ReactSP.InspectReactState.using({ isTransitionPending: () => pending, async flushTransitions() { pending = false; }, renderedTenantId: () => "tenant-beta", readHookSnapshot: <T,>(k: string) => ({ hook: k, count: 3 }) as T, activeIntervalCount: () => reactIntervals, triggerUnmount() { reactIntervals = 0; } }));' \
-	'await reactActor.attemptsTo(ReactSP.WaitForReactTransition("panel auditoria"));' \
-	'const reactReport = await reactActor.asks(ReactSP.VerifyReactTenantIsolation("useAuditTrail"));' \
-	'assert.equal(reactReport.tenantIsolated, true);' \
-	'assert.equal(reactReport.transitionSettled, true);' \
-	'assert.equal((reactReport.hookSnapshot as { count: number }).count, 3);' \
-	'const reactDual = await reactActor.asks(ReactSP.VerifyDualRefreshContract({ viewPath: "/audit", hookName: "useAuditTrail", expectedStateKey: "count" }));' \
-	'assert.equal(reactDual.contractSatisfied, true);' \
-	'assert.equal(reactDual.activeIntervalsAfterUnmount, 0);' \
-	'assert.equal(reactDom["clicked:role:button:/Refrescar/i"], "yes");' \
-	'const nonVacuousReact = ReactSP.Actor.named("NoTracker", { role: "auditor", tenantId: "tenant-beta" }).whoCan(ReactSP.BrowseTheWeb.using(makeDriver("/audit", reactDom)), ReactSP.InspectReactState.using({ isTransitionPending: () => false, async flushTransitions() {}, renderedTenantId: () => "tenant-beta", readHookSnapshot: () => ({ count: 1 }) }));' \
-	'const nonVacuousDual = await nonVacuousReact.asks(ReactSP.VerifyDualRefreshContract({ viewPath: "/audit", expectedStateKey: "count" }));' \
-	'assert.equal(nonVacuousDual.contractSatisfied, false);' \
-	'assert.equal(nonVacuousDual.activeIntervalsAfterUnmount, -1);' \
-	'const crossTenantActor = ReactSP.Actor.named("AdminC", { role: "admin", tenantId: "tenant-gamma" }).whoCan(ReactSP.InspectReactState.using({ isTransitionPending: () => false, async flushTransitions() {}, renderedTenantId: () => "tenant-beta", readHookSnapshot: () => undefined }));' \
-	'assert.equal((await crossTenantActor.asks(ReactSP.VerifyReactTenantIsolation("useAuditTrail"))).tenantIsolated, false);' \
-	'const vueTel = new VueLoc.HealingTelemetryCollector();' \
-	'const exactVue = VueLoc.resolveSemanticLocator({ intent: "save", role: "button", accessibleName: "Guardar Cambios", landmark: "dialog" }, [{ ref: "btn-0", role: "button", accessibleName: "Guardar Cambios", attributes: { "data-v-a1b2c3": "", "data-teleport": "modal" }, visible: true, bounds: { width: 120, height: 36 } }], { telemetry: vueTel });' \
-	'assert.equal(exactVue.strategy, "exact-aria");' \
-	'assert.equal(exactVue.score, 1);' \
-	'assert.equal(exactVue.healed, false);' \
-	'assert.equal("data-v-a1b2c3" in exactVue.cleanAttributes, false);' \
-	'assert.equal(vueTel.getRecords().length, 0);' \
-	'const tidVue = VueLoc.resolveSemanticLocator({ intent: "publish", role: "button", accessibleName: "Publicar", testId: "pub-btn" }, [{ ref: "zero", role: "button", accessibleName: "Publicar", attributes: {}, visible: true, bounds: { width: 0, height: 20 } }, { ref: "btn-tid", role: "link", accessibleName: "Desplegar ahora", testId: "pub-btn", attributes: {}, visible: true, bounds: { width: 90, height: 32 } }], { telemetry: vueTel });' \
-	'assert.equal(tidVue.ref, "btn-tid");' \
-	'assert.equal(tidVue.strategy, "testid-fallback");' \
-	'assert.equal(tidVue.score, 0.94);' \
-	'assert.equal(tidVue.healed, true);' \
-	'const tidBeatsSyn = VueLoc.resolveSemanticLocator({ intent: "publish", role: "dialog", accessibleName: "Publicar", testId: "pub-btn", synonyms: ["Aprobar Operacion"], landmark: "dialog" }, [{ ref: "btn-tid", role: "link", accessibleName: "Otro", testId: "pub-btn", attributes: {}, visible: true }, { ref: "dlg-syn", role: "dialog", accessibleName: "Aprobar Operacion", landmark: "overlay", attributes: {}, visible: true }]);' \
-	'assert.equal(tidBeatsSyn.ref, "btn-tid");' \
-	'assert.equal(tidBeatsSyn.strategy, "testid-fallback");' \
-	'const synVue = await operator.asks(VueLoc.LocateSemanticTargetQuestion({ intent: "confirm", role: "dialog", accessibleName: "Confirmar Ventana", synonyms: ["Aprobar Operacion"], landmark: "dialog" }, () => [{ ref: "dlg", role: "dialog", accessibleName: "Aprobar Operacion", landmark: "overlay", attributes: { "data-v-teleport": "true" }, visible: true }], { telemetry: vueTel }));' \
-	'assert.equal(synVue.strategy, "semantic-synonym");' \
-	'assert.equal(synVue.score, 0.88);' \
-	'assert.equal(vueTel.getRecords().length, 2);' \
-	'const fuzzyReact = ReactLoc.resolveSemanticLocator({ intent: "submit", role: "button", accessibleName: "Guardar Configuracion" }, [{ ref: "busy", role: "button", accessibleName: "Guardar Configuracion", attributes: { "aria-busy": "true" }, visible: true }, { ref: "dis", role: "button", accessibleName: "Guardar Configuracion", attributes: {}, visible: true, disabled: true }, { ref: "ready", role: "button", accessibleName: ":r0: Guardar Configuracion", attributes: { id: ":r0:", "aria-labelledby": "«r1a» _r_0_ lbl" }, visible: true, bounds: { width: 100, height: 40 } }]);' \
-	'assert.equal(fuzzyReact.ref, "ready");' \
-	'assert.equal(fuzzyReact.strategy, "exact-aria");' \
-	'assert.equal(fuzzyReact.cleanAttributes["aria-labelledby"], "lbl");' \
-	'const portalReact = ReactLoc.resolveSemanticLocator({ intent: "close", role: "dialog", accessibleName: "Cerrar Modal", landmark: "portal" }, [{ ref: "dlg-portal", role: "dialog", accessibleName: "Cerrar Modal", attributes: { "data-radix-portal": "true", id: "_r_0_" }, visible: true }]);' \
-	'assert.equal(portalReact.ref, "dlg-portal");' \
-	'assert.equal(ReactLoc.isReactPortal(portalReact.candidate), true);' \
-	'const jaccardReact = await reactActor.asks(ReactLoc.LocateSemanticTargetQuestion({ intent: "filter", role: "textbox", accessibleName: "Buscar registros por tenant" }, () => [{ ref: "inp", role: "textbox", accessibleName: "Buscar registros de tenant activos", attributes: {}, visible: true }]));' \
-	'assert.equal(jaccardReact.strategy, "fuzzy-aria");' \
-	'assert.ok(jaccardReact.score >= 0.75 && jaccardReact.score <= 0.9);' \
-	'assert.throws(() => ReactLoc.resolveSemanticLocator({ intent: "missing", role: "button", accessibleName: "Nada" }, [{ ref: "hid", role: "button", accessibleName: "Nada", attributes: {}, visible: false }]), (e: unknown) => e instanceof ReactLoc.SemanticLocatorError && e.reason === "no_candidates");' \
-	'assert.throws(() => VueLoc.resolveSemanticLocator({ intent: "low", role: "button", accessibleName: "Aprobar Despliegue Global" }, [{ ref: "weak", role: "button", accessibleName: "Aprobar Borrador Local Privado Temporal", attributes: {}, visible: true }]), (e: unknown) => e instanceof VueLoc.SemanticLocatorError && e.reason === "below_min_confidence");' \
-	'assert.throws(() => VueLoc.resolveSemanticLocator({ intent: "tie", role: "button", accessibleName: "Exportar Reporte Mensual" }, [{ ref: "c1", role: "button", accessibleName: "Exportar Reporte Anual", attributes: {}, visible: true }, { ref: "c2", role: "button", accessibleName: "Exportar Reporte Diario", attributes: {}, visible: true }]), (e: unknown) => e instanceof VueLoc.SemanticLocatorError && e.reason === "ambiguous_tie");' \
-	'console.log("screenplay-and-self-healing-ok");' \
-	); \
-	if [ -f /.dockerenv ] && ! command -v docker >/dev/null 2>&1; then \
-		tsc --strict --noImplicitAny --noUnusedLocals --noUnusedParameters --noImplicitReturns --erasableSyntaxOnly --allowImportingTsExtensions --target ES2023 --module ESNext --moduleResolution Bundler --noEmit vue3/tests/screenplay/Actor.ts react-frontend/tests/screenplay/Actor.ts vue3/tests/utils/semanticLocator.ts react-frontend/tests/utils/semanticLocator.ts && \
-		printf '%s\n' "$$node_script" > /tmp/verify_screenplay.mts && \
-		node /tmp/verify_screenplay.mts >/dev/null && \
+	@if [ -f /.dockerenv ] && ! command -v docker >/dev/null 2>&1; then \
+		tsc --strict --noImplicitAny --noUnusedLocals --noUnusedParameters --noImplicitReturns --erasableSyntaxOnly --allowImportingTsExtensions --target ES2023 --module ESNext --moduleResolution Bundler --typeRoots /opt/qa11x/node_modules/@types --types node --noEmit vue3/tests/screenplay/Actor.ts react-frontend/tests/screenplay/Actor.ts vue3/tests/utils/semanticLocator.ts react-frontend/tests/utils/semanticLocator.ts tests/frontend_screenplay.test.mts && \
+		node tests/frontend_screenplay.test.mts >/dev/null && \
 		python3 .agents/scripts/lint_test_antipatterns.py vue3 react-frontend; \
 	else \
-		printf '%s\n' "$$node_script" | docker run --rm --restart=no --network none --security-opt=no-new-privileges:true -i -u "$$(id -u):$$(id -g)" -e HOME=/tmp -v "$$(pwd):/app:ro" -w /app $(NODE_IMG) sh -c 'tsc --strict --noImplicitAny --noUnusedLocals --noUnusedParameters --noImplicitReturns --erasableSyntaxOnly --allowImportingTsExtensions --target ES2023 --module ESNext --moduleResolution Bundler --noEmit vue3/tests/screenplay/Actor.ts react-frontend/tests/screenplay/Actor.ts vue3/tests/utils/semanticLocator.ts react-frontend/tests/utils/semanticLocator.ts && cat > /tmp/verify_screenplay.mts && node /tmp/verify_screenplay.mts >/dev/null && if [ -x /app/mcp-server/node_modules/.bin/eslint ]; then printf "%s\n" "import { createRequire } from \"node:module\"; const req = createRequire(\"/app/mcp-server/package.json\"); const js = req(\"@eslint/js\"); const tseslint = req(\"typescript-eslint\"); const sonarjs = req(\"eslint-plugin-sonarjs\"); const security = req(\"eslint-plugin-security\"); export default tseslint.config(js.configs.recommended, ...tseslint.configs.recommended, sonarjs.configs.recommended, security.configs.recommended, { files: [\"**/*.ts\"], rules: { complexity: [\"error\", 5], \"max-params\": [\"error\", 4], \"max-depth\": [\"error\", 3], \"sonarjs/cognitive-complexity\": [\"error\", 15], \"sonarjs/no-duplicate-string\": \"off\", \"security/detect-object-injection\": \"off\", \"security/detect-non-literal-regexp\": \"error\", \"@typescript-eslint/no-explicit-any\": \"error\" } });" > /tmp/bp_eslint.mjs && /app/mcp-server/node_modules/.bin/eslint --no-config-lookup --config /tmp/bp_eslint.mjs --max-warnings 0 vue3/tests/screenplay/Actor.ts vue3/tests/utils/semanticLocator.ts vue3/e2e/accessibility.e2e.ts react-frontend/tests/screenplay/Actor.ts react-frontend/tests/utils/semanticLocator.ts react-frontend/e2e/accessibility.e2e.ts >/dev/null; fi' && \
+		docker run --rm --restart=no --network none --security-opt=no-new-privileges:true -u "$$(id -u):$$(id -g)" -e HOME=/tmp -v "$$(pwd):/app:ro" -w /app $(NODE_IMG) sh -c 'tsc --strict --noImplicitAny --noUnusedLocals --noUnusedParameters --noImplicitReturns --erasableSyntaxOnly --allowImportingTsExtensions --target ES2023 --module ESNext --moduleResolution Bundler --typeRoots /opt/qa11x/node_modules/@types --types node --noEmit vue3/tests/screenplay/Actor.ts react-frontend/tests/screenplay/Actor.ts vue3/tests/utils/semanticLocator.ts react-frontend/tests/utils/semanticLocator.ts tests/frontend_screenplay.test.mts && node tests/frontend_screenplay.test.mts >/dev/null && if [ -x /app/mcp-server/node_modules/.bin/eslint ]; then printf "%s\n" "import { createRequire } from \"node:module\"; const req = createRequire(\"/app/mcp-server/package.json\"); const js = req(\"@eslint/js\"); const tseslint = req(\"typescript-eslint\"); const sonarjs = req(\"eslint-plugin-sonarjs\"); const security = req(\"eslint-plugin-security\"); export default tseslint.config(js.configs.recommended, ...tseslint.configs.recommended, sonarjs.configs.recommended, security.configs.recommended, { files: [\"**/*.ts\"], rules: { complexity: [\"error\", 5], \"max-params\": [\"error\", 4], \"max-depth\": [\"error\", 3], \"sonarjs/cognitive-complexity\": [\"error\", 15], \"sonarjs/no-duplicate-string\": \"off\", \"security/detect-object-injection\": \"off\", \"security/detect-non-literal-regexp\": \"error\", \"@typescript-eslint/no-explicit-any\": \"error\" } });" > /tmp/bp_eslint.mjs && /app/mcp-server/node_modules/.bin/eslint --no-config-lookup --config /tmp/bp_eslint.mjs --max-warnings 0 vue3/tests/screenplay/Actor.ts vue3/tests/utils/semanticLocator.ts vue3/e2e/accessibility.e2e.ts react-frontend/tests/screenplay/Actor.ts react-frontend/tests/utils/semanticLocator.ts react-frontend/e2e/accessibility.e2e.ts >/dev/null; fi' && \
 		lint_out=$$(docker run --rm --restart=no --network none --security-opt=no-new-privileges:true -u "$$(id -u):$$(id -g)" -e HOME=/tmp -e PYTHONDONTWRITEBYTECODE=1 -v "$$(pwd):/app:ro" -w /app $(PY_IMG) python3 .agents/scripts/lint_test_antipatterns.py vue3 react-frontend) && \
 		echo "✅ [test-frontend-blueprints] TS estricto + Screenplay RBAC + Self-Healing DOM (vue3/react) OK | $$lint_out"; \
 	fi
@@ -392,21 +251,19 @@ test-backend-blueprints:
 	{ \
 		docker run --rm --restart=no --network none --security-opt=no-new-privileges:true -u "$$(id -u):$$(id -g)" -e HOME=/tmp -e COVERAGE_FILE=/tmp/.coverage -e UV_CACHE_DIR=/tmp/uv-cache -e RUFF_CACHE_DIR=/tmp/ruff-cache -e PYTHONDONTWRITEBYTECODE=1 -e PACT_OUTPUT_DIR=/pacts -v "$$(pwd):/app:ro" -v "$$pact_dir:/pacts" -w /app $(PY_IMG) sh -c 'ruff check --select E,F,W,I,UP,B,C901,FLY --config "lint.mccabe.max-complexity=5" fastapi/tests/contracts/test_pact_consumer.py && mypy --strict --cache-dir=/tmp/mypy fastapi/tests/contracts/test_pact_consumer.py && pytest --cov=fastapi/tests/contracts --cov-fail-under=95 --cov-report=term-missing fastapi/tests/contracts/test_pact_consumer.py' && \
 		test -s "$$pact_dir/fastapi-billing-consumer-node-inventory-provider.json" && \
-		docker run --rm --restart=no --network none --security-opt=no-new-privileges:true -u "$$(id -u):$$(id -g)" -e HOME=/tmp -e NODE_PATH=/opt/qa11x/node_modules -e PACT_OUTPUT_DIR=/pacts -v "$$(pwd):/app:ro" -v "$$pact_dir:/pacts:ro" -w /app $(NODE_IMG) sh -c 'tsc --strict --noImplicitAny --noUnusedLocals --noUnusedParameters --noImplicitReturns --erasableSyntaxOnly --allowImportingTsExtensions --target ES2023 --module NodeNext --moduleResolution NodeNext --typeRoots /opt/qa11x/node_modules/@types --types node --noEmit node-backend/tests/contracts/provider.pact.test.ts && node --test node-backend/tests/contracts/provider.pact.test.ts && if [ -x /app/mcp-server/node_modules/.bin/eslint ]; then printf "%s\n" "import { createRequire } from \"node:module\"; const req = createRequire(\"/app/mcp-server/package.json\"); const js = req(\"@eslint/js\"); const tseslint = req(\"typescript-eslint\"); const sonarjs = req(\"eslint-plugin-sonarjs\"); const security = req(\"eslint-plugin-security\"); export default tseslint.config(js.configs.recommended, ...tseslint.configs.recommended, sonarjs.configs.recommended, security.configs.recommended, { files: [\"**/*.ts\"], rules: { complexity: [\"error\", 5], \"max-params\": [\"error\", 4], \"max-depth\": [\"error\", 3], \"sonarjs/cognitive-complexity\": [\"error\", 15], \"sonarjs/no-duplicate-string\": \"off\", \"security/detect-object-injection\": \"off\", \"security/detect-non-literal-regexp\": \"error\", \"@typescript-eslint/no-explicit-any\": \"error\" } });" > /tmp/bp_eslint.mjs && /app/mcp-server/node_modules/.bin/eslint --no-config-lookup --config /tmp/bp_eslint.mjs --max-warnings 0 node-backend/tests/contracts/provider.pact.test.ts >/dev/null; fi' && \
+		docker run --rm --restart=no --network none --security-opt=no-new-privileges:true -u "$$(id -u):$$(id -g)" -e HOME=/tmp -e NODE_PATH=/opt/qa11x/node_modules -e PACT_OUTPUT_DIR=/pacts -v "$$(pwd):/app:ro" -v "$$pact_dir:/pacts:ro" -w /app $(NODE_IMG) sh -c 'tsc --strict --noImplicitAny --noUnusedLocals --noUnusedParameters --noImplicitReturns --erasableSyntaxOnly --allowImportingTsExtensions --target ES2023 --module NodeNext --moduleResolution NodeNext --typeRoots /opt/qa11x/node_modules/@types --types node --noEmit node-backend/tests/contracts/provider.pact.test.ts && node --test node-backend/tests/contracts/provider.pact.test.ts && if command -v prettier >/dev/null 2>&1; then prettier --config node-backend/.prettierrc.example --check node-backend/tests/contracts/provider.pact.test.ts; elif [ -x /app/mcp-server/node_modules/.bin/prettier ]; then /app/mcp-server/node_modules/.bin/prettier --config node-backend/.prettierrc.example --check node-backend/tests/contracts/provider.pact.test.ts; else node -e "const fs=require(\"node:fs\"),ts=require(\"/app/mcp-server/node_modules/typescript\"),f=\"node-backend/tests/contracts/provider.pact.test.ts\",s=fs.readFileSync(f,\"utf8\"),sf=ts.createSourceFile(f,s,ts.ScriptTarget.Latest,true,ts.ScriptKind.TS),bad=[];const v=n=>{if(ts.isStringLiteral(n)){const r=s.slice(n.getStart(sf),n.getEnd());if(r.startsWith(\"\\\"\")&&!r.slice(1,-1).includes(\"\x27\"))bad.push(r)}ts.forEachChild(n,v)};v(sf);if(bad.length){console.error(\"Prettier singleQuote violations:\",bad.length);process.exit(1)}"; fi && if [ -x /app/mcp-server/node_modules/.bin/eslint ]; then printf "%s\n" "import { createRequire } from \"node:module\"; const req = createRequire(\"/app/mcp-server/package.json\"); const js = req(\"@eslint/js\"); const tseslint = req(\"typescript-eslint\"); const sonarjs = req(\"eslint-plugin-sonarjs\"); const security = req(\"eslint-plugin-security\"); export default tseslint.config(js.configs.recommended, ...tseslint.configs.recommended, sonarjs.configs.recommended, security.configs.recommended, { files: [\"**/*.ts\"], rules: { complexity: [\"error\", 5], \"max-params\": [\"error\", 4], \"max-depth\": [\"error\", 3], \"sonarjs/cognitive-complexity\": [\"error\", 15], \"sonarjs/no-duplicate-string\": \"off\", \"security/detect-object-injection\": \"off\", \"security/detect-non-literal-regexp\": \"error\", \"@typescript-eslint/no-explicit-any\": \"error\" } });" > /tmp/bp_eslint.mjs && /app/mcp-server/node_modules/.bin/eslint --no-config-lookup --config /tmp/bp_eslint.mjs --max-warnings 0 node-backend/tests/contracts/provider.pact.test.ts >/dev/null; fi' && \
 		stub_cid=$$(docker run -d --rm --restart=no --network none --security-opt=no-new-privileges:true -u "$$(id -u):$$(id -g)" -e HOME=/tmp -e PYTHONDONTWRITEBYTECODE=1 $(PY_IMG) python3 -c "$$stub_script") && \
 		docker exec "$$stub_cid" python3 -c "$$wait_script" && \
-		docker run --rm --restart=no --security-opt=no-new-privileges:true -u "$$(id -u):$$(id -g)" -e HOME=/tmp -e K6_PROFILE=smoke -e API_BASE_URL=http://127.0.0.1:18080 -e K6_SUMMARY_PATH=/pacts/k6-summary.json --network "container:$$stub_cid" -v "$$(pwd)/fastapi/tests/load:/load:ro" -v "$$pact_dir:/pacts" $(K6_IMG) run -q /load/smoke.k6.js && \
-		test -s "$$pact_dir/k6-summary.json" && \
-		grep -q '"thresholdsPassed": true' "$$pact_dir/k6-summary.json" && \
-		docker run --rm --restart=no --security-opt=no-new-privileges:true -u "$$(id -u):$$(id -g)" -e HOME=/tmp -e K6_PROFILE=smoke -e API_BASE_URL=http://127.0.0.1:18080 -e K6_SUMMARY_PATH=/pacts/k6-py.json --network "container:$$stub_cid" -v "$$(pwd)/python/tests/load:/load:ro" -v "$$pact_dir:/pacts" $(K6_IMG) run -q /load/smoke.k6.js && \
-		test -s "$$pact_dir/k6-py.json" && \
-		docker run --rm --restart=no --security-opt=no-new-privileges:true -u "$$(id -u):$$(id -g)" -e HOME=/tmp -e K6_PROFILE=smoke -e API_BASE_URL=http://127.0.0.1:18080 -e K6_SUMMARY_PATH=/pacts/k6-php.json --network "container:$$stub_cid" -v "$$(pwd)/php/tests/load:/load:ro" -v "$$pact_dir:/pacts" $(K6_IMG) run -q /load/smoke.k6.js && \
-		test -s "$$pact_dir/k6-php.json" && \
+		for k6_stack in fastapi python php dotnet go java rust; do \
+			docker run --rm --restart=no --security-opt=no-new-privileges:true -u "$$(id -u):$$(id -g)" -e HOME=/tmp -e K6_PROFILE=smoke -e API_BASE_URL=http://127.0.0.1:18080 -e K6_SUMMARY_PATH="/pacts/k6-$${k6_stack}.json" --network "container:$$stub_cid" -v "$$(pwd)/$${k6_stack}/tests/load:/load:ro" -v "$$pact_dir:/pacts" $(K6_IMG) run -q /load/smoke.k6.js && \
+			test -s "$$pact_dir/k6-$${k6_stack}.json" && \
+			grep -q '"thresholdsPassed": true' "$$pact_dir/k6-$${k6_stack}.json" || exit 1; \
+		done && \
 		docker rm -f "$$stub_cid" >/dev/null 2>&1 && stub_cid="" && \
-		docker run --rm --restart=no --network none --security-opt=no-new-privileges:true -u "$$(id -u):$$(id -g)" -e HOME=/tmp -e PYTHONDONTWRITEBYTECODE=1 -v "$$(pwd):/app:ro" -w /app $(PY_IMG) sh -c 'python3 -c "import json, xml.etree.ElementTree as ET; json.load(open(\"php/composer.json.example\")); ET.parse(\"php/phpunit.xml.example\")" && python3 .agents/scripts/lint_test_antipatterns.py fastapi/tests/contracts node-backend/tests/contracts python php'; \
+		docker run --rm --restart=no --network none --security-opt=no-new-privileges:true -u "$$(id -u):$$(id -g)" -e HOME=/tmp -e PYTHONDONTWRITEBYTECODE=1 -v "$$(pwd):/app:ro" -w /app $(PY_IMG) sh -c 'python3 -c "import json, xml.etree.ElementTree as ET; json.load(open(\"php/composer.json.example\")); ET.parse(\"php/phpunit.xml.example\")" && python3 .agents/scripts/lint_test_antipatterns.py fastapi/tests/contracts node-backend/tests/contracts python php dotnet go java rust'; \
 	} >"$$log_file" 2>&1 || { cat "$$log_file" >&2; exit 1; }; \
 	cov=$$(awk '/TOTAL /{print $$NF}' "$$log_file" | tail -n 1); \
-	echo "✅ [test-backend-blueprints] Pact V4 (FastAPI->Node) + k6 smoke (FastAPI/Python/PHP) + PHP configs + antipatrones OK (cobertura_pact=$${cov:-N/A})"
+	echo "✅ [test-backend-blueprints] Pact V4 (FastAPI->Node) + k6 smoke (7 stacks) + PHP configs + antipatrones OK (cobertura_pact=$${cov:-N/A})"
 
 test-mobile-blueprints:
 	@cmd='test -x "$$(command -v java)" && test -x "$$(command -v adb)" && test -x "$$(command -v appium)" && tsc --strict --noImplicitAny --noUnusedLocals --noUnusedParameters --noImplicitReturns --erasableSyntaxOnly --allowImportingTsExtensions --target ES2023 --module NodeNext --moduleResolution NodeNext --typeRoots /opt/qa11x/node_modules/@types --types node --noEmit mobile-appium/wdio.conf.ts mobile-appium/tests/screenplay/MobileActor.ts mobile-appium/tests/mobile_screenplay.spec.ts mobile-appium/tests/e2e/mobile_app_smoke.spec.ts && node --test mobile-appium/tests/mobile_screenplay.spec.ts'; \

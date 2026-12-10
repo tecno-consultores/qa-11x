@@ -6,12 +6,13 @@ shopt -s inherit_errexit 2>/dev/null || true
 
 TARGET_DIR="."
 DRY_RUN=0
+INCLUDE_REPORTS=0
 PUSHGATEWAY_URL=""
 ALLOW_INSECURE_LOCAL=0
 
 show_help() {
   cat <<'EOF'
-Uso: clean_artifacts.sh [--target DIR] [--dry-run] [--pushgateway-url URL] [--allow-insecure-local] [--help]
+Uso: clean_artifacts.sh [--target DIR] [--dry-run] [--include-reports] [--pushgateway-url URL] [--allow-insecure-local] [--help]
 EOF
 }
 
@@ -37,6 +38,19 @@ extract_http_host() {
   fi
 
   printf '%s\n' "${host,,}"
+}
+
+is_private_or_local_host() {
+  local host="$1"
+  if [[ "$host" =~ ^127\.([0-9]{1,3}\.){2}[0-9]{1,3}$ ]] ||
+    [[ "$host" =~ ^10\.([0-9]{1,3}\.){2}[0-9]{1,3}$ ]] ||
+    [[ "$host" =~ ^192\.168\.[0-9]{1,3}\.[0-9]{1,3}$ ]] ||
+    [[ "$host" =~ ^172\.(1[6-9]|2[0-9]|3[0-1])\.[0-9]{1,3}\.[0-9]{1,3}$ ]] ||
+    [[ "$host" =~ ^[a-z0-9-]+(\.[a-z0-9-]+)*\.local$ ]] ||
+    [[ "$host" =~ ^[a-z0-9][a-z0-9_-]*$ ]]; then
+    return 0
+  fi
+  return 1
 }
 
 push_metrics() {
@@ -74,8 +88,8 @@ push_metrics() {
         :
         ;;
       *)
-        if [ "$ALLOW_INSECURE_LOCAL" -ne 1 ]; then
-          printf 'Pushgateway HTTP bloqueado para host no local (usa HTTPS o --allow-insecure-local): %s\n' "$host" >&2
+        if [ "$ALLOW_INSECURE_LOCAL" -ne 1 ] || ! is_private_or_local_host "$host"; then
+          printf 'Pushgateway HTTP bloqueado para host no local (usa HTTPS o host privado con --allow-insecure-local): %s\n' "$host" >&2
           exit 1
         fi
         ;;
@@ -101,6 +115,25 @@ push_metrics() {
   fi
 }
 
+stop_compose_stack() {
+  local compose_file="${TARGET_DIR}/docker-compose.qa.yml"
+  if ! command -v docker >/dev/null 2>&1 || [ ! -f "$compose_file" ]; then
+    return 0
+  fi
+
+  local out=""
+  local rc=0
+  out="$(docker compose --project-directory "${TARGET_DIR}" --profile "*" -f "${compose_file}" down -v --remove-orphans 2>&1)" || rc=$?
+  if [ "$rc" -ne 0 ] && [[ "$out" == *"unknown flag"* ]]; then
+    rc=0
+    out="$(docker compose --project-directory "${TARGET_DIR}" -f "${compose_file}" down -v --remove-orphans 2>&1)" || rc=$?
+  fi
+  if [ -n "$out" ]; then
+    printf '%s\n' "$out"
+  fi
+  return "$rc"
+}
+
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --target)
@@ -109,6 +142,9 @@ while [ "$#" -gt 0 ]; do
       ;;
     --dry-run)
       DRY_RUN=1
+      ;;
+    --include-reports)
+      INCLUDE_REPORTS=1
       ;;
     --pushgateway-url)
       shift
@@ -139,12 +175,13 @@ if [ "$DRY_RUN" -eq 1 ]; then
   exit 0
 fi
 
-rm -rf "${TARGET_DIR:?}/coverage_report" "${TARGET_DIR:?}/.pytest_cache"
+rm -rf "${TARGET_DIR:?}/.bats-battery"
+if [ "$INCLUDE_REPORTS" -eq 1 ]; then
+  rm -rf "${TARGET_DIR:?}/coverage_report"
+fi
+
+stop_compose_stack
 
 if [ -n "$PUSHGATEWAY_URL" ]; then
   push_metrics "$PUSHGATEWAY_URL"
-fi
-
-if command -v docker >/dev/null 2>&1 && [ -f "${TARGET_DIR}/docker-compose.qa.yml" ]; then
-  docker compose --profile "*" -f "${TARGET_DIR}/docker-compose.qa.yml" down -v --remove-orphans
 fi

@@ -44,6 +44,7 @@ services:
       PORT: 3000
       HOME: /tmp
       PNPM_HOME: /pnpm
+      QA_OFFLINE: '${QA_OFFLINE:-0}'
       pnpm_config_store_dir: /pnpm/store
       pnpm_config_manage_package_manager_versions: 'false'
     volumes:
@@ -57,7 +58,8 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
-    command: bash -c "pnpm install && pnpm run dev"
+      start_period: 60s
+    command: bash -c 'PNPM_OFF="--prefer-offline"; if [ "$${QA_OFFLINE:-0}" = "1" ] || [ "$${QA_OFFLINE:-0}" = "true" ]; then PNPM_OFF="--offline"; fi; pnpm install --frozen-lockfile $$PNPM_OFF --silent && exec pnpm run dev'
 
   qa-node-backend:
     image: sinfallas/base-node-ionic:26@sha256:4d5e0875682fc64f5063940093a24c422968662fe79a4555fb42fd4ecf1686a4
@@ -79,6 +81,7 @@ services:
       TZ: '${TZ:-UTC}'
       HOME: /tmp
       PNPM_HOME: /pnpm
+      QA_OFFLINE: '${QA_OFFLINE:-0}'
       pnpm_config_store_dir: /pnpm/store
       pnpm_config_manage_package_manager_versions: 'false'
     volumes:
@@ -98,19 +101,25 @@ services:
     profiles:
       - karate
     user: "${QA_UID:-1000}:${QA_GID:-1000}"
+    read_only: true
     security_opt:
       - no-new-privileges:true
     cap_drop:
       - ALL
+    tmpfs:
+      - /tmp:rw,exec,nosuid,nodev
+      - /app/target:rw,nosuid,nodev
     depends_on:
       api:
         condition: service_healthy
     environment:
       - HOME=/tmp
+      - QA_OFFLINE=${QA_OFFLINE:-0}
       - API_BASE_URL=http://api:3000
     volumes:
       - ./test:/app/src/test/java/examples/test:ro
-    command: bash -c "echo 'Contenedor Karate listo. Usa docker compose --profile karate run --rm -T karatelabs mvn clean test'; sleep infinity"
+      - ./target/karate-reports:/app/target/karate-reports:rw
+    command: bash -c "echo 'Contenedor Karate listo. Usa docker compose --profile karate run --rm -T karatelabs mvn test'; sleep infinity"
 
   zap:
     image: zaproxy/zap-stable:2.15.0@sha256:8dc78e39fafc3281ac2cf54eab05c3ea02721a1ea58f1c135f981a57f4e218b1
@@ -123,10 +132,13 @@ services:
     profiles:
       - dast
     user: "${QA_UID:-1000}:${QA_GID:-1000}"
+    read_only: true
     cap_drop:
       - ALL
     security_opt:
       - no-new-privileges:true
+    tmpfs:
+      - /tmp:rw,exec,nosuid,nodev
     environment:
       HOME: /tmp
       _JAVA_OPTIONS: -Duser.home=/tmp
@@ -179,10 +191,14 @@ services:
     restart: "no"
     cpus: "${QA_CPU_LIMIT:-2.0}"
     pids_limit: 256
+    read_only: true
     cap_drop:
       - ALL
     security_opt:
       - no-new-privileges:true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev
+      - /prometheus:rw,noexec,nosuid,nodev
     profiles:
       - chaos
       - observability
@@ -235,13 +251,14 @@ services:
     environment:
       HOME: /tmp
       PNPM_HOME: /pnpm
+      QA_OFFLINE: '${QA_OFFLINE:-0}'
       pnpm_config_store_dir: /pnpm/store
       pnpm_config_manage_package_manager_versions: 'false'
     volumes:
       - .:/app
       - pnpm-store:/pnpm
     working_dir: /app
-    command: bash -c "mkdir -p reports && pnpm install && echo 'Esperando asimilación del caos...' && sleep 5 && pnpm run test:load --output reports/chaos-report.json"
+    command: bash -c 'mkdir -p reports && PNPM_OFF="--prefer-offline"; if [ "$${QA_OFFLINE:-0}" = "1" ] || [ "$${QA_OFFLINE:-0}" = "true" ]; then PNPM_OFF="--offline"; fi; pnpm install --frozen-lockfile $$PNPM_OFF --silent && echo "Esperando asimilación del caos..." && sleep 5 && pnpm run test:load --output reports/chaos-report.json'
 
 networks:
   default:

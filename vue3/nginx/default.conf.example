@@ -19,7 +19,7 @@ server {
     add_header Cross-Origin-Resource-Policy "same-origin" always;
     add_header Referrer-Policy "strict-origin-when-cross-origin" always;
     add_header Permissions-Policy "geolocation=(), microphone=(), camera=()" always;
-    add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.tile.openstreetmap.org https://tile.openstreetmap.org; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self';" always;
+    add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.tile.openstreetmap.org https://tile.openstreetmap.org; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self';" always;
     # Habilitar en producción HTTPS (comentado en QA HTTP local para evitar HSTS sobre http://127.0.0.1:8080):
     # add_header Strict-Transport-Security "max-age=63072000; includeSubDomains; preload" always;
 
@@ -45,6 +45,9 @@ server {
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header x-middleware-subrequest "";
+        proxy_read_timeout 180s;
+        proxy_send_timeout 180s;
     }
 
     # Proxy inverso para WebSockets
@@ -58,13 +61,15 @@ server {
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header x-middleware-subrequest "";
         proxy_read_timeout 3600s;
     }
 
     # Activos estáticos inmutables internos (repite cabeceras porque add_header anula las del bloque server;
+    # sin 'always' en Cache-Control para no envenenar cachés CDN/navegador ante 404/5xx transitorios;
     # webp/avif permanecen same-origin para evitar hotlinking; si un SSG sirve OG .webp/.avif públicos, usar location ^~ /og/)
     location ~* \.(?:js|mjs|css|woff2|woff|ttf|webp|avif)$ {
-        add_header Cache-Control "public, max-age=31536000, immutable" always;
+        add_header Cache-Control "public, max-age=31536000, immutable";
         add_header X-Robots-Tag "noindex, nofollow, noarchive, nosnippet" always;
         add_header X-Frame-Options "DENY" always;
         add_header X-Content-Type-Options "nosniff" always;
@@ -73,7 +78,7 @@ server {
         add_header Cross-Origin-Resource-Policy "same-origin" always;
         add_header Referrer-Policy "strict-origin-when-cross-origin" always;
         add_header Permissions-Policy "geolocation=(), microphone=(), camera=()" always;
-        add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.tile.openstreetmap.org https://tile.openstreetmap.org; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self';" always;
+        add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.tile.openstreetmap.org https://tile.openstreetmap.org; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self';" always;
         # add_header Strict-Transport-Security "max-age=63072000; includeSubDomains; preload" always;
         access_log off;
         try_files $uri =404;
@@ -81,7 +86,7 @@ server {
 
     # Favicons, manifiesto PWA e imágenes PNG/SVG públicas (UI-11X-03: CORP cross-origin + repetición completa de cabeceras OSHP)
     location ~* \.(?:ico|svg|png|webmanifest)$ {
-        add_header Cache-Control "public, max-age=604800" always;
+        add_header Cache-Control "public, max-age=604800";
         add_header X-Robots-Tag "noindex, nofollow, noarchive, nosnippet" always;
         add_header X-Frame-Options "DENY" always;
         add_header X-Content-Type-Options "nosniff" always;
@@ -90,7 +95,7 @@ server {
         add_header Cross-Origin-Resource-Policy "cross-origin" always;
         add_header Referrer-Policy "strict-origin-when-cross-origin" always;
         add_header Permissions-Policy "geolocation=(), microphone=(), camera=()" always;
-        add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.tile.openstreetmap.org https://tile.openstreetmap.org; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self';" always;
+        add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.tile.openstreetmap.org https://tile.openstreetmap.org; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self';" always;
         # add_header Strict-Transport-Security "max-age=63072000; includeSubDomains; preload" always;
         access_log off;
         try_files $uri =404;
@@ -107,7 +112,7 @@ server {
         add_header Cross-Origin-Resource-Policy "same-origin" always;
         add_header Referrer-Policy "strict-origin-when-cross-origin" always;
         add_header Permissions-Policy "geolocation=(), microphone=(), camera=()" always;
-        add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.tile.openstreetmap.org https://tile.openstreetmap.org; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self';" always;
+        add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.tile.openstreetmap.org https://tile.openstreetmap.org; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self';" always;
         # add_header Strict-Transport-Security "max-age=63072000; includeSubDomains; preload" always;
     }
 

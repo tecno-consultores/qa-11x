@@ -45,9 +45,11 @@ services:
       UV_PYTHON_DOWNLOADS: 'false'
       UV_CACHE_DIR: /tmp/uv-cache
       UV_PROJECT_ENVIRONMENT: /tmp/qa-venv
+      QA_OFFLINE: '${QA_OFFLINE:-0}'
       COVERAGE_FILE: '/tmp/.coverage'
       RUFF_CACHE_DIR: /tmp/ruff-cache
       PYTHONDONTWRITEBYTECODE: '1'
+      PYTHONPATH: /app/src
     volumes:
       - .:/app
       - uv-cache:/tmp/uv-cache
@@ -62,10 +64,14 @@ services:
     restart: "no"
     cpus: "${QA_CPU_LIMIT:-2.0}"
     pids_limit: 256
+    read_only: true
     cap_drop:
       - ALL
     security_opt:
       - no-new-privileges:true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev
+      - /prometheus:rw,noexec,nosuid,nodev
     profiles:
       - observability
     entrypoint:
@@ -97,7 +103,7 @@ services:
       python-api:
         condition: service_healthy
       pushgateway:
-        condition: service_started
+        condition: service_healthy
 
   pushgateway:
     image: prom/pushgateway:v1.10.0@sha256:7a4d0696a24ef4e8bad62bee5656855a0aff2f26416d8cb32009dc28d6263604
@@ -107,14 +113,22 @@ services:
     restart: "no"
     cpus: "${QA_CPU_LIMIT:-2.0}"
     pids_limit: 256
+    read_only: true
     cap_drop:
       - ALL
     security_opt:
       - no-new-privileges:true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev
     profiles:
       - observability
     ports:
       - "127.0.0.1:9091:9091"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9091/-/healthy"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
 
   python-api:
     image: sinfallas/base-python-uv:3.15@sha256:74c174a5e7f7eaa76a37f76e299ef0262e072e2c892b15fd4b4273c6f7a6175d
@@ -139,8 +153,12 @@ services:
     environment:
       HOME: /tmp
       TZ: '${TZ:-UTC}'
+      UV_PYTHON_DOWNLOADS: 'false'
       UV_CACHE_DIR: /tmp/uv-cache
       UV_PROJECT_ENVIRONMENT: /tmp/qa-venv
+      QA_OFFLINE: '${QA_OFFLINE:-0}'
+      PYTHONDONTWRITEBYTECODE: '1'
+      PYTHONPATH: /app/src
       RUFF_CACHE_DIR: /tmp/ruff-cache
       PYTHON_HTTP_CMD: ${PYTHON_HTTP_CMD:-}
     volumes:
@@ -217,7 +235,9 @@ services:
 
         http.server.ThreadingHTTPServer(('0.0.0.0', 8000), H).serve_forever()
         EOF
-        if [ -n "$${PYTHON_HTTP_CMD:-}" ] && [ -f pyproject.toml ]; then uv sync --all-extras -q; fi
+        UV_OFF=""
+        if [ "$${QA_OFFLINE:-0}" = "1" ] || [ "$${QA_OFFLINE:-0}" = "true" ]; then UV_OFF="--offline"; fi
+        if [ -n "$${PYTHON_HTTP_CMD:-}" ] && [ -f pyproject.toml ]; then uv sync --frozen --all-extras $$UV_OFF -q; fi
         exec $${PYTHON_HTTP_CMD:-python3 /tmp/qa_http.py}
 
   k6-smoke:
@@ -243,10 +263,12 @@ services:
       K6_PROFILE: ${K6_PROFILE:-smoke}
       API_BASE_URL: ${API_BASE_URL:-http://python-api:8000}
       QA_TENANT_ID: ${QA_TENANT_ID:-tenant-alpha}
-      K6_SUMMARY_PATH: ${K6_SUMMARY_PATH:-/reports/k6-summary.json}
+      K6_P95_MS: ${K6_P95_MS:-250}
+      K6_P99_MS: ${K6_P99_MS:-500}
+      K6_SUMMARY_PATH: ${K6_SUMMARY_PATH:-/tmp/k6-reports/k6-summary.json}
     volumes:
       - ./tests/load:/scripts:ro
-      - ./reports:/reports:rw
+      - ./reports:/tmp/k6-reports:rw
     command: ["run", "/scripts/smoke.k6.js"]
     depends_on:
       python-api:
@@ -280,8 +302,11 @@ services:
         condition: service_healthy
     environment:
       HOME: /tmp
+      UV_PYTHON_DOWNLOADS: 'false'
       UV_CACHE_DIR: /tmp/uv-cache
       UV_PROJECT_ENVIRONMENT: /tmp/qa-venv
+      QA_OFFLINE: '${QA_OFFLINE:-0}'
+      PYTHONDONTWRITEBYTECODE: '1'
       QA_UID: ${QA_UID:-1000}
       QA_GID: ${QA_GID:-1000}
     volumes:
@@ -289,7 +314,7 @@ services:
       - ./reports:/reports:rw
       - uv-cache:/tmp/uv-cache
     working_dir: /app
-    command: bash -c "(uv sync --frozen --all-extras --no-install-project -q 2>/dev/null || (cd /tmp && uv venv -q /tmp/qa-venv && uv pip install --no-config --python /tmp/qa-venv/bin/python -q py-spy)) && pid=\$$(python3 -c 'import os, pathlib; me=str(os.getpid()); p=[d.name for d in pathlib.Path(\"/proc\").iterdir() if d.name.isdigit() and d.name!=me and \"python\" in (d/\"comm\").read_text(errors=\"ignore\")]; print(p[0] if p else 1)') && /tmp/qa-venv/bin/py-spy record --idle -o /reports/flamegraph.svg --subprocesses --duration 15 --pid \"\$$pid\" && chown \"$${QA_UID}:$${QA_GID}\" /reports/flamegraph.svg"
+    command: bash -c 'UV_OFF=""; if [ "$${QA_OFFLINE:-0}" = "1" ] || [ "$${QA_OFFLINE:-0}" = "true" ]; then UV_OFF="--offline"; fi; uv sync --frozen --all-extras --no-install-project $$UV_OFF -q && test -x /tmp/qa-venv/bin/py-spy && pid=$$(python3 -c '\''import os, pathlib; me=str(os.getpid()); p=[d.name for d in pathlib.Path("/proc").iterdir() if d.name.isdigit() and d.name!=me and "python" in (d/"comm").read_text(errors="ignore")]; print(p[0] if p else 1)'\'') && /tmp/qa-venv/bin/py-spy record --idle -o /reports/flamegraph.svg --subprocesses --duration 15 --pid "$$pid" && chown "$${QA_UID}:$${QA_GID}" /reports/flamegraph.svg'
 
 networks:
   default:

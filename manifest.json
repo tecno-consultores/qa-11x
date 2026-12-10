@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0.0",
   "blueprint_version": "3.19.0",
-  "generated_at_utc": "2026-12-10T08:13:11Z",
+  "generated_at_utc": "2026-12-10T09:34:38Z",
   "repository": "tecno-consultores/qa-11x",
   "default_branch": "main",
   "raw_base_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main",
@@ -104,22 +104,22 @@
           "path": "bash-scripts/Makefile.example",
           "target_name": "Makefile",
           "merge_strategy": "surgical_merge",
-          "sha256": "e744001fd0839c175f90f18c9f255815ca677e8b4d777ba23b904d20d29e20f5",
-          "size_bytes": 6489
+          "sha256": "5426f7280135834c06ab10c31dd79dbb63da162ab888e777ea4458897769ea3a",
+          "size_bytes": 7129
         },
         {
           "path": "bash-scripts/clean_artifacts.sh",
           "target_name": "clean_artifacts.sh",
-          "merge_strategy": "overwrite_executable",
-          "sha256": "f96adb848b9ce0a4d34ad32572f3f049fa6ac2aece339585dcf0be6928d794a3",
-          "size_bytes": 3833
+          "merge_strategy": "copy_if_missing",
+          "sha256": "246f806689722f8e8ab6e945e429b8b41f52525caef964f8a46a81966e4b6484",
+          "size_bytes": 4916
         },
         {
           "path": "bash-scripts/docker-compose.qa.yml",
           "target_name": "docker-compose.qa.yml",
           "merge_strategy": "copy_if_missing_or_update_qa",
-          "sha256": "66d2bc50db162c8cc9056e133549a63af9d932f234ab37ab75c9ab4d321caaea",
-          "size_bytes": 2354
+          "sha256": "a80a6a6309225092531bbb444718f0595f7be42bf752c0416b9e192e40f6183a",
+          "size_bytes": 2708
         },
         {
           "path": "bash-scripts/gitignore.example",
@@ -139,8 +139,8 @@
           "path": "bash-scripts/test/ejemplo_mock.bats",
           "target_name": "test/ejemplo_mock.bats",
           "merge_strategy": "copy_if_missing",
-          "sha256": "22d3a313bdd4c017b8e89011e12f957a3a8bf56c85cba18a095aa96993a607ff",
-          "size_bytes": 8411
+          "sha256": "5dac2faeb23698eb57cf176961df1bc27ab09b06415ae9b87ec8c73da03045ac",
+          "size_bytes": 10524
         }
       ]
     },
@@ -159,25 +159,46 @@
           "size_bytes": 762
         },
         {
+          "path": "dotnet/BannedSymbols.txt.example",
+          "target_name": "BannedSymbols.txt",
+          "merge_strategy": "copy_if_missing",
+          "sha256": "fdbf24ed8dcbc9441144f8c39431b3b0a3c07cfb78d82ff4fd348060b589a9e3",
+          "size_bytes": 1238
+        },
+        {
+          "path": "dotnet/CodeMetricsConfig.txt.example",
+          "target_name": "CodeMetricsConfig.txt",
+          "merge_strategy": "copy_if_missing",
+          "sha256": "21bd4ec4710ec64d7fe852493bf7480eed218b213a1667c4fd6570dc1122fa6b",
+          "size_bytes": 232
+        },
+        {
           "path": "dotnet/Directory.Build.props.example",
           "target_name": "Directory.Build.props",
           "merge_strategy": "copy_if_missing",
-          "sha256": "f63fc00c3c06ce13a3c2f8db2d104cbce59545c8b7b7839063f1f36dc5d25e6d",
-          "size_bytes": 612
+          "sha256": "8950705950f695da8247b8025fd10c3d2c744dea10649f1d10abd294b58fdff7",
+          "size_bytes": 1255
+        },
+        {
+          "path": "dotnet/Directory.Packages.props.example",
+          "target_name": "Directory.Packages.props",
+          "merge_strategy": "copy_if_missing",
+          "sha256": "939b892f0932d4a312772485d636b24c3d07feacf14bde4511ab4c07525dab16",
+          "size_bytes": 935
         },
         {
           "path": "dotnet/Makefile.example",
           "target_name": "Makefile",
           "merge_strategy": "surgical_merge",
-          "sha256": "d5943b48ddab035bceb86534309d55460df9b2ba322b50454fcd60c616700f75",
-          "size_bytes": 7603
+          "sha256": "196d8315dfe650e85e35b4047d2b48a14a2d3583b2c4a6cb23b4dd085d808fbb",
+          "size_bytes": 9991
         },
         {
           "path": "dotnet/docker-compose.qa.yml",
           "target_name": "docker-compose.qa.yml",
           "merge_strategy": "copy_if_missing_or_update_qa",
-          "sha256": "c35ae47b4444bf2a85b866f7600563b4f4f7ea30e92810c3b924a79cff270a2f",
-          "size_bytes": 7587
+          "sha256": "8c127f30542cc09923204cfd516b7659e47e3d1ecbcd3087681b0968e8428a72",
+          "size_bytes": 8269
         },
         {
           "path": "dotnet/gitignore.example",
@@ -206,29 +227,50 @@
           "merge_strategy": "copy_if_missing",
           "sha256": "4fd20c826a69071c1be23864aca6f914823da42baddc5b486d7480dc9e31bb08",
           "size_bytes": 217
+        },
+        {
+          "path": "dotnet/test/api_test.feature",
+          "target_name": "test/api_test.feature",
+          "merge_strategy": "copy_if_missing",
+          "sha256": "f770bb64075719f6b72921d8274370ef79d6006578348faa17912224d1fac930",
+          "size_bytes": 2786
+        },
+        {
+          "path": "dotnet/tests/load/smoke.k6.js",
+          "target_name": "tests/load/smoke.k6.js",
+          "merge_strategy": "copy_if_missing",
+          "sha256": "d795d6f75c08cf7473cf05cd52bea9af800a71a3079523da9d3879cb90d5d796",
+          "size_bytes": 5852
+        },
+        {
+          "path": "dotnet/zap.yaml.example",
+          "target_name": "zap.yaml",
+          "merge_strategy": "copy_if_missing",
+          "sha256": "610ee66363860f78faab98c73022e5c4fb70e07df80bf794c521a96354714f8a",
+          "size_bytes": 2247
         }
       ]
     },
     "fastapi": {
       "description": "Async Python REST APIs (FastAPI + PostgreSQL 17 RLS + KeyDB + Alembic + Pact/k6)",
       "readme": "fastapi/README.md",
-      "readme_sha256": "c9491adb7140e2b6e7c69472b7adba2ce7da8602a23af67ecd18f07b75dcb3e9",
+      "readme_sha256": "aa0d555713620fd407d5327cc8d89e81c64925a83c30331aa6029b50c9065aef",
       "readme_es": "fastapi/README.es.md",
-      "readme_es_sha256": "22c11c1c73699cf3ddf712fcada0c06326c4c50826787be7bc63d2c6a08e6066",
+      "readme_es_sha256": "9640ac82ae47044d1de1703ddc832d4e34ea33e3f75f513ccdf6da5e4ee59a09",
       "files": [
         {
           "path": "fastapi/Makefile.example",
           "target_name": "Makefile",
           "merge_strategy": "surgical_merge",
-          "sha256": "0476ef6e4cae06fc826dadac4926a7bb89615758ea662db230045485b9ef04fe",
-          "size_bytes": 9936
+          "sha256": "86ff2ead962b9547ee07451cfc6a42a0c4d7abac5b0f7701678b518d1eac4200",
+          "size_bytes": 10176
         },
         {
           "path": "fastapi/docker-compose.qa.yml",
           "target_name": "docker-compose.qa.yml",
           "merge_strategy": "copy_if_missing_or_update_qa",
-          "sha256": "366da85a26cb556e904ae5a576ae88ddbaab56d08ee0b397f69b51aedef8ba25",
-          "size_bytes": 12332
+          "sha256": "2cdbbc5e091776ce5b2e71878bea6948c02a698fecf105545216da63a964a3e4",
+          "size_bytes": 13420
         },
         {
           "path": "fastapi/gitignore.example",
@@ -262,22 +304,22 @@
           "path": "fastapi/mutmut_gates.py.example",
           "target_name": "mutmut_gates.py",
           "merge_strategy": "copy_if_missing",
-          "sha256": "74c403ddec305c8dacd437b2584a0cc155b5fe841e0c0f81a5da1d1c60389441",
-          "size_bytes": 7117
+          "sha256": "387240f52d76b26c24ee79580ba48ed89d0858c1a7306db865910f626da595d9",
+          "size_bytes": 8223
         },
         {
           "path": "fastapi/pyproject.toml.example",
           "target_name": "pyproject.toml",
           "merge_strategy": "surgical_merge",
-          "sha256": "e347066f1cc2f0db87f529e943fc4347dd7e1dc6198bdc7bd0bbac7c304cfc20",
-          "size_bytes": 3075
+          "sha256": "2e380d6d36f9619a0c2e4691a5a5ab79b169625af6b67d562a39992a55dd5ea8",
+          "size_bytes": 3303
         },
         {
           "path": "fastapi/test/api_test.feature",
           "target_name": "test/api_test.feature",
           "merge_strategy": "copy_if_missing",
-          "sha256": "885e2eb52d01eeafc0a826a31abd5e654a70e4cf076c19c7b82a0fe410901b60",
-          "size_bytes": 4850
+          "sha256": "7c3726de2701f6adbaa453be08c2285f29d945a7740ca12eee90e51e56772207",
+          "size_bytes": 6153
         },
         {
           "path": "fastapi/tests/contracts/test_pact_consumer.py",
@@ -290,59 +332,59 @@
           "path": "fastapi/tests/load/smoke.k6.js",
           "target_name": "tests/load/smoke.k6.js",
           "merge_strategy": "copy_if_missing",
-          "sha256": "857d6eb365190a0ff369a61bacd23fd48d43f5894adc81041c2e72897096c772",
-          "size_bytes": 5577
+          "sha256": "37a7d107aaed2ac8164d6d14194ff08923acfdf6e02dae1cb1e74114c367395a",
+          "size_bytes": 5683
         },
         {
           "path": "fastapi/tests/test_production_no_dev_cleanliness.unit.py.example",
           "target_name": "tests/test_production_no_dev_cleanliness.unit.py",
           "merge_strategy": "copy_if_missing",
-          "sha256": "edd431bf113b8fe04e7ed90b2c855c0c695f718078ce10df2dc4e827f2b4e0bc",
-          "size_bytes": 5099
+          "sha256": "477a1434f7120726834db711c73c7433ced11e01846ad3ab00987f051fcc1532",
+          "size_bytes": 5126
         },
         {
           "path": "fastapi/tox.ini.example",
           "target_name": "tox.ini",
           "merge_strategy": "copy_if_missing",
-          "sha256": "47ec9b1cd7a19dd0ba438b9552188ff66be0781df7e5feff8b2925f5c128ae86",
-          "size_bytes": 882
+          "sha256": "8e33684485ed3dcda35a5b17ce3ab763c5032fb5cb84f3c5d0838a3a501db61a",
+          "size_bytes": 972
         },
         {
           "path": "fastapi/zap.yaml.example",
           "target_name": "zap.yaml",
           "merge_strategy": "copy_if_missing",
-          "sha256": "d9cc05d813a131455cbefa3847320af881ebe97fe4ef651b2a5ebd81dc80620d",
-          "size_bytes": 1601
+          "sha256": "3424371c825e0879a006b8e7237f9a6f5cee60f3e7981b72e813b7683dc80dc6",
+          "size_bytes": 2280
         }
       ]
     },
     "flutter": {
-      "description": "Flutter 3.50 / Dart Multiplatform Apps (Dio, GoRouter, dart analyze, flutter test lcov >= 95%, mutation_test, Appium Flutter Integration Driver)",
+      "description": "Flutter 3.50 / Dart Multiplatform Apps (Dio, GoRouter, dart analyze, flutter test lcov >= 95%, mutation_test, Appium 3 W3C Bridge uiautomator2/xcuitest)",
       "readme": "flutter/README.md",
-      "readme_sha256": "dbda970aa5977186b150103d3dda33263ba561f57ac4f3e4182332a9d6b96d68",
+      "readme_sha256": "5c698490854822357097dbd42f5f43f4e16da6a75158740a3a497c49786c2f8a",
       "readme_es": "flutter/README.es.md",
-      "readme_es_sha256": "adb3b6b26200035783b2a081097e8f116e1fa76a845251e5ce9c86427ae65e9c",
+      "readme_es_sha256": "2bc5841adc95616c5f9162992d404ccc211a67b3427caf24dc2112b7509aa9ad",
       "files": [
         {
           "path": "flutter/Makefile.example",
           "target_name": "Makefile",
           "merge_strategy": "surgical_merge",
-          "sha256": "8368548527446e1ab4df6da13a3792ce2f112f4431b96367021b5aad1e5bf099",
-          "size_bytes": 4214
+          "sha256": "89d20d1bff50109b5d24b26ef9c78462189cf6a28deebdf42ae81bf47db3f129",
+          "size_bytes": 4589
         },
         {
           "path": "flutter/analysis_options.yaml.example",
           "target_name": "analysis_options.yaml",
           "merge_strategy": "copy_if_missing",
-          "sha256": "59db395f32d4c4d50f92b5c3db1557e331cb753f550999e63de088b6357f853d",
-          "size_bytes": 582
+          "sha256": "9f76ad979b0d99883c710a5771976036089987dd081741716e1a12dfdd8fe074",
+          "size_bytes": 895
         },
         {
           "path": "flutter/docker-compose.qa.yml",
           "target_name": "docker-compose.qa.yml",
           "merge_strategy": "copy_if_missing_or_update_qa",
-          "sha256": "b7933d7b71dbdc6a6969641c6c04cd5249a2a3e1ccf1c9aaeb117c9ffd192cbf",
-          "size_bytes": 2527
+          "sha256": "20cadf7b1d21b7495f4d0a00e73dab2a43bb9e3c94288626f85c7e09dcdb85ff",
+          "size_bytes": 4008
         },
         {
           "path": "flutter/gitignore.example",
@@ -362,8 +404,22 @@
           "path": "flutter/mutation_test.xml.example",
           "target_name": "mutation_test.xml",
           "merge_strategy": "copy_if_missing",
-          "sha256": "45ae74632d53fe23b4dae4eb27cd20d81d2d3a6b95a642554962cd1d288c338d",
-          "size_bytes": 305
+          "sha256": "423ca12011624a072eb8b183c28f43f3e2439f7bdf3320ca5db145d22560bac1",
+          "size_bytes": 433
+        },
+        {
+          "path": "flutter/pubspec.yaml.example",
+          "target_name": "pubspec.yaml",
+          "merge_strategy": "copy_if_missing",
+          "sha256": "5dea9c8143fdfe07c01bdeda8e648aaf4ba3694ab7520bf19a95a75ccb33a905",
+          "size_bytes": 639
+        },
+        {
+          "path": "flutter/test/widget_smoke_test.dart.example",
+          "target_name": "test/widget_smoke_test.dart",
+          "merge_strategy": "copy_if_missing",
+          "sha256": "5e10b69c4cbf90a40505909e4d82ce4a22a44f9a68900b612cc9e14a56f868c1",
+          "size_bytes": 1496
         }
       ]
     },
@@ -378,22 +434,22 @@
           "path": "go/.golangci.yml.example",
           "target_name": ".golangci.yml",
           "merge_strategy": "copy_if_missing",
-          "sha256": "207f3e1ef6ba21e7c9d38531d919158f915a46be9b5524ae502c3972bcbf4673",
-          "size_bytes": 487
+          "sha256": "d13128cc5aa7e7f741436ae493594be28ec765d1aa27148a4324c2c85e52488c",
+          "size_bytes": 522
         },
         {
           "path": "go/Makefile.example",
           "target_name": "Makefile",
           "merge_strategy": "surgical_merge",
-          "sha256": "5032466b1684617f4f1bbe60442781a5283025bf46ff83be0b908943794fb9b2",
-          "size_bytes": 7232
+          "sha256": "482cf76a477b6d6de867af6c93ce1c9a34d46f44a159092064a0266082ef56da",
+          "size_bytes": 9538
         },
         {
           "path": "go/docker-compose.qa.yml",
           "target_name": "docker-compose.qa.yml",
           "merge_strategy": "copy_if_missing_or_update_qa",
-          "sha256": "bd50bb0ba64e37f3fec7a761622e9d5a43a92e4b4bdfe43f95c8f24a90267f1c",
-          "size_bytes": 7395
+          "sha256": "4de0a8207e003bd30cf94ff9f40098fb369da8b8d9180bdcd5ef24996b00973e",
+          "size_bytes": 8010
         },
         {
           "path": "go/gitignore.example",
@@ -415,6 +471,27 @@
           "merge_strategy": "overwrite_executable",
           "sha256": "fd0d4f53d9cb1baf1bd2dd675b93534a5a07a300c1034898193ec99405b75b7c",
           "size_bytes": 4592
+        },
+        {
+          "path": "go/test/api_test.feature",
+          "target_name": "test/api_test.feature",
+          "merge_strategy": "copy_if_missing",
+          "sha256": "c8cdc28cc345d31a58e8e60069b2f348c8ee04e33a30dae90ea76a9b413150cf",
+          "size_bytes": 2788
+        },
+        {
+          "path": "go/tests/load/smoke.k6.js",
+          "target_name": "tests/load/smoke.k6.js",
+          "merge_strategy": "copy_if_missing",
+          "sha256": "e33d978a6d395339891da8e827fea70b6867e11d2cd716cf4a5926cef692283a",
+          "size_bytes": 5764
+        },
+        {
+          "path": "go/zap.yaml.example",
+          "target_name": "zap.yaml",
+          "merge_strategy": "copy_if_missing",
+          "sha256": "f5e36567531bfb0a39d798c9b8d89872169f3f1238fd95edbda9afafa7018c5e",
+          "size_bytes": 2243
         }
       ]
     },
@@ -429,8 +506,8 @@
           "path": "java/Makefile.example",
           "target_name": "Makefile",
           "merge_strategy": "surgical_merge",
-          "sha256": "012329b1d9f1123364b71a1f9dc32b36896792403b0f88d5fc4a909b5511a5b4",
-          "size_bytes": 8847
+          "sha256": "7ac0506262e0765fa72491b374930dc890795d47eaf3322a9aa849da83fde021",
+          "size_bytes": 11623
         },
         {
           "path": "java/checkstyle.xml.example",
@@ -443,8 +520,8 @@
           "path": "java/docker-compose.qa.yml",
           "target_name": "docker-compose.qa.yml",
           "merge_strategy": "copy_if_missing_or_update_qa",
-          "sha256": "09ccb7bba99df242c1fced70a6f2517c35cc6991bba69a44568b809e40c87aae",
-          "size_bytes": 7911
+          "sha256": "c47fbc8f3e1967dd512e6bb8f0aa5c51f9b44ca83c72f67cec8d9f9e47cdbb49",
+          "size_bytes": 8815
         },
         {
           "path": "java/gitignore.example",
@@ -471,17 +548,38 @@
           "path": "java/pmd-ruleset.xml.example",
           "target_name": "pmd-ruleset.xml",
           "merge_strategy": "copy_if_missing",
-          "sha256": "96302d71b338f1d2f7d0e85af4c63dea48a87f0d2a7325e9d81ad46a2ec13e8c",
+          "sha256": "39bc1b853c45a36c208e3ce421126b7b5131962400a745d85ff521a3295e215b",
           "size_bytes": 950
+        },
+        {
+          "path": "java/test/api_test.feature",
+          "target_name": "test/api_test.feature",
+          "merge_strategy": "copy_if_missing",
+          "sha256": "5430d9256afcdc3d93691a5fcc01b331c607957e3d09cd39fe5f4a15728f508d",
+          "size_bytes": 2831
+        },
+        {
+          "path": "java/tests/load/smoke.k6.js",
+          "target_name": "tests/load/smoke.k6.js",
+          "merge_strategy": "copy_if_missing",
+          "sha256": "58244e2c2bb93a112d2cf889482c52acc24ed189a06ba2740a7a1cc2c8b6ef03",
+          "size_bytes": 5857
+        },
+        {
+          "path": "java/zap.yaml.example",
+          "target_name": "zap.yaml",
+          "merge_strategy": "copy_if_missing",
+          "sha256": "5f408c4940f2b89abb3ec8e6a6470e48d6f1a47ec564a069b2434a39ba7d6eb6",
+          "size_bytes": 2296
         }
       ]
     },
     "mobile-appium": {
       "description": "Native & Hybrid Mobile QA (Appium 3 / WebdriverIO v9, MobileActor Screenplay for Android, iOS, Ionic, React Native)",
       "readme": "mobile-appium/README.md",
-      "readme_sha256": "0832c44b1a27930ca4141e914ed99ea51b8417d5d139c2b65925195c9af3af55",
+      "readme_sha256": "55a2cdc06ebbcfef08ee1a435eb819df109fe7606d1abbe51068ed702451ce29",
       "readme_es": "mobile-appium/README.es.md",
-      "readme_es_sha256": "8e226af43bc281f83c8f6f3b4af2dfeb93b2bd99d1a61c263436efedab9fc1b7",
+      "readme_es_sha256": "c5f54c792a2f5a36f590085f90dc0572ac0937081c93cf5f256d2e2eeffb421a",
       "files": [
         {
           "path": "mobile-appium/.prettierrc.example",
@@ -494,22 +592,22 @@
           "path": "mobile-appium/Makefile.example",
           "target_name": "Makefile",
           "merge_strategy": "surgical_merge",
-          "sha256": "36f06a47aae867fdef8eb7bbcf6623188466037f0e8c817bdecf7b841bba2fcd",
-          "size_bytes": 6671
+          "sha256": "36b8d5a4ce63f7cf104b6cb562e7480a39775228e588add6972cd93d788a5be7",
+          "size_bytes": 7214
         },
         {
           "path": "mobile-appium/docker-compose.qa.yml",
           "target_name": "docker-compose.qa.yml",
           "merge_strategy": "copy_if_missing_or_update_qa",
-          "sha256": "abe1443d179694f4dc8470070bf572acf85345658d6c65e23f02ce3a2e2374bc",
-          "size_bytes": 3157
+          "sha256": "b70248a3dfb33777ed62c3d0be80e368d069ee275a8de049f5adb50214ecb49f",
+          "size_bytes": 3383
         },
         {
           "path": "mobile-appium/eslint.config.mjs.example",
           "target_name": "eslint.config.mjs",
           "merge_strategy": "surgical_merge",
-          "sha256": "5eeab84fa9dc94e2613ca5d58bb4dee74b7ae7d6c3d4decc22530d8f59033e48",
-          "size_bytes": 1880
+          "sha256": "6a5264c92465b69dcdbfcefd151d02303da3bdb41164a5fd03758c7b2552d6c2",
+          "size_bytes": 1933
         },
         {
           "path": "mobile-appium/gitignore.example",
@@ -536,52 +634,59 @@
           "path": "mobile-appium/package.json.example",
           "target_name": "package.json",
           "merge_strategy": "surgical_merge",
-          "sha256": "44adc99564a6d5fde04e6d0c3c1f2a780db15f4bdef0dc696f4fe946505524cd",
-          "size_bytes": 2174
+          "sha256": "563963c548cd2a452bc97f17268d17d7d392812628af2a9321d34b903ce6ecbd",
+          "size_bytes": 2186
+        },
+        {
+          "path": "mobile-appium/pnpm-workspace.yaml.example",
+          "target_name": "pnpm-workspace.yaml",
+          "merge_strategy": "surgical_merge",
+          "sha256": "ebc24190e8c73e580262a24ecea718c6921d074e2beebed44375e1015a72b645",
+          "size_bytes": 98
         },
         {
           "path": "mobile-appium/tests/e2e/mobile_app_smoke.spec.ts",
           "target_name": "tests/e2e/mobile_app_smoke.spec.ts",
           "merge_strategy": "copy_if_missing",
-          "sha256": "8312c9676c6c0a6ef90923fa7f81c3ebbba9da99cf25c2554fda690a8559bceb",
-          "size_bytes": 6370
+          "sha256": "2bbc8ac4cd7ec411da8588f622cb2adb0a5230d2956f452f51d7a2ec2b9790a7",
+          "size_bytes": 7429
         },
         {
           "path": "mobile-appium/tests/mobile_screenplay.spec.ts",
           "target_name": "tests/mobile_screenplay.spec.ts",
           "merge_strategy": "copy_if_missing",
-          "sha256": "8733821ecfdcd9912001c3a09b330162db320d6629e61a8eaf14ffc505b329e5",
-          "size_bytes": 30215
+          "sha256": "e496ea4ad9e79455f50af99f2028b1b0aa89d1419f0d6d2d08616d36c29ff099",
+          "size_bytes": 33828
         },
         {
           "path": "mobile-appium/tests/screenplay/MobileActor.ts",
           "target_name": "tests/screenplay/MobileActor.ts",
           "merge_strategy": "copy_if_missing",
-          "sha256": "c144fe89acb29c578402e5fafde73de8b9c46fe288cab9702b1bc4bf3ef7c5a9",
-          "size_bytes": 25026
+          "sha256": "5c4dfb9bb2e76870858c97f10948ce3121bbeb3b954d26f7deb879e9a7928de5",
+          "size_bytes": 25690
         },
         {
           "path": "mobile-appium/tsconfig.json.example",
           "target_name": "tsconfig.json",
           "merge_strategy": "copy_if_missing",
-          "sha256": "3c85b74970d7bcb8cb7c751bb0710027602490e6b254ba1ce967c36f890452f8",
-          "size_bytes": 505
+          "sha256": "3911b68cddd01d3af24f103880d740da886168a8db1116c0de620895e9c7f650",
+          "size_bytes": 598
         },
         {
           "path": "mobile-appium/wdio.conf.ts",
           "target_name": "wdio.conf.ts",
           "merge_strategy": "copy_if_missing",
-          "sha256": "c104effdd1a53507f906766872b1aa1df7281fd89b5b6877a748cf56ba26ba74",
-          "size_bytes": 18123
+          "sha256": "d97c4de89c03f3ed88f6813c2001276c68785b152b1f864ea0949ce074d67b9b",
+          "size_bytes": 19048
         }
       ]
     },
     "node-backend": {
       "description": "Node.js / TypeScript Backend Microservices (Express / Fastify + Vitest >= 95% + Pact/k6)",
       "readme": "node-backend/README.md",
-      "readme_sha256": "21727daf9ebdf773cc8f472808ee229cee53acdbcfc08cfc01f5c49aecd14995",
+      "readme_sha256": "635b26596b8fb501a49ca2f8cac4e53e28e6750686309895a8ddefdf1d083337",
       "readme_es": "node-backend/README.es.md",
-      "readme_es_sha256": "c35893fe352916b9d81323e82804901f918dabac923d2ac145daf3e34bc88dfb",
+      "readme_es_sha256": "12bb4311a2aec02f2d82d7c4f4f028475cc97dad9c811fee7ecd2ad028d9314c",
       "files": [
         {
           "path": "node-backend/.prettierrc.example",
@@ -594,8 +699,8 @@
           "path": "node-backend/Makefile.example",
           "target_name": "Makefile",
           "merge_strategy": "surgical_merge",
-          "sha256": "543ea682b768b2cc2688c889051adcbb1cbb3b8fdb1b509eb79ca9f6c61b0d89",
-          "size_bytes": 5853
+          "sha256": "f9a4db9e7f4e1c7ac3a83f617d776f5d86ae6e3dceda19edd6d8254e36b70815",
+          "size_bytes": 6093
         },
         {
           "path": "node-backend/artillery.yml.example",
@@ -608,15 +713,15 @@
           "path": "node-backend/docker-compose.qa.yml",
           "target_name": "docker-compose.qa.yml",
           "merge_strategy": "copy_if_missing_or_update_qa",
-          "sha256": "566b4b33c5fefbdf55eed5d2835dfa516bb33413af308dabbd59e16a6b48a98b",
-          "size_bytes": 7179
+          "sha256": "52fe2b0cf92caa659232ce34fc536fa2b06f4fd80d956a1600579c024d6d9bcc",
+          "size_bytes": 8023
         },
         {
           "path": "node-backend/eslint.config.mjs.example",
           "target_name": "eslint.config.mjs",
           "merge_strategy": "surgical_merge",
-          "sha256": "36d5745ff4cc216b9e8ba3e7a608ee373a017e88c007467c80796b938169389c",
-          "size_bytes": 1725
+          "sha256": "3abe0e0044e67a69f40a026fb258b36eb4b54eadd5d064c5efc5fc6148006126",
+          "size_bytes": 1815
         },
         {
           "path": "node-backend/gitignore.example",
@@ -643,8 +748,8 @@
           "path": "node-backend/package.json.example",
           "target_name": "package.json",
           "merge_strategy": "surgical_merge",
-          "sha256": "d4fd97f74ba0fe1751c6fb74eede269f00b207957ab85d9ffc9fe1adb844df85",
-          "size_bytes": 2080
+          "sha256": "7539fd31e7882aeca8fb367af6fcaf05f596b157c390255439bf715a360d32aa",
+          "size_bytes": 2152
         },
         {
           "path": "node-backend/pnpm-workspace.yaml.example",
@@ -664,8 +769,8 @@
           "path": "node-backend/test/node_api.feature",
           "target_name": "test/node_api.feature",
           "merge_strategy": "copy_if_missing",
-          "sha256": "95bb4132920a864f0ba5c140d92dbc8fc3b51a342448428cf5617ca95ffa8129",
-          "size_bytes": 1650
+          "sha256": "12ff32a3532e67d2dd3505844acf6a446f2b3f7494b6dd8fe066d93eef223c04",
+          "size_bytes": 3049
         },
         {
           "path": "node-backend/tests/contracts/fixtures/fastapi-billing-consumer-node-inventory-provider.json",
@@ -678,15 +783,15 @@
           "path": "node-backend/tests/contracts/provider.pact.test.ts",
           "target_name": "tests/contracts/provider.pact.test.ts",
           "merge_strategy": "copy_if_missing",
-          "sha256": "b7b5f8169246331a5c36beb10f54277b056ef57cf5f8c2a43d62009b29e7555b",
-          "size_bytes": 29668
+          "sha256": "0fe49d6e663fcc82b261c5bbd4d2fd13a207f1d46743774fcdb686c37c2c78e7",
+          "size_bytes": 31172
         },
         {
           "path": "node-backend/tsconfig.build.json.example",
           "target_name": "tsconfig.build.json",
           "merge_strategy": "copy_if_missing",
-          "sha256": "2b7eaf6fcf9b74cc8211932ad1a2fb5897687bfccc99141040583f9c4bdaeff8",
-          "size_bytes": 325
+          "sha256": "51bf4d621ed6ada733d730789a037f8fd1aaf91ce1c8f6f90180c2b2e748ba57",
+          "size_bytes": 348
         },
         {
           "path": "node-backend/tsconfig.json.example",
@@ -706,8 +811,8 @@
           "path": "node-backend/zap.yaml.example",
           "target_name": "zap.yaml",
           "merge_strategy": "copy_if_missing",
-          "sha256": "bdc734189c6e9727d2831aa2af4043c331edf2ff0377e51ca2cc0669dc675da9",
-          "size_bytes": 1560
+          "sha256": "4af56bfb51047fd3a8e7edbae77e7ba4e4293bd8af0a83799164e2be036ddf53",
+          "size_bytes": 2239
         }
       ]
     },
@@ -729,22 +834,22 @@
           "path": "php/Makefile.example",
           "target_name": "Makefile",
           "merge_strategy": "surgical_merge",
-          "sha256": "de9551dab76a999ca1520280db93189f13072e4553f6b6db105d065f73c9641a",
-          "size_bytes": 9719
+          "sha256": "823f650326bea5ee11d48e9974674516908ce12ee18ec30b83f33d4703576dae",
+          "size_bytes": 10412
         },
         {
           "path": "php/composer.json.example",
           "target_name": "composer.json",
           "merge_strategy": "surgical_merge",
-          "sha256": "c390c5724345d96fbd71be5b4faebf4544d40686f8ae7e558bb25e9b3485081c",
+          "sha256": "d4e3ec939ae42ec6567340bf2f4916b12c14da4bd02892cc9a02ba0fb18ff649",
           "size_bytes": 2052
         },
         {
           "path": "php/docker-compose.qa.yml",
           "target_name": "docker-compose.qa.yml",
           "merge_strategy": "copy_if_missing_or_update_qa",
-          "sha256": "1a6933c48b9e8e761ff78a8a0194124c72afc420625ae1bd20eb7d58f039bbcf",
-          "size_bytes": 10255
+          "sha256": "52980d4c4f08405c0110d740965453250a7b71f5117b84334b8511cfda8fa22e",
+          "size_bytes": 10951
         },
         {
           "path": "php/gitignore.example",
@@ -778,8 +883,8 @@
           "path": "php/php.ini.example",
           "target_name": "php.ini",
           "merge_strategy": "copy_if_missing",
-          "sha256": "f6769c0181dcd8ed3e73c3674b73d6a6f3912a1a4be99a210c2bd9af4d2fddfa",
-          "size_bytes": 1782
+          "sha256": "ae42e02203885a319befed2f1627643ed8fef884ff5693739bd50889232d06df",
+          "size_bytes": 1905
         },
         {
           "path": "php/phpstan.neon.example",
@@ -792,8 +897,8 @@
           "path": "php/phpunit.xml.example",
           "target_name": "phpunit.xml",
           "merge_strategy": "copy_if_missing",
-          "sha256": "beec7e4277e0aed15aa0885a3bec3a6a282505b18c00cf66ead7b6d57e08e4ee",
-          "size_bytes": 1952
+          "sha256": "2fbc4c053d20662bfc9c6e5a96f4ceaa35b43ea7823721079d3cb1dbe3fedb4e",
+          "size_bytes": 1955
         },
         {
           "path": "php/psalm.xml.example",
@@ -806,22 +911,22 @@
           "path": "php/test/api_test.feature",
           "target_name": "test/api_test.feature",
           "merge_strategy": "copy_if_missing",
-          "sha256": "4494cb4c9e2c0b832eb2bdb3ec777e819d2288fffc3d2496ef17cef36f5c85f1",
-          "size_bytes": 5433
+          "sha256": "9841d89b52ce4c64a2b9aca56f8812cc3aad2313e62f839f52050117ca040c59",
+          "size_bytes": 5579
         },
         {
           "path": "php/tests/load/smoke.k6.js",
           "target_name": "tests/load/smoke.k6.js",
           "merge_strategy": "copy_if_missing",
-          "sha256": "37c0907052a6441826a3829128408e8b4ed380cf8fd09c470610fa9820471673",
-          "size_bytes": 5628
+          "sha256": "7ba8a4e94670b8194c19cc1c30ffc6f8b880201f07b46256485d1fbe85b8ff94",
+          "size_bytes": 5753
         },
         {
           "path": "php/zap.yaml.example",
           "target_name": "zap.yaml",
           "merge_strategy": "copy_if_missing",
-          "sha256": "cc25833e47d01a6ca9a699cebe78cdfe5ec5b88837509908cb71e34df75bb897",
-          "size_bytes": 1573
+          "sha256": "9201728babd65640626b5fd3342bfa0965e7bb87fb617df94f68bf6d33943e6e",
+          "size_bytes": 2381
         }
       ]
     },
@@ -843,8 +948,8 @@
           "path": "python/docker-compose.qa.yml",
           "target_name": "docker-compose.qa.yml",
           "merge_strategy": "copy_if_missing_or_update_qa",
-          "sha256": "4998d6f6667a3e975e2b55404c2c518e7bbea35889fa64523392382145b0e90c",
-          "size_bytes": 9512
+          "sha256": "54465ea984fadaa2d01483c9a08b3ca9371ad8b5364ff26d2d35f4d76eeab9a2",
+          "size_bytes": 10382
         },
         {
           "path": "python/gitignore.example",
@@ -864,29 +969,50 @@
           "path": "python/mutmut_gates.py.example",
           "target_name": "mutmut_gates.py",
           "merge_strategy": "copy_if_missing",
-          "sha256": "6b7838a2810eb2589f948333ecbc05427f684fe823ae9caca306c47501feccdc",
-          "size_bytes": 7119
+          "sha256": "875ea92af9d4521176ae9493a5fc51fd06a52a65df966eed9b3f5806790df961",
+          "size_bytes": 8225
         },
         {
           "path": "python/pyproject.toml.example",
           "target_name": "pyproject.toml",
           "merge_strategy": "surgical_merge",
-          "sha256": "427dfd9f10025f131748f2317ac0974b0d86ada1bac8f143a8f06707c7578c2a",
-          "size_bytes": 2353
+          "sha256": "ff73a11db72d47980722da79c2c14a2fedb72c34c1cfb83d8509a412397320a4",
+          "size_bytes": 2679
+        },
+        {
+          "path": "python/tests/contracts/test_pact_consumer.py.example",
+          "target_name": "tests/contracts/test_pact_consumer.py",
+          "merge_strategy": "copy_if_missing",
+          "sha256": "d886a73d93f3a15168fe679efea97e0cef9d996c81ec41b0a7f9fb4e2a4e6dae",
+          "size_bytes": 1620
+        },
+        {
+          "path": "python/tests/features/service_smoke.feature",
+          "target_name": "tests/features/service_smoke.feature",
+          "merge_strategy": "copy_if_missing",
+          "sha256": "ef531d4ffda72a41faea02401431fa92a02bea5333442b398ead6127ca898056",
+          "size_bytes": 483
         },
         {
           "path": "python/tests/load/smoke.k6.js",
           "target_name": "tests/load/smoke.k6.js",
           "merge_strategy": "copy_if_missing",
-          "sha256": "5fc4e13868002ee338156325188b563f05ebe07c747d5f9d743082151f61573a",
-          "size_bytes": 5601
+          "sha256": "5fa6b8899e081d693fa52d958652e45d5bd34bbdaef713bc1077784853632c1d",
+          "size_bytes": 5707
+        },
+        {
+          "path": "python/tests/test_smoke.unit.py.example",
+          "target_name": "tests/test_smoke.unit.py",
+          "merge_strategy": "copy_if_missing",
+          "sha256": "572214d2c466d7c28518c11fbe350a6636f43a7bf24563ed899f92474e9f694e",
+          "size_bytes": 1108
         },
         {
           "path": "python/tox.ini.example",
           "target_name": "tox.ini",
           "merge_strategy": "copy_if_missing",
-          "sha256": "8a5c55db5e1e5adf2f4969097be7b47d404d7d0bf768edcda5d8abef10dbfb40",
-          "size_bytes": 1227
+          "sha256": "137c9e0f40ed58e11b912ba477d724d04b9710ec417e385258e79b3035b1aa20",
+          "size_bytes": 967
         }
       ]
     },
@@ -915,15 +1041,15 @@
           "path": "react-frontend/Makefile.example",
           "target_name": "Makefile",
           "merge_strategy": "surgical_merge",
-          "sha256": "d5a81a07834502b2a23412bea829321e505b87bd3a88b27a0092a9e50b1ef498",
-          "size_bytes": 8550
+          "sha256": "21fff8a36933f5783a0d6daa0c7144fec35f20796b4ffde5d43daef14b317020",
+          "size_bytes": 9002
         },
         {
           "path": "react-frontend/docker-compose.qa.yml",
           "target_name": "docker-compose.qa.yml",
           "merge_strategy": "copy_if_missing_or_update_qa",
-          "sha256": "61d6808af471a392dcad03cf53e0849bd852e18da8e6f96aafc19ffc6c49b1a3",
-          "size_bytes": 5962
+          "sha256": "2c5ae7162af4f28b74fd7bdce2bc4e09f06d918ec8e405caec5602e3c9d37d6b",
+          "size_bytes": 6553
         },
         {
           "path": "react-frontend/e2e/accessibility.e2e.ts",
@@ -964,8 +1090,8 @@
           "path": "react-frontend/nginx/default.conf.example",
           "target_name": "nginx/default.conf",
           "merge_strategy": "copy_if_missing",
-          "sha256": "de087e4f3a63713c079b1246b01248f081918ef426cf5315b6b89329d08c9dcc",
-          "size_bytes": 6733
+          "sha256": "23b57baed0275c38a3cdca27cc03360d2c7969cf301c4ccfaeb81a6610babf9c",
+          "size_bytes": 7070
         },
         {
           "path": "react-frontend/npmrc.example",
@@ -1064,22 +1190,22 @@
           "path": "rust/Makefile.example",
           "target_name": "Makefile",
           "merge_strategy": "surgical_merge",
-          "sha256": "1c98fd84ca7b4a83a79987b97f0f0b1ba447be4922750c5cb3cf0ca5c4444f7f",
-          "size_bytes": 7388
+          "sha256": "5a55c938765d653c71be325c9b55f734f48bcd70da0e88a431495b8e7905c308",
+          "size_bytes": 11189
         },
         {
           "path": "rust/deny.toml.example",
           "target_name": "deny.toml",
           "merge_strategy": "copy_if_missing",
-          "sha256": "69a42e46cbdb1b060a3bd6b030b4fc01007e6ccebc162f0262efa05b2455c941",
-          "size_bytes": 675
+          "sha256": "908c86c170ea52de186332fab761e2b79ca396c3211eb41786650c2b4d0a1c4b",
+          "size_bytes": 777
         },
         {
           "path": "rust/docker-compose.qa.yml",
           "target_name": "docker-compose.qa.yml",
           "merge_strategy": "copy_if_missing_or_update_qa",
-          "sha256": "a8080024de9f6891d794de230db758bcfd04917a9867b48455f226157781f5be",
-          "size_bytes": 7531
+          "sha256": "574a3d15d00c36126bd672fe13fba26f1c2da03b63efc19b264357efc7fddf89",
+          "size_bytes": 8197
         },
         {
           "path": "rust/gitignore.example",
@@ -1101,6 +1227,27 @@
           "merge_strategy": "overwrite_executable",
           "sha256": "0417ee766640ced789c707d859b505b5282caa69e1d47ce7a5354269688834d7",
           "size_bytes": 4830
+        },
+        {
+          "path": "rust/test/api_test.feature",
+          "target_name": "test/api_test.feature",
+          "merge_strategy": "copy_if_missing",
+          "sha256": "23e46b4cd60c1d94bbdca43f0bdd80297fc3c335cd47ed4a27a419a561f26034",
+          "size_bytes": 2787
+        },
+        {
+          "path": "rust/tests/load/smoke.k6.js",
+          "target_name": "tests/load/smoke.k6.js",
+          "merge_strategy": "copy_if_missing",
+          "sha256": "50bdee94be9a8d76f062e1f40c6e74a31bf70211a1a5706a81dffc389227e4a9",
+          "size_bytes": 5765
+        },
+        {
+          "path": "rust/zap.yaml.example",
+          "target_name": "zap.yaml",
+          "merge_strategy": "copy_if_missing",
+          "sha256": "865426164a4efc1427be3db786a1b856ff33b7be532b64626474d04bbcb79f25",
+          "size_bytes": 2244
         }
       ]
     },
@@ -1208,15 +1355,15 @@
           "path": "vue3/Makefile.example",
           "target_name": "Makefile",
           "merge_strategy": "surgical_merge",
-          "sha256": "73c4100fc74f8a850acc862bd6ada3e4ae4f48a9d8e9bbc866d4a630c7f22832",
-          "size_bytes": 8758
+          "sha256": "957f89337da52eb65d8339805bed5d7a98e47758ca2244cd1387e7bf4ad1cb79",
+          "size_bytes": 9210
         },
         {
           "path": "vue3/docker-compose.qa.yml",
           "target_name": "docker-compose.qa.yml",
           "merge_strategy": "copy_if_missing_or_update_qa",
-          "sha256": "a450439dce0fd4d90cd84d909300f544eb1f553cc3f597a5e22e27754117cafa",
-          "size_bytes": 5938
+          "sha256": "369908372e4422ee3971c54c3fa3498e65bf7a3d0740afb505d1009ca486f7d6",
+          "size_bytes": 6529
         },
         {
           "path": "vue3/e2e/accessibility.e2e.ts",
@@ -1257,8 +1404,8 @@
           "path": "vue3/nginx/default.conf.example",
           "target_name": "nginx/default.conf",
           "merge_strategy": "copy_if_missing",
-          "sha256": "d7675f1a4e1231522630d0c1be663c7095fcfc997bd813128043f6bb79206679",
-          "size_bytes": 6733
+          "sha256": "d1882028b055608f039b99d0d9489d538719438515f56fc72bdde383b3a8a0be",
+          "size_bytes": 7070
         },
         {
           "path": "vue3/npmrc.example",
@@ -1627,8 +1774,8 @@
       "path": ".agents/scripts/normalize_kcov_cobertura.py",
       "target_name": ".agents/scripts/normalize_kcov_cobertura.py",
       "merge_strategy": "overwrite_executable",
-      "sha256": "6742c4e298c638be019e43dbae8dcf2dea147e8d580214f035c7cd4e32775415",
-      "size_bytes": 21657
+      "sha256": "8e847b906b76e7866cd322ff05aab9f0bfafc28fa3d3056804a383c0b0eeb8c7",
+      "size_bytes": 21714
     },
     {
       "path": ".agents/scripts/release_readiness_gate.py",
@@ -1648,8 +1795,8 @@
       "path": ".agents/scripts/sync_governance.py",
       "target_name": ".agents/scripts/sync_governance.py",
       "merge_strategy": "overwrite_executable",
-      "sha256": "993addef06a6cb57a7161c2efc29fd1b64811ae8126a303def2a5da1f7fb4d49",
-      "size_bytes": 48415
+      "sha256": "036388872e83d8bed78769721427c724cafb181b28d68bb419f9b7a2fbb924ee",
+      "size_bytes": 48492
     },
     {
       "path": ".agents/scripts/track_findings_state.py",
@@ -1823,8 +1970,8 @@
       "path": ".agents/skills/qa-11x-architect/references/11-stack-dotnet.md",
       "target_name": ".agents/skills/qa-11x-architect/references/11-stack-dotnet.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "9cbe72faee1bc3395771b633a6b28dad153dc3d5a5f89bb60fd7854520a82d29",
-      "size_bytes": 3529
+      "sha256": "d873e29577a789c51215cef97909e66977679ac7db0f55bd5b3abd4df1a94e41",
+      "size_bytes": 3600
     },
     {
       "path": ".agents/skills/qa-11x-architect/references/12-stack-java.md",
@@ -2012,7 +2159,7 @@
       "path": "AGENTS.md",
       "target_name": "AGENTS.md",
       "merge_strategy": "surgical_merge",
-      "sha256": "af7dce5ab2e331e07f872b369157ffb2f87a6577ef66e54662868e15e6bfe280",
+      "sha256": "b02a12b8de7ba7bca3bccb2794ed7fce4950b4fe4da52ab7db8f653df37a7413",
       "size_bytes": 8109
     },
     {
@@ -2068,7 +2215,7 @@
       "path": "llms.txt",
       "target_name": "llms.txt",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "df7b1a5669632b3e60f4baddffeb2851efa5f2641a9ef0f1f2828b72c51b89ad",
+      "sha256": "47e5a8fddb601104ab49051e13de31d519bd7080cda83a41be4cdd245e4c7b35",
       "size_bytes": 21758
     },
     {

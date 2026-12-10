@@ -347,14 +347,15 @@ Feature: Validación BDD de Contratos y Comportamiento del MCP Server y CLI (@si
     * match filePaths contains 'php/test/api_test.feature'
     * match filePaths contains 'php/zap.yaml.example'
 
-    # Verificar conteos y nuevas plantillas en node-backend (18) y mobile-appium (13)
+    # Verificar conteos y nuevas plantillas en node-backend (18) y mobile-appium (14)
     * match manifest.stacks['node-backend'].files == '#[18]'
     * def nodePaths = karate.map(manifest.stacks['node-backend'].files, function(x) { return x.path })
     * match nodePaths contains 'node-backend/tests/contracts/fixtures/fastapi-billing-consumer-node-inventory-provider.json'
-    * match manifest.stacks['mobile-appium'].files == '#[13]'
+    * match manifest.stacks['mobile-appium'].files == '#[14]'
     * def mobilePaths = karate.map(manifest.stacks['mobile-appium'].files, function(x) { return x.path })
     * match mobilePaths contains 'mobile-appium/.prettierrc.example'
     * match mobilePaths contains 'mobile-appium/eslint.config.mjs.example'
+    * match mobilePaths contains 'mobile-appium/pnpm-workspace.yaml.example'
     * match mobilePaths contains 'mobile-appium/tsconfig.json.example'
     * match mobilePaths contains 'mobile-appium/tests/e2e/mobile_app_smoke.spec.ts'
 

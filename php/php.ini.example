@@ -44,6 +44,7 @@ opcache.jit = disable
 opcache.jit_buffer_size = 0
 
 [pcov]
-pcov.enabled = 1
+; Desactivado por defecto en runtime/HTTP; composer scripts qa:unit y qa:mutation pasan -d pcov.enabled=1 explícitamente.
+pcov.enabled = 0
 pcov.directory = src
 pcov.exclude = "~vendor~"

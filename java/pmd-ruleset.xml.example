@@ -9,13 +9,13 @@
   <rule ref="category/java/security.xml"/>
   <rule ref="category/java/design.xml/CyclomaticComplexity">
     <properties>
-      <property name="methodReportLevel" value="5"/>
+      <property name="methodReportLevel" value="6"/>
       <property name="classReportLevel" value="40"/>
     </properties>
   </rule>
   <rule ref="category/java/design.xml/CognitiveComplexity">
     <properties>
-      <property name="reportLevel" value="15"/>
+      <property name="reportLevel" value="16"/>
     </properties>
   </rule>
 </ruleset>

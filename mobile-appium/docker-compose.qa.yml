@@ -33,10 +33,13 @@ services:
     cpus: "${QA_CPU_LIMIT:-2.0}"
     pids_limit: 512
     user: "${QA_UID:-1000}:${QA_GID:-1000}"
+    read_only: true
     cap_drop:
       - ALL
     security_opt:
       - no-new-privileges:true
+    tmpfs:
+      - /tmp:rw,exec,nosuid,nodev
     depends_on:
       pnpm-store-init:
         condition: service_completed_successfully
@@ -44,7 +47,9 @@ services:
       TZ: '${TZ:-UTC}'
       HOME: /tmp
       PNPM_HOME: /pnpm
+      QA_OFFLINE: '${QA_OFFLINE:-0}'
       pnpm_config_store_dir: /pnpm/store
+      pnpm_config_manage_package_manager_versions: 'false'
       NODE_PATH: /opt/qa11x/node_modules
       ANDROID_HOME: /opt/android-sdk
       ANDROID_SDK_ROOT: /opt/android-sdk
@@ -69,10 +74,13 @@ services:
     profiles:
       - appium-live
     user: "${QA_UID:-1000}:${QA_GID:-1000}"
+    read_only: true
     cap_drop:
       - ALL
     security_opt:
       - no-new-privileges:true
+    tmpfs:
+      - /tmp:rw,exec,nosuid,nodev
     environment:
       TZ: '${TZ:-UTC}'
       HOME: /tmp
