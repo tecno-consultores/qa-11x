@@ -466,7 +466,7 @@ runs:
         fi
 
         if [ -f ".qa-11x.json" ]; then
-          docker run --rm --restart=no --network none \
+          docker run --rm --restart=no --network none --cap-drop=ALL \
             --security-opt=no-new-privileges:true \
             -u "$(id -u):$(id -g)" \
             -e HOME=/tmp \
@@ -517,7 +517,7 @@ runs:
         if [ "${INPUT_TIER}" = "standard" ] || [ "${INPUT_TIER}" = "enterprise" ]; then
           if [ "${BLAST_PLAN_TIER:-pr-targeted}" != "docs-only" ]; then
             if [ -f ".agents/scripts/lint_test_antipatterns.py" ]; then
-              ANTI_OUT="$(docker run --rm --restart=no --network none \
+              ANTI_OUT="$(docker run --rm --restart=no --network none --cap-drop=ALL \
                 --security-opt=no-new-privileges:true \
                 -u "$(id -u):$(id -g)" \
                 -e HOME=/tmp \
@@ -534,7 +534,7 @@ runs:
             if [ -f "mcp-server/dist/index.js" ]; then
               mkdir -p .agents/artifacts
               AUDIT_RC=0
-              docker run --rm --restart=no --network none \
+              docker run --rm --restart=no --network none --cap-drop=ALL \
                 --security-opt=no-new-privileges:true \
                 -u "$(id -u):$(id -g)" \
                 -e HOME=/tmp \
@@ -549,10 +549,10 @@ runs:
               if [ "${AUDIT_RC}" -ne 0 ]; then
                 exit "${AUDIT_RC}"
               fi
-            elif command -v docker >/dev/null 2>&1 && docker run --rm --restart=no --security-opt=no-new-privileges:true -u "$(id -u):$(id -g)" -e HOME=/tmp -e npm_config_cache=/tmp/.npm -v "${NPM_CACHE_DIR}:/tmp/.npm" -v "$(pwd):/app:ro" -w /app "${INPUT_NODE_IMAGE}" npx -y @sinfallas/mcp-qa-11x@3.19.0 audit --help >/dev/null 2>&1; then
+            elif command -v docker >/dev/null 2>&1 && docker run --rm --restart=no --cap-drop=ALL --security-opt=no-new-privileges:true -u "$(id -u):$(id -g)" -e HOME=/tmp -e npm_config_cache=/tmp/.npm -v "${NPM_CACHE_DIR}:/tmp/.npm" -v "$(pwd):/app:ro" -w /app "${INPUT_NODE_IMAGE}" npx -y @sinfallas/mcp-qa-11x@3.19.0 audit --help >/dev/null 2>&1; then
               mkdir -p .agents/artifacts
               AUDIT_RC=0
-              docker run --rm --restart=no --security-opt=no-new-privileges:true -u "$(id -u):$(id -g)" -e HOME=/tmp -e npm_config_cache=/tmp/.npm -e QA_OUTPUT_LANG="${INPUT_LANG}" -v "${NPM_CACHE_DIR}:/tmp/.npm" -v "$(pwd):/app:ro" -w /app "${INPUT_NODE_IMAGE}" npx -y @sinfallas/mcp-qa-11x@3.19.0 audit --mode security --sarif > .agents/artifacts/qa-11x-audit.sarif || AUDIT_RC=$?
+              docker run --rm --restart=no --cap-drop=ALL --security-opt=no-new-privileges:true -u "$(id -u):$(id -g)" -e HOME=/tmp -e npm_config_cache=/tmp/.npm -e QA_OUTPUT_LANG="${INPUT_LANG}" -v "${NPM_CACHE_DIR}:/tmp/.npm" -v "$(pwd):/app:ro" -w /app "${INPUT_NODE_IMAGE}" npx -y @sinfallas/mcp-qa-11x@3.19.0 audit --mode security --sarif > .agents/artifacts/qa-11x-audit.sarif || AUDIT_RC=$?
               if [ -s ".agents/artifacts/qa-11x-audit.sarif" ]; then
                 SARIF_PATH=".agents/artifacts/qa-11x-audit.sarif"
               fi
@@ -569,7 +569,7 @@ runs:
               make lint
             elif [ -f "package.json" ] && grep -q '"lint"' package.json; then
               LINT_RC=0
-              docker run --rm --restart=no --network none \
+              docker run --rm --restart=no --network none --cap-drop=ALL \
                 --security-opt=no-new-privileges:true \
                 -u "$(id -u):$(id -g)" \
                 -e HOME=/tmp \
@@ -589,7 +589,7 @@ runs:
           else
             echo "ℹ️ [FAST-PATH] Code gates omitted for docs-only blast plan."
             if [ -f ".agents/scripts/sync_governance.py" ] && [ -f "manifest.json" ]; then
-              docker run --rm --restart=no --network none \
+              docker run --rm --restart=no --network none --cap-drop=ALL \
                 --security-opt=no-new-privileges:true \
                 -u "$(id -u):$(id -g)" \
                 -e HOME=/tmp \
@@ -600,7 +600,7 @@ runs:
                 python3 .agents/scripts/sync_governance.py --check
             fi
             if [ -f ".agents/scripts/verify_docs_invariants.py" ]; then
-              docker run --rm --restart=no --network none \
+              docker run --rm --restart=no --network none --cap-drop=ALL \
                 --security-opt=no-new-privileges:true \
                 -u "$(id -u):$(id -g)" \
                 -e HOME=/tmp \

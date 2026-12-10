@@ -8,7 +8,7 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
-IMAGE_NAME="sinfallas/remote-graphify@sha256:25519c837d7a772de97928565ea9765ad3b87230a7c2d5160dc3f87e6065692c"
+IMAGE_NAME="${QA_GRAPHIFY_IMAGE:-sinfallas/remote-graphify@sha256:25519c837d7a772de97928565ea9765ad3b87230a7c2d5160dc3f87e6065692c}"
 FORCE_ALL=false
 TARGET_STACK=""
 
@@ -57,7 +57,7 @@ extract_graph_in_dir() {
   local log_file=""
   log_file="$(mktemp /tmp/graphify_ast.XXXXXX.log)"
   trap 'rm -f "${log_file}"' RETURN
-  if ! docker run --rm --restart=no --network none \
+  if ! docker run --rm --restart=no --network none --cap-drop=ALL \
     --security-opt=no-new-privileges:true \
     -u "$(id -u):$(id -g)" \
     -e HOME=/tmp \
@@ -70,7 +70,7 @@ extract_graph_in_dir() {
     cat "${log_file}" >&2
     return 1
   fi
-  docker run --rm --restart=no --network none \
+  docker run --rm --restart=no --network none --cap-drop=ALL \
     --security-opt=no-new-privileges:true \
     -u "$(id -u):$(id -g)" \
     -e HOME=/tmp \

@@ -102,8 +102,9 @@ _SKILL_BACKTICK_REF_RE = re.compile(r"`(references/[A-Za-z0-9._/-]+\.md)`")
 _SIBLING_SKILL_REF_RE = re.compile(r"`(qa-11x-[a-z0-9-]+)`\s*\($")
 _FENCE_LINE_RE = re.compile(r"^\s*(`{3,}|~{3,})(.*)$")
 _LEAK_SCAN_EXTS = frozenset({
-    ".md", ".py", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".sh", ".yml", ".yaml",
-    ".json", ".toml", ".vue", ".feature", ".bats", ".sql", ".example",
+    ".md", ".py", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".cts", ".mts",
+    ".sh", ".yml", ".yaml", ".json", ".toml", ".vue", ".feature", ".bats",
+    ".sql", ".example", ".cs", ".java", ".kt", ".go", ".dart", ".rs", ".php",
 })
 _LEAK_EXEMPT_EXACT = frozenset({
     ".agents/scripts/_common.py",
@@ -1408,10 +1409,10 @@ def _is_leak_exempt_rel(rel: str) -> bool:
 
 def _scan_file_for_private_leaks(rel: str, full_path: Path) -> list[str]:
     text = full_path.read_text(encoding="utf-8", errors="ignore")
-    if "qa-leak-guard-ok" in text:
-        return []
     errors: list[str] = []
     for line_no, line in enumerate(text.splitlines(), 1):
+        if "qa-leak-guard-ok" in line:
+            continue
         for label, pattern in PRIVATE_CONSUMER_LEAK_PATTERNS:
             if pattern.search(line):
                 errors.append(

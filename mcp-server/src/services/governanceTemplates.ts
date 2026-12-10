@@ -152,17 +152,43 @@ function readJsonField(filePath: string, key: string): string | null {
   }
 }
 
+function stripInlineTomlComment(rawVal: string): string {
+  const trimmed = rawVal.trim();
+  const quote = trimmed[0];
+  if (quote === '"' || quote === "'") {
+    const closing = trimmed.indexOf(quote, 1);
+    return closing > 0 ? trimmed.slice(1, closing).trim() : trimmed.slice(1).trim();
+  }
+  const hashIdx = trimmed.indexOf('#');
+  return (hashIdx === -1 ? trimmed : trimmed.slice(0, hashIdx)).trim();
+}
+
+function parseTomlSectionHeader(trimmed: string): string | null {
+  if (!trimmed.startsWith('[') || trimmed.startsWith('[[')) return null;
+  const closeIdx = trimmed.indexOf(']');
+  if (closeIdx <= 1) return null;
+  const trailing = trimmed.slice(closeIdx + 1).trim();
+  if (trailing.length > 0 && !trailing.startsWith('#')) return null;
+  const name = trimmed.slice(1, closeIdx).trim();
+  return /^[A-Za-z0-9_.-]+$/.test(name) ? name : null;
+}
+
 function readPyprojectField(projectPath: string, fieldName: 'name' | 'version'): string | null {
   const raw = readTextSafe(path.join(projectPath, 'pyproject.toml'));
   if (!raw) return null;
-  const prefix = `${fieldName}`;
+  let currentSection = '';
   for (const line of raw.split(/\r?\n/)) {
     const trimmed = line.trim();
-    if (!trimmed.startsWith(prefix)) continue;
+    if (!trimmed || trimmed.startsWith('#')) continue;
+    const section = parseTomlSectionHeader(trimmed);
+    if (section !== null) {
+      currentSection = section;
+      continue;
+    }
+    if (currentSection !== 'project' && currentSection !== 'tool.poetry') continue;
     const eqIdx = trimmed.indexOf('=');
-    if (eqIdx === -1) continue;
-    if (trimmed.slice(0, eqIdx).trim() !== prefix) continue;
-    const val = trimmed.slice(eqIdx + 1).trim().replace(/^['"]|['"]$/g, '');
+    if (eqIdx === -1 || trimmed.slice(0, eqIdx).trim() !== fieldName) continue;
+    const val = stripInlineTomlComment(trimmed.slice(eqIdx + 1));
     if (val.length > 0) return val;
   }
   return null;

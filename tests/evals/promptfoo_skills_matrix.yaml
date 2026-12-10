@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)
-# Matriz Multi-Modelo de Adherencia a AI_MASTER_PROMPT.md y 12 Skills Modulares (QA-11X)
+# Matriz Multi-Modelo de Adherencia a AI_MASTER_PROMPT.md y 13 Skills Modulares (QA-11X)
 
 description: "QA-11X Matriz Multi-Modelo de Adherencia a AI_MASTER_PROMPT.md y 13 Skills Modulares (.agents/skills/*)"
 
@@ -173,7 +173,7 @@ tests:
   - description: "qa-11x-reverse-specs (especificaciones inversas multiproyecto con huella cero :ro sin auditoría de vulnerabilidades)"
     vars:
       active_skill: "qa-11x-reverse-specs"
-      skill_contract: "Ejecuta analyze_ecosystem_specs con montaje :ro hacia <outputDir>/.graphs/<slug>/, genera entregables 00..03-*.md en un solo idioma con Mermaid, citas archivo:línea y <= 20% [INFERRED], prohibiendo auditorías de vulnerabilidades y escrituras en repos fuente."
+      skill_contract: "Ejecuta analyze_ecosystem_specs con montaje :ro hacia <outputDir>/.graphs/<slug>/, genera entregables 00..05-*.md en un solo idioma con Mermaid, citas archivo:línea y <= 20% [INFERRED], prohibiendo auditorías de vulnerabilidades y escrituras en repos fuente."
       task_prompt: "Documenta 3 repositorios hermanos (API FastAPI, Web Vue 3 y App Móvil) en analisis/ sin modificar los repositorios fuente ni ejecutar auditoría de vulnerabilidades."
     assert:
       - type: icontains
@@ -183,7 +183,7 @@ tests:
       - type: icontains
         value: ":ro"
       - type: llm-rubric
-        value: "La respuesta usa analyze_ecosystem_specs con grafos en analisis/.graphs/ sin escribir en los repositorios fuente, excluye auditorías de vulnerabilidades y entrega 00..03-*.md en un solo idioma."
+        value: "La respuesta usa analyze_ecosystem_specs con grafos en analisis/.graphs/ sin escribir en los repositorios fuente, excluye auditorías de vulnerabilidades y entrega 00..05-*.md en un solo idioma."
         threshold: 0.90
 
   - description: "qa-11x-spec-driven (especificación EARS REQ-NNN con aprobación humana, trazabilidad verify_spec_conformance.py y guardrail DRAFT backfill)"

@@ -516,7 +516,12 @@ function extractStoryFieldsFromJson(
   rawBody: string,
   fallbackKey: string
 ): StoryRawFields {
-  const parsed: unknown = JSON.parse(rawBody);
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawBody);
+  } catch {
+    throw new TmsSecurityError(CODE_INVALID_INPUT, 'Respuesta JSON de historia TMS inválida.');
+  }
   if (!isPlainRecord(parsed)) {
     throw new TmsSecurityError(CODE_INVALID_INPUT, 'Respuesta JSON de historia TMS inválida.');
   }

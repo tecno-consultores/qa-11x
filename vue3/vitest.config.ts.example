@@ -16,13 +16,26 @@ export default defineConfig({
     setupFiles: ['./vitest.setup.ts'],
 
     // TOOL BOUNDARY ESTRICTO: Vitest solo ejecuta archivos unitarios rápidos.
-    include: ['src/**/*.unit.{ts,tsx}', 'src/**/*.spec.{ts,tsx}', 'tests/**/*.unit.{ts,tsx}', 'tests/**/*.spec.{ts,tsx}'],
+    include: [
+      'src/**/*.unit.{ts,tsx}',
+      'src/**/*.spec.{ts,tsx}',
+      'src/**/*.test.{ts,tsx}',
+      'tests/**/*.unit.{ts,tsx}',
+      'tests/**/*.spec.{ts,tsx}',
+      'tests/**/*.test.{ts,tsx}',
+    ],
 
     coverage: {
       provider: 'v8',
-      reporter: ['text', 'lcov', 'html'],
-      // Vitest 4 eliminó `coverage.all`; declarar `include` garantiza auditar archivos no importados en src/
-      include: ['src/**/*.{ts,tsx,vue}'],
+      reporter: ['text', 'lcov', 'cobertura', 'html'],
+      // Vitest 4 eliminó `coverage.all`; declarar `include` garantiza auditar archivos no importados (Vue 3 / Nuxt 3-4)
+      include: [
+        'src/**/*.{ts,tsx,js,jsx,vue}',
+        'pages/**/*.{ts,tsx,js,jsx,vue}',
+        'components/**/*.{ts,tsx,js,jsx,vue}',
+        'composables/**/*.{ts,tsx,js,jsx}',
+        'server/**/*.{ts,js}',
+      ],
       // Exigencia corporativa: Falla el pipeline si no se cumple el 95%
       thresholds: {
         lines: 95,
@@ -43,9 +56,9 @@ export default defineConfig({
         'e2e/**',
         'test/**',
         'tests/**',
-        'src/**/*.unit.*',
-        'src/**/*.spec.*',
-        'src/**/*.test.*',
+        '**/*.unit.*',
+        '**/*.spec.*',
+        '**/*.test.*',
         '**/*.e2e.*',
         'vitest.setup.ts',
         '**/*.d.ts',

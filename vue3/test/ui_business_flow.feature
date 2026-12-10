@@ -23,7 +23,8 @@ Feature: Contratos BDD HTTP, Cabeceras OWASP OSHP, Rutas SPA/SSG y SEO para Vue 
     And match header Content-Type contains 'text/html'
     * string htmlBody = response
     * assert htmlBody.toLowerCase().contains('<!doctype html')
-    * assert htmlBody.contains('id="app"') || htmlBody.contains('id="root"')
+    # Acepta contenedores de montaje Vue/Vite (#app/#root), Nuxt (#__nuxt), Angular (<app-root) y SvelteKit (data-sveltekit)
+    * assert htmlBody.contains('id="app"') || htmlBody.contains('id="root"') || htmlBody.contains('id="__nuxt"') || htmlBody.contains('<app-root') || htmlBody.contains('data-sveltekit') || htmlBody.contains('<main')
 
   # ==============================================================================
   # Grupo 2: Cabeceras de Seguridad OWASP OSHP (Alineadas con nginx/default.conf.example)
@@ -35,12 +36,21 @@ Feature: Contratos BDD HTTP, Cabeceras OWASP OSHP, Rutas SPA/SSG y SEO para Vue 
     Then status 200
     And match header X-Frame-Options == 'DENY'
     And match header X-Content-Type-Options == 'nosniff'
+    And match header X-Permitted-Cross-Domain-Policies == 'none'
+    And match header Cross-Origin-Opener-Policy == 'same-origin'
     And match header Cross-Origin-Resource-Policy == 'same-origin'
     And match header Referrer-Policy == 'strict-origin-when-cross-origin'
     And match header Permissions-Policy contains 'geolocation=()'
     And match header Content-Security-Policy contains "default-src 'self'"
+    And match header Content-Security-Policy contains "frame-ancestors 'none'"
     * def cspBanner = getHeader('Content-Security-Policy')
     * assert cspBanner.contains("connect-src 'self';") && !cspBanner.contains('ws:') && !cspBanner.contains('wss:')
+
+    Given path '/index.html'
+    When method get
+    Then status 200
+    * def indexCache = getHeader('Cache-Control').toLowerCase()
+    * assert indexCache.contains('no-cache') || indexCache.contains('no-store')
 
   # ==============================================================================
   # Grupo 3: Resolución de Rutas SPA / SSG y Endurecimiento de Cabecera Server
@@ -77,7 +87,7 @@ Feature: Contratos BDD HTTP, Cabeceras OWASP OSHP, Rutas SPA/SSG y SEO para Vue 
     Then status 200
     * string xmlText = response
     * def contentType = getHeader('Content-Type')
-    * assert contentType.contains('xml') ? xmlText.contains('<urlset') : xmlText.toLowerCase().contains('<html')
+    * assert contentType.contains('xml') ? (xmlText.contains('<urlset') || xmlText.contains('<sitemapindex')) : xmlText.toLowerCase().contains('<html')
 
   # ==============================================================================
   # Grupo 6: UI-11X-03 — Aislamiento CORP entre Activos Públicos e Internos

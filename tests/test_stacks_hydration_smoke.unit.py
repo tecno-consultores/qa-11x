@@ -298,7 +298,7 @@ class TestStacksHydrationSmoke(unittest.TestCase):
         vitest_cfg = (fe_dir / "vitest.config.ts.example").read_text(encoding="utf-8")
         self.assertIn("from 'vitest/config'", vitest_cfg)
         self.assertIn("setupFiles:", vitest_cfg)
-        self.assertIn("include: ['src/", vitest_cfg)
+        self.assertRegex(vitest_cfg, r"include:\s*\[\s*'src/")
 
         makefile = (fe_dir / "Makefile.example").read_text(encoding="utf-8")
         self.assertIn("qa-orphans:", makefile)
@@ -330,7 +330,7 @@ class TestStacksHydrationSmoke(unittest.TestCase):
             ("node-backend", "^10.", True),
             ("vue3", "^10.", True),
             ("mobile-appium", "^10.", False),
-            ("react-frontend", "^9.", True),
+            ("react-frontend", "^10.", True),
         )
         for stack_name, eslint_prefix, has_vitest in specs:
             stack_dir = REPO_ROOT / stack_name
@@ -349,7 +349,7 @@ class TestStacksHydrationSmoke(unittest.TestCase):
                 vcfg = (stack_dir / "vitest.config.ts.example").read_text(
                     encoding="utf-8"
                 )
-                self.assertIn("include: ['src/", vcfg, stack_name)
+                self.assertRegex(vcfg, r"include:\s*\[\s*'src/", stack_name)
 
     def test_all_fifteen_stacks_exist_and_hydrate_cleanly(self) -> None:
         """Verifica que los 15 stacks indexados hidraten sin colisiones."""

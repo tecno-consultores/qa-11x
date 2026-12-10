@@ -146,6 +146,7 @@ jobs:
 
           SCAN_RC=0
           SCAN_OUT="$(docker run --rm --restart=no \
+            --cap-drop=ALL \
             --security-opt=no-new-privileges:true \
             -u "$(id -u):$(id -g)" \
             -e HOME=/tmp \
@@ -195,6 +196,7 @@ jobs:
       - name: Audit preinstalled Python packages in non-root container (UID 10001)
         run: |
           docker run --rm --restart=no \
+            --cap-drop=ALL \
             --security-opt=no-new-privileges:true \
             --user 10001:10001 \
             -e HOME=/tmp \
@@ -210,6 +212,10 @@ jobs:
       - name: Verify non-root runtime, Java 21, Android ADB & Appium drivers (UID 10001)
         run: |
           docker run --rm --restart=no \
+            --network none \
+            --read-only \
+            --tmpfs /tmp:rw,exec,nosuid,nodev \
+            --cap-drop=ALL \
             --security-opt=no-new-privileges:true \
             --user 10001:10001 \
             -e HOME=/tmp \

@@ -62,6 +62,22 @@ class TestTelemetryDevicesUnit(unittest.TestCase):
                 ),
             )
 
+        # Claims incompletos/vacíos fallan cerrado con PermissionError (sin KeyError)
+        for bad_claims in (
+            {"role": "operator", "username": "ana.sre"},
+            {"tenant_id": "tenant-a", "role": "operator", "username": "   "},
+        ):
+            with self.assertRaises(PermissionError):
+                register_tenant_device(
+                    store,
+                    claims=bad_claims,
+                    device_input=RegisterDeviceInput(
+                        device_id="dev-03",
+                        hostname="missing-claims-node",
+                        cpu_load_pct=Decimal("10.00"),
+                    ),
+                )
+
     def test_three_phase_temporal_maintenance_lifecycle(self) -> None:
         t0 = datetime(2026, 11, 12, 12, 0, tzinfo=UTC)
         dev = TelemetryDevice(

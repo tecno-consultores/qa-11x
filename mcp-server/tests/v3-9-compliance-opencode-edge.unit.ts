@@ -6,6 +6,7 @@ import { execFileSync } from 'node:child_process';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { resolveGitBinary } from './helpers/testEnvGuards.js';
 import { runDoctorCli } from '../src/cli/doctor.js';
 import { runInstallSkillCli } from '../src/cli/install-skill.js';
 import { runMcpConfigCli } from '../src/cli/mcp-config.js';
@@ -617,10 +618,10 @@ describe('QA-11X v3.9.0 — Compliance Audit, AST Auto-Build, OpenCode, Email Te
     expect(exAuditLeak.findings.some((f) => f.rule_id === 'SEC-10' && f.file === '.env.example')).toBe(true);
 
     // Tracked .env in Git index MUST still be scanned despite .gitignore
-    execFileSync('/usr/bin/git', ['init', '-q', envDir], {
+    execFileSync(resolveGitBinary(), ['init', '-q', envDir], {
       env: { PATH: '/usr/local/bin:/usr/bin:/bin', GIT_TERMINAL_PROMPT: '0' },
     });
-    execFileSync('/usr/bin/git', ['-C', envDir, 'add', '-f', '.env'], {
+    execFileSync(resolveGitBinary(), ['-C', envDir, 'add', '-f', '.env'], {
       env: { PATH: '/usr/local/bin:/usr/bin:/bin', GIT_TERMINAL_PROMPT: '0' },
     });
     const trackedAudit = await auditSecurityStigOwasp(envDir);
@@ -757,7 +758,7 @@ describe('QA-11X v3.9.0 — Compliance Audit, AST Auto-Build, OpenCode, Email Te
     fs.mkdirSync(path.join(s1, 'apps', 'web'), { recursive: true });
     fs.mkdirSync(path.join(s1, 'config'), { recursive: true });
     fs.mkdirSync(path.join(s1, 'secrets'), { recursive: true });
-    execFileSync('/usr/bin/git', ['init', '-q', s1], { env: gitEnv });
+    execFileSync(resolveGitBinary(), ['init', '-q', s1], { env: gitEnv });
     fs.writeFileSync(
       path.join(s1, '.gitignore'),
       '# comment\n.env*.local\n.env*mid*.custom\n**/.env.secret\nconfig/.env*\nsecrets/\n!.env\n.env.prod # inline hash is NOT a comment in gitignore(5)   \n.env.trailing   \n.env.space\\ \n',
@@ -771,8 +772,8 @@ describe('QA-11X v3.9.0 — Compliance Audit, AST Auto-Build, OpenCode, Email Te
     fs.writeFileSync(path.join(s1, '.env.prod'), `PASSWORD=${fakeSk}\n`, 'utf-8'); // # qa-secret-fixture-ok
     expect(findGitWorktreeRoot(path.join(s1, 'apps', 'web'))).toBe(path.resolve(s1));
     // Verify real git agrees: secrets/.env IS ignored (parent dir excluded), .env.prod IS NOT ignored (inline #)
-    expect(() => execFileSync('/usr/bin/git', ['-C', s1, 'check-ignore', '-q', 'secrets/.env'], { env: gitEnv })).not.toThrow();
-    expect(() => execFileSync('/usr/bin/git', ['-C', s1, 'check-ignore', '-q', '.env.prod'], { env: gitEnv })).toThrow();
+    expect(() => execFileSync(resolveGitBinary(), ['-C', s1, 'check-ignore', '-q', 'secrets/.env'], { env: gitEnv })).not.toThrow();
+    expect(() => execFileSync(resolveGitBinary(), ['-C', s1, 'check-ignore', '-q', '.env.prod'], { env: gitEnv })).toThrow();
     expect(
       (await auditSecurityStigOwasp(s1)).findings.filter((f) => f.rule_id === 'SEC-10').map((f) => f.file)
     ).toEqual(['.env.prod']);
@@ -813,10 +814,10 @@ describe('QA-11X v3.9.0 — Compliance Audit, AST Auto-Build, OpenCode, Email Te
     // S2: Tracked .env inside subdirectory MUST still be caught when auditing the subdirectory
     const s2 = path.join(tmpDir, 's2-tracked-sub');
     fs.mkdirSync(path.join(s2, 'apps', 'api'), { recursive: true });
-    execFileSync('/usr/bin/git', ['init', '-q', s2], { env: gitEnv });
+    execFileSync(resolveGitBinary(), ['init', '-q', s2], { env: gitEnv });
     fs.writeFileSync(path.join(s2, 'apps', 'api', '.gitignore'), '.env\n', 'utf-8');
     fs.writeFileSync(path.join(s2, 'apps', 'api', '.env'), `OPENAI_API_KEY=${fakeSk}\n`, 'utf-8'); // # qa-secret-fixture-ok
-    execFileSync('/usr/bin/git', ['-C', s2, 'add', '-f', 'apps/api/.env'], { env: gitEnv });
+    execFileSync(resolveGitBinary(), ['-C', s2, 'add', '-f', 'apps/api/.env'], { env: gitEnv });
     const s2Audit = await auditSecurityStigOwasp(path.join(s2, 'apps', 'api'));
     expect(s2Audit.findings.some((f) => f.rule_id === 'SEC-10' && f.file === '.env')).toBe(true);
 
@@ -931,7 +932,7 @@ describe('QA-11X v3.9.0 — Compliance Audit, AST Auto-Build, OpenCode, Email Te
     fs.mkdirSync(path.join(qDir, 'secrets-1'), { recursive: true });
     fs.mkdirSync(path.join(qDir, 'anchored-2'), { recursive: true });
     fs.mkdirSync(path.join(qDir, 'nested', 'dir-3'), { recursive: true });
-    execFileSync('/usr/bin/git', ['init', '-q', qDir], { env: gitEnv });
+    execFileSync(resolveGitBinary(), ['init', '-q', qDir], { env: gitEnv });
     fs.writeFileSync(
       path.join(qDir, '.gitignore'),
       [
@@ -970,7 +971,7 @@ describe('QA-11X v3.9.0 — Compliance Audit, AST Auto-Build, OpenCode, Email Te
       fs.writeFileSync(path.join(qDir, rel), `SECRET_KEY=${fakeSk}\n`, 'utf-8'); // # qa-secret-fixture-ok
       let actualGitIgnored: boolean;
       try {
-        execFileSync('/usr/bin/git', ['-C', qDir, 'check-ignore', '-q', rel], { env: gitEnv });
+        execFileSync(resolveGitBinary(), ['-C', qDir, 'check-ignore', '-q', rel], { env: gitEnv });
         actualGitIgnored = true;
       } catch {
         actualGitIgnored = false;

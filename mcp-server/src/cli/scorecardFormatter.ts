@@ -151,7 +151,8 @@ export function computeCertifyHealthScore(input: CertifyScoreInput): number {
   if (denom === 0) {
     return input.exitCode === 0 ? 100 : 0;
   }
-  return clampScore((passed / denom) * 100);
+  const rawScore = clampScore((passed / denom) * 100);
+  return input.exitCode === 0 ? rawScore : Math.min(rawScore, 59);
 }
 
 function capitalizeTier(tier: string): string {

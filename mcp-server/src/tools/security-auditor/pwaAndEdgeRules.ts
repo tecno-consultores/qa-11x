@@ -581,12 +581,15 @@ function checkCloudflareRoutesJson(projectPath: string, relPath: string): Securi
     }
   }
 
-  if (includePatterns.includes(WILDCARD_ALL_ROUTE) && Array.isArray(doc.exclude) && !excludePatterns.includes(PATH_FAVICON_ICO)) {
+  if (includePatterns.includes(WILDCARD_ALL_ROUTE) && !excludePatterns.includes(PATH_FAVICON_ICO)) {
+    const lineNum = Array.isArray(doc.exclude)
+      ? findLineNumberContaining(rawText, '"exclude"')
+      : findLineNumberContaining(rawText, '"include"');
     findings.push(
       makeUi11x03Finding({
         severity: 'MEDIUM',
         file: relPath,
-        line: findLineNumberContaining(rawText, '"exclude"'),
+        line: lineNum,
         message: `_routes.json incluye "${WILDCARD_ALL_ROUTE}" sin excluir explícitamente "${PATH_FAVICON_ICO}" en exclude.`,
         remediation: 'Agregar "/favicon.ico" al arreglo exclude de _routes.json para evitar invocar Workers innecesariamente.',
       })

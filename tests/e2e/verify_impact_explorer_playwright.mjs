@@ -127,12 +127,29 @@ try {
   await page.click('#zoom-reset');
   assert.equal(await readSvgScale(), 1, '#zoom-reset must restore scale=1');
 
-  // 5. Switch to Table view, audit WCAG 2.1 AA, and activate row with Enter
+  // 5. Switch to Table view, audit WCAG 2.1 AA, and activate an unselected row with Enter
   await page.click('#tab-table');
-  const firstRow = page.locator('#matrix-body tr.node-row').first();
-  assert.equal(await firstRow.getAttribute('tabindex'), '0');
-  await firstRow.focus();
+  const unselectedRow = page.locator('#matrix-body tr.node-row:not(.selected)').first();
+  assert.equal(await unselectedRow.getAttribute('tabindex'), '0');
+  const targetNodeId = await unselectedRow.getAttribute('data-node-id');
+  const targetRowLabel = ((await unselectedRow.locator('td').first().textContent()) ?? '').trim();
+  await unselectedRow.focus();
   await page.keyboard.press('Enter');
+  const selectedRows = page.locator('#matrix-body tr.node-row.selected');
+  assert.equal(await selectedRows.count(), 1, 'Enter on table row must select exactly one row');
+  if (targetNodeId) {
+    assert.equal(
+      await selectedRows.first().getAttribute('data-node-id'),
+      targetNodeId,
+      'Enter on table row must move .selected to the activated row'
+    );
+  }
+  const detailAfterEnter = (await page.locator('#detail-box').textContent()) ?? '';
+  assert.ok(
+    detailAfterEnter.includes('Nodo Seleccionado') &&
+      (targetRowLabel === '' || detailAfterEnter.includes(targetRowLabel)),
+    `Enter on table row must update #detail-box for '${targetRowLabel}', got: ${detailAfterEnter}`
+  );
   const tableAxe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
   assert.deepEqual(
     tableAxe.violations,

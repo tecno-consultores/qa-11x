@@ -37,9 +37,24 @@ const VITEST_ALL_FILES_RE =
   /All files\s*\|\s*([0-9.]+)\s*\|\s*([0-9.]+)\s*\|\s*([0-9.]+)\s*\|\s*([0-9.]+)/;
 const NODE_TEST_ALL_FILES_RE =
   /\ball files\s*\|\s*([0-9.]+)\s*\|\s*([0-9.]+)\s*\|\s*([0-9.]+)\s*\|/i;
-const VITEST_FILE_COL_RE = /^[\w./\\-]+\.[a-zA-Z0-9]+$/;
+const VITEST_FILE_COL_RE = /^[\w./\\[\]()$@+-]+\.[a-zA-Z0-9]+$/;
 const NUMERIC_COL_RE = /^[0-9.]+$/;
-const MISSING_LINES_COL_RE = /^[0-9,\- ]+$/;
+const DIGITS_ONLY_RE = /^\d+$/;
+
+function isLineRangeToken(tok: string): boolean {
+  if (tok === '...') return true;
+  const parts = tok.split('-');
+  return parts.length <= 2 && parts.every((p) => DIGITS_ONLY_RE.test(p));
+}
+
+function isMissingLinesCell(cell: string): boolean {
+  const trimmed = cell.trim();
+  if (!trimmed) return false;
+  return trimmed
+    .split(',')
+    .map((part) => part.trim())
+    .every(isLineRangeToken);
+}
 
 function parseVitestCoverageRow(line: string): QaCoverageFile | null {
   const cols = line.split('|').map((c) => c.trim());
@@ -58,7 +73,7 @@ function parseVitestCoverageRow(line: string): QaCoverageFile | null {
     !NUMERIC_COL_RE.test(c2) ||
     !NUMERIC_COL_RE.test(c3) ||
     !NUMERIC_COL_RE.test(c4) ||
-    !MISSING_LINES_COL_RE.test(missingLines)
+    !isMissingLinesCell(missingLines)
   ) {
     return null;
   }
@@ -160,12 +175,21 @@ function parsePytestCoverage(clean: string): { detected: boolean; percent: numbe
 }
 
 function parsePhpCoverage(clean: string): { detected: boolean; percent: number; uncovered: QaCoverageFile[] } {
-  const match = /(?:Lines|Total):\s+([0-9.]+)%/i.exec(clean);
-  if (!match) {
+  const linesMatch = /^[ \t]*Lines:\s+([0-9.]+)%/im.exec(clean);
+  if (linesMatch?.[1]) {
+    return { detected: true, percent: parseFloat(linesMatch[1]), uncovered: [] };
+  }
+  const hasPhpCovContext =
+    /\b(?:Code Coverage|Coverage Report|Classes:|Methods:|Pest|PHPUnit)\b/i.test(clean) ||
+    /\.php\b/.test(clean);
+  if (!hasPhpCovContext) {
     return { detected: false, percent: 0, uncovered: [] };
   }
-  const percent = parseFloat(pickAt(match, 1, '0'));
-  return { detected: true, percent, uncovered: [] };
+  const totalMatch = /^[ \t]*Total:\s+([0-9.]+)\s*%/im.exec(clean);
+  if (!totalMatch?.[1]) {
+    return { detected: false, percent: 0, uncovered: [] };
+  }
+  return { detected: true, percent: parseFloat(totalMatch[1]), uncovered: [] };
 }
 
 const POLYGLOT_COVERAGE_PATTERNS: readonly RegExp[] = [
@@ -213,12 +237,14 @@ function parseNodeTestCoverage(
   return { detected: true, percent: isNaN(percent) ? 0 : percent, uncovered: [] };
 }
 
+const DEFAULT_COVERAGE_THRESHOLD = 95.0;
+const DEFAULT_MUTATION_THRESHOLD = 80.0;
+
 /**
  * Parsea métricas de cobertura de código (pytest-cov, vitest/v8, node --test, kcov, Go, .NET, Java, Flutter, Rust).
  */
-export function parseCoverage(rawLog: string): QaCoverageSummary {
+export function parseCoverage(rawLog: string, threshold = DEFAULT_COVERAGE_THRESHOLD): QaCoverageSummary {
   const clean = stripAnsi(rawLog);
-  const threshold = 95.0;
 
   const parsers = [
     parseVitestCoverage,
@@ -717,6 +743,13 @@ function parseRustClippyBlocks(lines: readonly string[]): QaLinterIssue[] {
   return issues;
 }
 
+function isEslintFileHeader(line: string): boolean {
+  if (!line || /\s/.test(line) || line.startsWith('-')) return false;
+  const withoutWinDrive = /^[a-zA-Z]:\\/.test(line) ? line.slice(2) : line;
+  if (withoutWinDrive.includes(':')) return false;
+  return JS_TS_VUE_FILE_RE.test(line);
+}
+
 /**
  * Parsea problemas de linters y complejidad ciclomática / cognitiva.
  */
@@ -729,7 +762,7 @@ export function parseLinterAndComplexity(rawLog: string): QaLinterIssue[] {
   for (const rawLine of lines) {
     const line = rawLine.trim();
     if (!line) continue;
-    if (/^(?:\/|[a-zA-Z]:\\|[a-zA-Z0-9_.-]+\/)[^\s:]+\.(?:ts|tsx|js|jsx|mjs|cjs|vue)$/.test(line)) {
+    if (isEslintFileHeader(line)) {
       currentEslintFile = line;
       continue;
     }
@@ -972,6 +1005,8 @@ export interface EvaluateQaStatusInput {
   readonly testsDetected: QaTestsDetected;
   readonly blockingSecurityAlertsCount?: number;
   readonly hasStageEvidence?: boolean;
+  readonly mutationSummary?: QaMutationSummary | null;
+  readonly mutationThreshold?: number;
 }
 
 function evaluateUnitStageStatus(
@@ -1001,21 +1036,19 @@ function evaluateAllStageStatus(
   return !testsDetected.detected || testsDetected.count === 0 ? STATUS_SKIPPED : STATUS_PASSED;
 }
 
-function evaluateQaStatus(input: EvaluateQaStatusInput): QaStageStatus {
-  const {
-    exitCode,
-    stage,
-    failedTestsCount,
-    coverage,
-    linterIssuesCount,
-    testsDetected,
-    blockingSecurityAlertsCount = 0,
-    hasStageEvidence = false,
-  } = input;
-  if (exitCode !== 0 || failedTestsCount > 0 || blockingSecurityAlertsCount > 0) {
-    return STATUS_FAILED;
+function evaluateMutationStageStatus(
+  mutationSummary: QaMutationSummary | null | undefined,
+  mutationThreshold: number,
+  testsDetected: QaTestsDetected
+): QaStageStatus {
+  if (!mutationSummary) {
+    return !testsDetected.detected || testsDetected.count === 0 ? STATUS_SKIPPED : STATUS_PASSED;
   }
+  return mutationSummary.mutation_score < mutationThreshold ? STATUS_FAILED : STATUS_PASSED;
+}
 
+function evaluateStageSpecificStatus(input: EvaluateQaStatusInput): QaStageStatus | null {
+  const { stage, coverage, linterIssuesCount, testsDetected, mutationSummary, mutationThreshold } = input;
   if (stage === 'unit') {
     return evaluateUnitStageStatus(coverage, testsDetected);
   }
@@ -1024,6 +1057,33 @@ function evaluateQaStatus(input: EvaluateQaStatusInput): QaStageStatus {
   }
   if (stage === 'lint') {
     return linterIssuesCount > 0 ? STATUS_FAILED : STATUS_PASSED;
+  }
+  if (stage === 'mutation') {
+    return evaluateMutationStageStatus(
+      mutationSummary,
+      mutationThreshold ?? DEFAULT_MUTATION_THRESHOLD,
+      testsDetected
+    );
+  }
+  return null;
+}
+
+function evaluateQaStatus(input: EvaluateQaStatusInput): QaStageStatus {
+  const {
+    exitCode,
+    stage,
+    failedTestsCount,
+    testsDetected,
+    blockingSecurityAlertsCount = 0,
+    hasStageEvidence = false,
+  } = input;
+  if (exitCode !== 0 || failedTestsCount > 0 || blockingSecurityAlertsCount > 0) {
+    return STATUS_FAILED;
+  }
+
+  const stageStatus = evaluateStageSpecificStatus(input);
+  if (stageStatus !== null) {
+    return stageStatus;
   }
   if (
     TEST_STAGE_NAMES.has(stage) &&
@@ -1043,6 +1103,8 @@ function evaluateQaStatus(input: EvaluateQaStatusInput): QaStageStatus {
 export interface ParseQaOutputOptions {
   readonly durationMs?: number;
   readonly exitCode?: number;
+  readonly coverageThreshold?: number;
+  readonly mutationThreshold?: number;
 }
 
 export function parseQaOutput(
@@ -1051,10 +1113,15 @@ export function parseQaOutput(
   stage: string,
   options: ParseQaOutputOptions = {}
 ): QaExecutionResult {
-  const { durationMs = 0, exitCode = 0 } = options;
+  const {
+    durationMs = 0,
+    exitCode = 0,
+    coverageThreshold = DEFAULT_COVERAGE_THRESHOLD,
+    mutationThreshold = DEFAULT_MUTATION_THRESHOLD,
+  } = options;
   const combinedLog = `${stdout}\n${stderr}`;
 
-  const coverage = parseCoverage(combinedLog);
+  const coverage = parseCoverage(combinedLog, coverageThreshold);
   const failedTests = parseFailedTests(combinedLog);
   const linterIssues = parseLinterAndComplexity(combinedLog);
   const securityAlerts = parseSecurityAlerts(combinedLog);
@@ -1076,6 +1143,8 @@ export function parseQaOutput(
     testsDetected,
     blockingSecurityAlertsCount,
     hasStageEvidence,
+    mutationSummary,
+    mutationThreshold,
   });
 
   return {

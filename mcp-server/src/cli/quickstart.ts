@@ -32,6 +32,7 @@ import {
 import type {
   BilingualMirrorsMode,
   GovernanceDocDecision,
+  InitAgentsAction,
   Qa11xProjectConfigV3,
   StandardTier,
 } from '../types.js';
@@ -890,9 +891,12 @@ function buildConfigPayload(
   });
 }
 
-function mapAgentsAction(action: InitOrAppendAgentsMdResult['action']): QuickstartFileAction {
+export function mapAgentsAction(action: InitAgentsAction): QuickstartFileAction {
   if (action === 'dry_run') {
     return 'planned';
+  }
+  if (action === 'unchanged') {
+    return 'preserved';
   }
   return action === 'created' ? 'created' : 'updated';
 }

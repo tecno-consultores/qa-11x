@@ -34,10 +34,11 @@ function createMockGitSync(
   headSha: string | null = 'commit-aaa111'
 ): typeof execFileSync {
   return ((cmd: string, args?: readonly string[]) => {
-    if (cmd === 'git' && args?.includes('status')) {
+    const isGit = path.basename(cmd) === 'git';
+    if (isGit && args?.includes('status')) {
       return statusOutput;
     }
-    if (cmd === 'git' && args?.[0] === 'rev-parse') {
+    if (isGit && args?.[0] === 'rev-parse') {
       if (headSha === null) {
         throw new Error('ambiguous argument HEAD');
       }
@@ -242,12 +243,13 @@ describe('Cryptographic RED->GREEN Evidence Gate (.agents/.qa-evidence.json)', (
     writeEvidenceJson(tmpDir, sameMsDoc);
     expect(checkRedGreenEvidenceForDirtyCode(tmpDir, dirtyGit).status).toBe('PASSED');
 
-    // 13. Symlink .agents/.qa-evidence.json fails closed on both recordRedPhaseEvidence and checkRedGreenEvidenceForDirtyCode
+    // 13. Symlink .agents/.qa-evidence.json is refused safely on recordRedPhaseEvidence (R-051) and fails closed on checkRedGreenEvidenceForDirtyCode
     const outsideFile = path.join(homeDir, 'outside.json');
     fs.writeFileSync(outsideFile, '{}', 'utf8');
     fs.rmSync(malformedTarget, { force: true });
     fs.symlinkSync(outsideFile, malformedTarget);
-    expect(() => recordRedPhaseEvidence(tmpDir, 'unit', 1, dirtyGit)).toThrow(/symlink/i);
+    expect(() => recordRedPhaseEvidence(tmpDir, 'unit', 1, dirtyGit)).not.toThrow();
+    expect(fs.readFileSync(outsideFile, 'utf8')).toBe('{}');
     expect(() => checkRedGreenEvidenceForDirtyCode(tmpDir, dirtyGit)).toThrow(/symlink/i);
     fs.rmSync(malformedTarget, { force: true });
   });

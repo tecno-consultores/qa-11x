@@ -113,7 +113,7 @@ describe('Ola 0 Remediations — Active Bugs & Security Regression Suite', () =>
       expectRed: true,
       skipIfDocsOnly: true,
       execFileSyncFn: ((cmd: string, args?: readonly string[]) => {
-        if (cmd === 'git' && args?.includes('status')) return ' M README.md\n';
+        if (path.basename(cmd) === 'git' && args?.includes('status')) return ' M README.md\n';
         return '';
       }) as unknown as typeof execFileSync,
     });

@@ -13,6 +13,7 @@ import {
 } from '../types.js';
 import { reportDebugCatchError, sanitizeCommandSecrets } from '../utils/diagnosticFormatter.js';
 import { resolveSafeChildPath } from './github-fetcher.js';
+import { resolveFixedGitBinary } from './governanceDetector.js';
 
 export const QA_EVIDENCE_REL_PATH = '.agents/.qa-evidence.json';
 export const CERTIFY_STATE_REL_PATH = '.agents/.cache/certify_state.json';
@@ -152,7 +153,8 @@ function hashSingleCodeEntry(gitRoot: string, relFile: string): string {
 
 function readHeadCommitOrFallback(gitRoot: string, execFileSyncFn: typeof execFileSync): string {
   try {
-    const out = execFileSyncFn('git', ['rev-parse', '--verify', 'HEAD'], {
+    const gitBin = resolveFixedGitBinary() ?? 'git';
+    const out = execFileSyncFn(gitBin, ['rev-parse', '--verify', 'HEAD'], {
       cwd: gitRoot,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
@@ -171,6 +173,7 @@ export interface CodeStateFingerprint {
   hasDirtyCodeChanges: boolean;
   codeFiles: string[];
   fingerprint: string | null;
+  gitError?: string;
 }
 
 function collectChangedCodeFiles(rawLines: readonly string[]): string[] {
@@ -202,8 +205,9 @@ export function computeCodeStateFingerprint(
   }
 
   try {
+    const gitBin = resolveFixedGitBinary() ?? 'git';
     const raw = execFileSyncFn(
-      'git',
+      gitBin,
       ['-c', 'core.quotepath=false', 'status', '--porcelain', '-uall'],
       {
         cwd: gitRoot,
@@ -241,14 +245,16 @@ export function computeCodeStateFingerprint(
       fingerprint: hasher.digest('hex'),
     };
   } catch (err: unknown) {
-    // Git CLI unavailable or non-git workspace yields null fingerprint so gate reports SKIPPED
+    // Fail-closed inside a detected Git workspace when git status cannot execute
     reportDebugCatchError('qaEvidence.computeCodeStateFingerprint', err);
+    const detail = err instanceof Error ? err.message : String(err);
     return {
       isGitRepo: true,
       gitRoot,
-      hasDirtyCodeChanges: false,
-      codeFiles: [],
+      hasDirtyCodeChanges: true,
+      codeFiles: ['<git-status-error>'],
       fingerprint: null,
+      gitError: sanitizeCommandSecrets(detail),
     };
   }
 }
@@ -318,9 +324,22 @@ function readEvidenceDocument(evidencePath: string): QaEvidenceDocument {
 }
 
 function writeEvidenceAtomically(evidencePath: string, payload: string): void {
-  const tmpPath = `${evidencePath}.${process.pid}.${Date.now()}.tmp`;
-  fs.writeFileSync(tmpPath, payload, { encoding: 'utf8', mode: 0o600 });
-  fs.renameSync(tmpPath, evidencePath);
+  const nonce = crypto.randomBytes(6).toString('hex');
+  const tmpPath = `${evidencePath}.${process.pid}.${nonce}.tmp`;
+  try {
+    fs.writeFileSync(tmpPath, payload, { encoding: 'utf8', mode: 0o600, flag: 'wx' });
+    fs.renameSync(tmpPath, evidencePath);
+    safeChmodSync(evidencePath, 0o600);
+  } catch (err: unknown) {
+    try {
+      if (fs.existsSync(tmpPath)) {
+        fs.unlinkSync(tmpPath);
+      }
+    } catch {
+      // Best-effort cleanup of temp file
+    }
+    throw err;
+  }
 }
 
 export function recordRedPhaseEvidence(
@@ -336,8 +355,8 @@ export function recordRedPhaseEvidence(
   if (!state.gitRoot) {
     return;
   }
-  const evidencePath = resolveSafeEvidenceTarget(state.gitRoot, QA_EVIDENCE_REL_PATH);
   try {
+    const evidencePath = resolveSafeEvidenceTarget(state.gitRoot, QA_EVIDENCE_REL_PATH);
     fs.mkdirSync(path.dirname(evidencePath), { recursive: true });
     const doc = readEvidenceDocument(evidencePath);
     const headSha = readHeadCommitOrFallback(state.gitRoot, execFileSyncFn);
@@ -561,6 +580,15 @@ export function checkRedGreenEvidenceForDirtyCode(
   execFileSyncFn: typeof execFileSync = execFileSync
 ): LintEvidenceCheckResult {
   const state = computeCodeStateFingerprint(projectPath, execFileSyncFn);
+  if (state.gitError) {
+    return {
+      passed: false,
+      status: 'FAILED',
+      blockers: [
+        `No se pudo verificar el árbol Git para evidencia TDD RED→GREEN (fail-closed): ${state.gitError}`,
+      ],
+    };
+  }
   if (!state.gitRoot || !state.fingerprint) {
     return { passed: false, status: 'SKIPPED', blockers: [] };
   }
@@ -593,6 +621,15 @@ function checkStageEvidenceForDirtyCode(
   execFileSyncFn: typeof execFileSync = execFileSync
 ): LintEvidenceCheckResult {
   const state = computeCodeStateFingerprint(projectPath, execFileSyncFn);
+  if (state.gitError) {
+    return {
+      passed: false,
+      status: 'FAILED',
+      blockers: [
+        `No se pudo verificar el árbol Git para evidencia stage="${stage}" (fail-closed): ${state.gitError}`,
+      ],
+    };
+  }
   if (!state.gitRoot || !state.fingerprint) {
     return { passed: false, status: 'SKIPPED', blockers: [] };
   }
@@ -655,8 +692,10 @@ interface CertifySessionRecord {
   oscillations?: Record<string, number>;
 }
 
+const CERTIFY_STATE_SCHEMA_VERSION = 2 as const;
+
 interface CertifyStateDocument {
-  version: 1;
+  version: typeof CERTIFY_STATE_SCHEMA_VERSION;
   sessions: Record<string, CertifySessionRecord>;
 }
 
@@ -757,7 +796,8 @@ function runGitTrimmed(
   execFileSyncFn: typeof execFileSync
 ): string | null {
   try {
-    const raw = execFileSyncFn('git', args, {
+    const gitBin = resolveFixedGitBinary() ?? 'git';
+    const raw = execFileSyncFn(gitBin, args, {
       cwd,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
@@ -843,22 +883,22 @@ function normalizeSessionEntry(entry: unknown): CertifySessionRecord {
 function readCertifyStateDocument(root: string, relPath: string): { statePath: string; doc: CertifyStateDocument } {
   const statePath = resolveSafeEvidenceTarget(root, relPath);
   if (!fs.existsSync(statePath)) {
-    return { statePath, doc: { version: 1, sessions: {} } };
+    return { statePath, doc: { version: CERTIFY_STATE_SCHEMA_VERSION, sessions: {} } };
   }
   try {
     const parsed = JSON.parse(fs.readFileSync(statePath, 'utf8')) as { sessions?: unknown };
     if (!parsed || typeof parsed !== 'object' || !parsed.sessions || typeof parsed.sessions !== 'object' || Array.isArray(parsed.sessions)) {
-      return { statePath, doc: { version: 1, sessions: {} } };
+      return { statePath, doc: { version: CERTIFY_STATE_SCHEMA_VERSION, sessions: {} } };
     }
     const sessions: Record<string, CertifySessionRecord> = {};
     for (const [key, entry] of Object.entries(parsed.sessions as Record<string, unknown>)) {
       sessions[key] = normalizeSessionEntry(entry);
     }
-    return { statePath, doc: { version: 1, sessions } };
+    return { statePath, doc: { version: CERTIFY_STATE_SCHEMA_VERSION, sessions } };
   } catch (err: unknown) {
     // Corrupt circuit-breaker state resets cleanly rather than crashing gate evaluation
     reportDebugCatchError(`qaEvidence.readCertifyStateDocument(${statePath})`, err);
-    return { statePath, doc: { version: 1, sessions: {} } };
+    return { statePath, doc: { version: CERTIFY_STATE_SCHEMA_VERSION, sessions: {} } };
   }
 }
 
@@ -882,11 +922,7 @@ function writeCertifyStateDocument(root: string, relPath: string, doc: CertifySt
   const parent = path.dirname(statePath);
   fs.mkdirSync(parent, { recursive: true, mode: 0o700 });
   safeChmodSync(parent, 0o700);
-  fs.writeFileSync(statePath, `${JSON.stringify(doc, null, 2)}\n`, {
-    encoding: 'utf8',
-    mode: 0o600,
-  });
-  safeChmodSync(statePath, 0o600);
+  writeEvidenceAtomically(statePath, `${JSON.stringify(doc, null, 2)}\n`);
 }
 
 function countOscillations(historySets: ReadonlyArray<Set<string>>, fingerprint: string): number {

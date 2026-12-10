@@ -90,7 +90,7 @@
     "build": "rm -rf dist && tsc -p tsconfig.build.json",
     "prepublishOnly": "pnpm run build",
     "lint": "eslint \"src/**/*.ts\" \"tests/**/*.ts\" --max-warnings 0",
-    "typecheck": "NODE_OPTIONS=\"--max-old-space-size=4096\" tsc -p tsconfig.typecheck.json --noEmit",
+    "typecheck": "NODE_OPTIONS=\"--max-old-space-size=3072\" tsc -p tsconfig.typecheck.json --noEmit",
     "test:unit": "vitest run --coverage",
     "test:example": "node example/run-example-e2e.mjs",
     "test": "vitest run --coverage"

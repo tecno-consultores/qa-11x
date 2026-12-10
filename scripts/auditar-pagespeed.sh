@@ -34,6 +34,33 @@ if ! command -v docker >/dev/null 2>&1; then
   exit 1
 fi
 
+prev_is_output=0
+for psi_arg in "$@"; do
+  out_val=""
+  if [ "${prev_is_output}" -eq 1 ]; then
+    out_val="${psi_arg}"
+    prev_is_output=0
+  else
+    case "${psi_arg}" in
+      --output | -o)
+        prev_is_output=1
+        ;;
+      --output=* | -o=*)
+        out_val="${psi_arg#*=}"
+        ;;
+      -o?*)
+        out_val="${psi_arg#-o}"
+        ;;
+    esac
+  fi
+  if [[ "${out_val}" == /* ]]; then
+    echo "❌ [PSI-11X] --output ${out_val} usa ruta absoluta fuera del workspace; usa ruta relativa al workspace." >&2
+    exit 1
+  fi
+done
+
+PY_DOCKER_IMAGE="${QA_PYTHON_IMAGE:-sinfallas/base-python-uv:3.15@sha256:74c174a5e7f7eaa76a37f76e299ef0262e072e2c892b15fd4b4273c6f7a6175d}"
+
 exec docker run --rm --restart=no \
   --cap-drop=ALL \
   --cpus=1.0 --memory=512m --pids-limit=128 \
@@ -45,5 +72,5 @@ exec docker run --rm --restart=no \
   -e PSI_URL \
   -v "${REPO_ROOT}:/app" \
   -w /app \
-  sinfallas/base-python-uv:3.15@sha256:74c174a5e7f7eaa76a37f76e299ef0262e072e2c892b15fd4b4273c6f7a6175d \
+  "${PY_DOCKER_IMAGE}" \
   python3 "${TARGET_SCRIPT}" "$@"

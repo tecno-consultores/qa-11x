@@ -3,7 +3,7 @@
 # Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)
 # Verificador Clean-Room del tarball v3.19.0 de @sinfallas/mcp-qa-11x fuera del monorepo.
 
-LC_ALL=C
+export LC_ALL=C
 set -euo pipefail
 
 if [[ "${EUID}" -eq 0 ]] && [ ! -f /.dockerenv ]; then
@@ -40,6 +40,7 @@ for expected_entry in \
   "package/README.es.md" \
   "package/CHANGELOG.md" \
   "package/CHANGELOG.es.md" \
+  "package/tools-catalog.json" \
   "package/dist/index.js" \
   "package/dist/a2a/agentCard.js" \
   "package/dist/a2a/agentCard.d.ts"; do
@@ -199,7 +200,7 @@ if ! printf '%s\n' "${COMPLETION_ZSH}" | grep -q "#compdef mcp-qa-11x"; then
   exit 1
 fi
 
-HOME_DOCTOR_OUT="$(cd "${HOME_DIR}" && node "${BIN_JS}" doctor --offline)"
+HOME_DOCTOR_OUT="$(cd "${HOME_DIR}" && QA_OUTPUT_LANG="" LANG="" node "${BIN_JS}" doctor --offline --lang es)"
 if ! printf '%s\n' "${HOME_DOCTOR_OUT}" | grep -q "modo global \$HOME"; then
   echo "FAIL [doctor \$HOME] No activó modo global \$HOME al invocar desde \$HOME" >&2
   exit 1
@@ -287,6 +288,15 @@ node --input-type=module - "${RECON_JSON}" <<'EOF'
 import assert from 'node:assert/strict';
 const parsed = JSON.parse(process.argv[2]);
 assert.equal(parsed.dry_run, true);
+EOF
+
+UNINSTALL_JSON="$(node "${BIN_JS}" uninstall --scope project -p "${CERT_DIR}" --dry-run --json)"
+node --input-type=module - "${UNINSTALL_JSON}" <<'EOF'
+import assert from 'node:assert/strict';
+const parsed = JSON.parse(process.argv[2]);
+assert.equal(parsed.dry_run, true);
+assert.equal(parsed.scope, 'project');
+assert.ok(Array.isArray(parsed.items));
 EOF
 
 cat >"${WORK_DIR}/arch.calm.json" <<'EOF'

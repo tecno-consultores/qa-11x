@@ -2165,8 +2165,8 @@ describe('Tools and Resources Integration Suite', () => {
       const server = createMcpServer();
       expect(server).toBeDefined();
       const surface = getRegisteredServerSurface(server);
-      expect(surface?.toolNames.size).toBeGreaterThanOrEqual(19);
-      expect(surface?.resourceUris.size).toBeGreaterThanOrEqual(13);
+      expect(surface?.toolNames.size).toBe(20);
+      expect(surface?.resourceUris.size).toBe(13);
     });
 
     it('runs tools with default services when omitted', async () => {
@@ -2653,7 +2653,7 @@ describe('Tools and Resources Integration Suite', () => {
 
       // 4. Optional boolean defaults on server tools + attachPromptGuard idempotency + createConfiguredMcpServer + non-Error catch
       const defaultConfigured = createConfiguredMcpServer();
-      expect(defaultConfigured.counts.tools).toBeGreaterThanOrEqual(19);
+      expect(defaultConfigured.counts.tools).toBe(20);
 
       const guardedServer = createMcpServer({ fetcher, merger });
       attachPromptGuard(guardedServer, { taskGuard: new TaskStateGuard() });

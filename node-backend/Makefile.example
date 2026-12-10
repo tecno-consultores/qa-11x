@@ -1,4 +1,4 @@
-.PHONY: qa-lint qa-unit qa-contracts qa-ci certify qa-e2e qa-bdd qa-dast qa-mutation qa-sbom qa-stress qa-perf qa-chaos qa-observability qa-all clean-cache down-caches clean qa-clean
+.PHONY: qa-lint qa-unit qa-contracts qa-parity qa-integration qa-ci certify qa-e2e qa-bdd qa-dast qa-mutation qa-sbom qa-stress qa-perf qa-chaos qa-observability qa-all clean-cache down-caches clean qa-clean
 
 # Variables
 COMPOSE_FILE ?= docker-compose.qa.yml
@@ -23,6 +23,16 @@ qa-contracts:
 	@echo "🤝 Ejecutando Pruebas de Contrato Pact Zero-Infra (node --test)..."
 	@mkdir -p "$(PROJECT_DIR)/pacts"
 	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e PACT_OUTPUT_DIR=/app/pacts $(SERVICE_NAME) bash -euo pipefail -c 'node --test tests/contracts/*.test.ts'
+
+qa-parity:
+	@echo "🔄 [11X] Verificando paridad de esquema ORM/migraciones (Prisma/Drizzle/TypeORM) en Docker..."
+	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) bash -euo pipefail -c '$(PNPM_INSTALL_CMD) && if [ -f prisma/schema.prisma ]; then pnpm exec prisma validate; elif [ -f drizzle.config.ts ] || [ -f drizzle.config.js ]; then pnpm exec drizzle-kit check; else echo "ℹ️ [qa-parity] Microservicio Node sin ORM Prisma/Drizzle configurado (0 deriva)."; fi'
+
+qa-integration:
+	@echo "🐘 [11X] Ejecutando integración efímera con PostgreSQL 17 RLS + KeyDB (--profile integration)..."
+	@bash -c 'trap "docker compose --project-directory \"$(PROJECT_DIR)\" -f \"$(COMPOSE_FILE)\" --profile integration down -v --remove-orphans >/dev/null 2>&1 || true" EXIT; \
+		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" --profile integration up -d --wait --wait-timeout 60 postgres keydb && \
+		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" -e DATABASE_URL="postgresql://app_runtime_user:app_password@postgres:5432/qa_db" -e REDIS_URL="redis://keydb:6379/0" $(SERVICE_NAME) bash -euo pipefail -c "$(PNPM_INSTALL_CMD) && pnpm run test:coverage"'
 
 qa-ci: qa-lint qa-unit qa-contracts
 	@echo "✅ [11X] Paridad Pre-Push 1:1 con CI (lint + unit + contracts) certificada."

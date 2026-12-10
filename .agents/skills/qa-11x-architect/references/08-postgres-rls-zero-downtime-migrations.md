@@ -103,6 +103,8 @@ import hmac
 import json
 import os
 import re
+import uuid
+from datetime import UTC, datetime
 from typing import Any
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -147,9 +149,13 @@ async def write_audit_log(
         )
         prev_hash = row.scalar_one_or_none() or GENESIS_HASH
 
+    record_id = uuid.uuid4()
+    created_at = datetime.now(UTC)
     # Strict JSON serialization WITHOUT default=str (catches unserialized Decimal/UUID early)
     canonical_payload = json.dumps(
         {
+            "id": str(record_id),
+            "created_at": created_at.isoformat(),
             "tenant_id": str(tenant_id),
             "actor_username": clean_actor,
             "resource_display_name": clean_resource,
@@ -165,6 +171,8 @@ async def write_audit_log(
     record_hash = hmac.new(hmac_key, canonical_payload, hashlib.sha256).hexdigest()
 
     entry = AuditLog(
+        id=record_id,
+        created_at=created_at,
         tenant_id=tenant_id,
         actor_username=clean_actor,
         action=action,
@@ -231,7 +239,7 @@ WHERE n.nspname = 'public'
 - **PostgreSQL 15–17+ RLS Views (`QA-PG17-RLS` / `VIBE-RLS-002`):** Every multi-tenant `CREATE [OR REPLACE] VIEW` (excluding `MATERIALIZED` / `TEMP` views) MUST declare `WITH (security_invoker = true)` so queries evaluate RLS policies as the calling `NOBYPASSRLS` role rather than the view owner.
 
 - [ ] Does every new/modified ORM model have a matching migration verified against a real `postgres:17-alpine` container (`run_ephemeral_qa(stage="integration")`)?
-- [ ] Does `docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$(pwd):/app:ro" -w /app sinfallas/base-python-uv:3.15 python3 .agents/scripts/verify_alembic_orm_parity.py` pass with 0 drift and `revision <= 32` chars?
+- [ ] Does `docker run --rm --restart=no --network none --cap-drop=ALL --security-opt=no-new-privileges:true -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$(pwd):/app:ro" -w /app sinfallas/base-python-uv:3.15 python3 .agents/scripts/verify_alembic_orm_parity.py` pass with 0 drift and `revision <= 32` chars?
 - [ ] Do all multi-tenant tables assert `relrowsecurity = true` AND `relforcerowsecurity = true` via `pg_class` + `pg_namespace`?
 - [ ] Do `MockDbSession` unit tests validate `JSONB` columns via `json.dumps()` without `default=str`, populate native `asyncpg` types (`Decimal`, `IPv4Address`/`IPv6Address`, `UUID`, UTC `datetime`, `bytes`), and cover manual JSON exports against live PG17?
 - [ ] Do non-unique `.scalar_one_or_none()` / `.one_or_none()` queries either enforce a real `UNIQUE` constraint or apply deterministic `.order_by(..., Model.id.desc()).limit(1)` backed by a live PG17 `>= 2`-row integration test (`QA-DB-CARDINALITY-01`)?

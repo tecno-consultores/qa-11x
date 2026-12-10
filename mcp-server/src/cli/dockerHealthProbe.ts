@@ -33,6 +33,7 @@ export interface DockerHealthProbeDeps {
   readonly nmConfDir?: string;
   readonly meminfoPath?: string;
   readonly thermalBaseDir?: string;
+  readonly lang?: 'en' | 'es';
 }
 
 function probeRestartingNames(execSyncFn: typeof execFileSync): string[] {
@@ -94,37 +95,62 @@ function checkNetworkManagerDockerRule(platform: NodeJS.Platform, nmConfDir: str
   }
 }
 
+function localizeHealthMsg(isEn: boolean, en: string, es: string): string {
+  return isEn ? en : es;
+}
+
 function buildHealthWarnings(input: {
   restarting: readonly string[];
   orphanNets: number;
   nmUnmanagedOk: boolean | null;
   maxTempC: number | null;
   availMemPct: number | null;
+  isEn: boolean;
 }): string[] {
   const warnings: string[] = [];
   if (input.restarting.length > 0) {
     warnings.push(
-      `Contenedores en CrashLoop (status=restarting): ${input.restarting.join(', ')}. Ejecuta docker update --restart=no <ID> && docker rm -fv <ID>.`
+      localizeHealthMsg(
+        input.isEn,
+        `CrashLoop containers (status=restarting): ${input.restarting.join(', ')}. Run docker update --restart=no <ID> && docker rm -fv <ID>.`,
+        `Contenedores en CrashLoop (status=restarting): ${input.restarting.join(', ')}. Ejecuta docker update --restart=no <ID> && docker rm -fv <ID>.`
+      )
     );
   }
   if (input.orphanNets >= 5) {
     warnings.push(
-      `Detectadas ${input.orphanNets} redes bridge personalizadas en Docker (poda segura recomendada: docker network prune -f).`
+      localizeHealthMsg(
+        input.isEn,
+        `Detected ${input.orphanNets} custom Docker bridge networks (safe prune recommended: docker network prune -f).`,
+        `Detectadas ${input.orphanNets} redes bridge personalizadas en Docker (poda segura recomendada: docker network prune -f).`
+      )
     );
   }
   if (input.nmUnmanagedOk === false) {
     warnings.push(
-      'NetworkManager activo sin regla unmanaged-devices para veth*/br-* (/etc/NetworkManager/conf.d/99-unmanaged-docker.conf); riesgo de picos CPU/Tailscale.'
+      localizeHealthMsg(
+        input.isEn,
+        'NetworkManager active without unmanaged-devices rule for veth*/br-* (/etc/NetworkManager/conf.d/99-unmanaged-docker.conf); CPU/Tailscale spike risk.',
+        'NetworkManager activo sin regla unmanaged-devices para veth*/br-* (/etc/NetworkManager/conf.d/99-unmanaged-docker.conf); riesgo de picos CPU/Tailscale.'
+      )
     );
   }
   if (input.maxTempC !== null && input.maxTempC >= WARN_TEMP_C) {
     warnings.push(
-      `Temperatura de host elevada (${input.maxTempC}°C >= ${WARN_TEMP_C}°C); evita lanzar suites Docker pesadas en paralelo.`
+      localizeHealthMsg(
+        input.isEn,
+        `Elevated host temperature (${input.maxTempC}°C >= ${WARN_TEMP_C}°C); avoid running heavy Docker suites in parallel.`,
+        `Temperatura de host elevada (${input.maxTempC}°C >= ${WARN_TEMP_C}°C); evita lanzar suites Docker pesadas en paralelo.`
+      )
     );
   }
   if (input.availMemPct !== null && input.availMemPct < WARN_MIN_MEM_PCT) {
     warnings.push(
-      `RAM disponible baja (${input.availMemPct}% < ${WARN_MIN_MEM_PCT}%); cierra contenedores o procesos antes de ejecutar QA.`
+      localizeHealthMsg(
+        input.isEn,
+        `Low available RAM (${input.availMemPct}% < ${WARN_MIN_MEM_PCT}%); close idle containers/processes before running QA.`,
+        `RAM disponible baja (${input.availMemPct}% < ${WARN_MIN_MEM_PCT}%); cierra contenedores o procesos antes de ejecutar QA.`
+      )
     );
   }
   return warnings;
@@ -149,6 +175,7 @@ export function probeDockerHostHealth(deps: DockerHealthProbeDeps = {}): DockerH
     nmUnmanagedOk,
     maxTempC,
     availMemPct,
+    isEn: deps.lang === 'en',
   });
   return {
     restarting_containers: restarting,

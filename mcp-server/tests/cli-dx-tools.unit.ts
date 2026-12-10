@@ -132,14 +132,14 @@ describe('DX CLI Subcommands: blast-radius, mcp-config & completion (QA-11X)', (
       writeFile(path.join(projDir, 'src', 'caller.ts'), 'import { computeTax } from "./target";\nexport const x = computeTax(1);\n');
       writeFile(path.join(projDir, 'tests', 'caller.unit.ts'), 'import { computeTax } from "../src/target";\ncomputeTax(1);\n');
 
-      // 1. Missing graph + --auto-build returning false
+      // 1. Missing graph + --auto-build returning false -> fail-closed FULL_11X (R-048)
       const failBuild = await runBlastRadiusCli(['computeTax', '--auto-build', '-p', projDir], {
         cwd: tmpRoot,
         graphBuilder: vi.fn().mockResolvedValue(false),
       });
       expect(failBuild.exitCode).toBe(0);
       expect(failBuild.output).toContain('ast_graph=missing');
-      expect(failBuild.output).toContain('path=MICRO_CHANGE');
+      expect(failBuild.output).toContain('path=FULL_11X');
 
       // 2. --auto-build creating graphify-out/graph.json + MICRO_CHANGE text assertions
       const builderSuccess = vi.fn().mockImplementation((targetDir: string) => {
@@ -167,6 +167,7 @@ describe('DX CLI Subcommands: blast-radius, mcp-config & completion (QA-11X)', (
       expect(rebuiltRes.exitCode).toBe(0);
       expect(builderSuccess).toHaveBeenCalledTimes(1);
       expect(rebuiltRes.output).toContain('ast_graph=detected');
+      expect(rebuiltRes.output).toContain('path=MICRO_CHANGE');
       expect(rebuiltRes.output).toContain('📦 dependents:');
       expect(rebuiltRes.output).toContain('🧪 tests:');
 
@@ -251,6 +252,25 @@ describe('DX CLI Subcommands: blast-radius, mcp-config & completion (QA-11X)', (
       runGit(projDir, ['add', '.']);
       runGit(projDir, ['commit', '-m', 'small utility helper']);
 
+      // Without AST graph, even a 1-file code diff fails closed to FULL_11X (R-048)
+      const noGraphMicroRes = await runBlastRadiusCli(['--changed-since', 'HEAD~1', '--json'], { cwd: projDir });
+      expect(noGraphMicroRes.exitCode).toBe(0);
+      const noGraphMicroJson = JSON.parse(noGraphMicroRes.output) as {
+        target_symbol: string;
+        recommended_path: BlastRoutingPath;
+      };
+      expect(noGraphMicroJson.target_symbol).toBe('');
+      expect(noGraphMicroJson.recommended_path).toBe('FULL_11X');
+
+      // With AST graph present, a 1-file low-impact diff routes to MICRO_CHANGE
+      writeFile(
+        path.join(projDir, 'graphify-out', 'graph.json'),
+        JSON.stringify({
+          directed: true,
+          nodes: [{ id: 'src/utils/math.ts::add', label: 'add', source_file: 'src/utils/math.ts', source_location: '1' }],
+          links: [],
+        })
+      );
       const microRes = await runBlastRadiusCli(['--changed-since', 'HEAD~1', '--json'], { cwd: projDir });
       expect(microRes.exitCode).toBe(0);
       const microJson = JSON.parse(microRes.output) as {
@@ -720,6 +740,7 @@ describe('DX CLI Subcommands: blast-radius, mcp-config & completion (QA-11X)', (
         'blast-radius',
         'mcp-config',
         'completion',
+        'uninstall',
         'init-agents-md',
         'version',
         'help',

@@ -88,7 +88,8 @@ function hardenMakefileLine(line: string, changes: string[]): string {
   return updated;
 }
 
-const MAKE_VAR_ASSIGN_RE = /^([A-Za-z_]\w*)\s*(?:\?=|:=|\+=|=)/;
+const MAKE_VAR_ASSIGN_RE = /^([A-Za-z_]\w*)\s*(?:\?=|::=|:=|\+=|=)/;
+const MAKE_TARGET_HEADER_RE = /^([a-zA-Z0-9_.-]+):(?!:?=)/;
 
 function collectExistingMakeVars(lines: readonly string[]): Set<string> {
   const vars = new Set<string>();
@@ -108,7 +109,7 @@ function extractMissingHeaderMakeVars(
 ): string[] {
   const missingLines: string[] = [];
   for (const line of exampleText.split('\n')) {
-    const targetMatch = /^([a-zA-Z0-9_.-]+):(?!=)/.exec(line);
+    const targetMatch = MAKE_TARGET_HEADER_RE.exec(line);
     if (targetMatch?.[1] && targetMatch[1] !== '.PHONY') {
       break;
     }
@@ -144,14 +145,14 @@ export function mergeMakefileContent(
   const existingVars = collectExistingMakeVars(targetLines);
 
   for (const line of targetLines) {
-    const targetMatch = /^([a-zA-Z0-9_.-]+):(?!=)/.exec(line);
+    const targetMatch = MAKE_TARGET_HEADER_RE.exec(line);
     if (targetMatch && targetMatch[1] !== undefined) {
       existingTargets.add(targetMatch[1]);
     }
   }
 
   const missingHeaderVars = extractMissingHeaderMakeVars(normalizedExample, existingVars, changes);
-  const exampleBlocks = normalizedExample.split(/\n(?=[a-zA-Z0-9_.-]+:(?!=))/);
+  const exampleBlocks = normalizedExample.split(/\n(?=[a-zA-Z0-9_.-]+:(?!:?=))/);
   let appendedBlocks = '';
 
   if (missingHeaderVars.length > 0) {
@@ -159,20 +160,24 @@ export function mergeMakefileContent(
   }
 
   for (const block of exampleBlocks) {
-    const targetMatch = /^([a-zA-Z0-9_.-]+):(?!=)/.exec(block.trim());
+    const targetMatch = MAKE_TARGET_HEADER_RE.exec(block.trim());
     if (targetMatch && targetMatch[1] !== undefined) {
       const targetName = targetMatch[1];
       if (!existingTargets.has(targetName)) {
-        appendedBlocks += `\n# --- Añadido por QA 11X Blueprints ---\n${block.trim()}\n`;
+        const hardenedBlock = block
+          .trim()
+          .split('\n')
+          .map((line) => hardenMakefileLine(line, changes))
+          .join('\n');
+        appendedBlocks += `\n# --- Añadido por QA 11X Blueprints ---\n${hardenedBlock}\n`;
         changes.push(`Añadido target Makefile: "${targetName}"`);
       }
     }
   }
 
   const mergedText = normalizedTarget.trimEnd() + (appendedBlocks ? '\n' + appendedBlocks : '\n');
-  const hardenedLines = mergedText.split('\n').map((line) => hardenMakefileLine(line, changes));
 
-  return { merged: hardenedLines.join('\n'), changes };
+  return { merged: mergedText, changes };
 }
 
 /**

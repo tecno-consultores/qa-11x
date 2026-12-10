@@ -20,14 +20,14 @@ import { buildSemanticDiffBundle } from '../utils/diff-bundle.js';
 import { reportDebugCatchError } from '../utils/diagnosticFormatter.js';
 import { collectGitArchSignals } from '../utils/git-signals.js';
 import { CANONICAL_IGNORED_DIRS } from '../utils/ignoredDirs.js';
+import { PINNED_BASE_IMAGES } from '../utils/stackRegistry.js';
 import {
   acquireDockerSlotLock,
   runPreFlightDockerGuards,
   type DockerGuardrailDeps,
 } from './ephemeral-runner/dockerGuardrails.js';
 
-export const GRAPHIFY_DOCKER_IMAGE =
-  'sinfallas/remote-graphify@sha256:25519c837d7a772de97928565ea9765ad3b87230a7c2d5160dc3f87e6065692c';
+export const GRAPHIFY_DOCKER_IMAGE = PINNED_BASE_IMAGES.remoteGraphify;
 
 export interface GraphifyBuilderOptions {
   execFileFn?: typeof execFile;
@@ -162,18 +162,34 @@ const SECURITY_BLAST_KEYWORDS = [
 ] as const;
 const VALID_EXTENSIONS = new Set([
   '.ts',
+  '.mts',
+  '.cts',
   '.js',
+  '.mjs',
+  '.cjs',
   '.py',
   '.vue',
+  '.svelte',
   '.tsx',
   '.jsx',
   '.php',
+  '.go',
+  '.rs',
+  '.java',
+  '.kt',
+  '.cs',
+  '.dart',
   '.sh',
   '.bats',
   '.feature',
 ]);
 
-const EXISTING_TEST_FILE_RE = /(\.(unit|spec|test|e2e)\.|(^|\/)test_[^/]+\.py$|\.(feature|bats)$)/;
+const EXISTING_TEST_PRIMARY_RE = /(?:\.(?:unit|spec|test|e2e)\.)|(?:(?:^|\/)test_[^/]+\.py$)/;
+const EXISTING_TEST_POLYGLOT_RE = /(?:_test\.(?:go|rs|dart)|Tests?\.(?:cs|java|kt)|\.(?:feature|bats))$/;
+const EXISTING_TEST_FILE_RE = {
+  test: (filePath: string): boolean =>
+    EXISTING_TEST_PRIMARY_RE.test(filePath) || EXISTING_TEST_POLYGLOT_RE.test(filePath),
+};
 const QA_TEST_SYNC_REMINDER =
   ' QA-TEST-SYNC-01: audita, actualiza y re-ejecuta todas las pruebas preexistentes afectadas (suggested_tests_to_run / *.feature / *.bats).';
 

@@ -232,15 +232,20 @@ function checkGenericCommandAndDeserialization(line: string, relPath: string, li
       remediation: 'Eliminar el uso de eval() en favor de análisis o mapeo de diccionarios deterministas.',
     };
   }
-  if (/\bnew\s+Function\s*\(/.test(line) || /\bchild_process\s*\.\s*exec\s*\(/.test(line)) {
+  if (
+    /\bnew\s+Function\s*\(/.test(line) ||
+    /\bchild_process\s*\.\s*exec(?:Sync)?\s*\(/.test(line) ||
+    /(?:^|[^\w$.])execSync\s*\(/.test(line) ||
+    /\bspawn(?:Sync)?\s*\([^)]*\bshell\s*:\s*true\b/.test(line)
+  ) {
     return {
       rule_id: 'SEC-03',
       severity: 'CRITICAL',
       stig_owasp_ref: APSC_DV_002510_REF,
       file: relPath,
       line: lineNum,
-      message: 'Uso de ejecución dinámica insegura (new Function / child_process.exec) detectado.',
-      remediation: 'Evitar new Function() y reemplazar child_process.exec() por execFile/spawn sin shell.',
+      message: 'Uso de ejecución dinámica insegura (new Function / exec / execSync / spawn shell:true) detectado.',
+      remediation: 'Evitar new Function(), exec/execSync y spawn({ shell: true }); usar execFile/spawn sin shell.',
     };
   }
   return null;
@@ -255,6 +260,7 @@ const SEC03_EXTS = [
   '.js',
   '.jsx',
   '.mjs',
+  '.cjs',
   '.php',
   '.java',
   '.kt',
@@ -989,7 +995,19 @@ const SEC06_PROTO_PATTERNS: readonly RegExp[] = [
 const SEC06_BYPASS_TRUST_RE = /\bbypassSecurityTrust(?:Html|Script|Style|Url|ResourceUrl)\s*\(/g;
 const SEC06_SANITIZER_RE = /\b(?:escapeHtml|DOMPurify|(?!sanitizer)sanitize\w*)\b/;
 const SEC06_HTML_SINK_MARKERS = ['v-html', '{@html', 'innerHTML', 'dangerouslySetInnerHTML'] as const;
-const SEC06_TARGET_EXTS = new Set(['.vue', '.svelte', '.tsx', '.jsx', '.ts', '.js', '.html']);
+const SEC06_TARGET_EXTS = new Set([
+  '.vue',
+  '.svelte',
+  '.tsx',
+  '.jsx',
+  '.ts',
+  '.mts',
+  '.cts',
+  '.js',
+  '.mjs',
+  '.cjs',
+  '.html',
+]);
 const SEC06_BYPASS_LOOKAHEAD = 8;
 
 interface TplFrame {
@@ -1246,18 +1264,20 @@ export function checkSec06XssPrototypePollution(relPath: string, lines: string[]
 }
 
 const SEC07_FASTAPI_SCAN_WINDOW = 30;
-const SEC07_DOCS_KWARG_RE = /\b(?:docs_url|openapi_url)\s*=\s*([^\n#]+)/g;
 const SEC07_LITERAL_NONE_RE = /^None\b/;
 const SEC07_FALSE_GUARDED_NONE_RE = /^None\s+if\s+(?:False|0)\b/;
 const SEC07_TAUTOLOGICAL_IF_TRUE_RE = /\bif\s+(?:True|1)\s+else\b/;
 const SEC07_TRAILING_ELSE_NONE_RE = /\belse\s+None$/;
+
+const SEC07_OPENAPI_KWARG_RE = /\bopenapi_url\s*=\s*([^\n#]+)/g;
 
 function stripSec07TrailingDelims(rawExpr: string): string {
   let end = rawExpr.length;
   while (end > 0 && ',) \t\r'.includes(rawExpr.charAt(end - 1))) {
     end -= 1;
   }
-  return rawExpr.slice(0, end).trimStart();
+  const trimmed = rawExpr.slice(0, end).trimStart();
+  return trimmed.startsWith('(') ? trimmed.slice(1).trimStart() : trimmed;
 }
 
 function isSafeSec07DocsExpr(rawExpr: string): boolean {
@@ -1277,13 +1297,13 @@ function hasSafeFastApiDocsControl(lines: readonly string[], startIndex: number)
     .slice(startIndex, startIndex + SEC07_FASTAPI_SCAN_WINDOW)
     .filter((ln) => !ln.trimStart().startsWith('#'))
     .join('\n');
-  SEC07_DOCS_KWARG_RE.lastIndex = 0;
-  let match = SEC07_DOCS_KWARG_RE.exec(slice);
+  SEC07_OPENAPI_KWARG_RE.lastIndex = 0;
+  let match = SEC07_OPENAPI_KWARG_RE.exec(slice);
   while (match !== null) {
     if (isSafeSec07DocsExpr(pickAt(match, 1))) {
       return true;
     }
-    match = SEC07_DOCS_KWARG_RE.exec(slice);
+    match = SEC07_OPENAPI_KWARG_RE.exec(slice);
   }
   return false;
 }
@@ -1386,6 +1406,19 @@ function checkSpringPropsActuator(relPath: string, lines: readonly string[]): Se
   return findings;
 }
 
+function collectYamlIndentedBlock(lines: readonly string[], startIdx: number, baseIndent: number): string {
+  const collected: string[] = [];
+  for (let j = startIdx + 1; j < lines.length; j += 1) {
+    const ln = pickAt(lines, j);
+    const t = ln.trim();
+    if (!t || t.startsWith('#')) continue;
+    const ind = ln.length - ln.trimStart().length;
+    if (ind <= baseIndent && !t.startsWith('-')) break;
+    collected.push(t);
+  }
+  return collected.join(' ');
+}
+
 function checkSpringYamlActuator(relPath: string, lines: readonly string[]): SecurityFinding[] {
   const fullText = lines.join('\n');
   if (!fullText.includes('management:') || !fullText.includes('exposure:')) {
@@ -1398,7 +1431,8 @@ function checkSpringYamlActuator(relPath: string, lines: readonly string[]): Sec
     const colonIdx = trimmed.indexOf(':');
     if (colonIdx === -1 || trimmed.slice(0, colonIdx).trim() !== 'include') continue;
     const val = trimmed.slice(colonIdx + 1).trim();
-    const preview = val.length > 0 ? val : lines.slice(i + 1, i + 6).join(' ');
+    const baseIndent = line.length - line.trimStart().length;
+    const preview = val.length > 0 ? val : collectYamlIndentedBlock(lines, i, baseIndent);
     if (SPRING_DANGEROUS_ACTUATOR_RE.test(preview)) {
       findings.push(buildSpringActuatorFinding(relPath, i + 1));
     }
@@ -1518,7 +1552,7 @@ const SEC10_TOKEN_RES: readonly RegExp[] = [
 ];
 
 const SEC10_ASSIGNED_SECRET_RE =
-  /(?:password|passwd|secret_key|api[-_]?key)\s*[:=]\s*["']([a-z0-9!@#$%^&*()_+-]{8,})["']/i;
+  /(?:password|passwd|secret_key|api[-_]?key)\s*[:=]\s*["']([a-z0-9!@#$%^&*()_+\-./=]{8,})["']/i;
 const SEC10_ENV_KEY_MARKERS = ['PASSWORD', 'PASSWD', 'SECRET', 'API_KEY', 'TOKEN'] as const;
 const SEC10_ENV_KEY_RE = /^[A-Z0-9_]{3,80}$/;
 

@@ -222,7 +222,7 @@ export function registerExtensionResources(
       return toSingleResourceResult(
         uri,
         await readRemoteOrEmbeddedStackBlueprint(resources, 'mobile-appium', lang, () =>
-          readMobileAppiumBlueprint(undefined, lang)
+          readMobileAppiumBlueprint(undefined, lang, getHints())
         )
       );
     }
@@ -240,7 +240,7 @@ export function registerExtensionResources(
       return toSingleResourceResult(
         uri,
         await readRemoteOrEmbeddedStackBlueprint(resources, 'vibe-rescue', lang, () =>
-          readVibeRescueBlueprint(undefined, lang)
+          readVibeRescueBlueprint(undefined, lang, getHints())
         )
       );
     }

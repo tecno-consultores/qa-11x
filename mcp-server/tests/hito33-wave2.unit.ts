@@ -6,6 +6,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { resolveGitBinary } from './helpers/testEnvGuards.js';
 import {
   ALL_GOVERNANCE_FILE_IDS,
   defaultGitCollaborationProbe,
@@ -139,7 +140,7 @@ describe('Milestone 33 Wave 2 — Non-Destructive Governance Detection, Dynamic 
     expect(isGovernanceOnboardingNeeded(false, declinedRes)).toBe(true);
 
     // 4. Real git repo with remote + commit exercises defaultGitCollaborationProbe
-    const gitBin = '/usr/bin/git';
+    const gitBin = resolveGitBinary();
     const gitRepo = path.join(tmpDir, 'real-git');
     writeFile(gitRepo, 'README.md', '# Demo\n');
     execFileSync(gitBin, ['init', '-q', '-b', 'main'], { cwd: gitRepo });
@@ -183,7 +184,7 @@ describe('Milestone 33 Wave 2 — Non-Destructive Governance Detection, Dynamic 
     writeFile(pyProj, 'app/api/main.py', 'x = 1\n');
     writeFile(pyProj, 'app/domain/model.py', 'y = 2\n');
     writeFile(pyProj, 'app/infra/repo.py', 'z = 3\n');
-    const gitBin = '/usr/bin/git';
+    const gitBin = resolveGitBinary();
     execFileSync(gitBin, ['init', '-q', '-b', 'main'], { cwd: pyProj });
     execFileSync(gitBin, ['remote', 'add', 'origin', 'git@github.com:tecno-team/mi-servicio.git'], {
       cwd: pyProj,
@@ -594,7 +595,7 @@ describe('Milestone 33 Wave 2 — Non-Destructive Governance Detection, Dynamic 
     expect(resolveFixedGitBinary(['/nonexistent/qa11x-git-bin'])).toBeNull();
     const noOriginGit = path.join(tmpDir, 'git-no-origin');
     fs.mkdirSync(noOriginGit, { recursive: true });
-    execFileSync('/usr/bin/git', ['init', '-q', '-b', 'main'], { cwd: noOriginGit });
+    execFileSync(resolveGitBinary(), ['init', '-q', '-b', 'main'], { cwd: noOriginGit });
     expect(defaultGitCollaborationProbe(noOriginGit, null)).toEqual({
       hasRemote: false,
       distinctAuthorCount: 0,

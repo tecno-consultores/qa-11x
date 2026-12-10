@@ -22,7 +22,6 @@ services:
       COVERAGE_FILE: '/tmp/.coverage'
       UV_CACHE_DIR: /tmp/uv-cache
       RUFF_CACHE_DIR: /tmp/ruff-cache
-      DEEPEVAL_TELEMETRY_OPT_OUT: 'YES'
       PYTHONPATH: /app
     volumes:
       - .:/app
@@ -30,7 +29,3 @@ services:
     security_opt:
       - no-new-privileges:true
     command: bash -c "echo 'Contenedor QA Vibe-Rescue listo (Regla Cero, non-root). Usa docker compose -f docker-compose.qa.yml run --rm -T qa-vibe-rescue [comando]'; sleep infinity"
-
-networks:
-  default:
-    driver: bridge

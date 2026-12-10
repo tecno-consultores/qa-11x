@@ -147,15 +147,25 @@ const MANAGED_API_HEADERS: ReadonlySet<string> = new Set([
   'idempotency-key',
 ]);
 
+const FORBIDDEN_HEADER_KEYS: ReadonlySet<string> = new Set([
+  '__proto__',
+  'constructor',
+  'prototype',
+]);
+
+function shouldCopyHeader(key: string): boolean {
+  return !FORBIDDEN_HEADER_KEYS.has(key) && !MANAGED_API_HEADERS.has(key.toLowerCase());
+}
+
 function copyUnmanagedHeaders(
   headers: Readonly<Record<string, string>> | undefined,
 ): Record<string, string> {
-  const copied: Record<string, string> = {};
+  const copied = Object.create(null) as Record<string, string>;
   if (!headers) {
     return copied;
   }
   for (const [key, value] of Object.entries(headers)) {
-    if (!MANAGED_API_HEADERS.has(key.toLowerCase())) {
+    if (shouldCopyHeader(key)) {
       copied[key] = value;
     }
   }
@@ -237,7 +247,7 @@ export class CallAnApi implements Ability {
   inspectBatchResponse(
     response: ApiResponsePayload<BatchExecutionEnvelope>,
   ): BatchInspectionSummary {
-    const items = response.data.results;
+    const items = readBatchItems(response);
     const succeededIds: string[] = [];
     const failedIds: string[] = [];
     for (const item of items) {
@@ -253,6 +263,13 @@ export class CallAnApi implements Ability {
       allSucceeded,
     };
   }
+}
+
+function readBatchItems(
+  response: ApiResponsePayload<BatchExecutionEnvelope>,
+): readonly BatchItemResult[] {
+  const data = response.data as Partial<BatchExecutionEnvelope> | null | undefined;
+  return data && Array.isArray(data.results) ? data.results : [];
 }
 
 export interface PiniaStoreInspectorPort {
@@ -451,16 +468,27 @@ function splitPathAndHash(rawPath: string): readonly [string, string] {
   return [rawPath.slice(0, hashIndex), rawPath.slice(hashIndex)];
 }
 
-function appendRefreshQueryParam(rawPath: string): string {
-  const [pathAndQuery, hashFragment] = splitPathAndHash(rawPath);
-  if (
+function hasRefreshParam(pathAndQuery: string, hashFragment: string): boolean {
+  return (
     /[?&]refresh=true(?:&|#|$)/.test(pathAndQuery) ||
     /[?&]refresh=true(?:&|$)/.test(hashFragment)
-  ) {
+  );
+}
+
+function appendQueryFlag(segment: string): string {
+  const separator = segment.includes('?') ? '&' : '?';
+  return `${segment}${separator}refresh=true`;
+}
+
+function appendRefreshQueryParam(rawPath: string): string {
+  const [pathAndQuery, hashFragment] = splitPathAndHash(rawPath);
+  if (hasRefreshParam(pathAndQuery, hashFragment)) {
     return rawPath;
   }
-  const separator = pathAndQuery.includes('?') ? '&' : '?';
-  return `${pathAndQuery}${separator}refresh=true${hashFragment}`;
+  if (hashFragment.startsWith('#/')) {
+    return `${pathAndQuery}${appendQueryFlag(hashFragment)}`;
+  }
+  return `${appendQueryFlag(pathAndQuery)}${hashFragment}`;
 }
 
 export function ClickSemantic(locator: SemanticLocator, targetLabel?: string): Interaction {

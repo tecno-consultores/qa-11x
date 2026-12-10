@@ -101,10 +101,16 @@ function cleanSingleProjectTarget(
     return { category: spec.category, target: absPath, status: 'not_found' };
   }
   const existing = fs.readFileSync(absPath, UTF8);
-  const res = removeDelimitedSection(existing, {
+  let res = removeDelimitedSection(existing, {
     startMarker: spec.startMarker,
     endMarker: spec.endMarker,
   });
+  if (!res.removed && spec.category === 'project-bridge') {
+    res = removeDelimitedSection(existing, {
+      startMarker: CONNECTOR_START_MARKER,
+      endMarker: CONNECTOR_END_MARKER,
+    });
+  }
   if (!res.removed) {
     return { category: spec.category, target: absPath, status: 'unchanged' };
   }

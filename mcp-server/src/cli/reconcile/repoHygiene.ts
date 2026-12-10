@@ -55,8 +55,13 @@ export function assertNoSymlinkSegmentsFromRoot(
   targetPath: string,
   label: string
 ): fs.Stats | undefined {
-  const rel = path.relative(rootDir, targetPath);
-  let cur = rootDir;
+  const resolvedRoot = path.resolve(rootDir);
+  const resolvedTarget = path.resolve(targetPath);
+  const rel = path.relative(resolvedRoot, resolvedTarget);
+  if (rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) {
+    throw new Error(`Ruta fuera de la raíz del proyecto rechazada en ${label}: ${targetPath}`);
+  }
+  let cur = resolvedRoot;
   let lastStat: fs.Stats | undefined;
   for (const segment of rel.split(path.sep).filter(Boolean)) {
     cur = path.join(cur, segment);
@@ -200,14 +205,19 @@ function collectProjectBridgeTargets(): BridgeTargetInfo[] {
   return targets;
 }
 
+function hasOrderedMarkerPair(content: string, start: string, end: string): boolean {
+  const startIdx = content.indexOf(start);
+  return startIdx !== -1 && content.indexOf(end, startIdx + start.length) !== -1;
+}
+
 function detectBridgeMarkerPair(content: string): { start: string; end: string } | null {
-  if (content.includes(BRIDGE_START_MARKER) && content.includes(BRIDGE_END_MARKER)) {
+  if (hasOrderedMarkerPair(content, BRIDGE_START_MARKER, BRIDGE_END_MARKER)) {
     return { start: BRIDGE_START_MARKER, end: BRIDGE_END_MARKER };
   }
-  if (content.includes(AIDER_BRIDGE_START) && content.includes(AIDER_BRIDGE_END)) {
+  if (hasOrderedMarkerPair(content, AIDER_BRIDGE_START, AIDER_BRIDGE_END)) {
     return { start: AIDER_BRIDGE_START, end: AIDER_BRIDGE_END };
   }
-  if (content.includes(CONNECTOR_START_MARKER) && content.includes(CONNECTOR_END_MARKER)) {
+  if (hasOrderedMarkerPair(content, CONNECTOR_START_MARKER, CONNECTOR_END_MARKER)) {
     return { start: CONNECTOR_START_MARKER, end: CONNECTOR_END_MARKER };
   }
   return null;
@@ -394,6 +404,20 @@ function resolveBackupDirStat(projectPath: string, relDir: string): fs.Stats | u
     : fs.lstatSync(fullDir, { throwIfNoEntry: false });
 }
 
+const QA11X_ONLY_BACKUP_RE = /\.(?:11x-backup|11x-incoming)$/;
+
+function isScopedBakDir(relDir: string): boolean {
+  if (!relDir) return true;
+  const first = relDir.split(/[/\\]/)[0] ?? '';
+  return first === '.agents' || first === 'scripts';
+}
+
+function isLooseBackupCandidate(entry: fs.Dirent, relDir: string): boolean {
+  if (entry.isSymbolicLink() || !entry.isFile()) return false;
+  if (QA11X_ONLY_BACKUP_RE.test(entry.name)) return true;
+  return isScopedBakDir(relDir) && isLooseBackupFile(entry);
+}
+
 function collectLooseBackupsRecursive(
   projectPath: string,
   relDir: string,
@@ -414,7 +438,7 @@ function collectLooseBackupsRecursive(
     const relPath = relDir ? path.join(relDir, entry.name) : entry.name;
     if (entry.isDirectory() && !shouldSkipBackupRecurseDir(relDir, entry.name)) {
       collectLooseBackupsRecursive(projectPath, relPath, collected, depth + 1);
-    } else if (isLooseBackupFile(entry)) {
+    } else if (isLooseBackupCandidate(entry, relDir)) {
       assertNoSymlinkSegmentsFromRoot(projectPath, path.join(projectPath, relPath), 'backup suelto');
       collected.push(relPath);
     }

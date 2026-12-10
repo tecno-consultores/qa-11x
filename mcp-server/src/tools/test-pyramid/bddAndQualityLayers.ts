@@ -546,12 +546,19 @@ export function evaluateLayer11DastZap(
 
   const hasZap = dockerCompose.includes('zap') || dockerCompose.includes('zaproxy');
   const hasMakeTarget = makefile.includes('qa-dast');
-  const hasOshpEvidence = files.some(
-    (f) =>
-      !isDocLikeFile(f) &&
-      (f.includes('security') ||
-        readFileContentSafe(projectPath, f).includes('Content-Security-Policy'))
-  );
+  const oshpTokens = [
+    'Content-Security-Policy',
+    'Strict-Transport-Security',
+    'X-Content-Type-Options',
+    'helmet(',
+    'SecurityMiddleware',
+    'UseHsts(',
+  ];
+  const hasOshpEvidence = files.some((f) => {
+    if (isDocLikeFile(f)) return false;
+    const content = readFileContentSafe(projectPath, f);
+    return oshpTokens.some((tok) => content.includes(tok));
+  });
 
   const detected: string[] = [];
   if (hasZap) detected.push('Contenedor OWASP ZAP en docker-compose.qa.yml');

@@ -64,8 +64,8 @@ describe('Paridad Pre-Push 1:1 con CI (QA Evidence, Stages integration/ci, Dynam
 
     let porcelainOutput = ' M src/service.ts\n M CHANGELOG.md\n';
     const mockExecSync = ((cmd: string, args?: readonly string[]) => {
-      if (cmd === 'git' && args?.includes('status')) return porcelainOutput;
-      if (cmd === 'git' && args?.[0] === 'rev-parse') return 'abc1234deadbeef\n';
+      if (path.basename(cmd) === 'git' && args?.includes('status')) return porcelainOutput;
+      if (path.basename(cmd) === 'git' && args?.[0] === 'rev-parse') return 'abc1234deadbeef\n';
       return '';
     }) as unknown as typeof execFileSync;
 
@@ -214,7 +214,7 @@ describe('Paridad Pre-Push 1:1 con CI (QA Evidence, Stages integration/ci, Dynam
 
     // Caso DOCS_ONLY + artefactos ignorados -> hasDirtyCodeChanges: false + status SKIPPED
     const mockDocsOnly = ((cmd: string, args?: readonly string[]) => {
-      if (cmd === 'git' && args?.includes('status')) {
+      if (path.basename(cmd) === 'git' && args?.includes('status')) {
         return ' M README.md\n?? docs/arch.png\n?? graphify-out/graph.json\n?? .agents/.qa-evidence.json\n';
       }
       return '\n';
@@ -237,7 +237,7 @@ describe('Paridad Pre-Push 1:1 con CI (QA Evidence, Stages integration/ci, Dynam
     fs.writeFileSync(path.join(tmpDir, 'c.py'), 'x = 3\n', 'utf8');
 
     const mockComplexStatus = ((cmd: string, args?: readonly string[]) => {
-      if (cmd === 'git' && args?.includes('status')) {
+      if (path.basename(cmd) === 'git' && args?.includes('status')) {
         return 'R  "old.py" -> "a.py"\n D deleted.py\n?? subpkg\n M b.py\n M c.py\n';
       }
       throw new Error('UNBORN_HEAD');
@@ -250,11 +250,14 @@ describe('Paridad Pre-Push 1:1 con CI (QA Evidence, Stages integration/ci, Dynam
     recordQaStageEvidence(subStack, 'all', 'PASSED', mockComplexStatus);
     expect(checkLintEvidenceForDirtyCode(subStack, mockComplexStatus).passed).toBe(true);
 
-    // Error al ejecutar git status -> fail-safe sin crashear
+    // Error al ejecutar git status -> fail-closed en repositorio Git (R-051)
     const mockGitError = (() => {
       throw new Error('git binary missing');
     }) as unknown as typeof execFileSync;
-    expect(computeCodeStateFingerprint(subStack, mockGitError).hasDirtyCodeChanges).toBe(false);
+    const errFp = computeCodeStateFingerprint(subStack, mockGitError);
+    expect(errFp.hasDirtyCodeChanges).toBe(true);
+    expect(errFp.gitError).toContain('git binary missing');
+    expect(checkLintEvidenceForDirtyCode(subStack, mockGitError).status).toBe('FAILED');
   });
 
   it('elimina falsos positivos en zero_orphan_api_endpoints ante template strings dinámicos (/routers${query}, /bridge/${subPath} y {path:path})', async () => {
@@ -367,16 +370,20 @@ describe('Paridad Pre-Push 1:1 con CI (QA Evidence, Stages integration/ci, Dynam
     expect(cleanAudit.passed).toBe(true);
   });
 
-  it('endurece automáticamente Makefile en SurgicalMerger con --import-mode=importlib y --cache-dir=/tmp/mypy', () => {
+  it('endurece targets añadidos de Makefile en SurgicalMerger sin mutar targets preexistentes del usuario', () => {
     const merger = new SurgicalMerger();
-    const legacyMakefile = [
+    const existingMakefile = 'custom-integration:\n\tpytest -o addopts="" tests/integration/\n';
+    const exampleMakefile = [
       'qa-lint:',
       '\tdocker run --rm app uv run mypy --strict src/',
       'qa-unit:',
       '\tdocker run --rm app pytest -o addopts="" tests/*.unit.py',
+      'qa-ci: qa-lint qa-unit',
+      '\t@echo ok',
     ].join('\n');
 
-    const res = merger.mergeMakefile(legacyMakefile, 'qa-ci: qa-lint qa-unit\n\t@echo ok\n');
+    const res = merger.mergeMakefile(existingMakefile, exampleMakefile);
+    expect(res.merged).toContain('custom-integration:\n\tpytest -o addopts="" tests/integration/');
     expect(res.merged).toContain('mypy --cache-dir=/tmp/mypy --strict src/');
     expect(res.merged).toContain('--import-mode=importlib');
     expect(res.merged).toContain('--cov=src --cov-fail-under=95');
@@ -392,7 +399,7 @@ describe('Paridad Pre-Push 1:1 con CI (QA Evidence, Stages integration/ci, Dynam
       fs.writeFileSync(path.join(tmpRepo, 'nuevo_dir', 'módulo_ñ.ts'), 'export const ok = 1;\n', 'utf8');
       const seenArgs: string[][] = [];
       const mockGit = ((cmd: string, args?: readonly string[]) => {
-        if (cmd === 'git' && args) {
+        if (path.basename(cmd) === 'git' && args) {
           seenArgs.push([...args]);
           if (args.includes('status')) return '?? nuevo_dir/módulo_ñ.ts\n M .agents/skills/qa-11x-architect/SKILL.md\n';
           if (args[0] === 'rev-parse') return 'deadbeef\n';

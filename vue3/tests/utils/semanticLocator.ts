@@ -177,12 +177,14 @@ function computeJaccard(aTokens: readonly string[], bTokens: readonly string[]):
   return unionSize === 0 ? 0 : intersection / unionSize;
 }
 
+const FORBIDDEN_RECORD_KEYS: ReadonlySet<string> = new Set(['__proto__', 'constructor', 'prototype']);
+
 export function sanitizeVueScopedAttributes(
   attrs: Readonly<Record<string, string>>,
 ): Readonly<Record<string, string>> {
-  const cleaned: Record<string, string> = {};
+  const cleaned = Object.create(null) as Record<string, string>;
   for (const [key, val] of Object.entries(attrs)) {
-    if (!VUE_SCOPED_ATTR_RE.test(key)) {
+    if (!FORBIDDEN_RECORD_KEYS.has(key) && !VUE_SCOPED_ATTR_RE.test(key)) {
       cleaned[key] = val;
     }
   }
@@ -293,11 +295,12 @@ function hasLandmarkBonus(
   return matchesVueLandmark(target.landmark, candidate);
 }
 
-function matchSynonym(
+function matchSynonym<TRef>(
   target: SemanticTarget,
-  candidate: DomCandidateNode<unknown>,
+  candidate: DomCandidateNode<TRef>,
+  cleanAttrs: Readonly<Record<string, string>>,
   candLabel: string,
-): ScoredCandidate<never> | null {
+): ScoredCandidate<TRef> | null {
   const synonyms = target.synonyms ?? [];
   for (const synonym of synonyms) {
     if (normalizeText(synonym) === candLabel) {
@@ -305,8 +308,8 @@ function matchSynonym(
         ? SYNONYM_LANDMARK_SCORE
         : SYNONYM_BASE_SCORE;
       return {
-        candidate: candidate as never,
-        cleanAttributes: {},
+        candidate,
+        cleanAttributes: cleanAttrs,
         label: candLabel,
         score,
         strategy: 'semantic-synonym',
@@ -362,9 +365,9 @@ function scoreSemanticOrFuzzy<TRef>(
   if (candLabel.length === 0 || !matchesVueLandmark(target.landmark, candidate)) {
     return null;
   }
-  const synonymHit = matchSynonym(target, candidate, candLabel);
+  const synonymHit = matchSynonym(target, candidate, cleanAttrs, candLabel);
   if (synonymHit !== null) {
-    return { ...synonymHit, candidate, cleanAttributes: cleanAttrs };
+    return synonymHit;
   }
   return scoreFuzzyAria(target, candidate, cleanAttrs, candLabel);
 }
@@ -410,7 +413,7 @@ function tryTestIdScore<TRef>(
   target: SemanticTarget,
   ctx: CandidateEvalContext<TRef>,
 ): ScoredCandidate<TRef> | null {
-  if (target.testId === undefined || target.testId.length === 0) {
+  if (!target.testId || !matchesVueLandmark(target.landmark, ctx.candidate)) {
     return null;
   }
   const candTestId = readCandidateTestId(ctx.candidate, ctx.cleanAttrs);

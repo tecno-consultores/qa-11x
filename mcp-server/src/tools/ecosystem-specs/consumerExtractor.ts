@@ -662,7 +662,7 @@ function scanScriptCallsByRegex(spec: ScriptRegexScanSpec, state: ConsumerScanSt
 }
 
 function isApiSemanticEnvKey(key: string): boolean {
-  if (NON_API_ENV_KEY_RE.test(key) && !API_SEMANTIC_ENV_KEY_RE.test(key)) {
+  if (NON_API_ENV_KEY_RE.test(key)) {
     return false;
   }
   return API_SEMANTIC_ENV_KEY_RE.test(key);

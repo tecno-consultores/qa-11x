@@ -31,10 +31,23 @@ function logStep(stepLabel) {
   process.stdout.write(`  ✔ ${stepLabel}\n`);
 }
 
+const DEFAULT_SKIP_ENTRIES = new Set([
+  'node_modules',
+  'dist',
+  'coverage',
+  '.venv',
+  '__pycache__',
+  'playwright-report',
+  'test-results',
+  '.pytest_cache',
+  '.mypy_cache',
+  '.ruff_cache',
+]);
+
 function copyDirectoryFiltered(srcDir, dstDir, skipFiles = new Set()) {
   fs.mkdirSync(dstDir, { recursive: true });
   for (const entry of fs.readdirSync(srcDir, { withFileTypes: true })) {
-    if (skipFiles.has(entry.name)) continue;
+    if (skipFiles.has(entry.name) || DEFAULT_SKIP_ENTRIES.has(entry.name)) continue;
     const srcPath = path.join(srcDir, entry.name);
     const dstPath = path.join(dstDir, entry.name);
     if (entry.isDirectory()) {
@@ -66,7 +79,8 @@ case "\${TARGET}" in
     exit 0
     ;;
   qa-unit)
-    if python3 -c "import pytest, fastapi" >/dev/null 2>&1; then
+    export COVERAGE_FILE=/tmp/.coverage
+    if python3 -c "import pytest, fastapi, httpx" >/dev/null 2>&1; then
       PYTHONPATH=backend/src pytest --import-mode=importlib --cov=backend/src --cov-fail-under=95 --cov-report=term-missing backend/tests/test_devices.unit.py backend/tests/test_devices_api.unit.py
       exit 0
     fi
@@ -723,6 +737,9 @@ async function verifyCliAndBackgroundAutoSync(ctx) {
   const baseEnv = {
     ...process.env,
     HOME: homeDir,
+    LANG: 'C',
+    LC_ALL: 'C',
+    QA_OUTPUT_LANG: 'en',
     QA_BLUEPRINTS_LOCAL_PATH: REPO_ROOT,
     QA_BLUEPRINTS_CACHE_DIR: cacheDir,
     QA11X_WORKSPACE_ROOTS: `${tmpRoot}${path.delimiter}${REPO_ROOT}`,

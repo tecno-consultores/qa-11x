@@ -13,6 +13,13 @@ export default tseslint.config(
     ignores: [
       'dist/**',
       'dist-ssr/**',
+      '.next/**',
+      '.nuxt/**',
+      '.output/**',
+      '.svelte-kit/**',
+      '.angular/**',
+      '.vite/**',
+      '.vite-ssg-temp/**',
       'coverage/**',
       '.stryker-tmp/**',
       'playwright-report/**',
@@ -32,7 +39,6 @@ export default tseslint.config(
   ...pluginVue.configs['flat/recommended'],
   sonarjs.configs.recommended,
   security.configs.recommended,
-  eslintConfigPrettier,
   {
     files: ['**/*.{ts,tsx,vue}'],
     languageOptions: {
@@ -99,5 +105,6 @@ export default tseslint.config(
       'security/detect-object-injection': 'off',
       'max-params': 'off',
     },
-  }
+  },
+  eslintConfigPrettier
 );

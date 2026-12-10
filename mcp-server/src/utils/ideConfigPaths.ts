@@ -284,12 +284,21 @@ export function detectInstalledMcpClients(
   return detected;
 }
 
+const MAX_IDE_CONFIG_BYTES = 512 * 1024;
+
 function fileContainsQa11x(fullPath: string): boolean {
   if (!fs.existsSync(fullPath)) {
     return false;
   }
   try {
-    return fs.statSync(fullPath).isFile() && fs.readFileSync(fullPath, 'utf-8').includes('qa-11x');
+    const stat = fs.statSync(fullPath);
+    if (!stat.isFile() || stat.size > MAX_IDE_CONFIG_BYTES) {
+      return false;
+    }
+    const content = fs.readFileSync(fullPath, 'utf-8');
+    return content
+      .split(/\r?\n/)
+      .some((line) => !/^\s*(?:#|\/\/)/.test(line) && line.includes('qa-11x'));
   } catch {
     return false;
   }

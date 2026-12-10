@@ -114,12 +114,12 @@ describe('Wave C Audit Remediation Contracts (CLI Catalog, Hints, StructuredCont
     expect(resolveCatalogCommand('__proto__')).toBeUndefined();
     expect(resolveCatalogCommand('constructor')).toBeUndefined();
 
-    const enRoot = renderRootHelpText({ lang: 'en', counts: { tools: 19, resources: 13 } });
-    const esRoot = renderRootHelpText({ lang: 'es', counts: { tools: 19, resources: 13 } });
+    const enRoot = renderRootHelpText({ lang: 'en', counts: { tools: 20, resources: 13 } });
+    const esRoot = renderRootHelpText({ lang: 'es', counts: { tools: 20, resources: 13 } });
     expect(enRoot).toContain('Commands:');
-    expect(enRoot).toContain('19 tools, 13 resources');
+    expect(enRoot).toContain('20 tools, 13 resources');
     expect(esRoot).toContain('Comandos:');
-    expect(esRoot).toContain('19 herramientas, 13 recursos');
+    expect(esRoot).toContain('20 herramientas, 13 recursos');
     expect(esRoot).toContain('Opciones clave por subcomando:');
 
     for (const spec of CLI_COMMAND_CATALOG) {

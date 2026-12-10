@@ -80,7 +80,7 @@ STACK_METADATA: dict[str, dict[str, str]] = {
     "node-backend": {
         "description": (
             "Node.js / TypeScript Backend Microservices "
-            "(Express / Fastify + Vitest >= 95% + Pact/k6)"
+            "(Express / Fastify + Vitest >= 95% + Pact/Artillery)"
         ),
         "readme": "node-backend/README.md",
     },

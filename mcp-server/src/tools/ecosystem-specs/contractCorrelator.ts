@@ -352,7 +352,7 @@ interface ConsumerEnvUrlRef {
 }
 
 function isApiConsumerEnvUrlKey(key: string): boolean {
-  if (SELF_APP_URL_KEY_RE.test(key) && !API_TARGET_URL_KEY_RE.test(key)) {
+  if (SELF_APP_URL_KEY_RE.test(key)) {
     return false;
   }
   return API_TARGET_URL_KEY_RE.test(key);
@@ -643,6 +643,62 @@ function deduplicateProvidersForCorrelation(
   return Array.from(byRoute.values());
 }
 
+const SEVERITY_RANK: Readonly<Record<string, number>> = {
+  HIGH: 0,
+  MEDIUM: 1,
+  LOW: 2,
+  INFO: 3,
+};
+
+function sortFindingsBySeverity<T extends { readonly severity?: string }>(items: readonly T[]): T[] {
+  return [...items].sort(
+    (a, b) => (SEVERITY_RANK[a.severity ?? 'INFO'] ?? 4) - (SEVERITY_RANK[b.severity ?? 'INFO'] ?? 4)
+  );
+}
+
+function sliceFindingsBundle(
+  full: EcosystemFindingsBundle,
+  maxFindingsPerCategory: number
+): EcosystemFindingsBundle {
+  return {
+    BROKEN_CONSUMER_CALL: full.BROKEN_CONSUMER_CALL.slice(0, maxFindingsPerCategory),
+    ORPHAN_PROVIDER_ENDPOINT: full.ORPHAN_PROVIDER_ENDPOINT.slice(0, maxFindingsPerCategory),
+    CHANNEL_ASYMMETRY: full.CHANNEL_ASYMMETRY.slice(0, maxFindingsPerCategory),
+    ENV_CONFIG_DRIFT: full.ENV_CONFIG_DRIFT.slice(0, maxFindingsPerCategory),
+    AST_STRUCTURAL_FINDINGS: full.AST_STRUCTURAL_FINDINGS.slice(0, maxFindingsPerCategory),
+    SPEC_VS_CODE_DRIFT: full.SPEC_VS_CODE_DRIFT.slice(0, maxFindingsPerCategory),
+    PAYLOAD_SCHEMA_DRIFT: full.PAYLOAD_SCHEMA_DRIFT.slice(0, maxFindingsPerCategory),
+    UNHANDLED_PAGINATION_OR_ERROR_CONTRACT: full.UNHANDLED_PAGINATION_OR_ERROR_CONTRACT.slice(
+      0,
+      maxFindingsPerCategory
+    ),
+  };
+}
+
+function buildDeepFindingsSlices(
+  projects: readonly ProjectAnalysisRecord[],
+  integrationEdges: readonly IntegrationEdge[],
+  includeDeepChecks: boolean
+): Pick<
+  EcosystemFindingsBundle,
+  'SPEC_VS_CODE_DRIFT' | 'PAYLOAD_SCHEMA_DRIFT' | 'UNHANDLED_PAGINATION_OR_ERROR_CONTRACT'
+> {
+  if (!includeDeepChecks) {
+    return {
+      SPEC_VS_CODE_DRIFT: [],
+      PAYLOAD_SCHEMA_DRIFT: [],
+      UNHANDLED_PAGINATION_OR_ERROR_CONTRACT: [],
+    };
+  }
+  return {
+    SPEC_VS_CODE_DRIFT: sortFindingsBySeverity(detectSpecVsCodeDrift(projects)),
+    PAYLOAD_SCHEMA_DRIFT: sortFindingsBySeverity(detectPayloadSchemaDrift(projects, integrationEdges)),
+    UNHANDLED_PAGINATION_OR_ERROR_CONTRACT: sortFindingsBySeverity(
+      detectUnhandledContracts(projects, integrationEdges)
+    ),
+  };
+}
+
 export function correlateEcosystemContracts(
   projects: readonly ProjectAnalysisRecord[],
   maxFindingsPerCategory: number,
@@ -665,38 +721,38 @@ export function correlateEcosystemContracts(
     if (broken) brokenCalls.push(broken);
   }
 
-  const orphanEndpoints = collectOrphanEndpoints(projects, allProviders, matchedEndpointKeys);
-  const channelAsymmetry = detectChannelAsymmetry(projects);
-  const envDrift = [
-    ...projects.flatMap((p) => collectIntraProjectEnvDrift(p)),
-    ...collectCrossProjectBaseUrlDrift(projects),
-  ];
-  const astStructural = collectAstStructuralFindings(projects);
-  const specVsCode = includeDeepChecks ? detectSpecVsCodeDrift(projects) : [];
-  const payloadDrift = includeDeepChecks ? detectPayloadSchemaDrift(projects, integrationEdges) : [];
-  const unhandledContracts = includeDeepChecks ? detectUnhandledContracts(projects, integrationEdges) : [];
+  const deepFindings = buildDeepFindingsSlices(projects, integrationEdges, includeDeepChecks);
+  const fullFindings: EcosystemFindingsBundle = {
+    BROKEN_CONSUMER_CALL: sortFindingsBySeverity(brokenCalls),
+    ORPHAN_PROVIDER_ENDPOINT: sortFindingsBySeverity(
+      collectOrphanEndpoints(projects, allProviders, matchedEndpointKeys)
+    ),
+    CHANNEL_ASYMMETRY: sortFindingsBySeverity(detectChannelAsymmetry(projects)),
+    ENV_CONFIG_DRIFT: sortFindingsBySeverity([
+      ...projects.flatMap((p) => collectIntraProjectEnvDrift(p)),
+      ...collectCrossProjectBaseUrlDrift(projects),
+    ]),
+    AST_STRUCTURAL_FINDINGS: sortFindingsBySeverity(collectAstStructuralFindings(projects)),
+    ...deepFindings,
+  };
 
   const findingsTotalCounts: FindingsTotalCounts = {
-    BROKEN_CONSUMER_CALL: brokenCalls.length,
-    ORPHAN_PROVIDER_ENDPOINT: orphanEndpoints.length,
-    CHANNEL_ASYMMETRY: channelAsymmetry.length,
-    ENV_CONFIG_DRIFT: envDrift.length,
-    AST_STRUCTURAL_FINDINGS: astStructural.length,
-    SPEC_VS_CODE_DRIFT: specVsCode.length,
-    PAYLOAD_SCHEMA_DRIFT: payloadDrift.length,
-    UNHANDLED_PAGINATION_OR_ERROR_CONTRACT: unhandledContracts.length,
+    BROKEN_CONSUMER_CALL: fullFindings.BROKEN_CONSUMER_CALL.length,
+    ORPHAN_PROVIDER_ENDPOINT: fullFindings.ORPHAN_PROVIDER_ENDPOINT.length,
+    CHANNEL_ASYMMETRY: fullFindings.CHANNEL_ASYMMETRY.length,
+    ENV_CONFIG_DRIFT: fullFindings.ENV_CONFIG_DRIFT.length,
+    AST_STRUCTURAL_FINDINGS: fullFindings.AST_STRUCTURAL_FINDINGS.length,
+    SPEC_VS_CODE_DRIFT: fullFindings.SPEC_VS_CODE_DRIFT.length,
+    PAYLOAD_SCHEMA_DRIFT: fullFindings.PAYLOAD_SCHEMA_DRIFT.length,
+    UNHANDLED_PAGINATION_OR_ERROR_CONTRACT: fullFindings.UNHANDLED_PAGINATION_OR_ERROR_CONTRACT.length,
   };
 
-  const findings: EcosystemFindingsBundle = {
-    BROKEN_CONSUMER_CALL: brokenCalls.slice(0, maxFindingsPerCategory),
-    ORPHAN_PROVIDER_ENDPOINT: orphanEndpoints.slice(0, maxFindingsPerCategory),
-    CHANNEL_ASYMMETRY: channelAsymmetry.slice(0, maxFindingsPerCategory),
-    ENV_CONFIG_DRIFT: envDrift.slice(0, maxFindingsPerCategory),
-    AST_STRUCTURAL_FINDINGS: astStructural.slice(0, maxFindingsPerCategory),
-    SPEC_VS_CODE_DRIFT: specVsCode.slice(0, maxFindingsPerCategory),
-    PAYLOAD_SCHEMA_DRIFT: payloadDrift.slice(0, maxFindingsPerCategory),
-    UNHANDLED_PAGINATION_OR_ERROR_CONTRACT: unhandledContracts.slice(0, maxFindingsPerCategory),
-  };
+  const improvementOpportunities = buildImprovementOpportunities(
+    fullFindings,
+    findingsTotalCounts,
+    projects
+  );
+  const findings = sliceFindingsBundle(fullFindings, maxFindingsPerCategory);
 
   const truncatedCategories = (Object.keys(findingsTotalCounts) as FindingsCategoryKey[]).filter(
     (cat) => findingsTotalCounts[cat] > findings[cat].length
@@ -707,6 +763,6 @@ export function correlateEcosystemContracts(
     findings,
     findingsTotalCounts,
     truncatedCategories,
-    improvementOpportunities: buildImprovementOpportunities(findings, findingsTotalCounts, projects),
+    improvementOpportunities,
   };
 }

@@ -85,7 +85,7 @@ describe('scorecardFormatter (WS2 CLI Scorecard & Badge)', () => {
         exitCode: 20,
         strict: true,
       })
-    ).toBe(67);
+    ).toBe(59);
     expect(
       computeCertifyHealthScore({
         checkStatuses: { a: 'PASSED', b: 'FAILED' },

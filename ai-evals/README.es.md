@@ -22,7 +22,7 @@ Este blueprint establece el estándar corporativo **QA 11X** para auditar pipeli
 ## 2. Complementariedad entre DeepEval, Módulos Voz/OCR/Golden y Promptfoo
 
 1. **DeepEval RAG y Juez Compartido (`ai-evals/rag/test_rag_faithfulness.py`, `ai-evals/_llm_judge.py`):**
-   - Ideal para descomposición diagnóstica de pipelines RAG (`LLMTestCase`) y auditoría de trayectorias (`ToolCall`), respaldado por precedencia compartida de resolución de jueces (`OPENAI_API_KEY` + `OPENAI_API_BASE` -> `LocalModel`, `OPENAI_API_KEY` -> `OpenAIModel`, `GEMINI_API_KEY` -> `GeminiModel`, `ANTHROPIC_API_KEY` -> `AnthropicModel`, `OLLAMA_BASE_URL` normalizado `/v1` -> `LocalModel`, `OPENAI_API_BASE` -> `LocalModel`).
+   - Ideal para descomposición diagnóstica de pipelines RAG (`LLMTestCase`) y auditoría de trayectorias (`ToolCall`), respaldado por precedencia compartida de resolución de jueces (`OPENAI_API_KEY` + `OPENAI_API_BASE` -> `LocalModel`, `OPENAI_API_KEY` -> `OpenAIModel`, `ANTHROPIC_API_KEY` -> `AnthropicModel`, `GEMINI_API_KEY` -> `GeminiModel`, `OLLAMA_BASE_URL` normalizado `/v1` -> `LocalModel`, `OPENAI_API_BASE` -> `LocalModel`).
    - En **Modo 1**, valida contratos deterministas de esquema, citas huérfanas, cifras no sustentadas y orden obligatorio de herramientas (`inspect_blast_radius` / `inspect_ast_blast_radius` previo a edición).
    - En **Modo 2** (`QA_LLM_AUDIT_LIVE=1`), ejecuta `assert_test` contra el juez resuelto mediante `resolve_deepeval_judge_model`.
 

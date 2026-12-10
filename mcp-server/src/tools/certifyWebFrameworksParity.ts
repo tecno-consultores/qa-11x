@@ -36,7 +36,6 @@ const PY_METHODS_KW_RE = /\bmethods\s*=\s*[[(]([^)\]]+)[)\]]/;
 const PY_QUOTED_STR_RE = /['"]([^'"]*)['"]/g;
 
 const NEST_GLOBAL_PREFIX_RE = /\bsetGlobalPrefix\(\s*['"`]([^'"`\r\n]+)['"`]/;
-const NEST_CTRL_RE = /@Controller\(([^)\r\n]*)\)/;
 const NEST_VERSION_RE = /@Version\(([^)\r\n]*)\)/;
 const NEST_METHOD_RE = /@(Get|Post|Put|Patch|Delete)\(([^)\r\n]*)\)/;
 const OBJ_PATH_RE = /\bpath\s*:\s*['"`]([^'"`\r\n]*)['"`]/;
@@ -435,6 +434,53 @@ function pushNestMethodRoutes(input: NestMethodPushInput): void {
   }
 }
 
+function consumeControllerSegment(
+  seg: string,
+  state: { body: string; depth: number }
+): boolean {
+  for (const ch of seg) {
+    if (ch === '(') {
+      state.depth += 1;
+    } else if (ch === ')') {
+      if (state.depth === 0) return true;
+      state.depth -= 1;
+    }
+    state.body += ch;
+  }
+  return false;
+}
+
+function readBalancedNestControllerArg(
+  lines: readonly string[],
+  startLine: number
+): { readonly argBody: string; readonly endLine: number } | null {
+  const first = pickAt(lines, startLine);
+  const startIdx = first.indexOf('@Controller(');
+  if (startIdx === -1) return null;
+  const state = { body: '', depth: 0 };
+  for (let i = startLine; i < Math.min(lines.length, startLine + 12); i += 1) {
+    const seg = i === startLine ? first.slice(startIdx + '@Controller('.length) : pickAt(lines, i);
+    if (consumeControllerSegment(seg, state)) {
+      return { argBody: state.body, endLine: i };
+    }
+    state.body += ' ';
+  }
+  return null;
+}
+
+function resolveClassNestVersions(
+  lines: readonly string[],
+  ctrlStart: number,
+  ctrlEnd: number,
+  parsedVersions: string[]
+): string[] {
+  if (parsedVersions.some((v) => v.length > 0)) return parsedVersions;
+  const above = scanAdjacentNestVersion(lines, ctrlStart, -1);
+  if (above.length > 0) return above;
+  const below = scanAdjacentNestVersion(lines, ctrlEnd, 1);
+  return below.length > 0 ? below : [''];
+}
+
 function extractNestFileRoutes(
   rawCode: string,
   cleaned: string,
@@ -451,11 +497,15 @@ function extractNestFileRoutes(
 
   for (let i = 0; i < lines.length; i += 1) {
     const line = pickAt(lines, i);
-    const cm = NEST_CTRL_RE.exec(line);
-    if (cm) {
-      const parsed = parseNestControllerArg(pickAt(cm, 1));
+    const ctrlArg = readBalancedNestControllerArg(lines, i);
+    if (ctrlArg) {
+      const parsed = parseNestControllerArg(ctrlArg.argBody);
       ctrlPath = parsed.path;
-      ctrlVersions = parsed.versions;
+      ctrlVersions = resolveClassNestVersions(lines, i, ctrlArg.endLine, parsed.versions);
+      while (i < ctrlArg.endLine) {
+        charOffset += pickAt(rawLines, i).length + 1;
+        i += 1;
+      }
     } else {
       const mm = NEST_METHOD_RE.exec(line);
       if (mm) {

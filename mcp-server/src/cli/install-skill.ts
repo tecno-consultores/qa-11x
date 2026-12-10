@@ -705,7 +705,9 @@ function resolveInstallWorkspaceDir(
   baseCwd: string
 ): string {
   if (rawProjectPath === undefined) {
-    return isHomeDirectory(homeDir, baseCwd) ? resolveComparablePath(homeDir) : baseCwd;
+    return isHomeDirectory(homeDir, baseCwd)
+      ? resolveComparablePath(homeDir)
+      : resolveSafeProjectPath(baseCwd);
   }
   const candidate = path.resolve(baseCwd, rawProjectPath.normalize('NFKC').trim());
   if (isHomeDirectory(homeDir, candidate)) {

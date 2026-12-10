@@ -47,6 +47,13 @@ def ensure_mutation_role(claims: dict[str, Any]) -> None:
         raise PermissionError("Insufficient role for device mutation")
 
 
+def _normalize_claim(claims: dict[str, Any], key: str) -> str:
+    raw = claims.get(key)
+    if raw is None:
+        return ""
+    return unicodedata.normalize("NFKC", str(raw)).strip()
+
+
 def register_tenant_device(
     store: list[TelemetryDevice],
     claims: dict[str, Any],
@@ -55,10 +62,12 @@ def register_tenant_device(
     """Registra un dispositivo aplicando RBAC, NFKC y unicidad por inquilino."""
     ensure_mutation_role(claims)
 
-    tenant_id = unicodedata.normalize("NFKC", str(claims["tenant_id"])).strip()
+    tenant_id = _normalize_claim(claims, "tenant_id")
+    actor_name = _normalize_claim(claims, "username")
+    if not tenant_id or not actor_name:
+        raise PermissionError("Missing required tenant_id or username claim")
     clean_id = unicodedata.normalize("NFKC", device_input.device_id).strip()
     clean_host = unicodedata.normalize("NFKC", device_input.hostname).strip()
-    actor_name = unicodedata.normalize("NFKC", str(claims["username"])).strip()
     if any(dev.tenant_id == tenant_id and dev.id == clean_id for dev in store):
         raise ValueError(f"Duplicate device id '{clean_id}' for tenant '{tenant_id}'")
 

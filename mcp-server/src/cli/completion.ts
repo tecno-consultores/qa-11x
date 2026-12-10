@@ -11,8 +11,9 @@ import {
   matchFlagValue,
 } from './cliArgHelpers.js';
 import {
+  CLI_COMMAND_CATALOG,
   type CliFlagSpec,
-  getCatalogCompletionFlags,
+  type CliSubcommandSpec,
   getCatalogCompletionSubcommands,
   renderSubcommandHelpText,
   resolveCliHelpLang,
@@ -25,8 +26,6 @@ const BIN_NAME = 'mcp-qa-11x';
 const ERROR_PREFIX = '❌ [completion]';
 
 const SUBCOMMANDS = getCatalogCompletionSubcommands();
-const { choiceFlags: FLAG_CHOICES, valueFlags: EXTRA_VALUE_FLAGS, booleanFlags: BOOLEAN_FLAGS } =
-  getCatalogCompletionFlags();
 
 export const COMPLETION_HELP_TEXT = renderSubcommandHelpText('completion', 'en');
 
@@ -34,33 +33,14 @@ function escapeShellSingleQuote(text: string): string {
   return text.replaceAll("'", "'\\''");
 }
 
-function formatFishSimpleFlag(spec: CliFlagSpec, requiresArg: boolean): string {
+function formatFishSubcommandFlag(subName: string, spec: CliFlagSpec): string {
   const shortPart = spec.short ? ` -s ${spec.short.slice(1)}` : '';
-  const argPart = requiresArg ? ' -r' : '';
-  return `complete -c ${BIN_NAME} -l ${spec.long.slice(2)}${shortPart}${argPart} -d '${escapeShellSingleQuote(spec.desc.en)}'`;
-}
-
-function appendFishEntries(lines: string[]): void {
-  for (const sub of SUBCOMMANDS) {
-    lines.push(
-      `complete -c ${BIN_NAME} -n '__fish_use_subcommand' -a '${sub.name}' -d '${escapeShellSingleQuote(sub.summary)}'`
-    );
+  const desc = escapeShellSingleQuote(spec.desc.en);
+  if (spec.values && spec.values.length > 0) {
+    return `complete -c ${BIN_NAME} -n '__fish_seen_subcommand_from ${subName}' -l ${spec.long.slice(2)}${shortPart} -x -a '${spec.values.join(' ')}' -d '${desc}'`;
   }
-  for (const spec of FLAG_CHOICES) {
-    const shortPart = spec.short ? ` -s ${spec.short.slice(1)}` : '';
-    lines.push(
-      `complete -c ${BIN_NAME} -l ${spec.long.slice(2)}${shortPart} -x -a '${spec.values.join(' ')}' -d '${escapeShellSingleQuote(spec.desc.en)}'`
-    );
-  }
-}
-
-function appendFishSimpleFlags(lines: string[]): void {
-  for (const spec of EXTRA_VALUE_FLAGS) {
-    lines.push(formatFishSimpleFlag(spec, true));
-  }
-  for (const spec of BOOLEAN_FLAGS) {
-    lines.push(formatFishSimpleFlag(spec, false));
-  }
+  const argPart = spec.argLabel ? ' -r' : '';
+  return `complete -c ${BIN_NAME} -n '__fish_seen_subcommand_from ${subName}' -l ${spec.long.slice(2)}${shortPart}${argPart} -d '${desc}'`;
 }
 
 function buildFishCompletion(): string {
@@ -68,36 +48,45 @@ function buildFishCompletion(): string {
     `# fish completion for ${BIN_NAME}`,
     `complete -c ${BIN_NAME} -f`,
   ];
-  appendFishEntries(lines);
-  appendFishSimpleFlags(lines);
+  for (const sub of SUBCOMMANDS) {
+    lines.push(
+      `complete -c ${BIN_NAME} -n '__fish_use_subcommand' -a '${sub.name}' -d '${escapeShellSingleQuote(sub.summary)}'`
+    );
+  }
+  for (const spec of CLI_COMMAND_CATALOG) {
+    for (const flag of spec.flags) {
+      lines.push(formatFishSubcommandFlag(spec.name, flag));
+    }
+  }
   lines.push(
     `complete -c ${BIN_NAME} -n '__fish_seen_subcommand_from completion' -a '${SUPPORTED_SHELLS.join(' ')}'`
   );
   return `${lines.join('\n')}\n`;
 }
 
-function collectBashFlagTokens(): string {
-  const allSpecs: ReadonlyArray<{ readonly long: string; readonly short?: string }> = [
-    ...FLAG_CHOICES,
-    ...EXTRA_VALUE_FLAGS,
-    ...BOOLEAN_FLAGS,
-  ];
-  const tokens = allSpecs.flatMap((spec) => (spec.short ? [spec.long, spec.short] : [spec.long]));
-  return Array.from(new Set(tokens)).join(' ');
+function formatBashSubcommandCase(spec: CliSubcommandSpec): string {
+  const names = [spec.name, ...spec.aliases].join('|');
+  const flagTokens = Array.from(
+    new Set(spec.flags.flatMap((f) => (f.short ? [f.long, f.short] : [f.long])))
+  ).join(' ');
+  const choiceArms = spec.flags
+    .filter((f) => f.values && f.values.length > 0)
+    .map((f) => {
+      const pat = f.short ? `${f.long}|${f.short}` : f.long;
+      return `        ${pat}) COMPREPLY=( $(compgen -W "${f.values!.join(' ')}" -- "\${cur}") ); return 0 ;;`;
+    });
+  return [
+    `    ${names})`,
+    ...(choiceArms.length > 0 ? ['      case "${prev}" in', ...choiceArms, '      esac'] : []),
+    `      COMPREPLY=( $(compgen -W "${flagTokens}" -- "\${cur}") )`,
+    '      return 0',
+    '      ;;',
+  ].join('\n');
 }
 
 function buildBashCompletion(): string {
   const subNames = SUBCOMMANDS.map((s) => s.name).join(' ');
-  const allFlags = collectBashFlagTokens();
-  const caseArms = FLAG_CHOICES.map((spec) => {
-    const pattern = spec.short ? `${spec.long}|${spec.short}` : spec.long;
-    return [
-      `    ${pattern})`,
-      `      COMPREPLY=( $(compgen -W "${spec.values.join(' ')}" -- "\${cur}") )`,
-      '      return 0',
-      '      ;;',
-    ].join('\n');
-  }).join('\n');
+  const subCases = CLI_COMMAND_CATALOG.map(formatBashSubcommandCase).join('\n');
 
   return [
     `# bash completion for ${BIN_NAME}`,
@@ -110,9 +99,6 @@ function buildBashCompletion(): string {
     '    prev="${COMP_WORDS[COMP_CWORD-1]}"',
     '  fi',
     '  cmd="${COMP_WORDS[1]:-}"',
-    '  case "${prev}" in',
-    caseArms,
-    '  esac',
     '  if [ "${COMP_CWORD}" -eq 1 ]; then',
     `    COMPREPLY=( $(compgen -W "${subNames} --help -h --version -v --stdio --toolset" -- "\${cur}") )`,
     '    return 0',
@@ -121,7 +107,9 @@ function buildBashCompletion(): string {
     `    COMPREPLY=( $(compgen -W "${SUPPORTED_SHELLS.join(' ')}" -- "\${cur}") )`,
     '    return 0',
     '  fi',
-    `  COMPREPLY=( $(compgen -W "${allFlags}" -- "\${cur}") )`,
+    '  case "${cmd}" in',
+    subCases,
+    '  esac',
     '  return 0',
     '}',
     `complete -F _mcp_qa_11x_completions ${BIN_NAME}`,
@@ -133,31 +121,32 @@ function escapeZshDesc(text: string): string {
   return escapeShellSingleQuote(text).replaceAll(':', '\\:').replaceAll('[', '\\[').replaceAll(']', '\\]');
 }
 
-function formatZshSimpleSpecs(spec: CliFlagSpec, valueSuffix: string): string {
+function formatZshFlagLine(spec: CliFlagSpec): string {
   const desc = escapeZshDesc(spec.desc.en);
-  const lines = [`    '${spec.long}[${desc}]${valueSuffix}'`];
+  let suffix = '';
+  if (spec.values && spec.values.length > 0) {
+    suffix = `:${spec.zshMeta ?? 'value'}:(${spec.values.join(' ')})`;
+  } else if (spec.argLabel) {
+    suffix = ':value:';
+  }
+  const lines = [`        '${spec.long}[${desc}]${suffix}'`];
   if (spec.short) {
-    lines.push(`    '${spec.short}[${desc}]${valueSuffix}'`);
+    lines.push(`        '${spec.short}[${desc}]${suffix}'`);
   }
   return lines.join(' \\\n');
+}
+
+function formatZshSubcommandCase(spec: CliSubcommandSpec): string {
+  const names = [spec.name, ...spec.aliases].join('|');
+  const flagLines = spec.flags.map(formatZshFlagLine).join(' \\\n');
+  return [`    ${names})`, '      _arguments \\', flagLines, '      ;;'].join('\n');
 }
 
 function buildZshCompletion(): string {
   const subLines = SUBCOMMANDS.map(
     (s) => `    '${s.name}:${escapeZshDesc(s.summary)}'`
   );
-  const argSpecs = FLAG_CHOICES.map((spec) => {
-    const vals = spec.values.join(' ');
-    const desc = escapeZshDesc(spec.desc.en);
-    const lines = [`    '${spec.long}[${desc}]:${spec.zshMeta}:(${vals})'`];
-    if (spec.short) {
-      lines.push(`    '${spec.short}[${desc}]:${spec.zshMeta}:(${vals})'`);
-    }
-    return lines.join(' \\\n');
-  });
-  const extraSpecs = EXTRA_VALUE_FLAGS.map((spec) => formatZshSimpleSpecs(spec, ':value:'));
-  const boolSpecs = BOOLEAN_FLAGS.map((spec) => formatZshSimpleSpecs(spec, ''));
-  const allArgLines = [...argSpecs, ...extraSpecs, ...boolSpecs].join(' \\\n');
+  const subCases = CLI_COMMAND_CATALOG.map(formatZshSubcommandCase).join('\n');
 
   return [
     `#compdef ${BIN_NAME}`,
@@ -179,8 +168,9 @@ function buildZshCompletion(): string {
     "    _describe 'shell' shells",
     '    return',
     '  fi',
-    '  _arguments \\',
-    allArgLines,
+    '  case "${subcmd}" in',
+    subCases,
+    '  esac',
     '}',
     `(( $+functions[compdef] )) && compdef _mcp_qa_11x ${BIN_NAME}`,
     '',

@@ -8,27 +8,34 @@ PNPM_INSTALL_CMD = pnpm install --frozen-lockfile $$([ "$${QA_OFFLINE:-0}" = "1"
 
 install:
 	@docker compose -f docker-compose.qa.yml run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" mcp-server bash -c "$(PNPM_INSTALL_CMD)"
+	@docker compose -f docker-compose.qa.yml rm -sf pnpm-store-init >/dev/null 2>&1 || true
 
 qa-lint:
 	@docker compose -f docker-compose.qa.yml run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" mcp-server bash -c "$(PNPM_INSTALL_CMD) && pnpm --silent run lint"
+	@docker compose -f docker-compose.qa.yml rm -sf pnpm-store-init >/dev/null 2>&1 || true
 
 qa-typecheck:
-	@docker compose -f docker-compose.qa.yml run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" -e NODE_OPTIONS="--max-old-space-size=4096" mcp-server bash -c "$(PNPM_INSTALL_CMD) && pnpm --silent run typecheck"
+	@docker compose -f docker-compose.qa.yml run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" -e NODE_OPTIONS="--max-old-space-size=3072" mcp-server bash -c "$(PNPM_INSTALL_CMD) && pnpm --silent run typecheck"
+	@docker compose -f docker-compose.qa.yml rm -sf pnpm-store-init >/dev/null 2>&1 || true
 
 qa-unit:
 	@docker compose -f docker-compose.qa.yml run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" mcp-server bash -c "$(PNPM_INSTALL_CMD) && pnpm --silent run test:unit"
+	@docker compose -f docker-compose.qa.yml rm -sf pnpm-store-init >/dev/null 2>&1 || true
 
 qa-example:
-	@docker compose -f docker-compose.qa.yml run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" -e QA_BLUEPRINTS_LOCAL_PATH=/app mcp-server bash -c "$(PNPM_INSTALL_CMD) && pnpm --silent run build && pnpm run test:example"
+	@docker compose -f docker-compose.qa.yml run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" -e QA_BLUEPRINTS_LOCAL_PATH=/app mcp-server bash -c "$(PNPM_INSTALL_CMD) && pnpm --silent run build && pnpm run test:example && bash example/verify-v2.sh"
+	@docker compose -f docker-compose.qa.yml rm -sf pnpm-store-init >/dev/null 2>&1 || true
 
 qa-e2e:
 	@docker compose -f docker-compose.qa.yml run --rm -T karatelabs mvn -B -o clean test
 
 build:
 	@docker compose -f docker-compose.qa.yml run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" mcp-server bash -c "$(PNPM_INSTALL_CMD) && pnpm --silent run build"
+	@docker compose -f docker-compose.qa.yml rm -sf pnpm-store-init >/dev/null 2>&1 || true
 
 qa-all:
-	@docker compose -f docker-compose.qa.yml run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" -e NODE_OPTIONS="--max-old-space-size=4096" mcp-server bash -c "$(PNPM_INSTALL_CMD) && pnpm --silent run lint && pnpm --silent run typecheck && pnpm --silent run test:unit && pnpm --silent run build && QA_BLUEPRINTS_LOCAL_PATH=/app pnpm run test:example"
+	@docker compose -f docker-compose.qa.yml run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" -e NODE_OPTIONS="--max-old-space-size=3072" mcp-server bash -c "$(PNPM_INSTALL_CMD) && pnpm --silent run lint && pnpm --silent run typecheck && pnpm --silent run test:unit && pnpm --silent run build && QA_BLUEPRINTS_LOCAL_PATH=/app pnpm run test:example && bash example/verify-v2.sh"
+	@docker compose -f docker-compose.qa.yml rm -sf pnpm-store-init >/dev/null 2>&1 || true
 	@$(MAKE) qa-e2e
 
 down-caches:

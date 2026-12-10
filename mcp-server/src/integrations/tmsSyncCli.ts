@@ -107,7 +107,16 @@ function applyCliValueFlag(
     '--test-execution-key': () => { args.testExecutionKey = val; },
     '--repo': () => { args.repo = val; },
     '--required-keys': () => { args.requiredKeys = val.split(',').map((s) => s.trim()).filter(Boolean); },
-    '--timeout-ms': () => { args.timeoutMs = Number(val); },
+    '--timeout-ms': () => {
+      const parsed = Number(val.trim());
+      if (!/^\d+$/.test(val.trim()) || !Number.isFinite(parsed) || parsed <= 0) {
+        throw new TmsSecurityError(
+          CODE_INVALID_INPUT,
+          `Valor inválido para '--timeout-ms': '${val}'. Debe ser un entero positivo en milisegundos.`
+        );
+      }
+      args.timeoutMs = parsed;
+    },
   };
   handlers[flag]?.();
 }

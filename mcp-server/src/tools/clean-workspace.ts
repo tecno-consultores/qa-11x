@@ -7,7 +7,12 @@ import { execFileSync } from 'node:child_process';
 import { resolveSafeProjectPath } from '../security/workspacePathValidator.js';
 import { CleanWorkspaceResult } from '../types.js';
 import { reportDebugCatchError } from '../utils/diagnosticFormatter.js';
-import { isWorkspaceScopedContainer } from './ephemeral-runner/dockerGuardrails.js';
+import {
+  isWorkspaceScopedContainer,
+  runPreFlightDockerGuards,
+  tryAcquireDockerSlotLockSync,
+  type DockerGuardrailDeps,
+} from './ephemeral-runner/dockerGuardrails.js';
 
 export const ALPINE_FALLBACK_IMAGE =
   'alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab';
@@ -337,12 +342,14 @@ function scanWorkspaceScope(
   return Array.from(new Set([...rootItems, ...subItems])).sort((a, b) => a.localeCompare(b));
 }
 
-function isProtectedBreakerPath(normalizedRel: string): boolean {
+function isProtectedBreakerPath(canonicalRel: string): boolean {
   return (
-    PROTECTED_BREAKER_REL_PATHS.has(normalizedRel) ||
-    normalizedRel.endsWith('/.agents/.cache/certify_state.json') ||
-    normalizedRel === '.agents/.cache' ||
-    normalizedRel.endsWith('/.agents/.cache')
+    PROTECTED_BREAKER_REL_PATHS.has(canonicalRel) ||
+    canonicalRel === '.agents' ||
+    canonicalRel.endsWith('/.agents') ||
+    canonicalRel.endsWith('/.agents/.cache/certify_state.json') ||
+    canonicalRel === '.agents/.cache' ||
+    canonicalRel.endsWith('/.agents/.cache')
   );
 }
 
@@ -354,16 +361,16 @@ function trimTrailingSlashes(input: string): string {
   return input.slice(0, end);
 }
 
-function hasUnsafeTargetSegment(relPath: string, normalizedRel: string): boolean {
-  const trimmed = trimTrailingSlashes(normalizedRel);
+function hasUnsafeTargetSegment(relPath: string, canonicalRel: string): boolean {
   if (!relPath || relPath.includes('\0') || path.isAbsolute(relPath)) return true;
-  if (trimmed === '' || trimmed === '.') return true;
+  if (canonicalRel === '' || canonicalRel === '.') return true;
   return relPath.split(/[\\/]/).includes('..');
 }
 
 function isProtectedOrUnsafeTarget(baseDir: string, relPath: string, checkSymlink = true): boolean {
   const normalizedRel = relPath.replace(/\\/g, '/');
-  if (hasUnsafeTargetSegment(relPath, normalizedRel) || isProtectedBreakerPath(normalizedRel)) {
+  const canonicalRel = trimTrailingSlashes(path.posix.normalize(normalizedRel));
+  if (hasUnsafeTargetSegment(relPath, canonicalRel) || isProtectedBreakerPath(canonicalRel)) {
     return true;
   }
   return checkSymlink && hasSymlinkAncestorSegment(baseDir, relPath);
@@ -393,10 +400,44 @@ export function removeTarget(
   }
 }
 
+function buildAlpineFallbackArgs(baseDir: string, safeTargets: readonly string[]): string[] {
+  const workspaceTargets = safeTargets.map((t) => `/workspace/${t}`);
+  const uid = process.getuid ? process.getuid() : 1000;
+  const gid = process.getgid ? process.getgid() : 1000;
+  const script =
+    'for p in "$@"; do rm -rf -- "$p" 2>/dev/null || true; chown "$TARGET_OWNER" "$(dirname "$p")" 2>/dev/null || true; done';
+  return [
+    'run',
+    '--rm',
+    '--restart=no',
+    '--network',
+    'none',
+    '--security-opt=no-new-privileges:true',
+    '--cap-drop=ALL',
+    '--cap-add=CHOWN',
+    '--cap-add=FOWNER',
+    '--cap-add=DAC_OVERRIDE',
+    '--cpus=1.0',
+    '--memory=256m',
+    '--pids-limit=64',
+    '-e',
+    `TARGET_OWNER=${uid}:${gid}`,
+    '-v',
+    `${baseDir}:/workspace`,
+    ALPINE_FALLBACK_IMAGE,
+    'sh',
+    '-c',
+    script,
+    'sh',
+    ...workspaceTargets,
+  ];
+}
+
 export function executeAlpineFallback(
   baseDir: string,
   targets: string[],
-  execFileFn: typeof execFileSync = execFileSync
+  execFileFn: typeof execFileSync = execFileSync,
+  guardrails?: DockerGuardrailDeps
 ): boolean {
   if (!baseDir || baseDir.includes('\0') || /(?:^|[\\/])\.\.(?:[\\/]|$)/.test(baseDir)) {
     return false;
@@ -404,46 +445,25 @@ export function executeAlpineFallback(
   const dirExists = fs.existsSync(baseDir);
   const safeTargets = targets.filter((t) => !isProtectedOrUnsafeTarget(baseDir, t, dirExists));
   if (safeTargets.length === 0) return false;
+  if (runPreFlightDockerGuards(baseDir, guardrails).blocked) return false;
+  const slot = tryAcquireDockerSlotLockSync({
+    resolvedPath: baseDir,
+    stage: 'clean-alpine-fallback',
+    deps: guardrails,
+  });
+  if (!slot) return false;
   try {
-    const workspaceTargets = safeTargets.map((t) => `/workspace/${t}`);
-    const uid = process.getuid ? process.getuid() : 1000;
-    const gid = process.getgid ? process.getgid() : 1000;
-    const script =
-      'for p in "$@"; do rm -rf -- "$p" 2>/dev/null || true; chown "$TARGET_OWNER" "$(dirname "$p")" 2>/dev/null || true; done';
-    execFileFn(
-      'docker',
-      [
-        'run',
-        '--rm',
-        '--restart=no',
-        '--network',
-        'none',
-        '--security-opt=no-new-privileges:true',
-        '--cap-drop=ALL',
-        '--cap-add=CHOWN',
-        '--cap-add=FOWNER',
-        '--cap-add=DAC_OVERRIDE',
-        '--cpus=1.0',
-        '--memory=256m',
-        '--pids-limit=64',
-        '-e',
-        `TARGET_OWNER=${uid}:${gid}`,
-        '-v',
-        `${baseDir}:/workspace`,
-        ALPINE_FALLBACK_IMAGE,
-        'sh',
-        '-c',
-        script,
-        'sh',
-        ...workspaceTargets,
-      ],
-      { stdio: 'ignore', timeout: 30000 }
-    );
+    execFileFn('docker', buildAlpineFallbackArgs(baseDir, safeTargets), {
+      stdio: 'ignore',
+      timeout: 30000,
+    });
     return true;
   } catch (err: unknown) {
     // Docker fallback cleanup unavailable or failed: return false so caller surfaces unremoved targets
     reportDebugCatchError('cleanWorkspace.executeAlpineFallback', err);
     return false;
+  } finally {
+    slot.release();
   }
 }
 
@@ -485,7 +505,7 @@ function executeTargetDeletion(
     const res = remover(resolvedPath, target);
     if (res.removed) {
       removed.push(target);
-    } else {
+    } else if (!isProtectedOrUnsafeTarget(resolvedPath, target, true)) {
       failed.push(target);
     }
   }

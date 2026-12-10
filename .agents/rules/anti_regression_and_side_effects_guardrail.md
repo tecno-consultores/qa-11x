@@ -9,7 +9,7 @@
 
 1. **Docker Port Preservation:** Never delete or overwrite canonical HTTP/HTTPS/WSS/DB ports in `docker-compose*.yml`.
 2. **Graphify AST-First (`CLI-First` Ephemeral Docker):**
-   - Before answering architecture questions (`Code Q&A`) or editing shared symbols, query `graphify-out/graph.json` (`docker run --rm --network none --security-opt=no-new-privileges:true -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$(pwd):/app:ro" -w /app sinfallas/base-python-uv:3.15 python3 .agents/scripts/inspect_blast_radius.py "<symbol>"` or MCP `inspect_ast_blast_radius`) and `graphify-out/GRAPH_REPORT.md`.
+   - Before answering architecture questions (`Code Q&A`) or editing shared symbols, query `graphify-out/graph.json` (`docker run --rm --restart=no --network none --cap-drop=ALL --security-opt=no-new-privileges:true -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$(pwd):/app:ro" -w /app sinfallas/base-python-uv:3.15 python3 .agents/scripts/inspect_blast_radius.py "<symbol>"` or MCP `inspect_ast_blast_radius`) and `graphify-out/GRAPH_REPORT.md`.
    - If `graphify-out/graph.json` is missing on a code change, build it first via `./scripts/actualizar-grafos-graphify.sh`. Refresh it after code changes via `./scripts/actualizar-grafos-graphify.sh`. Skip AST inspection/build on `DOCS_ONLY` tasks (human `*.md`/`docs/` only; excludes `.agents/{skills,rules,schemas}/`).
    - Shell-capable agents run CLI Docker wrappers directly (never spawning background MCP port `8080` containers). For `MODERATE`/`HIGH`/`CRITICAL` risk, list all affected callers and preserve their contracts.
 3. **Existing Test Co-Evolution (`QA-TEST-SYNC-01`):** Trace and update affected tests (`tests/**`, `mcp-server/tests/**`, `*.feature`, `*.bats`) without weakening regression invariants.

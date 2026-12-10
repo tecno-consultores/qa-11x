@@ -481,12 +481,27 @@ services:
       '#!/usr/bin/env bash\nexit 0\n',
       'utf-8'
     );
+    for (const baseScript of ['verificar-secretos.sh', 'auditar-infra.sh', 'limpieza.sh']) {
+      fs.writeFileSync(
+        path.join(projectDir, 'scripts', baseScript),
+        '#!/usr/bin/env bash\nexit 0\n',
+        'utf-8'
+      );
+    }
     fs.writeFileSync(
       path.join(projectDir, 'test', 'test_actualizar-grafos-graphify.bats'),
       '@test "graphify" { run true; }\n',
       'utf-8'
     );
-    fs.mkdirSync(path.join(projectDir, '.agents'), { recursive: true });
+    fs.mkdirSync(path.join(projectDir, '.agents', 'scripts'), { recursive: true });
+    fs.writeFileSync(
+      path.join(projectDir, '.agents', 'scripts', 'certify_task_completion.sh'),
+      '#!/usr/bin/env bash\nexit 0\n',
+      'utf-8'
+    );
+    fs.writeFileSync(path.join(projectDir, 'TESTING.md'), '# Testing\n', 'utf-8');
+    fs.writeFileSync(path.join(projectDir, 'CHANGELOG.md'), '# Changelog\n\n## [Unreleased]\n', 'utf-8');
+    fs.writeFileSync(path.join(projectDir, 'SECURITY.md'), '# Security\n', 'utf-8');
     fs.writeFileSync(
       path.join(projectDir, 'AGENTS.md'),
       '<!-- QA_11X_MCP_CONNECTOR_START -->\n# Agents\n<!-- QA_11X_MCP_CONNECTOR_END -->\n',

@@ -67,6 +67,15 @@ function applyTierRequirementsToLayers(
   }));
 }
 
+function matchesStackFilterPath(filePath: string, stackFilter: StackName | undefined): boolean {
+  if (!stackFilter) return true;
+  const norm = filePath.replace(/\\/g, '/');
+  if (norm.startsWith(`${stackFilter}/`) || norm.includes(`/${stackFilter}/`)) {
+    return true;
+  }
+  return !norm.includes('/') || !/^(?:fastapi|python|node-backend|vue3|react-frontend|php|dotnet|java|go|rust|flutter|mobile-appium|bash-scripts|ai-evals|vibe-rescue)\//.test(norm);
+}
+
 export async function auditTestPyramidGaps(
   projectPathInput: string,
   stackFilter?: StackName,
@@ -86,6 +95,7 @@ export async function auditTestPyramidGaps(
   const files = collectProjectFiles(resolvedPath);
 
   let detectedStacks: StackName[];
+  let precomputedReadiness: ReturnType<typeof evaluateStandard11xReadiness> | null = null;
   if (stackFilter) {
     detectedStacks = [stackFilter];
   } else {
@@ -97,11 +107,21 @@ export async function auditTestPyramidGaps(
       if (s === 'python' || s === 'fastapi') return hasAnyPythonFile;
       return true;
     });
+    if (
+      detectedStacks.length === projectAudit.detected_stacks.length &&
+      projectAudit.standard_11x_readiness
+    ) {
+      precomputedReadiness = projectAudit.standard_11x_readiness;
+    }
   }
 
   const orphanSourceFiles = findOrphanSourceFiles(resolvedPath, files, detectedStacks);
-  const untestedApis = findUntestedApiEndpoints(resolvedPath, files);
-  const untestedViews = findUntestedUiViews(resolvedPath, files);
+  const untestedApis = findUntestedApiEndpoints(resolvedPath, files).filter((a) =>
+    matchesStackFilterPath(a.source_file, stackFilter)
+  );
+  const untestedViews = findUntestedUiViews(resolvedPath, files).filter((v) =>
+    matchesStackFilterPath(v.view_file, stackFilter)
+  );
 
   const fullMissingInventory: MissingTestInventory = {
     orphan_source_files: orphanSourceFiles,
@@ -125,9 +145,18 @@ export async function auditTestPyramidGaps(
     evaluateLayer13TrimodalFixtures(resolvedPath, files, detectedStacks),
   ];
 
-  const applicableLayers = layersAudit.filter((l) => l.status !== STATUS_NOT_APPLICABLE);
+  const standardReadiness =
+    precomputedReadiness ?? evaluateStandard11xReadiness(resolvedPath, detectedStacks, files);
+  const tieredLayersAudit = applyTierRequirementsToLayers(
+    layersAudit,
+    standardReadiness.effective_tier
+  );
+
+  const scoringLayers = tieredLayersAudit.filter((l) => l.status !== STATUS_NOT_APPLICABLE);
+  const tierRequiredLayers = scoringLayers.filter((l) => l.required_for_tier === true);
+  const weightedPool = tierRequiredLayers.length > 0 ? tierRequiredLayers : scoringLayers;
   let totalScore = 0;
-  for (const layer of applicableLayers) {
+  for (const layer of weightedPool) {
     if (layer.status === STATUS_COVERED) {
       totalScore += 100;
     } else if (layer.status === STATUS_PARTIAL) {
@@ -136,9 +165,7 @@ export async function auditTestPyramidGaps(
   }
 
   const pyramidScorePct =
-    applicableLayers.length > 0
-      ? Math.round(totalScore / applicableLayers.length)
-      : 0;
+    weightedPool.length > 0 ? Math.round(totalScore / weightedPool.length) : 0;
 
   const summaryCounts = {
     covered: layersAudit.filter((l) => l.status === STATUS_COVERED).length,
@@ -147,11 +174,6 @@ export async function auditTestPyramidGaps(
     not_applicable: layersAudit.filter((l) => l.status === STATUS_NOT_APPLICABLE).length,
   };
 
-  const standardReadiness = evaluateStandard11xReadiness(resolvedPath, detectedStacks, files);
-  const tieredLayersAudit = applyTierRequirementsToLayers(
-    layersAudit,
-    standardReadiness.effective_tier
-  );
   const metaGatesAudit = buildPyramidMetaGatesAudit(standardReadiness);
   const specCoverage = evaluateSpecCoverage(resolvedPath, files, maxItems);
   const prioritizedPlan = buildPrioritizedActionPlan(

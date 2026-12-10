@@ -114,7 +114,7 @@
       "destructiveHint": false,
       "idempotentHint": true,
       "openWorldHint": false,
-      "readOnlyHint": true
+      "readOnlyHint": false
     },
     "description": "Queries the AST knowledge graph (graphify-out/graph.json) for code/architecture Q&A and pre-refactoring blast-radius analysis.",
     "name": "inspect_ast_blast_radius"
@@ -156,7 +156,7 @@
       "openWorldHint": true,
       "readOnlyHint": false
     },
-    "description": "Safely runs a Makefile QA target (lint, unit, bdd, e2e, perf, chaos, profile, all) inside ephemeral Docker containers (Rule Zero) with atomic cross-process FIFO slot serialization (QA_MAX_CONCURRENT_CONTAINERS=1, COMPOSE_PARALLEL_LIMIT=1), passive Linux RAM/thermal guards (exit_code=75 exempt from BREAKER-42), TDD RED-phase verification (expect_red), automatic Level-1 technical cache cleanup on PASSED (auto_clean_caches, preserving human reports and Docker images), pre-flight CrashLoop detection/remediation, guaranteed Compose teardown on timeout/abort, and token-saving log parsers.",
+    "description": "Safely runs a Makefile QA target (lint, unit, migration, integration, ci, parity, orphans, contracts, bdd, mutation, dast, e2e, perf, chaos, profile, all) inside ephemeral Docker containers (Rule Zero) with atomic cross-process FIFO slot serialization (QA_MAX_CONCURRENT_CONTAINERS=1, COMPOSE_PARALLEL_LIMIT=1), passive Linux RAM/thermal guards (exit_code=75 exempt from BREAKER-42), TDD RED-phase verification (expect_red), automatic Level-1 technical cache cleanup on PASSED (auto_clean_caches, preserving human reports and Docker images), pre-flight CrashLoop detection/remediation, guaranteed Compose teardown on timeout/abort, and token-saving log parsers.",
     "name": "run_ephemeral_qa"
   },
   {

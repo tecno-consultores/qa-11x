@@ -1,5 +1,6 @@
 # Stack Reference 15 — Rust Stable Systems & APIs (Axum / Actix-web)
 
+> **OUTPUT LANGUAGE & DYNAMIC MIRRORING:** Respond in **user's prompt language** (unless `AGENTS.md` fixes it); docs/commits match `README.md`/`CHANGELOG.md` (Spec 19; `.agents/**` English).
 > **Pinned Base Image:** `sinfallas/base-rust:stable@sha256:f7ff83096f4243743a3844ec387122d73e5a1e60e155d0aa36df0780c2e3d68b`
 
 ## 1. Rule Zero Toolchain, Lockfile & `sccache`

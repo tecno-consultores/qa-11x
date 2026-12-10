@@ -363,6 +363,7 @@ export class SurgicalMerger {
     if (dryRun || evaluated.status === 'skipped') {
       return;
     }
+    assertNotSymlinkPath(targetFilePath);
     if (createBackup && evaluated.existed && fs.existsSync(targetFilePath)) {
       this.backupExistingFile(targetProjectDir, targetFilePath, item.target_name);
     }

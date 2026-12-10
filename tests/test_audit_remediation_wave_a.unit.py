@@ -2,11 +2,10 @@
 # Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)
 """Pruebas unitarias de remediación QA 11X (Wave A + Meta-QA docs/04 + _common)."""
 
-# qa-leak-guard-ok
-
 from __future__ import annotations
 
 import ast
+import errno
 import importlib
 import importlib.util
 import json
@@ -95,9 +94,16 @@ class TestWaveACommonAndGuards(unittest.TestCase):
             (ws / "CHANGELOG.md").write_text(
                 f"Historical {bad_token} entry\n", encoding="utf-8"
             )
+            (ws / "service.go").write_text(
+                f"// ok line {bad_token} qa-leak-guard-ok\n"
+                f"// leaked line {bad_token}\n",
+                encoding="utf-8",
+            )
             leaks = catalogs.check_no_private_consumer_leaks(ws)
-            self.assertEqual(len(leaks), 1)
-            self.assertIn("docs/sample.md:1", leaks[0])
+            self.assertEqual(len(leaks), 2)
+            self.assertTrue(any("docs/sample.md:1" in e for e in leaks))
+            self.assertTrue(any("service.go:2" in e for e in leaks))
+            self.assertFalse(any("service.go:1" in e for e in leaks))
 
     def test_mcp_release_and_cli_parity_detects_drift(self) -> None:
         catalogs = _import_script("_docs_invariants_catalogs")
@@ -186,7 +192,8 @@ class TestOrphanApiAndExtractedGates(unittest.TestCase):
 
     def test_verify_no_orphan_api_endpoints_parsers_and_clean_whitelist(self) -> None:
         mod = _import_script("verify_no_orphan_api_endpoints")
-        self.assertNotIn(("GET", "/api/v1/metrics/fleet"), mod.ARCHITECTURAL_WHITELIST)
+        fleet_ep = ("GET", "/api/v1/metrics/fleet")  # qa-leak-guard-ok
+        self.assertNotIn(fleet_ep, mod.ARCHITECTURAL_WHITELIST)
 
         with tempfile.TemporaryDirectory(prefix="qa11x_api_") as tmp:
             ws = Path(tmp)
@@ -778,7 +785,7 @@ class TestDiffCoverageAndStandaloneGuards(unittest.TestCase):
                 encoding="utf-8",
             )
             (root / "sample.md").write_text(
-                "field: router_display_name\n", encoding="utf-8"
+                "field: router_display_name\n", encoding="utf-8"  # qa-leak-guard-ok
             )
 
             self.assertEqual(bilingual._check_auditor_rules_in_human_docs(root), [])
@@ -789,7 +796,8 @@ class TestDiffCoverageAndStandaloneGuards(unittest.TestCase):
                 counts._check_global_connector_budget(root, upstream=False), []
             )
             leaks = catalogs.check_no_private_consumer_leaks(root)
-            self.assertTrue(any("rosgrid-router-display" in item for item in leaks))
+            leak_tok = "rosgrid-router-display"  # qa-leak-guard-ok
+            self.assertTrue(any(leak_tok in item for item in leaks))
 
     def test_normalize_kcov_path_resolution_and_tmp_validation(self) -> None:
         norm = _import_script("normalize_kcov_cobertura")
@@ -839,6 +847,28 @@ class TestDiffCoverageAndStandaloneGuards(unittest.TestCase):
                 )
             )
             self.assertIsNone(norm._resolve_rel(idx, "missing.sh", ["/opt"], []))
+            lexer = _import_script("_bash_lexer")
+            self.assertIsNone(lexer.match_cmd_heredoc_start("x=$(echo hi"))
+
+            scripts_dir = str((REPO_ROOT / ".agents" / "scripts").resolve())
+            orig_path = list(sys.path)
+            try:
+                for mod_name in (
+                    "normalize_kcov_cobertura",
+                    "release_readiness_gate",
+                    "verify_roadmap_consistency",
+                ):
+                    sys.path[:] = [p for p in orig_path if p != scripts_dir]
+                    script_file = REPO_ROOT / ".agents" / "scripts" / f"{mod_name}.py"
+                    spec = importlib.util.spec_from_file_location(
+                        f"_standalone_{mod_name}", script_file
+                    )
+                    assert spec is not None and spec.loader is not None
+                    tmp_mod = importlib.util.module_from_spec(spec)
+                    spec.loader.exec_module(tmp_mod)
+                    self.assertIn(scripts_dir, sys.path)
+            finally:
+                sys.path[:] = orig_path
 
     def test_normalize_kcov_merge_branches_and_multiline_reconciliation(self) -> None:
         norm = _import_script("normalize_kcov_cobertura")
@@ -931,7 +961,9 @@ class TestDiffCoverageAndStandaloneGuards(unittest.TestCase):
                 encoding="utf-8",
             )
             out_xml = root / "bash.xml"
-            with mock.patch.object(os, "chmod", side_effect=OSError("ro fs")):
+            with mock.patch.object(
+                os, "chmod", side_effect=PermissionError(errno.EPERM, "ro fs")
+            ):
                 rc = norm.normalize_kcov_reports(root, kcov_dir, out_xml)
             self.assertEqual(rc, 0)
             self.assertTrue(out_xml.is_file())

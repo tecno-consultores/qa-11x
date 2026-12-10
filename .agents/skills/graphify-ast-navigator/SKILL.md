@@ -51,7 +51,7 @@ Execute the repository's Pass-Quiet wrapper script, which automatically detects 
 ### C. Direct Ephemeral Docker Command (Fallback if Script is Not Installed)
 If working in a consumer repository where `./scripts/actualizar-grafos-graphify.sh` has not yet been installed via `npx -y @sinfallas/mcp-qa-11x@latest install-skill --include-scripts`, create and sanitize the graph directly in an ephemeral non-root `sinfallas/remote-graphify` container pinned by digest (strictly honoring **Rule Zero**—never install `graphify` on the host OS):
 ```bash
-docker run --rm --network none --security-opt=no-new-privileges:true \
+docker run --rm --restart=no --network none --cap-drop=ALL --security-opt=no-new-privileges:true \
   -u "$(id -u):$(id -g)" -e HOME=/tmp -e OLLAMA_BASE_URL="" -v "$(pwd):/app" -w /app \
   sinfallas/remote-graphify@sha256:25519c837d7a772de97928565ea9765ad3b87230a7c2d5160dc3f87e6065692c \
   sh -c "graphify extract . --code-only --allow-dedup-shrink && graphify cluster-only . && rm -rf graphify-out/cache graphify-out/20* graphify-out/.graphify_* graphify-out/.cloud-cta-shown"
@@ -73,15 +73,15 @@ docker run --rm --network none --security-opt=no-new-privileges:true \
   2. For symbol, function, class, route, or file questions (or pre-refactoring blast radius), query the bidirectional AST graph via ephemeral Docker CLI (`sinfallas/base-python-uv:3.15` under `Rule Zero`) or MCP (`inspect_ast_blast_radius(project_path, target_symbol, changed_since_ref, max_items: 20, auto_build_if_missing: true, include_git_signals: true)`), which returns the exact declaring `file:line`, incoming callers (`⬅️ Llamado por`), outgoing callees (`➡️ Invoca a`), and optional longitudinal Git co-change/hotspot signals (`--git-signals`):
      ```bash
      # 1. Bidirectional symbol navigation + longitudinal Git signals (hotspots, co-change, bus-factor)
-     docker run --rm --network none -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$(pwd):/app:ro" -w /app \
+     docker run --rm --restart=no --network none --cap-drop=ALL --security-opt=no-new-privileges:true -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$(pwd):/app:ro" -w /app \
        sinfallas/base-python-uv:3.15 python3 .agents/scripts/inspect_blast_radius.py "<symbol_or_filename>" --git-signals
 
      # 2. Differential blast-radius test selector (Affected suites only; also accepts --base)
-     docker run --rm --network none -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$(pwd):/app:ro" -w /app \
+     docker run --rm --restart=no --network none --cap-drop=ALL --security-opt=no-new-privileges:true -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$(pwd):/app:ro" -w /app \
        sinfallas/base-python-uv:3.15 python3 .agents/scripts/select_tests_by_blast_radius.py --base-ref origin/main
 
      # 3. Architectural layer boundary, declarative .agents/boundaries.json & Instability metrics audit
-     docker run --rm --network none -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$(pwd):/app:ro" -w /app \
+     docker run --rm --restart=no --network none --cap-drop=ALL --security-opt=no-new-privileges:true -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$(pwd):/app:ro" -w /app \
        sinfallas/base-python-uv:3.15 python3 .agents/scripts/verify_topological_health.py --metrics
      ```
      - Under **`QA-TEST-SYNC-01`**, trace and update all impacted consumer test suites (`tests/`, `*.feature`, `*.bats`) surfaced by the blast radius before finalizing changes.

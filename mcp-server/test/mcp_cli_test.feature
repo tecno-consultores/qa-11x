@@ -1,8 +1,13 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)
 
-@mcp @cli @contracts
-Feature: Validación BDD de Contratos y Comportamiento del MCP Server y CLI (@sinfallas/mcp-qa-11x)
+@mcp @cli @contracts @static-contract
+Feature: Validación BDD Estática de Contratos Fuente del MCP Server y CLI (@sinfallas/mcp-qa-11x)
+
+  # Nota de clasificación: Esta suite Karate verifica contratos estructurales y paridad estática
+  # sobre los módulos fuente y artefactos del monorepo. La ejecución runtime real sobre stdio/CLI
+  # se certifica en mcp-server/tests/live-mcp-protocol.test.ts, mcp-server/example/run-example-e2e.mjs
+  # y mcp-server/example/verify-v2.sh.
 
   Como Agente de IA (Antigravity, Claude, Hermes, Cursor) o Desarrollador DevSecOps
   Deseo interactuar con el Servidor MCP y la utilidad CLI de qa-11x
@@ -317,7 +322,7 @@ Feature: Validación BDD de Contratos y Comportamiento del MCP Server y CLI (@si
   # Grupo 9: Contrato del Ecosistema PHP 8.2-8.5 en Manifiesto y Servidor MCP
   # ==============================================================================
 
-  Scenario: 9. El manifiesto indexa oficialmente los stacks PHP (15), Node Backend (18) y Mobile Appium (13) con fusión quirúrgica
+  Scenario: 9. El manifiesto indexa oficialmente los stacks PHP (15), Node Backend (19) y Mobile Appium (14) con fusión quirúrgica
     * match manifest.stacks.php == '#object'
     * match manifest.stacks.php.description contains 'PHP 8.2-8.5'
     * match manifest.stacks.php.readme == 'php/README.md'
@@ -347,10 +352,11 @@ Feature: Validación BDD de Contratos y Comportamiento del MCP Server y CLI (@si
     * match filePaths contains 'php/test/api_test.feature'
     * match filePaths contains 'php/zap.yaml.example'
 
-    # Verificar conteos y nuevas plantillas en node-backend (18) y mobile-appium (14)
-    * match manifest.stacks['node-backend'].files == '#[18]'
+    # Verificar conteos y nuevas plantillas en node-backend (19) y mobile-appium (14)
+    * match manifest.stacks['node-backend'].files == '#[19]'
     * def nodePaths = karate.map(manifest.stacks['node-backend'].files, function(x) { return x.path })
     * match nodePaths contains 'node-backend/tests/contracts/fixtures/fastapi-billing-consumer-node-inventory-provider.json'
+    * match nodePaths contains 'node-backend/initdb/01-init-rls-role.sql.example'
     * match manifest.stacks['mobile-appium'].files == '#[14]'
     * def mobilePaths = karate.map(manifest.stacks['mobile-appium'].files, function(x) { return x.path })
     * match mobilePaths contains 'mobile-appium/.prettierrc.example'

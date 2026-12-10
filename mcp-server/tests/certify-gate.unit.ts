@@ -454,7 +454,7 @@ describe('certify-gate', () => {
     expect(noJsonRes.gate_passed).toBe(true);
   });
 
-  it('F1.6/F1.7: en modo strict=true convierte checks SKIPPED en blockers y pasa cuando todos los 10 checks tienen targets', async () => {
+  it('F1.6/F1.7: en modo strict=true convierte checks SKIPPED en blockers y pasa cuando todos los 11 core checks tienen targets', async () => {
     expect(CertifyGateInputSchema.parse({ project_path: tempDir }).strict).toBe(false);
     expect(CertifyGateInputSchema.parse({ project_path: tempDir, strict: true }).strict).toBe(true);
 
@@ -490,8 +490,8 @@ describe('certify-gate', () => {
     );
     fs.mkdirSync(path.join(tempDir, '.git'), { recursive: true });
     const mockGit = ((cmd: string, args?: readonly string[]) => {
-      if (cmd === 'git' && args?.includes('status')) return ' M src/models/user.py\n';
-      if (cmd === 'git' && args?.[0] === 'rev-parse') return 'abc123\n';
+      if (path.basename(cmd) === 'git' && args?.includes('status')) return ' M src/models/user.py\n';
+      if (path.basename(cmd) === 'git' && args?.[0] === 'rev-parse') return 'abc123\n';
       return '';
     }) as unknown as typeof execFileSync;
     recordQaStageEvidence(tempDir, 'lint', 'PASSED', mockGit);

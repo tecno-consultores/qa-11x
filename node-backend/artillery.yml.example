@@ -11,6 +11,10 @@ config:
       name: "Fase de Carga (Ramp up)"
   plugins:
     expect: {}
+  ensure:
+    maxErrorRate: 1
+    p95: 200
+    p99: 500
 
 scenarios:
   - name: "Flujo de Lectura Base (Healthcheck)"

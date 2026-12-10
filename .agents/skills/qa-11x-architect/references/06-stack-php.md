@@ -163,7 +163,7 @@ qa-chaos:
 	bash -c 'trap "docker compose --project-directory \"$(PROJECT_DIR)\" -f docker-compose.qa.yml --profile \"*\" down --remove-orphans >/dev/null 2>&1 || true" EXIT; \
 		docker compose --project-directory "$(PROJECT_DIR)" -f docker-compose.qa.yml --profile chaos up -d --wait --wait-timeout 60 postgres-qa keydb-qa php-api && \
 		docker compose --project-directory "$(PROJECT_DIR)" -f docker-compose.qa.yml --profile chaos up -d --wait-timeout 60 pumba prometheus && \
-		docker compose --project-directory "$(PROJECT_DIR)" -f docker-compose.qa.yml --profile load run --rm -T -e K6_P95_MS=900 -e K6_P99_MS=1500 k6-smoke'
+		docker compose --project-directory "$(PROJECT_DIR)" -f docker-compose.qa.yml --profile load run --rm -T -u "$(QA_UID):$(QA_GID)" -e K6_P95_MS=900 -e K6_P99_MS=1500 k6-smoke'
 
 qa-sbom:
 	docker compose --project-directory "$(PROJECT_DIR)" -f docker-compose.qa.yml run --rm -T -u "$(QA_UID):$(QA_GID)" qa-php sh -c '[ -f vendor/autoload.php ] || php -d allow_url_fopen=1 "$$(command -v composer)" install --no-interaction --prefer-dist --quiet; php -d allow_url_fopen=1 "$$(command -v composer)" run-script qa:sbom'

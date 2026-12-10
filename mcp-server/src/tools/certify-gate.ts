@@ -932,6 +932,7 @@ function collectExtraBackendScanDirs(projectPath: string): string[] {
   }
   if (fs.existsSync(path.join(projectPath, PACKAGE_JSON_FILE))) {
     dirs.push(
+      path.join(projectPath, 'src'),
       path.join(projectPath, 'app'),
       path.join(projectPath, 'src', 'app'),
       path.join(projectPath, 'src', 'routes'),
@@ -1076,25 +1077,33 @@ function checkZeroOrphanApiEndpoints(projectPath: string): GateCheckOutcome {
   const hasBackendMarker =
     existingCoreDirs.length > 0 || hasExtraBackendProjectMarker(projectPath);
   const hasFrontendDir = frontendDirs.some((d) => fs.existsSync(d));
-  const backendFiles = allBackendDirs.flatMap((d) =>
-    collectFilesWithExtensions(d, [
-      '.py',
-      '.ts',
-      '.tsx',
-      '.js',
-      '.jsx',
-      '.php',
-      '.yaml',
-      '.yml',
-      '.cs',
-      '.java',
-      '.kt',
-      '.go',
-      '.rs',
-    ])
+  const backendFiles = Array.from(
+    new Set(
+      allBackendDirs.flatMap((d) =>
+        collectFilesWithExtensions(d, [
+          '.py',
+          '.ts',
+          '.tsx',
+          '.js',
+          '.jsx',
+          '.php',
+          '.yaml',
+          '.yml',
+          '.cs',
+          '.java',
+          '.kt',
+          '.go',
+          '.rs',
+        ])
+      )
+    )
   );
-  const frontendFiles = frontendDirs.flatMap((d) =>
-    collectFilesWithExtensions(d, ['.ts', '.tsx', '.vue', '.svelte', '.js', '.jsx', '.dart'])
+  const frontendFiles = Array.from(
+    new Set(
+      frontendDirs.flatMap((d) =>
+        collectFilesWithExtensions(d, ['.ts', '.tsx', '.vue', '.svelte', '.js', '.jsx', '.dart'])
+      )
+    )
   );
 
   const fastifyParity = extractFastifyRoutesWithHandled(projectPath, backendFiles);
@@ -1495,19 +1504,39 @@ interface CycleDfsState {
   readonly found: Set<string>;
 }
 
-function visitCycleNode(node: string, state: CycleDfsState): void {
-  state.color.set(node, 1);
-  state.pathStack.push(node);
-  for (const nxt of state.adj.get(node) ?? []) {
+interface CycleFrame {
+  readonly node: string;
+  readonly neighbors: readonly string[];
+  nextIdx: number;
+}
+
+function visitCycleNode(startNode: string, state: CycleDfsState): void {
+  const frames: CycleFrame[] = [
+    { node: startNode, neighbors: state.adj.get(startNode) ?? [], nextIdx: 0 },
+  ];
+  state.color.set(startNode, 1);
+  state.pathStack.push(startNode);
+
+  while (frames.length > 0) {
+    const frame = frames[frames.length - 1];
+    if (!frame) break;
+    if (frame.nextIdx >= frame.neighbors.length) {
+      frames.pop();
+      state.pathStack.pop();
+      state.color.set(frame.node, 2);
+      continue;
+    }
+    const nxt = frame.neighbors[frame.nextIdx] ?? '';
+    frame.nextIdx += 1;
     const nxtColor = state.color.get(nxt) ?? 0;
     if (nxtColor === 1) {
       state.found.add(formatCanonicalCycle(state.pathStack, nxt));
     } else if (nxtColor === 0) {
-      visitCycleNode(nxt, state);
+      state.color.set(nxt, 1);
+      state.pathStack.push(nxt);
+      frames.push({ node: nxt, neighbors: state.adj.get(nxt) ?? [], nextIdx: 0 });
     }
   }
-  state.pathStack.pop();
-  state.color.set(node, 2);
 }
 
 function detectAstGraphCycles(

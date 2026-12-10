@@ -91,7 +91,8 @@ Instrumentator().instrument(app).expose(app)
 - Run migrations against real PostgreSQL 17 in `docker-compose.qa.yml`.
 - Verify ORM parity inside ephemeral Docker (`Rule Zero`):
   ```bash
-  docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$(pwd):/app:ro" -w /app \
+  docker run --rm --restart=no --network none --cap-drop=ALL --security-opt=no-new-privileges:true \
+    -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$(pwd):/app:ro" -w /app \
     sinfallas/base-python-uv:3.15 python3 .agents/scripts/verify_alembic_orm_parity.py
   ```
 - Alembic revision IDs must be `<= 32` characters to avoid DB column truncation.

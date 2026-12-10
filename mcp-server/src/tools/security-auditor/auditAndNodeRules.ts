@@ -17,7 +17,7 @@ export function checkUi11x01VisualGeometry(relPath: string, lines: string[]): Se
   const findings: SecurityFinding[] = [];
 
   for (const [i, line] of lines.entries()) {
-    if (line.includes('<footer') && (line.includes('fixed') || line.includes('position: fixed'))) {
+    if (line.includes('<footer') && (/\bfixed\b/.test(line) || line.includes('position: fixed'))) {
       findings.push({
         rule_id: 'UI-11X-01',
         severity: 'MEDIUM',
@@ -115,7 +115,8 @@ function checkBlindAuditMockInTests(relPath: string, lines: string[]): SecurityF
   const hasMockReplacement =
     fullContent.includes('AsyncMock') ||
     fullContent.includes('MagicMock') ||
-    fullContent.includes('vi.fn()');
+    fullContent.includes('vi.fn(') ||
+    fullContent.includes('jest.fn(');
   if (!hasMockReplacement) return [];
 
   const hasPayloadAssertion =
@@ -245,8 +246,14 @@ function checkSingleDirNpmrc(baseDir: string, relPrefix: string): SecurityFindin
 
   for (const candidate of npmrcCandidates) {
     if (fs.existsSync(candidate)) {
-      const content = fs.readFileSync(candidate, 'utf8');
-      if (content.includes('ignore-scripts=true') || content.includes('ignore-scripts = true')) {
+      const activeLines = fs
+        .readFileSync(candidate, 'utf8')
+        .split(/\r?\n/)
+        .filter((ln) => {
+          const t = ln.trim();
+          return t.length > 0 && !t.startsWith('#') && !t.startsWith(';');
+        });
+      if (activeLines.some((ln) => /^\s*ignore-scripts\s*=\s*true(?:\s|$)/i.test(ln))) {
         return null;
       }
     }
@@ -439,14 +446,25 @@ const SEC08_JS_HTTP_SERVER_RE =
 const SEC08_POLYGLOT_HTTP_ENTRY_RE =
   /\b(?:Flask\s*\(|gin\.(?:Default|New)|chi\.NewRouter|echo\.New|fiber\.New|http\.ListenAndServe|axum::Router|actix_web::HttpServer|rocket::build|WebApplication\.CreateBuilder|@SpringBootApplication)\b/;
 
+function stripCommentLinesForOshp(text: string): string {
+  return text
+    .split(/\r?\n/)
+    .filter((ln) => {
+      const t = ln.trim();
+      return !t.startsWith('#') && !t.startsWith('//') && !t.startsWith('*') && !t.startsWith('/*');
+    })
+    .join('\n');
+}
+
 function hasValidOshpHeadersConfig(text: string): boolean {
-  if (SEC08_EXPLICIT_HEADER_MARKERS.some((marker) => text.includes(marker))) {
+  const activeText = stripCommentLinesForOshp(text);
+  if (SEC08_EXPLICIT_HEADER_MARKERS.some((marker) => activeText.includes(marker))) {
     return true;
   }
-  if (!SEC08_NODE_OSHP_MIDDLEWARE_RE.test(text)) {
+  if (!SEC08_NODE_OSHP_MIDDLEWARE_RE.test(activeText)) {
     return false;
   }
-  return !SEC08_CSP_DISABLED_RE.test(text);
+  return !SEC08_CSP_DISABLED_RE.test(activeText);
 }
 
 function isClassicBackendEntryPath(relFile: string): boolean {
@@ -457,7 +475,6 @@ function isClassicBackendEntryPath(relFile: string): boolean {
     relFile.endsWith('asgi.py') ||
     relFile.endsWith('manage.py') ||
     relFile.endsWith('server.ts') ||
-    relFile.endsWith('index.ts') ||
     relFile.endsWith('public/index.php') ||
     relFile.endsWith('Kernel.php') ||
     relFile.endsWith('routes/api.php')

@@ -15,6 +15,7 @@ import {
   pickAt,
   throwIfSignalAborted,
 } from '../utils/diagnosticFormatter.js';
+import { PINNED_BASE_IMAGES } from '../utils/stackRegistry.js';
 import {
   acquireDockerSlotLock,
   runPreFlightDockerGuards,
@@ -46,8 +47,7 @@ export const LLM_CREDENTIAL_ENV_KEYS = [
 ] as const;
 
 const STAGE_TRAJECTORY_ID = 'evaluate_agent_trajectory';
-const PYTHON_QA_IMAGE =
-  'sinfallas/base-python-uv:3.15@sha256:74c174a5e7f7eaa76a37f76e299ef0262e072e2c892b15fd4b4273c6f7a6175d';
+const PYTHON_QA_IMAGE = PINNED_BASE_IMAGES.pythonUv;
 const REMEDIATION_TRAVERSAL =
   'Proporciona una ruta relativa contenida dentro del workspace sin saltos .. ni enlaces simbólicos externos.';
 const REMEDIATION_CREDENTIALS =

@@ -372,11 +372,16 @@ describe('ephemeral-runner', () => {
       'run',
       '--rm',
       '-T',
+      '-u',
+      expect.stringMatching(/^\d+:\d+$/),
+      '-e',
+      'HOME=/tmp',
+      '-e',
+      expect.stringMatching(/^QA_OFFLINE=[01]$/),
       'karatelabs',
-      'mvn',
-      '-B',
-      'clean',
-      'test',
+      'sh',
+      '-c',
+      expect.stringContaining('exec mvn -B'),
     ]);
 
     const unsupportedNoMakefile = await runEphemeralQa(tempDir, 'chaos', 60, { execFileFn: mockDockerOk });
@@ -842,8 +847,8 @@ describe('ephemeral-runner', () => {
     );
     fs.mkdirSync(path.join(tempDir, '.git'), { recursive: true });
     const mockGit = ((cmd: string, args?: readonly string[]) => {
-      if (cmd === 'git' && args?.includes('status')) return ' M Makefile\n';
-      if (cmd === 'git' && args?.[0] === 'rev-parse') return 'abc123\n';
+      if (path.basename(cmd) === 'git' && args?.includes('status')) return ' M Makefile\n';
+      if (path.basename(cmd) === 'git' && args?.[0] === 'rev-parse') return 'abc123\n';
       return '';
     }) as unknown as typeof execFileSync;
 
@@ -1000,7 +1005,7 @@ describe('ephemeral-runner', () => {
     );
     const directProf = resolveComposeDirectFallback(profDir, 'profile');
     expect(directProf).toEqual([
-      ['compose', '-f', 'docker-compose.qa.yml', '--profile', 'profile', 'up', '-d', 'api'],
+      ['compose', '-f', 'docker-compose.qa.yml', '--profile', 'profile', 'up', '-d', '--wait', '--wait-timeout', '60', 'api'],
       [
         'compose',
         '-f',
@@ -1010,10 +1015,12 @@ describe('ephemeral-runner', () => {
         'run',
         '--rm',
         '-T',
-        '-u',
-        expect.stringMatching(/^\d+:\d+$/),
         '-e',
         'HOME=/tmp',
+        '-e',
+        expect.stringMatching(/^QA_UID=\d+$/),
+        '-e',
+        expect.stringMatching(/^QA_GID=\d+$/),
         'profiler',
       ],
     ]);

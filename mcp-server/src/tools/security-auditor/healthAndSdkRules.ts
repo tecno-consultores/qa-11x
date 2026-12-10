@@ -81,11 +81,37 @@ function collectContainerHealthFiles(
       /(?:^|\/)(?:docker-compose|compose)[^/]*\.ya?ml$/i.test(effective)
     );
   });
-  const dockerDirs = ['', 'fastapi', 'python', 'backend', 'node-backend'];
+  const dockerDirs = [
+    '',
+    'fastapi',
+    'python',
+    'backend',
+    'node-backend',
+    'php',
+    'vue3',
+    'react-frontend',
+    'dotnet',
+    'java',
+    'go',
+    'rust',
+    'flutter',
+    'mobile-appium',
+    'ai-evals',
+    'vibe-rescue',
+    'bash-scripts',
+  ];
   const dockerVariants = includeExamples
     ? ['Dockerfile', 'Dockerfile.prod', 'Dockerfile.workers', 'Dockerfile.example']
     : ['Dockerfile', 'Dockerfile.prod', 'Dockerfile.workers'];
-  const extraDockerfiles: string[] = [];
+  const discoveredDockerfiles = allRelFiles.filter((rel) => {
+    const effective = normalizeExampleRelPath(rel, options);
+    const base = path.posix.basename(effective.replace(/\\/g, '/'));
+    return (
+      (includeExamples || !rel.endsWith('.example')) &&
+      (base === 'Dockerfile' || base.startsWith('Dockerfile.'))
+    );
+  });
+  const extraDockerfiles: string[] = [...discoveredDockerfiles];
 
   for (const sub of dockerDirs) {
     for (const df of dockerVariants) {
@@ -154,7 +180,7 @@ function isProductionSourceCandidate(rel: string): boolean {
   if (norm.endsWith('.sh') || norm.endsWith('.bash')) {
     return /(?:^|\/)(?:entrypoint|docker-entrypoint|start|run-worker|worker)[^/]*\.(?:sh|bash)$/i.test(norm);
   }
-  return /\.(?:py|ts|js|php)$/.test(norm);
+  return /\.(?:py|ts|tsx|js|jsx|mjs|cjs|mts|php|cs|java|kt|go|rs|dart)$/.test(norm);
 }
 
 function extractAssignedConstants(lines: string[], targetToken: string): { line: number; symbols: string[] } {

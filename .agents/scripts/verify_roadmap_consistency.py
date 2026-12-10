@@ -26,12 +26,16 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import re
 import sys
-import tempfile
 from pathlib import Path
 from typing import Any
+
+_SCRIPT_DIR = str(Path(__file__).resolve().parent)
+if _SCRIPT_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPT_DIR)
+
+from _common import atomic_write_text  # noqa: E402
 
 _ROW_PATTERN = re.compile(
     r"\|\s*\*{0,2}(?:Hito|Milestone)\s+([0-9]+(?:\.[0-9]+)?)\*{0,2}"
@@ -694,18 +698,7 @@ def remove_milestone_from_roadmap_text(
 
 
 def _atomic_write_utf8(target: Path, text: str) -> None:
-    fd, tmp_name = tempfile.mkstemp(
-        dir=target.parent, prefix=f".{target.name}.", suffix=".tmp"
-    )
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            fh.write(text)
-            fh.flush()
-            os.fsync(fh.fileno())
-        os.replace(tmp_name, target)
-    except Exception:
-        Path(tmp_name).unlink(missing_ok=True)
-        raise
+    atomic_write_text(target, text, fsync=True)
 
 
 def _is_milestone_row_done(

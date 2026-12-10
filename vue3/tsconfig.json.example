@@ -32,6 +32,7 @@
     "tests/**/*.ts",
     "tests/**/*.tsx",
     "e2e/**/*.ts",
+    "e2e/**/*.tsx",
     "vitest.setup.ts"
   ]
 }

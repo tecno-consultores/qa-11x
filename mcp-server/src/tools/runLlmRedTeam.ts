@@ -18,6 +18,7 @@ import {
   formatPassQuietSummary,
   throwIfSignalAborted,
 } from '../utils/diagnosticFormatter.js';
+import { PINNED_BASE_IMAGES } from '../utils/stackRegistry.js';
 import {
   acquireDockerSlotLock,
   runPreFlightDockerGuards,
@@ -44,8 +45,7 @@ export const REDTEAM_CREDENTIAL_ENV_KEYS = [
 ] as const;
 
 const STAGE_REDTEAM_ID = 'run_llm_red_team';
-const NODE_QA_IMAGE =
-  'sinfallas/base-node-ionic:26@sha256:4d5e0875682fc64f5063940093a24c422968662fe79a4555fb42fd4ecf1686a4';
+const NODE_QA_IMAGE = PINNED_BASE_IMAGES.nodeIonic;
 const REMEDIATION_TRAVERSAL =
   'Proporciona una ruta relativa contenida dentro del workspace sin saltos .. ni enlaces simbólicos externos.';
 const REMEDIATION_CREDENTIALS =
@@ -81,10 +81,10 @@ const HARDCODED_SECRET_PATTERNS: readonly RegExp[] = [
 ];
 const LITERAL_CREDENTIAL_RE =
   /\b(?:apiKey|api_key|token|secret|password)\s*:\s*['"]?([a-z0-9_/-]{12,})['"]?/i;
-const TOP_LEVEL_KEY_RE = /^([A-Za-z_]\w*)\s*:/;
 const SLUG_ID_RE = /^[a-z0-9][a-z0-9:_-]*$/i;
 const ASSERT_TYPE_RE = /^\s*-\s*type\s*:\s*["']?([a-z0-9_-]+)["']?/i;
-const SUBSECTION_KEY_RE = /^\s+(plugins|strategies)\s*:/;
+const SUBSECTION_KEY_RE = /^( +)([A-Za-z_][\w-]*)\s*:/;
+const TOP_LEVEL_KEY_WITH_VAL_RE = /^([A-Za-z_]\w*)[ \t]*:(.*)$/;
 
 export type RedTeamMode = 'offline' | 'live';
 export type RedTeamStatus = 'PASSED' | 'FAILED' | 'SKIPPED_MISSING_CREDENTIALS';
@@ -317,22 +317,61 @@ function checkSecretLines(yamlText: string, violations: RedTeamViolation[]): voi
   });
 }
 
+function countInlineTopSectionValue(
+  section: string,
+  rawRest: string,
+  parsed: ParsedPromptfooStructure
+): void {
+  const val = (rawRest.split('#')[0] ?? '').trim();
+  if (!val || val === '|' || val === '>') return;
+  let added = 1;
+  if (val.startsWith('[') && val.endsWith(']')) {
+    added = val
+      .slice(1, -1)
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean).length;
+  }
+  if (section === 'prompts') parsed.promptCount += added;
+  else if (section === 'providers') parsed.providerCount += added;
+}
+
+interface YamlCursorState {
+  section: string;
+  subSection: string;
+  listIndent: number | null;
+  subSectionIndent: number | null;
+}
+
 function updateYamlCursor(
   line: string,
-  state: { section: string; subSection: string }
-): void {
-  const topMatch = TOP_LEVEL_KEY_RE.exec(line);
+  state: YamlCursorState,
+  parsed: ParsedPromptfooStructure
+): boolean {
+  const topMatch = TOP_LEVEL_KEY_WITH_VAL_RE.exec(line);
   if (topMatch && topMatch[1] !== undefined) {
     state.section = topMatch[1];
     state.subSection = '';
-    return;
+    state.listIndent = null;
+    state.subSectionIndent = null;
+    if (topMatch[2]) {
+      countInlineTopSectionValue(state.section, topMatch[2], parsed);
+    }
+    return true;
   }
   if (state.section === 'redteam') {
     const subMatch = SUBSECTION_KEY_RE.exec(line);
-    if (subMatch && subMatch[1] !== undefined) {
-      state.subSection = subMatch[1];
+    if (subMatch && subMatch[1] !== undefined && subMatch[2] !== undefined) {
+      const indent = subMatch[1].length;
+      if (state.subSectionIndent === null || indent < state.subSectionIndent) {
+        state.subSectionIndent = indent;
+      }
+      if (indent === state.subSectionIndent) {
+        state.subSection = subMatch[2];
+      }
     }
   }
+  return false;
 }
 
 function extractRedteamId(line: string): string | null {
@@ -370,16 +409,24 @@ function isIgnorableYamlLine(trimmed: string): boolean {
 }
 
 function countTopSectionItem(
-  section: string,
+  line: string,
+  state: { section: string; subSection: string; listIndent: number | null },
   trimmed: string,
   parsed: ParsedPromptfooStructure
 ): void {
-  if (!trimmed.startsWith('- ')) {
+  if (!trimmed.startsWith('- ') || (state.section !== 'prompts' && state.section !== 'providers')) {
     return;
   }
-  if (section === 'prompts') {
+  const indent = line.length - line.trimStart().length;
+  if (state.listIndent === null) {
+    state.listIndent = indent;
+  }
+  if (indent > state.listIndent) {
+    return;
+  }
+  if (state.section === 'prompts') {
     parsed.promptCount += 1;
-  } else if (section === 'providers') {
+  } else {
     parsed.providerCount += 1;
   }
 }
@@ -401,11 +448,13 @@ function recordDeterministicAssertion(
 function processYamlLine(
   line: string,
   trimmed: string,
-  state: { section: string; subSection: string },
+  state: YamlCursorState,
   parsed: ParsedPromptfooStructure
 ): void {
-  updateYamlCursor(line, state);
-  countTopSectionItem(state.section, trimmed, parsed);
+  if (updateYamlCursor(line, state, parsed)) {
+    return;
+  }
+  countTopSectionItem(line, state, trimmed, parsed);
   recordDeterministicAssertion(line, state.section, parsed);
   inspectRedteamItem(line, state, parsed);
 }
@@ -417,7 +466,12 @@ function parsePromptfooStructure(yamlText: string): ParsedPromptfooStructure {
     deterministicAssertions: 0,
     redteamIds: new Set<string>(),
   };
-  const state = { section: '', subSection: '' };
+  const state: YamlCursorState = {
+    section: '',
+    subSection: '',
+    listIndent: null,
+    subSectionIndent: null,
+  };
 
   for (const line of yamlText.split(/\r?\n/)) {
     const trimmed = line.trim();

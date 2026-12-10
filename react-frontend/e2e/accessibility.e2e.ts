@@ -39,6 +39,30 @@ async function setupDeterministicRoutes(page: Page): Promise<void> {
   await page.route('**/*googletagmanager*', (r) => r.abort());
 }
 
+const COLOR_SCHEMES = ['light', 'dark'] as const;
+const AUDIT_VIEWPORTS = [
+  { label: 'mobile', width: 375, height: 667 },
+  { label: 'desktop', width: 1440, height: 900 },
+] as const;
+
+function toRouteSlug(route: string): string {
+  const normalized = route.split('/').filter(Boolean).join('-');
+  return normalized.length > 0 ? normalized : 'home';
+}
+
+async function assertFooterNonOverlap(page: Page): Promise<void> {
+  const main = page.locator('main, [role="main"]').first();
+  const footer = page.locator('footer, [role="contentinfo"]').first();
+  if ((await footer.count()) === 0) {
+    return;
+  }
+  const mainBox = await main.boundingBox();
+  const footerBox = await footer.boundingBox();
+  if (mainBox !== null && footerBox !== null) {
+    expect(footerBox.y).toBeGreaterThanOrEqual(mainBox.y + mainBox.height - 1);
+  }
+}
+
 async function assertResponsiveAndInFlowFooter(page: Page): Promise<void> {
   for (const viewport of VIEWPORTS) {
     await page.setViewportSize(viewport);
@@ -54,15 +78,25 @@ async function assertResponsiveAndInFlowFooter(page: Page): Promise<void> {
     for (const pos of footerPositions) {
       expect(pos).not.toBe('fixed');
     }
+    await assertFooterNonOverlap(page);
   }
 }
 
-async function assertWcagForScheme(page: Page, colorScheme: 'light' | 'dark'): Promise<void> {
-  await page.emulateMedia({ colorScheme });
-  const results = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
-    .analyze();
-  expect(results.violations).toEqual([]);
+async function assertWcagAndSnapshot(
+  page: Page,
+  route: string,
+  colorScheme: (typeof COLOR_SCHEMES)[number],
+): Promise<void> {
+  const slug = toRouteSlug(route);
+  for (const vp of AUDIT_VIEWPORTS) {
+    await page.setViewportSize({ width: vp.width, height: vp.height });
+    const results = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+      .analyze();
+    expect(results.violations).toEqual([]);
+    const snapName = `snapshot-${slug}-${colorScheme}-${vp.label}.png`;
+    await expect(page).toHaveScreenshot(snapName, { fullPage: true });
+  }
 }
 
 test.describe('Auditoria WCAG 2.1 AA y Regresion Visual del DOM', () => {
@@ -83,17 +117,16 @@ test.describe('Auditoria WCAG 2.1 AA y Regresion Visual del DOM', () => {
       });
 
       await setupDeterministicRoutes(page);
-      await page.goto(route);
-      await expect(page.locator('main, [role="main"]').first()).toBeVisible();
-      await page.evaluate(() => document.fonts.ready);
-      expect(hydrationErrors).toEqual([]);
-
-      await assertResponsiveAndInFlowFooter(page);
-      await assertWcagForScheme(page, 'dark');
-      await assertWcagForScheme(page, 'light');
-
-      const snapName = `snapshot-${route.replace(/\//g, '') || 'home'}.png`;
-      await expect(page).toHaveScreenshot(snapName, { fullPage: true });
+      for (const scheme of COLOR_SCHEMES) {
+        hydrationErrors.length = 0;
+        await page.emulateMedia({ colorScheme: scheme });
+        await page.goto(route);
+        await expect(page.locator('main, [role="main"]').first()).toBeVisible();
+        await page.evaluate(() => document.fonts.ready);
+        expect(hydrationErrors).toEqual([]);
+        await assertResponsiveAndInFlowFooter(page);
+        await assertWcagAndSnapshot(page, route, scheme);
+      }
     });
   }
 });

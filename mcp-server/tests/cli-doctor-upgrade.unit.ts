@@ -1151,7 +1151,7 @@ describe('CLI Arg Helpers, Doctor & Upgrade Subcommands (QA-11X)', () => {
       expect(await dispatchCliArgs(['--version', '-l', 'es'], fetcher)).toBe(0);
       await expect(dispatchCliArgs(['--lang', 'fr'], fetcher)).rejects.toThrow(/Invalid value for --lang/);
       await expect(dispatchCliArgs(['--lang=eng'], fetcher)).rejects.toThrow(/Did you mean 'en'/);
-      expect(await dispatchCliArgs(['--lang'], fetcher)).toBe(1);
+      await expect(dispatchCliArgs(['--lang'], fetcher)).rejects.toThrow(/requires a value|requiere un valor/);
 
       // runInstallSkillCli honors --lang en|es and provides didYouMean hints for targets and options
       await expect(

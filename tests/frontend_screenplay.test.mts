@@ -321,6 +321,7 @@ const tidBeatsSyn = VueLoc.resolveSemanticLocator(
       role: 'link',
       accessibleName: 'Otro',
       testId: 'pub-btn',
+      landmark: 'dialog',
       attributes: {},
       visible: true,
     },
@@ -336,6 +337,57 @@ const tidBeatsSyn = VueLoc.resolveSemanticLocator(
 );
 assert.equal(tidBeatsSyn.ref, 'btn-tid');
 assert.equal(tidBeatsSyn.strategy, 'testid-fallback');
+
+// B-043: testId in wrong landmark must NOT bypass landmark enforcement (Vue + React)
+assert.throws(
+  () =>
+    VueLoc.resolveSemanticLocator(
+      { intent: 'delete', role: 'button', accessibleName: 'Eliminar', testId: 'del-btn', landmark: 'dialog' },
+      [{ ref: 'wrong-lm', role: 'button', accessibleName: 'Otro', testId: 'del-btn', landmark: 'footer', attributes: {}, visible: true }],
+    ),
+  (e: unknown) => e instanceof VueLoc.SemanticLocatorError && e.reason === 'no_candidates',
+);
+assert.throws(
+  () =>
+    ReactLoc.resolveSemanticLocator(
+      { intent: 'delete', role: 'button', accessibleName: 'Eliminar', testId: 'del-btn', landmark: 'dialog' },
+      [{ ref: 'wrong-lm', role: 'button', accessibleName: 'Otro', testId: 'del-btn', landmark: 'footer', attributes: {}, visible: true }],
+    ),
+  (e: unknown) => e instanceof ReactLoc.SemanticLocatorError && e.reason === 'no_candidates',
+);
+
+// B-043: prototype pollution keys stripped + null prototype on sanitized attributes and headers
+const pollutedVue = VueLoc.sanitizeVueScopedAttributes(
+  JSON.parse('{"__proto__":"evil","constructor":"evil","prototype":"evil","aria-label":"Safe"}') as Record<string, string>,
+);
+assert.equal(Object.getPrototypeOf(pollutedVue), null);
+assert.equal(Object.hasOwn(pollutedVue, '__proto__'), false);
+assert.equal(pollutedVue['aria-label'], 'Safe');
+
+const pollutedReact = ReactLoc.sanitizeReactAttributes(
+  JSON.parse('{"__proto__":"evil","constructor":"evil","prototype":"evil","aria-label":":r1: Safe"}') as Record<string, string>,
+);
+assert.equal(Object.getPrototypeOf(pollutedReact), null);
+assert.equal(Object.hasOwn(pollutedReact, 'constructor'), false);
+assert.equal(pollutedReact['aria-label'], 'Safe');
+
+// B-043: HashRouter refresh query preservation + malformed batch results guard
+const hashDom: Record<string, string> = {};
+const hashDriver = makeDriver('/#/dashboard', hashDom);
+const hashActor = ReactSP.Actor.named('HashOp', { role: 'operator', tenantId: 't-hash' }).whoCan(
+  ReactSP.BrowseTheWeb.using(hashDriver),
+  ReactSP.CallAnApi.using(apiPort),
+);
+await hashActor.attemptsTo(ReactSP.RefreshView({ path: '/#/dashboard' }));
+assert.equal(hashDriver.currentUrl(), '/#/dashboard?refresh=true');
+await hashActor.attemptsTo(ReactSP.RefreshView({ path: '/#/dashboard?tab=metrics' }));
+assert.equal(hashDriver.currentUrl(), '/#/dashboard?tab=metrics&refresh=true');
+
+const malformedBatch = await hashActor.asks(
+  ReactSP.InspectBatchExecutionQuestion({ status: 200, data: {} as unknown as ReactSP.BatchExecutionEnvelope }),
+);
+assert.equal(malformedBatch.allSucceeded, false);
+assert.equal(malformedBatch.totalItems, 0);
 
 const synVue = await operator.asks(
   VueLoc.LocateSemanticTargetQuestion(

@@ -43,7 +43,7 @@ services:
       pnpm_config_store_dir: /pnpm/store
       pnpm_config_verify_deps_before_run: "false"
       pnpm_config_manage_package_manager_versions: "false"
-      NODE_OPTIONS: "--max-old-space-size=4096"
+      NODE_OPTIONS: "--max-old-space-size=3072"
     volumes:
       - ..:/app
       - pnpm-store:/pnpm
@@ -58,6 +58,7 @@ services:
     restart: "no"
     cpus: "${QA_CPU_LIMIT:-2.0}"
     pids_limit: 512
+    network_mode: none
     user: "${QA_UID:-1000}:${QA_GID:-1000}"
     security_opt:
       - no-new-privileges:true

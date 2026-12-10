@@ -1,5 +1,6 @@
 # Stack Reference 13 — Go 1.26 / 1.27 Cloud-Native Services
 
+> **OUTPUT LANGUAGE & DYNAMIC MIRRORING:** Respond in **user's prompt language** (unless `AGENTS.md` fixes it); docs/commits match `README.md`/`CHANGELOG.md` (Spec 19; `.agents/**` English).
 > **Pinned Base Image:** `sinfallas/base-go:1.27@sha256:73927141b6bcf25b6cc6c40de9c91e036a9870dd578af42951f229446664b84b` (`Go 1.26`: `sinfallas/base-go:1.26@sha256:69ce8c8ef11deaf60c7690171920781fe24cb2527d286d8574e75415eb966fbd`)
 
 ## 1. Rule Zero Toolchain & Reproducible Builds

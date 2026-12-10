@@ -125,7 +125,13 @@ function isTemporalCandidateTestFile(file: string): boolean {
   );
 }
 
+const TEMPORAL_CLOCK_CONTEXT_RE =
+  /\b(?:starts_at|ends_at|freeze|freezegun|clock|usefaketimers|setsystemtime|temporal|schedule|window|programada|en curso|ttl|datetime|expires_at|valid_until)\b/;
+
 function hasThreeTemporalPhaseAssertions(lowerContent: string): boolean {
+  if (!TEMPORAL_CLOCK_CONTEXT_RE.test(lowerContent)) {
+    return false;
+  }
   const hasScheduled =
     lowerContent.includes('programada') ||
     lowerContent.includes('scheduled') ||
@@ -474,6 +480,20 @@ const META_GATE_ACTION_SPECS: readonly MetaGateActionSpec[] = [
     cmd: 'npx -y @sinfallas/mcp-qa-11x@latest quickstart',
   },
   {
+    gateId: 'rule_zero_docker_infra',
+    priority: PRIORITY_HIGH,
+    title: 'Provisionar infraestructura efímera Docker (Regla Cero: Makefile + docker-compose.qa.yml)',
+    targets: ['Makefile', 'docker-compose.qa.yml'],
+    cmd: 'npx -y @sinfallas/mcp-qa-11x@latest quickstart',
+  },
+  {
+    gateId: 'documentation_traceability',
+    priority: PRIORITY_MEDIUM,
+    title: 'Sincronizar trazabilidad documental (TESTING.md, CHANGELOG.md, SECURITY.md)',
+    targets: ['TESTING.md', 'CHANGELOG.md', 'SECURITY.md'],
+    cmd: 'npx -y @sinfallas/mcp-qa-11x@latest init-agents --agents auto',
+  },
+  {
     gateId: 'calm_architecture',
     priority: PRIORITY_MEDIUM,
     title: 'Declarar y validar arquitectura FINOS CALM (7 controles 11X)',
@@ -549,6 +569,32 @@ function addMetaGateAndSpecializedActions(
   }
 }
 
+function rankGapPriority(priority: PrioritizedTestAction['priority']): number {
+  if (priority === PRIORITY_CRITICAL) return 0;
+  if (priority === PRIORITY_HIGH) return 1;
+  return 2;
+}
+
+function alignActionPrioritiesWithTier(
+  plan: PrioritizedTestAction[],
+  layers: readonly PyramidLayerAudit[]
+): PrioritizedTestAction[] {
+  const tierReqByLayer = new Map<number, boolean>();
+  for (const layer of layers) {
+    if (typeof layer.required_for_tier === 'boolean') {
+      tierReqByLayer.set(layer.layer_number, layer.required_for_tier);
+    }
+  }
+  return plan
+    .map((action) => {
+      const req = action.layer_number > 0 ? tierReqByLayer.get(action.layer_number) : undefined;
+      const priority = req === false ? PRIORITY_MEDIUM : action.priority;
+      return { ...action, priority };
+    })
+    .sort((a, b) => rankGapPriority(a.priority) - rankGapPriority(b.priority))
+    .map((action, idx) => ({ ...action, step: idx + 1 }));
+}
+
 export function buildPrioritizedActionPlan(
   layers: PyramidLayerAudit[],
   inventory: MissingTestInventory,
@@ -560,6 +606,6 @@ export function buildPrioritizedActionPlan(
   addHighActions(plan, layers, inventory);
   addMediumActions(plan, layers);
   addMetaGateAndSpecializedActions(plan, metaGates, detectedStacks);
-  return plan;
+  return alignActionPrioritiesWithTier(plan, layers);
 }
 

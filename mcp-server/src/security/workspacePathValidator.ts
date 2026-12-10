@@ -118,8 +118,11 @@ function getRealHomeDir(): string | null {
 function collectSystemRoots(): string[] {
   const roots = new Set<string>(CRITICAL_SYSTEM_ROOTS);
   for (const sysRoot of CRITICAL_SYSTEM_ROOTS) {
-    if (fs.existsSync(sysRoot)) {
+    if (!fs.existsSync(sysRoot)) continue;
+    try {
       roots.add(fs.realpathSync(sysRoot));
+    } catch {
+      // Ignore unreadable or restricted system root path safely
     }
   }
   return Array.from(roots);
@@ -188,14 +191,14 @@ export function resolveSafeProjectPath(
   const realTarget = resolveRealTarget(candidate);
   const realTmpDir = resolvePathIfExists(os.tmpdir());
 
-  if (realTarget === realTmpDir) {
+  if (normalizeForMatch(realTarget) === normalizeForMatch(realTmpDir)) {
     throw new WorkspacePathValidationError(
       `${SEC_PATH_PREFIX} No se permite operar directamente sobre el directorio raíz temporal.`
     );
   }
 
   const realHome = getRealHomeDir();
-  if (realHome !== null && realTarget === realHome) {
+  if (realHome !== null && normalizeForMatch(realTarget) === normalizeForMatch(realHome)) {
     throw new WorkspacePathValidationError(
       `${SEC_PATH_PREFIX} No se permite operar directamente sobre el directorio raíz $HOME.`
     );

@@ -61,6 +61,77 @@ services:
       start_period: 60s
     command: bash -c 'PNPM_OFF="--prefer-offline"; if [ "$${QA_OFFLINE:-0}" = "1" ] || [ "$${QA_OFFLINE:-0}" = "true" ]; then PNPM_OFF="--offline"; fi; pnpm install --frozen-lockfile $$PNPM_OFF --silent && exec pnpm run dev'
 
+  postgres:
+    image: postgres:17-alpine@sha256:d3244e8ce3f165ee3c93d9c4a4b1d0fe48b3a89e2287b717fdcbbde92d405065
+    hostname: postgres
+    pull_policy: if_not_present
+    profiles:
+      - integration
+    mem_limit: 1g
+    restart: "no"
+    cpus: "${QA_CPU_LIMIT:-2.0}"
+    pids_limit: 256
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - SETUID
+      - SETGID
+      - DAC_OVERRIDE
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      POSTGRES_DB: qa_db
+      POSTGRES_USER: qa_user
+      POSTGRES_PASSWORD: qa_password
+    tmpfs:
+      - /var/lib/postgresql/data
+    volumes:
+      - ./initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U qa_user -d qa_db"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+  keydb:
+    image: eqalpha/keydb@sha256:6537505c42355ca1f571276bddf83f5b750f760f07b2a185a676481791e388ac
+    hostname: keydb
+    pull_policy: if_not_present
+    profiles:
+      - integration
+    mem_limit: 512m
+    restart: "no"
+    cpus: "${QA_CPU_LIMIT:-2.0}"
+    pids_limit: 256
+    user: "999:999"
+    read_only: true
+    cap_drop:
+      - ALL
+    tmpfs:
+      - /tmp:size=32M,noexec,nosuid,nodev
+    security_opt:
+      - no-new-privileges:true
+    command: >
+      keydb-server
+      --server-threads 2
+      --appendonly no
+      --save ""
+      --dir /tmp
+      --maxmemory 256mb
+      --maxmemory-policy volatile-lru
+      --rename-command CONFIG ""
+      --rename-command DEBUG ""
+      --rename-command SHUTDOWN ""
+      --rename-command SLAVEOF ""
+      --rename-command REPLICAOF ""
+      --rename-command FLUSHALL ""
+    healthcheck:
+      test: ["CMD-SHELL", "keydb-cli ping | grep PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   qa-node-backend:
     image: sinfallas/base-node-ionic:26@sha256:4d5e0875682fc64f5063940093a24c422968662fe79a4555fb42fd4ecf1686a4
     hostname: node_qa_backend

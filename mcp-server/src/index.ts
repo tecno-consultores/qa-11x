@@ -103,6 +103,12 @@ interface StdioParseState {
   rawLangTokens: string[];
 }
 
+function formatToolsetMissingError(args: readonly string[]): string {
+  return resolveCliHelpLang(args) === 'en'
+    ? "Option '--toolset' requires a non-empty value: core | auto | full."
+    : "La opción '--toolset' requiere un valor no vacío: core | auto | full.";
+}
+
 function consumeStdioLangToken(
   args: readonly string[],
   index: number,
@@ -112,7 +118,11 @@ function consumeStdioLangToken(
   if (isLangPairToken(arg)) {
     const nextVal = args[index + 1];
     if (!nextVal || nextVal.startsWith('-')) {
-      return null;
+      throw new Error(
+        resolveCliHelpLang(args) === 'en'
+          ? `Option '${arg}' requires a value: en | es | auto.`
+          : `La opción '${arg}' requiere un valor: en | es | auto.`
+      );
     }
     state.rawLangTokens.push(arg, nextVal);
     return 1;
@@ -141,13 +151,17 @@ function consumeStdioArgToken(
   if (arg === '--toolset') {
     const nextVal = args[index + 1];
     if (!nextVal || nextVal.startsWith('-')) {
-      throw new Error("La opción '--toolset' requiere un valor: core | auto | full.");
+      throw new Error(formatToolsetMissingError(args));
     }
     state.rawToolset = nextVal;
     return 1;
   }
   if (arg.startsWith('--toolset=')) {
-    state.rawToolset = arg.slice('--toolset='.length);
+    const val = arg.slice('--toolset='.length).trim();
+    if (!val) {
+      throw new Error(formatToolsetMissingError(args));
+    }
+    state.rawToolset = val;
     return 0;
   }
   return null;
@@ -185,9 +199,6 @@ function dispatchCoreFlag(
   }
   const stdioSpec = extractStdioToolsetArgs(args);
   if (stdioSpec?.isStdioOnly) {
-    if (stdioSpec.toolset !== undefined) {
-      process.env.QA_11X_TOOLSET = stdioSpec.toolset;
-    }
     return {
       handled: true,
       outcome: stdioSpec.forcedStdio ? STDIO_FORCED_MODE : STDIO_MODE,
@@ -390,20 +401,27 @@ function resolveDynamicLiveToolOptions(
   args: Record<string, unknown>,
   baseOptions: ExecuteTaskOptions
 ): ExecuteTaskOptions {
+  const isLiveTms = toolName === 'sync_enterprise_tms' && args.dryRun === false;
+  const isLiveExecution = args.mode === 'live' || isLiveTms;
+  const liveAdjustedBase: ExecuteTaskOptions = isLiveExecution
+    ? { ...baseOptions, readOnly: false, idempotent: false }
+    : baseOptions;
   const explicitTimeoutMs = resolvePositiveFiniteTimeout(args.timeoutMs);
   if (explicitTimeoutMs !== undefined) {
     return {
-      ...baseOptions,
+      ...liveAdjustedBase,
       timeoutMs:
         Math.min(Math.max(explicitTimeoutMs, EPHEMERAL_QA_MIN_TIMEOUT_MS), 600_000) +
         GUARD_TEARDOWN_GRACE_MS,
     };
   }
-  const isLiveTms = toolName === 'sync_enterprise_tms' && args.dryRun === false;
-  if (args.mode === 'live' || isLiveTms) {
-    return { ...baseOptions, timeoutMs: V2_HEAVY_TRANSFER_TIMEOUT_MS + GUARD_TEARDOWN_GRACE_MS };
+  if (isLiveExecution) {
+    return {
+      ...liveAdjustedBase,
+      timeoutMs: V2_HEAVY_TRANSFER_TIMEOUT_MS + GUARD_TEARDOWN_GRACE_MS,
+    };
   }
-  return baseOptions;
+  return liveAdjustedBase;
 }
 
 function resolveEcosystemSpecsOptions(
@@ -644,6 +662,11 @@ export function resolveExplicitStdioLang(argv: readonly string[]): HelpLang | un
   return explicitLang === 'en' || explicitLang === 'es' ? explicitLang : undefined;
 }
 
+export function resolveExplicitStdioToolset(argv: readonly string[]): ToolsetMode | undefined {
+  const spec = extractStdioToolsetArgs(argv);
+  return spec?.toolset;
+}
+
 export async function main(
   argv: string[] = process.argv.slice(2),
   startStdio?: () => Promise<void>,
@@ -693,6 +716,7 @@ export async function main(
   });
   const { server } = createConfiguredMcpServer({
     fetcher,
+    toolset: resolveExplicitStdioToolset(argv),
     guardOptions: { sessionNotifier },
   });
   const transport = new StdioServerTransport();

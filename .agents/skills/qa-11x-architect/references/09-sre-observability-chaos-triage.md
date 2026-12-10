@@ -26,17 +26,17 @@ Load (`Layer 10`) and chaos (`Layer 12`) experiments validate that the system de
 ```bash
 # Run Pumba chaos inside hardened Compose (`--profile chaos`) or pinned digest containers (`no-new-privileges`, explicit regex anchors):
 # 1. Network Latency & Jitter Injection (300ms ± 100ms on DB/KeyDB for 30s)
-docker run -d --rm --security-opt=no-new-privileges:true --cap-drop ALL \
+docker run -d --rm --restart=no --security-opt=no-new-privileges:true --cap-drop ALL \
   -v /var/run/docker.sock:/var/run/docker.sock gaiaadm/pumba:0.10.1@sha256:07f89803f5ce89d2ae0bf0b67d0fc3e094324626afd2e2402bcd9dc62ff409f5 \
   netem --duration 30s --tc-image gaiadocker/iproute2@sha256:d0cd5819fbeaf2e7501dcb223bb5bad4fda7c1e76ff9877baba6e559c70b6d1e delay --time 300 --jitter 100 --correlation 20 're2:^.*(postgres|keydb|redis).*$'
 
 # 2. Packet Loss Simulation (15% packet loss on API container)
-docker run -d --rm --security-opt=no-new-privileges:true --cap-drop ALL \
+docker run -d --rm --restart=no --security-opt=no-new-privileges:true --cap-drop ALL \
   -v /var/run/docker.sock:/var/run/docker.sock gaiaadm/pumba:0.10.1@sha256:07f89803f5ce89d2ae0bf0b67d0fc3e094324626afd2e2402bcd9dc62ff409f5 \
   netem --duration 20s --tc-image gaiadocker/iproute2@sha256:d0cd5819fbeaf2e7501dcb223bb5bad4fda7c1e76ff9877baba6e559c70b6d1e loss --percent 15 're2:^.*api.*$'
 
 # 3. Process Freeze / GC Pause Simulation (SIGSTOP/SIGCONT for 5s)
-docker run --rm --security-opt=no-new-privileges:true --cap-drop ALL \
+docker run --rm --restart=no --security-opt=no-new-privileges:true --cap-drop ALL \
   -v /var/run/docker.sock:/var/run/docker.sock gaiaadm/pumba:0.10.1@sha256:07f89803f5ce89d2ae0bf0b67d0fc3e094324626afd2e2402bcd9dc62ff409f5 \
   pause --duration 5s 're2:^.*(keydb|redis).*$'
 ```
@@ -61,7 +61,7 @@ docker run --rm --security-opt=no-new-privileges:true --cap-drop ALL \
 ## 4. Autonomous Incident Triage & Post-Mortem Evolution Playbook
 
 When diagnosing a production/UAT failure or test escape:
-1. **Isolate via AST Blast Radius (`Rule Zero`):** Run `docker run --rm --network none --security-opt=no-new-privileges:true -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$(pwd):/app:ro" -w /app sinfallas/base-python-uv:3.15 python3 .agents/scripts/inspect_blast_radius.py "<failing_symbol>"` (or MCP `inspect_ast_blast_radius`) to map callers/dependencies without reading unrelated files.
+1. **Isolate via AST Blast Radius (`Rule Zero`):** Run `docker run --rm --restart=no --network none --cap-drop=ALL --security-opt=no-new-privileges:true -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$(pwd):/app:ro" -w /app sinfallas/base-python-uv:3.15 python3 .agents/scripts/inspect_blast_radius.py "<failing_symbol>"` (or MCP `inspect_ast_blast_radius`) to map callers/dependencies without reading unrelated files.
 2. **Reproduce Before Patching (Anti-Mock Blindness):** Write a failing unit + integration/BDD test reproducing the exact payload, clock phase (`t < starts_at`, `starts_at <= t <= ends_at`, `t > ends_at`), or serialization type (`Decimal`, `UUID`, `datetime`) that escaped previous mocks.
 3. **Verify in Ephemeral Docker (`Rule Zero`):** Execute the targeted and full stack QA suite in Docker.
 4. **Mandatory QA-Escape Evolution:** Present the structured improvement proposal block in the user's prompt language (Spec 19) and invoke `propose_skill_evolution_pr` so the guardrail is permanently codified upstream.

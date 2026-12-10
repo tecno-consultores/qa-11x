@@ -109,7 +109,12 @@ if (mode === '--emit-specs') {
   );
   assert.equal(graphPlan.ok, true, `Graphify plan failed: ${graphPlan.error ?? ''}`);
   assert.ok(graphifyArgs.includes('--restart=no'), 'Graphify missing --restart=no');
-  assert.ok(graphifyArgs.includes('--network'), 'Graphify missing --network none');
+  const netIdx = graphifyArgs.indexOf('--network');
+  assert.ok(
+    (netIdx >= 0 && graphifyArgs[netIdx + 1] === 'none') ||
+      graphifyArgs.includes('--network=none'),
+    `Graphify missing --network none (args=${graphifyArgs.join(' ')})`
+  );
 
   fs.writeFileSync(
     specsFile,

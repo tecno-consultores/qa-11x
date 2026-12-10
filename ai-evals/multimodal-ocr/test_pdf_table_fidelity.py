@@ -4,7 +4,9 @@
 
 from __future__ import annotations
 
+import re
 import sys
+from collections import Counter
 from collections.abc import Mapping, Sequence
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -130,7 +132,8 @@ def extract_lines_from_pdf(pdf_path: Path) -> list[str]:
 def render_synthetic_table_image(png_path: Path, lines: Sequence[str]) -> Path:
     """Renderiza una imagen RGB nítida en tmp_path para OCR Tesseract real."""
     font = ImageFont.load_default(size=36)
-    img = Image.new("RGB", (1180, 420), "white")
+    height = max(420, 60 + len(lines) * 72)
+    img = Image.new("RGB", (1180, height), "white")
     draw = ImageDraw.Draw(img)
     y = 30
     for line in lines:
@@ -147,17 +150,40 @@ def extract_lines_from_ocr(png_path: Path) -> list[str]:
     return [line.strip() for line in raw_text.splitlines() if line.strip()]
 
 
+_DEFAULT_REQUIRED_HEADERS: tuple[str, str, str] = ("CODE", "CONCEPT", "SUBTOTAL")
+_US_THOUSANDS_RE = re.compile(r"^[+-]?\d{1,3}(?:,\d{3})+$")
+
+
+def _normalize_decimal_separators(cleaned: str) -> str:
+    has_comma = "," in cleaned
+    if has_comma and "." in cleaned:
+        return (
+            cleaned.replace(".", "").replace(",", ".")
+            if cleaned.rfind(",") > cleaned.rfind(".")
+            else cleaned.replace(",", "")
+        )
+    if has_comma and not _US_THOUSANDS_RE.match(cleaned):
+        return cleaned.replace(",", ".")
+    return cleaned.replace(",", "")
+
+
 def _parse_decimal(raw_value: str) -> Decimal:
-    cleaned = raw_value.strip().replace(",", "")
-    return Decimal(cleaned)
+    cleaned = raw_value.strip().replace(" ", "")
+    return Decimal(_normalize_decimal_separators(cleaned))
 
 
-def _resolve_column_indices(headers: Sequence[str]) -> tuple[int, int, int]:
+def _resolve_column_indices(
+    headers: Sequence[str],
+    required_headers: Sequence[str] = _DEFAULT_REQUIRED_HEADERS,
+) -> tuple[int, int, int]:
     col_map = {h.strip().upper(): idx for idx, h in enumerate(headers)}
+    padded = tuple(required_headers)[:3] + _DEFAULT_REQUIRED_HEADERS[
+        len(required_headers) :
+    ]
     return (
-        col_map.get("CODE", 0),
-        col_map.get("CONCEPT", 1),
-        col_map.get("SUBTOTAL", 2),
+        col_map.get(padded[0].strip().upper(), 0),
+        col_map.get(padded[1].strip().upper(), 1),
+        col_map.get(padded[2].strip().upper(), 2),
     )
 
 
@@ -212,6 +238,7 @@ def _collect_pipe_body(
 def parse_pipe_table(
     lines: Sequence[str],
     expected_col_count: int = 3,
+    required_headers: Sequence[str] = _DEFAULT_REQUIRED_HEADERS,
 ) -> ExtractedTable:
     """Parsea tabla delimitada por '|' detectando columnas truncadas y totales."""
     clean = [ln.strip() for ln in lines if ln.strip()]
@@ -220,8 +247,8 @@ def parse_pipe_table(
             headers=(), rows=(), declared_total=None, raw_lines=()
         )
     headers = tuple(col.strip() for col in clean[0].split("|"))
-    col_indices = _resolve_column_indices(headers)
-    effective_cols = len(headers) if len(headers) >= 3 else expected_col_count
+    col_indices = _resolve_column_indices(headers, required_headers)
+    effective_cols = expected_col_count if expected_col_count > 0 else len(headers)
     rows, truncated, declared_total = _collect_pipe_body(
         clean[1:], effective_cols, col_indices
     )
@@ -239,7 +266,8 @@ def _check_table_structure(
     required_headers: Sequence[str],
     expected_rows: Mapping[str, Decimal],
 ) -> list[str]:
-    extracted_codes = {row.code for row in table.rows}
+    code_counts = Counter(row.code for row in table.rows)
+    extracted_codes = set(code_counts)
     violations = [
         f"encabezado faltante: {header}"
         for header in required_headers
@@ -247,6 +275,11 @@ def _check_table_structure(
     ]
     violations.extend(
         f"fila truncada o malformada: {bad_line}" for bad_line in table.truncated_rows
+    )
+    violations.extend(
+        f"código duplicado: {code}"
+        for code, count in sorted(code_counts.items())
+        if count > 1
     )
     violations.extend(
         f"código omitido: {code}"
@@ -288,7 +321,11 @@ def evaluate_table_extraction_fidelity(
     expected_col_count: int = 3,
 ) -> tuple[TableFidelityResult, LLMTestCase]:
     """Evalúa paridad estructural, reconciliación Decimal y crea LLMTestCase."""
-    table = parse_pipe_table(extracted_lines, expected_col_count=expected_col_count)
+    table = parse_pipe_table(
+        extracted_lines,
+        expected_col_count=expected_col_count,
+        required_headers=required_headers,
+    )
     violations = _check_table_structure(table, required_headers, expected_rows)
     reconciled_sum, math_violations = _check_decimal_reconciliation(
         table, expected_rows
@@ -423,6 +460,85 @@ def test_offline_table_header_order_empty_cells_nan_and_zero_total() -> None:
     assert any("fila truncada" in v for v in res_edge.violations)
     assert res_edge.declared_total == Decimal("0.00")
     assert "Total=0.00" in (case_edge.actual_output or "")
+
+
+def test_offline_european_decimals_duplicates_custom_headers_and_dynamic_image(
+    tmp_path: Path,
+) -> None:
+    """Valida decimales EU/US, duplicados, headers custom y altura dinámica PIL."""
+    eu_and_us = [
+        "SKU | ITEM | AMOUNT",
+        "A-1 | EU COMMA | 1.200,10",
+        "A-2 | EU SHORT | 799,20",
+        "A-3 | US THOUSANDS | 1,200.70",
+        "A-4 | US INT | 1,000",
+        "TOTAL | SUM | 4.200,00",
+    ]
+    res_ok, _ = evaluate_table_extraction_fidelity(
+        eu_and_us,
+        required_headers=("SKU", "ITEM", "AMOUNT"),
+        expected_rows={
+            "A-1": Decimal("1200.10"),
+            "A-2": Decimal("799.20"),
+            "A-3": Decimal("1200.70"),
+            "A-4": Decimal("1000"),
+        },
+        expected_col_count=0,
+    )
+    assert res_ok.passed is True
+    assert res_ok.reconciled_sum == Decimal("4200.00")
+
+    dup_lines = [
+        "CODE | CONCEPT | SUBTOTAL",
+        "INV-101 | FIRST | 10.00",
+        "INV-101 | DUPLICATE | 10.00",
+        "TOTAL | SUM | 20.00",
+    ]
+    res_dup, _ = evaluate_table_extraction_fidelity(
+        dup_lines,
+        required_headers=("CODE", "CONCEPT", "SUBTOTAL"),
+        expected_rows={"INV-101": Decimal("10.00")},
+    )
+    assert res_dup.passed is False
+    assert any("código duplicado: INV-101" in v for v in res_dup.violations)
+
+    tall_lines = [f"ROW-{idx} | ITEM | 1.00" for idx in range(8)]
+    tall_img = render_synthetic_table_image(tmp_path / "tall.png", tall_lines)
+    with Image.open(tall_img) as rendered:
+        assert rendered.height == 60 + 8 * 72
+
+
+def test_offline_judge_precedence_strip_and_versioned_url() -> None:
+    """Valida precedencia Anthropic > Gemini, .strip() y URLs /v1beta|/v2."""
+    anthropic_over_gemini = resolve_deepeval_judge_model(
+        {
+            "ANTHROPIC_API_KEY": "  anthropic-placeholder  ",
+            "GEMINI_API_KEY": "  gemini-placeholder  ",
+        }
+    )
+    assert "claude" in str(anthropic_over_gemini.get_model_name())
+
+    whitespace_only_anthropic = resolve_deepeval_judge_model(
+        {
+            "ANTHROPIC_API_KEY": "   ",
+            "GEMINI_API_KEY": "  gemini-placeholder  ",
+        }
+    )
+    assert "gemini" in str(whitespace_only_anthropic.get_model_name())
+
+    versioned = resolve_deepeval_judge_model(
+        {
+            "OPENAI_API_BASE": "https://generativelanguage.googleapis.com/v1beta/openai/",
+        }
+    )
+    assert isinstance(versioned, LocalModel)
+    assert versioned.base_url == "https://generativelanguage.googleapis.com/v1beta/openai"
+
+    host_with_v2 = resolve_deepeval_judge_model(
+        {"OPENAI_API_BASE": "https://v2-proxy.internal:8000"}
+    )
+    assert isinstance(host_with_v2, LocalModel)
+    assert host_with_v2.base_url == "https://v2-proxy.internal:8000/v1"
 
 
 @pytest.mark.skipif(

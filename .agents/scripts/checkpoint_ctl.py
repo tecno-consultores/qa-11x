@@ -439,6 +439,17 @@ def _resolve_hydrated_status(
     return status, active[:MAX_TASK_ID_LEN]
 
 
+def _extract_spec_path_from_lines(workspace: Path, lines: list[str]) -> str | None:
+    for line in lines:
+        match = re.search(r"\*\*Spec Activa:\*\*\s*`([^`]+)`", line)
+        if match:
+            try:
+                return _validate_optional_spec_path(workspace, match.group(1).strip())
+            except ValueError:
+                return None
+    return None
+
+
 def hydrate_from_active_task(
     workspace: Path, git_snap: LiveGitSnapshot
 ) -> CheckpointData | None:
@@ -455,6 +466,7 @@ def hydrate_from_active_task(
     lines = content.splitlines()
     done, pending, allowed, forbidden = _parse_active_task_sections(lines)
     status, active = _resolve_hydrated_status(content, done, pending)
+    spec_path = _extract_spec_path_from_lines(workspace, lines)
     return CheckpointData(
         schema_version=SCHEMA_VERSION,
         status=status,
@@ -470,6 +482,7 @@ def hydrate_from_active_task(
         forbidden_globs=_dedupe_steps(forbidden),
         intent_140chars=_extract_intent_from_lines(lines),
         last_script_run=None,
+        spec_path=spec_path,
     )
 
 

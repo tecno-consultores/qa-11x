@@ -7,12 +7,23 @@ from __future__ import annotations
 
 import argparse
 import importlib
-import os
 import pathlib
 import re
+import sys
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from typing import Any
+
+_SCRIPT_DIR = str(pathlib.Path(__file__).resolve().parent)
+if _SCRIPT_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPT_DIR)
+
+from _bash_lexer import (  # noqa: E402
+    compute_kcov_sq_and_heredoc_continuations,
+    is_heredoc_end,
+    match_cmd_heredoc_start,
+)
+from _common import atomic_write_text  # noqa: E402
 
 _STACKS: tuple[str, ...] = (
     "ai-evals",
@@ -31,12 +42,7 @@ _STACKS: tuple[str, ...] = (
     "vibe-rescue",
     "vue3",
 )
-_SQ = "'"
-_DQ = '"'
 _BS = "\\"
-_HEREDOC_RE = re.compile(
-    r"""<<(-?)\s*(?:'([A-Za-z_][A-Za-z0-9_]*)'|"([A-Za-z_][A-Za-z0-9_]*)")"""
-)
 _ARRAY_START_RE = re.compile(
     r"^(?:local\s+-a\s+|declare\s+-a\s+)?[A-Za-z_][A-Za-z0-9_]*=\($"
 )
@@ -45,7 +51,6 @@ _CMD_SUBST_RE = re.compile(
 )
 _BLOCK_END_RE = re.compile(r"^(?:fi|done|esac|else|elif\b|\}|;;|\))(?:[\s;]|$|#)")
 _CMD_CLOSE_RE = re.compile(r'^\)"?(?:\s*(?:#.*)?)$')
-_TAIL_EXEC_RE = re.compile(r"(?:;|&&|\||`|\$\()")
 _COND_FRAC_RE = re.compile(r"\((\d+)/(\d+)\)")
 _DOCTYPE_RE = re.compile(r"<!DOCTYPE\s+[^[\]<>]+>\s*", re.IGNORECASE)
 
@@ -122,201 +127,7 @@ def _get_lines(idx: _RepoIndex, rel: str) -> list[str]:
     return idx.real_cache[rel]
 
 
-_COMMENT_PRECEDERS = frozenset({" ", "\t", ";", "&", "|", "(", "{"})
-
-
-def _is_comment_start(line: str, pos: int) -> bool:
-    return line[pos] == "#" and (pos == 0 or line[pos - 1] in _COMMENT_PRECEDERS)
-
-
-@dataclass
-class _LineScanCtx:
-    act: list[str]
-    tail: list[str]
-    closed_sq: bool = False
-
-
-def _is_heredoc_prefix(act: list[str]) -> bool:
-    return "".join(act).rstrip().endswith(("<<", "<<-"))
-
-
-def _consume_heredoc_delim(
-    line: str, pos: int, quote: str, act: list[str]
-) -> int:
-    end = line.find(quote, pos + 1)
-    if end == -1:
-        act.extend(line[pos:])
-        return len(line)
-    act.extend(line[pos : end + 1])
-    return end + 1
-
-
-def _is_heredoc_end(line: str, marker: str, strip_tabs: bool) -> bool:
-    candidate = line.lstrip("\t") if strip_tabs else line
-    return candidate == marker
-
-
-def _append_tail(ctx: _LineScanCtx, token: str) -> None:
-    if ctx.closed_sq:
-        ctx.tail.append(token)
-
-
-def _step_unquoted(
-    line: str, pos: int, stack: list[str], ctx: _LineScanCtx
-) -> tuple[int, bool]:
-    ch = line[pos]
-    if ch == _BS and pos + 1 < len(line):
-        ctx.act.extend((ch, line[pos + 1]))
-        return pos + 2, False
-    if _is_comment_start(line, pos):
-        return len(line), True
-    return _step_unquoted_token(line, pos, stack, ctx), False
-
-
-def _step_unquoted_token(
-    line: str, pos: int, stack: list[str], ctx: _LineScanCtx
-) -> int:
-    if line.startswith("$" + _SQ, pos):
-        stack.append("$" + _SQ)
-        return pos + 2
-    if line.startswith("$(", pos):
-        stack.append("$(")
-        ctx.act.append("$(")
-        _append_tail(ctx, "$(")
-        return pos + 2
-    ch = line[pos]
-    if ch in (_SQ, _DQ) and _is_heredoc_prefix(ctx.act):
-        return _consume_heredoc_delim(line, pos, ch, ctx.act)
-    return _step_unquoted_char(ch, pos, stack, ctx)
-
-
-def _in_shell_mode(stack: list[str]) -> bool:
-    return not stack or stack[-1] in ("$(", "(")
-
-
-def _update_paren_stack(ch: str, stack: list[str]) -> None:
-    if ch == "(" and "$(" in stack:
-        stack.append("(")
-    elif ch == ")" and stack:
-        stack.pop()
-
-
-def _step_unquoted_char(
-    ch: str, pos: int, stack: list[str], ctx: _LineScanCtx
-) -> int:
-    if ch in (_SQ, _DQ):
-        stack.append(ch)
-        return pos + 1
-    _update_paren_stack(ch, stack)
-    ctx.act.append(ch)
-    _append_tail(ctx, ch)
-    return pos + 1
-
-
-def _step_dq_char(
-    line: str, pos: int, stack: list[str], ctx: _LineScanCtx
-) -> int:
-    ch = line[pos]
-    if ch == _BS:
-        return min(pos + 2, len(line))
-    if ch == _DQ:
-        stack.pop()
-        return pos + 1
-    if line.startswith("$(", pos):
-        stack.append("$(")
-        ctx.act.append("$(")
-        _append_tail(ctx, "$(")
-        return pos + 2
-    if ch == "`":
-        _append_tail(ctx, "`")
-    return pos + 1
-
-
-def _step_ansi_sq_char(
-    line: str, pos: int, stack: list[str], ctx: _LineScanCtx
-) -> int:
-    ch = line[pos]
-    if ch == _BS:
-        return min(pos + 2, len(line))
-    if ch == _SQ:
-        stack.pop()
-        ctx.closed_sq = True
-    return pos + 1
-
-
-def _step_quoted(
-    line: str, pos: int, stack: list[str], ctx: _LineScanCtx
-) -> int:
-    state = stack[-1]
-    if state == _SQ:
-        if line[pos] == _SQ:
-            stack.pop()
-            ctx.closed_sq = True
-        return pos + 1
-    if state == _DQ:
-        return _step_dq_char(line, pos, stack, ctx)
-    return _step_ansi_sq_char(line, pos, stack, ctx)
-
-
-def _scan_shell_line(line: str, stack: list[str]) -> _LineScanCtx:
-    pos = 0
-    ctx = _LineScanCtx(act=[], tail=[])
-    while pos < len(line):
-        if _in_shell_mode(stack):
-            pos, broke = _step_unquoted(line, pos, stack, ctx)
-            if broke:
-                break
-        else:
-            pos = _step_quoted(line, pos, stack, ctx)
-    return ctx
-
-
-def _match_heredoc_start(
-    stack: list[str], active_txt: str
-) -> tuple[str, bool] | None:
-    if not _in_shell_mode(stack):
-        return None
-    match = _HEREDOC_RE.search(active_txt)
-    if match is None:
-        return None
-    return (match.group(2) or match.group(3), bool(match.group(1)))
-
-
-def _commit_sq_line(
-    line_no: int,
-    ctx: _LineScanCtx,
-    sq_pending: list[int],
-    skipped: set[int],
-) -> None:
-    if not ctx.closed_sq:
-        sq_pending.append(line_no)
-        return
-    skipped.update(sq_pending)
-    sq_pending.clear()
-    if not _TAIL_EXEC_RE.search("".join(ctx.tail)):
-        skipped.add(line_no)
-
-
-def _compute_sq_continuations(lines: list[str]) -> set[int]:
-    stack: list[str] = []
-    heredoc: tuple[str, bool] | None = None
-    hd_pending: list[int] = []
-    sq_pending: list[int] = []
-    skipped: set[int] = set()
-    for line_no, line in enumerate(lines, 1):
-        if heredoc is not None:
-            hd_pending.append(line_no)
-            if _is_heredoc_end(line, heredoc[0], heredoc[1]):
-                skipped.update(hd_pending)
-                hd_pending.clear()
-                heredoc = None
-            continue
-        started_in_sq = bool(stack) and stack[-1] in (_SQ, "$" + _SQ)
-        ctx = _scan_shell_line(line, stack)
-        if started_in_sq:
-            _commit_sq_line(line_no, ctx, sq_pending, skipped)
-        heredoc = _match_heredoc_start(stack, "".join(ctx.act))
-    return skipped
+_compute_sq_continuations = compute_kcov_sq_and_heredoc_continuations
 
 
 def _sq_continuations(idx: _RepoIndex, rel: str) -> set[int]:
@@ -456,7 +267,7 @@ def _find_heredoc_close(
     rl: list[str], start: int, marker: str, strip_tabs: bool
 ) -> int | None:
     for pos in range(start + 1, len(rl)):
-        if _is_heredoc_end(rl[pos], marker, strip_tabs):
+        if is_heredoc_end(rl[pos], marker, strip_tabs):
             return pos
     return None
 
@@ -489,11 +300,7 @@ def _reconcile_heredoc_pair(
 def _collect_heredoc_cmd_pair(
     rl: list[str], pos: int, hd_pairs: list[tuple[int, int]]
 ) -> int:
-    stack: list[str] = []
-    ctx = _scan_shell_line(rl[pos], stack)
-    hd_info = (
-        _match_heredoc_start(stack, "".join(ctx.act)) if "$(" in stack else None
-    )
+    hd_info = match_cmd_heredoc_start(rl[pos])
     if hd_info is None:
         return pos + 1
     eof_idx = _find_heredoc_close(rl, pos, hd_info[0], hd_info[1])
@@ -682,16 +489,7 @@ def normalize_kcov_reports(
     for xp in target_xmls:
         _ingest_cobertura_file(xp, idx, merged)
     _reconcile_multiline_hits(idx, merged)
-    output_xml.parent.mkdir(parents=True, exist_ok=True)
-    tmp_path = output_xml.parent / f".{output_xml.name}.{os.getpid()}.tmp"
-    fd = os.open(tmp_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            handle.write(_build_cobertura_xml(merged))
-        os.replace(tmp_path, output_xml)
-    except Exception:
-        tmp_path.unlink(missing_ok=True)
-        raise
+    atomic_write_text(output_xml, _build_cobertura_xml(merged), mode=0o600)
     return 0
 
 

@@ -5,8 +5,10 @@
 from __future__ import annotations
 
 import os
+import re
 from collections.abc import Mapping
 from typing import Any, cast
+from urllib.parse import urlsplit
 
 from deepeval.errors import DeepEvalError
 from deepeval.models import (
@@ -19,11 +21,12 @@ from deepeval.models.base_model import DeepEvalBaseLLM
 
 _GEMINI_OPENAI_COMPAT_URL = "https://generativelanguage.googleapis.com/v1beta/openai/"
 _ANTHROPIC_COMPAT_URL = "https://api.anthropic.com/v1/"
+_VERSIONED_PATH_RE = re.compile(r"/v\d+(?:[a-z0-9_-]*)(?:/|$)", re.IGNORECASE)
 
 
 def _normalize_v1_base_url(raw_url: str) -> str:
     cleaned = raw_url.strip().rstrip("/")
-    if cleaned.endswith("/v1"):
+    if _VERSIONED_PATH_RE.search(urlsplit(cleaned).path):
         return cleaned
     return f"{cleaned}/v1"
 
@@ -77,19 +80,21 @@ def _resolve_cloud_judge(active_env: Mapping[str, str]) -> DeepEvalBaseLLM | Non
     openai_judge = _resolve_openai_judge(active_env)
     if openai_judge is not None:
         return openai_judge
-    if active_env.get("GEMINI_API_KEY"):
-        return _build_provider_or_local(
-            GeminiModel,
-            _GEMINI_OPENAI_COMPAT_URL,
-            _pick_model_name(active_env, "gemini-2.5-flash"),
-            active_env["GEMINI_API_KEY"],
-        )
-    if active_env.get("ANTHROPIC_API_KEY"):
+    anthropic_key = active_env.get("ANTHROPIC_API_KEY", "").strip()
+    if anthropic_key:
         return _build_provider_or_local(
             AnthropicModel,
             _ANTHROPIC_COMPAT_URL,
             _pick_model_name(active_env, "claude-sonnet-4-5"),
-            active_env["ANTHROPIC_API_KEY"],
+            anthropic_key,
+        )
+    gemini_key = active_env.get("GEMINI_API_KEY", "").strip()
+    if gemini_key:
+        return _build_provider_or_local(
+            GeminiModel,
+            _GEMINI_OPENAI_COMPAT_URL,
+            _pick_model_name(active_env, "gemini-2.5-flash"),
+            gemini_key,
         )
     return None
 
@@ -97,7 +102,7 @@ def _resolve_cloud_judge(active_env: Mapping[str, str]) -> DeepEvalBaseLLM | Non
 def resolve_deepeval_judge_model(
     env: Mapping[str, str] | None = None,
 ) -> DeepEvalBaseLLM:
-    """Selecciona juez DeepEval (OpenAI/Gemini/Anthropic/Ollama/LocalModel)."""
+    """Selecciona juez DeepEval (OpenAI/Anthropic/Gemini/Ollama/LocalModel)."""
     active_env = os.environ if env is None else env
     cloud = _resolve_cloud_judge(active_env)
     if cloud is not None:

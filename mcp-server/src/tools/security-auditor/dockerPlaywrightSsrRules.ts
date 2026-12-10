@@ -473,6 +473,59 @@ interface PlaywrightHydrationInput {
   readonly seenConfigs: Set<string>;
 }
 
+const EMULATE_MEDIA_RE = /\bemulateMedia\s*\(([^)]*)\)/g;
+const LIGHT_ONLY_SCHEME_RE = /\bcolorScheme\s*:\s*['"]light['"]/;
+const BEFORE_EACH_RE = /(?<!\.)\btest\.beforeEach\s*\(|(?<!\.)\bbeforeEach\s*\(/g;
+const TEST_BLOCK_START_RE = /(?<!\.)\btest\.(?:only|skip|fixme|fail|slow)\s*\(|(?<!\.)\btest\s*\(/g;
+const TEST_USE_DARK_RE = /(?<!\.)\btest\.use\s*\([^)]*colorScheme\s*:\s*['"]dark['"]/s;
+
+function hasNonLightEmulateMedia(slice: string): boolean {
+  for (const match of slice.matchAll(EMULATE_MEDIA_RE)) {
+    const args = match[1] ?? '';
+    if (args.includes('colorScheme') && !LIGHT_ONLY_SCHEME_RE.test(args)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function hasBeforeEachEmulateMedia(txt: string): boolean {
+  for (const hookMatch of txt.matchAll(BEFORE_EACH_RE)) {
+    const afterHook = txt.slice(hookMatch.index);
+    const nextTestIdx = afterHook.search(TEST_BLOCK_START_RE);
+    const hookSlice = nextTestIdx === -1 ? afterHook : afterHook.slice(0, nextTestIdx);
+    if (hasNonLightEmulateMedia(hookSlice)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function hasEmulateBeforeGotoInSameBlock(txt: string): boolean {
+  if (/\bnewContext\s*\([^)]*colorScheme\s*:\s*['"]dark['"]/s.test(txt)) return true;
+  if (TEST_USE_DARK_RE.test(txt)) return true;
+  if (hasBeforeEachEmulateMedia(txt)) return true;
+  const gotoRe = /\bpage\.goto\s*\(/g;
+  let match: RegExpExecArray | null;
+  while ((match = gotoRe.exec(txt)) !== null) {
+    const prefix = txt.slice(0, match.index);
+    const testStarts = Array.from(prefix.matchAll(TEST_BLOCK_START_RE));
+    const lastStart = testStarts[testStarts.length - 1];
+    const blockStart = lastStart ? lastStart.index : 0;
+    const blockBeforeGoto = prefix.slice(blockStart);
+    if (hasNonLightEmulateMedia(blockBeforeGoto)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function hasDarkSchemeBeforeGoto(pwTexts: readonly string[], e2eTexts: readonly string[]): boolean {
+  const pwCombined = pwTexts.join('\n');
+  if (/\bcolorScheme\s*:\s*['"]dark['"]/.test(pwCombined)) return true;
+  return e2eTexts.some((txt) => hasEmulateBeforeGotoInSameBlock(txt));
+}
+
 function inspectPlaywrightHydrationContract(input: PlaywrightHydrationInput): SecurityFinding[] {
   const { projectPath, scopeDir, scopeFiles, extraFiles, allRelFiles, seenConfigs } = input;
   const scoped = [...scopeFiles, ...extraFiles];
@@ -496,7 +549,9 @@ function inspectPlaywrightHydrationContract(input: PlaywrightHydrationInput): Se
   const e2eTexts = readExistingTexts(projectPath, e2eFiles);
   if (e2eTexts.some((txt) => txt.includes(QA_SSR_HYDRATION_OK_PRAGMA))) return [];
 
-  const hasDual = hasDualColorSchemeCoverage([...pwTexts, ...e2eTexts]);
+  const hasDual =
+    hasDualColorSchemeCoverage([...pwTexts, ...e2eTexts]) &&
+    hasDarkSchemeBeforeGoto(pwTexts, e2eTexts);
   const hasGuard = hasHydrationConsoleGuard(e2eTexts);
   if (hasDual && hasGuard) return [];
 
@@ -917,6 +972,26 @@ function collectPythonMypySubdirs(projectPath: string): string[] {
   return Array.from(subDirs);
 }
 
+function extractQaLintRecipeText(makeContent: string): string {
+  const lines = makeContent.split(/\r?\n/);
+  const recipe: string[] = [];
+  let inQaLint = false;
+  for (const line of lines) {
+    if (/^qa-lint\s*:/.test(line)) {
+      inQaLint = true;
+      continue;
+    }
+    if (!inQaLint) continue;
+    if (line.startsWith('\t')) {
+      const trimmed = line.trim();
+      if (!trimmed.startsWith('#')) recipe.push(trimmed);
+      continue;
+    }
+    if (line.trim().length > 0 && !line.trim().startsWith('#')) break;
+  }
+  return recipe.join('\n');
+}
+
 export function checkQaMypy01StrictChain(projectPath: string): SecurityFinding[] {
   const findings: SecurityFinding[] = [];
   const subDirs = collectPythonMypySubdirs(projectPath);
@@ -932,8 +1007,9 @@ export function checkQaMypy01StrictChain(projectPath: string): SecurityFinding[]
       if (!pyContent.includes('[tool.mypy]')) continue;
 
       const makeContent = fs.readFileSync(makefilePath, 'utf8');
-      const hasQaLintWithRuff = /qa-lint:[\s\S]*?\bruff\b/.test(makeContent);
-      const hasMypy = /\bmypy\b/.test(makeContent);
+      const qaLintRecipe = extractQaLintRecipeText(makeContent);
+      const hasQaLintWithRuff = /\bruff\b/.test(qaLintRecipe);
+      const hasMypy = /\bmypy\b/.test(qaLintRecipe);
       if (hasQaLintWithRuff && !hasMypy) {
         const relMake = path.relative(projectPath, makefilePath);
         findings.push({

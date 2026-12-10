@@ -35,6 +35,7 @@ const LOCKFILE_BASENAMES = new Set([
   'cargo.lock',
   'poetry.lock',
 ]);
+const GRAPHIFY_OUT_DIR = 'graphify-out';
 const GENERATED_DIR_SEGMENTS = new Set([
   'dist',
   '.next',
@@ -42,7 +43,7 @@ const GENERATED_DIR_SEGMENTS = new Set([
   '.angular',
   '.output',
   '.nuxt',
-  'graphify-out',
+  GRAPHIFY_OUT_DIR,
   'coverage',
   '.nyc_output',
   'node_modules',
@@ -51,7 +52,7 @@ const GENERATED_DIR_SEGMENTS = new Set([
   'mutants',
   '.mutmut-cache',
 ]);
-const IGNORED_AST_DIRS = new Set([...CANONICAL_IGNORED_DIRS].filter((d) => d !== 'graphify-out'));
+const IGNORED_AST_DIRS = new Set([...CANONICAL_IGNORED_DIRS].filter((d) => d !== GRAPHIFY_OUT_DIR));
 const GENERATED_EXT_RE = /\.(?:min\.js|min\.css|map|snap)$/i;
 const TEST_DIR_SEGMENTS = new Set(['tests', 'test', '__tests__', 'e2e']);
 const TEST_FILE_RE =
@@ -83,8 +84,37 @@ const API_DIFF_LINE_PATTERNS: readonly RegExp[] = [
   /^[+-]\s*#\[Route\s*\(/,
 ];
 const FEATURE_FILE_RE = /\.feature(?:\.example)?$/i;
-const DIRECT_SIG_KEYWORDS = new Set(['function', 'def', 'class', 'interface', 'type']);
-const EXPORT_SIG_KEYWORDS = new Set(['function', 'class', 'interface', 'type']);
+const DIRECT_SIG_KEYWORDS = new Set([
+  'function',
+  'def',
+  'class',
+  'interface',
+  'type',
+  'func',
+  'fn',
+  'struct',
+  'enum',
+  'trait',
+  'impl',
+  'record',
+]);
+const EXPORT_SIG_KEYWORDS = new Set(['function', 'class', 'interface', 'type', 'enum', 'const']);
+const MODIFIER_SIG_KEYWORDS = new Set([
+  'public',
+  'private',
+  'protected',
+  'internal',
+  'pub',
+  'abstract',
+  'final',
+  'sealed',
+  'static',
+  'async',
+  'unsafe',
+  'extern',
+  'virtual',
+  'override',
+]);
 
 const PY_TEST_RE = /^def\s+(test_\w+)/;
 const JS_TEST_RE = /^(?:it|test|describe)\s*\(\s*['"`]([^'"`]+)['"`]/;
@@ -305,24 +335,44 @@ export function classifyDiffTier(filePath: string, isBinary: boolean): DiffTier 
   return 'CORE_LOGIC';
 }
 
+function normalizeModifierToken(tok: string): string {
+  return tok.startsWith('pub(') ? 'pub' : tok;
+}
+
+function hasMethodSignatureParens(stripped: string): boolean {
+  const openIdx = stripped.indexOf('(');
+  if (openIdx === -1) return false;
+  const closeIdx = stripped.indexOf(')', openIdx + 1);
+  if (closeIdx === -1) return false;
+  const tail = stripped.slice(closeIdx + 1).trimStart();
+  return (
+    tail.length === 0 ||
+    tail.startsWith('{') ||
+    tail.startsWith(':') ||
+    tail.startsWith('=>') ||
+    /^where\b/.test(tail)
+  );
+}
+
 function isSignatureLine(line: string): boolean {
   const stripped = line.startsWith('+') || line.startsWith('-') ? line.slice(1) : line;
   const tokens = stripped.trimStart().split(/\s+/);
   const t0 = pickAt(tokens, 0);
-  const t1 = pickAt(tokens, 1);
   if (DIRECT_SIG_KEYWORDS.has(t0)) {
     return true;
   }
-  if (t0 === 'async') {
-    return t1 === 'def' || t1 === 'function';
-  }
   if (t0 === 'export') {
-    return (
-      EXPORT_SIG_KEYWORDS.has(t1) ||
-      (t1 === 'async' && tokens[2] === 'function')
-    );
+    const t1 = pickAt(tokens, 1);
+    return EXPORT_SIG_KEYWORDS.has(t1) || (t1 === 'async' && tokens[2] === 'function');
   }
-  return false;
+  let idx = 0;
+  while (idx < tokens.length && MODIFIER_SIG_KEYWORDS.has(normalizeModifierToken(pickAt(tokens, idx)))) {
+    idx += 1;
+  }
+  if (idx === 0 || idx >= tokens.length) {
+    return false;
+  }
+  return DIRECT_SIG_KEYWORDS.has(pickAt(tokens, idx)) || hasMethodSignatureParens(stripped);
 }
 
 function matchTestCaseName(line: string): string | null {
@@ -557,27 +607,33 @@ function matchWildcardSegment(pattern: string, value: string): boolean {
   return Boolean(dp[value.length]);
 }
 
-function matchGlobSegments(
-  patSegs: string[],
-  pathSegs: string[],
-  pi = 0,
-  si = 0
+function matchGlobSegmentsMemo(
+  patSegs: readonly string[],
+  pathSegs: readonly string[]
 ): boolean {
-  if (pi === patSegs.length) {
-    return si === pathSegs.length;
-  }
-  if (patSegs[pi] === '**') {
-    if (matchGlobSegments(patSegs, pathSegs, pi + 1, si)) {
-      return true;
+  const stride = pathSegs.length + 1;
+  const memo = new Map<number, boolean>();
+
+  const evalAt = (pi: number, si: number): boolean => {
+    if (pi === patSegs.length) {
+      return si === pathSegs.length;
     }
-    return si < pathSegs.length && matchGlobSegments(patSegs, pathSegs, pi, si + 1);
-  }
-  const patSeg = pickAt(patSegs, pi);
-  const pathSeg = pickAt(pathSegs, si);
-  if (si === pathSegs.length || !matchWildcardSegment(patSeg, pathSeg)) {
-    return false;
-  }
-  return matchGlobSegments(patSegs, pathSegs, pi + 1, si + 1);
+    const key = pi * stride + si;
+    const cached = memo.get(key);
+    if (cached !== undefined) {
+      return cached;
+    }
+    let result = false;
+    if (patSegs[pi] === '**') {
+      result = evalAt(pi + 1, si) || (si < pathSegs.length && evalAt(pi, si + 1));
+    } else if (si < pathSegs.length && matchWildcardSegment(pickAt(patSegs, pi), pickAt(pathSegs, si))) {
+      result = evalAt(pi + 1, si + 1);
+    }
+    memo.set(key, result);
+    return result;
+  };
+
+  return evalAt(0, 0);
 }
 
 export function matchesGlobPattern(relPath: string, rawPattern: string): boolean {
@@ -592,7 +648,7 @@ export function matchesGlobPattern(relPath: string, rawPattern: string): boolean
   const collapsedPatSegs = normPat
     .split('/')
     .filter((seg, idx, arr) => seg !== '**' || arr[idx - 1] !== '**');
-  return matchGlobSegments(collapsedPatSegs, normPath.split('/'));
+  return matchGlobSegmentsMemo(collapsedPatSegs, normPath.split('/'));
 }
 
 function parseGlobListValue(rawVal: string): string[] {
@@ -718,6 +774,18 @@ function qualifyGraphRelPath(rawFile: string, stackPrefix: string): string {
   return `${stackPrefix}/${norm}`;
 }
 
+function tryPushContainedGraphJson(
+  safeWorkspacePath: string,
+  fullPath: string,
+  found: string[]
+): void {
+  try {
+    found.push(resolveContainedRealPath(safeWorkspacePath, fullPath));
+  } catch (err: unknown) {
+    reportDebugCatchError(`diffBundle.findGraphJsonFiles.resolve(${fullPath})`, err);
+  }
+}
+
 function findGraphJsonFiles(dir: string, safeWorkspacePath: string, found: string[]): void {
   let entries: fs.Dirent[];
   try {
@@ -726,6 +794,7 @@ function findGraphJsonFiles(dir: string, safeWorkspacePath: string, found: strin
     reportDebugCatchError(`diffBundle.findGraphJsonFiles(${dir})`, err);
     return;
   }
+  const inGraphifyOut = path.basename(dir) === GRAPHIFY_OUT_DIR;
   for (const entry of entries) {
     if (IGNORED_AST_DIRS.has(entry.name)) {
       continue;
@@ -733,8 +802,8 @@ function findGraphJsonFiles(dir: string, safeWorkspacePath: string, found: strin
     const fullPath = path.join(dir, entry.name);
     if (entry.isDirectory()) {
       findGraphJsonFiles(fullPath, safeWorkspacePath, found);
-    } else if (entry.name === 'graph.json') {
-      found.push(resolveContainedRealPath(safeWorkspacePath, fullPath));
+    } else if (inGraphifyOut && entry.name === 'graph.json') {
+      tryPushContainedGraphJson(safeWorkspacePath, fullPath, found);
     }
   }
 }

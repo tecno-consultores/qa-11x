@@ -473,7 +473,7 @@ function formatAuditText(input: FormatAuditTextInput): string {
   if (audits.security) {
     const c = audits.security.findings_count;
     lines.push(
-      `  security: scanned=${audits.security.total_files_scanned} | CRITICAL=${c.CRITICAL} HIGH=${c.HIGH} MEDIUM=${c.MEDIUM}`
+      `  security: scanned=${audits.security.total_files_scanned} | CRITICAL=${c.CRITICAL} HIGH=${c.HIGH} MEDIUM=${c.MEDIUM} LOW=${c.LOW}`
     );
   }
   if (audits.pyramid) {
@@ -620,7 +620,7 @@ function buildAuditMetricLines(audits: ExecutedAudits): string[] {
   if (audits.security) {
     const c = audits.security.findings_count;
     lines.push(
-      `Security: scanned=${audits.security.total_files_scanned} | CRITICAL=${c.CRITICAL} HIGH=${c.HIGH} MEDIUM=${c.MEDIUM}`
+      `Security: scanned=${audits.security.total_files_scanned} | CRITICAL=${c.CRITICAL} HIGH=${c.HIGH} MEDIUM=${c.MEDIUM} LOW=${c.LOW}`
     );
   }
   if (audits.pyramid) {

@@ -257,6 +257,9 @@ def verify_cso_trigger_only_frontmatters(repo_root: Path = REPO_ROOT) -> list[st
         skill_name = skill_path.parent.name
         match = FRONTMATTER_RE.match(skill_path.read_text(encoding="utf-8"))
         if not match:
+            violations.append(
+                f"{skill_name}: falta frontmatter YAML inicial delimitado por ---"
+            )
             continue
         loaded = yaml.safe_load(match.group(1))
         desc = (
@@ -651,8 +654,8 @@ def validate_skills_promptfoo_matrix(
         if isinstance(tests_cfg, Sequence) and not isinstance(tests_cfg, str)
         else 0
     )
-    if tests_count < 7:
-        errors.append(f"se requieren >= 7 escenarios en tests (actual={tests_count})")
+    if tests_count < 10:
+        errors.append(f"se requieren >= 10 escenarios en tests (actual={tests_count})")
     active_skills = _extract_active_skills(tests_cfg)
     covered = tuple(ref for ref in REQUIRED_MATRIX_SKILLS if ref in active_skills)
     missing_refs = sorted(set(REQUIRED_MATRIX_SKILLS) - set(covered))
@@ -973,7 +976,7 @@ def test_offline_promptfoo_skills_matrix_contract(tmp_path: Path) -> None:
     assert len(REQUIRED_SKILL_CONTRACTS) == 13
     summary = validate_skills_promptfoo_matrix(MATRIX_YAML_PATH)
     assert summary.providers_count == 4
-    assert summary.tests_count >= 7
+    assert summary.tests_count >= 10
     assert set(REQUIRED_MATRIX_SKILLS) == set(summary.covered_skills)
     assert set(REQUIRED_MATRIX_REDTEAM).issubset(summary.redteam_controls)
 
@@ -1015,7 +1018,7 @@ def test_offline_promptfoo_skills_matrix_contract(tmp_path: Path) -> None:
         raw_ok + "\n# token: ${MY_CI_TOKEN_PLACEHOLDER}\n",
         encoding="utf-8",
     )
-    assert validate_skills_promptfoo_matrix(placeholder_ok).tests_count >= 7
+    assert validate_skills_promptfoo_matrix(placeholder_ok).tests_count >= 10
 
     missing_active = tmp_path / "missing_active.yaml"
     missing_active.write_text(

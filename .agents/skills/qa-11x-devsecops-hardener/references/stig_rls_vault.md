@@ -76,9 +76,11 @@ WHERE n.nspname = 'public'
 ### SQLAlchemy 2.0 `AsyncSession` Multi-Transaction `after_begin` Persistence
 
 ```python
-from sqlalchemy import event, text
+from __future__ import annotations
+
+from sqlalchemy import Connection, event, text
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, SessionTransaction
 
 
 async def apply_rls_session_settings(
@@ -229,6 +231,7 @@ import json
 import os
 import re
 import uuid
+from datetime import UTC, datetime
 from typing import Any
 from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -282,9 +285,13 @@ async def write_audit_log(
         ).first()
         prev_hash = row[0] if row else "0" * 64
 
+    record_id = str(uuid.uuid4())
+    created_at_iso = datetime.now(UTC).isoformat()
     # Strict JSON serialization WITHOUT default=str (catches unserialized Decimal/UUID early)
     canonical_payload = json.dumps(
         {
+            "id": record_id,
+            "created_at": created_at_iso,
             "tenant_id": tenant_id,
             "actor_username": clean_actor,
             "resource_display_name": clean_resource,
@@ -302,13 +309,14 @@ async def write_audit_log(
 
     await session.execute(
         text(
-            "INSERT INTO audit_logs (id, tenant_id, actor_username, resource_display_name, "
+            "INSERT INTO audit_logs (id, created_at, tenant_id, actor_username, resource_display_name, "
             "action, before_state, after_state, prev_record_hash, record_sha256_hash) "
-            "VALUES (:id, :tid, :actor, :res, :act, CAST(:before AS jsonb), "
+            "VALUES (:id, :created_at, :tid, :actor, :res, :act, CAST(:before AS jsonb), "
             "CAST(:after AS jsonb), :prev_h, :rec_h)"
         ),
         {
-            "id": str(uuid.uuid4()),
+            "id": record_id,
+            "created_at": created_at_iso,
             "tid": tenant_id,
             "actor": clean_actor,
             "res": clean_resource,

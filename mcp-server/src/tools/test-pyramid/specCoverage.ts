@@ -111,13 +111,30 @@ function deriveModuleKey(relFile: string): string | null {
   return clean;
 }
 
-function isModuleCoveredByScopes(moduleKey: string, approvedScopes: readonly string[]): boolean {
-  return approvedScopes.some(
-    (scope) =>
-      moduleKey === scope ||
-      moduleKey.startsWith(`${scope}/`) ||
-      scope.startsWith(`${moduleKey}/`)
-  );
+function isFileCoveredByScopes(normFile: string, approvedScopes: readonly string[]): boolean {
+  return approvedScopes.some((scope) => {
+    const normScope = stripTrailingSlashes(scope);
+    return normFile === normScope || normFile.startsWith(`${normScope}/`);
+  });
+}
+
+function isModuleCoveredByScopes(
+  moduleKey: string,
+  moduleFiles: readonly string[],
+  approvedScopes: readonly string[]
+): boolean {
+  const coveredAsDir = approvedScopes.some((scope) => {
+    const normScope = stripTrailingSlashes(scope);
+    if (moduleKey === normScope || moduleKey.startsWith(`${normScope}/`)) {
+      return true;
+    }
+    const isFileScoped = /\.[A-Za-z0-9]{1,6}$/.test(normScope);
+    return !isFileScoped && normScope.startsWith(`${moduleKey}/`);
+  });
+  if (coveredAsDir) {
+    return true;
+  }
+  return moduleFiles.length > 0 && moduleFiles.every((f) => isFileCoveredByScopes(f, approvedScopes));
 }
 
 function buildRecommendedAction(
@@ -143,7 +160,7 @@ export function evaluateSpecCoverage(
   maxItems?: number
 ): SpecCoverageSummary {
   const cfg = readQa11xConfig(projectPath);
-  const specsDir = cfg.specsDir || DEFAULT_SPECS_DIR;
+  const specsDir = stripTrailingSlashes(cfg.specsDir || DEFAULT_SPECS_DIR) || DEFAULT_SPECS_DIR;
   const specPrefix = `${specsDir}/`;
   const specFiles = files.filter((f) => {
     const norm = f.replace(/\\/g, '/');
@@ -169,13 +186,18 @@ export function evaluateSpecCoverage(
     }
   }
 
-  const prodModules = new Set<string>();
+  const prodModules = new Map<string, string[]>();
   for (const relFile of files) {
     const modKey = deriveModuleKey(relFile);
-    if (modKey) prodModules.add(modKey);
+    if (!modKey) continue;
+    const normFile = relFile.replace(/\\/g, '/').replace(/^\.\//, '');
+    const list = prodModules.get(modKey) ?? [];
+    list.push(normFile);
+    prodModules.set(modKey, list);
   }
-  const allUnspecced = Array.from(prodModules)
-    .filter((modKey) => !isModuleCoveredByScopes(modKey, approvedScopes))
+  const allUnspecced = Array.from(prodModules.entries())
+    .filter(([modKey, modFiles]) => !isModuleCoveredByScopes(modKey, modFiles, approvedScopes))
+    .map(([modKey]) => modKey)
     .sort((a, b) => a.localeCompare(b));
   const cappedUnspecced =
     typeof maxItems === 'number' && maxItems > 0

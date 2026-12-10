@@ -136,10 +136,15 @@ function hasMultipleSubprojects(projectDir: string): boolean {
 
 function hasRealVibeScaffoldDir(projectDir: string, dirName: string, connectorFile: string): boolean {
   const dirPath = path.join(projectDir, dirName);
-  if (!fs.existsSync(dirPath)) return false;
-  if (!fs.statSync(dirPath).isDirectory()) return true;
-  const entries = fs.readdirSync(dirPath);
-  return entries.length === 0 || entries.some((entry) => entry !== connectorFile);
+  try {
+    if (!fs.existsSync(dirPath)) return false;
+    if (!fs.statSync(dirPath).isDirectory()) return true;
+    const entries = fs.readdirSync(dirPath);
+    return entries.length === 0 || entries.some((entry) => entry !== connectorFile);
+  } catch (err: unknown) {
+    reportDebugCatchError(`toolsetFilter.hasRealVibeScaffoldDir(${dirPath})`, err);
+    return false;
+  }
 }
 
 function detectAutoExtensionTools(projectDir: string): string[] {

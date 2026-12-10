@@ -59,7 +59,7 @@ export const TOOL_ANNOTATIONS: Readonly<Record<string, ToolAnnotations>> = Objec
   inspect_project_config: READ_ONLY_OPEN,
   fetch_blueprint_bundle: READ_ONLY_OPEN,
   bootstrap_or_merge_11x: WRITE_SAFE_OPEN,
-  inspect_ast_blast_radius: READ_ONLY_LOCAL,
+  inspect_ast_blast_radius: WRITE_SAFE_LOCAL,
   clean_workspace_11x: WRITE_DESTRUCTIVE_LOCAL,
   audit_security_stig_owasp: READ_ONLY_LOCAL,
   run_ephemeral_qa: WRITE_SAFE_OPEN,

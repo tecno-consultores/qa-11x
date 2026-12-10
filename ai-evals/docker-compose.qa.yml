@@ -11,6 +11,36 @@ services:
     restart: "no"
     cpus: "${QA_CPU_LIMIT:-2.0}"
     pids_limit: 256
+    network_mode: none
+    user: "${QA_UID:-1000}:${QA_GID:-1000}"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      TZ: '${TZ:-UTC}'
+      HOME: /tmp
+      PYTHONDONTWRITEBYTECODE: '1'
+      COVERAGE_FILE: '/tmp/.coverage'
+      UV_CACHE_DIR: /tmp/uv-cache
+      RUFF_CACHE_DIR: /tmp/ruff-cache
+      DEEPEVAL_TELEMETRY_OPT_OUT: 'YES'
+      PYTHONPATH: /app
+    volumes:
+      - .:/app
+    working_dir: /app
+    command: bash -c "echo 'Contenedor QA AI-Evals offline listo (Regla Cero, non-root, --network none).'; sleep infinity"
+
+  qa-evals-live:
+    image: sinfallas/base-python-uv:3.15@sha256:74c174a5e7f7eaa76a37f76e299ef0262e072e2c892b15fd4b4273c6f7a6175d
+    hostname: ai_evals_qa_live
+    pull_policy: if_not_present
+    mem_limit: 2g
+    restart: "no"
+    cpus: "${QA_CPU_LIMIT:-2.0}"
+    pids_limit: 256
+    profiles:
+      - llm-live
     user: "${QA_UID:-1000}:${QA_GID:-1000}"
     cap_drop:
       - ALL
@@ -30,7 +60,7 @@ services:
     working_dir: /app
     extra_hosts:
       - "host.docker.internal:host-gateway"
-    command: bash -c "echo 'Contenedor QA AI-Evals listo (Regla Cero, non-root). Usa docker compose -f docker-compose.qa.yml run --rm -T qa-evals [comando]'; sleep infinity"
+    command: bash -c "echo 'Contenedor QA AI-Evals live listo (--profile llm-live).'; sleep infinity"
 
   qa-promptfoo:
     image: sinfallas/base-node-ionic:26@sha256:4d5e0875682fc64f5063940093a24c422968662fe79a4555fb42fd4ecf1686a4

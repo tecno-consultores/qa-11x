@@ -16,6 +16,7 @@ import {
   syncExistingGlobalConnectors,
 } from './agents-connector.js';
 import { assertNoSymlinkSegments, assertNotSymlinkPath } from '../security/pathRealResolver.js';
+import { isUpstreamBlueprintsRepo } from './projectContextDetector.js';
 import { reportDebugCatchError } from '../utils/diagnosticFormatter.js';
 import type {
   GlobalSkillAutoSyncResult,
@@ -43,8 +44,6 @@ export const RECOMMENDED_GLOBAL_SKILL_CMD = 'npx -y @sinfallas/mcp-qa-11x@latest
 
 const UTF8 = 'utf-8';
 const SKILLS_PREFIX = '.agents/skills/';
-const SOURCE_MONOREPO_MANIFEST_RE =
-  /tecno-consultores\/(?:qa-11x|qa-testing-blueprints)|"qa-testing-blueprints"/;
 const ANCHOR_SKILL_REL = path.join('qa-11x-architect', 'SKILL.md');
 const ANCHOR_SKILL_MANIFEST_PATH = '.agents/skills/qa-11x-architect/SKILL.md';
 const LEGACY_UNSTAMPED_VERSION = 'pre-2.20.0';
@@ -248,24 +247,6 @@ export function detectExistingQa11xSkillDirs(homeDir: string): string[] {
     }
   }
   return detected;
-}
-
-function isSourceBlueprintsMonorepo(projectPath: string): boolean {
-  try {
-    const pkgPath = path.join(projectPath, 'mcp-server', 'package.json');
-    if (fs.existsSync(pkgPath) && fs.readFileSync(pkgPath, UTF8).includes('@sinfallas/mcp-qa-11x')) {
-      return true;
-    }
-    const manifestPath = path.join(projectPath, 'manifest.json');
-    return (
-      fs.existsSync(manifestPath) &&
-      SOURCE_MONOREPO_MANIFEST_RE.test(fs.readFileSync(manifestPath, UTF8))
-    );
-  } catch (err: unknown) {
-    // Optional monorepo detection probe: non-monorepo fallback on I/O or JSON error
-    reportDebugCatchError('versionManager.isSourceBlueprintsMonorepo', err);
-    return false;
-  }
 }
 
 function readCachedManifestSafe(cacheDir: string): Manifest | null {
@@ -526,7 +507,7 @@ export function evaluateProjectScriptsState(
   projectPath: string,
   latestVersion: string
 ): ProjectScriptsState {
-  if (isSourceBlueprintsMonorepo(projectPath)) {
+  if (isUpstreamBlueprintsRepo(projectPath)) {
     return {
       version: latestVersion,
       outdated: false,

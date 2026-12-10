@@ -216,6 +216,29 @@ function defaultSleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+export function tryAcquireDockerSlotLockSync(input: {
+  readonly resolvedPath: string;
+  readonly stage: string;
+  readonly deps?: DockerGuardrailDeps;
+}): AcquiredSlotHandle | null {
+  const { resolvedPath, stage, deps } = input;
+  if (deps?.enabled === false) {
+    return { lockPath: '', slot: 0, release: () => undefined };
+  }
+  const lockDir = resolveLockDirectory(deps);
+  fs.mkdirSync(lockDir, { recursive: true });
+  const maxSlots = resolveMaxConcurrentSlots(deps);
+  const isPidAlive = deps?.isPidAliveFn ?? defaultIsPidAlive;
+  const payload = JSON.stringify({
+    pid: process.pid,
+    owner_token: randomBytes(8).toString('hex'),
+    project_path: resolvedPath,
+    stage,
+    acquired_at_utc: new Date().toISOString(),
+  });
+  return tryAcquireSlotPass(lockDir, maxSlots, payload, isPidAlive);
+}
+
 export async function acquireDockerSlotLock(
   input: SlotAcquireInput
 ): Promise<AcquiredSlotHandle | null> {

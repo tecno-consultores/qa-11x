@@ -5,7 +5,12 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { Resource } from '@modelcontextprotocol/sdk/types.js';
 import type { ResourceLanguage } from '../types.js';
-import { getActiveResourceLang } from './resourceLang.js';
+import { isContainedPath } from '../security/pathRealResolver.js';
+import {
+  getActiveResourceLang,
+  resolveBlueprintResourceCandidateRoots,
+  type BlueprintResourcePathHints,
+} from './resourceLang.js';
 
 export const MOBILE_APPIUM_STACK_ID = 'mobile-appium' as const;
 export const MOBILE_APPIUM_README_URI = 'blueprint://mobile-appium/readme' as const;
@@ -186,28 +191,17 @@ function resolveDescriptor(stackOrUri: string): V2StackBlueprintDescriptor {
   return descriptor;
 }
 
-function isContainedPath(rootDir: string, candidatePath: string): boolean {
-  const rel = path.relative(rootDir, candidatePath);
-  return rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel);
-}
-
-function findWorkspaceRootWithFile(primaryRelPath: string, fallbackRelPath?: string): string {
-  const envRoot = process.env.QA_BLUEPRINTS_LOCAL_PATH?.trim();
-  const cwd = path.resolve(process.cwd());
-  const candidates = [
-    ...(envRoot ? [path.resolve(envRoot)] : []),
-    cwd,
-    path.dirname(cwd),
-    path.resolve(import.meta.dirname, '..', '..', '..'),
-  ];
-  for (const relPath of fallbackRelPath ? [primaryRelPath, fallbackRelPath] : [primaryRelPath]) {
-    for (const candidate of candidates) {
-      if (fs.existsSync(path.join(candidate, relPath))) {
-        return candidate;
-      }
-    }
-  }
-  return cwd;
+function findWorkspaceRootWithFile(
+  primaryRelPath: string,
+  fallbackRelPath?: string,
+  fetcherHints?: BlueprintResourcePathHints
+): string {
+  const candidates = resolveBlueprintResourceCandidateRoots(fetcherHints, true);
+  const relPaths = fallbackRelPath ? [primaryRelPath, fallbackRelPath] : [primaryRelPath];
+  const matched = relPaths
+    .flatMap((relPath) => candidates.map((candidate) => ({ candidate, relPath })))
+    .find(({ candidate, relPath }) => fs.existsSync(path.join(candidate, relPath)));
+  return matched ? matched.candidate : path.resolve(process.cwd());
 }
 
 const SOURCE_EMBEDDED_FALLBACK = 'embedded-fallback' as const;
@@ -246,14 +240,15 @@ export function readStackBlueprintResource(
   stackOrUri: string,
   workspaceRoot?: string,
   lang?: ResourceLanguage,
+  fetcherHints?: BlueprintResourcePathHints,
 ): StackBlueprintResolutionResult {
   const effectiveLang = getActiveResourceLang(undefined, lang);
   const descriptor = resolveDescriptor(stackOrUri);
   const effectiveRoot =
     workspaceRoot ??
     (effectiveLang === 'es'
-      ? findWorkspaceRootWithFile(descriptor.readmeEsRelPath, descriptor.readmeRelPath)
-      : findWorkspaceRootWithFile(descriptor.readmeRelPath));
+      ? findWorkspaceRootWithFile(descriptor.readmeEsRelPath, descriptor.readmeRelPath, fetcherHints)
+      : findWorkspaceRootWithFile(descriptor.readmeRelPath, undefined, fetcherHints));
   const { source, text } = loadDescriptorMarkdown(descriptor, effectiveRoot, effectiveLang);
   return {
     stack: descriptor.stack,
@@ -274,13 +269,15 @@ export function readStackBlueprintResource(
 export function readMobileAppiumBlueprint(
   workspaceRoot?: string,
   lang?: ResourceLanguage,
+  fetcherHints?: BlueprintResourcePathHints,
 ): StackBlueprintResolutionResult {
-  return readStackBlueprintResource(MOBILE_APPIUM_README_URI, workspaceRoot, lang);
+  return readStackBlueprintResource(MOBILE_APPIUM_README_URI, workspaceRoot, lang, fetcherHints);
 }
 
 export function readVibeRescueBlueprint(
   workspaceRoot?: string,
   lang?: ResourceLanguage,
+  fetcherHints?: BlueprintResourcePathHints,
 ): StackBlueprintResolutionResult {
-  return readStackBlueprintResource(VIBE_RESCUE_README_URI, workspaceRoot, lang);
+  return readStackBlueprintResource(VIBE_RESCUE_README_URI, workspaceRoot, lang, fetcherHints);
 }

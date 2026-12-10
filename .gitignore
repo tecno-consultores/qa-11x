@@ -92,6 +92,8 @@ dist-ssr/
 **/.parcel-cache/
 .next/
 **/.next/
+.nuxt/
+**/.nuxt/
 .output/
 **/.output/
 .svelte-kit/
@@ -110,6 +112,8 @@ coverage/
 **/.nyc_output/
 .stryker-tmp/
 **/.stryker-tmp/
+StrykerOutput/
+**/StrykerOutput/
 reports/
 **/reports/
 test-results/
@@ -242,6 +246,22 @@ errorShots/
 *.ipa
 *.aab
 promptfoo-*results.json
+.gocache/
+**/.gocache/
+.golangci-cache/
+**/.golangci-cache/
+.dart_tool/
+**/.dart_tool/
+.pub-cache/
+**/.pub-cache/
+.gradle/
+**/.gradle/
+mutants.out/
+**/mutants.out/
+TestResults/
+**/TestResults/
+obj/
+**/obj/
 
 # Overrides locales de Git Hooks (Lefthook)
 lefthook-local.yml

@@ -145,47 +145,84 @@ function scanPythonRequirementsFiles(reqCandidates: readonly string[], detectedS
   }
 }
 
-function inspectPythonStack(resolvedPath: string, detectedStacks: string[]): boolean {
-  const candidates = [
+function collectRelativeFilesByName(
+  resolvedPath: string,
+  files: readonly string[],
+  targetNames: ReadonlySet<string>
+): string[] {
+  const found = new Set<string>();
+  for (const rel of files) {
+    const norm = rel.replace(/\\/g, '/');
+    const base = path.posix.basename(norm);
+    if (targetNames.has(base)) {
+      found.add(path.join(resolvedPath, norm));
+    }
+  }
+  return Array.from(found).sort((a, b) => a.localeCompare(b));
+}
+
+function inspectPythonStack(
+  resolvedPath: string,
+  files: readonly string[],
+  detectedStacks: string[]
+): boolean {
+  const fixedPyproject = [
     path.join(resolvedPath, PYPROJECT_TOML),
     path.join(resolvedPath, 'fastapi', PYPROJECT_TOML),
     path.join(resolvedPath, 'backend', PYPROJECT_TOML),
     path.join(resolvedPath, 'python', PYPROJECT_TOML),
+    path.join(resolvedPath, 'django', PYPROJECT_TOML),
   ];
-  const reqCandidates = [
+  const discoveredPyproject = collectRelativeFilesByName(
+    resolvedPath,
+    files,
+    new Set([PYPROJECT_TOML])
+  );
+  const candidates = Array.from(new Set([...fixedPyproject, ...discoveredPyproject]));
+  const fixedReqs = [
     path.join(resolvedPath, REQUIREMENTS_TXT),
     path.join(resolvedPath, 'fastapi', REQUIREMENTS_TXT),
     path.join(resolvedPath, 'backend', REQUIREMENTS_TXT),
     path.join(resolvedPath, 'python', REQUIREMENTS_TXT),
+    path.join(resolvedPath, 'django', REQUIREMENTS_TXT),
   ];
-  let mypyStrict = false;
+  const reqCandidates = Array.from(
+    new Set([...fixedReqs, ...collectRelativeFilesByName(resolvedPath, files, new Set([REQUIREMENTS_TXT]))])
+  );
+  let checkedPyproject = 0;
+  let allMypyStrict = true;
 
   for (const pyprojectPath of candidates) {
     if (!fs.existsSync(pyprojectPath)) continue;
+    checkedPyproject += 1;
     const content = fs.readFileSync(pyprojectPath, UTF8_ENCODING);
     const lower = content.toLowerCase();
     addDetectedStack(detectedStacks, lower.includes('fastapi') ? 'fastapi' : 'python');
     if (AI_PYTHON_TOKENS.some((tok) => lower.includes(tok))) {
       addDetectedStack(detectedStacks, AI_EVALS_STACK);
     }
-    if (content.includes('strict = true') || content.includes('strict=true')) {
-      mypyStrict = true;
+    const isStrict = content.includes('strict = true') || content.includes('strict=true');
+    if (!isStrict) {
+      allMypyStrict = false;
     }
   }
 
   scanPythonRequirementsFiles(reqCandidates, detectedStacks);
 
-  if (
-    [
+  const manageCandidates = Array.from(
+    new Set([
       path.join(resolvedPath, MANAGE_PY),
       path.join(resolvedPath, 'backend', MANAGE_PY),
       path.join(resolvedPath, 'python', MANAGE_PY),
-    ].some((m) => fs.existsSync(m))
-  ) {
+      path.join(resolvedPath, 'django', MANAGE_PY),
+      ...collectRelativeFilesByName(resolvedPath, files, new Set([MANAGE_PY])),
+    ])
+  );
+  if (manageCandidates.some((m) => fs.existsSync(m))) {
     addDetectedStack(detectedStacks, 'python');
   }
 
-  return mypyStrict;
+  return checkedPyproject > 0 && allMypyStrict;
 }
 
 function detectAuxiliaryNodeDeps(
@@ -250,37 +287,69 @@ function checkTsconfigStrict(tsconfigPath: string): boolean {
 
 function checkNpmrcIgnoreScripts(npmrcPath: string): boolean {
   if (!fs.existsSync(npmrcPath)) return false;
-  const content = fs.readFileSync(npmrcPath, UTF8_ENCODING);
-  return content.includes('ignore-scripts=true') || content.includes('ignore-scripts = true');
+  const activeLines = fs
+    .readFileSync(npmrcPath, UTF8_ENCODING)
+    .split(/\r?\n/)
+    .filter((ln) => {
+      const t = ln.trim();
+      return t.length > 0 && !t.startsWith('#') && !t.startsWith(';');
+    });
+  return activeLines.some((ln) => /^\s*ignore-scripts\s*=\s*true(?:\s|$)/i.test(ln));
 }
 
 function inspectNodeStack(
   resolvedPath: string,
+  files: readonly string[],
   detectedStacks: string[]
 ): { tsconfigStrict: boolean; npmrcIgnoreScripts: boolean } {
   const mobileBase = path.join(resolvedPath, MOBILE_APPIUM_STACK);
-  const nodeBases = [
+  const discoveredPkgBases = collectRelativeFilesByName(
     resolvedPath,
-    path.join(resolvedPath, 'vue3'),
-    path.join(resolvedPath, REACT_FRONTEND_STACK),
-    path.join(resolvedPath, 'frontend'),
-    path.join(resolvedPath, NODE_BACKEND_STACK),
-    path.join(resolvedPath, 'mcp-server'),
-    mobileBase,
-  ];
+    files,
+    new Set([PACKAGE_JSON])
+  ).map((pkg) => path.dirname(pkg));
+  const nodeBases = Array.from(
+    new Set([
+      resolvedPath,
+      path.join(resolvedPath, 'vue3'),
+      path.join(resolvedPath, REACT_FRONTEND_STACK),
+      path.join(resolvedPath, 'frontend'),
+      path.join(resolvedPath, 'web'),
+      path.join(resolvedPath, 'client'),
+      path.join(resolvedPath, 'angular'),
+      path.join(resolvedPath, 'next'),
+      path.join(resolvedPath, 'svelte'),
+      path.join(resolvedPath, NODE_BACKEND_STACK),
+      path.join(resolvedPath, 'mcp-server'),
+      mobileBase,
+      ...discoveredPkgBases,
+    ])
+  );
 
-  let tsconfigStrict = false;
-  let npmrcIgnoreScripts = false;
+  let checkedTsconfigs = 0;
+  let allTsconfigStrict = true;
+  let checkedNodePkgs = 0;
+  let allNpmrcIgnoreScripts = true;
 
   for (const base of nodeBases) {
     const pkgPath = path.join(base, PACKAGE_JSON);
     if (!fs.existsSync(pkgPath)) continue;
+    checkedNodePkgs += 1;
     detectNodeFrameworks(pkgPath, detectedStacks, base === mobileBase);
-    if (checkTsconfigStrict(path.join(base, 'tsconfig.json'))) tsconfigStrict = true;
-    if (checkNpmrcIgnoreScripts(path.join(base, '.npmrc'))) npmrcIgnoreScripts = true;
+    const tsPath = path.join(base, 'tsconfig.json');
+    if (fs.existsSync(tsPath)) {
+      checkedTsconfigs += 1;
+      if (!checkTsconfigStrict(tsPath)) allTsconfigStrict = false;
+    }
+    if (!checkNpmrcIgnoreScripts(path.join(base, '.npmrc'))) {
+      allNpmrcIgnoreScripts = false;
+    }
   }
 
-  return { tsconfigStrict, npmrcIgnoreScripts };
+  return {
+    tsconfigStrict: checkedTsconfigs > 0 && allTsconfigStrict,
+    npmrcIgnoreScripts: checkedNodePkgs > 0 && allNpmrcIgnoreScripts,
+  };
 }
 
 function inspectMobileAppiumStack(
@@ -358,13 +427,47 @@ function inspectVibeRescueStack(resolvedPath: string, detectedStacks: string[]):
   }
 }
 
-function inspectBashStack(resolvedPath: string, detectedStacks: string[]): void {
+const QA_GOVERNANCE_SHELL_BASENAMES = new Set([
+  'limpieza.sh',
+  'verificar-secretos.sh',
+  'auditar-infra.sh',
+  'auditar-pagespeed.sh',
+  'generar-sbom-cyclonedx.sh',
+  'actualizar-grafos-graphify.sh',
+  'install-skill.sh',
+  'publicar-mcp.sh',
+  'probar-mcp-example.sh',
+  'audit-edge.sh',
+  'certify_task_completion.sh',
+  'validate_calm_architecture.sh',
+  'instalar-hooks.sh',
+]);
+
+function isUserBashScriptFile(rel: string): boolean {
+  const norm = rel.replace(/\\/g, '/');
+  if (norm.startsWith('.agents/')) return false;
+  if (norm.endsWith('.bats')) return true;
+  if (!norm.endsWith('.sh') && !norm.endsWith('.bash')) return false;
+  const base = path.posix.basename(norm);
+  if (QA_GOVERNANCE_SHELL_BASENAMES.has(base)) return false;
+  return !norm.includes('/') || norm.startsWith('scripts/') || norm.startsWith('bin/') || norm.startsWith(`${BASH_STACK_NAME}/`);
+}
+
+function inspectBashStack(
+  resolvedPath: string,
+  files: readonly string[],
+  detectedStacks: string[]
+): void {
   try {
     const entries = fs.readdirSync(resolvedPath);
-    const hasBash = entries.some(
-      (e) => e.endsWith('.sh') || e.endsWith('.bats') || e === BASH_STACK_NAME
+    const hasRootBash = entries.some(
+      (e) =>
+        (e.endsWith('.sh') && !QA_GOVERNANCE_SHELL_BASENAMES.has(e)) ||
+        e.endsWith('.bats') ||
+        e === BASH_STACK_NAME
     );
-    if (hasBash && !detectedStacks.includes(BASH_STACK_NAME)) {
+    const hasNestedBash = files.some((f) => isUserBashScriptFile(f));
+    if ((hasRootBash || hasNestedBash) && !detectedStacks.includes(BASH_STACK_NAME)) {
       detectedStacks.push(BASH_STACK_NAME);
     }
   } catch (err: unknown) {
@@ -594,13 +697,13 @@ export async function inspectProjectConfig(
   }
 
   const detectedStacks: string[] = [];
+  const files = collectProjectFiles(resolvedPath);
 
-  const mypyStrict = inspectPythonStack(resolvedPath, detectedStacks);
-  const { tsconfigStrict, npmrcIgnoreScripts } = inspectNodeStack(resolvedPath, detectedStacks);
-  inspectBashStack(resolvedPath, detectedStacks);
+  const mypyStrict = inspectPythonStack(resolvedPath, files, detectedStacks);
+  const { tsconfigStrict, npmrcIgnoreScripts } = inspectNodeStack(resolvedPath, files, detectedStacks);
+  inspectBashStack(resolvedPath, files, detectedStacks);
 
   const missing11xFiles = collectMissing11xFiles(resolvedPath);
-  const files = collectProjectFiles(resolvedPath);
 
   const strictFlags: ProjectAuditResult['strict_flags'] = {
     mypy_strict: mypyStrict,
@@ -632,8 +735,14 @@ export async function inspectProjectConfig(
     ...updateOptions,
   });
 
-  const fallbackStacks = files.some((f) => f.endsWith('.py')) ? ['python'] : [];
-  const finalStacks = detectedStacks.length > 0 ? detectedStacks : fallbackStacks;
+  const hasStandalonePython = files.some((f) => {
+    const norm = f.replace(/\\/g, '/');
+    return norm.endsWith('.py') && !norm.startsWith('ai-evals/') && !norm.startsWith('vibe-rescue/');
+  });
+  if (hasStandalonePython && !detectedStacks.includes('python') && !detectedStacks.includes('fastapi')) {
+    detectedStacks.push('python');
+  }
+  const finalStacks = detectedStacks;
   const standardReadiness = evaluateStandard11xReadiness(resolvedPath, finalStacks, files);
   return {
     project_path: resolvedPath,

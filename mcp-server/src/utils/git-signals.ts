@@ -2,6 +2,8 @@
 // Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)
 
 import { execFile } from 'node:child_process';
+import * as crypto from 'node:crypto';
+import * as path from 'node:path';
 import { promisify } from 'node:util';
 import { redactPiiAndSecrets } from '../security/promptGuard.js';
 import { resolveSafeProjectPath } from '../security/workspacePathValidator.js';
@@ -166,6 +168,19 @@ function parseNumstatLine(
   churn.set(normPath, (churn.get(normPath) ?? 0) + added + deleted);
 }
 
+function pseudonymizeCommitAuthor(rawAuthor: string): string {
+  const redacted = redactPiiAndSecrets(rawAuthor);
+  if (redacted.includes('[REDACTED_EMAIL]')) {
+    const hash = crypto
+      .createHash('sha256')
+      .update(rawAuthor.trim().toLowerCase(), 'utf8')
+      .digest('hex')
+      .slice(0, 10);
+    return `author:${hash}`;
+  }
+  return redacted;
+}
+
 function parseGitLogRecords(rawLog: string): ParsedCommitRecord[] {
   const commits: ParsedCommitRecord[] = [];
   for (const rawRecord of rawLog.split('\x1e')) {
@@ -184,7 +199,7 @@ function parseGitLogRecords(rawLog: string): ParsedCommitRecord[] {
       parseNumstatLine(numLine, files, churn);
     }
     commits.push({
-      author: redactPiiAndSecrets(String(header[3])),
+      author: pseudonymizeCommitAuthor(String(header[3])),
       isFix: isFixCommitSubject(String(header[4])),
       files,
       churn,
@@ -402,6 +417,12 @@ export async function collectGitArchSignals(
     return emptyReport(false);
   }
 
+  const relSubdir = path.relative(toplevel, safePath).replaceAll('\\', '/');
+  const scopeArgs =
+    relSubdir && relSubdir !== '.' && !relSubdir.startsWith('..') && !path.isAbsolute(relSubdir)
+      ? ['--', relSubdir]
+      : [];
+
   const rawLog = await runGitCommand(
     [
       '-C',
@@ -415,6 +436,7 @@ export async function collectGitArchSignals(
       '--date=short',
       `--max-count=${maxCommits}`,
       '--pretty=format:\x1e%H\x1f%h\x1f%ad\x1f%an\x1f%s',
+      ...scopeArgs,
     ],
     toplevel,
     executor,

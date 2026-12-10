@@ -6,6 +6,7 @@
       "layers": [
         "server",
         "resources",
+        "services",
         "security"
       ]
     },
@@ -39,7 +40,48 @@
             "mcp-server/src/server",
             "mcp-server/src/tools",
             "mcp-server/src/resources",
+            "mcp-server/src/services",
             "mcp-server/src/integrations"
+          ]
+        },
+        {
+          "source": "mcp-server/src/services",
+          "forbidden": [
+            "mcp-server/src/cli",
+            "mcp-server/src/server",
+            "mcp-server/src/tools",
+            "mcp-server/src/resources",
+            "mcp-server/src/integrations"
+          ]
+        },
+        {
+          "source": "mcp-server/src/resources",
+          "forbidden": [
+            "mcp-server/src/cli",
+            "mcp-server/src/server",
+            "mcp-server/src/tools",
+            "mcp-server/src/integrations"
+          ]
+        },
+        {
+          "source": "mcp-server/src/integrations",
+          "forbidden": [
+            "mcp-server/src/server",
+            "mcp-server/src/tools",
+            "mcp-server/src/resources"
+          ]
+        },
+        {
+          "source": "mcp-server/src/tools",
+          "forbidden": [
+            "mcp-server/src/resources",
+            "mcp-server/src/integrations"
+          ]
+        },
+        {
+          "source": "mcp-server/src/cli",
+          "forbidden": [
+            "mcp-server/src/resources"
           ]
         },
         {

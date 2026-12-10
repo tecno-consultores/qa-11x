@@ -80,17 +80,19 @@ function validateSafeDockerImageRef(rawImage: string): string {
   return trimmed;
 }
 
+const ALLOWED_SARIF_SCANNERS = new Set<string>(['semgrep', 'trivy', 'codeql']);
+
+function isAllowedSarifScanner(scanner: unknown): scanner is ExternalSarifScanner {
+  return typeof scanner === 'string' && ALLOWED_SARIF_SCANNERS.has(scanner);
+}
+
 function resolveScannerImage(scanner: ExternalSarifScanner, explicit?: string): string {
-  let candidate: string;
-  if (explicit && explicit.trim().length > 0) {
-    candidate = explicit;
-  } else if (scanner === 'trivy') {
-    candidate = process.env.QA11X_TRIVY_IMAGE || PINNED_TRIVY_SARIF_IMAGE;
-  } else if (scanner === 'semgrep') {
-    candidate = process.env.QA11X_SEMGREP_IMAGE || PINNED_SEMGREP_SARIF_IMAGE;
-  } else {
-    candidate = process.env.QA11X_CODEQL_IMAGE || PINNED_CODEQL_SARIF_IMAGE;
-  }
+  const envMap: Record<ExternalSarifScanner, string> = {
+    trivy: process.env.QA11X_TRIVY_IMAGE || PINNED_TRIVY_SARIF_IMAGE,
+    semgrep: process.env.QA11X_SEMGREP_IMAGE || PINNED_SEMGREP_SARIF_IMAGE,
+    codeql: process.env.QA11X_CODEQL_IMAGE || PINNED_CODEQL_SARIF_IMAGE,
+  };
+  const candidate = explicit && explicit.trim().length > 0 ? explicit : envMap[scanner];
   return validateSafeDockerImageRef(candidate);
 }
 
@@ -162,6 +164,13 @@ function buildSemgrepScannerArgs(
   let configTarget = resolveDefaultSemgrepConfig(resolvedRoot);
   if (options.rulesRelDir) {
     const safeRules = resolveSafeCacheTarget(resolvedRoot, options.rulesRelDir);
+    if (!fs.existsSync(safeRules)) {
+      return {
+        ok: false,
+        args: [],
+        blockedReason: `[SARIF:semgrep] Directorio de reglas '${options.rulesRelDir}' no existe (evita montaje root-owned en Docker).`,
+      };
+    }
     args.push('-v', `${safeRules}:/rules:ro`);
     configTarget = '/rules';
   }
@@ -177,6 +186,7 @@ function buildSemgrepScannerArgs(
     image,
     'semgrep',
     'scan',
+    '--error',
     '--config',
     configTarget,
     '--sarif',
@@ -211,7 +221,9 @@ function buildTrivyScannerArgs(
     '--output',
     '/sarif-out/trivy.sarif',
     '--severity',
-    'HIGH,CRITICAL'
+    'HIGH,CRITICAL',
+    '--exit-code',
+    '1'
   );
   return { ok: true, args };
 }
@@ -284,12 +296,26 @@ function buildBlockedOutcome(
  * Runs an external SARIF scanner (`semgrep`, `trivy`, `codeql`) exclusively inside a serialized
  * non-root offline Docker container (`--rm --restart=no --network none`, `QA_MAX_CONCURRENT_CONTAINERS=1`).
  */
+function purgeStaleSarifFile(sarifPath: string): void {
+  if (fs.existsSync(sarifPath)) {
+    fs.rmSync(sarifPath, { force: true });
+  }
+}
+
 export async function runExternalSarifScannerInDocker(
   projectPath: string,
   options: RunExternalSarifScannerOptions
 ): Promise<ExternalSarifScanResult> {
   const resolvedRoot = resolveSafeProjectPath(projectPath);
   const sarifDir = ensureSarifCacheDir(resolvedRoot);
+  if (!isAllowedSarifScanner(options.scanner)) {
+    return buildBlockedOutcome(
+      options.scanner,
+      path.join(sarifDir, 'invalid.sarif'),
+      2,
+      `[SARIF] Escáner externo inválido o no permitido: '${String(options.scanner)}'.`
+    );
+  }
   const sarifPath = resolveSafeChildPath(sarifDir, `${options.scanner}.sarif`);
   const timeoutSeconds = options.timeoutSeconds ?? DEFAULT_TIMEOUT_SECONDS;
   const timeoutMs = timeoutSeconds * 1000;
@@ -332,6 +358,7 @@ export async function runExternalSarifScannerInDocker(
       );
     }
     const commandArgs = builtArgs.args;
+    purgeStaleSarifFile(sarifPath);
     const executor = options.execFileFn ?? defaultExecFile;
     const execRes = await execCommand({
       executor,
@@ -359,7 +386,7 @@ export async function runExternalSarifScannerInDocker(
     }
 
     const scopedFindings = ingestSingleSarifReport(resolvedRoot, sarifPath);
-    const status = execRes.exitCode === 0 ? 'PASSED' : 'FAILED';
+    const status = execRes.exitCode === 0 && scopedFindings.length === 0 ? 'PASSED' : 'FAILED';
     const rawDetail = [execRes.stderr || execRes.errorMessage, execRes.stdout]
       .filter((chunk) => chunk.trim().length > 0)
       .join('\n')

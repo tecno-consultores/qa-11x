@@ -31,17 +31,51 @@ function parseTargetPackageJson(
   }
 }
 
+function isPlainJsonObject(val: unknown): val is Record<string, unknown> {
+  return typeof val === 'object' && val !== null && !Array.isArray(val);
+}
+
+function asStringRecord(val: unknown): Record<string, string> {
+  if (!isPlainJsonObject(val)) {
+    return {};
+  }
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(val)) {
+    if (typeof v === 'string') {
+      out[k] = v;
+    }
+  }
+  return out;
+}
+
+function insertBeforeShellRedirect(segment: string, flag: string): string {
+  const redirIdx = segment.search(/[ \t]\d?(?:>>?|<&|>&)/);
+  if (redirIdx === -1) {
+    return `${segment} ${flag}`;
+  }
+  return `${segment.slice(0, redirIdx)} ${flag}${segment.slice(redirIdx)}`;
+}
+
+function isRealEslintCommand(segment: string): boolean {
+  const trimmed = segment.trimStart();
+  if (/^(?:echo|printf)\b/.test(trimmed)) {
+    return false;
+  }
+  return /\beslint\b/.test(trimmed);
+}
+
 function injectEslintMaxWarnings(part: string): string {
-  if (!/\beslint\b/.test(part) || part.includes('--max-warnings')) {
+  if (!isRealEslintCommand(part) || part.includes('--max-warnings')) {
     return part;
   }
   const trimmedEnd = part.trimEnd();
   const trailing = part.slice(trimmedEnd.length);
   const lastChar = trimmedEnd.slice(-1);
   if ((lastChar === '"' || lastChar === "'") && /\b(?:sh|bash)\s+-c\b/.test(trimmedEnd)) {
-    return `${trimmedEnd.slice(0, -1)} --max-warnings 0${lastChar}${trailing}`;
+    const inner = insertBeforeShellRedirect(trimmedEnd.slice(0, -1), '--max-warnings 0');
+    return `${inner}${lastChar}${trailing}`;
   }
-  return `${trimmedEnd} --max-warnings 0${trailing}`;
+  return `${insertBeforeShellRedirect(trimmedEnd, '--max-warnings 0')}${trailing}`;
 }
 
 function mergePackageScriptsSection(
@@ -49,8 +83,8 @@ function mergePackageScriptsSection(
   exampleObj: Record<string, unknown>,
   changes: string[]
 ): void {
-  const targetScripts = (targetObj.scripts as Record<string, string>) || {};
-  const exampleScripts = (exampleObj.scripts as Record<string, string>) || {};
+  const targetScripts = asStringRecord(targetObj.scripts);
+  const exampleScripts = asStringRecord(exampleObj.scripts);
   const mergedScripts = { ...targetScripts };
 
   for (const [scriptName, scriptCmd] of Object.entries(exampleScripts)) {
@@ -66,8 +100,11 @@ function mergePackageScriptsSection(
     !mergedScripts.lint.includes('--max-warnings')
   ) {
     const segments = mergedScripts.lint.split(/(&&|\|\||;|\|(?!\|))/);
-    mergedScripts.lint = segments.map((part) => injectEslintMaxWarnings(part)).join('');
-    changes.push('Inyectado flag estricto "--max-warnings 0" en script "lint"');
+    const updatedLint = segments.map((part) => injectEslintMaxWarnings(part)).join('');
+    if (updatedLint !== mergedScripts.lint) {
+      mergedScripts.lint = updatedLint;
+      changes.push('Inyectado flag estricto "--max-warnings 0" en script "lint"');
+    }
   }
 
   targetObj.scripts = mergedScripts;
@@ -113,12 +150,13 @@ function mergePackageDevDepsSection(
   exampleObj: Record<string, unknown>,
   changes: string[]
 ): void {
-  const targetDevDeps = (targetObj.devDependencies as Record<string, string>) || {};
-  const exampleDevDeps = (exampleObj.devDependencies as Record<string, string>) || {};
+  const targetDevDeps = asStringRecord(targetObj.devDependencies);
+  const exampleDevDeps = asStringRecord(exampleObj.devDependencies);
+  const targetDeps = asStringRecord(targetObj.dependencies);
   const mergedDevDeps = { ...targetDevDeps };
 
   for (const [pkg, ver] of Object.entries(exampleDevDeps)) {
-    if (!mergedDevDeps[pkg] && !(targetObj.dependencies as Record<string, string>)?.[pkg]) {
+    if (!mergedDevDeps[pkg] && !targetDeps[pkg]) {
       mergedDevDeps[pkg] = ver;
       changes.push(`Añadida devDependency: "${pkg}": "${ver}"`);
     }
@@ -215,6 +253,29 @@ function normalizeYamlPkgKey(rawKey: string): string {
   return rawKey.replace(/^['"]|['"]$/g, '');
 }
 
+function extractMinimumReleaseAgeExcludeBlock(yamlContent: string): string[] {
+  const lines = yamlContent.split(/\r?\n/);
+  const block: string[] = [];
+  let inBlock = false;
+  for (const line of lines) {
+    if (/^minimumReleaseAgeExclude\s*:/.test(line)) {
+      inBlock = true;
+      block.push(line);
+      continue;
+    }
+    if (!inBlock) continue;
+    if (/^\s+-\s+/.test(line)) {
+      block.push(line);
+      continue;
+    }
+    if (line.trim() === '' || line.trimStart().startsWith('#')) {
+      continue;
+    }
+    break;
+  }
+  return block;
+}
+
 function appendCooldownPoliciesToPnpmWorkspace(
   content: string,
   exampleContent: string,
@@ -235,8 +296,11 @@ function appendCooldownPoliciesToPnpmWorkspace(
     /^minimumReleaseAgeExclude\s*:/m.test(exampleContent) &&
     !/^minimumReleaseAgeExclude\s*:/m.test(content)
   ) {
-    additions.push("minimumReleaseAgeExclude:\n  - '@sinfallas/*'");
-    changes.push("Añadido minimumReleaseAgeExclude: ['@sinfallas/*']");
+    const excludeBlock = extractMinimumReleaseAgeExcludeBlock(exampleContent);
+    if (excludeBlock.length > 0) {
+      additions.push(excludeBlock.join('\n'));
+      changes.push('Añadido bloque minimumReleaseAgeExclude desde plantilla');
+    }
   }
   if (additions.length === 0) {
     return `${lines.join('\n')}\n`;
@@ -359,8 +423,13 @@ export function mergeEslintrcJsonContent(
   let targetObj: Record<string, unknown>;
   let exampleObj: Record<string, unknown>;
   try {
-    targetObj = JSON.parse(targetContent) as Record<string, unknown>;
-    exampleObj = JSON.parse(exampleContent) as Record<string, unknown>;
+    const rawTarget: unknown = JSON.parse(targetContent);
+    const rawExample: unknown = JSON.parse(exampleContent);
+    if (!isPlainJsonObject(rawTarget) || !isPlainJsonObject(rawExample)) {
+      return { merged: targetContent.trimEnd() + '\n', changes: [] };
+    }
+    targetObj = rawTarget;
+    exampleObj = rawExample;
   } catch (err: unknown) {
     reportDebugCatchError('surgicalMerger.mergeEslintrcJson', err);
     return { merged: targetContent.trimEnd() + '\n', changes: [] };
@@ -429,8 +498,8 @@ function mergeJsonDictionarySection(
   sectionKey: string,
   changes: string[]
 ): void {
-  const targetSection = (targetObj[sectionKey] as Record<string, unknown>) || {};
-  const sourceSection = (sourceObj[sectionKey] as Record<string, unknown>) || {};
+  const targetSection = isPlainJsonObject(targetObj[sectionKey]) ? targetObj[sectionKey] : {};
+  const sourceSection = isPlainJsonObject(sourceObj[sectionKey]) ? sourceObj[sectionKey] : {};
   const mergedSection = { ...targetSection };
 
   for (const [key, value] of Object.entries(sourceSection)) {
@@ -482,9 +551,9 @@ export function mergeComposerJsonContent(
   mergeJsonDictionarySection(targetObj, exampleObj, REQUIRE_DEV_KEY, changes);
   mergeJsonDictionarySection(targetObj, exampleObj, SCRIPTS_KEY, changes);
 
-  const tplConfig = (exampleObj.config ?? {}) as Record<string, unknown>;
+  const tplConfig = isPlainJsonObject(exampleObj.config) ? exampleObj.config : {};
   if (Object.keys(tplConfig).length > 0) {
-    const curConfig = (targetObj.config ?? {}) as Record<string, unknown>;
+    const curConfig = isPlainJsonObject(targetObj.config) ? targetObj.config : {};
     targetObj.config = curConfig;
     mergeJsonDictionarySection(curConfig, tplConfig, ALLOW_PLUGINS_KEY, changes);
   }

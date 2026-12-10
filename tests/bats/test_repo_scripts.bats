@@ -611,6 +611,7 @@ printf '# EN\n' >"${stage}/package/README.md"
 printf '# ES\n' >"${stage}/package/README.es.md"
 printf '# CL\n' >"${stage}/package/CHANGELOG.md"
 printf '# CLE\n' >"${stage}/package/CHANGELOG.es.md"
+printf '{"version":"3.1.0","tools":[]}\n' >"${stage}/package/tools-catalog.json"
 printf 'console.log("ok");\n' >"${stage}/package/dist/index.js"
 if [ "${TEST_TARBALL_MODE:-ok}" = "leak_src" ]; then
   mkdir -p "${stage}/package/src"
@@ -711,7 +712,7 @@ EOF
   run env QA11X_REPO_ROOT="${WORK}" HOME="${FAKE_HOME}" PATH="${rm_fail_bin}:${FAKE_BIN}:/usr/bin:/bin" LC_ALL=C bash "${REPO_ROOT}/scripts/probar-mcp-example.sh" --offline
   assert_success
   [ -f "${rm_fail_marker}" ]
-  run grep -F -- "--rm --restart=no --network none --security-opt=no-new-privileges:true" "${docker_clean_log}"
+  run grep -F -- "--rm --restart=no --network none --cap-drop=ALL --cap-add=CHOWN --cap-add=FOWNER --cap-add=DAC_OVERRIDE --security-opt=no-new-privileges:true" "${docker_clean_log}"
   assert_success
   run grep -F -- "alpine:3.21@sha256:" "${docker_clean_log}"
   assert_success
@@ -844,7 +845,7 @@ EOF
   # Segunda corrida con dist ya fresco -> valida rama live sin publish real (docker stub)
   touch -t 202601010000 "${WORK}/mcp-server/src/index.ts"
   touch -t 202601010001 "${WORK}/mcp-server/dist/index.js"
-  run env QA11X_REPO_ROOT="${WORK}" NPM_TOKEN="npm_realMock1234567890" PATH="${FAKE_BIN}:/usr/bin:/bin" LC_ALL=C bash "${REPO_ROOT}/scripts/publicar-mcp.sh" --skip-tests
+  run env QA11X_REPO_ROOT="${WORK}" NPM_TOKEN="npm_realMock1234567890" PATH="${FAKE_BIN}:/usr/bin:/bin" LC_ALL=C bash "${REPO_ROOT}/scripts/publicar-mcp.sh" --skip-tests # qa-secret-fixture-ok
   assert_success
   assert_output --partial "PUBLICACIÓN EXITOSA"
 }
@@ -1026,9 +1027,7 @@ exit 0
 EOF
   chmod +x "${FAKE_BIN}/docker"
 
-  cat >"${WORK}/.env" <<'EOF'
-NPM_TOKEN="npm_realMock1234567890"
-EOF
+  printf 'NPM_TOKEN="npm_realMock1234567890"\n' >"${WORK}/.env" # qa-secret-fixture-ok
   chmod 644 "${WORK}/.env"
 
   run env QA11X_REPO_ROOT="${WORK}" PATH="${FAKE_BIN}:/usr/bin:/bin" LC_ALL=C bash "${REPO_ROOT}/scripts/publicar-mcp.sh" --dry-run --skip-tests
@@ -1042,11 +1041,7 @@ EOF
   [ "$(stat -c "%a" "${WORK}/.env")" = "600" ]
 
   : >"${DOCKER_LOG}"
-  cat >"${WORK}/.env" <<'EOF'
-NPM_TOKEN="npm_realMock1234567890"
-NPM_REGISTRY='https://registry.npmjs.org/'
-NPM_OTP=123456 # 2fa comment
-EOF
+  printf 'NPM_TOKEN="npm_realMock1234567890"\nNPM_REGISTRY='\''https://registry.npmjs.org/'\''\nNPM_OTP=123456 # 2fa comment\n' >"${WORK}/.env" # qa-secret-fixture-ok
   chmod 600 "${WORK}/.env"
 
   run env QA11X_REPO_ROOT="${WORK}" PATH="${FAKE_BIN}:/usr/bin:/bin" LC_ALL=C bash "${REPO_ROOT}/scripts/publicar-mcp.sh" --dry-run --skip-tests
@@ -2209,7 +2204,7 @@ EOF
   cd "${sess_ws}"
   run env QA11X_DOCKERENV_PATH="${BATS_TEST_TMPDIR}/nonexistent_dockerenv" PATH="${sess_bin}:/usr/bin:/bin" LC_ALL=C bash "${sess_ws}/.agents/scripts/certify_task_completion.sh"
   assert_success
-  run grep -F "run --rm --network none --security-opt=no-new-privileges:true -d --restart=no" "${docker_log}"
+  run grep -F "run --rm --network none --cap-drop=ALL --security-opt=no-new-privileges:true -d --restart=no" "${docker_log}"
   assert_success
   run bash -c 'grep -c " -d " "$1"' _ "${docker_log}"
   assert_success
@@ -2293,7 +2288,7 @@ EOF
   local reg_bin="${BATS_TEST_TMPDIR}/mcp_reg_bin"
   mkdir -p "${reg_ws}/mcp-server/src" "${reg_ws}/mcp-server/dist" "${reg_ws}/scripts" "${reg_bin}"
   printf 'export const v = 1;\n' >"${reg_ws}/mcp-server/src/index.ts"
-  sleep 1
+  touch -d "2 seconds ago" "${reg_ws}/mcp-server/src/index.ts"
   printf 'export const v = 1;\n' >"${reg_ws}/mcp-server/dist/index.js"
   printf '#!/usr/bin/env bash\nexit 0\n' >"${reg_ws}/scripts/limpieza.sh"
   chmod +x "${reg_ws}/scripts/limpieza.sh"

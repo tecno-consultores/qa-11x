@@ -410,8 +410,31 @@ function formatUnpinnedWarning(
   return `IDE MCP '${filePath}' usa '${pkgArg}' sin versión fija (recomendado @${MCP_SERVER_VERSION}).`;
 }
 
+const CORE_SEMVER_RE = /^\d+\.\d+\.\d+$/;
+const SEMVER_META_RE = /^[0-9A-Za-z.-]+$/;
+
+function isExactSemverTag(ver: string): boolean {
+  const [withoutBuild = '', build = '', extraBuild] = ver.split('+');
+  if (extraBuild !== undefined || (ver.includes('+') && !SEMVER_META_RE.test(build))) {
+    return false;
+  }
+  const dashIdx = withoutBuild.indexOf('-');
+  if (dashIdx === -1) {
+    return CORE_SEMVER_RE.test(withoutBuild);
+  }
+  const core = withoutBuild.slice(0, dashIdx);
+  const pre = withoutBuild.slice(dashIdx + 1);
+  return CORE_SEMVER_RE.test(core) && SEMVER_META_RE.test(pre);
+}
+
 function isUnpinnedPackageArg(pkgArg: string): boolean {
-  return pkgArg.includes('@latest') || !pkgArg.includes(`${PKG_NAME}@`);
+  const trimmed = pkgArg.trim();
+  const marker = `${PKG_NAME}@`;
+  const idx = trimmed.indexOf(marker);
+  if (idx === -1) {
+    return trimmed.includes(PKG_NAME);
+  }
+  return !isExactSemverTag(trimmed.slice(idx + marker.length));
 }
 
 function extractQaEntryArgsList(entry: { args?: unknown; command?: unknown }): string[] {
@@ -809,13 +832,14 @@ async function buildHomeDoctorProjectInspection(
 
 function resolveDoctorDockerHealth(
   deps: DoctorCliDeps,
-  dockerVersion: string | null
+  dockerVersion: string | null,
+  lang: ResolvedCliLang
 ): DockerHostHealth | undefined {
   if (deps.dockerHealthProbeFn !== undefined) {
     return deps.dockerHealthProbeFn();
   }
   if (dockerVersion !== null && deps.dockerProbeFn === undefined) {
-    return probeDockerHostHealth();
+    return probeDockerHostHealth({ lang });
   }
   return undefined;
 }
@@ -904,7 +928,7 @@ async function buildDoctorReport(
 
   const dockerVersion = dockerProbeFn();
   const dockerDaemonOk = dockerVersion !== null;
-  const dockerHealth = resolveDoctorDockerHealth(deps, dockerVersion);
+  const dockerHealth = resolveDoctorDockerHealth(deps, dockerVersion, parsed.lang);
   const companionMcps =
     projectInspection.companion_mcps ?? detectCompanionMcps(homeDir, deps.platform);
   const mcpToolsCatalog = verifyMcpToolsCatalogIntegrity(

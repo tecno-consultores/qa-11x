@@ -175,6 +175,7 @@ function computeBlastRoutingPath(result: BlastRadiusResult): BlastRoutingPath {
     return 'DOCS_ONLY';
   }
   if (
+    result.ast_graph_detected !== false &&
     result.risk_level === 'LOW' &&
     result.dependent_files_count < 5 &&
     (diffFiles?.length ?? 0) <= 3

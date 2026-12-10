@@ -11,13 +11,16 @@
   ],
   "testRunner": "vitest",
   "coverageAnalysis": "perTest",
-  "incremental": true,
-  "incrementalFile": "/tmp/stryker-incremental.json",
+  "incremental": false,
   "ignorePatterns": [
     "dist",
     "coverage",
     "reports",
-    "node_modules"
+    "node_modules",
+    ".stryker-tmp",
+    "target",
+    "graphify-out",
+    ".agents"
   ],
   "concurrency": 4,
   "ignoreStatic": true,
@@ -28,9 +31,11 @@
   },
   "mutate": [
     "src/**/*.ts",
+    "src/**/*.js",
+    "!**/*.d.ts",
     "!src/server.ts",
-    "!src/**/*.unit.ts",
-    "!src/**/*.spec.ts",
-    "!src/**/*.test.ts"
+    "!src/**/*.unit.*",
+    "!src/**/*.spec.*",
+    "!src/**/*.test.*"
   ]
 }

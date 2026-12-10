@@ -95,9 +95,11 @@ function buildComposeRunPrefix(
   return args;
 }
 
+const PACKAGE_JSON_NAME = 'package.json';
+
 function readPackageScripts(resolvedPath: string): Record<string, string> {
   try {
-    const raw = fs.readFileSync(path.join(resolvedPath, 'package.json'), 'utf8');
+    const raw = fs.readFileSync(path.join(resolvedPath, PACKAGE_JSON_NAME), 'utf8');
     const parsed = JSON.parse(raw) as { scripts?: unknown };
     if (!parsed.scripts || typeof parsed.scripts !== 'object' || Array.isArray(parsed.scripts)) {
       return {};
@@ -128,7 +130,7 @@ function resolveUiE2eDirectCommands(
   }
   if (stage === 'perf') {
     const cmd =
-      'export CHROME_PATH=$(ls -d /ms-playwright/chromium-*/chrome-linux/chrome 2>/dev/null | head -n 1) && ' +
+      'export CHROME_PATH=$(ls -d /ms-playwright/chromium-*/chrome-linux*/chrome 2>/dev/null | head -n 1) && ' +
       'if [ -x ./node_modules/.bin/lhci ]; then ./node_modules/.bin/lhci autorun --config=lighthouserc.cjs; ' +
       'elif command -v pnpm >/dev/null 2>&1; then pnpm run test:perf; ' +
       'else corepack pnpm run test:perf; fi';
@@ -364,6 +366,68 @@ function resolvePolyglotDirectCommands(
   return matched ? buildShellStageCommand(primaryService, uidGid, matched[1](), stage) : null;
 }
 
+function stripYamlComment(line: string): string {
+  const hashIdx = line.indexOf('#');
+  return (hashIdx === -1 ? line : line.slice(0, hashIdx)).trimEnd();
+}
+
+function matchTwoSpaceServiceKey(line: string): string | null {
+  if (!line.startsWith('  ') || line.startsWith('   ')) return null;
+  const body = stripYamlComment(line.slice(2));
+  if (!body.endsWith(':')) return null;
+  const key = body.slice(0, -1);
+  return /^[A-Za-z0-9_.-]+$/.test(key) ? key : null;
+}
+
+function parseServiceProfileFromBlock(blockLines: readonly string[]): string | null {
+  let inProfiles = false;
+  for (const line of blockLines) {
+    const inlineProf = /^ {4}profiles:\s*\[([^\]]+)\]/.exec(line);
+    if (inlineProf?.[1]) {
+      const first = inlineProf[1].split(',')[0]?.trim().replace(/^['"]|['"]$/g, '');
+      return first || null;
+    }
+    if (stripYamlComment(line) === '    profiles:') {
+      inProfiles = true;
+      continue;
+    }
+    if (inProfiles) {
+      const itemM = /^ {6}-\s*['"]?([A-Za-z0-9_.-]+)['"]?/.exec(line);
+      if (itemM?.[1]) return itemM[1];
+      if (/^ {4}[A-Za-z0-9_.-]+:/.test(line)) return null;
+    }
+  }
+  return null;
+}
+
+function extractComposeServiceBlockLines(composeContent: string, serviceName: string): string[] {
+  const lines = composeContent.split(/\r?\n/);
+  const block: string[] = [];
+  let inServices = false;
+  let inTarget = false;
+  for (const line of lines) {
+    const clean = stripYamlComment(line);
+    if (clean === 'services:') {
+      inServices = true;
+      continue;
+    }
+    if (!inServices) continue;
+    if (clean.length > 0 && !line.startsWith(' ')) break;
+    const svcKey = matchTwoSpaceServiceKey(line);
+    if (svcKey !== null) {
+      if (inTarget) break;
+      inTarget = svcKey === serviceName;
+      continue;
+    }
+    if (inTarget) block.push(line);
+  }
+  return block;
+}
+
+function extractComposeServiceProfile(composeContent: string, serviceName: string): string | null {
+  return parseServiceProfileFromBlock(extractComposeServiceBlockLines(composeContent, serviceName));
+}
+
 function resolveProfileDirectCommands(
   stage: string,
   services: readonly string[],
@@ -372,10 +436,23 @@ function resolveProfileDirectCommands(
   if (stage !== 'profile' || !services.includes('profiler')) {
     return null;
   }
+  const [qaUid = '1000', qaGid = '1000'] = uidGid.split(':');
   const cmds: string[][] = [];
   const targetApp = ['api', 'python-api'].find((svc) => services.includes(svc));
   if (targetApp) {
-    cmds.push(['compose', '-f', COMPOSE_QA_FILE, '--profile', 'profile', 'up', '-d', targetApp]);
+    cmds.push([
+      'compose',
+      '-f',
+      COMPOSE_QA_FILE,
+      '--profile',
+      'profile',
+      'up',
+      '-d',
+      '--wait',
+      '--wait-timeout',
+      '60',
+      targetApp,
+    ]);
   }
   cmds.push([
     'compose',
@@ -386,13 +463,97 @@ function resolveProfileDirectCommands(
     'run',
     '--rm',
     '-T',
-    '-u',
-    uidGid,
     '-e',
     'HOME=/tmp',
+    '-e',
+    `QA_UID=${qaUid}`,
+    '-e',
+    `QA_GID=${qaGid}`,
     'profiler',
   ]);
   return cmds;
+}
+
+function resolveKarateBddDirectCommands(
+  composeText: string,
+  uidGid: string
+): string[][] {
+  const offline = isOfflineEnvActive();
+  const profile = extractComposeServiceProfile(composeText, 'karatelabs');
+  const mvnCmd = offline ? 'exec mvn -B -o test' : 'exec mvn -B test';
+  return [
+    [
+      'compose',
+      '-f',
+      COMPOSE_QA_FILE,
+      ...(profile ? ['--profile', profile] : []),
+      'run',
+      '--rm',
+      '-T',
+      '-u',
+      uidGid,
+      '-e',
+      'HOME=/tmp',
+      '-e',
+      `QA_OFFLINE=${offline ? '1' : '0'}`,
+      'karatelabs',
+      'sh',
+      '-c',
+      `rm -rf /app/target/karate-reports/* 2>/dev/null || true; ${mvnCmd}`,
+    ],
+  ];
+}
+
+function resolvePhpDirectCommands(
+  primaryService: string,
+  stage: string,
+  uidGid: string
+): string[][] | null {
+  if (stage === 'parity') {
+    const parityScript =
+      'if [ -f bin/console ]; then php bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration && php bin/console doctrine:schema:validate; ' +
+      'elif [ -f artisan ]; then DB_CONNECTION=pgsql php artisan migrate --force --no-interaction && DB_CONNECTION=pgsql php artisan migrate:status; ' +
+      'else echo "[SKIPPED] Sin consola ORM (Doctrine/Laravel); migración omitida."; fi';
+    return [[...buildComposeRunPrefix(primaryService, uidGid), 'sh', '-c', parityScript]];
+  }
+  if (!COMPOSER_STAGE_SET.has(stage)) {
+    return null;
+  }
+  return [
+    [
+      ...buildComposeRunPrefix(primaryService, uidGid),
+      'sh',
+      '-c',
+      `php -d allow_url_fopen=1 "$(command -v composer)" run-script qa:${stage}`,
+    ],
+  ];
+}
+
+function resolvePrimaryServiceDirectCommands(
+  resolvedPath: string,
+  primaryService: string,
+  stage: string,
+  uidGid: string
+): string[][] | null {
+  const hasComposer = fs.existsSync(path.join(resolvedPath, 'composer.json'));
+  const hasPkgJson = fs.existsSync(path.join(resolvedPath, PACKAGE_JSON_NAME));
+  const hasPyManifest =
+    fs.existsSync(path.join(resolvedPath, 'pyproject.toml')) ||
+    fs.existsSync(path.join(resolvedPath, 'requirements.txt'));
+
+  if (hasComposer) {
+    const phpCmds = resolvePhpDirectCommands(primaryService, stage, uidGid);
+    if (phpCmds) return phpCmds;
+  }
+  if (hasPkgJson && !hasComposer) {
+    const nodeCmds = resolveNodeDirectCommands(resolvedPath, primaryService, stage, uidGid);
+    if (nodeCmds) return nodeCmds;
+  }
+  if (hasPyManifest) {
+    const pyCmds = resolvePythonDirectCommands(resolvedPath, primaryService, stage, uidGid);
+    if (pyCmds) return pyCmds;
+  }
+  return resolvePolyglotDirectCommands(resolvedPath, primaryService, stage, uidGid);
 }
 
 /**
@@ -406,35 +567,17 @@ export function resolveComposeDirectFallback(
   if (!fs.existsSync(composePath)) {
     return null;
   }
-  const services = extractComposeServices(fs.readFileSync(composePath, 'utf8'));
+  const composeText = fs.readFileSync(composePath, 'utf8');
+  const services = extractComposeServices(composeText);
   const uidGid = resolveHostUidGid();
   const profileCmds = resolveProfileDirectCommands(stage, services, uidGid);
   if (profileCmds) {
     return profileCmds;
   }
   if (stage === 'bdd' && services.includes('karatelabs')) {
-    return [
-      [
-        'compose',
-        '-f',
-        COMPOSE_QA_FILE,
-        'run',
-        '--rm',
-        '-T',
-        'karatelabs',
-        'mvn',
-        '-B',
-        'clean',
-        'test',
-      ],
-    ];
+    return resolveKarateBddDirectCommands(composeText, uidGid);
   }
-  const hasComposer = fs.existsSync(path.join(resolvedPath, 'composer.json'));
-  const hasPkgJson = fs.existsSync(path.join(resolvedPath, 'package.json'));
-  const hasPyManifest =
-    fs.existsSync(path.join(resolvedPath, 'pyproject.toml')) ||
-    fs.existsSync(path.join(resolvedPath, 'requirements.txt'));
-
+  const hasPkgJson = fs.existsSync(path.join(resolvedPath, PACKAGE_JSON_NAME));
   const e2eCmds = resolveUiE2eDirectCommands(stage, services, hasPkgJson, uidGid);
   if (e2eCmds) {
     return e2eCmds;
@@ -446,33 +589,7 @@ export function resolveComposeDirectFallback(
   if (!primaryService) {
     return null;
   }
-  if (COMPOSER_STAGE_SET.has(stage) && hasComposer) {
-    return [
-      [
-        'compose',
-        '-f',
-        COMPOSE_QA_FILE,
-        'run',
-        '--rm',
-        '-T',
-        '-u',
-        uidGid,
-        '-e',
-        'HOME=/tmp',
-        primaryService,
-        'sh',
-        '-c',
-        `php -d allow_url_fopen=1 "$(command -v composer)" run-script qa:${stage}`,
-      ],
-    ];
-  }
-  if (hasPkgJson && !hasComposer) {
-    return resolveNodeDirectCommands(resolvedPath, primaryService, stage, uidGid);
-  }
-  if (hasPyManifest) {
-    return resolvePythonDirectCommands(resolvedPath, primaryService, stage, uidGid);
-  }
-  return resolvePolyglotDirectCommands(resolvedPath, primaryService, stage, uidGid);
+  return resolvePrimaryServiceDirectCommands(resolvedPath, primaryService, stage, uidGid);
 }
 
 export interface ExecCommandInput {

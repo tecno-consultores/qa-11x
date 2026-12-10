@@ -534,6 +534,14 @@ function applyCliToken(
   if (token.startsWith('-')) {
     throw new Error(formatUnknownCliFlagError(token, command, resolveCliErrorLang(argv)));
   }
+  if (command === CMD_INSTALL_SKILL) {
+    const errLang = resolveCliErrorLang(argv);
+    throw new Error(
+      errLang === 'en'
+        ? `❌ [install-skill] Unexpected positional argument '${token}'. Use --project-path <dir> or --target <env>.`
+        : `❌ [install-skill] Argumento posicional no soportado '${token}'. Usa --project-path <dir> o --target <env>.`
+    );
+  }
   state.projectPath = token;
   state.explicitProjectPath = true;
   return 0;

@@ -23,7 +23,7 @@
       "label": "register_tenant_device()",
       "type": "function",
       "source_file": "backend/src/services/device_service.py",
-      "source_location": "L43",
+      "source_location": "L57",
       "community": 1
     },
     {
@@ -31,7 +31,7 @@
       "label": "get_devices_endpoint()",
       "type": "function",
       "source_file": "backend/src/api/devices.py",
-      "source_location": "L51",
+      "source_location": "L65",
       "community": 2
     },
     {
@@ -39,7 +39,7 @@
       "label": "create_device_endpoint()",
       "type": "function",
       "source_file": "backend/src/api/devices.py",
-      "source_location": "L65",
+      "source_location": "L124",
       "community": 2
     },
     {

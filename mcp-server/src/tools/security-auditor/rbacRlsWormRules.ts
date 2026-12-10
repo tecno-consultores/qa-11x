@@ -58,6 +58,24 @@ function isMcpOrJsonRpcPySegment(seg: string): boolean {
   );
 }
 
+function extractPythonDefBody(lines: readonly string[], defIdx: number): string {
+  const defLine = pickAt(lines, defIdx);
+  const baseIndent = defLine.length - defLine.trimStart().length;
+  const body: string[] = [defLine];
+  for (let j = defIdx + 1; j < lines.length; j += 1) {
+    const ln = pickAt(lines, j);
+    const trimmed = ln.trim();
+    if (trimmed.length === 0 || trimmed.startsWith('#')) {
+      body.push(ln);
+      continue;
+    }
+    const ind = ln.length - ln.trimStart().length;
+    if (ind <= baseIndent) break;
+    body.push(ln);
+  }
+  return body.join('\n');
+}
+
 export function checkSec12McpServiceRbac(relPath: string, lines: string[]): SecurityFinding[] {
   const segments = relPath.replace(/\\/g, '/').toLowerCase().split('/');
   const fileName = segments.at(-1) ?? '';
@@ -70,26 +88,24 @@ export function checkSec12McpServiceRbac(relPath: string, lines: string[]): Secu
     return [];
   }
 
-  const fullText = lines.join('\n');
-  if (SEC12_RBAC_MARKERS.some((marker) => fullText.includes(marker))) return [];
-
   const findings: SecurityFinding[] = [];
   const mutatingToolRegex = /^\s*async\s+def\s+(?:dispatch_|handle_|tool_)?(?:create|update|delete|execute|apply|reboot)_\w+\s*\(/;
 
   for (const [i, line] of lines.entries()) {
-    if (mutatingToolRegex.test(line)) {
-      findings.push({
-        rule_id: 'SEC-12',
-        severity: 'HIGH',
-        stig_owasp_ref: 'OWASP API5:2023 BFLA / APSC-DV-000460 / Anti-Depends Bypass',
-        file: relPath,
-        line: i + 1,
-        message:
-          'Despachador MCP/JSON-RPC define operación de mutación sin validar explícitamente claims["role"]/claims["rol"] ni enrutar por ApprovalRequest (Depends() es omitido fuera del router HTTP).',
-        remediation:
-          'Validar explícitamente claims["role"] / claims["rol"] en la capa de servicio y exigir ApprovalRequest (AWAITING_APPROVAL) en herramientas MCP mutables.',
-      });
-    }
+    if (!mutatingToolRegex.test(line)) continue;
+    const handlerBody = extractPythonDefBody(lines, i);
+    if (SEC12_RBAC_MARKERS.some((marker) => handlerBody.includes(marker))) continue;
+    findings.push({
+      rule_id: 'SEC-12',
+      severity: 'HIGH',
+      stig_owasp_ref: 'OWASP API5:2023 BFLA / APSC-DV-000460 / Anti-Depends Bypass',
+      file: relPath,
+      line: i + 1,
+      message:
+        'Despachador MCP/JSON-RPC define operación de mutación sin validar explícitamente claims["role"]/claims["rol"] ni enrutar por ApprovalRequest (Depends() es omitido fuera del router HTTP).',
+      remediation:
+        'Validar explícitamente claims["role"] / claims["rol"] en la capa de servicio y exigir ApprovalRequest (AWAITING_APPROVAL) en herramientas MCP mutables.',
+    });
   }
 
   return findings;
@@ -393,7 +409,6 @@ function stripScriptHashComments(text: string): string {
 
 const QA_PG17_RLS_RULE = 'QA-PG17-RLS';
 const PG17_MULTI_TENANT_RE = /\bENABLE\s+ROW\s+LEVEL\s+SECURITY\b|\btenant_id\b|app\.current_tenant/i;
-const PG17_CREATE_KW_RE = /\bCREATE\b/i;
 const PG17_VIEW_KW_RE = /\bVIEW\b/i;
 const PG17_EXCLUDED_VIEW_RE = /\b(?:MATERIALIZED|TEMP|TEMPORARY)\s+VIEW\b/i;
 const PG17_SECURITY_INVOKER_RE = /\bsecurity_invoker\s*=\s*(?:true|on|1)\b/i;
@@ -409,32 +424,112 @@ function extractPg17ViewName(header: string): string {
   return (words[idx] ?? 'view').split('(')[0] ?? 'view';
 }
 
+function findCreateViewStartIndex(stmt: string): number {
+  const createMatch = /\bCREATE\b/i.exec(stmt);
+  if (!createMatch) return -1;
+  const upperTokens = stmt.slice(createMatch.index).trim().toUpperCase().split(/\s+/);
+  let idx = 1;
+  if (upperTokens[idx] === 'OR' && upperTokens[idx + 1] === 'REPLACE') idx += 2;
+  if (
+    upperTokens[idx] === 'MATERIALIZED' ||
+    upperTokens[idx] === 'TEMP' ||
+    upperTokens[idx] === 'TEMPORARY'
+  ) {
+    idx += 1;
+  }
+  return upperTokens[idx] === 'VIEW' ? createMatch.index : -1;
+}
+
+function matchDollarQuoteTag(sql: string, pos: number): string | null {
+  if (sql[pos] !== '$') return null;
+  const end = sql.indexOf('$', pos + 1);
+  if (end === -1) return null;
+  const inner = sql.slice(pos + 1, end);
+  if (inner.length === 0 || /^[A-Za-z_]\w*$/.test(inner)) {
+    return sql.slice(pos, end + 1);
+  }
+  return null;
+}
+
+interface SqlSplitState {
+  start: number;
+  inSingle: boolean;
+  dollarTag: string | null;
+  readonly out: Array<{ readonly text: string; readonly offset: number }>;
+}
+
+function advanceSqlSplitIndex(sql: string, i: number, st: SqlSplitState): number {
+  if (st.dollarTag !== null) {
+    if (!sql.startsWith(st.dollarTag, i)) return i + 1;
+    const next = i + st.dollarTag.length;
+    st.dollarTag = null;
+    return next;
+  }
+  const ch = sql[i];
+  if (st.inSingle) {
+    if (ch !== "'") return i + 1;
+    if (sql[i + 1] === "'") return i + 2;
+    st.inSingle = false;
+    return i + 1;
+  }
+  if (ch === "'") {
+    st.inSingle = true;
+    return i + 1;
+  }
+  if (ch === '$') {
+    const tag = matchDollarQuoteTag(sql, i);
+    if (tag) {
+      st.dollarTag = tag;
+      return i + tag.length;
+    }
+  }
+  if (ch === ';') {
+    st.out.push({ text: sql.slice(st.start, i), offset: st.start });
+    st.start = i + 1;
+  }
+  return i + 1;
+}
+
+function splitSqlStatementsRespectingDollarQuotes(
+  sanitized: string
+): Array<{ readonly text: string; readonly offset: number }> {
+  const st: SqlSplitState = { start: 0, inSingle: false, dollarTag: null, out: [] };
+  let i = 0;
+  while (i < sanitized.length) {
+    i = advanceSqlSplitIndex(sanitized, i, st);
+  }
+  if (st.start < sanitized.length) {
+    st.out.push({ text: sanitized.slice(st.start), offset: st.start });
+  }
+  return st.out;
+}
+
 function scanSqlViewsWithoutSecurityInvoker(relPath: string, rawText: string): SecurityFinding[] {
   const sanitized = stripSqlCommentsPreservingLines(rawText);
   const findings: SecurityFinding[] = [];
-  let offset = 0;
 
-  for (const stmt of sanitized.split(';')) {
-    const createMatch = PG17_CREATE_KW_RE.exec(stmt);
-    const asMatch = /\bAS\b/i.exec(stmt);
-    if (createMatch && asMatch && PG17_VIEW_KW_RE.test(stmt.slice(createMatch.index, asMatch.index))) {
-      const header = stmt.slice(createMatch.index, asMatch.index);
-      const lineNo = (sanitized.slice(0, offset + createMatch.index).match(/\n/g) ?? []).length + 1;
-      if (!PG17_EXCLUDED_VIEW_RE.test(header) && !PG17_SECURITY_INVOKER_RE.test(header)) {
-        findings.push({
-          rule_id: QA_PG17_RLS_RULE,
-          severity: 'HIGH',
-          confidence: 'HIGH',
-          stig_owasp_ref: 'PostgreSQL 15-17+ RLS Views / CWE-284 / OWASP ASVS 5.0',
-          file: relPath,
-          line: lineNo,
-          message: `Vista SQL '${extractPg17ViewName(header)}' declarada sin WITH (security_invoker = true) en esquema multi-tenant (bypassa políticas RLS del invocador).`,
-          remediation:
-            'Declarar CREATE [OR REPLACE] VIEW <vista> WITH (security_invoker = true) AS ... (o eximir explícitamente con -- qa-11x-ignore QA-PG17-RLS: <justificación>).',
-        });
-      }
+  for (const { text: stmt, offset } of splitSqlStatementsRespectingDollarQuotes(sanitized)) {
+    const createViewIndex = findCreateViewStartIndex(stmt);
+    if (createViewIndex === -1) continue;
+    const afterCreate = stmt.slice(createViewIndex);
+    const asMatch = /\bAS\b/i.exec(afterCreate);
+    if (!asMatch) continue;
+    const header = afterCreate.slice(0, asMatch.index);
+    const lineNo =
+      (sanitized.slice(0, offset + createViewIndex).match(/\n/g) ?? []).length + 1;
+    if (!PG17_EXCLUDED_VIEW_RE.test(header) && !PG17_SECURITY_INVOKER_RE.test(header)) {
+      findings.push({
+        rule_id: QA_PG17_RLS_RULE,
+        severity: 'HIGH',
+        confidence: 'HIGH',
+        stig_owasp_ref: 'PostgreSQL 15-17+ RLS Views / CWE-284 / OWASP ASVS 5.0',
+        file: relPath,
+        line: lineNo,
+        message: `Vista SQL '${extractPg17ViewName(header)}' declarada sin WITH (security_invoker = true) en esquema multi-tenant (bypassa políticas RLS del invocador).`,
+        remediation:
+          'Declarar CREATE [OR REPLACE] VIEW <vista> WITH (security_invoker = true) AS ... (o eximir explícitamente con -- qa-11x-ignore QA-PG17-RLS: <justificación>).',
+      });
     }
-    offset += stmt.length + 1;
   }
   return findings;
 }
@@ -566,7 +661,8 @@ export function checkSec15EphemeralProdPipelineCreds(relPath: string, lines: str
     fullText.includes('LOCAL_ADMIN_PASS=') || fullText.includes('EPHEMERAL_ADMIN_PASS=');
   if (!hasLocalAdminPass || !isDockerExecCommand(fullText)) return [];
 
-  const propagatesAdminPassInExec = lines.some(
+  const logicalLines = fullText.replace(/\\\r?\n[ \t]*/g, ' ').split(/\r?\n/);
+  const propagatesAdminPassInExec = logicalLines.some(
     (l) =>
       isDockerExecCommand(l) &&
       l.includes('-e ') &&

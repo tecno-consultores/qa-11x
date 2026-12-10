@@ -406,6 +406,40 @@ def test_lossless_autohydration_and_line_budget_compaction(
     assert len(lines) <= ctl.ACTIVE_TASK_MAX_LINES
     assert "pasos compactados" in "\n".join(lines)
 
+    spec_file = repo / "docs" / "specs" / "features" / "demo.spec.md"
+    spec_file.parent.mkdir(parents=True, exist_ok=True)
+    spec_file.write_text("# Demo Spec\n", encoding="utf-8")
+    (agents_dir / "ACTIVE_TASK.md").write_text(
+        "# Active Task\n\n"
+        "- **Task ID:** `HITO-SPEC`\n"
+        "- **Estado:** `IN_PROGRESS`\n"
+        "- **Spec Activa:** `docs/specs/features/demo.spec.md`\n"
+        "- [ ] Paso S1\n",
+        encoding="utf-8",
+    )
+    snap = ctl.LiveGitSnapshot(
+        git_available=True,
+        branch="main",
+        head_sha="0" * 40,
+        dirty_files=(),
+        diff_stat_summary="",
+    )
+    hydrated_ok = ctl.hydrate_from_active_task(repo, snap)
+    assert hydrated_ok is not None
+    assert hydrated_ok.spec_path == "docs/specs/features/demo.spec.md"
+
+    (agents_dir / "ACTIVE_TASK.md").write_text(
+        "# Active Task\n\n"
+        "- **Task ID:** `HITO-SPEC-BAD`\n"
+        "- **Estado:** `IN_PROGRESS`\n"
+        "- **Spec Activa:** `../escape.md`\n"
+        "- [ ] Paso S2\n",
+        encoding="utf-8",
+    )
+    hydrated_bad = ctl.hydrate_from_active_task(repo, snap)
+    assert hydrated_bad is not None
+    assert hydrated_bad.spec_path is None
+
 
 def test_recover_git_crosscheck_noise_filter_and_clear(
     tmp_path: Path, capsys: Any

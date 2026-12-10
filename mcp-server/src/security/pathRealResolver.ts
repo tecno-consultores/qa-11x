@@ -15,7 +15,7 @@ export function readStatNoFollow(targetPath: string): fs.Stats | undefined {
     return fs.lstatSync(targetPath, { throwIfNoEntry: false });
   } catch (err: unknown) {
     const code = (err as NodeJS.ErrnoException)?.code;
-    if (code === 'ENOENT' || code === 'ENOTDIR' || code === 'ELOOP') {
+    if (code === 'ENOENT' || code === 'ENOTDIR') {
       return undefined;
     }
     throw err;
@@ -30,12 +30,22 @@ function resolveCanonicalParentDir(parentDir: string): string {
   }
 }
 
-function readStatSafe(targetPath: string): { readonly ok: true; readonly stat: fs.Stats | undefined } | { readonly ok: false } {
+function readStatSafe(
+  targetPath: string
+):
+  | { readonly ok: true; readonly stat: fs.Stats | undefined }
+  | { readonly ok: false; readonly reason: 'eloop' | 'unresolvable' } {
   try {
     return { ok: true, stat: readStatNoFollow(targetPath) };
-  } catch {
-    return { ok: false };
+  } catch (err: unknown) {
+    const code = (err as NodeJS.ErrnoException)?.code;
+    return { ok: false, reason: code === 'ELOOP' ? 'eloop' : 'unresolvable' };
   }
+}
+
+export function isContainedPath(rootDir: string, candidatePath: string): boolean {
+  const rel = path.relative(rootDir, candidatePath);
+  return rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel);
 }
 
 export function assertNotSymlinkPath(targetPath: string): void {
@@ -72,7 +82,7 @@ export function resolveRealTargetWithSymlinks(
   let cur = path.resolve(candidate);
   let probe = readStatSafe(cur);
   if (!probe.ok) {
-    return { ok: false, loopPath: cur, reason: 'unresolvable' };
+    return { ok: false, loopPath: cur, reason: probe.reason };
   }
   while (probe.stat === undefined) {
     const parent = path.dirname(cur);
@@ -83,7 +93,7 @@ export function resolveRealTargetWithSymlinks(
     cur = parent;
     probe = readStatSafe(cur);
     if (!probe.ok) {
-      return { ok: false, loopPath: cur, reason: 'unresolvable' };
+      return { ok: false, loopPath: cur, reason: probe.reason };
     }
   }
   const stat = probe.stat;

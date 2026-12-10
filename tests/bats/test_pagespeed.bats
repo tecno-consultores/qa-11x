@@ -93,4 +93,27 @@ EOF
   run env QA11X_DOCKERENV_PATH="/nonexistent" PATH="${no_docker_bin}" LC_ALL=C "${no_docker_bin}/bash" "${PSI_SCRIPT}" --url "https://ejemplo.example"
   assert_failure 1
   assert_output --partial "Se requiere Docker"
+
+  local tmp_out_bin="${BATS_TEST_TMPDIR}/psi_tmpout_bin"
+  mkdir -p "${tmp_out_bin}"
+  cat >"${tmp_out_bin}/docker" <<'EOF'
+#!/usr/bin/env bash
+exit 0
+EOF
+  chmod +x "${tmp_out_bin}/docker"
+  run env QA11X_DOCKERENV_PATH="/nonexistent" PATH="${tmp_out_bin}:/usr/bin:/bin" LC_ALL=C bash "${PSI_SCRIPT}" --url "https://ejemplo.example" --output "/tmp/lost-report.json"
+  assert_failure 1
+  assert_output --partial "ruta absoluta"
+
+  run env QA11X_DOCKERENV_PATH="/nonexistent" PATH="${tmp_out_bin}:/usr/bin:/bin" LC_ALL=C bash "${PSI_SCRIPT}" --url "https://ejemplo.example" --output="/tmp/lost-eq.json"
+  assert_failure 1
+  assert_output --partial "ruta absoluta"
+
+  run env QA11X_DOCKERENV_PATH="/nonexistent" PATH="${tmp_out_bin}:/usr/bin:/bin" LC_ALL=C bash "${PSI_SCRIPT}" --url "https://ejemplo.example" -o/tmp/lost-joined.json
+  assert_failure 1
+  assert_output --partial "ruta absoluta"
+
+  run env QA11X_DOCKERENV_PATH="/nonexistent" PATH="${tmp_out_bin}:/usr/bin:/bin" LC_ALL=C bash "${PSI_SCRIPT}" --url "https://ejemplo.example" -o=/var/tmp/lost-abs.json
+  assert_failure 1
+  assert_output --partial "ruta absoluta"
 }

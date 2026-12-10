@@ -56,10 +56,28 @@ class TestTelemetryApiEndpoints(unittest.TestCase):
         self.assertEqual(payload["cpu_load_pct"], "21.4")
         self.assertEqual(payload["audit_actor"], "operador.noc")
 
-        # Idempotency-Key replay retorna el DTO cacheado
-        replay = client.post("/api/v1/devices", json=body, headers=headers)
+        # Replay idempotente con Decimal equivalente ("21.40") retorna DTO cacheado
+        replay = client.post(
+            "/api/v1/devices",
+            json={"id": "  dev-api-01  ", "hostname": "gw-01", "cpu_load_pct": "21.40"},
+            headers=headers,
+        )
         self.assertEqual(replay.status_code, 201)
         self.assertEqual(replay.json(), payload)
+
+        # Delimitador '|' no puede provocar colisiones de huella JSON canónica
+        pipe_a = client.post(
+            "/api/v1/devices",
+            json={"id": "a|b", "hostname": "ccc", "cpu_load_pct": "0.00"},
+            headers={**headers, "Idempotency-Key": "idem-pipe-0001"},
+        )
+        self.assertEqual(pipe_a.status_code, 201)
+        pipe_b = client.post(
+            "/api/v1/devices",
+            json={"id": "a|b", "hostname": "c|cc", "cpu_load_pct": "0"},
+            headers={**headers, "Idempotency-Key": "idem-pipe-0001"},
+        )
+        self.assertEqual(pipe_b.status_code, 409)
 
         # Viewer NO puede evadir RBAC reutilizando una Idempotency-Key cacheada
         viewer_replay = client.post(
@@ -106,20 +124,34 @@ class TestTelemetryApiEndpoints(unittest.TestCase):
         )
         self.assertEqual(forbidden.status_code, 403)
 
-        # Validation error 422
-        invalid = client.post(
-            "/api/v1/devices",
-            json={"id": "x", "hostname": "gw-02", "cpu_load_pct": 10},
-            headers=headers,
-        )
-        self.assertEqual(invalid.status_code, 422)
+        # Validation error 422 (espacios tras NFKC+strip y tipos no-str)
+        for bad_payload in (
+            {"id": "x", "hostname": "gw-02", "cpu_load_pct": 10},
+            {"id": "   ", "hostname": "gw-02", "cpu_load_pct": 10},
+            {"id": "dev-ok-02", "hostname": "   ", "cpu_load_pct": 10},
+            {"id": 12345, "hostname": "gw-02", "cpu_load_pct": 10},
+        ):
+            invalid = client.post(
+                "/api/v1/devices",
+                json=bad_payload,
+                headers=headers,
+            )
+            self.assertEqual(invalid.status_code, 422)
 
         listed = client.get(
             "/api/v1/devices",
             headers={"X-Tenant-Id": "tenant-a", "X-Auth-Tenant": "tenant-a"},
         )
         self.assertEqual(listed.status_code, 200)
-        self.assertEqual(len(listed.json()), 1)
+        self.assertEqual(len(listed.json()), 2)
+        self.assertNotIn("Cache-Control", listed.headers)
+
+        refreshed = client.get(
+            "/api/v1/devices?refresh=true",
+            headers={"X-Tenant-Id": "tenant-a", "X-Auth-Tenant": "tenant-a"},
+        )
+        self.assertEqual(refreshed.status_code, 200)
+        self.assertEqual(refreshed.headers.get("Cache-Control"), "no-store")
 
 
 if __name__ == "__main__":

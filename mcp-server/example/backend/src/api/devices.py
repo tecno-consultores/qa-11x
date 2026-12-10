@@ -1,12 +1,13 @@
 # SPDX-License-Identifier: MIT
 from __future__ import annotations
 
+import json
 import unicodedata
 from decimal import Decimal
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Header, HTTPException
-from pydantic import BaseModel, ConfigDict, Field
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from models.device import TelemetryDevice
 from services.device_service import (
@@ -27,6 +28,13 @@ class CreateDevicePayload(BaseModel):
     id: str = Field(min_length=3, max_length=64)
     hostname: str = Field(min_length=3, max_length=128)
     cpu_load_pct: Decimal = Field(ge=Decimal("0.0"), le=Decimal("100.0"))
+
+    @field_validator("id", "hostname", mode="before")
+    @classmethod
+    def _normalize_text_field(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            return unicodedata.normalize("NFKC", value).strip()
+        return value
 
 
 def resolve_verified_claims(
@@ -56,7 +64,11 @@ def resolve_verified_claims(
 @router.get("")
 async def get_devices_endpoint(
     claims: Annotated[dict[str, str], Depends(resolve_verified_claims)],
+    response: Response,
+    refresh: Annotated[bool, Query()] = False,
 ) -> list[dict[str, str]]:
+    if refresh:
+        response.headers["Cache-Control"] = "no-store"
     items = list_tenant_devices(_MEMORY_STORE, claims["tenant_id"])
     return [
         {
@@ -68,10 +80,21 @@ async def get_devices_endpoint(
     ]
 
 
+def _canonical_decimal(value: Decimal) -> str:
+    normalized = value.normalize()
+    return "0" if normalized == 0 else format(normalized, "f")
+
+
 def _payload_fingerprint(payload: CreateDevicePayload) -> str:
-    clean_id = unicodedata.normalize("NFKC", payload.id).strip()
-    clean_host = unicodedata.normalize("NFKC", payload.hostname).strip()
-    return f"{clean_id}|{clean_host}|{payload.cpu_load_pct}"
+    return json.dumps(
+        {
+            "id": payload.id,
+            "hostname": payload.hostname,
+            "cpu_load_pct": _canonical_decimal(payload.cpu_load_pct),
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+    )
 
 
 def _validate_idempotency_key(idempotency_key: str) -> str:

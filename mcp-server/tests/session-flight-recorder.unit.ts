@@ -380,14 +380,13 @@ describe('Flight Recorder Atómico (Tool #19 session_flight_recorder & Resource 
     const clearBlankStep = await runSessionFlightRecorder({ project_path: wsDir, action: 'clear' });
     expect(clearBlankStep.checkpoint?.active_step).toBe('CLOSED');
 
-    // Con preferPythonCtl: true sin manifest ni expectedScriptSha256 falla cerrado
+    // Con preferPythonCtl: true sin manifest ni expectedScriptSha256 hace fallback limpio a native-ts (R-044)
     const missingShaRes = await runSessionFlightRecorder(
       { project_path: wsDir, action: 'recover' },
       { preferPythonCtl: true }
     );
-    expect(missingShaRes.status).toBe('FAILED');
-    expect(missingShaRes.backend).toBe('python-ctl');
-    expect(missingShaRes.error).toContain('Integridad SHA-256 inválida');
+    expect(missingShaRes.status).toBe('PASSED');
+    expect(missingShaRes.backend).toBe('native-ts');
 
     // Con expectedScriptSha256 adulterado falla cerrado
     const tamperedShaRes = await runSessionFlightRecorder(

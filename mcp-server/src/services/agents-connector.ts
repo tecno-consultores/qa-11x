@@ -201,6 +201,45 @@ function readSpdxFromLicenseFile(projectDir: string): string | null {
   return null;
 }
 
+function readSpdxFromCargoToml(filePath: string): string | null {
+  if (!fs.existsSync(filePath)) return null;
+  const text = fs.readFileSync(filePath, UTF8);
+  for (const line of text.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith('license')) continue;
+    const eqIdx = trimmed.indexOf('=');
+    if (eqIdx === -1 || trimmed.slice(0, eqIdx).trim() !== 'license') continue;
+    const m = /^["']([^"']+)["']/.exec(trimmed.slice(eqIdx + 1).trim());
+    if (m?.[1]?.trim()) return m[1].trim();
+  }
+  return null;
+}
+
+function readSpdxFromPomXml(filePath: string): string | null {
+  if (!fs.existsSync(filePath)) return null;
+  const text = fs.readFileSync(filePath, UTF8);
+  const start = text.toLowerCase().indexOf('<licenses');
+  const end = text.toLowerCase().indexOf('</licenses>');
+  if (start === -1 || end === -1 || end <= start) return null;
+  const nameMatch = /<name>([^<]+)<\/name>/i.exec(text.slice(start, end));
+  return nameMatch?.[1]?.trim() || null;
+}
+
+function readSpdxFromCsproj(projectDir: string): string | null {
+  try {
+    const csproj = fs
+      .readdirSync(projectDir)
+      .sort((a, b) => a.localeCompare(b))
+      .find((entry) => entry.endsWith('.csproj'));
+    if (!csproj) return null;
+    const text = fs.readFileSync(path.join(projectDir, csproj), UTF8);
+    const m = /<PackageLicenseExpression>([^<]+)<\/PackageLicenseExpression>/i.exec(text);
+    return m?.[1]?.trim() || null;
+  } catch {
+    return null;
+  }
+}
+
 export function detectProjectSpdxLicense(projectDir?: string): string {
   if (!projectDir) {
     return 'MIT';
@@ -209,6 +248,9 @@ export function detectProjectSpdxLicense(projectDir?: string): string {
     () => readSpdxFromJsonFile(path.join(projectDir, 'package.json')),
     () => readSpdxFromJsonFile(path.join(projectDir, 'composer.json')),
     () => readSpdxFromPyproject(path.join(projectDir, 'pyproject.toml')),
+    () => readSpdxFromCargoToml(path.join(projectDir, 'Cargo.toml')),
+    () => readSpdxFromPomXml(path.join(projectDir, 'pom.xml')),
+    () => readSpdxFromCsproj(projectDir),
     () => readSpdxFromLicenseFile(projectDir),
   ];
   for (const probe of probes) {

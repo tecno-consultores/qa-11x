@@ -8,6 +8,7 @@ import { resolveSafeProjectPath } from '../security/workspacePathValidator.js';
 import {
   type ResolvedCliLang,
   extractValidatedLangFlag,
+  formatCliJson,
   hasHelpFlag,
   resolveCliProjectPath,
 } from './cliArgHelpers.js';
@@ -347,15 +348,15 @@ function processDomainRuleFile(ctx: ReconcileRuleCtx): {
       preservedCount: Math.max(1, filtered.domainCount + filtered.hybridCount),
     };
   }
-  return {
-    item: {
-      file: ctx.relPath,
-      classification: 'REDUNDANT_PROMOTED_REMOVED',
-      details: `Podadas ${filtered.removedCount} sección(es) globales promovidas en ${ctx.relPath} preservando reglas de dominio.`,
-    },
-    removedCount: filtered.removedCount,
-    preservedCount: Math.max(1, filtered.domainCount),
-  };
+    return {
+      item: {
+        file: ctx.relPath,
+        classification: 'REDUNDANT_PROMOTED_REMOVED',
+        details: `Podadas ${filtered.removedCount} sección(es) globales promovidas en ${ctx.relPath} preservando reglas de dominio.`,
+      },
+      removedCount: filtered.removedCount,
+      preservedCount: filtered.domainCount,
+    };
 }
 
 function processNonCanonicalRuleFile(ctx: ReconcileRuleCtx): {
@@ -1137,7 +1138,7 @@ export async function runReconcileAgentsCli(
     lang: parsed.lang,
   });
   if (parsed.json) {
-    log(JSON.stringify(result, null, 2));
+    log(formatCliJson(result));
     return;
   }
   logReconcileCliSummary(log, result, parsed.lang === 'en');

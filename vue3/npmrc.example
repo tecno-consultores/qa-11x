@@ -16,3 +16,5 @@ ignore-scripts=true
 # Optimización de red y CI
 fetch-retries=3
 strict-peer-dependencies=false
+fund=false
+audit=false

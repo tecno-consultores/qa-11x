@@ -89,6 +89,9 @@ ensure_py_session() {
   fi
   PY_SESSION_TRIED=1
   local -a session_mounts=(-v "${REPO_ROOT}:/app:ro")
+  if [ ! -d "${REPO_ROOT}/.agents/.cache" ] && [ -w "${REPO_ROOT}" ]; then
+    mkdir -p "${REPO_ROOT}/.agents/.cache" 2>/dev/null || true
+  fi
   if [ -d "${REPO_ROOT}/.agents" ] && [ -w "${REPO_ROOT}/.agents" ]; then
     session_mounts+=(-v "${REPO_ROOT}/.agents:/app/.agents:rw")
     if [ -d "${REPO_ROOT}/.agents/scripts" ]; then
@@ -96,7 +99,7 @@ ensure_py_session() {
     fi
   fi
   local cid
-  cid="$(docker run --rm --network none --security-opt=no-new-privileges:true -d \
+  cid="$(docker run --rm --network none --cap-drop=ALL --security-opt=no-new-privileges:true -d \
     --restart=no --cpus=2 --memory=2g --pids-limit=256 \
     -u "$(id -u):$(id -g)" -e HOME=/tmp -e PYTHONDONTWRITEBYTECODE=1 \
     "${session_mounts[@]}" -w /app "${PY_DOCKER_IMAGE}" sleep 600 2>/dev/null | head -n 1 || true)"
@@ -540,6 +543,9 @@ run_gate() {
   if [ "${tracker_rc}" -eq 42 ]; then
     printf '\n%s\n' "${tracker_out}" >>"${gate_log}"
     rc=42
+  elif [ "${tracker_rc}" -ne 0 ]; then
+    printf '⚠️ [BREAKER-42] track_findings_state.py falló (rc=%s): %s\n' \
+      "${tracker_rc}" "$(sanitize_shell_text "${tracker_out}")" >&2
   fi
 
   LAST_SUMMARY_LINE="[Gate ${gate_num}/10] ${gate_name} failed (rc=${rc})"
@@ -979,7 +985,44 @@ gate_10_doc_and_test_sync() {
   fi
 }
 
-printf '[QA-11X | Tier: %s | Path: FULL_11X]\n' "${QA11X_EFFECTIVE_TIER}"
+detect_effective_qa_path() {
+  if ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    printf 'FULL_11X'
+    return 0
+  fi
+  local changed_files=""
+  changed_files="$(git status --porcelain 2>/dev/null | sed -E 's/^...//; s/.* -> //' || true)"
+  if [ -z "${changed_files}" ]; then
+    printf 'FULL_11X'
+    return 0
+  fi
+  local non_doc_count=0
+  local total_count=0
+  local item=""
+  while IFS= read -r item; do
+    [ -n "${item}" ] || continue
+    total_count=$((total_count + 1))
+    case "${item}" in
+      .agents/* | catalogs/* | AGENTS.md | AI_MASTER_PROMPT.md | AI_MASTER_PROMPT.es.md | SECURITY.md | SECURITY.es.md | llms.txt)
+        non_doc_count=$((non_doc_count + 1))
+        ;;
+      *.md | docs/*)
+        :
+        ;;
+      *)
+        non_doc_count=$((non_doc_count + 1))
+        ;;
+    esac
+  done <<<"${changed_files}"
+  if [ "${total_count}" -gt 0 ] && [ "${non_doc_count}" -eq 0 ]; then
+    printf 'DOCS_ONLY'
+  else
+    printf 'FULL_11X'
+  fi
+}
+
+QA11X_EFFECTIVE_PATH="$(detect_effective_qa_path)"
+printf '[QA-11X | Tier: %s | Path: %s]\n' "${QA11X_EFFECTIVE_TIER}" "${QA11X_EFFECTIVE_PATH}"
 printf '🛡️ [QA 11X Gate] Ejecutando 10 validaciones de certificación...\n'
 
 run_gate 1 "Secret Audit" \

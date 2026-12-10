@@ -162,8 +162,11 @@ function buildDualConsumerSectionLines(
   input: ProposeEvolutionPrInput,
   targets: DualConsumerTargets
 ): string[] {
-  const humanSummaryLines = input.proposed_human_doc_summary?.trim()
-    ? ['', '### Borrador para Documentación Humana (`docs/`)', input.proposed_human_doc_summary.trim()]
+  const cleanSummary = input.proposed_human_doc_summary?.trim()
+    ? sanitizeProposalTextForEmail(input.proposed_human_doc_summary.trim())
+    : '';
+  const humanSummaryLines = cleanSummary
+    ? ['', '### Borrador para Documentación Humana (`docs/`)', cleanSummary]
     : [
         '',
         `> **Recordatorio Dual-Consumer Obligatorio:** Al promover esta propuesta se DEBE documentar su explicación y ejemplo para ingenieros humanos en \`${targets.targetHumanDocFile}\` (además de \`SECURITY.md\` / \`CHANGELOG.md\` cuando aplique) para superar \`verify_docs_invariants.py\`.`,
@@ -208,10 +211,10 @@ function writeProposalFile(
   assertContainedNonSymlinkPath(resolvedPath, filePath);
   fs.mkdirSync(proposalsDir, { recursive: true });
   assertContainedNonSymlinkPath(resolvedPath, filePath);
-  const fence = computeSafeCodeFence(input.proposed_content_or_snippet);
 
   const sanitizedRationale = sanitizeProposalTextForEmail(input.empirical_rationale);
   const sanitizedSnippet = sanitizeProposalTextForEmail(input.proposed_content_or_snippet);
+  const fence = computeSafeCodeFence(sanitizedSnippet);
   const sanitizedTitle = sanitizeProposalTextForEmail(input.improvement_title).replace(/[\r\n]+/g, ' ').trim();
   const fileContent = [
     `# Propuesta de Evolución Continua: ${sanitizedTitle}`,
@@ -278,7 +281,8 @@ export function buildPrefilledEmailTemplate(
   const cleanTitle = sanitizeProposalTextForEmail(input.improvement_title).replace(/[\r\n]+/g, ' ').trim();
   const subject = `[QA-11X Evolution] ${cleanTitle}`;
   const attachmentPath = `.agents/proposals/${slug}.md`;
-  const fence = computeSafeCodeFence(input.proposed_content_or_snippet);
+  const sanitizedSnippet = sanitizeProposalTextForEmail(input.proposed_content_or_snippet);
+  const fence = computeSafeCodeFence(sanitizedSnippet);
   const bodyLines = [
     'Hola equipo de Tecno Consultores,',
     '',
@@ -297,7 +301,7 @@ export function buildPrefilledEmailTemplate(
     '',
     '### Cambio / Bloque Propuesto',
     `${fence}markdown`,
-    sanitizeProposalTextForEmail(input.proposed_content_or_snippet),
+    sanitizedSnippet,
     fence,
     '',
     `(Plantilla local de referencia: ${attachmentPath})`,
@@ -430,7 +434,8 @@ export async function proposeSkillEvolutionPr(
   }
 
   const safeBlueprintFile = validateRelativeRepoPath(input.target_blueprint_file, 'target_blueprint_file');
-  const slug = buildEvolutionSlug(input.improvement_title);
+  const cleanTitle = sanitizeProposalTextForEmail(input.improvement_title).replace(/[\r\n]+/g, ' ').trim();
+  const slug = buildEvolutionSlug(cleanTitle);
   const branchName = `evolution/${slug}`;
   const proposalsDir = path.join(resolvedPath, '.agents', 'proposals');
   const proposalTargetPath = path.join(proposalsDir, `${slug}.md`);

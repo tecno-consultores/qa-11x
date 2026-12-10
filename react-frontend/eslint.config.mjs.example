@@ -14,6 +14,13 @@ export default tseslint.config(
     ignores: [
       'dist/**',
       'dist-ssr/**',
+      '.next/**',
+      '.nuxt/**',
+      '.output/**',
+      '.svelte-kit/**',
+      '.angular/**',
+      '.vite/**',
+      '.vite-ssg-temp/**',
       'coverage/**',
       '.stryker-tmp/**',
       'playwright-report/**',
@@ -36,7 +43,6 @@ export default tseslint.config(
   jsxA11y.flatConfigs.recommended,
   sonarjs.configs.recommended,
   security.configs.recommended,
-  eslintConfigPrettier,
   {
     files: ['**/*.{ts,tsx,jsx}'],
     languageOptions: {
@@ -105,5 +111,6 @@ export default tseslint.config(
       'max-params': 'off',
       '@typescript-eslint/no-explicit-any': 'error',
     },
-  }
+  },
+  eslintConfigPrettier
 );

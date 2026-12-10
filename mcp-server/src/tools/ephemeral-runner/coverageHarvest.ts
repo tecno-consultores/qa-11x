@@ -7,7 +7,7 @@ import type { execFile, execFileSync } from 'child_process';
 import { assertNoSymlinkSegments } from '../../security/pathRealResolver.js';
 import { resolveSafeChildPath } from '../../services/github-fetcher.js';
 import type { QaExecutionResult } from '../../types.js';
-import { getAllPrimaryQaServices } from '../../utils/stackRegistry.js';
+import { getAllPrimaryQaServices, PINNED_BASE_IMAGES } from '../../utils/stackRegistry.js';
 
 export interface DockerGuardrailDeps {
   readonly enabled?: boolean;
@@ -28,8 +28,7 @@ export const MAX_EXEC_BUFFER_BYTES = 20 * 1024 * 1024;
 export const COMPOSE_QA_FILE = 'docker-compose.qa.yml';
 export const DOCKER_BINARY = 'docker';
 export const MAKE_BINARY = 'make';
-export const BASH_QA_IMAGE_PINNED =
-  'sinfallas/base-bash-qa@sha256:a8f15e0f0dd31ed0184f6ba9e7d7a096c27b6e1c5a19cac35c277a50145dab8e';
+export const BASH_QA_IMAGE_PINNED = PINNED_BASE_IMAGES.bashQa;
 export const STATUS_FAILED = 'FAILED' as const;
 export const BREAKER_REMEDIATION =
   'BREAKER-42 ACTIVADO: Detén ediciones a ciegas, consulta inspect_ast_blast_radius(changed_since_ref) y aplica las 4 fases de qa-11x-systematic-debugging (--reset-state requiere intervención humana).';
@@ -337,6 +336,7 @@ export interface ParsedTarget {
 
 export interface ParsedMakefile {
   vars: Map<string, string>;
+  deferredVars?: Set<string>;
   targets: Map<string, ParsedTarget>;
 }
 

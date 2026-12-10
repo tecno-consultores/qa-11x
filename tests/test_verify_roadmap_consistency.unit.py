@@ -807,7 +807,8 @@ class TestVerifyRoadmapConsistency(unittest.TestCase):
             self.assertIsNone(
                 vrc._graduate_single_roadmap(zero_rm, "en", "99", False)
             )
-            with mock.patch.object(vrc.os, "replace", side_effect=OSError("disk full")):
+            self.assertEqual(rm_en.stat().st_mode & 0o777, 0o644)
+            with mock.patch("os.replace", side_effect=OSError("disk full")):
                 with self.assertRaises(OSError):
                     vrc._atomic_write_utf8(base / "atomic_fail.md", "data")
 

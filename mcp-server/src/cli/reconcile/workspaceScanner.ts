@@ -4,7 +4,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { ReconcileAgentsResult } from '../../types.js';
-import type { ResolvedCliLang } from '../cliArgHelpers.js';
+import { formatCliJson, type ResolvedCliLang } from '../cliArgHelpers.js';
 import { isGitWorktreeDirty } from './repoHygiene.js';
 
 const SKIP_SCAN_DIRS = new Set(['node_modules', '.git', '.venv', 'venv', 'dist', 'vendor']);
@@ -38,6 +38,7 @@ export interface WorkspaceScanDeps {
     projectPath: string;
     dryRun?: boolean;
     pruneBridges?: boolean;
+    lang?: ResolvedCliLang;
   }) => Promise<ReconcileAgentsResult>;
 }
 
@@ -165,6 +166,7 @@ export async function scanWorkspacesForReconcile(
       projectPath: repoPath,
       dryRun,
       pruneBridges: options.pruneBridges,
+      ...(options.lang ? { lang: options.lang } : {}),
     });
     entries.push(mapResultToScanEntry(resolvedRoot, repoPath, dryRun, res));
   }
@@ -175,6 +177,6 @@ export async function scanWorkspacesForReconcile(
     scanned_count: entries.length,
     entries,
   };
-  options.log(options.json ? JSON.stringify(report, null, 2) : formatWorkspaceScanTable(report));
+  options.log(options.json ? formatCliJson(report) : formatWorkspaceScanTable(report));
   return report;
 }

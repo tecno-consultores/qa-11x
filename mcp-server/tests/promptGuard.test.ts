@@ -477,7 +477,7 @@ describe('Zero-Infra PromptGuard & MCP Interceptor (T2.4)', () => {
         const readV1Manifest = await client.readResource({ uri: 'blueprint://manifest' });
         expect(readV1Manifest.contents[0]?.uri).toBe('blueprint://manifest');
 
-        // 5. Ejecución de las 6 tools v2.0 a través de attachPromptGuard (hermético en tmpDir)
+        // 5. Ejecución de las 8 tools v2.0/v3.x a través de attachPromptGuard (hermético en tmpDir)
         const requiredControls = [
           'prompt-injection-guard',
           'rule-zero-ephemeral-docker',
@@ -603,6 +603,29 @@ describe('Zero-Infra PromptGuard & MCP Interceptor (T2.4)', () => {
           },
         });
         expect(tmsOk.isError).not.toBe(true);
+
+        const flightOk = await client.callTool({
+          name: 'session_flight_recorder',
+          arguments: {
+            project_path: tmpDir,
+            action: 'save',
+            task_id: 'PG-1',
+            active_step: 'Verify prompt guard integration',
+            intent_140chars: 'Verify session_flight_recorder passes promptGuard safely',
+          },
+        });
+        expect(flightOk.isError).not.toBe(true);
+
+        const ecoOk = await client.callTool({
+          name: 'analyze_ecosystem_specs',
+          arguments: {
+            workspaceRoot: tmpDir,
+            outputDir: 'analisis-pg',
+            buildGraphs: false,
+            generateSkeletons: false,
+          },
+        });
+        expect(ecoOk.isError).not.toBe(true);
       } finally {
         await client.close();
         await mcpServer.close();

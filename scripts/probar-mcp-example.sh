@@ -50,7 +50,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="${QA11X_REPO_ROOT:-$(cd "${SCRIPT_DIR}/.." && pwd)}"
 CURRENT_UID="$(id -u)"
 CURRENT_GID="$(id -g)"
-PY_QA_IMAGE="${QA_PY_IMAGE:-sinfallas/base-python-uv:3.15@sha256:74c174a5e7f7eaa76a37f76e299ef0262e072e2c892b15fd4b4273c6f7a6175d}"
+PY_QA_IMAGE="${QA_PYTHON_IMAGE:-${QA_PY_IMAGE:-sinfallas/base-python-uv:3.15@sha256:74c174a5e7f7eaa76a37f76e299ef0262e072e2c892b15fd4b4273c6f7a6175d}}"
 
 run_example_backend_python_qa() {
   local example_root="$1"
@@ -66,7 +66,7 @@ run_example_backend_python_qa() {
     uv_offline_flag="--offline"
   fi
   echo "🐍 [MCP Example Backend] Ejecutando ruff, mypy --strict y FastAPI TestClient (>=95%, 0 skips) en Docker efímero..."
-  docker run --rm --restart=no "${net_args[@]}" --security-opt=no-new-privileges:true \
+  docker run --rm --restart=no "${net_args[@]}" --cap-drop=ALL --security-opt=no-new-privileges:true \
     -u "${CURRENT_UID}:${CURRENT_GID}" \
     -e HOME=/tmp \
     -e COVERAGE_FILE=/tmp/.coverage \
@@ -96,7 +96,7 @@ verify_tarball_cli() {
   pack_tmp="$(mktemp -d /tmp/qa11x-tarball-cli-XXXXXX)"
   tarball_file="$(cd "${mcp_dir}" && npm pack --silent --pack-destination "${pack_tmp}" | tail -n 1)"
   tar_list="$(tar -tzf "${pack_tmp}/${tarball_file}")"
-  for req_entry in "package/package.json" "package/LICENSE" "package/README.md" "package/README.es.md" "package/CHANGELOG.md" "package/CHANGELOG.es.md" "package/dist/index.js"; do
+  for req_entry in "package/package.json" "package/LICENSE" "package/README.md" "package/README.es.md" "package/CHANGELOG.md" "package/CHANGELOG.es.md" "package/tools-catalog.json" "package/dist/index.js"; do
     if ! printf "%s\n" "${tar_list}" | grep -qx "${req_entry}"; then
       echo "FAIL [Tarball CLI] Falta ${req_entry} en ${tarball_file}" >&2
       rm -rf "${pack_tmp}"
@@ -134,7 +134,7 @@ if [ "${VERIFY_TARBALL_ONLY}" = true ]; then
     exit $?
   fi
   NODE_QA_IMAGE="${QA_NODE_IMAGE:-sinfallas/base-node-ionic:26@sha256:4d5e0875682fc64f5063940093a24c422968662fe79a4555fb42fd4ecf1686a4}"
-  exec docker run --rm --network none --restart=no --security-opt=no-new-privileges:true \
+  exec docker run --rm --network none --restart=no --cap-drop=ALL --security-opt=no-new-privileges:true \
     -u "${CURRENT_UID}:${CURRENT_GID}" \
     -e HOME=/tmp \
     -e QA11X_INSIDE_DOCKER=1 \
@@ -169,7 +169,7 @@ CLEANROOM_PROJECT="qa_cleanroom_$$"
 cleanup() {
   docker compose -p "${CLEANROOM_PROJECT}" -f "${CLEANROOM_DIR}/mcp-server/docker-compose.qa.yml" down --remove-orphans >/dev/null 2>&1 || true
   rm -rf "${CLEANROOM_DIR}" 2>/dev/null ||
-    docker run --rm --restart=no --network none --security-opt=no-new-privileges:true -v "${CLEANROOM_DIR}:/clean" alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab rm -rf /clean/* /clean/.[!.]* 2>/dev/null || true
+    docker run --rm --restart=no --network none --cap-drop=ALL --cap-add=CHOWN --cap-add=FOWNER --cap-add=DAC_OVERRIDE --security-opt=no-new-privileges:true -v "${CLEANROOM_DIR}:/clean" alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab rm -rf /clean/* /clean/.[!.]* 2>/dev/null || true
   rm -rf "${CLEANROOM_DIR}" 2>/dev/null || true
 }
 trap cleanup EXIT

@@ -5,7 +5,12 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { Resource } from '@modelcontextprotocol/sdk/types.js';
 import type { ResourceLanguage } from '../types.js';
-import { getActiveResourceLang } from './resourceLang.js';
+import { isContainedPath } from '../security/pathRealResolver.js';
+import {
+  getActiveResourceLang,
+  resolveBlueprintResourceCandidateRoots,
+  type BlueprintResourcePathHints,
+} from './resourceLang.js';
 
 export const AI_EVALS_REDTEAM_URI = 'blueprint://ai/evals-redteam' as const;
 export const AI_EVALS_REDTEAM_MIME_TYPE = 'text/markdown' as const;
@@ -40,10 +45,7 @@ export interface AiEvalsBlueprintResult {
   contents: AiEvalsBlueprintContentItem[];
 }
 
-export interface BlueprintFetcherPathHints {
-  readonly localOverridePath?: string | null;
-  readonly cacheDir?: string;
-}
+export type BlueprintFetcherPathHints = BlueprintResourcePathHints;
 
 const EMBEDDED_PROMPTFOO_FALLBACK = `description: "QA-11X Matriz Multi-Modelo RAG y Auditoría OWASP LLM Top 10"
 providers:
@@ -75,28 +77,13 @@ function findPromptfooCandidatePath(rootDir: string): string | null {
 }
 
 function resolveDefaultWorkspaceRoot(fetcherHints?: BlueprintFetcherPathHints): string {
-  const cwd = path.resolve(process.cwd());
-  const localEnv = process.env.QA_BLUEPRINTS_LOCAL_PATH?.trim();
-  const cacheEnv = process.env.QA_BLUEPRINTS_CACHE_DIR?.trim();
-  const cacheDir = fetcherHints?.cacheDir?.trim() || cacheEnv;
-  const candidates = [
-    ...(fetcherHints?.localOverridePath?.trim() ? [fetcherHints.localOverridePath.trim()] : []),
-    ...(localEnv ? [localEnv] : []),
-    cwd,
-    path.dirname(cwd),
-    ...(cacheDir ? [path.join(cacheDir, 'files')] : []),
-  ];
+  const candidates = resolveBlueprintResourceCandidateRoots(fetcherHints, false);
   for (const candidate of candidates) {
     if (findPromptfooCandidatePath(candidate) !== null) {
       return candidate;
     }
   }
-  return cwd;
-}
-
-function isContainedPath(rootDir: string, candidatePath: string): boolean {
-  const rel = path.relative(rootDir, candidatePath);
-  return rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel);
+  return path.resolve(process.cwd());
 }
 
 function loadPromptfooExcerpt(workspaceRoot: string): {

@@ -5,8 +5,8 @@ import AxeBuilder from '@axe-core/playwright';
 test('DevicesDashboard fulfills WCAG 2.1 AA, OSHP headers, buttons, alerts & 30s auto-refresh', async ({ page }) => {
   await page.clock.install();
 
-  const storedDevices: Array<{ id: string; hostname: string; cpu_load_pct: number }> = [
-    { id: 'dev-seed-01', hostname: 'core-router-01', cpu_load_pct: 12.5 },
+  const storedDevices: Array<{ id: string; hostname: string; cpu_load_pct: string }> = [
+    { id: 'dev-seed-01', hostname: 'core-router-01', cpu_load_pct: '12.5' },
   ];
   let getCalls = 0;
   let forceRefreshSeen = false;
@@ -31,8 +31,18 @@ test('DevicesDashboard fulfills WCAG 2.1 AA, OSHP headers, buttons, alerts & 30s
     if (req.method() === 'POST') {
       lastIdempotencyKey = req.headers()['idempotency-key'] ?? '';
       const payload = req.postDataJSON() as { id: string; hostname: string; cpu_load_pct: number };
-      storedDevices.push(payload);
-      await route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify(payload) });
+      const created = {
+        id: payload.id,
+        hostname: payload.hostname,
+        cpu_load_pct: String(payload.cpu_load_pct),
+        audit_actor: 'operador.noc',
+      };
+      storedDevices.push({
+        id: created.id,
+        hostname: created.hostname,
+        cpu_load_pct: created.cpu_load_pct,
+      });
+      await route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify(created) });
       return;
     }
     await route.continue();
@@ -40,8 +50,14 @@ test('DevicesDashboard fulfills WCAG 2.1 AA, OSHP headers, buttons, alerts & 30s
 
   const resp = await page.goto('/devices');
   expect(resp).not.toBeNull();
-  expect(resp!.headers()['x-content-type-options']).toBe('nosniff');
-  expect(resp!.headers()['x-frame-options']).toBe('DENY');
+  const headers = resp!.headers();
+  expect(headers['strict-transport-security']).toContain('max-age=');
+  expect(headers['content-security-policy']).toContain("frame-ancestors 'none'");
+  expect(headers['x-content-type-options']).toBe('nosniff');
+  expect(headers['x-frame-options']).toBe('DENY');
+  expect(headers['referrer-policy']).toBe('strict-origin-when-cross-origin');
+  expect(headers['permissions-policy']).toContain('geolocation=()');
+  expect(headers['cross-origin-resource-policy']).toBe('same-origin');
 
   await expect(page.getByRole('button', { name: /Refrescar/i })).toBeVisible();
   await expect(page.getByRole('cell', { name: 'core-router-01' })).toBeVisible();
@@ -73,7 +89,8 @@ test('DevicesDashboard fulfills WCAG 2.1 AA, OSHP headers, buttons, alerts & 30s
   await expect(page.getByRole('cell', { name: 'branch-gw-01' })).toBeVisible();
   expect(lastIdempotencyKey.length).toBeGreaterThan(8);
 
-  // Click '🔄 Refrescar' and verify force_refresh=true query
+  // Click '🔄 Refrescar' and verify refresh=true query independently of QuickRegister
+  forceRefreshSeen = false;
   await page.getByRole('button', { name: /Refrescar/i }).click();
   await expect.poll(() => forceRefreshSeen).toBe(true);
 

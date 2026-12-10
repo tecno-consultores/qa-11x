@@ -183,27 +183,50 @@ function matchMakeFilterPattern(pattern: string, token: string): boolean {
   return token.length >= prefix.length + suffix.length && token.startsWith(prefix) && token.endsWith(suffix);
 }
 
-function evalMakeFilter(body: string, vars: ReadonlyMap<string, string>): string {
+function evalMakeFilter(
+  body: string,
+  vars: ReadonlyMap<string, string>,
+  depth = 0,
+  deferredVars?: ReadonlySet<string>
+): string {
   const parts = splitTopLevelMakeArgs(body);
   if (parts.length < 2) return '';
-  const patterns = expandMakefileVariables(pickAt(parts, 0), vars).trim().split(/\s+/).filter(Boolean);
-  const words = expandMakefileVariables(parts.slice(1).join(','), vars).trim().split(/\s+/).filter(Boolean);
+  const patterns = expandMakefileVariables(pickAt(parts, 0), vars, depth + 1, deferredVars)
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  const words = expandMakefileVariables(parts.slice(1).join(','), vars, depth + 1, deferredVars)
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
   return words.filter((w) => patterns.some((p) => matchMakeFilterPattern(p, w))).join(' ');
 }
 
-function evalMakeIf(body: string, vars: ReadonlyMap<string, string>): string {
+function evalMakeIf(
+  body: string,
+  vars: ReadonlyMap<string, string>,
+  depth = 0,
+  deferredVars?: ReadonlySet<string>
+): string {
   const parts = splitTopLevelMakeArgs(body);
   if (parts.length < 2) return '';
-  const cond = expandMakefileVariables(pickAt(parts, 0), vars).trim();
+  const cond = expandMakefileVariables(pickAt(parts, 0), vars, depth + 1, deferredVars).trim();
   if (cond.length > 0) {
-    return expandMakefileVariables(pickAt(parts, 1), vars);
+    return expandMakefileVariables(pickAt(parts, 1), vars, depth + 1, deferredVars);
   }
-  return parts.length >= 3 ? expandMakefileVariables(parts.slice(2).join(','), vars) : '';
+  return parts.length >= 3
+    ? expandMakefileVariables(parts.slice(2).join(','), vars, depth + 1, deferredVars)
+    : '';
 }
 
-function evalMakeOr(body: string, vars: ReadonlyMap<string, string>): string {
+function evalMakeOr(
+  body: string,
+  vars: ReadonlyMap<string, string>,
+  depth = 0,
+  deferredVars?: ReadonlySet<string>
+): string {
   for (const arg of splitTopLevelMakeArgs(body)) {
-    const expanded = expandMakefileVariables(arg, vars);
+    const expanded = expandMakefileVariables(arg, vars, depth + 1, deferredVars);
     if (expanded.trim().length > 0) {
       return expanded;
     }
@@ -211,20 +234,36 @@ function evalMakeOr(body: string, vars: ReadonlyMap<string, string>): string {
   return '';
 }
 
-function resolveVariableValue(expr: string, vars: ReadonlyMap<string, string>): string {
+const MAX_MAKE_VAR_EXPANSION_DEPTH = 8;
+
+function resolveVariableValue(
+  expr: string,
+  vars: ReadonlyMap<string, string>,
+  depth: number,
+  deferredVars?: ReadonlySet<string>
+): string {
   const key = expr.trim();
   if (key === 'shell id -u') return String(resolvePosixNumericId('uid'));
   if (key === 'shell id -g') return String(resolvePosixNumericId('gid'));
-  if (key.startsWith('filter ')) return evalMakeFilter(key.slice('filter '.length), vars);
-  if (key.startsWith('if ')) return evalMakeIf(key.slice('if '.length), vars);
-  if (key.startsWith('or ')) return evalMakeOr(key.slice('or '.length), vars);
-  return vars.get(key) ?? '';
+  if (key.startsWith('filter ')) return evalMakeFilter(key.slice('filter '.length), vars, depth, deferredVars);
+  if (key.startsWith('if ')) return evalMakeIf(key.slice('if '.length), vars, depth, deferredVars);
+  if (key.startsWith('or ')) return evalMakeOr(key.slice('or '.length), vars, depth, deferredVars);
+  const rawVal = vars.get(key) ?? '';
+  if (deferredVars?.has(key) && depth < MAX_MAKE_VAR_EXPANSION_DEPTH && rawVal.includes('$')) {
+    return expandMakefileVariables(rawVal, vars, depth + 1, deferredVars);
+  }
+  return rawVal;
 }
 
 /**
  * Expande variables $(VAR), ${VAR}, funciones GNU Make ($(if)/$(filter)/$(or)) y escapes $$ en O(n).
  */
-export function expandMakefileVariables(raw: string, vars: ReadonlyMap<string, string>): string {
+export function expandMakefileVariables(
+  raw: string,
+  vars: ReadonlyMap<string, string>,
+  depth = 0,
+  deferredVars?: ReadonlySet<string>
+): string {
   let out = '';
   let i = 0;
   while (i < raw.length) {
@@ -243,7 +282,7 @@ export function expandMakefileVariables(raw: string, vars: ReadonlyMap<string, s
     if (next === '(' || next === '{') {
       const closeIdx = findMatchingMakeDelimiter(raw, i + 2, next);
       if (closeIdx !== -1) {
-        out += resolveVariableValue(raw.slice(i + 2, closeIdx), vars);
+        out += resolveVariableValue(raw.slice(i + 2, closeIdx), vars, depth, deferredVars);
         i = closeIdx + 1;
         continue;
       }
@@ -254,30 +293,51 @@ export function expandMakefileVariables(raw: string, vars: ReadonlyMap<string, s
   return out;
 }
 
-function parseVariableAssignment(trimmed: string, vars: Map<string, string>): boolean {
-  const cleaned = trimmed.startsWith('export ') ? trimmed.slice(7).trim() : trimmed;
+function extractAssignmentHeader(cleaned: string): { op: string; name: string; rawVal: string } | null {
   const eqIdx = cleaned.indexOf('=');
   if (eqIdx <= 0) {
-    return false;
+    return null;
   }
   const prevChar = cleaned[eqIdx - 1];
   const hasCompoundOp = prevChar === '?' || prevChar === ':' || prevChar === '+';
   const op = hasCompoundOp ? `${prevChar}=` : '=';
   const name = cleaned.slice(0, hasCompoundOp ? eqIdx - 1 : eqIdx).trim();
-  const rawVal = cleaned.slice(eqIdx + 1);
   if (!/^[A-Za-z_]\w*$/.test(name)) {
+    return null;
+  }
+  return { op, name, rawVal: cleaned.slice(eqIdx + 1) };
+}
+
+function parseVariableAssignment(
+  trimmed: string,
+  vars: Map<string, string>,
+  deferredVars: Set<string>
+): boolean {
+  const cleaned = trimmed.startsWith('export ') ? trimmed.slice(7).trim() : trimmed;
+  const header = extractAssignmentHeader(cleaned);
+  if (!header) {
     return false;
   }
+  const { op, name, rawVal } = header;
   if (op === '?=' && vars.has(name)) {
     return true;
   }
-  const expanded = expandMakefileVariables(rawVal.trim(), vars);
+  const trimmedVal = rawVal.trim();
+  const keepDeferred = op === '=' || (op === '+=' && deferredVars.has(name));
+  const stored = keepDeferred
+    ? trimmedVal
+    : expandMakefileVariables(trimmedVal, vars, 0, deferredVars);
   if (op === '+=') {
     const existing = vars.get(name);
-    vars.set(name, existing ? `${existing} ${expanded}` : expanded);
+    vars.set(name, existing ? `${existing} ${stored}` : stored);
     return true;
   }
-  vars.set(name, expanded);
+  vars.set(name, stored);
+  if (op === '=') {
+    deferredVars.add(name);
+  } else {
+    deferredVars.delete(name);
+  }
   return true;
 }
 
@@ -295,7 +355,7 @@ function parseRuleLine(trimmed: string, parsed: ParsedMakefile): string | null {
   const deps = depsPart ? depsPart.split(/\s+/).filter(Boolean) : [];
   const existing = parsed.targets.get(ruleName);
   if (existing) {
-    existing.deps = deps;
+    existing.deps = [...existing.deps, ...deps];
   } else {
     parsed.targets.set(ruleName, { deps, recipes: [] });
   }
@@ -311,8 +371,10 @@ function parseMakefile(makefileContent: string, resolvedPath: string): ParsedMak
   if (envOffline) {
     initialVars.push(['QA_OFFLINE', envOffline]);
   }
+  const deferredVars = new Set<string>();
   const parsed: ParsedMakefile = {
     vars: new Map<string, string>(initialVars),
+    deferredVars,
     targets: new Map<string, ParsedTarget>(),
   };
   const joined = makefileContent.replace(/\\\r?\n[ \t]*/g, ' ');
@@ -329,7 +391,7 @@ function parseMakefile(makefileContent: string, resolvedPath: string): ParsedMak
     if (!trimmed || trimmed.startsWith('#')) {
       continue;
     }
-    currentTarget = parseVariableAssignment(trimmed, parsed.vars)
+    currentTarget = parseVariableAssignment(trimmed, parsed.vars, deferredVars)
       ? null
       : parseRuleLine(trimmed, parsed);
   }
@@ -689,7 +751,7 @@ const SAFE_BANNER_REDIRS: readonly string[] = [
   '>&2',
 ];
 const ELSE_AFTER_SEMI_RE = /^;[ \t]*else(?:[ \t]+|$)/;
-const IF_BOUNDED_HEAD_RE = /^if[ \t]+\[[ \t]+-[fx][ \t]+/;
+const IF_BOUNDED_HEAD_RE = /^if[ \t]+\[[ \t]+-([fx])[ \t]+/;
 const THEN_AFTER_CLOSE_RE = /^;[ \t]*then(?:[ \t]+|$)/;
 
 function stripTrailingDevNullRedir(raw: string): string {
@@ -848,10 +910,11 @@ function findUnquotedElseSpan(body: string): { index: number; length: number } |
 
 function parseBoundedIfFile(
   trimmed: string
-): { relCheck: string; thenBody: string; elseBody: string | null } | null {
+): { flag: 'f' | 'x'; relCheck: string; thenBody: string; elseBody: string | null } | null {
   if (trimmed.includes('\n') || trimmed.includes('\r')) return null;
   const headMatch = IF_BOUNDED_HEAD_RE.exec(trimmed);
   if (!headMatch) return null;
+  const flag: 'f' | 'x' = headMatch[1] === 'x' ? 'x' : 'f';
   const fiSemiIdx = findTrailingFiSemiIndex(trimmed);
   if (fiSemiIdx === -1) return null;
   const afterHead = trimmed.slice(headMatch[0].length, fiSemiIdx);
@@ -865,13 +928,29 @@ function parseBoundedIfFile(
   const rest = afterCloseTrimmed.slice(thenMatch[0].length);
   const elseSpan = findUnquotedElseSpan(rest);
   if (!elseSpan) {
-    return { relCheck, thenBody: rest.trim(), elseBody: null };
+    return { flag, relCheck, thenBody: rest.trim(), elseBody: null };
   }
   return {
+    flag,
     relCheck,
     thenBody: rest.slice(0, elseSpan.index).trim(),
     elseBody: rest.slice(elseSpan.index + elseSpan.length).trim(),
   };
+}
+
+function isBoundedFileConditionMet(absCheck: string, flag: 'f' | 'x'): boolean {
+  if (!fs.existsSync(absCheck) || !fs.statSync(absCheck).isFile()) {
+    return false;
+  }
+  if (flag === 'f') {
+    return true;
+  }
+  try {
+    fs.accessSync(absCheck, fs.constants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function appendAtomicStatement(
@@ -889,6 +968,10 @@ function appendAtomicStatement(
   if (downFallback) {
     commands.push(downFallback);
     return null;
+  }
+  const delegation = parseMakeDelegation(stmt);
+  if (delegation) {
+    return resolveDelegatedMakeRecipe(delegation, ctx, commands);
   }
   if (isAllowedDockerRecipe(stmt)) {
     if (hasUnquotedShellSyntax(stmt)) {
@@ -938,7 +1021,7 @@ function processShellStatements(
       return `Condicional if [ -f ] bloqueado fuera del directorio raíz: ${boundedIf.relCheck}`;
     }
     const absCheck = path.resolve(ctx.currentDir, boundedIf.relCheck);
-    const condTrue = fs.existsSync(absCheck) && fs.statSync(absCheck).isFile();
+    const condTrue = isBoundedFileConditionMet(absCheck, boundedIf.flag);
     const branch = condTrue ? boundedIf.thenBody : boundedIf.elseBody;
     return branch ? processShellStatements(branch, ctx, commands) : null;
   }
@@ -969,7 +1052,7 @@ function isShellCWrapperRecipe(expanded: string): boolean {
 
 function appendSingleRecipeLine(
   rawLine: string,
-  vars: ReadonlyMap<string, string>,
+  parsed: ParsedMakefile,
   ctx: MakeResolutionContext,
   commands: string[][]
 ): string | null {
@@ -977,7 +1060,7 @@ function appendSingleRecipeLine(
   if (!stripped || stripped.startsWith('#')) {
     return null;
   }
-  const expanded = expandMakefileVariables(stripped, vars).trim();
+  const expanded = expandMakefileVariables(stripped, parsed.vars, 0, parsed.deferredVars).trim();
   if (!expanded || isBannerCommand(expanded)) {
     return null;
   }
@@ -1001,12 +1084,12 @@ function appendSingleRecipeLine(
 
 function appendTargetRecipeCommands(
   rawLines: readonly string[],
-  vars: ReadonlyMap<string, string>,
+  parsed: ParsedMakefile,
   ctx: MakeResolutionContext,
   commands: string[][]
 ): string | null {
   for (const rawLine of rawLines) {
-    const err = appendSingleRecipeLine(rawLine, vars, ctx, commands);
+    const err = appendSingleRecipeLine(rawLine, parsed, ctx, commands);
     if (err) return err;
   }
   return null;
@@ -1043,7 +1126,7 @@ function collectTargetCommands(targetName: string, state: CollectCommandsState):
 
   const recipeError = appendTargetRecipeCommands(
     targetDef.recipes,
-    parsed.vars,
+    parsed,
     ctx,
     commands
   );

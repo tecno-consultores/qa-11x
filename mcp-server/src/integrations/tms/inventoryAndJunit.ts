@@ -37,10 +37,28 @@ const TRACEABLE_TEST_SUFFIXES = [
   '.unit.ts',
   '.spec.ts',
   '.e2e.ts',
+  '.test.tsx',
+  '.spec.tsx',
+  '.unit.tsx',
+  '.test.js',
+  '.spec.js',
+  '.test.jsx',
+  '.spec.jsx',
   '.bats',
   '_test.py',
+  '.unit.py',
   'Test.php',
   'Test.pest.php',
+  '_test.go',
+  '_test.rs',
+  'Tests.cs',
+  'Test.cs',
+  'Test.java',
+  'Tests.java',
+  'IT.java',
+  'Test.kt',
+  'Tests.kt',
+  '_test.dart',
 ] as const;
 
 function isTraceableTestFileName(fileName: string): boolean {
@@ -189,7 +207,7 @@ export function executeInventoryMode(ctx: ModeExecutionContext): TmsSyncResult {
     message:
       inventory.verdict === STATUS_TRACEABILITY_OK
         ? `Trazabilidad 100% verificada (${inventory.mappedTests.length} archivo(s) mapeados).`
-        : `Brechas detectadas: sin_etiqueta=${inventory.untaggedTests.length}, requisitos_sin_cubre=${inventory.uncoveredRequirements.length}, cobertura=${inventory.coveragePct}%.`,
+        : `Brechas detectadas: sin_etiqueta=${inventory.untaggedTests.length}, requisitos_sin_cubrir=${inventory.uncoveredRequirements.length}, cobertura=${inventory.coveragePct}%.`,
   };
 }
 

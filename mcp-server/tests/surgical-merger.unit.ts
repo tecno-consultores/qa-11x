@@ -275,7 +275,7 @@ test:
       expect(changes).not.toContain('Añadido target Makefile: "test"'); // ya existía
     });
 
-    it('injects --cov=src --cov-fail-under=95 on bare pytest -o addopts="" and -e COVERAGE_FILE=/tmp/.coverage on docker compose run', () => {
+    it('preserves pre-existing user targets untouched while hardening newly appended targets (R-050)', () => {
       const target = `
 qa-unit:
 \tdocker compose -f docker-compose.qa.yml run --rm qa-backend pytest -o addopts="" tests/
@@ -283,8 +283,15 @@ qa-unit:
       const example = `
 qa-unit:
 \tdocker compose -f docker-compose.qa.yml run --rm -e COVERAGE_FILE=/tmp/.coverage qa-backend pytest --cov=src
+
+qa-unit-hardened:
+\tdocker compose -f docker-compose.qa.yml run --rm qa-backend pytest -o addopts="" tests/
 `;
       const { merged, changes } = merger.mergeMakefile(target, example);
+      // Pre-existing user target qa-unit is preserved verbatim (never mutated)
+      expect(merged).toContain('qa-unit:\n\tdocker compose -f docker-compose.qa.yml run --rm qa-backend pytest -o addopts="" tests/');
+      // Newly appended target qa-unit-hardened IS hardened
+      expect(merged).toContain('qa-unit-hardened:');
       expect(merged).toContain('-e COVERAGE_FILE=/tmp/.coverage');
       expect(merged).toContain('-o addopts="" --cov=src --cov-fail-under=95');
       expect(changes).toContain('Inyectado "--cov=src --cov-fail-under=95" junto a "-o addopts=\\"\\"" en Makefile');
@@ -982,10 +989,12 @@ qa-unit:
 
       const mkHardened = merger.mergeMakefile(
         '.PHONY: mypy\nmypy:\n\t@echo checking mypy\n\t@grep mypy src\n\tpoetry run mypy src\n',
-        'qa-test:\n\t; pytest -o addopts=""\n\t&&pytest\n\t|pytest\n\tfoo pytest\n\t@printf "mypy"\n\t@grep pytest'
+        'qa-test:\n\t; pytest -o addopts=""\n\t&&pytest\n\t|pytest\n\tfoo pytest\n\tpoetry run mypy src\n\t@printf "mypy"\n\t@grep pytest'
       );
       expect(mkHardened.merged).toContain('.PHONY: mypy');
-      expect(mkHardened.merged).toContain('mypy:\n\t@echo checking mypy');
+      // Pre-existing user target `mypy:` is preserved intact (R-050)
+      expect(mkHardened.merged).toContain('mypy:\n\t@echo checking mypy\n\t@grep mypy src\n\tpoetry run mypy src\n');
+      // Newly appended `qa-test:` target receives mypy cache-dir & pytest hardening
       expect(mkHardened.merged).toContain('poetry run mypy --cache-dir=/tmp/mypy src');
       expect(mkHardened.merged).toContain('pytest --import-mode=importlib -o addopts="" --cov=src --cov-fail-under=95');
 

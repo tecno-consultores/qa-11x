@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)
-# Propósito: Suite real de validación Compose (config en los 13 manifiestos + boot/healthcheck real
+# Propósito: Suite real de validación Compose (config en los 18 manifiestos + boot/healthcheck real
 #            PG17 + KeyDB + rls_hardening.sql + example/backend/frontend/Karate UI/Playwright+Axe).
 
 LC_ALL=C
@@ -115,12 +115,20 @@ cleanup_ex() {
 }
 trap cleanup_ex EXIT
 
-docker run --rm --restart=no --cap-drop=ALL --security-opt=no-new-privileges:true \
+COMPOSE_NET_ARGS=()
+PNPM_OFFLINE_FLAG="--prefer-offline"
+if [ "${QA_OFFLINE:-0}" = "1" ] || [ "${QA_OFFLINE:-}" = "true" ]; then
+  COMPOSE_NET_ARGS=(--network none)
+  PNPM_OFFLINE_FLAG="--offline"
+fi
+
+docker run --rm --restart=no "${COMPOSE_NET_ARGS[@]}" --cap-drop=ALL --security-opt=no-new-privileges:true \
   -u "$(id -u):$(id -g)" \
   -e HOME=/tmp -e PNPM_HOME=/tmp/pnpm -e pnpm_config_store_dir=/tmp/.pnpm-store \
   -e pnpm_config_manage_package_manager_versions=false \
+  -e PNPM_OFFLINE_FLAG="${PNPM_OFFLINE_FLAG}" \
   -v "${EX_DIR}/frontend:/app:rw" -w /app "${NODE_IMG}" \
-  sh -c 'pnpm install --frozen-lockfile --prefer-offline --silent && pnpm run lint && pnpm run typecheck && pnpm run test:unit && pnpm run build'
+  sh -c 'pnpm install --frozen-lockfile "${PNPM_OFFLINE_FLAG}" --trust-lockfile --silent && pnpm run lint && pnpm run typecheck && pnpm run test:unit && pnpm run build'
 
 # Live Playwright + Axe WCAG 2.1 AA on example/frontend
 docker run --rm --restart=no --network none --cap-drop=ALL --security-opt=no-new-privileges:true --ipc=host \

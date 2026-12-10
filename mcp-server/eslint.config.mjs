@@ -2,9 +2,9 @@
 // Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)
 //
 // Technical Debt Note (F9.8):
-// "exactOptionalPropertyTypes": true in tsconfig.json was evaluated and deferred because Zod's
+// "exactOptionalPropertyTypes": true in tsconfig.json remains deferred under Zod v4 because
 // z.optional() infers `T | undefined`, which conflicts with exact optional property shapes across
-// the 20 MCP tool schemas without invasive upstream schema wrappers. Revisit on Zod v4 migration.
+// the 20 MCP tool schemas without invasive upstream schema wrappers. Complexity stays bounded at 15.
 
 import js from '@eslint/js';
 import tseslint from 'typescript-eslint';

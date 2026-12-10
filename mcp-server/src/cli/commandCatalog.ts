@@ -155,11 +155,28 @@ const BILINGUAL_MIRRORS_FLAG: CliFlagSpec = {
   long: '--bilingual-mirrors',
   argLabel: '<auto|true|false>',
   values: ['auto', 'true', 'false'],
+  zshMeta: 'mode',
   desc: {
     en: 'Emit Spanish *.es.md mirrors for generated docs (default: auto, only if README.es.md exists)',
     es: 'Generar espejos *.es.md para documentos creados (por defecto: auto, solo si existe README.es.md)',
   },
 };
+
+const SKILL_TARGET_VALUES = [
+  'auto',
+  'workspace',
+  'antigravity',
+  'gemini-cli',
+  'claude',
+  'cursor',
+  'windsurf',
+  'codex',
+  'hermes',
+  'opencode',
+  'copilot',
+  'agents',
+  'all',
+] as const;
 
 const TIER_FLAG: CliFlagSpec = {
   long: '--tier',
@@ -226,6 +243,8 @@ export const CLI_COMMAND_CATALOG: readonly CliSubcommandSpec[] = [
         long: '--target',
         short: '-t',
         argLabel: '<env>',
+        values: SKILL_TARGET_VALUES,
+        zshMeta: 'target',
         desc: {
           en: 'auto (default) | workspace | antigravity | gemini-cli | claude | cursor | windsurf | codex | hermes | opencode | copilot | agents | all',
           es: 'auto (por defecto) | workspace | antigravity | gemini-cli | claude | cursor | windsurf | codex | hermes | opencode | copilot | agents | all',
@@ -496,6 +515,8 @@ export const CLI_COMMAND_CATALOG: readonly CliSubcommandSpec[] = [
         long: '--target',
         short: '-t',
         argLabel: '<env>',
+        values: SKILL_TARGET_VALUES,
+        zshMeta: 'target',
         desc: {
           en: 'Skill destination target (default: all)',
           es: 'Destino de skills para install-skill (por defecto: all)',
@@ -1220,75 +1241,4 @@ export function getCatalogCompletionSubcommands(): readonly CompletionSubcommand
     { name: 'help', summary: 'Display CLI or subcommand usage help' }
   );
   return entries;
-}
-
-export interface CompletionFlagBundle {
-  readonly choiceFlags: readonly (CliFlagSpec & {
-    readonly values: readonly string[];
-    readonly zshMeta: string;
-  })[];
-  readonly valueFlags: readonly CliFlagSpec[];
-  readonly booleanFlags: readonly CliFlagSpec[];
-}
-
-function mergeChoiceValues(existing: readonly string[], incoming: readonly string[]): string[] {
-  return Array.from(new Set([...existing, ...incoming]));
-}
-
-function registerCatalogFlag(
-  byLong: Map<string, CliFlagSpec>,
-  flag: CliFlagSpec
-): void {
-  const prev = byLong.get(flag.long);
-  if (!prev) {
-    byLong.set(flag.long, flag);
-    return;
-  }
-  if (prev.values && flag.values) {
-    byLong.set(flag.long, {
-      ...prev,
-      values: mergeChoiceValues(prev.values, flag.values),
-    });
-  }
-}
-
-function collectUniqueCatalogFlags(): Map<string, CliFlagSpec> {
-  const byLong = new Map<string, CliFlagSpec>();
-  for (const spec of CLI_COMMAND_CATALOG) {
-    for (const flag of spec.flags) {
-      registerCatalogFlag(byLong, flag);
-    }
-  }
-  for (const meta of CLI_GLOBAL_META_FLAGS) {
-    registerCatalogFlag(byLong, meta);
-  }
-  return byLong;
-}
-
-function appendValueFlagAliases(target: CliFlagSpec[], flag: CliFlagSpec): void {
-  target.push(flag);
-  for (const alias of flag.aliases ?? []) {
-    target.push({ long: alias, argLabel: flag.argLabel, desc: flag.desc });
-  }
-}
-
-/** Collects deduplicated choice, value, and boolean flags directly from CLI_COMMAND_CATALOG. */
-export function getCatalogCompletionFlags(): CompletionFlagBundle {
-  const byLong = collectUniqueCatalogFlags();
-  const choiceFlags: Array<
-    CliFlagSpec & { readonly values: readonly string[]; readonly zshMeta: string }
-  > = [];
-  const valueFlags: CliFlagSpec[] = [];
-  const booleanFlags: CliFlagSpec[] = [];
-
-  for (const flag of byLong.values()) {
-    if (flag.values && flag.values.length > 0 && flag.zshMeta) {
-      choiceFlags.push({ ...flag, values: flag.values, zshMeta: flag.zshMeta });
-    } else if (flag.argLabel) {
-      appendValueFlagAliases(valueFlags, flag);
-    } else {
-      booleanFlags.push(flag);
-    }
-  }
-  return { choiceFlags, valueFlags, booleanFlags };
 }

@@ -13,7 +13,7 @@ export default defineConfig({
     
     coverage: {
       provider: 'v8',
-      reporter: ['text', 'lcov', 'html'],
+      reporter: ['text', 'lcov', 'cobertura', 'html'],
       // Vitest 4 eliminó `coverage.all`; declarar `include` garantiza auditar archivos no importados en src/
       include: ['src/**/*.{ts,js}'],
       // Exigencia corporativa: Falla el pipeline si no se cumple el 95%
@@ -26,13 +26,17 @@ export default defineConfig({
       exclude: [
         'coverage/**',
         'dist/**',
+        'reports/**',
+        '.stryker-tmp/**',
         '**/*.d.ts',
         'src/**/*.unit.{ts,js}',
         'src/**/*.spec.{ts,js}',
+        'src/**/*.test.{ts,js}',
+        'src/server.ts',
         'test/**',
         'tests/**',
         'e2e/**',
-        '*.config.mjs',
+        '*.config.{ts,js,cjs,mjs}',
         'vitest.config.ts',
         'stryker.conf.json'
       ]

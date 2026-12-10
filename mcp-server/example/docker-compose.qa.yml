@@ -2,6 +2,7 @@
 services:
   uv-cache-init:
     image: sinfallas/base-python-uv:3.15@sha256:74c174a5e7f7eaa76a37f76e299ef0262e072e2c892b15fd4b4273c6f7a6175d
+    pull_policy: if_not_present
     mem_limit: 256m
     restart: "no"
     cpus: "${QA_INIT_CPU_LIMIT:-1.0}"
@@ -21,6 +22,7 @@ services:
 
   qa-backend:
     image: sinfallas/base-python-uv:3.15@sha256:74c174a5e7f7eaa76a37f76e299ef0262e072e2c892b15fd4b4273c6f7a6175d
+    pull_policy: if_not_present
     mem_limit: 2g
     restart: "no"
     cpus: "${QA_CPU_LIMIT:-2.0}"
@@ -64,6 +66,7 @@ services:
 
   pnpm-store-init:
     image: sinfallas/base-node-ionic:26@sha256:4d5e0875682fc64f5063940093a24c422968662fe79a4555fb42fd4ecf1686a4
+    pull_policy: if_not_present
     mem_limit: 256m
     restart: "no"
     cpus: "${QA_INIT_CPU_LIMIT:-1.0}"
@@ -83,6 +86,7 @@ services:
 
   qa-frontend:
     image: sinfallas/base-node-ionic:26@sha256:4d5e0875682fc64f5063940093a24c422968662fe79a4555fb42fd4ecf1686a4
+    pull_policy: if_not_present
     mem_limit: 2g
     restart: "no"
     cpus: "${QA_CPU_LIMIT:-2.0}"
@@ -117,12 +121,13 @@ services:
       - bash
       - -c
       - >-
-        if [ ! -d node_modules ]; then pnpm install --frozen-lockfile --prefer-offline --silent; fi &&
-        if [ ! -d dist ]; then pnpm --silent run build; fi &&
+        pnpm install --frozen-lockfile --prefer-offline --trust-lockfile --silent &&
+        pnpm --silent run build &&
         exec pnpm --silent exec vite preview --host 0.0.0.0 --port 5173
 
   qa-e2e:
     image: mcr.microsoft.com/playwright:v1.65.2-noble@sha256:d25b33f3d4d72b7cdc149823ebe8ced8df5d9cd2ceb543cfc92e1bfac071d2e5
+    pull_policy: if_not_present
     profiles:
       - e2e
     mem_limit: 4g
@@ -150,8 +155,34 @@ services:
       - .:/app
       - example-pnpm-store:/pnpm
 
+  karate-api:
+    image: sinfallas/karatelabs:2.1.4@sha256:f6e88a5936594eb2f64528b177f25a34f55ca21e8b3dac1a7c1d015d7c620465
+    pull_policy: if_not_present
+    profiles:
+      - e2e
+    mem_limit: 2g
+    restart: "no"
+    cpus: "${QA_CPU_LIMIT:-2.0}"
+    pids_limit: 512
+    user: "${QA_UID:-1000}:${QA_GID:-1000}"
+    depends_on:
+      qa-backend:
+        condition: service_healthy
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    environment:
+      TZ: "${TZ:-UTC}"
+      HOME: /tmp
+      API_BASE_URL: ${API_BASE_URL:-http://qa-backend:8000}
+    volumes:
+      - ./backend/test:/app/src/test/java/examples/test:ro
+    command: bash -c "echo 'Contenedor Karate API listo'; sleep infinity"
+
   karate-ui:
     image: sinfallas/karatelabs:2.1.4@sha256:f6e88a5936594eb2f64528b177f25a34f55ca21e8b3dac1a7c1d015d7c620465
+    pull_policy: if_not_present
     profiles:
       - e2e
     mem_limit: 2g

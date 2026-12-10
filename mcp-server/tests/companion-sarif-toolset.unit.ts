@@ -364,8 +364,8 @@ describe('Companion MCPs, Federated SARIF, Rule Zero Blocker, expect_red & --too
     fs.mkdirSync(path.join(projDir, '.git'), { recursive: true });
     writeText(path.join(projDir, 'src', 'calc.ts'), 'export const x = 1;\n');
     const mockGitSync = ((cmd: string, args?: readonly string[]) => {
-      if (cmd === 'git' && args?.includes('status')) return ' M src/calc.ts\n';
-      if (cmd === 'git' && args?.[0] === 'rev-parse') return '11223344\n';
+      if (path.basename(cmd) === 'git' && args?.includes('status')) return ' M src/calc.ts\n';
+      if (path.basename(cmd) === 'git' && args?.[0] === 'rev-parse') return '11223344\n';
       return '';
     }) as unknown as typeof execFileSync;
 
@@ -431,11 +431,21 @@ describe('Companion MCPs, Federated SARIF, Rule Zero Blocker, expect_red & --too
     );
     expect(cliOptOut.exitCode).toBe(0);
 
+    // With corrupt/empty .git directory, explicit evidence checks fail closed (R-051)
+    const cliCorruptGit = await runCertifyCli(
+      [projDir, '--require-lint-evidence', '--require-unit-evidence', '--offline', '--json'],
+      { cwd: projDir, homeDir }
+    );
+    expect(cliCorruptGit.exitCode).toBe(1);
+
+    // Without .git (non-git workspace), explicit evidence flags pass (SKIPPED cleanly)
+    fs.rmSync(path.join(projDir, '.git'), { recursive: true, force: true });
     const cliExplicitReq = await runCertifyCli(
       [projDir, '--require-lint-evidence', '--require-unit-evidence', '--offline', '--json'],
       { cwd: projDir, homeDir }
     );
     expect(cliExplicitReq.exitCode).toBe(0);
+    fs.mkdirSync(path.join(projDir, '.git'), { recursive: true });
     const dirtyBlocked = await certify11xGate(projDir, {
       requireLintEvidence: true,
       requireUnitEvidence: true,
@@ -490,10 +500,11 @@ describe('Companion MCPs, Federated SARIF, Rule Zero Blocker, expect_red & --too
     expect(fullServer.counts.tools).toBe(20);
 
     expect(await dispatchCliArgs(['--stdio', '--toolset', 'core'])).toBe('stdio-forced');
-    expect(process.env.QA_11X_TOOLSET).toBe('core');
+    expect(process.env.QA_11X_TOOLSET).toBeUndefined();
     expect(await dispatchCliArgs(['--toolset=auto'])).toBe('stdio');
-    expect(process.env.QA_11X_TOOLSET).toBe('auto');
-    await expect(dispatchCliArgs(['--stdio', '--toolset'])).rejects.toThrow(/requiere un valor/);
+    expect(process.env.QA_11X_TOOLSET).toBeUndefined();
+    await expect(dispatchCliArgs(['--stdio', '--toolset'])).rejects.toThrow(/requiere un valor|requires a (?:non-empty )?value/);
+    await expect(dispatchCliArgs(['--toolset='])).rejects.toThrow(/vacío|empty|inválido|Invalid/);
 
     const cursorCfg = runMcpConfigCli(['--client', 'cursor', '--toolset', 'core', '--json'], {
       homeDir,
@@ -695,8 +706,8 @@ describe('Companion MCPs, Federated SARIF, Rule Zero Blocker, expect_red & --too
     fs.mkdirSync(path.join(badEvDir, '.git'), { recursive: true });
     fs.mkdirSync(path.join(badEvDir, QA_EVIDENCE_REL_PATH), { recursive: true });
     const mockGitBad = ((cmd: string, args?: readonly string[]) => {
-      if (cmd === 'git' && args?.includes('status')) return ' M a.ts\n';
-      if (cmd === 'git' && args?.[0] === 'rev-parse') return 'deadbeef\n';
+      if (path.basename(cmd) === 'git' && args?.includes('status')) return ' M a.ts\n';
+      if (path.basename(cmd) === 'git' && args?.[0] === 'rev-parse') return 'deadbeef\n';
       return '';
     }) as unknown as typeof execFileSync;
     recordRedPhaseEvidence(badEvDir, 'unit', 1, mockGitBad);

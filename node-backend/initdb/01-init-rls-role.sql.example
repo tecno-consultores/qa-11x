@@ -1,0 +1,24 @@
+-- SPDX-License-Identifier: MIT
+-- Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)
+-- Rol dedicado de aplicación sin privilegios de superusuario ni BYPASSRLS (DISA ASD STIG V6R5 / SEC-01)
+-- Endurecimiento PG17: idempotente (ELSE ALTER ROLE ... NOBYPASSRLS), REVOKE PUBLIC,
+-- privilegios por defecto acotados a FOR ROLE qa_user y sin UPDATE/DELETE indiscriminado sobre tablas WORM.
+
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'app_runtime_user') THEN
+        CREATE ROLE app_runtime_user WITH LOGIN PASSWORD 'app_password' NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
+    ELSE
+        ALTER ROLE app_runtime_user WITH LOGIN PASSWORD 'app_password' NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
+    END IF;
+END
+$$;
+
+REVOKE ALL ON SCHEMA public FROM PUBLIC;
+GRANT CONNECT ON DATABASE qa_db TO app_runtime_user;
+GRANT USAGE ON SCHEMA public TO app_runtime_user;
+
+ALTER DEFAULT PRIVILEGES FOR ROLE qa_user IN SCHEMA public
+    GRANT SELECT, INSERT ON TABLES TO app_runtime_user;
+ALTER DEFAULT PRIVILEGES FOR ROLE qa_user IN SCHEMA public
+    GRANT USAGE, SELECT ON SEQUENCES TO app_runtime_user;

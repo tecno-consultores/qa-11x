@@ -204,6 +204,11 @@ function readQuotedSpan(
   let chunk = '';
   let idx = startIdx + 1;
   while (idx < text.length && text[idx] !== quoteChar) {
+    if (quoteChar === '"' && text[idx] === '\\' && idx + 1 < text.length) {
+      chunk += pickAt(text, idx + 1);
+      idx += 2;
+      continue;
+    }
     chunk += pickAt(text, idx);
     idx++;
   }
@@ -315,15 +320,58 @@ function extractActiveComposeLines(lines: string[]): ActiveComposeLine[] {
   return active;
 }
 
-function checkWranglerTmpfsHardening(
+function isComposeServiceHeaderLine(text: string): boolean {
+  if (!text.startsWith('  ') || text.startsWith('   ')) return false;
+  const hashIdx = text.indexOf('#');
+  const body = (hashIdx === -1 ? text : text.slice(0, hashIdx)).slice(2).trimEnd();
+  return body.endsWith(':') && /^[A-Za-z0-9_.-]+$/.test(body.slice(0, -1));
+}
+
+function flushActiveComposeBlock(blocks: ActiveComposeLine[][], current: ActiveComposeLine[]): void {
+  if (current.length > 0) {
+    blocks.push(current);
+  }
+}
+
+function splitComposeServiceActiveBlocks(
+  activeLines: readonly ActiveComposeLine[]
+): ActiveComposeLine[][] {
+  const blocks: ActiveComposeLine[][] = [];
+  let inServices = false;
+  let current: ActiveComposeLine[] = [];
+  for (const item of activeLines) {
+    if (item.text.trim() === 'services:') {
+      inServices = true;
+      continue;
+    }
+    if (!inServices) continue;
+    if (/^\S/.test(item.text)) {
+      flushActiveComposeBlock(blocks, current);
+      current = [];
+      inServices = false;
+      continue;
+    }
+    if (isComposeServiceHeaderLine(item.text)) {
+      flushActiveComposeBlock(blocks, current);
+      current = [item];
+    } else if (current.length > 0) {
+      current.push(item);
+    }
+  }
+  flushActiveComposeBlock(blocks, current);
+  return blocks.length > 0 ? blocks : [[...activeLines]];
+}
+
+function checkServiceWranglerTmpfsHardening(
   relPath: string,
-  activeLines: ActiveComposeLine[]
+  serviceLines: readonly ActiveComposeLine[]
 ): SecurityFinding[] {
-  const readOnlyLine = activeLines.find(
+  if (!serviceLines.some((l) => /\bwrangler\b/i.test(l.text))) return [];
+  const readOnlyLine = serviceLines.find(
     (l) => !l.exempt && /^\s*read_only\s*:\s*true\b/.test(l.text)
   );
   if (!readOnlyLine) return [];
-  const wranglerMount = activeLines.find((l) => l.text.includes('.wrangler'));
+  const wranglerMount = serviceLines.find((l) => l.text.includes('.wrangler'));
   if (!wranglerMount) {
     return [
       makeDockerTtyFinding(
@@ -345,6 +393,14 @@ function checkWranglerTmpfsHardening(
     ];
   }
   return [];
+}
+
+function checkWranglerTmpfsHardening(
+  relPath: string,
+  activeLines: ActiveComposeLine[]
+): SecurityFinding[] {
+  const blocks = splitComposeServiceActiveBlocks(activeLines);
+  return blocks.flatMap((block) => checkServiceWranglerTmpfsHardening(relPath, block));
 }
 
 function checkWranglerCiForceFlag(

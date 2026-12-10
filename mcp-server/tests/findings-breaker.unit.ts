@@ -21,7 +21,7 @@ import { isDocsOnlyWorkspaceChange, runEphemeralQa } from '../src/tools/ephemera
 
 function createMockGitExec(branch = 'main', mergeBase = 'abc1234567890000'): typeof execFileSync {
   return ((cmd: string, args?: readonly string[]) => {
-    if (cmd !== 'git' || !args) return '';
+    if (path.basename(cmd) !== 'git' || !args) return '';
     if (args[0] === 'rev-parse' && args[1] === '--abbrev-ref') return `${branch}\n`;
     if (args[0] === 'merge-base') return `${mergeBase}\n`;
     if (args[0] === 'rev-parse' && args[1] === '--verify') return 'deadbeef12345678\n';
@@ -91,7 +91,7 @@ describe('Hito 22: Memoria determinista de hallazgos y cortacircuitos BREAKER-42
     );
 
     const mockDetachedNoMerge = ((cmd: string, args?: readonly string[]) => {
-      if (cmd !== 'git' || !args) return '';
+      if (path.basename(cmd) !== 'git' || !args) return '';
       if (args[0] === 'rev-parse' && args[1] === '--abbrev-ref') return 'HEAD\n';
       if (args[0] === 'merge-base') throw new Error('no merge-base');
       if (args[0] === 'rev-parse' && args[1] === '--verify') return 'cafebabe99887766\n';
@@ -100,7 +100,7 @@ describe('Hito 22: Memoria determinista de hallazgos y cortacircuitos BREAKER-42
     expect(resolveQaSessionKey(tmpDir, mockDetachedNoMerge)).toBe('detached:cafebabe9988');
 
     const mockUnborn = ((cmd: string, args?: readonly string[]) => {
-      if (cmd === 'git' && args?.[1] === '--abbrev-ref') return 'main\n';
+      if (path.basename(cmd) === 'git' && args?.[1] === '--abbrev-ref') return 'main\n';
       return '';
     }) as unknown as typeof execFileSync;
     expect(resolveQaSessionKey(tmpDir, mockUnborn)).toBe('main:unborn');

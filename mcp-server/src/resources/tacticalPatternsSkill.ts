@@ -5,8 +5,12 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { Resource } from '@modelcontextprotocol/sdk/types.js';
 import type { ResourceLanguage } from '../types.js';
+import { isContainedPath } from '../security/pathRealResolver.js';
 import type { BlueprintFetcherPathHints } from './aiEvalsBlueprint.js';
-import { getActiveResourceLang } from './resourceLang.js';
+import {
+  getActiveResourceLang,
+  resolveBlueprintResourceCandidateRoots,
+} from './resourceLang.js';
 
 export const TACTICAL_PATTERNS_SKILL_URI = 'blueprint://skills/tactical-patterns-11x' as const;
 export const TACTICAL_PATTERNS_SKILL_REL_PATH =
@@ -85,11 +89,6 @@ const ES_WORKSPACE_BANNER = [
   '',
 ].join('\n');
 
-function isContainedPath(rootDir: string, candidatePath: string): boolean {
-  const rel = path.relative(rootDir, candidatePath);
-  return rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel);
-}
-
 function tryReadContainedSkillFile(candidateRoot: string): string | null {
   const resolvedRoot = path.resolve(candidateRoot);
   const candidateFile = path.resolve(resolvedRoot, TACTICAL_PATTERNS_SKILL_REL_PATH);
@@ -118,16 +117,7 @@ function loadTacticalPatternsMarkdown(
       : { source: 'embedded-fallback', markdown: '' };
   }
 
-  const envRoot = process.env.QA_BLUEPRINTS_LOCAL_PATH?.trim();
-  const cacheDir = fetcherHints?.cacheDir?.trim() || process.env.QA_BLUEPRINTS_CACHE_DIR?.trim();
-  const candidates = [
-    ...(fetcherHints?.localOverridePath?.trim() ? [fetcherHints.localOverridePath.trim()] : []),
-    ...(envRoot ? [envRoot] : []),
-    process.cwd(),
-    path.dirname(process.cwd()),
-    ...(cacheDir ? [path.join(cacheDir, 'files')] : []),
-    path.resolve(import.meta.dirname, '..', '..', '..'),
-  ];
+  const candidates = resolveBlueprintResourceCandidateRoots(fetcherHints, true);
   for (const candidate of candidates) {
     const content = tryReadContainedSkillFile(candidate);
     if (content !== null) {
