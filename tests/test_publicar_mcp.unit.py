@@ -471,6 +471,7 @@ class TestPublicarMcp(unittest.TestCase):
             self.assertEqual(int(build_cnt.read_text(encoding="utf-8").strip()), 2)
             docker_log = log_file.read_text(encoding="utf-8")
             self.assertIn("sync_governance.py --check", docker_log)
+            self.assertIn(":/manifest.json:ro", docker_log)
             self.assertNotIn("[ -d node_modules/.bin ]", docker_log)
 
             # Negativo: *.map persistente tras recompilación pre-pack aborta exit 1
