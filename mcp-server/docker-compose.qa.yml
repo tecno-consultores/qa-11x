@@ -15,6 +15,7 @@ services:
     cap_add:
       - CHOWN
       - FOWNER
+      - DAC_OVERRIDE
     volumes:
       - pnpm-store:/pnpm
     command: ["sh", "-c", "chmod -R a+rwX /pnpm && mkdir -p /pnpm/store && chmod -R a+rwX /pnpm"]

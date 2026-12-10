@@ -35,6 +35,8 @@ export function parseTailLog(rawLog: string, maxLines = 15): string {
 
 const VITEST_ALL_FILES_RE =
   /All files\s*\|\s*([0-9.]+)\s*\|\s*([0-9.]+)\s*\|\s*([0-9.]+)\s*\|\s*([0-9.]+)/;
+const NODE_TEST_ALL_FILES_RE =
+  /\ball files\s*\|\s*([0-9.]+)\s*\|\s*([0-9.]+)\s*\|\s*([0-9.]+)\s*\|/i;
 const VITEST_FILE_COL_RE = /^[\w./\\-]+\.[a-zA-Z0-9]+$/;
 const NUMERIC_COL_RE = /^[0-9.]+$/;
 const MISSING_LINES_COL_RE = /^[0-9,\- ]+$/;
@@ -200,8 +202,19 @@ function buildCoverageSummary(
   };
 }
 
+function parseNodeTestCoverage(
+  clean: string
+): { detected: boolean; percent: number; uncovered: QaCoverageFile[] } {
+  const match = NODE_TEST_ALL_FILES_RE.exec(clean);
+  if (!match?.[1]) {
+    return { detected: false, percent: 0, uncovered: [] };
+  }
+  const percent = parseFloat(match[1]);
+  return { detected: true, percent: isNaN(percent) ? 0 : percent, uncovered: [] };
+}
+
 /**
- * Parsea métricas de cobertura de código (pytest-cov, vitest/v8, kcov, Go, .NET, Java, Flutter, Rust).
+ * Parsea métricas de cobertura de código (pytest-cov, vitest/v8, node --test, kcov, Go, .NET, Java, Flutter, Rust).
  */
 export function parseCoverage(rawLog: string): QaCoverageSummary {
   const clean = stripAnsi(rawLog);
@@ -209,6 +222,7 @@ export function parseCoverage(rawLog: string): QaCoverageSummary {
 
   const parsers = [
     parseVitestCoverage,
+    parseNodeTestCoverage,
     parsePytestCoverage,
     parsePolyglotCoverage,
     parsePhpCoverage,
@@ -860,14 +874,16 @@ const TEST_STAGE_NAMES = new Set([
 ]);
 
 const MIGRATION_EVIDENCE_RE =
-  /\b(?:alembic|running upgrade|no new upgrade operations detected|doctrine:migrations|artisan migrate|verify_alembic_orm_parity|paridad orm)\b/i;
+  /\b(?:alembic|running upgrade|no new upgrade operations detected|doctrine:migrations|artisan migrate|verify_alembic_orm_parity|paridad orm|dotnet ef|ef migrations|database update|flyway|liquibase|goose|golang-migrate|sqlx migrate|diesel migration|sqlc)\b/i;
 
 const EXPLICIT_TEST_COUNT_RULES: ReadonlyArray<{ readonly pattern: RegExp; readonly sumTwoGroups?: true }> = [
   { pattern: /\bTests:?\s+(\d+)\s+failed\s*\|\s*(\d+)\s+passed\b/i, sumTwoGroups: true },
   { pattern: /\b(\d+)\s+failed,\s+(\d+)\s+passed\b/i, sumTwoGroups: true },
   { pattern: /\b(?:Passed|Failed)!\s*-\s*Failed:\s*(\d+),\s*Passed:\s*(\d+)/i, sumTwoGroups: true },
+  { pattern: /\bTest summary:\s*total:\s*(\d+)/i },
   { pattern: /\btest result:\s*(?:ok|FAILED)\.\s*(\d+)\s+passed;\s*(\d+)\s+failed/i, sumTwoGroups: true },
   { pattern: /\bTests run:\s*(\d+),\s*Failures:/i },
+  { pattern: /\b(\d+)\s+tests?\s+completed\b/i },
   { pattern: /^\d{2}:\d{2}\s+\+(\d+)\s+-(\d+):\s+Some tests failed\./m, sumTwoGroups: true },
   { pattern: /^\d{2}:\d{2}\s+\+(\d+):\s+All tests passed!/m },
   { pattern: /\bTests:?\s+(\d+)\s+(?:passed|failed)\b/i },
@@ -888,6 +904,7 @@ const ZERO_TEST_INDICATOR_PATTERNS: readonly RegExp[] = [
   /\bno test files found\b/i,
   /\bno tests found\b/i,
   /\bno tests executed\b/i,
+  /> Task :test[ \t]+(?:NO-SOURCE|SKIPPED)\b/i,
 ];
 
 export interface QaTestsDetected {
@@ -895,9 +912,32 @@ export interface QaTestsDetected {
   count: number;
 }
 
+function parseFallbackTestCount(clean: string): QaTestsDetected {
+  const pytestCollectedMatch = /\bcollected\s+(\d+)\s+items?\b/i.exec(clean);
+  if (pytestCollectedMatch) {
+    return { detected: true, count: parseInt(pickAt(pytestCollectedMatch, 1, '0'), 10) };
+  }
+
+  const tapOkMatches = clean.match(/^ok\s+\d+\b/gm);
+  if (tapOkMatches && tapOkMatches.length > 0) {
+    return { detected: true, count: tapOkMatches.length };
+  }
+
+  const goPassMatches = clean.match(/^--- (?:PASS|FAIL):/gm) ?? clean.match(/^ok\t\S+\t/gm);
+  if (goPassMatches && goPassMatches.length > 0) {
+    return { detected: true, count: goPassMatches.length };
+  }
+
+  if (/^> Task :test[ \t]*$/m.test(clean) && /\bBUILD SUCCESSFUL\b/.test(clean)) {
+    return { detected: true, count: 1 };
+  }
+
+  return { detected: false, count: 0 };
+}
+
 /**
  * Detecta la cantidad de pruebas ejecutadas a partir de resúmenes de pytest,
- * Vitest, node --test, BATS, Pest/PHPUnit y Karate.
+ * Vitest, node --test, BATS, Pest/PHPUnit, Gradle, .NET, Go, Rust, Flutter y Karate.
  */
 export function parseTestsDetected(rawLog: string): QaTestsDetected {
   const clean = stripAnsi(rawLog);
@@ -917,22 +957,7 @@ export function parseTestsDetected(rawLog: string): QaTestsDetected {
     }
   }
 
-  const pytestCollectedMatch = /\bcollected\s+(\d+)\s+items?\b/i.exec(clean);
-  if (pytestCollectedMatch) {
-    return { detected: true, count: parseInt(pickAt(pytestCollectedMatch, 1, '0'), 10) };
-  }
-
-  const tapOkMatches = clean.match(/^ok\s+\d+\b/gm);
-  if (tapOkMatches && tapOkMatches.length > 0) {
-    return { detected: true, count: tapOkMatches.length };
-  }
-
-  const goPassMatches = clean.match(/^--- (?:PASS|FAIL):/gm) ?? clean.match(/^ok\t\S+\t/gm);
-  if (goPassMatches && goPassMatches.length > 0) {
-    return { detected: true, count: goPassMatches.length };
-  }
-
-  return { detected: false, count: 0 };
+  return parseFallbackTestCount(clean);
 }
 
 /**

@@ -16,6 +16,8 @@ Enterprise QA-11X blueprint for **Go 1.26 / 1.27** services (`net/http`, `Gin`, 
 - `docker-compose.qa.yml` — Hardened non-root compose (`cap_drop: [ALL]`, `read_only: true`, isolated project `GOMODCACHE`, `TZ=${TZ:-UTC}`).
 - `Makefile.example` — Enforces `-mod=readonly`, `golangci-lint`, `govulncheck`, `go test -race -covermode=atomic` (`>= 95%` normalized to `coverage.xml` via `gocov`/`gocov-xml`), `gremlins` (`MSI >= 80%`), `goose`/`migrate`/`sqlc`, `cyclonedx-gomod`, Karate BDD, `clean` (Level-1 without `-v`), `down-caches`, and `QA_OFFLINE=1`.
 - `.golangci.yml.example` — Enables `gosec`, `cyclop <= 5`, `gocognit <= 15`, `funlen`, `errcheck`, `bodyclose`, and `noctx`.
+- `gitignore.example` — Canonical `.gitignore` rules for Go caches, coverage/SBOM artifacts, and the 13 `thin_repo_governance` `.agents/` entries.
+- `initdb/01-init-rls-role.sql.example` — Idempotent PostgreSQL 17 role provisioning for `app_runtime_user` (`NOBYPASSRLS`, `REVOKE ALL ON SCHEMA public FROM PUBLIC`).
 - `limpieza.sh` — 3-level workspace cleanup with Alpine non-root UID recovery.
 
 ## Quick Start
@@ -23,5 +25,7 @@ Enterprise QA-11X blueprint for **Go 1.26 / 1.27** services (`net/http`, `Gin`, 
 ```bash
 cp Makefile.example Makefile
 cp .golangci.yml.example .golangci.yml
+cp gitignore.example .gitignore
+mkdir -p initdb && cp initdb/01-init-rls-role.sql.example initdb/01-init-rls-role.sql
 make qa-ci
 ```

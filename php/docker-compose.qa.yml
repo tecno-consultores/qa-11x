@@ -79,9 +79,24 @@ services:
       - /tmp:size=32M,noexec,nosuid,nodev
     security_opt:
       - no-new-privileges:true
-    command: keydb-server --server-threads 2 --maxmemory 256mb --maxmemory-policy volatile-lru --appendonly no --save "" --dir /tmp
+    # Perfil QA efímero (sin ports: al host): deshabilita comandos admin peligrosos preservando EVAL/EVALSHA/FLUSHDB.
+    # Producción: usar ACL pre-renderizado con `user default off` (sin ${ENV_VAR} literales en aclfile).
+    command: >
+      keydb-server
+      --server-threads 2
+      --maxmemory 256mb
+      --maxmemory-policy volatile-lru
+      --appendonly no
+      --save ""
+      --dir /tmp
+      --rename-command CONFIG ""
+      --rename-command DEBUG ""
+      --rename-command SHUTDOWN ""
+      --rename-command SLAVEOF ""
+      --rename-command REPLICAOF ""
+      --rename-command FLUSHALL ""
     healthcheck:
-      test: ["CMD", "keydb-cli", "ping"]
+      test: ["CMD-SHELL", "keydb-cli ping | grep PONG"]
       interval: 3s
       timeout: 3s
       retries: 10
@@ -108,7 +123,7 @@ services:
       HOME: /tmp
       APP_ENV: testing
       COMPOSER_CACHE_DIR: /tmp/composer-cache
-      DATABASE_URL: postgresql://app_user:app_password@postgres-qa:5432/qa_db?serverVersion=17&charset=utf8
+      DATABASE_URL: postgresql://app_runtime_user:app_password@postgres-qa:5432/qa_db?serverVersion=17&charset=utf8
       MIGRATION_DATABASE_URL: postgresql://qa_user:qa_password_ephemeral@postgres-qa:5432/qa_db?serverVersion=17&charset=utf8
       REDIS_URL: redis://keydb-qa:6379/0
       PCOV_ENABLED: "1"
@@ -144,7 +159,7 @@ services:
       HOME: /tmp
       APP_ENV: testing
       COMPOSER_CACHE_DIR: /tmp/composer-cache
-      DATABASE_URL: postgresql://app_user:app_password@postgres-qa:5432/qa_db?serverVersion=17&charset=utf8
+      DATABASE_URL: postgresql://app_runtime_user:app_password@postgres-qa:5432/qa_db?serverVersion=17&charset=utf8
       MIGRATION_DATABASE_URL: postgresql://qa_user:qa_password_ephemeral@postgres-qa:5432/qa_db?serverVersion=17&charset=utf8
       REDIS_URL: redis://keydb-qa:6379/0
       PCOV_ENABLED: "0"

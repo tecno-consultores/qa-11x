@@ -21,6 +21,7 @@ export const CRITICAL_TEMP_MARGIN_C = 12;
 export const DEFAULT_MIN_FREE_MEM_PCT = 12;
 const DEFAULT_SLOT_POLL_MS = 200;
 const CRASHLOOP_PROBE_TIMEOUT_MS = 2_000;
+const CRASHLOOP_STOP_TIMEOUT_MS = 10_000;
 const TEARDOWN_TIMEOUT_MS = 15_000;
 const LOCK_FILE_PREFIX = 'qa-11x-docker-slot-';
 const PROC_MEMINFO_PATH = '/proc/meminfo';
@@ -108,16 +109,28 @@ function readLockPid(lockPath: string): number | null {
   }
 }
 
+function readLockStatSafe(lockPath: string): fs.Stats | null {
+  try {
+    return fs.lstatSync(lockPath);
+  } catch {
+    return null;
+  }
+}
+
 function isFreshIncompleteLock(lockPath: string): boolean {
-  if (!fs.existsSync(lockPath)) return false;
-  const stat = fs.statSync(lockPath);
+  const stat = readLockStatSafe(lockPath);
+  if (stat === null) return false;
   return stat.size === 0 && Date.now() - stat.mtimeMs < 1_500;
 }
 
-function tryRemoveStaleLock(lockPath: string, isPidAlive: (pid: number) => boolean): boolean {
-  const ownerPid = readLockPid(lockPath);
-  if (ownerPid !== null && isPidAlive(ownerPid)) return false;
-  if (ownerPid === null && isFreshIncompleteLock(lockPath)) return false;
+function unlinkIfSameLock(
+  lockPath: string,
+  expectedIno: number,
+  expectedRaw?: string
+): boolean {
+  const current = readLockStatSafe(lockPath);
+  if (current === null || current.ino !== expectedIno) return false;
+  if (expectedRaw !== undefined && readLockRawSafe(lockPath) !== expectedRaw) return false;
   try {
     fs.unlinkSync(lockPath);
     return true;
@@ -126,12 +139,33 @@ function tryRemoveStaleLock(lockPath: string, isPidAlive: (pid: number) => boole
   }
 }
 
+function readLockRawSafe(lockPath: string): string | null {
+  try {
+    return fs.readFileSync(lockPath, 'utf8');
+  } catch {
+    return null;
+  }
+}
+
+function tryRemoveStaleLock(lockPath: string, isPidAlive: (pid: number) => boolean): boolean {
+  const statBefore = readLockStatSafe(lockPath);
+  if (statBefore === null || statBefore.isDirectory()) return false;
+  const rawBefore = readLockRawSafe(lockPath);
+  if (rawBefore === null) return false;
+  const ownerPid = readLockPid(lockPath);
+  if (ownerPid !== null && isPidAlive(ownerPid)) return false;
+  if (ownerPid === null && isFreshIncompleteLock(lockPath)) return false;
+  return unlinkIfSameLock(lockPath, statBefore.ino, rawBefore);
+}
+
 function writeExclusiveLock(lockPath: string, payload: string, slot: number): AcquiredSlotHandle | null {
   const tmpPath = `${lockPath}.${process.pid}.${Date.now()}.${randomBytes(4).toString('hex')}.tmp`;
   try {
     const fd = fs.openSync(tmpPath, 'wx', 0o600);
+    let acquiredIno = 0;
     try {
       fs.writeSync(fd, payload);
+      acquiredIno = fs.fstatSync(fd).ino;
     } finally {
       fs.closeSync(fd);
     }
@@ -148,7 +182,7 @@ function writeExclusiveLock(lockPath: string, payload: string, slot: number): Ac
         if (released) return;
         released = true;
         try {
-          fs.unlinkSync(lockPath);
+          unlinkIfSameLock(lockPath, acquiredIno, payload);
         } catch (err: unknown) {
           reportDebugCatchError('dockerGuardrails.releaseSlotLock', err);
         }
@@ -186,6 +220,13 @@ export async function acquireDockerSlotLock(
   input: SlotAcquireInput
 ): Promise<AcquiredSlotHandle | null> {
   const { resolvedPath, stage, timeoutMs, signal, deps } = input;
+  if (deps?.enabled === false) {
+    return {
+      lockPath: '',
+      slot: 0,
+      release: () => undefined,
+    };
+  }
   const lockDir = resolveLockDirectory(deps);
   fs.mkdirSync(lockDir, { recursive: true });
   const maxSlots = resolveMaxConcurrentSlots(deps);
@@ -194,6 +235,7 @@ export async function acquireDockerSlotLock(
   const pollMs = Math.max(10, deps?.pollIntervalMs ?? DEFAULT_SLOT_POLL_MS);
   const payload = JSON.stringify({
     pid: process.pid,
+    owner_token: randomBytes(8).toString('hex'),
     project_path: resolvedPath,
     stage,
     acquired_at_utc: new Date().toISOString(),
@@ -350,10 +392,19 @@ export function parseRestartingContainers(rawOutput: string): CrashLoopContainer
   return result;
 }
 
+function resolveCanonicalPathSafe(rawPath: string): string {
+  const resolved = path.resolve(rawPath);
+  try {
+    return fs.realpathSync(resolved);
+  } catch {
+    return resolved;
+  }
+}
+
 export function isWorkspaceScopedContainer(workingDir: string, resolvedPath: string): boolean {
   if (!workingDir || workingDir === '<no value>') return false;
-  const normWork = path.resolve(workingDir);
-  const normRoot = path.resolve(resolvedPath);
+  const normWork = resolveCanonicalPathSafe(workingDir);
+  const normRoot = resolveCanonicalPathSafe(resolvedPath);
   return normWork === normRoot || normWork.startsWith(`${normRoot}${path.sep}`);
 }
 
@@ -363,11 +414,11 @@ function stopWorkspaceCrashLoopContainer(
 ): boolean {
   try {
     execSyncFn(DOCKER_BINARY, ['update', '--restart=no', container.id], {
-      timeout: CRASHLOOP_PROBE_TIMEOUT_MS,
+      timeout: CRASHLOOP_STOP_TIMEOUT_MS,
       stdio: 'ignore',
     });
     execSyncFn(DOCKER_BINARY, ['rm', '-fv', container.id], {
-      timeout: CRASHLOOP_PROBE_TIMEOUT_MS,
+      timeout: CRASHLOOP_STOP_TIMEOUT_MS,
       stdio: 'ignore',
     });
     return true;
@@ -398,6 +449,24 @@ function listRestartingContainers(execSyncFn: typeof execFileSync): CrashLoopCon
   }
 }
 
+function formatCrashLoopBlockResult(
+  workspaceFailed: readonly CrashLoopContainerInfo[],
+  foreign: readonly CrashLoopContainerInfo[],
+  notes: string[]
+): PreFlightGuardResult {
+  const blockedItems = foreign.length > 0 ? foreign : workspaceFailed;
+  const ids = blockedItems.map((c) => c.id).join(' ');
+  const details = blockedItems.map((c) => `${c.name}(${c.id}:${c.image})`).join(', ');
+  const summary =
+    foreign.length > 0
+      ? `Pre-flight bloqueado por contenedores externos en CrashLoop (${details}). ` +
+        `No se destruyen contenedores ajenos automáticamente; detén el bucle primero con: ` +
+        `docker update --restart=no ${ids} && docker rm -fv ${ids}`
+      : `Pre-flight bloqueado: no se pudo detener contenedor del workspace en CrashLoop (${details}). ` +
+        `Detén manualmente el bucle con: docker update --restart=no ${ids} && docker rm -fv ${ids}`;
+  return { blocked: true, exitCode: EXIT_TEMPFAIL, notes, summary };
+}
+
 export function inspectAndRemediateCrashLoops(
   resolvedPath: string,
   deps?: DockerGuardrailDeps
@@ -408,34 +477,24 @@ export function inspectAndRemediateCrashLoops(
 
   const notes: string[] = [];
   const foreign: CrashLoopContainerInfo[] = [];
+  const workspaceFailed: CrashLoopContainerInfo[] = [];
 
   for (const item of containers) {
-    if (isWorkspaceScopedContainer(item.workingDir, resolvedPath)) {
-      const stopped = stopWorkspaceCrashLoopContainer(item, execSyncFn);
-      if (stopped) {
-        notes.push(
-          `[QA-DOCKER-LOOP-01] Auto-detenido contenedor en CrashLoop del workspace: ${item.name} (${item.id}).`
-        );
-      } else {
-        foreign.push(item);
-      }
-    } else {
+    if (!isWorkspaceScopedContainer(item.workingDir, resolvedPath)) {
       foreign.push(item);
+      continue;
+    }
+    if (stopWorkspaceCrashLoopContainer(item, execSyncFn)) {
+      notes.push(
+        `[QA-DOCKER-LOOP-01] Auto-detenido contenedor en CrashLoop del workspace: ${item.name} (${item.id}).`
+      );
+    } else {
+      workspaceFailed.push(item);
     }
   }
 
-  if (foreign.length > 0) {
-    const ids = foreign.map((c) => c.id).join(' ');
-    const details = foreign.map((c) => `${c.name}(${c.id}:${c.image})`).join(', ');
-    return {
-      blocked: true,
-      exitCode: EXIT_TEMPFAIL,
-      notes,
-      summary:
-        `Pre-flight bloqueado por contenedores externos en CrashLoop (${details}). ` +
-        `No se destruyen contenedores ajenos automáticamente; detén el bucle primero con: ` +
-        `docker update --restart=no ${ids} && docker rm -fv ${ids}`,
-    };
+  if (foreign.length > 0 || workspaceFailed.length > 0) {
+    return formatCrashLoopBlockResult(workspaceFailed, foreign, notes);
   }
   return { blocked: false, exitCode: 0, notes };
 }
@@ -444,6 +503,9 @@ export function runPreFlightDockerGuards(
   resolvedPath: string,
   deps?: DockerGuardrailDeps
 ): PreFlightGuardResult {
+  if (deps?.enabled === false) {
+    return { blocked: false, exitCode: 0, notes: [] };
+  }
   const crashLoop = inspectAndRemediateCrashLoops(resolvedPath, deps);
   if (crashLoop.blocked) return crashLoop;
 

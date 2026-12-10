@@ -507,5 +507,128 @@ src/Services/PaymentService.php:54:Call to an undefined method PaymentService::p
       expect(multiLinterIssues.some((i) => i.rule === 'shellcheck-SC2006')).toBe(true);
       expect(multiLinterIssues.some((i) => Boolean(i.rule?.includes('boot')))).toBe(false);
     });
+
+    it('soporta stdout reales de stage=unit en 6 stacks (B-002) y evidencia de migración Wave 3 (B-006)', () => {
+      // .NET xUnit + Coverage: %.2f%% y resumen .NET 10
+      const dotnetRes = parseQaOutput(
+        'Passed!  - Failed:     0, Passed:    12, Skipped:     0, Total:    12\n✔ Coverage: 96.50% (>= 95%)',
+        '',
+        'unit',
+        { exitCode: 0 }
+      );
+      expect(dotnetRes.status).toBe('PASSED');
+      expect(dotnetRes.tests_detected).toBe(12);
+      expect(dotnetRes.coverage.percent).toBe(96.5);
+
+      const dotnet10Res = parseQaOutput(
+        'Test summary: total: 9, failed: 0, succeeded: 9, skipped: 0\n✔ Coverage: 97.00% (>= 95%)',
+        '',
+        'unit',
+        { exitCode: 0 }
+      );
+      expect(dotnet10Res.status).toBe('PASSED');
+      expect(dotnet10Res.tests_detected).toBe(9);
+
+      // Java Maven y Gradle sin --info (y Gradle NO-SOURCE -> SKIPPED)
+      const mavenRes = parseQaOutput(
+        '[INFO] Tests run: 14, Failures: 0, Errors: 0, Skipped: 0\n✔ Coverage: 97.10% (>= 95%)',
+        '',
+        'unit',
+        { exitCode: 0 }
+      );
+      expect(mavenRes.status).toBe('PASSED');
+      expect(mavenRes.tests_detected).toBe(14);
+
+      const gradleQuietRes = parseQaOutput(
+        '> Task :compileJava\n> Task :test\n> Task :jacocoTestReport\nBUILD SUCCESSFUL in 3s\n✔ Coverage: 96.20% (>= 95%)',
+        '',
+        'unit',
+        { exitCode: 0 }
+      );
+      expect(gradleQuietRes.status).toBe('PASSED');
+      expect(gradleQuietRes.tests_detected).toBeGreaterThan(0);
+
+      const gradleNoSourceRes = parseQaOutput(
+        '> Task :test NO-SOURCE\nBUILD SUCCESSFUL in 1s\n✔ Coverage: 96.20% (>= 95%)',
+        '',
+        'unit',
+        { exitCode: 0 }
+      );
+      expect(gradleNoSourceRes.status).toBe('SKIPPED');
+      expect(gradleNoSourceRes.tests_detected).toBe(0);
+
+      // Go multipaquete: debe tomar total: (statements) y no el primer paquete parcial
+      const goMultiRes = parseQaOutput(
+        [
+          'ok\texample.com/pkgA\t0.011s\tcoverage: 72.0% of statements',
+          'ok\texample.com/pkgB\t0.019s\tcoverage: 99.0% of statements',
+          'total:\t(statements)\t96.4%',
+        ].join('\n'),
+        '',
+        'unit',
+        { exitCode: 0 }
+      );
+      expect(goMultiRes.status).toBe('PASSED');
+      expect(goMultiRes.coverage.percent).toBeCloseTo(96.4, 2);
+
+      // Rust llvm-cov + Coverage: %.2f%%
+      const rustRes = parseQaOutput(
+        'test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured\n✔ Coverage: 97.50% (>= 95%)',
+        '',
+        'unit',
+        { exitCode: 0 }
+      );
+      expect(rustRes.status).toBe('PASSED');
+      expect(rustRes.tests_detected).toBe(15);
+
+      // Flutter lcov --summary
+      const flutterRes = parseQaOutput(
+        '00:02 +10: All tests passed!\n  lines......: 97.4% (38 of 39 lines)',
+        '',
+        'unit',
+        { exitCode: 0 }
+      );
+      expect(flutterRes.status).toBe('PASSED');
+      expect(flutterRes.coverage.percent).toBeCloseTo(97.4, 2);
+
+      // mobile-appium: node --test --experimental-test-coverage (3 columnas en minúsculas)
+      const nodeTestRes = parseQaOutput(
+        [
+          'ℹ tests 8',
+          'ℹ suites 2',
+          'ℹ pass 8',
+          'ℹ fail 0',
+          'ℹ all files                      |   96.88 |    95.45 |  100.00 |',
+        ].join('\n'),
+        '',
+        'unit',
+        { exitCode: 0 }
+      );
+      expect(nodeTestRes.status).toBe('PASSED');
+      expect(nodeTestRes.tests_detected).toBe(8);
+      expect(nodeTestRes.coverage.percent).toBeCloseTo(96.88, 2);
+
+      // B-006: MIGRATION_EVIDENCE_RE Wave 3
+      for (const migrationLog of [
+        'dotnet ef database update --no-build',
+        'Successfully applied 2 migrations via Flyway',
+        'Liquibase: Update has been successful.',
+        'goose: successfully migrated database to version 20260101',
+        'sqlx migrate run completed',
+        'Running diesel migration run',
+        'sqlc compile ok',
+      ]) {
+        const migRes = parseQaOutput(migrationLog, '', 'migration', { exitCode: 0 });
+        expect(migRes.status, `Evidencia migración falló para: ${migrationLog}`).toBe('PASSED');
+      }
+
+      // Edge cases: cargo-mutants 0/0, clippy/rustc headers con código y líneas vacías
+      const zeroMut = parseMutation('0 caught, 0 missed');
+      expect(zeroMut?.mutation_score).toBe(0);
+      const clippyRes = parseLinterAndComplexity(
+        'warning:   \nwarning[E0425]: cannot find value `x`\n --> src/lib.rs:12:5\n\nerror[E0001]: bad\n --> src/main.rs:3:1\n'
+      );
+      expect(clippyRes.length).toBeGreaterThanOrEqual(2);
+    });
   });
 });

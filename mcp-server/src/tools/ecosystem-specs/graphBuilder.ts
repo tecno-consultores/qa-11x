@@ -5,7 +5,10 @@ import { execFile } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { promisify } from 'node:util';
-import { acquireDockerSlotLock } from '../ephemeral-runner/dockerGuardrails.js';
+import {
+  acquireDockerSlotLock,
+  runPreFlightDockerGuards,
+} from '../ephemeral-runner/dockerGuardrails.js';
 import { reportDebugCatchError } from '../../utils/diagnosticFormatter.js';
 import { GRAPHIFY_DOCKER_IMAGE } from '../blast-radius.js';
 import {
@@ -137,6 +140,9 @@ export function buildZeroFootprintDockerArgs(
     'none',
     '--security-opt=no-new-privileges:true',
     '--cap-drop=ALL',
+    '--memory=2g',
+    '--cpus=2.0',
+    '--pids-limit=256',
     '-u',
     `${uid}:${gid}`,
     '-e',
@@ -163,6 +169,13 @@ export async function runZeroFootprintGraphifyDocker(
   if (input.signal?.aborted) {
     return { ok: false, error: 'Construcción de grafo AST cancelada por AbortSignal.' };
   }
+  const preFlight = runPreFlightDockerGuards(input.projectAbsPath, input.guardrails);
+  if (preFlight.blocked) {
+    return {
+      ok: false,
+      error: preFlight.summary ?? 'Pre-flight Docker guardrail bloqueó construcción de grafo AST.',
+    };
+  }
   fs.mkdirSync(input.graphOutAbsDir, { recursive: true });
   const dockerArgs = buildZeroFootprintDockerArgs(
     input.projectAbsPath,
@@ -175,6 +188,7 @@ export async function runZeroFootprintGraphifyDocker(
     stage: 'ecosystem-graphify',
     timeoutMs: 180_000,
     ...(input.signal ? { signal: input.signal } : {}),
+    ...(input.guardrails ? { deps: input.guardrails } : {}),
   });
   if (!slotLock) {
     return {

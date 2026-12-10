@@ -30,7 +30,7 @@ qa-unit:
 		-v "$(PROJECT_DIR):/app:rw" -w /app $(PYTHON_QA_IMAGE) sh -c "\
 		pytest -o cache_dir=/tmp/pytest-cache -o asyncio_default_fixture_loop_scope=function \
 		-W \"ignore::DeprecationWarning\" -W \"ignore::SyntaxWarning\" --import-mode=importlib \
-		--cov=. --cov-branch --cov-fail-under=95 --cov-report=term-missing --cov-report=xml:coverage.xml \
+		--cov=_llm_judge --cov=golden_from_traces --cov=rag --cov=voice-realtime --cov=multimodal-ocr --cov-branch --cov-fail-under=95 --cov-report=term-missing --cov-report=xml:coverage.xml \
 		rag/test_rag_faithfulness.py voice-realtime/test_voice_websocket_latency.py multimodal-ocr/test_pdf_table_fidelity.py tests/test_golden_from_traces.py"
 
 qa-offline: qa-unit
@@ -41,7 +41,7 @@ qa-ci: qa-lint qa-unit
 	@echo "✅ [11X] Suite Offline AI-Evals (lint + contratos >= 95%) certificada."
 
 certify:
-	@[ -x ./.agents/scripts/certify_task_completion.sh ] && ./.agents/scripts/certify_task_completion.sh || echo "⚠️ [SKIPPED] certify_task_completion.sh no instalado."
+	@if [ -x ./.agents/scripts/certify_task_completion.sh ]; then ./.agents/scripts/certify_task_completion.sh; else echo "⚠️ [SKIPPED] certify_task_completion.sh no instalado."; fi
 
 audit-llm:
 	@if [ -z "$${OPENAI_API_KEY:-}$${GEMINI_API_KEY:-}$${ANTHROPIC_API_KEY:-}$${OLLAMA_BASE_URL:-}$${OPENAI_API_BASE:-}" ]; then \

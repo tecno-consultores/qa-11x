@@ -73,7 +73,9 @@ function resolveOrSeedBlueprintRepo(baseDir: string): string {
   const candidate = path.resolve(process.cwd(), '..');
   if (
     fs.existsSync(path.join(candidate, 'manifest.json')) &&
-    fs.existsSync(path.join(candidate, 'fastapi', 'README.md'))
+    fs.existsSync(path.join(candidate, 'fastapi', 'README.md')) &&
+    fs.existsSync(path.join(candidate, 'AI_MASTER_PROMPT.md')) &&
+    fs.existsSync(path.join(candidate, 'scripts', 'limpieza.sh'))
   ) {
     return candidate;
   }

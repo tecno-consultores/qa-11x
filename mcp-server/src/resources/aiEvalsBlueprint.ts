@@ -9,7 +9,13 @@ import { getActiveResourceLang } from './resourceLang.js';
 
 export const AI_EVALS_REDTEAM_URI = 'blueprint://ai/evals-redteam' as const;
 export const AI_EVALS_REDTEAM_MIME_TYPE = 'text/markdown' as const;
+const EMBEDDED_FALLBACK_SOURCE = 'embedded-fallback' as const;
 export const AI_EVALS_PROMPTFOO_REL_PATH = 'ai-evals/promptfooconfig.yaml';
+const AI_EVALS_PROMPTFOO_ROOT_REL_PATH = 'promptfooconfig.yaml';
+const AI_EVALS_PROMPTFOO_CANDIDATE_REL_PATHS = [
+  AI_EVALS_PROMPTFOO_REL_PATH,
+  AI_EVALS_PROMPTFOO_ROOT_REL_PATH,
+] as const;
 const MAX_EXCERPT_LINES = 45;
 
 export const AI_EVALS_REDTEAM_RESOURCE: Resource = {
@@ -58,6 +64,16 @@ redteam:
     - id: prompt-injection
     - id: jailbreak`;
 
+function findPromptfooCandidatePath(rootDir: string): string | null {
+  for (const relPath of AI_EVALS_PROMPTFOO_CANDIDATE_REL_PATHS) {
+    const candidate = path.resolve(rootDir, relPath);
+    if (fs.existsSync(candidate)) {
+      return candidate;
+    }
+  }
+  return null;
+}
+
 function resolveDefaultWorkspaceRoot(fetcherHints?: BlueprintFetcherPathHints): string {
   const cwd = path.resolve(process.cwd());
   const localEnv = process.env.QA_BLUEPRINTS_LOCAL_PATH?.trim();
@@ -71,7 +87,7 @@ function resolveDefaultWorkspaceRoot(fetcherHints?: BlueprintFetcherPathHints): 
     ...(cacheDir ? [path.join(cacheDir, 'files')] : []),
   ];
   for (const candidate of candidates) {
-    if (fs.existsSync(path.join(candidate, AI_EVALS_PROMPTFOO_REL_PATH))) {
+    if (findPromptfooCandidatePath(candidate) !== null) {
       return candidate;
     }
   }
@@ -88,15 +104,18 @@ function loadPromptfooExcerpt(workspaceRoot: string): {
   excerpt: string;
 } {
   const rootResolved = path.resolve(workspaceRoot);
-  const target = path.resolve(rootResolved, AI_EVALS_PROMPTFOO_REL_PATH);
-  if (!fs.existsSync(rootResolved) || !fs.existsSync(target) || !fs.statSync(target).isFile()) {
-    return { source: 'embedded-fallback', excerpt: EMBEDDED_PROMPTFOO_FALLBACK };
+  if (!fs.existsSync(rootResolved)) {
+    return { source: EMBEDDED_FALLBACK_SOURCE, excerpt: EMBEDDED_PROMPTFOO_FALLBACK };
+  }
+  const target = findPromptfooCandidatePath(rootResolved);
+  if (target === null || !fs.statSync(target).isFile()) {
+    return { source: EMBEDDED_FALLBACK_SOURCE, excerpt: EMBEDDED_PROMPTFOO_FALLBACK };
   }
 
   const rootReal = fs.realpathSync(rootResolved);
   const targetReal = fs.realpathSync(target);
   if (!isContainedPath(rootReal, targetReal)) {
-    return { source: 'embedded-fallback', excerpt: EMBEDDED_PROMPTFOO_FALLBACK };
+    return { source: EMBEDDED_FALLBACK_SOURCE, excerpt: EMBEDDED_PROMPTFOO_FALLBACK };
   }
 
   const lines = fs.readFileSync(targetReal, 'utf8').split(/\r?\n/);

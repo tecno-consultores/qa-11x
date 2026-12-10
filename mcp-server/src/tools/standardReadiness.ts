@@ -466,7 +466,7 @@ function buildDynamicVerificationPillars(snap: ReadinessSnapshot): StandardReadi
       min_tier: TIER_STANDARD,
       missing_items: [`Validar herramientas especializadas para: ${activeSpecialized.join(', ')}`],
       remediation:
-        'Según stack: audit_vibe_prototype (vibe-rescue), evaluate_agent_trajectory + run_llm_red_team (ai-evals), qa-mobile (mobile-appium), Playwright/axe-core + UI-11X-03 (vue3/react-frontend).',
+        'Según stack: audit_vibe_prototype (vibe-rescue), evaluate_agent_trajectory + run_llm_red_team (ai-evals), make qa-unit / make qa-e2e (mobile-appium), Playwright/axe-core + UI-11X-03 (vue3/react-frontend).',
     });
   }
   return pillars;

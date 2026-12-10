@@ -11,23 +11,23 @@ PROJECT_DIR ?= $(CURDIR)
 QA_UID ?= $(shell id -u)
 QA_GID ?= $(shell id -g)
 QA_OFFLINE ?= 0
-PNPM_INSTALL_CMD = if [ -f pnpm-lock.yaml ]; then pnpm install --frozen-lockfile $$([ "$${QA_OFFLINE:-0}" = "1" ] && printf -- "--offline" || printf -- "--prefer-offline") --silent; else pnpm install --silent; fi
+PNPM_INSTALL_CMD = if [ -f pnpm-lock.yaml ]; then case $${QA_OFFLINE:-0} in 1|true) pnpm install --frozen-lockfile --offline --silent;; *) pnpm install --frozen-lockfile --prefer-offline --silent;; esac; else case $${QA_OFFLINE:-0} in 1|true) echo QA_OFFLINE=1: pnpm-lock.yaml ausente en modo offline >&2; exit 1;; *) pnpm install --silent;; esac; fi
 export QA_UID QA_GID QA_OFFLINE
 
 qa-lint:
 	@echo "🔍 [11X] Verificando secretos, TypeScript estricto, auditoria de dependencias y linter Mobile/Appium..."
 	@[ ! -x ./scripts/verificar-secretos.sh ] || ./scripts/verificar-secretos.sh
-	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$${QA_OFFLINE:-0}" $(SERVICE_NAME) bash -c 'set -e; npm_config_yes=true node --version >/dev/null; tsc --strict --noImplicitAny --noUnusedLocals --noUnusedParameters --noImplicitReturns --erasableSyntaxOnly --allowImportingTsExtensions --target ES2023 --module NodeNext --moduleResolution NodeNext --typeRoots /opt/qa11x/node_modules/@types --types node --noEmit wdio.conf.ts tests/screenplay/MobileActor.ts tests/mobile_screenplay.spec.ts tests/e2e/mobile_app_smoke.spec.ts; if [ -f pnpm-lock.yaml ] && [ "$${QA_OFFLINE:-0}" != "1" ]; then pnpm run audit:deps; else echo "⚠️ [SKIPPED] pnpm run audit:deps omitido (requiere pnpm-lock.yaml y conectividad de registro)."; fi; if [ -x ./node_modules/.bin/eslint ]; then pnpm run format:check && pnpm run lint; else echo "⚠️ [SKIPPED] eslint/prettier omitidos (instala devDependencies en proyecto consumidor o ejecuta eslint del monorepo)."; fi'
+	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) bash -euo pipefail -c 'npm_config_yes=true node --version >/dev/null; tsc --strict --noImplicitAny --noUnusedLocals --noUnusedParameters --noImplicitReturns --erasableSyntaxOnly --allowImportingTsExtensions --target ES2023 --module NodeNext --moduleResolution NodeNext --typeRoots /opt/qa11x/node_modules/@types --types node --noEmit wdio.conf.ts tests/screenplay/MobileActor.ts tests/mobile_screenplay.spec.ts tests/e2e/mobile_app_smoke.spec.ts; case $${QA_OFFLINE:-0} in 1|true) echo "⚠️ [SKIPPED] pnpm run audit:deps omitido (modo offline).";; *) if [ -f pnpm-lock.yaml ]; then pnpm run audit:deps; else echo "⚠️ [SKIPPED] pnpm run audit:deps omitido (requiere pnpm-lock.yaml)."; fi;; esac; if [ -x ./node_modules/.bin/eslint ]; then pnpm run format:check && pnpm run lint; else echo "⚠️ [SKIPPED] eslint/prettier omitidos (instala devDependencies en proyecto consumidor o ejecuta eslint del monorepo)."; fi'
 
 qa-unit:
 	@echo "🧪 [11X] Ejecutando contrato Screenplay Mobile (>= 95% líneas / >= 95% ramas) + Stub W3C WebDriver..."
 	@mkdir -p "$(PROJECT_DIR)/coverage"
-	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" $(SERVICE_NAME) bash -c "mkdir -p coverage && node --test --experimental-test-coverage --test-coverage-lines=95 --test-coverage-branches=95 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage/lcov.info tests/mobile_screenplay.spec.ts"
+	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" $(SERVICE_NAME) bash -euo pipefail -c 'mkdir -p coverage && mapfile -d "" unit_files < <(find tests -maxdepth 2 -type f \( -name "*.unit.ts" -o -name "*.spec.ts" \) ! -path "tests/e2e/*" -print0 | sort -z) && [ "$${#unit_files[@]}" -gt 0 ] && node --test --experimental-test-coverage --test-coverage-lines=95 --test-coverage-branches=95 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage/lcov.info "$${unit_files[@]}"'
 
 qa-sbom:
 	@echo "📦 [11X] Generando SBOM CycloneDX (Mobile Appium)..."
 	@mkdir -p "$(PROJECT_DIR)/reports"
-	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$${QA_OFFLINE:-0}" $(SERVICE_NAME) bash -c 'if [ -f package-lock.json ] || [ -f npm-shrinkwrap.json ]; then /opt/qa11x/node_modules/.bin/cyclonedx-npm --output-file reports/sbom-mobile.cdx.json; elif [ -d node_modules ]; then /opt/qa11x/node_modules/.bin/cyclonedx-npm --ignore-npm-errors --output-file reports/sbom-mobile.cdx.json; elif [ -f pnpm-lock.yaml ] && [ "$${QA_OFFLINE:-0}" != "1" ]; then pnpm install --frozen-lockfile --silent && /opt/qa11x/node_modules/.bin/cyclonedx-npm --ignore-npm-errors --output-file reports/sbom-mobile.cdx.json; else echo "⚠️ [INFO] Sin lockfile/node_modules del consumidor; exportando SBOM base de sinfallas/base-mobile-appium:26." && cp /opt/qa11x/sbom.cdx.json reports/sbom-mobile.cdx.json; fi'
+	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) bash -euo pipefail -c 'if [ -f package-lock.json ] || [ -f npm-shrinkwrap.json ]; then /opt/qa11x/node_modules/.bin/cyclonedx-npm --output-file reports/sbom-mobile.cdx.json; elif [ -d node_modules ]; then /opt/qa11x/node_modules/.bin/cyclonedx-npm --ignore-npm-errors --output-file reports/sbom-mobile.cdx.json; elif [ -f pnpm-lock.yaml ]; then case $${QA_OFFLINE:-0} in 1|true) echo "❌ [QA_OFFLINE=1] node_modules ausente en modo offline." >&2; exit 1;; *) pnpm install --frozen-lockfile --silent && /opt/qa11x/node_modules/.bin/cyclonedx-npm --ignore-npm-errors --output-file reports/sbom-mobile.cdx.json;; esac; else echo "⚠️ [INFO] Sin lockfile/node_modules del consumidor; exportando SBOM base de sinfallas/base-mobile-appium:26." && cp /opt/qa11x/sbom.cdx.json reports/sbom-mobile.cdx.json; fi'
 
 qa-drivers:
 	@echo "📱 [11X] Auditando OpenJDK 21, Android ADB y drivers Appium 3 instalados..."
@@ -47,7 +47,7 @@ qa-ci: qa-lint qa-unit
 	@echo "✅ [11X] Paridad Pre-Push 1:1 con CI (lint + unit Mobile) certificada."
 
 certify:
-	@[ -x ./.agents/scripts/certify_task_completion.sh ] && ./.agents/scripts/certify_task_completion.sh || echo "⚠️ [SKIPPED] certify_task_completion.sh no instalado."
+	@if [ -x ./.agents/scripts/certify_task_completion.sh ]; then ./.agents/scripts/certify_task_completion.sh; else echo "⚠️ [SKIPPED] certify_task_completion.sh no instalado."; fi
 
 qa-all: qa-lint qa-drivers qa-unit
 	@echo "✅ [11X] Pipeline QA Mobile Appium completado en contenedor efímero."

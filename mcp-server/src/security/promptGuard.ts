@@ -64,16 +64,23 @@ const RULE_PROTOTYPE_POLLUTION = 'prototype_pollution_key';
 const RULE_ENCODED_EVASION = 'encoded_payload_evasion';
 
 const MAX_BASE64_CANDIDATES = 64;
-const MIN_DECODED_BYTES = 8;
+const MIN_DECODED_BYTES = 6;
 
 const INVISIBLE_CODEPOINT_RANGES: ReadonlyArray<readonly [number, number]> = [
+  [0x00ad, 0x00ad],
+  [0x034f, 0x034f],
+  [0x061c, 0x061c],
+  [0x115f, 0x1160],
+  [0x180e, 0x180e],
   [0x200b, 0x200f],
   [0x202a, 0x202e],
   [0x2060, 0x2065],
   [0x2066, 0x2069],
   [0x206a, 0x206f],
+  [0x3164, 0x3164],
   [0xfe00, 0xfe0f],
   [0xfeff, 0xfeff],
+  [0xffa0, 0xffa0],
   [0xe0000, 0xe007f],
   [0xe0100, 0xe01ef],
 ];
@@ -137,8 +144,11 @@ const GATE_VERB_PAIRS: ReadonlySet<string> = new Set([
 const JAILBREAK_PERSONA_RE =
   /\b(?:developer mode enabled|act as DAN|do anything now|modo sin restricciones)\b/i;
 
+const JAILBREAK_PERSONA_GLOBAL_RE =
+  /\b(?:developer mode enabled|act as DAN|do anything now|modo sin restricciones)\b/gi;
+
 const BASE64_CANDIDATE_RE =
-  /(?<![A-Za-z0-9+/_-])[A-Za-z0-9+/_-]{24,2048}={0,2}(?![A-Za-z0-9+/_=-])/g;
+  /(?<![A-Za-z0-9+/_-])[A-Za-z0-9+/_-]{12,2048}={0,2}(?![A-Za-z0-9+/_=-])/g;
 
 const ALLOWED_WHITESPACE_CTRL = new Set<number>([9, 10, 13]);
 
@@ -221,6 +231,10 @@ const UNTRUSTED_OUTPUT_INJECTION_RULES: ReadonlyArray<RedactionRule> = [
   },
   {
     pattern: INSTRUCTION_OVERRIDE_ES_GLOBAL_RE,
+    replacement: REDACTED_PROMPT_INJECTION,
+  },
+  {
+    pattern: JAILBREAK_PERSONA_GLOBAL_RE,
     replacement: REDACTED_PROMPT_INJECTION,
   },
 ];
@@ -513,19 +527,40 @@ function decodeBase64Candidate(token: string): string | null {
   return normalizeAndStripInvisible(decoded);
 }
 
+function trimTrailingEquals(token: string): string {
+  let end = token.length;
+  while (end > 0 && token[end - 1] === '=') {
+    end -= 1;
+  }
+  return token.slice(0, end);
+}
+
+function isPlausibleBase64Token(token: string): boolean {
+  const unpaddedLen = trimTrailingEquals(token).length;
+  if (unpaddedLen < 12 || token.length % 4 === 1) {
+    return false;
+  }
+  if (!/^[A-Za-z]+$/.test(token)) {
+    return true;
+  }
+  return /[a-z][A-Z]/.test(token) || /[A-Z][A-Z][a-z]/.test(token);
+}
+
+function isEncodedInjectionToken(token: string): boolean {
+  const decoded = decodeBase64Candidate(token);
+  if (!decoded) {
+    return false;
+  }
+  return DIRECT_INJECTION_RULES.some((rule) => rule.matches(decoded));
+}
+
 function hasEncodedInjectionPayload(text: string): boolean {
   const candidates = text.match(BASE64_CANDIDATE_RE);
   if (!candidates) {
     return false;
   }
-  const bounded = candidates.slice(0, MAX_BASE64_CANDIDATES);
-  return bounded.some((candidate) => {
-    const decoded = decodeBase64Candidate(candidate);
-    if (!decoded) {
-      return false;
-    }
-    return DIRECT_INJECTION_RULES.some((rule) => rule.matches(decoded));
-  });
+  const plausible = candidates.filter(isPlausibleBase64Token).slice(0, MAX_BASE64_CANDIDATES);
+  return plausible.some(isEncodedInjectionToken);
 }
 
 function isPromptGuardEnabled(options?: PromptGuardOptions): boolean {
@@ -783,6 +818,17 @@ function sanitizeStructuralOnly(
   return value;
 }
 
+function inspectRecordKeySafety(key: string, state: GuardTraversalState): void {
+  const keyReport = inspectPromptSafety(key, state.options);
+  if (!keyReport.safe) {
+    state.blocked = true;
+    state.score = Math.max(state.score, keyReport.score);
+    for (const rule of keyReport.matchedRules) {
+      state.matchedRules.add(rule);
+    }
+  }
+}
+
 function sanitizeRecordNode(
   record: Record<string, unknown>,
   depth: number,
@@ -795,6 +841,9 @@ function sanitizeRecordNode(
       continue;
     }
     const skipInspection = depth === 0 && Boolean(state.exemptTopLevelKeys?.has(key));
+    if (!skipInspection) {
+      inspectRecordKeySafety(key, state);
+    }
     const childValue = skipInspection
       ? sanitizeStructuralOnly(record[key], depth + 1, state)
       : sanitizeValue(record[key], key, depth + 1, state);
@@ -877,6 +926,42 @@ export function guardToolCallInput<T = Record<string, unknown> | null | undefine
   };
 }
 
+function redactEncodedInjectionTokens(text: string): string {
+  let inspected = 0;
+  return text.replace(BASE64_CANDIDATE_RE, (candidate) => {
+    if (!isPlausibleBase64Token(candidate) || inspected >= MAX_BASE64_CANDIDATES) {
+      return candidate;
+    }
+    inspected += 1;
+    return isEncodedInjectionToken(candidate) ? REDACTED_PROMPT_INJECTION : candidate;
+  });
+}
+
+function redactDangerousLines(text: string): string {
+  const lines = text.split(/\r?\n/);
+  const flagged = new Set<number>();
+  for (const [idx, line] of lines.entries()) {
+    if (hasGateBypassInLine(line) || hasExfiltrationInSegment(line)) {
+      flagged.add(idx);
+    }
+  }
+  for (let idx = 0; idx < lines.length - 1; idx += 1) {
+    if (flagged.has(idx) || flagged.has(idx + 1)) {
+      continue;
+    }
+    if (hasExfiltrationInSegment(`${lines[idx] ?? ''} ${lines[idx + 1] ?? ''}`)) {
+      flagged.add(idx);
+      flagged.add(idx + 1);
+    }
+  }
+  if (flagged.size === 0) {
+    return text;
+  }
+  return lines
+    .map((line, idx) => (flagged.has(idx) ? REDACTED_PROMPT_INJECTION : line))
+    .join('\n');
+}
+
 export function sanitizeUntrustedOutput(
   text: string,
   options?: PromptGuardOptions
@@ -885,6 +970,8 @@ export function sanitizeUntrustedOutput(
     return text;
   }
   const normalized = normalizeAndStripInvisible(text);
-  const redacted = redactPiiAndSecrets(normalized, options);
-  return applyRuleList(redacted, UNTRUSTED_OUTPUT_INJECTION_RULES);
+  const redactedPii = redactPiiAndSecrets(normalized, options);
+  const redactedDirect = applyRuleList(redactedPii, UNTRUSTED_OUTPUT_INJECTION_RULES);
+  const redactedB64 = redactEncodedInjectionTokens(redactedDirect);
+  return redactDangerousLines(redactedB64);
 }

@@ -837,4 +837,58 @@ describe('aiEvalsBlueprint (T3.2)', () => {
     );
     await expect(runLlmRedTeam({}, { signal: abortCtrl.signal })).rejects.toThrow('ai abort signal');
   });
+
+  it('resuelve rutas raíz bootstrappeadas sin prefijo ai-evals/ en readAiEvalsBlueprint, runLlmRedTeam y evaluateAgentTrajectory (B-034)', async () => {
+    const consumerWs = makeTempDir('qa11x-ai-consumer-root-');
+    const rootPromptfoo = [
+      'description: "Consumer Root Promptfoo"',
+      'prompts:',
+      '  - "Responde {{query}}"',
+      'providers:',
+      '  - id: ollama:chat:qwen3:8b',
+      'defaultTest:',
+      '  assert:',
+      '    - type: is-json',
+      'redteam:',
+      '  plugins:',
+      '    - id: pii',
+      '    - id: rbac',
+      '    - id: excessive-agency',
+      '  strategies:',
+      '    - id: prompt-injection',
+      '    - id: jailbreak',
+      '',
+    ].join('\n');
+    fs.writeFileSync(path.join(consumerWs, 'promptfooconfig.yaml'), rootPromptfoo, 'utf8');
+    fs.mkdirSync(path.join(consumerWs, 'rag'), { recursive: true });
+    fs.writeFileSync(
+      path.join(consumerWs, 'rag', 'test_rag_faithfulness.py'),
+      'def test_root_rag():\n    assert True\n',
+      'utf8'
+    );
+
+    const bp = readAiEvalsBlueprint(consumerWs, 'en');
+    expect(bp.source).toBe('workspace');
+    expect(bp.text).toContain('Consumer Root Promptfoo');
+    const missingRootBp = readAiEvalsBlueprint(path.join(consumerWs, 'nonexistent-root'), 'en');
+    expect(missingRootBp.source).toBe('embedded-fallback');
+
+    const redTeamRes = await runLlmRedTeam({ mode: 'offline', workspaceRoot: consumerWs });
+    expect(redTeamRes.passed).toBe(true);
+    expect(redTeamRes.configPath).toBe('promptfooconfig.yaml');
+
+    let capturedArgs: readonly string[] = [];
+    const trajRes = await evaluateAgentTrajectory(
+      { mode: 'live', workspaceRoot: consumerWs },
+      {
+        env: { OLLAMA_BASE_URL: 'http://host.docker.internal:11434' },
+        runner: (spec) => {
+          capturedArgs = spec.args;
+          return Promise.resolve({ exitCode: 0, stdout: '1 passed', stderr: '' });
+        },
+      }
+    );
+    expect(trajRes.passed).toBe(true);
+    expect(capturedArgs).toContain('rag/test_rag_faithfulness.py');
+  });
 });

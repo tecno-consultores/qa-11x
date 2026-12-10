@@ -18,6 +18,8 @@ Plantilla corporativa QA-11X para backends **C# / .NET 10 (LTS) y .NET 11 (STS)*
 - `Directory.Build.props.example` — Exige `<TreatWarningsAsErrors>true</TreatWarningsAsErrors>`, `<Nullable>enable</Nullable>`, `<AnalysisLevel>latest-all</AnalysisLevel>` y `<RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>`.
 - `.editorconfig.example` — Eleva los analizadores Roslyn de seguridad del SDK (`CA2100`, `CA3001`, `SYSLIB0011`, `CA5350`, `CA5351`, `CA5394`, `CA1502`) a error de compilación.
 - `stryker-config.json.example` — Mutación segura en contenedor (`concurrency: 1`, `break: 80`).
+- `gitignore.example` — Reglas canónicas `.gitignore` para salidas .NET, cobertura/SBOM y las 13 entradas `.agents/` de `thin_repo_governance`.
+- `initdb/01-init-rls-role.sql.example` — Aprovisionamiento idempotente PostgreSQL 17 del rol `app_runtime_user` (`NOBYPASSRLS`, `REVOKE ALL ON SCHEMA public FROM PUBLIC`).
 - `limpieza.sh` — Limpieza en 3 niveles con recuperación de UID mediante Alpine efímero.
 
 ## Inicio Rápido
@@ -27,5 +29,7 @@ cp Makefile.example Makefile
 cp Directory.Build.props.example Directory.Build.props
 cp .editorconfig.example .editorconfig
 cp stryker-config.json.example stryker-config.json
+cp gitignore.example .gitignore
+mkdir -p initdb && cp initdb/01-init-rls-role.sql.example initdb/01-init-rls-role.sql
 make qa-ci
 ```

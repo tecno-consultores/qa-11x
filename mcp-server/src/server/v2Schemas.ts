@@ -4,7 +4,8 @@
 import { z } from 'zod';
 
 const LIVE_TIMEOUT_MSG = 'Live mode requires timeoutMs >= 180000 ms.';
-const LIVE_TIMEOUT_DESC = 'Timeout in milliseconds for live mode (>= 180000).';
+const LIVE_TIMEOUT_MAX_MSG = 'Live mode requires timeoutMs <= 600000 ms.';
+const LIVE_TIMEOUT_DESC = 'Timeout in milliseconds for live mode (180000..600000).';
 const WORKSPACE_CONTAINMENT_DESC = 'Workspace root directory for path containment checks.';
 
 export const ValidateCalmInputSchema = z
@@ -23,7 +24,7 @@ export const ValidateCalmInputSchema = z
       .enum(['auto', 'generic', 'qa-11x-self'])
       .optional()
       .describe(
-        "Validation profile: 'auto' (default), 'generic' (any consumer CALM model), or 'qa-11x-self' (upstream QA-11X 6-node/5-edge/7-control governance)."
+        "Validation profile: 'auto' (default: detects 'qa-11x-self' in upstream repo, 'generic' in consumer repos), 'generic' (any consumer CALM model), or 'qa-11x-self' (upstream QA-11X 6-node/5-edge/7-control governance)."
       ),
   })
   .strict();
@@ -170,7 +171,12 @@ export const EvaluateTrajectoryInputSchema = z
       .boolean()
       .optional()
       .describe('Require prior AST blast-radius inspection before file edits (default true).'),
-    timeoutMs: z.number().min(180_000, LIVE_TIMEOUT_MSG).optional().describe(LIVE_TIMEOUT_DESC),
+    timeoutMs: z
+      .number()
+      .min(180_000, LIVE_TIMEOUT_MSG)
+      .max(600_000, LIVE_TIMEOUT_MAX_MSG)
+      .optional()
+      .describe(LIVE_TIMEOUT_DESC),
   })
   .strict();
 
@@ -185,7 +191,12 @@ export const RunLlmRedTeamInputSchema = z
       .string()
       .optional()
       .describe('Relative path to Promptfoo YAML config (default ai-evals/promptfooconfig.yaml).'),
-    timeoutMs: z.number().min(180_000, LIVE_TIMEOUT_MSG).optional().describe(LIVE_TIMEOUT_DESC),
+    timeoutMs: z
+      .number()
+      .min(180_000, LIVE_TIMEOUT_MSG)
+      .max(600_000, LIVE_TIMEOUT_MAX_MSG)
+      .optional()
+      .describe(LIVE_TIMEOUT_DESC),
   })
   .strict();
 

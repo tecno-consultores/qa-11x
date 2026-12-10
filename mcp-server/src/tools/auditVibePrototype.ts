@@ -30,6 +30,7 @@ export const VIBE_VERDICT_READY = 'ENTERPRISE_READY' as const;
 export const VIBE_VERDICT_RESCUE = 'RESCUE_REQUIRED' as const;
 
 export const RLS_TEMPLATE_REL_PATH = 'vibe-rescue/templates/rls_hardening.sql' as const;
+const RLS_TEMPLATE_ROOT_REL_PATH = 'templates/rls_hardening.sql' as const;
 export const REDACTION_MARKER = '[REDACTED_SECRET]' as const;
 export const DEFAULT_MAX_LINES = 500;
 
@@ -1022,6 +1023,7 @@ function loadRlsTemplateContent(workspaceRoot: string, templatePath?: string): s
   const candidates = [
     ...(templatePath ? [path.resolve(templatePath)] : []),
     path.resolve(workspaceRoot, RLS_TEMPLATE_REL_PATH),
+    path.resolve(workspaceRoot, RLS_TEMPLATE_ROOT_REL_PATH),
     path.resolve(import.meta.dirname, '..', '..', '..', RLS_TEMPLATE_REL_PATH),
     `/${RLS_TEMPLATE_REL_PATH}`,
   ];

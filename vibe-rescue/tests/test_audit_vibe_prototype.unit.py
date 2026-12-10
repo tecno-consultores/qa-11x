@@ -7,6 +7,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import re
+import shutil
 import sys
 from pathlib import Path
 
@@ -110,10 +111,31 @@ def test_nominal_multistage_rls_and_self_audit_pass(
     out = capsys.readouterr().out.strip()
     assert "ENTERPRISE_READY" in out
 
-    self_report = auditor.audit_prototype(_VIBE_DIR)
+    toolkit_copy = tmp_path / "vibe_toolkit"
+    (toolkit_copy / "templates").mkdir(parents=True)
+    (toolkit_copy / "tests").mkdir(parents=True)
+    for rel_file in (
+        "audit_vibe_prototype.py",
+        "_vibe_rules.py",
+        "_vibe_v319_rules.py",
+        "templates/rls_hardening.sql",
+        "tests/test_audit_vibe_prototype.unit.py",
+    ):
+        shutil.copy2(_VIBE_DIR / rel_file, toolkit_copy / rel_file)
+
+    self_report = auditor.audit_prototype(toolkit_copy)
     assert self_report["verdict"] == "ENTERPRISE_READY"
     assert self_report["score"] == 100
     assert self_report["findings"] == []
+
+    # En un repo consumidor bootstrappeado con código legacy sucio en src/,
+    # la auto-auditoría aislada sigue en 100 mientras el repo completo falla.
+    (toolkit_copy / "src").mkdir()
+    (toolkit_copy / "src" / "legacy.ts").write_text(
+        "export const leaky: any = 1;\n", encoding="utf-8"
+    )
+    dirty_consumer_report = auditor.audit_prototype(toolkit_copy)
+    assert dirty_consumer_report["verdict"] == "RESCUE_REQUIRED"
 
 
 def _create_degraded_sql_and_docker(degraded: Path) -> None:

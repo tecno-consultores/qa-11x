@@ -16,6 +16,8 @@ Plantilla corporativa QA-11X para servicios **Java 21 (LTS) y Java 25 (LTS) / Sp
 - `docker-compose.qa.yml` — Compose endurecido no-root (`cap_drop: [ALL]`, `read_only: true`, cachés Maven `/m2/repository` y Gradle `/gradle/cache` aisladas por proyecto, `TZ=${TZ:-UTC}`).
 - `Makefile.example` — Autodetección Maven (`-o` offline) y Gradle (`--offline --no-daemon`) para `qa-lint` (Checkstyle, PMD, SpotBugs + FindSecBugs `-exitcode`), `qa-unit` (JUnit 5 + JaCoCo `>= 95%`), `qa-migration` (Flyway/Liquibase), `qa-integration`, `qa-mutation` (PITest `MSI >= 80%`), `qa-bdd`, `qa-dast`, `qa-load`, `qa-sbom`, `clean` (preserva `target/site/jacoco`, `target/pit-reports`, `target/karate-reports`, `build/reports`) y `down-caches`.
 - `checkstyle.xml.example` y `pmd-ruleset.xml.example` — Exigen `CyclomaticComplexity <= 5`, `CognitiveComplexity <= 15`, `ParameterNumber <= 4` y reglas de seguridad PMD.
+- `gitignore.example` — Reglas canónicas `.gitignore` para salidas Maven/Gradle, cobertura/SBOM y las 13 entradas `.agents/` de `thin_repo_governance`.
+- `initdb/01-init-rls-role.sql.example` — Aprovisionamiento idempotente PostgreSQL 17 del rol `app_runtime_user` (`NOBYPASSRLS`, `REVOKE ALL ON SCHEMA public FROM PUBLIC`).
 - `limpieza.sh` — Limpieza en 3 niveles preservando reportes humanos de cobertura/mutación/BDD por defecto.
 
 ## Inicio Rápido
@@ -24,5 +26,7 @@ Plantilla corporativa QA-11X para servicios **Java 21 (LTS) y Java 25 (LTS) / Sp
 cp Makefile.example Makefile
 cp checkstyle.xml.example checkstyle.xml
 cp pmd-ruleset.xml.example pmd-ruleset.xml
+cp gitignore.example .gitignore
+mkdir -p initdb && cp initdb/01-init-rls-role.sql.example initdb/01-init-rls-role.sql
 make qa-ci
 ```

@@ -475,7 +475,7 @@ class TestStacksHydrationSmoke(unittest.TestCase):
         fastapi_compose = (REPO_ROOT / "fastapi" / "docker-compose.qa.yml").read_text(
             encoding="utf-8"
         )
-        self.assertIn("app_user:app_password", fastapi_compose)
+        self.assertIn("app_runtime_user:app_password", fastapi_compose)
         self.assertNotIn("alembic upgrade head 2>/dev/null || true", fastapi_compose)
 
         rls_sql = (
@@ -1641,8 +1641,8 @@ class TestStacksHydrationSmoke(unittest.TestCase):
                 self.assertIn("services", parsed, f"{rel}: JSON sin services")
 
     def test_polyglot_makefiles_and_cache_init_hardening_contracts(self) -> None:
-        """Verifica Makefiles políglotas, cache-init sin DAC_OVERRIDE y example/."""
-        for stack in ("dotnet", "java", "go", "flutter", "rust"):
+        """Verifica Makefiles políglotas, cache-init con DAC_OVERRIDE y example/."""
+        for stack in ("dotnet", "java", "go", "flutter", "rust", "mcp-server"):
             compose_data = _load_yaml_mapping(
                 (REPO_ROOT / stack / "docker-compose.qa.yml").read_text("utf-8")
             )
@@ -1656,10 +1656,10 @@ class TestStacksHydrationSmoke(unittest.TestCase):
             self.assertGreaterEqual(len(init_services), 1, f"{stack}: falta cache-init")
             for name, cfg in init_services:
                 cap_add = cfg.get("cap_add", [])
-                self.assertNotIn(
+                self.assertIn(
                     "DAC_OVERRIDE",
                     cap_add,
-                    f"{stack}:{name} no debe requerir DAC_OVERRIDE",
+                    f"{stack}:{name} requiere DAC_OVERRIDE en cachés (B-008)",
                 )
 
         rust_mk = (REPO_ROOT / "rust" / "Makefile.example").read_text("utf-8")
@@ -1669,18 +1669,59 @@ class TestStacksHydrationSmoke(unittest.TestCase):
         java_mk = (REPO_ROOT / "java" / "Makefile.example").read_text("utf-8")
         self.assertNotIn("jacoco:check", java_mk)
         self.assertIn("compileJava compileTestJava check -x test", java_mk)
-        self.assertIn("pct < 95.0", java_mk)
+        self.assertIn("MIN_COV ?= 95", java_mk)
+        self.assertIn("pct < min_cov + 0", java_mk)
 
         dotnet_mk = (REPO_ROOT / "dotnet" / "Makefile.example").read_text("utf-8")
         self.assertIn("-p:NuGetAudit=false", dotnet_mk)
         self.assertIn("rm -rf /workspace/TestResults/*", dotnet_mk)
-        self.assertIn("pct < 95.0", dotnet_mk)
+        self.assertIn("MIN_COV ?= 95", dotnet_mk)
+        self.assertIn("pct < min_cov + 0", dotnet_mk)
 
         example_mk = (REPO_ROOT / "mcp-server" / "example" / "Makefile").read_text(
             "utf-8"
         )
         self.assertIn("init-pnpm-store:", example_mk)
         self.assertIn("qa-lint-frontend: init-pnpm-store", example_mk)
+
+    def test_pg17_rls_and_keydb_hardening_contracts(self) -> None:
+        """Verifica initdb :ro, rol app_runtime_user y KeyDB QA en 6 stacks PG17."""
+        blocked_keydb_cmds = (
+            "CONFIG",
+            "DEBUG",
+            "SHUTDOWN",
+            "SLAVEOF",
+            "REPLICAOF",
+            "FLUSHALL",
+        )
+        for pg_stack in ("fastapi", "php", "dotnet", "go", "java", "rust"):
+            init_sql_path = (
+                REPO_ROOT / pg_stack / "initdb" / "01-init-rls-role.sql.example"
+            )
+            self.assertTrue(init_sql_path.is_file(), f"Falta {init_sql_path}")
+            init_sql = init_sql_path.read_text("utf-8")
+            self.assertIn("app_runtime_user", init_sql)
+            self.assertIn("ALTER ROLE app_runtime_user", init_sql)
+            self.assertIn("NOBYPASSRLS", init_sql)
+            self.assertIn("REVOKE ALL ON SCHEMA public FROM PUBLIC", init_sql)
+            self.assertIn("FOR ROLE qa_user", init_sql)
+            self.assertNotIn("UPDATE, DELETE ON TABLES", init_sql)
+
+            compose_txt = (REPO_ROOT / pg_stack / "docker-compose.qa.yml").read_text(
+                "utf-8"
+            )
+            self.assertIn("./initdb:/docker-entrypoint-initdb.d:ro", compose_txt)
+            self.assertIn("app_runtime_user", compose_txt)
+            self.assertNotIn("app_user", compose_txt)
+            self.assertIn("keydb-cli ping | grep PONG", compose_txt)
+            for cmd in blocked_keydb_cmds:
+                self.assertIn(f'--rename-command {cmd} ""', compose_txt)
+            for kept in ("EVAL", "EVALSHA", "FLUSHDB"):
+                self.assertNotIn(f"--rename-command {kept}", compose_txt)
+
+        php_mk = (REPO_ROOT / "php" / "Makefile.example").read_text("utf-8")
+        self.assertIn("relkind = '\\''v'\\''", php_mk)
+        self.assertIn("security_invoker=true", php_mk)
 
 
 if __name__ == "__main__":

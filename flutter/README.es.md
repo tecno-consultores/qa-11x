@@ -16,6 +16,7 @@ Plantilla corporativa QA-11X para aplicaciones **Flutter 3.50 / Dart** (`Dio`, `
 - `Makefile.example` — Exige `flutter pub get --enforce-lockfile`, `dart format --set-exit-if-changed`, `dart analyze --fatal-infos --fatal-warnings`, `flutter test --no-pub --coverage` (`lcov >= 95%`), `mutation_test` (`MSI >= 80%`), puente Appium Flutter Integration Driver (`qa-e2e`), SBOM CycloneDX (`qa-sbom`), `clean` (Nivel 1 sin `-v`), `down-caches` y `QA_OFFLINE=1`.
 - `analysis_options.yaml.example` — Activa `strict-casts`, `strict-inference`, `strict-raw-types`, `avoid_print`, `cancel_subscriptions` y `use_build_context_synchronously`.
 - `mutation_test.xml.example` — Exige umbral mínimo de mutación del `80%` sobre `lib/`.
+- `gitignore.example` — Reglas canónicas `.gitignore` para artefactos Flutter/Dart, cobertura/SBOM y las 13 entradas `.agents/` de `thin_repo_governance`.
 - `limpieza.sh` — Limpieza en 3 niveles con recuperación de UID mediante Alpine efímero.
 
 ## Inicio Rápido
@@ -24,5 +25,6 @@ Plantilla corporativa QA-11X para aplicaciones **Flutter 3.50 / Dart** (`Dio`, `
 cp Makefile.example Makefile
 cp analysis_options.yaml.example analysis_options.yaml
 cp mutation_test.xml.example mutation_test.xml
+cp gitignore.example .gitignore
 make qa-ci
 ```

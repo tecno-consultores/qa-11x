@@ -15,7 +15,11 @@ import {
   pickAt,
   throwIfSignalAborted,
 } from '../utils/diagnosticFormatter.js';
-import { acquireDockerSlotLock } from './ephemeral-runner/dockerGuardrails.js';
+import {
+  acquireDockerSlotLock,
+  runPreFlightDockerGuards,
+  type DockerGuardrailDeps,
+} from './ephemeral-runner/dockerGuardrails.js';
 import {
   normalizeRawAiTrace,
   type AgentTrajectoryStep,
@@ -26,6 +30,7 @@ import {
 export type { AgentTrajectoryStep } from './aiTraceAdapters.js';
 
 export const DEFAULT_TRAJECTORY_TEST_PATH = 'ai-evals/rag/test_rag_faithfulness.py';
+const ROOT_TRAJECTORY_TEST_PATH = 'rag/test_rag_faithfulness.py';
 export const MIN_TRAJECTORY_SCORE = 0.9;
 export const MIN_COMPILATION_RATE = 0.94;
 export const MAX_REGENERATION_RATE = 1.2;
@@ -167,6 +172,7 @@ export interface EvaluateAgentTrajectoryOptions {
   runner?: LiveCommandRunner;
   env?: NodeJS.ProcessEnv;
   signal?: AbortSignal;
+  guardrails?: DockerGuardrailDeps;
 }
 
 export const defaultLiveCommandRunner: LiveCommandRunner = (spec) => {
@@ -221,13 +227,30 @@ function emptyMetrics(totalSteps = 0, passedSteps = 0): TrajectoryMetrics {
   };
 }
 
+function hasTrajectoryTestInDir(dir: string): boolean {
+  return (
+    fs.existsSync(path.join(dir, DEFAULT_TRAJECTORY_TEST_PATH)) ||
+    fs.existsSync(path.join(dir, ROOT_TRAJECTORY_TEST_PATH))
+  );
+}
+
+function resolveDefaultTrajectoryTestPath(workspaceRoot: string): string {
+  if (fs.existsSync(path.join(workspaceRoot, DEFAULT_TRAJECTORY_TEST_PATH))) {
+    return DEFAULT_TRAJECTORY_TEST_PATH;
+  }
+  if (fs.existsSync(path.join(workspaceRoot, ROOT_TRAJECTORY_TEST_PATH))) {
+    return ROOT_TRAJECTORY_TEST_PATH;
+  }
+  return DEFAULT_TRAJECTORY_TEST_PATH;
+}
+
 function resolveDefaultWorkspaceRoot(): string {
   const cwd = path.resolve(process.cwd());
-  if (fs.existsSync(path.join(cwd, DEFAULT_TRAJECTORY_TEST_PATH))) {
+  if (hasTrajectoryTestInDir(cwd)) {
     return cwd;
   }
   const parent = path.dirname(cwd);
-  if (fs.existsSync(path.join(parent, DEFAULT_TRAJECTORY_TEST_PATH))) {
+  if (hasTrajectoryTestInDir(parent)) {
     return parent;
   }
   return cwd;
@@ -932,6 +955,9 @@ function buildDockerPytestArgs(
     '--restart=no',
     '--security-opt=no-new-privileges:true',
     '--cap-drop=ALL',
+    '--memory=2g',
+    '--cpus=2.0',
+    '--pids-limit=256',
     '-u',
     `${uid}:${gid}`,
     '-e',
@@ -1071,7 +1097,7 @@ function prepareLiveTrajectoryPlan(
 ): LiveTrajectoryPlan {
   const safeTarget = resolveSafeTestTarget(
     workspaceRoot,
-    args.testPath ?? DEFAULT_TRAJECTORY_TEST_PATH
+    args.testPath ?? resolveDefaultTrajectoryTestPath(workspaceRoot)
   );
   if (!safeTarget.ok) {
     return {
@@ -1108,6 +1134,22 @@ function prepareLiveTrajectoryPlan(
   };
 }
 
+function buildLiveGuardFailure(
+  dockerArgs: readonly string[],
+  durationMs: number,
+  message: string
+): TrajectoryEvaluationResult {
+  return buildFailureResult({
+    mode: 'live',
+    status: 'FAILED',
+    durationMs,
+    commandDisplay: `docker ${dockerArgs.join(' ')}`,
+    metrics: emptyMetrics(),
+    violations: [{ code: 'LIVE_EXECUTION_FAILED', message }],
+    remediationHint: REMEDIATION_LIVE_EXEC,
+  });
+}
+
 async function evaluateLiveTrajectory(
   args: EvaluateAgentTrajectoryArgs,
   workspaceRoot: string,
@@ -1118,18 +1160,34 @@ async function evaluateLiveTrajectory(
   if (!plan.ok) {
     return plan.failure;
   }
+  const preFlight = runPreFlightDockerGuards(plan.spec.cwd, options.guardrails);
+  if (preFlight.blocked) {
+    return buildLiveGuardFailure(
+      plan.spec.args,
+      Date.now() - startedAt,
+      preFlight.summary ?? 'Pre-flight Docker guardrail bloqueó evaluate_agent_trajectory.'
+    );
+  }
   const slot = await acquireDockerSlotLock({
     resolvedPath: plan.spec.cwd,
     stage: STAGE_TRAJECTORY_ID,
     timeoutMs: plan.spec.timeoutMs,
     ...(options.signal ? { signal: options.signal } : {}),
+    ...(options.guardrails ? { deps: options.guardrails } : {}),
   });
+  if (!slot) {
+    return buildLiveGuardFailure(
+      plan.spec.args,
+      Date.now() - startedAt,
+      'Cancelación o timeout adquiriendo slot Docker serializado (QA_MAX_CONCURRENT_CONTAINERS).'
+    );
+  }
   try {
     const runner = options.runner ?? defaultLiveCommandRunner;
     const cmdResult = await runner(plan.spec);
     return finalizeLiveTrajectory(cmdResult, plan.spec.args, Date.now() - startedAt);
   } finally {
-    slot?.release();
+    slot.release();
   }
 }
 

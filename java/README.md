@@ -16,6 +16,8 @@ Enterprise QA-11X blueprint for **Java 21 (LTS) & Java 25 (LTS) / Spring Boot** 
 - `docker-compose.qa.yml` — Hardened non-root compose (`cap_drop: [ALL]`, `read_only: true`, isolated Maven `/m2/repository` and Gradle `/gradle/cache` volumes, `TZ=${TZ:-UTC}`).
 - `Makefile.example` — Unified Maven (`-o` offline) & Gradle (`--offline --no-daemon`) auto-detection for `qa-lint` (Checkstyle, PMD, SpotBugs + FindSecBugs `-exitcode`), `qa-unit` (JUnit 5 + JaCoCo `>= 95%`), `qa-migration` (Flyway/Liquibase), `qa-integration`, `qa-mutation` (PITest `MSI >= 80%`), `qa-bdd`, `qa-dast`, `qa-load`, `qa-sbom`, `clean` (preserves `target/site/jacoco`, `target/pit-reports`, `target/karate-reports`, `build/reports`), and `down-caches`.
 - `checkstyle.xml.example` & `pmd-ruleset.xml.example` — Enforces `CyclomaticComplexity <= 5`, `CognitiveComplexity <= 15`, `ParameterNumber <= 4`, and PMD security rules.
+- `gitignore.example` — Canonical `.gitignore` rules for Maven/Gradle outputs, coverage/SBOM artifacts, and the 13 `thin_repo_governance` `.agents/` entries.
+- `initdb/01-init-rls-role.sql.example` — Idempotent PostgreSQL 17 role provisioning for `app_runtime_user` (`NOBYPASSRLS`, `REVOKE ALL ON SCHEMA public FROM PUBLIC`).
 - `limpieza.sh` — 3-level workspace cleanup preserving human coverage/mutation/BDD reports by default.
 
 ## Quick Start
@@ -24,5 +26,7 @@ Enterprise QA-11X blueprint for **Java 21 (LTS) & Java 25 (LTS) / Spring Boot** 
 cp Makefile.example Makefile
 cp checkstyle.xml.example checkstyle.xml
 cp pmd-ruleset.xml.example pmd-ruleset.xml
+cp gitignore.example .gitignore
+mkdir -p initdb && cp initdb/01-init-rls-role.sql.example initdb/01-init-rls-role.sql
 make qa-ci
 ```

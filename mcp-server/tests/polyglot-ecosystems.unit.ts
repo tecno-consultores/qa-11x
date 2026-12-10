@@ -4,7 +4,9 @@
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { CANONICAL_GITIGNORE_ENTRIES } from '../src/services/qa11xConfig.js';
 import {
   ALL_STACK_NAMES,
   PINNED_BASE_IMAGES,
@@ -302,7 +304,7 @@ describe('Wave 3 Polyglot Ecosystems (dotnet, java, go, flutter, rust)', () => {
       writeFile(jm, 'pom.xml', '<project/>\n');
       expect(resolveComposeDirectFallback(jm, 'lint')?.[0]?.join(' ')).toContain('test-compile');
       const jmUnit = resolveComposeDirectFallback(jm, 'unit')?.[0]?.join(' ') ?? '';
-      expect(jmUnit).toContain('mvn -B -o test jacoco:report');
+      expect(jmUnit).toContain('mvn -B -ntp test jacoco:report');
       expect(jmUnit).not.toContain('jacoco:check');
       expect(resolveComposeDirectFallback(jm, 'mutation')?.[0]?.join(' ')).toContain(
         'org.pitest:pitest-maven:mutationCoverage'
@@ -1383,6 +1385,80 @@ describe('Wave 3 Polyglot Ecosystems (dotnet, java, go, flutter, rust)', () => {
       writeFile(proj, 'mutants.out/lib.rs', 'fn bad() { unsafe { let _ = 1; } }\n');
       const sec = await auditSecurityStigOwasp(proj);
       expect(sec.findings.filter((f) => f.rule_id === 'SEC-03')).toHaveLength(0);
+    });
+
+    it('verifica contrato cruzado 15/15 STACK_REGISTRY vs Compose, MIN_COV ?= 95, L03/L04, composeFallback QA_OFFLINE y gitignore Wave 3 (B-002/B-006/B-011/LAB2-P02)', async () => {
+      const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+      for (const stack of ALL_STACK_NAMES) {
+        const entry = getStackRegistryEntry(stack);
+        const composePath = path.join(repoRoot, stack, 'docker-compose.qa.yml');
+        expect(fs.existsSync(composePath), `Falta ${composePath}`).toBe(true);
+        const composeLines = fs.readFileSync(composePath, 'utf8').split(/\r?\n/);
+        expect(
+          composeLines.some((line) => line.trimEnd() === `  ${entry.primaryQaService}:`),
+          `${stack}: primaryQaService '${entry.primaryQaService}' no existe en ${stack}/docker-compose.qa.yml`
+        ).toBe(true);
+        const hasKarateService = composeLines.some((line) => line.trimEnd() === '  karatelabs:');
+        expect(entry.supportsKarateBdd, `${stack}: supportsKarateBdd desalineado con Compose`).toBe(hasKarateService);
+      }
+
+      for (const vitestStack of ['node-backend', 'vue3', 'react-frontend'] as const) {
+        expect(STACK_REGISTRY[vitestStack].coverageFormat).toBe('lcov');
+      }
+
+      // B-002: L03_UNIT_ISOLATED debe aceptar MIN_COV ?= 95 en Makefiles Wave 3
+      const goProj = path.join(tmpDir, 'go-mincov-proj');
+      writeFile(goProj, 'go.mod', 'module example.com/demo\ngo 1.26\n');
+      writeFile(goProj, 'pkg/calc.go', 'package pkg\nfunc Add(a, b int) int { return a + b }\n');
+      writeFile(goProj, 'pkg/calc_test.go', 'package pkg\nimport "testing"\nfunc TestAdd(t *testing.T) {}\n');
+      writeFile(goProj, 'Makefile', 'MIN_COV ?= 95\nqa-unit:\n\t@echo ok\n');
+      const goAudit = await auditTestPyramidGaps(goProj);
+      const goL03 = goAudit.layers_audit.find((l) => l.layer_id === 'L03_UNIT_ISOLATED');
+      expect(goL03?.status).toBe('COVERED');
+
+      // B-006: React debe recibir recomendación react-frontend/vitest.config.ts.example y PHP debe aparecer en L04
+      const reactProj = path.join(tmpDir, 'react-l03-proj');
+      writeFile(reactProj, 'package.json', JSON.stringify({ dependencies: { react: '^19.0.0' } }));
+      writeFile(reactProj, 'src/App.tsx', 'export function App() { return null; }\n');
+      const reactAudit = await auditTestPyramidGaps(reactProj);
+      const reactL03 = reactAudit.layers_audit.find((l) => l.layer_id === 'L03_UNIT_ISOLATED');
+      expect(reactL03?.recommended_blueprint_files).toContain('react-frontend/vitest.config.ts.example');
+      expect(reactL03?.recommended_blueprint_files).not.toContain('vue3/vitest.config.ts.example');
+
+      const phpProj = path.join(tmpDir, 'php-l04-proj');
+      writeFile(phpProj, 'composer.json', JSON.stringify({ require: { php: '^8.5' } }));
+      writeFile(phpProj, 'src/Models/Order.php', '<?php class Order {}\n');
+      const phpAudit = await auditTestPyramidGaps(phpProj);
+      const phpL04 = phpAudit.layers_audit.find((l) => l.layer_id === 'L04_ORM_MIGRATION_PARITY');
+      expect(phpL04?.applicable_stacks).toContain('php');
+
+      // B-006: composeFallback debe respetar QA_OFFLINE=0 vs QA_OFFLINE=1|true
+      const javaProj = path.join(tmpDir, 'java-fallback-offline');
+      writeFile(javaProj, 'pom.xml', '<project/>');
+      writeFile(javaProj, 'docker-compose.qa.yml', 'services:\n  qa-java:\n    image: x\n');
+      const prevOff = process.env.QA_OFFLINE;
+      try {
+        process.env.QA_OFFLINE = '0';
+        const onlineCmds = resolveComposeDirectFallback(javaProj, 'unit');
+        expect(onlineCmds?.length).toBeGreaterThan(0);
+        expect(onlineCmds?.[0]?.join(' ') ?? '').not.toContain(' -o ');
+        process.env.QA_OFFLINE = 'true';
+        const offlineCmds = resolveComposeDirectFallback(javaProj, 'unit');
+        expect(offlineCmds?.length).toBeGreaterThan(0);
+        expect(offlineCmds?.[0]?.join(' ') ?? '').toContain(' -o ');
+      } finally {
+        if (prevOff === undefined) delete process.env.QA_OFFLINE;
+        else process.env.QA_OFFLINE = prevOff;
+      }
+
+      // B-011: los 5 gitignore.example Wave 3 deben incluir las 13 entradas CANONICAL_GITIGNORE_ENTRIES
+      for (const w3Stack of ['dotnet', 'flutter', 'go', 'java', 'rust'] as const) {
+        const giPath = path.join(repoRoot, w3Stack, 'gitignore.example');
+        const giLines = fs.readFileSync(giPath, 'utf8').split(/\r?\n/).map((l) => l.trim());
+        for (const entry of CANONICAL_GITIGNORE_ENTRIES) {
+          expect(giLines, `${w3Stack}/gitignore.example omite ${entry}`).toContain(entry);
+        }
+      }
     });
   });
 });

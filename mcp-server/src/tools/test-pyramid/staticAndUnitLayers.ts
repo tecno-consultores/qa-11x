@@ -12,6 +12,7 @@ import {
   ALL_STACKS,
   AUDITAR_INFRA_SH,
   BP_FASTAPI_PYPROJECT,
+  BP_REACT_VITEST,
   BP_VUE3_TSCONFIG,
   BP_VUE3_VITEST,
   CODE_STACKS,
@@ -525,7 +526,8 @@ const VITEST_THRESHOLD_RE = /\b(?:lines|branches|statements|functions|thresholds
 const PKG_THRESHOLD_RE = /"(?:lines|branches|statements|functions)"[ \t]*:[ \t]*([0-9.]+)/gi;
 const PHPUNIT_THRESHOLD_RE = /\b(?:minCoverage|highLowerBound)="([0-9.]+)"/gi;
 const POLYGLOT_THRESHOLD_RE =
-  /(?:--fail-under-lines[= ]+|Threshold[= ]+|min_cov[= ]+|minimum>\s*0\.)([0-9.]+)/gi;
+  /(?:--fail-under-lines[= ]+|Threshold[= ]+|minimum>\s*0\.)([0-9.]+)/gi;
+const POLYGLOT_MIN_COV_RE = /\bmin_cov(?:[ \t]{0,4}[?:]?=[ \t]{0,4}|[ \t]+)([0-9.]+)/gi;
 
 const NODE_TEST_COV_RE = /--test-coverage-(?:lines|branches|functions)[= ]+([0-9.]+)/gi;
 const KCOV_THRESHOLD_RE = /(?:pct\s*>=\s*|kcov[^\n]*-l\s*\d+,)([0-9.]+)/gi;
@@ -601,13 +603,20 @@ function hasCoverageThreshold95(cfg: CoverageConfigBundle): boolean {
     [cfg.pyproject, [COV_FAIL_UNDER_RE, PY_FAIL_UNDER_RE]],
     [
       cfg.makefile,
-      [COV_FAIL_UNDER_RE, MIN_COVERAGE_CLI_RE, NODE_TEST_COV_RE, KCOV_THRESHOLD_RE, POLYGLOT_THRESHOLD_RE],
+      [
+        COV_FAIL_UNDER_RE,
+        MIN_COVERAGE_CLI_RE,
+        NODE_TEST_COV_RE,
+        KCOV_THRESHOLD_RE,
+        POLYGLOT_THRESHOLD_RE,
+        POLYGLOT_MIN_COV_RE,
+      ],
     ],
     [cfg.vitestConfig, [VITEST_THRESHOLD_RE]],
     [cfg.pkgJson, [PKG_THRESHOLD_RE, VITEST_THRESHOLD_RE, COV_FAIL_UNDER_RE, NODE_TEST_COV_RE]],
     [cfg.composer, [MIN_COVERAGE_CLI_RE]],
     [cfg.phpunitXml, [PHPUNIT_THRESHOLD_RE]],
-    [cfg.polyglotBuild, [POLYGLOT_THRESHOLD_RE]],
+    [cfg.polyglotBuild, [POLYGLOT_THRESHOLD_RE, POLYGLOT_MIN_COV_RE]],
   ];
   return checks.some(([text, patterns]) => text.length > 0 && hasNumericThresholdAtLeast(text, patterns, 95));
 }
@@ -692,6 +701,11 @@ export function evaluateLayer03UnitIsolated(
       ? STATUS_PARTIAL
       : unitEval.status;
 
+  const vitestBlueprint =
+    stacks.includes(STACK_REACT_FRONTEND) && !stacks.includes(STACK_VUE3)
+      ? BP_REACT_VITEST
+      : BP_VUE3_VITEST;
+
   return {
     layer_number: 3,
     layer_id: 'L03_UNIT_ISOLATED',
@@ -700,7 +714,7 @@ export function evaluateLayer03UnitIsolated(
     applicable_stacks: ALL_STACKS.filter((s) => stacks.includes(s)),
     detected_evidence: detected,
     missing_requirements: missingReqs,
-    recommended_blueprint_files: [BP_FASTAPI_PYPROJECT, BP_VUE3_VITEST],
+    recommended_blueprint_files: [BP_FASTAPI_PYPROJECT, vitestBlueprint],
     make_target: MAKE_QA_UNIT,
   };
 }
@@ -735,7 +749,7 @@ export function evaluateLayer04OrmParity(
       f.endsWith('models.py') ||
       f.endsWith('schema.prisma') ||
       f.endsWith('schema.rs') ||
-      /(?:^|\/)(?:Entities|Models|Domain)\/[^/]+\.(?:cs|java|go|rs)$/i.test(f)
+      /(?:^|\/)(?:Entities|Entity|Models|Domain)\/[^/]+\.(?:cs|java|go|rs|php)$/i.test(f)
   );
 
   if (!hasModels) {
@@ -783,6 +797,7 @@ export function evaluateLayer04OrmParity(
       STACK_FASTAPI,
       STACK_PYTHON,
       STACK_NODE_BACKEND,
+      STACK_PHP,
       STACK_VIBE_RESCUE,
       STACK_DOTNET,
       STACK_JAVA,

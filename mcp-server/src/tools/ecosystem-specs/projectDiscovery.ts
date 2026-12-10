@@ -144,8 +144,13 @@ function isSymlinkEntry(targetPath: string): boolean {
 
 export function assertNoSymlinkBetween(rootReal: string, candidateAbs: string): void {
   const rel = path.relative(rootReal, candidateAbs);
-  if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) {
+  if (!rel) {
     return;
+  }
+  if (rel.startsWith('..') || path.isAbsolute(rel)) {
+    throw new WorkspacePathValidationError(
+      `${SEC_PATH_TAG} Ruta fuera de los límites del workspace '${rootReal}': '${candidateAbs}'`
+    );
   }
   let cursor = rootReal;
   for (const segment of rel.split(path.sep)) {

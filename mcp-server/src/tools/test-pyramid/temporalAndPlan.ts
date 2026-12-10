@@ -497,7 +497,7 @@ const SPECIALIZED_STACK_ACTIONS: Readonly<
     action:
       'Ejecutar la matriz móvil con MobileActor en sinfallas/base-mobile-appium:26 (sin depender de emuladores locales en CI).',
     targets: ['mobile-appium/wdio.conf.ts'],
-    cmd: 'make qa-mobile',
+    cmd: 'make qa-unit && make qa-e2e',
   },
   'vibe-rescue': {
     title: 'Ejecutar rescate Vibe-to-Enterprise (RLS, WORM, CC <= 5, >= 95% cov)',

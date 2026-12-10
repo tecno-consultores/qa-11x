@@ -662,4 +662,22 @@ describe('auditVibePrototype branch coverage & Docker/SQL/gitignore edge cases',
     expect(STACK_REGISTRY['vibe-rescue'].sourceExtensions).toContain('.svelte');
     expect(STACK_REGISTRY['vibe-rescue'].sourceExtensions).toContain('.php');
   });
+
+  it('resuelve templates/rls_hardening.sql en raíz de repo consumidor bootstrappeado (B-034)', () => {
+    const ws = makeTempDir('qa11x-vibe-consumer-root-');
+    fs.mkdirSync(path.join(ws, 'templates'), { recursive: true });
+    fs.mkdirSync(path.join(ws, 'src'), { recursive: true });
+    const customMarker = '-- CUSTOM_CONSUMER_RLS_TEMPLATE_11X\n';
+    fs.writeFileSync(
+      path.join(ws, 'templates', 'rls_hardening.sql'),
+      `${customMarker}ALTER TABLE demo ENABLE ROW LEVEL SECURITY;\n`,
+      'utf8',
+    );
+    fs.writeFileSync(path.join(ws, 'src', 'bad.ts'), 'export const x: any = 1;\n', 'utf8');
+
+    const res = auditVibePrototype({ targetDir: '.', dryRun: false }, { workspaceRoot: ws });
+    expect(res.hasSecurityOrInputError).toBe(false);
+    const copiedRls = fs.readFileSync(path.join(ws, 'qa11x-rescue', 'rls_hardening.sql'), 'utf8');
+    expect(copiedRls).toContain(customMarker);
+  });
 });

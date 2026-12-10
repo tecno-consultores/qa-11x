@@ -53,6 +53,7 @@ const V2_HEAVY_TRANSFER_TIMEOUT_MS = 185_000;
 const EPHEMERAL_QA_MIN_TIMEOUT_MS = 1_000;
 const EPHEMERAL_QA_MAX_TIMEOUT_MS = 900_000;
 const EPHEMERAL_QA_DEFAULT_SECS = 300;
+const GUARD_TEARDOWN_GRACE_MS = 15_000;
 const INTERACTIVE_TTY_SYNC_TIMEOUT_MS = 300;
 const PROMPT_GUARD_UNAVAILABLE_ERR =
   '[QA-PROMPT-GUARD] MCP server request handlers registry is unavailable.';
@@ -393,12 +394,14 @@ function resolveDynamicLiveToolOptions(
   if (explicitTimeoutMs !== undefined) {
     return {
       ...baseOptions,
-      timeoutMs: Math.min(Math.max(explicitTimeoutMs, EPHEMERAL_QA_MIN_TIMEOUT_MS), 600_000),
+      timeoutMs:
+        Math.min(Math.max(explicitTimeoutMs, EPHEMERAL_QA_MIN_TIMEOUT_MS), 600_000) +
+        GUARD_TEARDOWN_GRACE_MS,
     };
   }
   const isLiveTms = toolName === 'sync_enterprise_tms' && args.dryRun === false;
   if (args.mode === 'live' || isLiveTms) {
-    return { ...baseOptions, timeoutMs: V2_HEAVY_TRANSFER_TIMEOUT_MS };
+    return { ...baseOptions, timeoutMs: V2_HEAVY_TRANSFER_TIMEOUT_MS + GUARD_TEARDOWN_GRACE_MS };
   }
   return baseOptions;
 }
@@ -439,7 +442,7 @@ export function resolveToolExecutionOptions(
       Math.max(rawSeconds * 1000, EPHEMERAL_QA_MIN_TIMEOUT_MS),
       EPHEMERAL_QA_MAX_TIMEOUT_MS
     );
-    return { ...baseOptions, timeoutMs: clampedMs };
+    return { ...baseOptions, timeoutMs: clampedMs + GUARD_TEARDOWN_GRACE_MS };
   }
 
   if (DYNAMIC_LIVE_TOOL_NAMES.has(toolName)) {

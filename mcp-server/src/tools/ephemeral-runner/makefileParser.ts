@@ -25,22 +25,51 @@ function readSingleQuotedToken(src: string, start: number): { value: string; nex
   return { value: src.slice(start + 1, end), nextIndex: end };
 }
 
+function consumeDoubleQuotedCommandSub(src: string, start: number): { value: string; nextIndex: number } {
+  let depth = 0;
+  let i = start;
+  while (i < src.length) {
+    const ch = src[i];
+    if (ch === '\\' && i + 1 < src.length) {
+      i += 2;
+      continue;
+    }
+    if (ch === '(') depth += 1;
+    else if (ch === ')') {
+      depth -= 1;
+      if (depth === 0) {
+        return { value: src.slice(start, i + 1), nextIndex: i + 1 };
+      }
+    }
+    i += 1;
+  }
+  return { value: src.slice(start), nextIndex: src.length };
+}
+
+function consumeDoubleQuotedEscape(src: string, idx: number): { value: string; nextIndex: number } {
+  const next = src[idx + 1];
+  if (next === '"' || next === '\\' || next === '$' || next === '`') {
+    return { value: next, nextIndex: idx + 2 };
+  }
+  return { value: next === '\n' ? '' : `\\${next}`, nextIndex: idx + 2 };
+}
+
 function readDoubleQuotedToken(src: string, start: number): { value: string; nextIndex: number } {
   let out = '';
   let i = start + 1;
   while (i < src.length) {
     const ch = src[i];
-    if (ch === '"') {
-      return { value: out, nextIndex: i };
-    }
+    if (ch === '"') return { value: out, nextIndex: i };
     if (ch === '\\' && i + 1 < src.length) {
-      const next = src[i + 1];
-      if (next === '"' || next === '\\' || next === '$' || next === '`') {
-        out += next;
-      } else if (next !== '\n') {
-        out += `\\${next}`;
-      }
-      i += 2;
+      const esc = consumeDoubleQuotedEscape(src, i);
+      out += esc.value;
+      i = esc.nextIndex;
+      continue;
+    }
+    if (ch === '$' && src[i + 1] === '(') {
+      const sub = consumeDoubleQuotedCommandSub(src, i + 1);
+      out += `$${sub.value}`;
+      i = sub.nextIndex;
       continue;
     }
     out += ch;
@@ -112,19 +141,88 @@ export function tokenizeCommandArgs(commandLine: string): string[] {
   return tokens;
 }
 
+function findMatchingMakeDelimiter(raw: string, start: number, openChar: '(' | '{'): number {
+  const closeChar = openChar === '(' ? ')' : '}';
+  let depth = 1;
+  for (let i = start; i < raw.length; i += 1) {
+    const ch = raw[i];
+    if (ch === openChar) depth += 1;
+    else if (ch === closeChar) {
+      depth -= 1;
+      if (depth === 0) return i;
+    }
+  }
+  return -1;
+}
+
+function splitTopLevelMakeArgs(raw: string): string[] {
+  const args: string[] = [];
+  let parenDepth = 0;
+  let braceDepth = 0;
+  let start = 0;
+  for (let i = 0; i < raw.length; i += 1) {
+    const ch = raw[i];
+    if (ch === '(') parenDepth += 1;
+    else if (ch === ')' && parenDepth > 0) parenDepth -= 1;
+    else if (ch === '{') braceDepth += 1;
+    else if (ch === '}' && braceDepth > 0) braceDepth -= 1;
+    else if (ch === ',' && parenDepth === 0 && braceDepth === 0) {
+      args.push(raw.slice(start, i));
+      start = i + 1;
+    }
+  }
+  args.push(raw.slice(start));
+  return args;
+}
+
+function matchMakeFilterPattern(pattern: string, token: string): boolean {
+  const pctIdx = pattern.indexOf('%');
+  if (pctIdx === -1) return pattern === token;
+  const prefix = pattern.slice(0, pctIdx);
+  const suffix = pattern.slice(pctIdx + 1);
+  return token.length >= prefix.length + suffix.length && token.startsWith(prefix) && token.endsWith(suffix);
+}
+
+function evalMakeFilter(body: string, vars: ReadonlyMap<string, string>): string {
+  const parts = splitTopLevelMakeArgs(body);
+  if (parts.length < 2) return '';
+  const patterns = expandMakefileVariables(pickAt(parts, 0), vars).trim().split(/\s+/).filter(Boolean);
+  const words = expandMakefileVariables(parts.slice(1).join(','), vars).trim().split(/\s+/).filter(Boolean);
+  return words.filter((w) => patterns.some((p) => matchMakeFilterPattern(p, w))).join(' ');
+}
+
+function evalMakeIf(body: string, vars: ReadonlyMap<string, string>): string {
+  const parts = splitTopLevelMakeArgs(body);
+  if (parts.length < 2) return '';
+  const cond = expandMakefileVariables(pickAt(parts, 0), vars).trim();
+  if (cond.length > 0) {
+    return expandMakefileVariables(pickAt(parts, 1), vars);
+  }
+  return parts.length >= 3 ? expandMakefileVariables(parts.slice(2).join(','), vars) : '';
+}
+
+function evalMakeOr(body: string, vars: ReadonlyMap<string, string>): string {
+  for (const arg of splitTopLevelMakeArgs(body)) {
+    const expanded = expandMakefileVariables(arg, vars);
+    if (expanded.trim().length > 0) {
+      return expanded;
+    }
+  }
+  return '';
+}
+
 function resolveVariableValue(expr: string, vars: ReadonlyMap<string, string>): string {
   const key = expr.trim();
-  if (key === 'shell id -u') {
-    return String(resolvePosixNumericId('uid'));
-  }
-  if (key === 'shell id -g') {
-    return String(resolvePosixNumericId('gid'));
-  }
+  if (key === 'shell id -u') return String(resolvePosixNumericId('uid'));
+  if (key === 'shell id -g') return String(resolvePosixNumericId('gid'));
+  if (key.startsWith('filter ')) return evalMakeFilter(key.slice('filter '.length), vars);
+  if (key.startsWith('if ')) return evalMakeIf(key.slice('if '.length), vars);
+  if (key.startsWith('or ')) return evalMakeOr(key.slice('or '.length), vars);
   return vars.get(key) ?? '';
 }
 
 /**
- * Expande variables $(VAR), ${VAR} y escapes $$ de GNU Make en O(n).
+ * Expande variables $(VAR), ${VAR}, funciones GNU Make ($(if)/$(filter)/$(or)) y escapes $$ en O(n).
  */
 export function expandMakefileVariables(raw: string, vars: ReadonlyMap<string, string>): string {
   let out = '';
@@ -143,8 +241,7 @@ export function expandMakefileVariables(raw: string, vars: ReadonlyMap<string, s
       continue;
     }
     if (next === '(' || next === '{') {
-      const closeChar = next === '(' ? ')' : '}';
-      const closeIdx = raw.indexOf(closeChar, i + 2);
+      const closeIdx = findMatchingMakeDelimiter(raw, i + 2, next);
       if (closeIdx !== -1) {
         out += resolveVariableValue(raw.slice(i + 2, closeIdx), vars);
         i = closeIdx + 1;
@@ -206,11 +303,16 @@ function parseRuleLine(trimmed: string, parsed: ParsedMakefile): string | null {
 }
 
 function parseMakefile(makefileContent: string, resolvedPath: string): ParsedMakefile {
+  const initialVars: Array<[string, string]> = [
+    ['CURDIR', resolvedPath],
+    ['MAKE', MAKE_BINARY],
+  ];
+  const envOffline = process.env.QA_OFFLINE?.trim();
+  if (envOffline) {
+    initialVars.push(['QA_OFFLINE', envOffline]);
+  }
   const parsed: ParsedMakefile = {
-    vars: new Map<string, string>([
-      ['CURDIR', resolvedPath],
-      ['MAKE', MAKE_BINARY],
-    ]),
+    vars: new Map<string, string>(initialVars),
     targets: new Map<string, ParsedTarget>(),
   };
   const joined = makefileContent.replace(/\\\r?\n[ \t]*/g, ' ');

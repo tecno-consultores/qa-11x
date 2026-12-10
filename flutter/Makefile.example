@@ -10,6 +10,7 @@ PROJECT_DIR ?= $(CURDIR)
 QA_UID ?= $(shell id -u)
 QA_GID ?= $(shell id -g)
 QA_OFFLINE ?= 0
+MIN_COV ?= 95
 export QA_UID QA_GID QA_OFFLINE
 
 PUB_GET_CMD := $(if $(filter 1 true,$(QA_OFFLINE)),flutter pub get --offline --enforce-lockfile,flutter pub get --enforce-lockfile)
@@ -29,8 +30,8 @@ qa-unit:
 		flutter test --no-pub --coverage && \
 		[ -s coverage/lcov.info ] && \
 		lcov --summary coverage/lcov.info && \
-		pct="$$(lcov --summary coverage/lcov.info 2>&1 | awk "/lines/ {gsub(\"%\", \"\", \$$2); print \$$2; exit}")" && \
-		awk -v cov="$$pct" "BEGIN { if (cov + 0 < 95.0) { printf \"❌ Cobertura Flutter %.2f%% < 95%%\\n\", cov; exit 1 } printf \"✔ Cobertura Flutter %.2f%% >= 95%%\\n\", cov }"'
+		pct="$$(lcov --summary coverage/lcov.info 2>&1 | awk "/^[[:space:]]*lines[.]+:/ {gsub(\"%\", \"\", \$$2); print \$$2; exit}")" && \
+		awk -v cov="$$pct" -v min_cov="$(MIN_COV)" "BEGIN { if (cov + 0 < min_cov + 0) { printf \"❌ Coverage: %.2f%% (< %s%%)\\n\", cov, min_cov; exit 1 } printf \"✔ Coverage: %.2f%% (>= %s%%)\\n\", cov, min_cov }"'
 
 qa-mutation:
 	@echo "👽 [11X Flutter] Ejecutando pruebas de mutación (mutation_test, MSI >= 80%)..."
@@ -56,7 +57,7 @@ qa-ci: qa-lint qa-unit
 	@echo "✅ [11X Flutter] Paridad CI (lint + unit/widget/lcov >= 95%) certificada."
 
 certify:
-	@[ -x ./.agents/scripts/certify_task_completion.sh ] && ./.agents/scripts/certify_task_completion.sh || echo "⚠️ [SKIPPED] certify_task_completion.sh no instalado."
+	@if [ -x ./.agents/scripts/certify_task_completion.sh ]; then ./.agents/scripts/certify_task_completion.sh; else echo "⚠️ [SKIPPED] certify_task_completion.sh no instalado."; fi
 
 qa-all: qa-lint qa-unit qa-mutation qa-sbom
 	@echo "✅ Pipeline QA Flutter (Standard 11X) completado exitosamente."

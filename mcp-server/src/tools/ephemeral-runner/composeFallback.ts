@@ -279,41 +279,68 @@ function buildShellStageCommand(
   return [[...buildComposeRunPrefix(primaryService, uidGid), 'sh', '-c', script]];
 }
 
-const DOTNET_STAGE_COMMANDS: Readonly<Record<string, string>> = {
-  lint: 'dotnet format --verify-no-changes && dotnet build --no-restore -warnaserror',
-  unit: 'dotnet test --no-restore --collect:"XPlat Code Coverage" --results-directory TestResults',
-  mutation: 'dotnet stryker',
-};
+function isOfflineEnvActive(): boolean {
+  const raw = (process.env.QA_OFFLINE ?? '').trim().toLowerCase();
+  return raw === '1' || raw === 'true';
+}
 
-const MAVEN_STAGE_COMMANDS: Readonly<Record<string, string>> = {
-  lint: 'mvn -B -o test-compile checkstyle:check pmd:check spotbugs:check',
-  unit: 'mvn -B -o test jacoco:report',
-  mutation: 'mvn -B -o org.pitest:pitest-maven:mutationCoverage',
-};
+function buildDotnetStageCommands(offline: boolean): Readonly<Record<string, string>> {
+  const restore = offline
+    ? 'dotnet restore --locked-mode --source /nuget/packages -p:NuGetAudit=false'
+    : 'dotnet restore --locked-mode';
+  return {
+    lint: `${restore} && dotnet format --verify-no-changes --no-restore && dotnet build --no-restore -warnaserror`,
+    unit: `${restore} && dotnet test --no-restore --collect:"XPlat Code Coverage" --results-directory TestResults`,
+    mutation: `${restore} && dotnet stryker`,
+  };
+}
 
-const GRADLE_STAGE_COMMANDS: Readonly<Record<string, string>> = {
-  lint: 'gradle --no-daemon --offline compileJava compileTestJava check -x test',
-  unit: 'gradle --no-daemon --offline test jacocoTestReport',
-  mutation: 'gradle --no-daemon --offline pitest',
-};
+function buildMavenStageCommands(offline: boolean): Readonly<Record<string, string>> {
+  const flags = offline ? '-B -ntp -o' : '-B -ntp';
+  return {
+    lint: `mvn ${flags} test-compile checkstyle:check pmd:check spotbugs:check`,
+    unit: `mvn ${flags} test jacoco:report`,
+    mutation: `mvn ${flags} org.pitest:pitest-maven:mutationCoverage`,
+  };
+}
 
-const GO_STAGE_COMMANDS: Readonly<Record<string, string>> = {
-  lint: 'golangci-lint run --modules-download-mode=readonly ./...',
-  unit: 'mkdir -p coverage && go test -mod=readonly -race -coverprofile=coverage/coverage.out -covermode=atomic ./...',
-  mutation: 'gremlins unleash --threshold-efficacy 80 --workers 1 ./...',
-};
+function buildGradleStageCommands(offline: boolean): Readonly<Record<string, string>> {
+  const flags = offline ? '--no-daemon --offline' : '--no-daemon';
+  return {
+    lint: `gradle ${flags} compileJava compileTestJava check -x test`,
+    unit: `gradle ${flags} test jacocoTestReport`,
+    mutation: `gradle ${flags} pitest`,
+  };
+}
 
-const FLUTTER_STAGE_COMMANDS: Readonly<Record<string, string>> = {
-  lint: 'dart format --output=none --set-exit-if-changed . && dart analyze --fatal-infos --fatal-warnings',
-  unit: 'flutter test --no-pub --coverage',
-  mutation: 'mutation_test -o mutation-report mutation_test.xml',
-};
+function buildGoStageCommands(offline: boolean): Readonly<Record<string, string>> {
+  const dlPrefix = offline ? '' : 'go mod download && ';
+  return {
+    lint: `${dlPrefix}golangci-lint run --modules-download-mode=readonly ./...`,
+    unit: `mkdir -p coverage && ${dlPrefix}go test -mod=readonly -race -coverprofile=coverage/coverage.out -covermode=atomic ./... && go tool cover -func=coverage/coverage.out | tail -n 1`,
+    mutation: `${dlPrefix}gremlins unleash --threshold-efficacy 80 --workers 1 ./...`,
+  };
+}
 
-const RUST_STAGE_COMMANDS: Readonly<Record<string, string>> = {
-  lint: 'cargo fmt --all -- --check && cargo clippy --locked --all-targets -- -D warnings',
-  unit: "mkdir -p coverage && RUSTC_WRAPPER='' cargo llvm-cov --locked --cobertura --output-path coverage/cobertura.xml --fail-under-lines 95",
-  mutation: 'cargo mutants --jobs 1 --output mutants.out -- --locked',
-};
+function buildFlutterStageCommands(offline: boolean): Readonly<Record<string, string>> {
+  const pubGet = offline
+    ? 'flutter pub get --offline --enforce-lockfile'
+    : 'flutter pub get --enforce-lockfile';
+  return {
+    lint: `${pubGet} && dart format --output=none --set-exit-if-changed . && dart analyze --fatal-infos --fatal-warnings`,
+    unit: `${pubGet} && flutter test --no-pub --coverage && lcov --summary coverage/lcov.info`,
+    mutation: `${pubGet} && mutation_test -o mutation-report mutation_test.xml`,
+  };
+}
+
+function buildRustStageCommands(offline: boolean): Readonly<Record<string, string>> {
+  const lockFlags = offline ? '--locked --offline' : '--locked';
+  return {
+    lint: `cargo fmt --all -- --check && cargo clippy ${lockFlags} --all-targets -- -D warnings`,
+    unit: `mkdir -p coverage && RUSTC_WRAPPER='' cargo llvm-cov ${lockFlags} --cobertura --output-path coverage.xml --fail-under-lines 95 && RUSTC_WRAPPER='' cargo llvm-cov report --summary-only`,
+    mutation: `cargo mutants --jobs 1 --output mutants.out -- ${lockFlags}`,
+  };
+}
 
 function resolvePolyglotDirectCommands(
   resolvedPath: string,
@@ -321,19 +348,20 @@ function resolvePolyglotDirectCommands(
   stage: string,
   uidGid: string
 ): string[][] | null {
+  const offline = isOfflineEnvActive();
   const hasGradle =
     fs.existsSync(path.join(resolvedPath, 'build.gradle')) ||
     fs.existsSync(path.join(resolvedPath, 'build.gradle.kts'));
-  const stackTable: ReadonlyArray<readonly [() => boolean, Readonly<Record<string, string>>]> = [
-    [() => hasDotnetRootManifest(resolvedPath), DOTNET_STAGE_COMMANDS],
-    [() => fs.existsSync(path.join(resolvedPath, 'pom.xml')), MAVEN_STAGE_COMMANDS],
-    [() => hasGradle, GRADLE_STAGE_COMMANDS],
-    [() => fs.existsSync(path.join(resolvedPath, 'go.mod')), GO_STAGE_COMMANDS],
-    [() => fs.existsSync(path.join(resolvedPath, 'pubspec.yaml')), FLUTTER_STAGE_COMMANDS],
-    [() => fs.existsSync(path.join(resolvedPath, 'Cargo.toml')), RUST_STAGE_COMMANDS],
+  const stackTable: ReadonlyArray<readonly [() => boolean, () => Readonly<Record<string, string>>]> = [
+    [() => hasDotnetRootManifest(resolvedPath), () => buildDotnetStageCommands(offline)],
+    [() => fs.existsSync(path.join(resolvedPath, 'pom.xml')), () => buildMavenStageCommands(offline)],
+    [() => hasGradle, () => buildGradleStageCommands(offline)],
+    [() => fs.existsSync(path.join(resolvedPath, 'go.mod')), () => buildGoStageCommands(offline)],
+    [() => fs.existsSync(path.join(resolvedPath, 'pubspec.yaml')), () => buildFlutterStageCommands(offline)],
+    [() => fs.existsSync(path.join(resolvedPath, 'Cargo.toml')), () => buildRustStageCommands(offline)],
   ];
   const matched = stackTable.find(([check]) => check());
-  return matched ? buildShellStageCommand(primaryService, uidGid, matched[1], stage) : null;
+  return matched ? buildShellStageCommand(primaryService, uidGid, matched[1](), stage) : null;
 }
 
 function resolveProfileDirectCommands(

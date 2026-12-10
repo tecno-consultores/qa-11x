@@ -6,7 +6,17 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { INTERACTIVE_TTY_NOTICE, main, shouldExitInteractiveTty } from '../src/index.js';
+import {
+  INTERACTIVE_TTY_NOTICE,
+  main,
+  resolveToolExecutionOptions,
+  shouldExitInteractiveTty,
+} from '../src/index.js';
+import {
+  EvaluateTrajectoryInputSchema,
+  RunLlmRedTeamInputSchema,
+} from '../src/server/v2Schemas.js';
+import { defaultGraphifyBuilder } from '../src/tools/blast-radius.js';
 import {
   DEFAULT_HEAVY_TRANSFER_TIMEOUT_MS,
   DEFAULT_TELEMETRY_TIMEOUT_MS,
@@ -568,6 +578,42 @@ describe('TaskStateGuard & Lifecycle Resilience (T1.4)', () => {
           process.env.QA_DISABLE_AUTO_SYNC = prevDisableSync;
         }
       }
+    });
+
+    it('R-007: añade +15s de gracia, tope .max(600_000), absorbe rechazos tardíos en Promise.race y propaga AbortSignal en defaultGraphifyBuilder', async () => {
+      const qaOpts = resolveToolExecutionOptions('run_ephemeral_qa', { timeout_seconds: 60 }, 1000);
+      expect(qaOpts.timeoutMs).toBe(75_000);
+
+      expect(EvaluateTrajectoryInputSchema.safeParse({ timeoutMs: 180_000 }).success).toBe(true);
+      expect(EvaluateTrajectoryInputSchema.safeParse({ timeoutMs: 179_999 }).success).toBe(false);
+      expect(EvaluateTrajectoryInputSchema.safeParse({ timeoutMs: 600_001 }).success).toBe(false);
+      expect(RunLlmRedTeamInputSchema.safeParse({ timeoutMs: 600_000 }).success).toBe(true);
+      expect(RunLlmRedTeamInputSchema.safeParse({ timeoutMs: 600_001 }).success).toBe(false);
+
+      const unhandled: unknown[] = [];
+      const onUnhandled = (reason: unknown): void => {
+        unhandled.push(reason);
+      };
+      process.on('unhandledRejection', onUnhandled);
+      try {
+        const guard = new TaskStateGuard({ capacity: 2, defaultTimeoutMs: 50 });
+        const deferred = createDeferred<string>();
+        await expect(
+          guard.executeTask(() => deferred.promise, { taskId: 'late-reject', timeoutMs: 25 })
+        ).rejects.toThrow(/TASK_STUCK/);
+        deferred.reject(new Error('late rejection after timeout'));
+        await new Promise((resolve) => setTimeout(resolve, 40));
+        expect(unhandled).toHaveLength(0);
+      } finally {
+        process.off('unhandledRejection', onUnhandled);
+      }
+
+      const abortedCtrl = new AbortController();
+      abortedCtrl.abort('cancelled');
+      const byObject = await defaultGraphifyBuilder(os.tmpdir(), { signal: abortedCtrl.signal });
+      expect(byObject).toBe(false);
+      const byPositional = await defaultGraphifyBuilder(os.tmpdir(), abortedCtrl.signal);
+      expect(byPositional).toBe(false);
     });
   });
 });

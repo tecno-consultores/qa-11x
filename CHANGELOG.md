@@ -8,6 +8,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+### Security
+* **MCP Anti-Rug-Pull Live Pinning, PromptGuard & Workspace Symlink Containment (Ola 1A — `R-001`, `R-003`, `R-005`):**
+  * Verified live in-memory registered tool descriptors (`coreToolsRegistry.ts` + `v2Registry.ts`) against `manifest.json#mcp_tools_catalog_sha256` across both upstream and consumer cache paths (`QA_BLUEPRINTS_CACHE_DIR` / `~/.cache/qa-11x-blueprints/manifest.json`) in `doctor` and `certify_11x_gate`, failing closed on `MISMATCH`.
+  * Closed `promptGuard.ts` evasion vectors (extended invisible code points `U+00AD`/`U+034F`/`U+061C`/`U+115F`/`U+1160`/`U+180E`/`U+3164`/`U+FFA0`, `z.record` key traversal, multi-line `sanitizeUntrustedOutput`, and Base64 tokens past 64 words) and aligned `providerHttp.ts` inspection order before stripping Variation Selectors.
+  * Hardened `bootstrap-merge.ts`, `blast-radius.ts`, `projectDiscovery.ts`, and `atomicWriter.ts` against symlink escape and re-threw `WorkspacePathValidationError` fail-closed.
+* **PostgreSQL 17 RLS Unification & KeyDB Command Hardening (Ola 1A — `B-003`, `B-008`, `B-009`):**
+  * Added `initdb/01-init-rls-role.sql.example` across `{dotnet,go,java,rust}` and hardened `{fastapi,php}` to unify runtime role `app_runtime_user` (`NOBYPASSRLS`, `REVOKE ALL ON SCHEMA public`, `ALTER DEFAULT PRIVILEGES`), mounted `./initdb:/docker-entrypoint-initdb.d:ro` on all 6 PG17 Compose stacks, added `DAC_OVERRIDE` to Wave 3 `*-cache-init` services, and applied KeyDB `--rename-command` disabling `CONFIG`/`DEBUG`/`SHUTDOWN`/`SLAVEOF`/`REPLICAOF`/`FLUSHALL` while preserving `EVAL`/`EVALSHA`/`FLUSHDB`.
+
+### Fixed
+* **Surgical Merger Allowlist & Root-Path Fallbacks (Ola 1A — `B-001`, `B-034`):** Inverted `sync_governance.py` `_classify_example_file` to an explicit 11-basename allowlist, made `SurgicalMerger.resolveSurgicalMerge` fail-closed (no blind fallback to `mergeGitignoreOrNpmrc`), removed executable `0o755` chmod on non-shebang `*.py` files, added bootstrapped root-path fallbacks for `ai-evals`/`vibe-rescue` tools, and mounted `/manifest.json:ro` in root `Makefile` `test-mcp`.
+* **Polyglot Makefiles, Parsers, Stack Registry & Wave 3 `.gitignore` (Ola 1A — `BX-01`, `B-002`, `B-004`, `B-006`, `B-011`, `BX-04`):** Fixed `certify:` `if [ -x ... ]` syntax, `MIN_COV ?= 95` + `Coverage: %.2f%%` stdout, and zero-quote `case $${QA_OFFLINE:-0}` across all 15 `*/Makefile.example` templates; added 13 `CANONICAL_GITIGNORE_ENTRIES` to all 5 Wave 3 `gitignore.example` files; aligned `makefileParser.ts`, `output-parsers.ts`, `stackRegistry.ts`, `composeFallback.ts`, and `staticAndUnitLayers.ts`.
+* **Docker Anti-Saturation, Cgroups, Anti-TOCTOU Locks & Lifecycle Timeouts (Ola 1A — `R-002`, `R-006`, `R-007`, `RX-01`):** Enforced pre-flight guards, serialized `acquireDockerSlotLock` (`!slot` fail-closed), and cgroup limits (`--memory`/`--cpus`/`--pids-limit`) across AI, flight-recorder, blast-radius, and ecosystem graph containers; hardened lock release with inode + `owner_token` verification against tmpfs inode reuse; raised CrashLoop stop timeout to `>= 10s`, added `+15s` teardown grace + `.max(600_000)` live timeout cap, and suppressed late `Promise.race` rejections in `TaskStateGuard`.
+
 ---
 
 ## [3.19.0] - 2026-12-09

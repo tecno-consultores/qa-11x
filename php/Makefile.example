@@ -10,14 +10,14 @@ PROJECT_DIR ?= $(CURDIR)
 QA_UID ?= $(shell id -u)
 QA_GID ?= $(shell id -g)
 QA_OFFLINE ?= 0
-COMPOSER_INSTALL_CMD = if [ ! -f vendor/autoload.php ]; then if [ "$${QA_OFFLINE:-0}" = "1" ]; then echo "❌ [QA_OFFLINE=1] vendor/autoload.php ausente en modo offline." >&2; exit 1; else php -d allow_url_fopen=1 "$$(command -v composer)" install --no-interaction --prefer-dist --quiet; fi; fi
+COMPOSER_INSTALL_CMD = if [ ! -f vendor/autoload.php ]; then case $${QA_OFFLINE:-0} in 1|true) echo "❌ [QA_OFFLINE=1] vendor/autoload.php ausente en modo offline." >&2; exit 1;; *) php -d allow_url_fopen=1 "$$(command -v composer)" install --no-interaction --prefer-dist --quiet;; esac; fi
 export QA_UID QA_GID QA_OFFLINE
 # Para sobrescribir la imagen PHP por defecto, exporta PHP_IMAGE con digest SHA-256 fijado (sin tags mutables).
 
 qa-lint:
 	@echo "🔍 [11X] Ejecutando PHP-CS-Fixer, PHPStan (Max), Psalm Taint y Composer Audit..."
 	@[ ! -x ./scripts/verificar-secretos.sh ] || ./scripts/verificar-secretos.sh
-	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) sh -c '$(COMPOSER_INSTALL_CMD) && if [ "$${QA_OFFLINE:-0}" = "1" ]; then php -d allow_url_fopen=1 "$$(command -v composer)" run-script qa:cs && php -d allow_url_fopen=1 "$$(command -v composer)" run-script qa:phpstan && php -d allow_url_fopen=1 "$$(command -v composer)" run-script qa:psalm; else php -d allow_url_fopen=1 "$$(command -v composer)" run-script qa:lint; fi'
+	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) sh -c '$(COMPOSER_INSTALL_CMD) && case $${QA_OFFLINE:-0} in 1|true) php -d allow_url_fopen=1 "$$(command -v composer)" run-script qa:cs && php -d allow_url_fopen=1 "$$(command -v composer)" run-script qa:phpstan && php -d allow_url_fopen=1 "$$(command -v composer)" run-script qa:psalm;; *) php -d allow_url_fopen=1 "$$(command -v composer)" run-script qa:lint;; esac'
 
 qa-unit:
 	@echo "🧪 [11X] Ejecutando Pruebas Unitarias Aisladas con PCOV y Cobertura >= 95% (Pest/PHPUnit)..."
@@ -38,10 +38,10 @@ qa-parity:
 			else \
 				echo \"[SKIPPED] Sin consola ORM (Doctrine/Laravel); migración omitida.\"; \
 			fi" && \
-		unprotected=$$(docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" --profile integration exec -T postgres-qa psql -U qa_user -d qa_db -tAc "SELECT COUNT(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = '\''public'\'' AND c.relkind IN ('\''r'\'', '\''p'\'') AND c.relname NOT IN ('\''doctrine_migration_versions'\'', '\''migrations'\'') AND (NOT c.relrowsecurity OR NOT c.relforcerowsecurity);"); \
+		unprotected=$$(docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" --profile integration exec -T postgres-qa psql -U qa_user -d qa_db -tAc "SELECT COUNT(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = '\''public'\'' AND ((c.relkind IN ('\''r'\'', '\''p'\'') AND c.relname NOT IN ('\''doctrine_migration_versions'\'', '\''migrations'\'') AND (NOT c.relrowsecurity OR NOT c.relforcerowsecurity)) OR (c.relkind = '\''v'\'' AND NOT (COALESCE(c.reloptions, ARRAY[]::text[]) @> ARRAY['\''security_invoker=true'\''])));"); \
 		unprotected="$${unprotected//[[:space:]]/}"; \
 		if ! [[ "$${unprotected}" =~ ^[0-9]+$$ ]]; then echo "❌ [RLS] Consulta RLS inválida: '\''$${unprotected}'\''" >&2; exit 1; fi; \
-		if [ "$${unprotected}" -gt 0 ]; then echo "❌ [RLS] $${unprotected} tablas sin FORCE ROW LEVEL SECURITY." >&2; exit 1; fi'
+		if [ "$${unprotected}" -gt 0 ]; then echo "❌ [RLS] $${unprotected} tablas sin FORCE ROW LEVEL SECURITY o vistas sin security_invoker=true." >&2; exit 1; fi'
 
 qa-contracts:
 	@echo "📐 [11X] Verificando contratos de esquema OpenAPI 3.1..."
@@ -94,7 +94,7 @@ qa-ci: qa-lint qa-unit
 	@echo "✅ [11X] Paridad Pre-Push 1:1 con CI (lint + unit PHP) certificada."
 
 certify:
-	@[ -x ./.agents/scripts/certify_task_completion.sh ] && ./.agents/scripts/certify_task_completion.sh || echo "⚠️ [SKIPPED] certify_task_completion.sh no instalado."
+	@if [ -x ./.agents/scripts/certify_task_completion.sh ]; then ./.agents/scripts/certify_task_completion.sh; else echo "⚠️ [SKIPPED] certify_task_completion.sh no instalado."; fi
 
 qa-all: qa-lint qa-unit qa-parity qa-bdd qa-mutation qa-sbom
 	@echo "✅ Pipeline QA PHP 8.2-8.5 (Estándar 11X) completado exitosamente."

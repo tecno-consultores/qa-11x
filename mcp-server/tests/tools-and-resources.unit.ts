@@ -559,7 +559,9 @@ describe('Tools and Resources Integration Suite', () => {
       expect(await defaultGraphifyBuilder(freshDir, mockDockerExec, controller.signal)).toBe(true);
       expect(await defaultGraphifyBuilder(freshDir, { execFileFn, signal: controller.signal })).toBe(true);
       expect(await defaultGraphifyBuilder(freshDir, { execFileFn }, controller.signal)).toBe(true);
-      expect(await defaultGraphifyBuilder('/etc', {})).toBe(false);
+      await expect(defaultGraphifyBuilder('/etc', {})).rejects.toThrow(
+        WorkspacePathValidationError
+      );
       expect(dockerCalls).toHaveLength(3);
       const firstDockerCall = dockerCalls[0];
       expect(firstDockerCall).toBeDefined();
@@ -635,17 +637,17 @@ describe('Tools and Resources Integration Suite', () => {
         fs.chmodSync(unreadableCandidate, 0o600);
       }
 
-      // Si se pasa ruta prohibida o inexistente, retorna false sin invocar docker
+      // Si se pasa ruta prohibida o inexistente, rechaza fail-closed sin invocar docker
       const noCallSpy = vi.fn();
-      expect(
-        await defaultGraphifyBuilder('/etc', noCallSpy as unknown as Parameters<typeof defaultGraphifyBuilder>[1])
-      ).toBe(false);
-      expect(
-        await defaultGraphifyBuilder(
+      await expect(
+        defaultGraphifyBuilder('/etc', noCallSpy as unknown as Parameters<typeof defaultGraphifyBuilder>[1])
+      ).rejects.toThrow(WorkspacePathValidationError);
+      await expect(
+        defaultGraphifyBuilder(
           path.join(tmpDir, 'nonexistent-builder-dir'),
           noCallSpy as unknown as Parameters<typeof defaultGraphifyBuilder>[1]
         )
-      ).toBe(false);
+      ).rejects.toThrow(WorkspacePathValidationError);
       expect(noCallSpy).not.toHaveBeenCalled();
 
       // inspectAstBlastRadius bloquea rutas prohibidas con WorkspacePathValidationError
@@ -2736,15 +2738,15 @@ describe('Tools and Resources Integration Suite', () => {
         await main(['--version']);
         expect(exitSpy).toHaveBeenCalledWith(0);
 
-        // 7. resolveToolExecutionOptions, ayuda --help no destructiva, --dry-run en install-skill y antigravity/skills sync
+        // 7. resolveToolExecutionOptions (+15s gracia teardown R-007), ayuda --help no destructiva, --dry-run en install-skill y antigravity/skills sync
         const qaOpts = resolveToolExecutionOptions('run_ephemeral_qa', { timeout_seconds: 1200 }, 1000);
-        expect(qaOpts.timeoutMs).toBe(900_000);
+        expect(qaOpts.timeoutMs).toBe(915_000);
         expect(qaOpts.taskId?.startsWith('run_ephemeral_qa-1000-')).toBe(true);
 
         const qaMinOpts = resolveToolExecutionOptions('run_ephemeral_qa', { timeout_seconds: 0.2 }, 1000);
-        expect(qaMinOpts.timeoutMs).toBe(1000);
-        expect(resolveToolExecutionOptions('run_ephemeral_qa', { timeout_seconds: 0 }, 1000).timeoutMs).toBe(300_000);
-        expect(resolveToolExecutionOptions('run_ephemeral_qa', { timeout_seconds: 'invalid' }, 1000).timeoutMs).toBe(300_000);
+        expect(qaMinOpts.timeoutMs).toBe(16_000);
+        expect(resolveToolExecutionOptions('run_ephemeral_qa', { timeout_seconds: 0 }, 1000).timeoutMs).toBe(315_000);
+        expect(resolveToolExecutionOptions('run_ephemeral_qa', { timeout_seconds: 'invalid' }, 1000).timeoutMs).toBe(315_000);
 
         const qaIdA = resolveToolExecutionOptions('run_ephemeral_qa', {}, 1000).taskId;
         const qaIdB = resolveToolExecutionOptions('run_ephemeral_qa', {}, 1000).taskId;
@@ -2752,10 +2754,10 @@ describe('Tools and Resources Integration Suite', () => {
 
         expect(
           resolveToolExecutionOptions('evaluate_agent_trajectory', { mode: 'live' }).timeoutMs
-        ).toBe(185_000);
+        ).toBe(200_000);
         expect(
           resolveToolExecutionOptions('run_llm_red_team', { timeoutMs: 240_000 }).timeoutMs
-        ).toBe(240_000);
+        ).toBe(255_000);
         expect(resolveToolExecutionOptions('certify_11x_gate', {}).profile).toBe('heavy_transfer');
         expect(resolveToolExecutionOptions('fetch_blueprint_bundle', {}).profile).toBe('heavy_transfer');
         expect(resolveToolExecutionOptions('bootstrap_or_merge_11x', {}).profile).toBe('heavy_transfer');
@@ -2894,6 +2896,14 @@ describe('Tools and Resources Integration Suite', () => {
           arguments: { workspaceRoot: targetProjectDir, unexpected_v2_key: 1 },
         });
         expect(strictV2.isError).toBe(true);
+
+        const absSubDir = path.join(targetProjectDir, 'sub-vibe-abs');
+        fs.mkdirSync(absSubDir, { recursive: true });
+        const absVibeRes = await client.callTool({
+          name: 'audit_vibe_prototype',
+          arguments: { workspaceRoot: targetProjectDir, targetDir: absSubDir, dryRun: true },
+        });
+        expect(absVibeRes.isError).not.toBe(true);
 
         const evalRes = await client.readResource({ uri: 'blueprint://ai/evals-redteam' });
         const evalFirst = evalRes.contents[0];

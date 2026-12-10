@@ -11,7 +11,10 @@ import { readQa11xConfig } from '../services/qa11xConfig.js';
 import { GitHubFetcher } from '../services/github-fetcher.js';
 import { SurgicalMerger } from '../services/surgical-merger.js';
 import { mergeOrAppendAgentsMdContent } from '../cli/init-agents-md.js';
-import { resolveSafeProjectPath } from '../security/workspacePathValidator.js';
+import {
+  WorkspacePathValidationError,
+  resolveSafeProjectPath,
+} from '../security/workspacePathValidator.js';
 import { BootstrapMergeResult } from '../types.js';
 
 interface AgentsConnectorInjectionInput {
@@ -22,9 +25,23 @@ interface AgentsConnectorInjectionInput {
   readonly result: Awaited<ReturnType<SurgicalMerger['mergeFiles']>>;
 }
 
+function assertNotSymlinkTarget(filePath: string, label: string): void {
+  const st = fs.lstatSync(filePath, { throwIfNoEntry: false });
+  if (st?.isSymbolicLink()) {
+    throw new WorkspacePathValidationError(
+      `[SEC-PATH-01] Ruta ${label} symlink rechazada por seguridad en ${filePath}`
+    );
+  }
+}
+
 function injectAgentsConnectorIfMissingFromBundle(input: AgentsConnectorInjectionInput): void {
   const { resolvedPath, stack, dryRun, createBackup, result } = input;
   const agentsPath = path.join(resolvedPath, 'AGENTS.md');
+  const backupPath = `${agentsPath}.11x-backup`;
+  assertNotSymlinkTarget(agentsPath, 'AGENTS.md');
+  if (createBackup) {
+    assertNotSymlinkTarget(backupPath, 'backup');
+  }
   const hadAgentsFile = fs.existsSync(agentsPath);
   const existingAgents = hadAgentsFile ? fs.readFileSync(agentsPath, 'utf-8') : '';
   const projectName = path.basename(resolvedPath) || 'Project';
@@ -44,16 +61,9 @@ function injectAgentsConnectorIfMissingFromBundle(input: AgentsConnectorInjectio
 
   if (!dryRun) {
     fs.mkdirSync(resolvedPath, { recursive: true });
-    const agentsStat = fs.lstatSync(agentsPath, { throwIfNoEntry: false });
-    if (agentsStat?.isSymbolicLink()) {
-      throw new Error(`Ruta symlink rechazada por seguridad en ${agentsPath}`);
-    }
-    const backupPath = `${agentsPath}.11x-backup`;
+    assertNotSymlinkTarget(agentsPath, 'AGENTS.md');
     if (createBackup && hadAgentsFile) {
-      const backupStat = fs.lstatSync(backupPath, { throwIfNoEntry: false });
-      if (backupStat?.isSymbolicLink()) {
-        throw new Error(`Ruta backup symlink rechazada por seguridad en ${backupPath}`);
-      }
+      assertNotSymlinkTarget(backupPath, 'backup');
       fs.copyFileSync(agentsPath, backupPath);
       fs.chmodSync(backupPath, 0o600);
     }

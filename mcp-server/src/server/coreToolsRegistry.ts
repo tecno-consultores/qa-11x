@@ -32,7 +32,11 @@ import {
   RunEphemeralQaInputSchema,
 } from '../types.js';
 import { getToolAnnotations, toJsonToolResult } from './toolResults.js';
-import { getCanonicalToolDescription } from './toolsCatalogDigest.js';
+import {
+  CanonicalToolCatalogEntry,
+  getCanonicalToolDescription,
+  registerLiveCoreCatalogProvider,
+} from './toolsCatalogDigest.js';
 
 export const CORE_REGISTERED_TOOL_NAMES = [
   'inspect_project_config',
@@ -49,6 +53,41 @@ export const CORE_REGISTERED_TOOL_NAMES = [
   'reconcile_agents_governance',
 ] as const;
 
+type CoreRegisteredToolName = (typeof CORE_REGISTERED_TOOL_NAMES)[number];
+
+const CORE_TOOL_DESCRIPTORS_BY_NAME: Record<CoreRegisteredToolName, CanonicalToolCatalogEntry> =
+  Object.fromEntries(
+    CORE_REGISTERED_TOOL_NAMES.map((name) => [
+      name,
+      {
+        name,
+        description: getCanonicalToolDescription(name),
+        annotations: getToolAnnotations(name),
+      },
+    ])
+  ) as Record<CoreRegisteredToolName, CanonicalToolCatalogEntry>;
+
+export const CORE_TOOL_CATALOG_DESCRIPTORS: CanonicalToolCatalogEntry[] =
+  CORE_REGISTERED_TOOL_NAMES.map((name) => CORE_TOOL_DESCRIPTORS_BY_NAME[name]);
+
+registerLiveCoreCatalogProvider(() => CORE_TOOL_CATALOG_DESCRIPTORS);
+
+function buildCoreToolRegistrationSpec<TSchema>(
+  name: CoreRegisteredToolName,
+  inputSchema: TSchema
+): {
+  readonly description: string;
+  readonly inputSchema: TSchema;
+  readonly annotations: CanonicalToolCatalogEntry['annotations'];
+} {
+  const descriptor = CORE_TOOL_DESCRIPTORS_BY_NAME[name];
+  return {
+    description: descriptor.description,
+    inputSchema,
+    annotations: descriptor.annotations,
+  };
+}
+
 export function registerCoreAnalysisTools(
   server: McpServer,
   fetcher: GitHubFetcher,
@@ -56,11 +95,7 @@ export function registerCoreAnalysisTools(
 ): void {
   server.registerTool(
     'inspect_project_config',
-    {
-      description: getCanonicalToolDescription('inspect_project_config'),
-      inputSchema: InspectProjectInputSchema,
-      annotations: getToolAnnotations('inspect_project_config'),
-    },
+    buildCoreToolRegistrationSpec('inspect_project_config', InspectProjectInputSchema),
     async (args) => {
       const safePath = resolveSafeProjectPath(args.project_path);
       return toJsonToolResult(await inspectProjectConfig(safePath, undefined, { fetcher }));
@@ -69,11 +104,7 @@ export function registerCoreAnalysisTools(
 
   server.registerTool(
     'fetch_blueprint_bundle',
-    {
-      description: getCanonicalToolDescription('fetch_blueprint_bundle'),
-      inputSchema: FetchBundleInputSchema,
-      annotations: getToolAnnotations('fetch_blueprint_bundle'),
-    },
+    buildCoreToolRegistrationSpec('fetch_blueprint_bundle', FetchBundleInputSchema),
     async (args) =>
       toJsonToolResult(
         await fetchBlueprintBundle(
@@ -87,11 +118,7 @@ export function registerCoreAnalysisTools(
 
   server.registerTool(
     'bootstrap_or_merge_11x',
-    {
-      description: getCanonicalToolDescription('bootstrap_or_merge_11x'),
-      inputSchema: BootstrapMergeInputSchema,
-      annotations: getToolAnnotations('bootstrap_or_merge_11x'),
-    },
+    buildCoreToolRegistrationSpec('bootstrap_or_merge_11x', BootstrapMergeInputSchema),
     async (args) => {
       const safePath = resolveSafeProjectPath(args.project_path);
       return toJsonToolResult(
@@ -106,11 +133,7 @@ export function registerCoreAnalysisTools(
 
   server.registerTool(
     'inspect_ast_blast_radius',
-    {
-      description: getCanonicalToolDescription('inspect_ast_blast_radius'),
-      inputSchema: BlastRadiusInputSchema,
-      annotations: getToolAnnotations('inspect_ast_blast_radius'),
-    },
+    buildCoreToolRegistrationSpec('inspect_ast_blast_radius', BlastRadiusInputSchema),
     async (args, extra) => {
       const targetSymbol = args.target_symbol ?? '';
       const hasScope =
@@ -136,11 +159,7 @@ export function registerCoreAnalysisTools(
 
   server.registerTool(
     'clean_workspace_11x',
-    {
-      description: getCanonicalToolDescription('clean_workspace_11x'),
-      inputSchema: CleanWorkspaceInputSchema,
-      annotations: getToolAnnotations('clean_workspace_11x'),
-    },
+    buildCoreToolRegistrationSpec('clean_workspace_11x', CleanWorkspaceInputSchema),
     async (args) => {
       const safePath = resolveSafeProjectPath(args.project_path);
       return toJsonToolResult(
@@ -153,11 +172,7 @@ export function registerCoreAnalysisTools(
 
   server.registerTool(
     'audit_security_stig_owasp',
-    {
-      description: getCanonicalToolDescription('audit_security_stig_owasp'),
-      inputSchema: AuditSecurityInputSchema,
-      annotations: getToolAnnotations('audit_security_stig_owasp'),
-    },
+    buildCoreToolRegistrationSpec('audit_security_stig_owasp', AuditSecurityInputSchema),
     async (args) => {
       const safePath = resolveSafeProjectPath(args.project_path);
       return toJsonToolResult(
@@ -175,11 +190,7 @@ export function registerCoreAnalysisTools(
 export function registerQaGovernanceTools(server: McpServer, fetcher: GitHubFetcher): void {
   server.registerTool(
     'run_ephemeral_qa',
-    {
-      description: getCanonicalToolDescription('run_ephemeral_qa'),
-      inputSchema: RunEphemeralQaInputSchema,
-      annotations: getToolAnnotations('run_ephemeral_qa'),
-    },
+    buildCoreToolRegistrationSpec('run_ephemeral_qa', RunEphemeralQaInputSchema),
     async (args, extra) => {
       const safePath = resolveSafeProjectPath(args.project_path);
       return toJsonToolResult(
@@ -195,11 +206,7 @@ export function registerQaGovernanceTools(server: McpServer, fetcher: GitHubFetc
 
   server.registerTool(
     'certify_11x_gate',
-    {
-      description: getCanonicalToolDescription('certify_11x_gate'),
-      inputSchema: CertifyGateInputSchema,
-      annotations: getToolAnnotations('certify_11x_gate'),
-    },
+    buildCoreToolRegistrationSpec('certify_11x_gate', CertifyGateInputSchema),
     async (args, extra) => {
       const safePath = resolveSafeProjectPath(args.project_path);
       return toJsonToolResult(
@@ -220,11 +227,7 @@ export function registerQaGovernanceTools(server: McpServer, fetcher: GitHubFetc
 
   server.registerTool(
     'audit_test_pyramid_gaps',
-    {
-      description: getCanonicalToolDescription('audit_test_pyramid_gaps'),
-      inputSchema: AuditTestPyramidInputSchema,
-      annotations: getToolAnnotations('audit_test_pyramid_gaps'),
-    },
+    buildCoreToolRegistrationSpec('audit_test_pyramid_gaps', AuditTestPyramidInputSchema),
     async (args) => {
       const safePath = resolveSafeProjectPath(args.project_path);
       return toJsonToolResult(await auditTestPyramidGaps(safePath, args.stack, args.max_items));
@@ -233,11 +236,7 @@ export function registerQaGovernanceTools(server: McpServer, fetcher: GitHubFetc
 
   server.registerTool(
     'init_or_append_agents_md',
-    {
-      description: getCanonicalToolDescription('init_or_append_agents_md'),
-      inputSchema: InitAgentsMdInputSchema,
-      annotations: getToolAnnotations('init_or_append_agents_md'),
-    },
+    buildCoreToolRegistrationSpec('init_or_append_agents_md', InitAgentsMdInputSchema),
     async (args) => {
       const safePath = resolveSafeProjectPath(args.project_path);
       return toJsonToolResult(
@@ -257,11 +256,7 @@ export function registerQaGovernanceTools(server: McpServer, fetcher: GitHubFetc
 
   server.registerTool(
     'propose_skill_evolution_pr',
-    {
-      description: getCanonicalToolDescription('propose_skill_evolution_pr'),
-      inputSchema: ProposeEvolutionPrInputSchema,
-      annotations: getToolAnnotations('propose_skill_evolution_pr'),
-    },
+    buildCoreToolRegistrationSpec('propose_skill_evolution_pr', ProposeEvolutionPrInputSchema),
     async (args) => {
       const safePath = resolveSafeProjectPath(args.project_path);
       return toJsonToolResult(await proposeSkillEvolutionPr({ ...args, project_path: safePath }));
@@ -270,11 +265,7 @@ export function registerQaGovernanceTools(server: McpServer, fetcher: GitHubFetc
 
   server.registerTool(
     'reconcile_agents_governance',
-    {
-      description: getCanonicalToolDescription('reconcile_agents_governance'),
-      inputSchema: ReconcileAgentsInputSchema,
-      annotations: getToolAnnotations('reconcile_agents_governance'),
-    },
+    buildCoreToolRegistrationSpec('reconcile_agents_governance', ReconcileAgentsInputSchema),
     async (args) => {
       const safePath = resolveSafeProjectPath(args.project_path);
       return toJsonToolResult(

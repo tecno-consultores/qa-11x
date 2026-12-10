@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)
 
 import type { execFile } from 'node:child_process';
+import type { DockerGuardrailDeps } from '../ephemeral-runner/dockerGuardrails.js';
 
 export const ECOSYSTEM_INVENTORY_SCHEMA_VERSION = '2.1.0' as const;
 export const ECOSYSTEM_SCOPE_POLICY =
@@ -553,6 +554,7 @@ export interface GraphBuilderCallbackInput {
   readonly graphOutAbsDir: string;
   readonly refreshGraphs?: boolean;
   readonly signal?: AbortSignal;
+  readonly guardrails?: DockerGuardrailDeps;
 }
 
 export interface AnalyzeEcosystemSpecsDeps {

@@ -10,6 +10,7 @@ PROJECT_DIR ?= $(CURDIR)
 QA_UID ?= $(shell id -u)
 QA_GID ?= $(shell id -g)
 QA_OFFLINE ?= 0
+MIN_COV ?= 95
 export QA_UID QA_GID QA_OFFLINE
 
 MVN_FLAGS := -B -ntp $(if $(filter 1 true,$(QA_OFFLINE)),-o,)
@@ -37,6 +38,9 @@ qa-unit:
 			jacoco_xml="target/site/jacoco/jacoco.xml"; \
 		elif [ -f build.gradle ] || [ -f build.gradle.kts ]; then \
 			gradle $(GRADLE_FLAGS) test jacocoTestReport; \
+			if ls build/test-results/test/TEST-*.xml >/dev/null 2>&1; then \
+				awk "{ if (match(\$$0, /tests=\"[0-9]+\"/)) { v = substr(\$$0, RSTART + 7, RLENGTH - 8); tot += v + 0 } if (match(\$$0, /failures=\"[0-9]+\"/)) { v = substr(\$$0, RSTART + 10, RLENGTH - 11); fl += v + 0 } if (match(\$$0, /errors=\"[0-9]+\"/)) { v = substr(\$$0, RSTART + 8, RLENGTH - 9); er += v + 0 } } END { if (tot > 0) printf \"Tests run: %d, Failures: %d, Errors: %d\\n\", tot, fl, er }" build/test-results/test/TEST-*.xml; \
+			fi; \
 			jacoco_xml="build/reports/jacoco/test/jacocoTestReport.xml"; \
 		else \
 			echo "❌ No se encontró pom.xml ni build.gradle(.kts)" >&2; exit 1; \
@@ -45,7 +49,7 @@ qa-unit:
 		line_tag="$$(grep -o "<counter type=\"LINE\" missed=\"[0-9]*\" covered=\"[0-9]*\"/>" "$$jacoco_xml" | tail -n 1)"; \
 		missed="$$(printf "%s" "$$line_tag" | sed -n "s/.*missed=\"\([0-9]*\)\".*/\1/p")"; \
 		covered="$$(printf "%s" "$$line_tag" | sed -n "s/.*covered=\"\([0-9]*\)\".*/\1/p")"; \
-		awk -v m="$${missed:-0}" -v c="$${covered:-0}" "BEGIN { tot = m + c; pct = (tot > 0) ? (c * 100.0 / tot) : 0.0; if (pct < 95.0) { printf \"❌ Cobertura Java %.2f%% < 95%%\\n\", pct; exit 1 } printf \"✔ Cobertura Java %.2f%% >= 95%%\\n\", pct }"'
+		awk -v m="$${missed:-0}" -v c="$${covered:-0}" -v min_cov="$(MIN_COV)" "BEGIN { tot = m + c; pct = (tot > 0) ? (c * 100.0 / tot) : 0.0; if (pct < min_cov + 0) { printf \"❌ Coverage: %.2f%% (< %s%%)\\n\", pct, min_cov; exit 1 } printf \"✔ Coverage: %.2f%% (>= %s%%)\\n\", pct, min_cov }"'
 
 qa-migration:
 	@echo "🗄️ [11X Java] Verificando migraciones Flyway/Liquibase contra PostgreSQL 17..."
@@ -112,7 +116,7 @@ qa-ci: qa-lint qa-unit qa-migration qa-integration
 	@echo "✅ [11X Java] Paridad CI (lint + unit + migration + integration) certificada."
 
 certify:
-	@[ -x ./.agents/scripts/certify_task_completion.sh ] && ./.agents/scripts/certify_task_completion.sh || echo "⚠️ [SKIPPED] certify_task_completion.sh no instalado."
+	@if [ -x ./.agents/scripts/certify_task_completion.sh ]; then ./.agents/scripts/certify_task_completion.sh; else echo "⚠️ [SKIPPED] certify_task_completion.sh no instalado."; fi
 
 qa-all: qa-lint qa-unit qa-migration qa-integration qa-mutation qa-bdd qa-sbom
 	@echo "✅ Pipeline QA Java (Standard 11X) completado exitosamente."

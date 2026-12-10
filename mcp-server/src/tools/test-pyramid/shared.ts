@@ -39,6 +39,7 @@ export const VERIFY_NO_ORPHAN_API = 'verify_no_orphan_api_endpoints.py';
 export const BP_FASTAPI_PYPROJECT = 'fastapi/pyproject.toml.example';
 export const BP_VUE3_TSCONFIG = 'vue3/tsconfig.json.example';
 export const BP_VUE3_VITEST = 'vue3/vitest.config.ts.example';
+export const BP_REACT_VITEST = 'react-frontend/vitest.config.ts.example';
 export const BP_VUE3_STRYKER = 'vue3/stryker.conf.json.example';
 export const BP_FASTAPI_DOCKER_COMPOSE = 'fastapi/docker-compose.qa.yml';
 export const BP_FASTAPI_TEST_PROD = 'fastapi/test/api_test.feature';

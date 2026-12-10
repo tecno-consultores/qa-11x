@@ -18,6 +18,7 @@ services:
     cap_add:
       - CHOWN
       - FOWNER
+      - DAC_OVERRIDE
     volumes:
       - nuget-cache:/nuget/packages
     command: ["sh", "-c", "chmod -R a+rwX /nuget/packages && touch /nuget/packages/.qa11x-init && chmod -R a+rwX /nuget/packages"]
@@ -46,6 +47,8 @@ services:
       POSTGRES_PASSWORD: qa_password
     tmpfs:
       - /var/lib/postgresql/data
+    volumes:
+      - ./initdb:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U qa_user -d qa_db"]
       interval: 3s
@@ -68,6 +71,8 @@ services:
       - /tmp:size=32M,noexec,nosuid,nodev
     security_opt:
       - no-new-privileges:true
+    # Perfil QA efímero (sin ports: al host): deshabilita comandos admin peligrosos preservando EVAL/EVALSHA/FLUSHDB.
+    # Producción: usar ACL pre-renderizado con `user default off` (sin ${ENV_VAR} literales en aclfile).
     command: >
       keydb-server
       --server-threads 2
@@ -76,6 +81,12 @@ services:
       --dir /tmp
       --maxmemory 256mb
       --maxmemory-policy volatile-lru
+      --rename-command CONFIG ""
+      --rename-command DEBUG ""
+      --rename-command SHUTDOWN ""
+      --rename-command SLAVEOF ""
+      --rename-command REPLICAOF ""
+      --rename-command FLUSHALL ""
     healthcheck:
       test: ["CMD-SHELL", "keydb-cli ping | grep PONG"]
       interval: 5s
@@ -107,7 +118,7 @@ services:
       DOTNET_CLI_HOME: /tmp
       NUGET_PACKAGES: /nuget/packages
       QA_OFFLINE: '${QA_OFFLINE:-0}'
-      ConnectionStrings__DefaultConnection: 'Host=postgres;Port=5432;Database=qa_db;Username=app_user;Password=app_password'
+      ConnectionStrings__DefaultConnection: 'Host=postgres;Port=5432;Database=qa_db;Username=app_runtime_user;Password=app_password'
       ConnectionStrings__Migrations: 'Host=postgres;Port=5432;Database=qa_db;Username=qa_user;Password=qa_password'
       ConnectionStrings__Redis: 'keydb:6379'
       ASPNETCORE_ENVIRONMENT: 'Testing'
@@ -147,7 +158,7 @@ services:
       NUGET_PACKAGES: /nuget/packages
       ASPNETCORE_URLS: 'http://0.0.0.0:8080'
       ASPNETCORE_ENVIRONMENT: 'Testing'
-      ConnectionStrings__DefaultConnection: 'Host=postgres;Port=5432;Database=qa_db;Username=app_user;Password=app_password'
+      ConnectionStrings__DefaultConnection: 'Host=postgres;Port=5432;Database=qa_db;Username=app_runtime_user;Password=app_password'
       ConnectionStrings__Redis: 'keydb:6379'
     volumes:
       - .:/workspace

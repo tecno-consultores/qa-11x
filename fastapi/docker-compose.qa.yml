@@ -41,7 +41,7 @@ services:
       TZ: '${TZ:-UTC}'
       UV_CACHE_DIR: /tmp/uv-cache
       UV_PROJECT_ENVIRONMENT: /tmp/qa-venv
-      DATABASE_URL: 'postgresql+asyncpg://app_user:app_password@postgres:5432/qa_db'
+      DATABASE_URL: 'postgresql+asyncpg://app_runtime_user:app_password@postgres:5432/qa_db'
       MIGRATION_DATABASE_URL: 'postgresql+asyncpg://qa_user:qa_password@postgres:5432/qa_db'
       REDIS_URL: 'redis://keydb:6379/0'
       APP_ENV: 'qa_test'
@@ -114,6 +114,8 @@ services:
       - /tmp:size=32M,noexec,nosuid,nodev
     security_opt:
       - no-new-privileges:true
+    # Perfil QA efímero (sin ports: al host): deshabilita comandos admin peligrosos preservando EVAL/EVALSHA/FLUSHDB.
+    # Producción: usar ACL pre-renderizado con `user default off` (sin ${ENV_VAR} literales en aclfile).
     command: >
       keydb-server
       --server-threads 2
@@ -122,6 +124,12 @@ services:
       --dir /tmp
       --maxmemory 256mb
       --maxmemory-policy volatile-lru
+      --rename-command CONFIG ""
+      --rename-command DEBUG ""
+      --rename-command SHUTDOWN ""
+      --rename-command SLAVEOF ""
+      --rename-command REPLICAOF ""
+      --rename-command FLUSHALL ""
     healthcheck:
       test: ["CMD-SHELL", "keydb-cli ping | grep PONG"]
       interval: 5s
@@ -150,7 +158,7 @@ services:
       UV_PYTHON_DOWNLOADS: 'false'
       UV_CACHE_DIR: /tmp/uv-cache
       UV_PROJECT_ENVIRONMENT: /tmp/qa-venv
-      DATABASE_URL: 'postgresql+asyncpg://app_user:app_password@postgres:5432/qa_db'
+      DATABASE_URL: 'postgresql+asyncpg://app_runtime_user:app_password@postgres:5432/qa_db'
       MIGRATION_DATABASE_URL: 'postgresql+asyncpg://qa_user:qa_password@postgres:5432/qa_db'
       REDIS_URL: 'redis://keydb:6379/0'
       APP_ENV: 'qa_unit'

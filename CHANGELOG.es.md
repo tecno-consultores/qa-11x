@@ -8,6 +8,19 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 
 ## [Unreleased]
 
+### Seguridad
+* **Fijación en Vivo Anti-Rug-Pull MCP, PromptGuard y Contención de Symlinks (Ola 1A — `R-001`, `R-003`, `R-005`):**
+  * Verificados los descriptores vivos registrados en memoria (`coreToolsRegistry.ts` + `v2Registry.ts`) contra `manifest.json#mcp_tools_catalog_sha256` tanto en el repositorio upstream como en el caché consumidor (`QA_BLUEPRINTS_CACHE_DIR` / `~/.cache/qa-11x-blueprints/manifest.json`) dentro de `doctor` y `certify_11x_gate`, bloqueando fail-closed ante `MISMATCH`.
+  * Cerradas las evasiones de `promptGuard.ts` (caracteres invisibles extendidos `U+00AD`/`U+034F`/`U+061C`/`U+115F`/`U+1160`/`U+180E`/`U+3164`/`U+FFA0`, inspección de claves `z.record`, exfiltración multilínea en `sanitizeUntrustedOutput` y tokens Base64 tras >64 palabras) y alineado el orden de inspección en `providerHttp.ts` antes de depurar Variation Selectors.
+  * Endurecidos `bootstrap-merge.ts`, `blast-radius.ts`, `projectDiscovery.ts` y `atomicWriter.ts` contra escapes por symlinks, re-lanzando `WorkspacePathValidationError` en modo fail-closed.
+* **Unificación PostgreSQL 17 RLS y Endurecimiento de Comandos KeyDB (Ola 1A — `B-003`, `B-008`, `B-009`):**
+  * Añadido `initdb/01-init-rls-role.sql.example` en `{dotnet,go,java,rust}` y endurecido en `{fastapi,php}` unificando el rol `app_runtime_user` (`NOBYPASSRLS`, `REVOKE ALL ON SCHEMA public`, `ALTER DEFAULT PRIVILEGES`), montado `./initdb:/docker-entrypoint-initdb.d:ro` en los 6 Compose PG17, añadido `DAC_OVERRIDE` a los servicios `*-cache-init` de Ola 3 y aplicado `--rename-command` en KeyDB deshabilitando `CONFIG`/`DEBUG`/`SHUTDOWN`/`SLAVEOF`/`REPLICAOF`/`FLUSHALL` mientras preserva `EVAL`/`EVALSHA`/`FLUSHDB`.
+
+### Corregido
+* **Allowlist de Fusión Quirúrgica y Fallbacks de Raíz Consumidora (Ola 1A — `B-001`, `B-034`):** Invertido `_classify_example_file` en `sync_governance.py` a una lista blanca estricta de 11 nombres base, configurado `SurgicalMerger.resolveSurgicalMerge` como fail-closed (sin respaldo ciego a `mergeGitignoreOrNpmrc`), eliminado el `chmod 0o755` sobre archivos `*.py` sin shebang, añadidos fallbacks de raíz bootstrappeada para herramientas `ai-evals`/`vibe-rescue` y montado `/manifest.json:ro` en `test-mcp` del `Makefile` raíz.
+* **Makefiles Políglotas, Parsers, Registro de Stacks y `.gitignore` Ola 3 (Ola 1A — `BX-01`, `B-002`, `B-004`, `B-006`, `B-011`, `BX-04`):** Corregida la sintaxis `if [ -x ... ]` de `certify:`, `MIN_COV ?= 95` + salida `Coverage: %.2f%%` y `case $${QA_OFFLINE:-0}` sin comillas en los 15 `*/Makefile.example`; añadidas las 13 `CANONICAL_GITIGNORE_ENTRIES` en los 5 `gitignore.example` de Ola 3; alineados `makefileParser.ts`, `output-parsers.ts`, `stackRegistry.ts`, `composeFallback.ts` y `staticAndUnitLayers.ts`.
+* **Anti-Saturación Docker, Cgroups, Candados Anti-TOCTOU y Timeouts de Ciclo de Vida (Ola 1A — `R-002`, `R-006`, `R-007`, `RX-01`):** Aplicados guardrails pre-vuelo, candado serializado `acquireDockerSlotLock` (`!slot` fail-closed) y límites cgroups (`--memory`/`--cpus`/`--pids-limit`) en contenedores de IA, flight-recorder, blast-radius y grafos de ecosistema; endurecida la liberación de candados verificando inodo + `owner_token` ante reutilización de inodos tmpfs; elevado el timeout de detención CrashLoop a `>= 10s`, añadida gracia de `+15s` + tope `.max(600_000)` en modo live y absorbidos rechazos tardíos de `Promise.race` en `TaskStateGuard`.
+
 ---
 
 ## [3.19.0] - 2026-12-09

@@ -755,7 +755,7 @@ describe('Tool #20 analyze_ecosystem_specs & Zero-Footprint Multi-Project Revers
     expect(slugifyProjectPath('api_backend!', used)).toBe('api_backend');
     expect(slugifyProjectPath('API/Backend', used)).toBe('api-backend-2');
     expect(slugifyProjectPath('---', used)).toBe('project');
-    assertNoSymlinkBetween(tmpRoot, '/completely/unrelated');
+    expect(() => assertNoSymlinkBetween(tmpRoot, '/completely/unrelated')).toThrow(/SEC-PATH-01/);
 
     expect(toHttpVerb('patch')).toBe('PATCH');
     expect(toHttpVerb('OPTIONS')).toBeNull();

@@ -34,6 +34,7 @@ import { auditSecurityStigOwasp } from './security-auditor.js';
 import { defaultGraphifyBuilder } from './blast-radius.js';
 import { hasAnalyzableSourceCode } from './standardReadiness.js';
 import {
+  buildLiveCanonicalToolsCatalog,
   verifyMcpToolsCatalogIntegrity,
 } from '../server/toolsCatalogDigest.js';
 import { validateCalmArchitecture } from './validateCalmArchitecture.js';
@@ -1687,8 +1688,9 @@ async function checkAstTopology(
     if (effectiveTier === TIER_STARTER || !hasAnalyzableSourceCode(projectPath)) {
       return { ...buildCheckOutcome(GATE_STATUS_SKIPPED), autoBuilt: false };
     }
-    const builder = options?.astGraphBuilder ?? defaultGraphifyBuilder;
-    const built = await builder(projectPath, options?.signal);
+    const built = options?.astGraphBuilder
+      ? await options.astGraphBuilder(projectPath, options?.signal)
+      : await defaultGraphifyBuilder(projectPath, { signal: options?.signal });
     if (built) {
       collectGraphFilesRecursive(projectPath, new Set<string>(), existingGraphs);
       autoBuilt = existingGraphs.length > 0;
@@ -1780,12 +1782,37 @@ function verifyManifestEntrySafe(
   return null;
 }
 
+function checkMcpToolsCatalogPin(projectPath: string, isUpstreamRepo: boolean): string[] {
+  const toolsCheck = verifyMcpToolsCatalogIntegrity(
+    projectPath,
+    undefined,
+    buildLiveCanonicalToolsCatalog()
+  );
+  if (toolsCheck.status === 'MISMATCH') {
+    return [
+      `[MCP-ANTI-RUG-PULL] Desfase mcp_tools_catalog_sha256 en ${toolsCheck.manifest_source ?? 'manifest.json'} (esperado=${toolsCheck.expected_sha256}, vivo=${toolsCheck.live_sha256}). Ejecute .agents/scripts/sync_governance.py.`,
+    ];
+  }
+  if (
+    isUpstreamRepo &&
+    toolsCheck.status === 'MISSING_PIN' &&
+    fs.existsSync(path.join(projectPath, 'mcp-server', 'tools-catalog.json'))
+  ) {
+    return [
+      '[MCP-ANTI-RUG-PULL] Falta mcp_tools_catalog_sha256 en manifest.json. Ejecute .agents/scripts/sync_governance.py.',
+    ];
+  }
+  return [];
+}
+
 function checkManifestCryptographicParity(projectPath: string): string[] {
   const manifestPath = path.join(projectPath, 'manifest.json');
   const genScript = path.join(projectPath, 'scripts', 'generar-manifiesto.py');
   const syncGovScript = path.join(projectPath, '.agents', 'scripts', 'sync_governance.py');
-  if (!fs.existsSync(manifestPath) || (!fs.existsSync(genScript) && !fs.existsSync(syncGovScript))) {
-    return [];
+  const isUpstreamRepo =
+    fs.existsSync(manifestPath) && (fs.existsSync(genScript) || fs.existsSync(syncGovScript));
+  if (!isUpstreamRepo) {
+    return checkMcpToolsCatalogPin(projectPath, false);
   }
 
   const blockers: string[] = [];
@@ -1799,19 +1826,7 @@ function checkManifestCryptographicParity(projectPath: string): string[] {
       const issue = verifyManifestEntrySafe(projectPath, entry);
       if (issue) blockers.push(issue);
     }
-    const toolsCheck = verifyMcpToolsCatalogIntegrity(projectPath);
-    if (toolsCheck.status === 'MISMATCH') {
-      blockers.push(
-        `[MCP-ANTI-RUG-PULL] Desfase mcp_tools_catalog_sha256 en manifest.json (esperado=${toolsCheck.expected_sha256}, vivo=${toolsCheck.live_sha256}). Ejecute .agents/scripts/sync_governance.py.`
-      );
-    } else if (
-      toolsCheck.status === 'MISSING_PIN' &&
-      fs.existsSync(path.join(projectPath, 'mcp-server', 'tools-catalog.json'))
-    ) {
-      blockers.push(
-        '[MCP-ANTI-RUG-PULL] Falta mcp_tools_catalog_sha256 en manifest.json. Ejecute .agents/scripts/sync_governance.py.'
-      );
-    }
+    blockers.push(...checkMcpToolsCatalogPin(projectPath, true));
   } catch (err: unknown) {
     reportDebugCatchError('certifyGate.checkManifestCryptographicParity', err);
     blockers.push('No se pudo validar la integridad criptográfica de manifest.json.');

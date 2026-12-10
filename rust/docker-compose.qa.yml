@@ -18,6 +18,7 @@ services:
     cap_add:
       - CHOWN
       - FOWNER
+      - DAC_OVERRIDE
     volumes:
       - cargo-cache:/cargo
       - sccache-cache:/sccache
@@ -47,6 +48,8 @@ services:
       POSTGRES_PASSWORD: qa_password
     tmpfs:
       - /var/lib/postgresql/data
+    volumes:
+      - ./initdb:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U qa_user -d qa_db"]
       interval: 3s
@@ -69,6 +72,8 @@ services:
       - /tmp:size=32M,noexec,nosuid,nodev
     security_opt:
       - no-new-privileges:true
+    # Perfil QA efímero (sin ports: al host): deshabilita comandos admin peligrosos preservando EVAL/EVALSHA/FLUSHDB.
+    # Producción: usar ACL pre-renderizado con `user default off` (sin ${ENV_VAR} literales en aclfile).
     command: >
       keydb-server
       --server-threads 2
@@ -77,6 +82,12 @@ services:
       --dir /tmp
       --maxmemory 256mb
       --maxmemory-policy volatile-lru
+      --rename-command CONFIG ""
+      --rename-command DEBUG ""
+      --rename-command SHUTDOWN ""
+      --rename-command SLAVEOF ""
+      --rename-command REPLICAOF ""
+      --rename-command FLUSHALL ""
     healthcheck:
       test: ["CMD-SHELL", "keydb-cli ping | grep PONG"]
       interval: 5s
@@ -110,7 +121,7 @@ services:
       RUSTC_WRAPPER: sccache
       SCCACHE_DIR: /sccache
       QA_OFFLINE: '${QA_OFFLINE:-0}'
-      DATABASE_URL: 'postgres://app_user:app_password@postgres:5432/qa_db'
+      DATABASE_URL: 'postgres://app_runtime_user:app_password@postgres:5432/qa_db'
       MIGRATION_DATABASE_URL: 'postgres://qa_user:qa_password@postgres:5432/qa_db'
       REDIS_URL: 'redis://keydb:6379/0'
     volumes:
@@ -151,7 +162,7 @@ services:
       RUSTC_WRAPPER: sccache
       SCCACHE_DIR: /sccache
       PORT: '8080'
-      DATABASE_URL: 'postgres://app_user:app_password@postgres:5432/qa_db'
+      DATABASE_URL: 'postgres://app_runtime_user:app_password@postgres:5432/qa_db'
       REDIS_URL: 'redis://keydb:6379/0'
     volumes:
       - .:/workspace

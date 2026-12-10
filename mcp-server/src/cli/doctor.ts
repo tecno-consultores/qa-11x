@@ -30,6 +30,7 @@ import {
 } from '../services/qa11xConfig.js';
 import {
   type McpToolsCatalogVerificationResult,
+  buildLiveCanonicalToolsCatalog,
   verifyMcpToolsCatalogIntegrity,
 } from '../server/toolsCatalogDigest.js';
 import { inspectProjectConfig } from '../tools/inspect-project.js';
@@ -905,7 +906,11 @@ async function buildDoctorReport(
   const dockerHealth = resolveDoctorDockerHealth(deps, dockerVersion);
   const companionMcps =
     projectInspection.companion_mcps ?? detectCompanionMcps(homeDir, deps.platform);
-  const mcpToolsCatalog = verifyMcpToolsCatalogIntegrity(projectPath, homeDir);
+  const mcpToolsCatalog = verifyMcpToolsCatalogIntegrity(
+    projectPath,
+    homeDir,
+    buildLiveCanonicalToolsCatalog()
+  );
   const tierSummary = resolveDoctorTierSummary(inHomeMode, projectPath, projectInspection);
 
   return {

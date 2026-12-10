@@ -17,7 +17,7 @@ qa-lint:
 	@[ ! -x ./scripts/verificar-secretos.sh ] || ./scripts/verificar-secretos.sh
 	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" $(SERVICE_NAME) sh -c "\
 		ruff check --select E,F,W,I,UP,B,C901,FLY,PLR0913 --config \"lint.mccabe.max-complexity=5\" --config \"lint.pylint.max-args=4\" . && \
-		mypy --strict --cache-dir=/tmp/mypy _vibe_rules.py audit_vibe_prototype.py tests/test_audit_vibe_prototype.unit.py"
+		mypy --strict --cache-dir=/tmp/mypy _vibe_rules.py _vibe_v319_rules.py audit_vibe_prototype.py tests/test_audit_vibe_prototype.unit.py"
 
 qa-audit:
 	@echo "🛡️ [11X] Ejecutando auditoría Vibe-to-Enterprise en modo dry-run..."
@@ -31,7 +31,7 @@ qa-unit:
 	@echo "🧪 [11X] Ejecutando pruebas unitarias (>= 95% cobertura) en contenedor efímero..."
 	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" $(SERVICE_NAME) sh -c "\
 		if [ -d tests ] && find tests -type f \( -name 'test_*.py' -o -name '*_test.py' -o -name '*.unit.py' -o -name '*.spec.py' \) | grep -q .; then \
-			pytest -q --tb=short --import-mode=importlib -o asyncio_default_fixture_loop_scope=function -W \"ignore::DeprecationWarning\" -W \"ignore::SyntaxWarning\" -o \"python_files=test_*.py *_test.py *.unit.py *.spec.py\" -o cache_dir=/tmp/pytest-cache --cov=. --cov-branch --cov-fail-under=95 --cov-report=term-missing --cov-report=xml:coverage.xml; \
+			pytest -q --tb=short --import-mode=importlib -o asyncio_default_fixture_loop_scope=function -W \"ignore::DeprecationWarning\" -W \"ignore::SyntaxWarning\" -o \"python_files=test_*.py *_test.py *.unit.py *.spec.py\" -o cache_dir=/tmp/pytest-cache --cov=audit_vibe_prototype --cov=_vibe_rules --cov=_vibe_v319_rules --cov-branch --cov-fail-under=95 --cov-report=term-missing --cov-report=xml:coverage.xml; \
 		else \
 			echo '⚠️ [SKIPPED/NO_TESTS_DIR] Sin suite pytest en tests/; agregue pruebas en tests/ para habilitar --cov-fail-under=95.' >&2; \
 			exit 2; \
@@ -41,7 +41,7 @@ qa-ci: qa-lint qa-audit-enforce qa-unit
 	@echo "✅ [11X] Paridad lint + auditoría bloqueante + unit Vibe-Rescue completada."
 
 certify:
-	@[ -x ./.agents/scripts/certify_task_completion.sh ] && ./.agents/scripts/certify_task_completion.sh || echo "⚠️ [SKIPPED] certify_task_completion.sh no instalado."
+	@if [ -x ./.agents/scripts/certify_task_completion.sh ]; then ./.agents/scripts/certify_task_completion.sh; else echo "⚠️ [SKIPPED] certify_task_completion.sh no instalado."; fi
 
 qa-all: qa-lint qa-audit qa-unit
 	@echo "✅ [11X] Pipeline QA Vibe-Rescue completado."

@@ -7,28 +7,28 @@ PROJECT_DIR ?= $(CURDIR)
 QA_UID ?= $(shell id -u)
 QA_GID ?= $(shell id -g)
 QA_OFFLINE ?= 0
-PNPM_INSTALL_CMD = if [ -f pnpm-lock.yaml ]; then pnpm install --frozen-lockfile $$([ "$${QA_OFFLINE:-0}" = "1" ] && printf -- "--offline" || printf -- "--prefer-offline") --silent; else pnpm install --silent; fi
+PNPM_INSTALL_CMD = if [ -f pnpm-lock.yaml ]; then case $${QA_OFFLINE:-0} in 1|true) pnpm install --frozen-lockfile --offline --silent;; *) pnpm install --frozen-lockfile --prefer-offline --silent;; esac; else case $${QA_OFFLINE:-0} in 1|true) echo QA_OFFLINE=1: pnpm-lock.yaml ausente en modo offline >&2; exit 1;; *) pnpm install --silent;; esac; fi
 export QA_UID QA_GID QA_OFFLINE
 
 qa-lint:
 	@echo "🔍 Ejecutando Auditoría de CVEs, Linter y Type Checking (Node.js)..."
 	@[ ! -x ./scripts/verificar-secretos.sh ] || ./scripts/verificar-secretos.sh
-	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) bash -c "$(PNPM_INSTALL_CMD) && ( [ \"\$${QA_OFFLINE:-0}\" = \"1\" ] || pnpm run audit:deps ) && pnpm run format:check && pnpm lint && pnpm type-check"
+	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) bash -euo pipefail -c '$(PNPM_INSTALL_CMD) && case $${QA_OFFLINE:-0} in 1|true) true;; *) pnpm run audit:deps;; esac && pnpm run format:check && pnpm lint && pnpm type-check'
 
 qa-unit:
 	@echo "🧪 Ejecutando Pruebas Unitarias (Vitest)..."
-	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) bash -c "$(PNPM_INSTALL_CMD) && pnpm run test:coverage"
+	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) bash -euo pipefail -c '$(PNPM_INSTALL_CMD) && pnpm run test:coverage'
 
 qa-contracts:
 	@echo "🤝 Ejecutando Pruebas de Contrato Pact Zero-Infra (node --test)..."
 	@mkdir -p "$(PROJECT_DIR)/pacts"
-	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e PACT_OUTPUT_DIR=/app/pacts $(SERVICE_NAME) bash -c "node --test tests/contracts/*.test.ts"
+	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e PACT_OUTPUT_DIR=/app/pacts $(SERVICE_NAME) bash -euo pipefail -c 'node --test tests/contracts/*.test.ts'
 
 qa-ci: qa-lint qa-unit qa-contracts
 	@echo "✅ [11X] Paridad Pre-Push 1:1 con CI (lint + unit + contracts) certificada."
 
 certify:
-	@[ -x ./.agents/scripts/certify_task_completion.sh ] && ./.agents/scripts/certify_task_completion.sh || echo "⚠️ [SKIPPED] certify_task_completion.sh no instalado."
+	@if [ -x ./.agents/scripts/certify_task_completion.sh ]; then ./.agents/scripts/certify_task_completion.sh; else echo "⚠️ [SKIPPED] certify_task_completion.sh no instalado."; fi
 
 qa-e2e:
 	@echo "🎭 Ejecutando Pruebas BDD (Karate Labs)..."
@@ -45,12 +45,12 @@ qa-dast:
 
 qa-mutation:
 	@echo "👽 Ejecutando Pruebas de Mutación (Stryker)..."
-	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) bash -c 'mkdir -p /tmp/qa-bin && printf "#!/bin/sh\nexit 0\n" >/tmp/qa-bin/ps && chmod +x /tmp/qa-bin/ps && $(PNPM_INSTALL_CMD) && PATH="/tmp/qa-bin:$$PATH" pnpm run mutate'
+	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) bash -euo pipefail -c 'mkdir -p /tmp/qa-bin && printf "#!/bin/sh\nexit 0\n" >/tmp/qa-bin/ps && chmod +x /tmp/qa-bin/ps && $(PNPM_INSTALL_CMD) && PATH="/tmp/qa-bin:$$PATH" pnpm run mutate'
 
 qa-sbom:
 	@echo "📦 Generando SBOM CycloneDX (Node.js)..."
 	@mkdir -p "$(PROJECT_DIR)/reports"
-	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) bash -c "$(PNPM_INSTALL_CMD) && pnpm run qa:sbom"
+	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) bash -euo pipefail -c '$(PNPM_INSTALL_CMD) && pnpm run qa:sbom'
 
 qa-bdd: qa-e2e
 

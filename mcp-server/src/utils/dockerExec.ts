@@ -38,7 +38,8 @@ export function resolveCurrentUidGid(): string {
 
 export function resolveOfflineMode(explicitOffline?: boolean): boolean {
   if (typeof explicitOffline === 'boolean') return explicitOffline;
-  return process.env.QA_OFFLINE === '1';
+  const raw = (process.env.QA_OFFLINE ?? '').trim().toLowerCase();
+  return raw === '1' || raw === 'true';
 }
 
 export function buildHardenedDockerRunArgs(options: HardenedDockerRunOptions): string[] {
@@ -109,10 +110,37 @@ function isProcessAlive(pid: number): boolean {
   }
 }
 
+function lstatSafe(filePath: string): fs.Stats | null {
+  try {
+    return fs.lstatSync(filePath);
+  } catch {
+    return null;
+  }
+}
+
+function unlinkSyncIfSameLock(
+  lockPath: string,
+  expectedIno: number,
+  expectedRaw?: string
+): boolean {
+  const current = lstatSafe(lockPath);
+  if (current === null || current.ino !== expectedIno) return false;
+  if (expectedRaw !== undefined && readLinuxSysfsFileSafe(lockPath) !== expectedRaw) return false;
+  fs.rmSync(lockPath, { force: true });
+  return true;
+}
+
 function tryLinkExclusiveLock(lockPath: string, payload: string, slot: number): DockerSlotLease | null {
   const tmpPath = `${lockPath}.${process.pid}.${Date.now()}.${randomBytes(4).toString('hex')}.tmp`;
   try {
-    fs.writeFileSync(tmpPath, payload, { flag: 'wx', mode: 0o600 });
+    const fd = fs.openSync(tmpPath, 'wx', 0o600);
+    let acquiredIno = 0;
+    try {
+      fs.writeSync(fd, payload);
+      acquiredIno = fs.fstatSync(fd).ino;
+    } finally {
+      fs.closeSync(fd);
+    }
     try {
       fs.linkSync(tmpPath, lockPath);
     } finally {
@@ -126,7 +154,7 @@ function tryLinkExclusiveLock(lockPath: string, payload: string, slot: number): 
         if (released) return;
         released = true;
         try {
-          fs.unlinkSync(lockPath);
+          unlinkSyncIfSameLock(lockPath, acquiredIno, payload);
         } catch (err: unknown) {
           reportDebugCatchError('dockerExec.releaseSlot', err);
         }
@@ -139,6 +167,8 @@ function tryLinkExclusiveLock(lockPath: string, payload: string, slot: number): 
 }
 
 function clearIfStaleLock(lockPath: string): boolean {
+  const statBefore = lstatSafe(lockPath);
+  if (statBefore === null || statBefore.isDirectory()) return false;
   const raw = readLinuxSysfsFileSafe(lockPath);
   if (raw === null) return false;
   try {
@@ -149,8 +179,7 @@ function clearIfStaleLock(lockPath: string): boolean {
   } catch {
     // Corrupted lock payload: treat as stale
   }
-  fs.rmSync(lockPath, { force: true });
-  return true;
+  return unlinkSyncIfSameLock(lockPath, statBefore.ino, raw);
 }
 
 /**
@@ -169,6 +198,7 @@ export function acquireDockerSlotSync(options: {
       : parseSlotLimit(process.env.QA_MAX_CONCURRENT_CONTAINERS);
   const payload = JSON.stringify({
     pid: process.pid,
+    owner_token: randomBytes(8).toString('hex'),
     stage: options.stage,
     acquired_at_utc: new Date().toISOString(),
   });

@@ -201,6 +201,7 @@ IGNORED_STACK_DIRS = CANONICAL_IGNORED_DIRS
 _EXACT_STACK_EXAMPLES: dict[str, tuple[str, str]] = {
     "gitignore.example": (".gitignore", "append_missing_lines"),
     "npmrc.example": (".npmrc", "append_missing_lines"),
+    ".browserslistrc.example": (".browserslistrc", "append_missing_lines"),
     "docker-compose.qa.yml": (
         "docker-compose.qa.yml",
         "copy_if_missing_or_update_qa",
@@ -210,6 +211,22 @@ _EXACT_STACK_EXAMPLES: dict[str, tuple[str, str]] = {
         "copy_if_missing_or_update_qa",
     ),
 }
+
+_SURGICAL_MERGE_BASENAMES: frozenset[str] = frozenset(
+    {
+        "package.json",
+        "composer.json",
+        "pyproject.toml",
+        "Makefile",
+        "pnpm-workspace.yaml",
+        ".eslintrc.json",
+        "eslint.config.mjs",
+        "vitest.setup.ts",
+        "lefthook.yml",
+        "lefthook.yaml",
+        "AGENTS.md",
+    }
+)
 
 _SPECIAL_SKILL_LIMITS: dict[str, int] = {
     "tactical-patterns-11x": TACTICAL_SKILL_MAX_BYTES,
@@ -291,21 +308,12 @@ def get_blueprint_version(
     return changelog_version if changelog_version is not None else fallback
 
 
-def _classify_example_file(
-    parent_posix: str, parent_prefix: str, filename: str
-) -> tuple[str, str]:
+def _classify_example_file(parent_prefix: str, filename: str) -> tuple[str, str]:
     unwrapped = filename[: -len(".example")]
     target_name = f"{parent_prefix}{unwrapped}"
-    copy_prefixes = ("test", "e2e", "nginx", "initdb")
-    copy_suffixes = (".unit.py", ".spec.ts", ".e2e.ts", ".conf", ".sql")
-    copy_exact = ("mutmut_gates.py", "zap.yaml")
-    if (
-        parent_posix.startswith(copy_prefixes)
-        or unwrapped.endswith(copy_suffixes)
-        or unwrapped in copy_exact
-    ):
-        return target_name, "copy_if_missing"
-    return target_name, "surgical_merge"
+    if unwrapped in _SURGICAL_MERGE_BASENAMES:
+        return target_name, "surgical_merge"
+    return target_name, "copy_if_missing"
 
 
 def _classify_regular_stack_file(
@@ -338,7 +346,7 @@ def classify_stack_file(rel_path_in_stack: Path) -> tuple[str, str]:
     if exact is not None:
         return f"{parent_prefix}{exact[0]}", exact[1]
     if filename.endswith(".example"):
-        return _classify_example_file(parent_posix, parent_prefix, filename)
+        return _classify_example_file(parent_prefix, filename)
     return _classify_regular_stack_file(path_str, parent_posix, filename)
 
 
@@ -351,7 +359,7 @@ def classify_common_file(rel_path: str) -> tuple[str, str]:
         return rel_path, "copy_if_missing"
     if filename.endswith(".sh"):
         return rel_path, "overwrite_executable"
-    return rel_path, "surgical_merge"
+    return rel_path, "copy_if_missing"
 
 
 def classify_governance_file(rel_path: str) -> tuple[str, str]:

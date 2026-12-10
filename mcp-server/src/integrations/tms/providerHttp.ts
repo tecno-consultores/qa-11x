@@ -539,15 +539,15 @@ function sanitizeLineWithPromptGuard(
   env: Readonly<Record<string, string | undefined>>,
   matchedRules: Set<string>
 ): { text: string; neutralized: boolean } {
-  const redactedOut = redactTmsSecrets(sanitizeUntrustedOutput(line, { strictPii: true }), env);
-  const hadPromptTag = redactedOut.includes(REDACTED_PROMPT_INJECTION);
-  const safety = inspectPromptSafety(redactedOut, { strictPii: true });
-  if (!safety.safe) {
-    for (const rule of safety.matchedRules) {
+  const rawSafety = inspectPromptSafety(line, { strictPii: true });
+  if (!rawSafety.safe) {
+    for (const rule of rawSafety.matchedRules) {
       matchedRules.add(rule);
     }
     return { text: REDACTED_PROMPT_INJECTION, neutralized: true };
   }
+  const redactedOut = redactTmsSecrets(sanitizeUntrustedOutput(line, { strictPii: true }), env);
+  const hadPromptTag = redactedOut.includes(REDACTED_PROMPT_INJECTION);
   return { text: redactedOut, neutralized: hadPromptTag };
 }
 

@@ -6,7 +6,10 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult, Tool, ToolAnnotations } from '@modelcontextprotocol/sdk/types.js';
 import type { z } from 'zod';
 import { SYNC_ENTERPRISE_TMS_TOOL, handleSyncEnterpriseTms } from '../integrations/tmsSyncCli.js';
-import { resolveSafeProjectPath } from '../security/workspacePathValidator.js';
+import {
+  WorkspacePathValidationError,
+  resolveSafeProjectPath,
+} from '../security/workspacePathValidator.js';
 import {
   ANALYZE_ECOSYSTEM_SPECS_TOOL,
   handleAnalyzeEcosystemSpecs,
@@ -35,6 +38,10 @@ import {
 import { throwIfSignalAborted } from '../utils/diagnosticFormatter.js';
 import { ensureStructuredToolResult, getToolAnnotations } from './toolResults.js';
 import {
+  getCanonicalToolDescription,
+  registerLiveV2CatalogProvider,
+} from './toolsCatalogDigest.js';
+import {
   AnalyzeEcosystemSpecsInputSchema,
   AuditVibeInputSchema,
   EvaluateReleaseGateInputSchema,
@@ -61,9 +68,16 @@ export interface V2ToolRegistration {
   ) => Promise<CallToolResult> | CallToolResult;
 }
 
+function canonicalizeV2Definition(tool: Pick<Tool, 'name' | 'description'>): Pick<Tool, 'name' | 'description'> {
+  return {
+    name: tool.name,
+    description: getCanonicalToolDescription(tool.name),
+  };
+}
+
 export const V2_TOOL_REGISTRATIONS: readonly V2ToolRegistration[] = [
   {
-    definition: VALIDATE_CALM_ARCHITECTURE_TOOL,
+    definition: canonicalizeV2Definition(VALIDATE_CALM_ARCHITECTURE_TOOL),
     annotations: getToolAnnotations(VALIDATE_CALM_ARCHITECTURE_TOOL.name),
     inputSchema: ValidateCalmInputSchema,
     execute: (args, extra) => {
@@ -75,7 +89,7 @@ export const V2_TOOL_REGISTRATIONS: readonly V2ToolRegistration[] = [
     },
   },
   {
-    definition: EVALUATE_RELEASE_GATE_TOOL,
+    definition: canonicalizeV2Definition(EVALUATE_RELEASE_GATE_TOOL),
     annotations: getToolAnnotations(EVALUATE_RELEASE_GATE_TOOL.name),
     inputSchema: EvaluateReleaseGateInputSchema,
     execute: (args, extra) => {
@@ -87,20 +101,20 @@ export const V2_TOOL_REGISTRATIONS: readonly V2ToolRegistration[] = [
     },
   },
   {
-    definition: EVALUATE_AGENT_TRAJECTORY_TOOL,
+    definition: canonicalizeV2Definition(EVALUATE_AGENT_TRAJECTORY_TOOL),
     annotations: getToolAnnotations(EVALUATE_AGENT_TRAJECTORY_TOOL.name),
     inputSchema: EvaluateTrajectoryInputSchema,
     execute: async (args, extra) =>
       await handleEvaluateAgentTrajectory(args, { signal: extra?.signal }),
   },
   {
-    definition: RUN_LLM_RED_TEAM_TOOL,
+    definition: canonicalizeV2Definition(RUN_LLM_RED_TEAM_TOOL),
     annotations: getToolAnnotations(RUN_LLM_RED_TEAM_TOOL.name),
     inputSchema: RunLlmRedTeamInputSchema,
     execute: async (args, extra) => await handleRunLlmRedTeam(args, { signal: extra?.signal }),
   },
   {
-    definition: AUDIT_VIBE_PROTOTYPE_TOOL,
+    definition: canonicalizeV2Definition(AUDIT_VIBE_PROTOTYPE_TOOL),
     annotations: getToolAnnotations(AUDIT_VIBE_PROTOTYPE_TOOL.name),
     inputSchema: AuditVibeInputSchema,
     execute: (args, extra) => {
@@ -112,21 +126,21 @@ export const V2_TOOL_REGISTRATIONS: readonly V2ToolRegistration[] = [
     },
   },
   {
-    definition: SYNC_ENTERPRISE_TMS_TOOL,
+    definition: canonicalizeV2Definition(SYNC_ENTERPRISE_TMS_TOOL),
     annotations: getToolAnnotations(SYNC_ENTERPRISE_TMS_TOOL.name),
     inputSchema: SyncEnterpriseTmsInputSchema,
     execute: async (args, extra) =>
       await handleSyncEnterpriseTms(args, { signal: extra?.signal }),
   },
   {
-    definition: SESSION_FLIGHT_RECORDER_TOOL,
+    definition: canonicalizeV2Definition(SESSION_FLIGHT_RECORDER_TOOL),
     annotations: getToolAnnotations(SESSION_FLIGHT_RECORDER_TOOL.name),
     inputSchema: SessionFlightRecorderInputSchema,
     execute: async (args, extra) =>
       await handleSessionFlightRecorder(args, { signal: extra?.signal }),
   },
   {
-    definition: ANALYZE_ECOSYSTEM_SPECS_TOOL,
+    definition: canonicalizeV2Definition(ANALYZE_ECOSYSTEM_SPECS_TOOL),
     annotations: getToolAnnotations(ANALYZE_ECOSYSTEM_SPECS_TOOL.name),
     inputSchema: AnalyzeEcosystemSpecsInputSchema,
     execute: async (args, extra) =>
@@ -134,25 +148,52 @@ export const V2_TOOL_REGISTRATIONS: readonly V2ToolRegistration[] = [
   },
 ];
 
+registerLiveV2CatalogProvider(() =>
+  V2_TOOL_REGISTRATIONS.map((entry) => ({
+    name: entry.definition.name,
+    description: entry.definition.description ?? '',
+    annotations: entry.annotations,
+  }))
+);
+
 function isRecordObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
 
+function assertContainedInRoot(resolvedTarget: string, baseRoot: string, rawTarget: string): void {
+  const rel = path.relative(baseRoot, resolvedTarget);
+  if (rel.startsWith('..') || path.isAbsolute(rel)) {
+    throw new WorkspacePathValidationError(
+      `[SEC-PATH-01] Ruta '${rawTarget}' escapa los límites de workspaceRoot '${baseRoot}'.`
+    );
+  }
+}
+
 function resolveV2TargetDirPath(rawTargetDir: string, rawWorkspaceRoot: unknown): string {
   const normalizedTarget = rawTargetDir.normalize('NFKC').trim();
+  const baseRoot =
+    typeof rawWorkspaceRoot === 'string' && rawWorkspaceRoot.trim().length > 0
+      ? resolveSafeProjectPath(rawWorkspaceRoot)
+      : null;
+
   if (
     normalizedTarget.length === 0 ||
     normalizedTarget.includes('\0') ||
-    TRAVERSAL_SEG_RE.test(normalizedTarget) ||
-    path.isAbsolute(normalizedTarget)
+    TRAVERSAL_SEG_RE.test(normalizedTarget)
   ) {
     return resolveSafeProjectPath(rawTargetDir);
   }
-  const baseRoot =
-    typeof rawWorkspaceRoot === 'string'
-      ? resolveSafeProjectPath(rawWorkspaceRoot)
-      : resolveSafeProjectPath(process.cwd());
-  return resolveSafeProjectPath(path.resolve(baseRoot, normalizedTarget));
+  if (path.isAbsolute(normalizedTarget)) {
+    const safeAbs = resolveSafeProjectPath(rawTargetDir);
+    if (baseRoot) {
+      assertContainedInRoot(safeAbs, baseRoot, rawTargetDir);
+    }
+    return safeAbs;
+  }
+  const effectiveBase = baseRoot ?? resolveSafeProjectPath(process.cwd());
+  const safeJoined = resolveSafeProjectPath(path.resolve(effectiveBase, normalizedTarget));
+  assertContainedInRoot(safeJoined, effectiveBase, rawTargetDir);
+  return safeJoined;
 }
 
 function validateRelativePathsArray(rawList: unknown, rawWorkspaceRoot: unknown): void {
@@ -173,6 +214,8 @@ const V2_AUX_RELATIVE_PATH_KEYS = [
   'defectsJsonPath',
   'testPath',
   'configPath',
+  'remediationSubdir',
+  'spec_path',
 ] as const;
 
 /** Validates SEC-PATH-01 workspace/project/targetDir/outputDir and auxiliary relative path boundaries for V2/V3 MCP tool calls. */
@@ -186,19 +229,20 @@ export function validateV2ToolWorkspaceArgs(rawArgs: unknown): void {
   if (typeof rawArgs.project_path === 'string') {
     resolveSafeProjectPath(rawArgs.project_path);
   }
+  const effectiveRoot = rawArgs.workspaceRoot ?? rawArgs.project_path;
   if (typeof rawArgs.targetDir === 'string') {
-    resolveV2TargetDirPath(rawArgs.targetDir, rawArgs.workspaceRoot);
+    resolveV2TargetDirPath(rawArgs.targetDir, effectiveRoot);
   }
   if (typeof rawArgs.outputDir === 'string') {
-    resolveV2TargetDirPath(rawArgs.outputDir, rawArgs.workspaceRoot);
+    resolveV2TargetDirPath(rawArgs.outputDir, effectiveRoot);
   }
   for (const key of V2_AUX_RELATIVE_PATH_KEYS) {
     const val = rawArgs[key];
     if (typeof val === 'string' && val.trim().length > 0) {
-      resolveV2TargetDirPath(val, rawArgs.workspaceRoot);
+      resolveV2TargetDirPath(val, effectiveRoot);
     }
   }
-  validateRelativePathsArray(rawArgs.projects, rawArgs.workspaceRoot);
+  validateRelativePathsArray(rawArgs.projects, effectiveRoot);
 }
 
 export function registerV2Tools(server: McpServer): void {

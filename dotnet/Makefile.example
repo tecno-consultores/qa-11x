@@ -10,6 +10,7 @@ PROJECT_DIR ?= $(CURDIR)
 QA_UID ?= $(shell id -u)
 QA_GID ?= $(shell id -g)
 QA_OFFLINE ?= 0
+MIN_COV ?= 95
 export QA_UID QA_GID QA_OFFLINE
 
 RESTORE_CMD := $(if $(filter 1 true,$(QA_OFFLINE)),dotnet restore --locked-mode --source /nuget/packages -p:NuGetAudit=false,dotnet restore --locked-mode)
@@ -38,7 +39,7 @@ qa-unit:
 		cov_xml="$$(find /workspace/TestResults -name coverage.cobertura.xml | head -n 1)" && \
 		[ -s "$$cov_xml" ] && cp -f "$$cov_xml" /workspace/coverage.xml && \
 		rate="$$(sed -n "s/.*line-rate=\"\([0-9.]*\)\".*/\1/p" /workspace/coverage.xml | head -n 1)" && \
-		awk -v r="$$rate" "BEGIN { pct = (r + 0) * 100.0; if (pct < 95.0) { printf \"❌ Cobertura .NET %.2f%% < 95%%\\n\", pct; exit 1 } printf \"✔ Cobertura .NET %.2f%% >= 95%%\\n\", pct }"'
+		awk -v r="$$rate" -v min_cov="$(MIN_COV)" "BEGIN { pct = (r + 0) * 100.0; if (pct < min_cov + 0) { printf \"❌ Coverage: %.2f%% (< %s%%)\\n\", pct, min_cov; exit 1 } printf \"✔ Coverage: %.2f%% (>= %s%%)\\n\", pct, min_cov }"'
 
 qa-migration:
 	@echo "🗄️ [11X .NET] Verificando paridad EF Core DbSet <-> Migrations contra PostgreSQL 17..."
@@ -96,7 +97,7 @@ qa-ci: qa-lint qa-unit qa-migration qa-integration
 	@echo "✅ [11X .NET] Paridad CI (lint + unit + migration + integration) certificada."
 
 certify:
-	@[ -x ./.agents/scripts/certify_task_completion.sh ] && ./.agents/scripts/certify_task_completion.sh || echo "⚠️ [SKIPPED] certify_task_completion.sh no instalado."
+	@if [ -x ./.agents/scripts/certify_task_completion.sh ]; then ./.agents/scripts/certify_task_completion.sh; else echo "⚠️ [SKIPPED] certify_task_completion.sh no instalado."; fi
 
 qa-all: qa-lint qa-unit qa-migration qa-integration qa-mutation qa-bdd qa-sbom
 	@echo "✅ Pipeline QA .NET (Standard 11X) completado exitosamente."

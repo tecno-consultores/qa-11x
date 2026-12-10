@@ -7,6 +7,11 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { CallToolResult, Tool } from '@modelcontextprotocol/sdk/types.js';
 import { pickAt, reportDebugCatchError } from '../utils/diagnosticFormatter.js';
+import {
+  acquireDockerSlotLock,
+  runPreFlightDockerGuards,
+  type DockerGuardrailDeps,
+} from './ephemeral-runner/dockerGuardrails.js';
 
 export type FlightRecorderAction = 'save' | 'recover' | 'clear';
 
@@ -74,6 +79,7 @@ export interface FlightRecorderDeps {
   readonly preferPythonCtl?: boolean;
   readonly expectedScriptSha256?: string;
   readonly signal?: AbortSignal;
+  readonly guardrails?: DockerGuardrailDeps;
 }
 
 const CHECKPOINT_CTL_REL_PATH = path.join('.agents', 'scripts', 'checkpoint_ctl.py');
@@ -891,6 +897,9 @@ function buildPythonInvocation(input: PythonInvocationInput): {
       'none',
       '--cap-drop=ALL',
       '--security-opt=no-new-privileges:true',
+      '--memory=512m',
+      '--cpus=1.0',
+      '--pids-limit=128',
       '-u',
       `${uid}:${gid}`,
       '-e',
@@ -969,6 +978,55 @@ function finalizePythonCtlSuccess(input: {
   };
 }
 
+async function execPythonInvocationWithGuards(input: {
+  readonly execFileFn: typeof execFile;
+  readonly invocation: {
+    readonly file: string;
+    readonly cliArgs: readonly string[];
+    readonly cwd: string;
+  };
+  readonly ctx: NativeActionContext;
+  readonly deps: FlightRecorderDeps;
+}): Promise<{ ok: true; res: { exitCode: number; stdout: string; stderr: string; errorCode?: string } } | { ok: false; error: string }> {
+  const { execFileFn, invocation, ctx, deps } = input;
+  if (invocation.file !== 'docker') {
+    const res = await execFileAsync({
+      executor: execFileFn,
+      file: invocation.file,
+      cliArgs: invocation.cliArgs,
+      cwd: invocation.cwd,
+      signal: deps.signal,
+    });
+    return { ok: true, res };
+  }
+  const preFlight = runPreFlightDockerGuards(ctx.realRoot, deps.guardrails);
+  if (preFlight.blocked) {
+    return { ok: false, error: preFlight.summary ?? 'Pre-flight Docker guardrail bloqueó checkpoint_ctl.py.' };
+  }
+  const slot = await acquireDockerSlotLock({
+    resolvedPath: ctx.realRoot,
+    stage: 'session-flight-recorder',
+    timeoutMs: EXEC_TIMEOUT_MS,
+    ...(deps.signal ? { signal: deps.signal } : {}),
+    ...(deps.guardrails ? { deps: deps.guardrails } : {}),
+  });
+  if (!slot) {
+    return { ok: false, error: 'Timeout o cancelación adquiriendo slot Docker para checkpoint_ctl.py.' };
+  }
+  try {
+    const res = await execFileAsync({
+      executor: execFileFn,
+      file: invocation.file,
+      cliArgs: invocation.cliArgs,
+      cwd: invocation.cwd,
+      signal: deps.signal,
+    });
+    return { ok: true, res };
+  } finally {
+    slot.release();
+  }
+}
+
 async function tryPythonCheckpointCtl(
   action: FlightRecorderAction,
   args: SessionFlightRecorderArgs,
@@ -989,13 +1047,11 @@ async function tryPythonCheckpointCtl(
       ? readExistingCheckpoint(ctx.checkpointPath, ctx.activeTaskPath, gitLive)
       : null;
   const invocation = buildPythonInvocation({ ctx, scriptPath, action, args, deps });
-  const res = await execFileAsync({
-    executor: execFileFn,
-    file: invocation.file,
-    cliArgs: invocation.cliArgs,
-    cwd: invocation.cwd,
-    signal: deps.signal,
-  });
+  const guarded = await execPythonInvocationWithGuards({ execFileFn, invocation, ctx, deps });
+  if (!guarded.ok) {
+    return buildPythonCtlFailure(action, ctx, sanitizeSingleLineSec06(guarded.error), gitLive);
+  }
+  const { res } = guarded;
   if (res.errorCode === 'ENOENT') {
     return null;
   }

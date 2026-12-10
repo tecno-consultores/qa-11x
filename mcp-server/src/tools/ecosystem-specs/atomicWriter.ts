@@ -5,7 +5,7 @@ import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { WorkspacePathValidationError } from '../../security/workspacePathValidator.js';
-import { assertNoSymlinkBetween } from './projectDiscovery.js';
+import { assertNoSymlinkBetween, isStrictlyInsidePath } from './projectDiscovery.js';
 import { UTF8_ENCODING } from './types.js';
 
 function assertNotSymlinkLeaf(targetPath: string): void {
@@ -22,6 +22,11 @@ export function writeTextAtomicSafe(
   targetAbs: string,
   content: string
 ): void {
+  if (!isStrictlyInsidePath(targetAbs, workspaceReal)) {
+    throw new WorkspacePathValidationError(
+      `[SEC-PATH-01] Destino fuera del workspace '${workspaceReal}': '${targetAbs}'.`
+    );
+  }
   const parentDir = path.dirname(targetAbs);
   assertNoSymlinkBetween(workspaceReal, parentDir);
   fs.mkdirSync(parentDir, { recursive: true });
@@ -31,7 +36,7 @@ export function writeTextAtomicSafe(
   const nonce = crypto.randomBytes(6).toString('hex');
   const tmpPath = path.join(parentDir, `.${path.basename(targetAbs)}.${process.pid}.${nonce}.tmp`);
   try {
-    fs.writeFileSync(tmpPath, content, { encoding: UTF8_ENCODING, mode: 0o644 });
+    fs.writeFileSync(tmpPath, content, { encoding: UTF8_ENCODING, mode: 0o644, flag: 'wx' });
     fs.renameSync(tmpPath, targetAbs);
   } catch (err: unknown) {
     fs.rmSync(tmpPath, { force: true });

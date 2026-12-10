@@ -10,6 +10,7 @@ PROJECT_DIR ?= $(CURDIR)
 QA_UID ?= $(shell id -u)
 QA_GID ?= $(shell id -g)
 QA_OFFLINE ?= 0
+MIN_COV ?= 95
 export QA_UID QA_GID QA_OFFLINE
 
 GO_DOWNLOAD := $(if $(filter 1 true,$(QA_OFFLINE)),true,go mod download)
@@ -32,8 +33,10 @@ qa-unit:
 		go test -mod=readonly -race -covermode=atomic -coverprofile=coverage/coverage.out ./... && \
 		gocov convert coverage/coverage.out | gocov-xml > coverage.xml && \
 		gcov2lcov -infile=coverage/coverage.out -outfile=coverage/lcov.info && \
-		total="$$(go tool cover -func=coverage/coverage.out | awk "/^total:/ {gsub(\"%\", \"\", \$$3); print \$$3}")" && \
-		awk -v cov="$$total" "BEGIN { if (cov + 0 < 95.0) { printf \"❌ Cobertura Go %.2f%% < 95%%\\n\", cov; exit 1 } printf \"✔ Cobertura Go %.2f%% >= 95%%\\n\", cov }"'
+		total_line="$$(go tool cover -func=coverage/coverage.out | tail -n 1)" && \
+		printf "%s\n" "$$total_line" && \
+		total="$$(printf "%s\n" "$$total_line" | awk "/^total:/ {gsub(\"%\", \"\", \$$3); print \$$3}")" && \
+		awk -v cov="$$total" -v min_cov="$(MIN_COV)" "BEGIN { if (cov + 0 < min_cov + 0) { printf \"❌ Coverage: %.2f%% (< %s%%)\\n\", cov, min_cov; exit 1 } printf \"✔ Coverage: %.2f%% (>= %s%%)\\n\", cov, min_cov }"'
 
 qa-migration:
 	@echo "🗄️ [11X Go] Verificando migraciones goose / golang-migrate / sqlc contra PostgreSQL 17..."
@@ -93,7 +96,7 @@ qa-ci: qa-lint qa-unit qa-migration qa-integration
 	@echo "✅ [11X Go] Paridad CI (lint + unit + migration + integration) certificada."
 
 certify:
-	@[ -x ./.agents/scripts/certify_task_completion.sh ] && ./.agents/scripts/certify_task_completion.sh || echo "⚠️ [SKIPPED] certify_task_completion.sh no instalado."
+	@if [ -x ./.agents/scripts/certify_task_completion.sh ]; then ./.agents/scripts/certify_task_completion.sh; else echo "⚠️ [SKIPPED] certify_task_completion.sh no instalado."; fi
 
 qa-all: qa-lint qa-unit qa-migration qa-integration qa-mutation qa-bdd qa-sbom
 	@echo "✅ Pipeline QA Go (Standard 11X) completado exitosamente."

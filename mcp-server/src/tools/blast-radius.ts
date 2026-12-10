@@ -5,7 +5,11 @@ import { execFile } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { promisify } from 'node:util';
-import { resolveSafeProjectPath } from '../security/workspacePathValidator.js';
+import {
+  WorkspacePathValidationError,
+  resolveSafeProjectPath,
+} from '../security/workspacePathValidator.js';
+import { assertNoSymlinkBetween } from './ecosystem-specs/projectDiscovery.js';
 import {
   BlastRadiusResult,
   BlastRiskLevel,
@@ -16,7 +20,11 @@ import { buildSemanticDiffBundle } from '../utils/diff-bundle.js';
 import { reportDebugCatchError } from '../utils/diagnosticFormatter.js';
 import { collectGitArchSignals } from '../utils/git-signals.js';
 import { CANONICAL_IGNORED_DIRS } from '../utils/ignoredDirs.js';
-import { acquireDockerSlotLock } from './ephemeral-runner/dockerGuardrails.js';
+import {
+  acquireDockerSlotLock,
+  runPreFlightDockerGuards,
+  type DockerGuardrailDeps,
+} from './ephemeral-runner/dockerGuardrails.js';
 
 export const GRAPHIFY_DOCKER_IMAGE =
   'sinfallas/remote-graphify@sha256:25519c837d7a772de97928565ea9765ad3b87230a7c2d5160dc3f87e6065692c';
@@ -24,6 +32,7 @@ export const GRAPHIFY_DOCKER_IMAGE =
 export interface GraphifyBuilderOptions {
   execFileFn?: typeof execFile;
   signal?: AbortSignal;
+  guardrails?: DockerGuardrailDeps;
 }
 
 export interface BlastRadiusOptions {
@@ -37,41 +46,52 @@ export interface BlastRadiusOptions {
 }
 
 function resolveBuilderArgs(
-  execFileFnOrOptions?: typeof execFile | GraphifyBuilderOptions,
+  execFileFnOrOptions?: typeof execFile | GraphifyBuilderOptions | AbortSignal,
   signalArg?: AbortSignal
-): { executor: typeof execFile; signal?: AbortSignal } {
+): { executor: typeof execFile; signal?: AbortSignal; guardrails?: DockerGuardrailDeps } {
   if (typeof execFileFnOrOptions === 'function') {
     return { executor: execFileFnOrOptions, signal: signalArg };
+  }
+  if (execFileFnOrOptions instanceof AbortSignal) {
+    return { executor: execFile, signal: execFileFnOrOptions };
   }
   return {
     executor: execFileFnOrOptions?.execFileFn ?? execFile,
     signal: execFileFnOrOptions?.signal ?? signalArg,
+    guardrails: execFileFnOrOptions?.guardrails,
   };
 }
 
 export async function defaultGraphifyBuilder(
   resolvedPath: string,
-  execFileFnOrOptions?: typeof execFile | GraphifyBuilderOptions,
+  execFileFnOrOptions?: typeof execFile | GraphifyBuilderOptions | AbortSignal,
   signalArg?: AbortSignal
 ): Promise<boolean> {
-  const { executor, signal } = resolveBuilderArgs(execFileFnOrOptions, signalArg);
+  const { executor, signal, guardrails } = resolveBuilderArgs(execFileFnOrOptions, signalArg);
   if (signal?.aborted) {
     return false;
   }
   let slot: Awaited<ReturnType<typeof acquireDockerSlotLock>> = null;
   try {
     const safePath = resolveSafeProjectPath(resolvedPath, { allowNonExistentLeaf: false });
+    const preFlight = runPreFlightDockerGuards(safePath, guardrails);
+    if (preFlight.blocked) {
+      return false;
+    }
     slot = await acquireDockerSlotLock({
       resolvedPath: safePath,
       stage: 'graphify-ast',
       timeoutMs: 120_000,
       ...(signal ? { signal } : {}),
+      ...(guardrails ? { deps: guardrails } : {}),
     });
     if (!slot) {
       return false;
     }
     const graphOutDir = path.join(safePath, 'graphify-out');
+    assertNoSymlinkBetween(safePath, graphOutDir);
     fs.mkdirSync(graphOutDir, { recursive: true });
+    assertNoSymlinkBetween(safePath, graphOutDir);
     const uid = typeof process.getuid === 'function' ? process.getuid() : 1000;
     const gid = typeof process.getgid === 'function' ? process.getgid() : 1000;
     const execFileAsync = promisify(executor);
@@ -85,6 +105,9 @@ export async function defaultGraphifyBuilder(
         'none',
         '--security-opt=no-new-privileges:true',
         '--cap-drop=ALL',
+        '--memory=2g',
+        '--cpus=2.0',
+        '--pids-limit=256',
         '-u',
         `${uid}:${gid}`,
         '-e',
@@ -110,6 +133,9 @@ export async function defaultGraphifyBuilder(
     );
     return true;
   } catch (err: unknown) {
+    if (err instanceof WorkspacePathValidationError) {
+      throw err;
+    }
     // Ephemeral Graphify Docker rebuild failed/unavailable; caller records ast_graph_rebuilt=false
     reportDebugCatchError('blastRadius.defaultGraphifyBuilder', err);
     return false;
@@ -655,11 +681,14 @@ async function runGraphScanWithAutoBuild(
   ctx: GraphScanContext,
   options?: BlastRadiusOptions
 ): Promise<boolean> {
-  const builder = options?.graphBuilder ?? defaultGraphifyBuilder;
-  let astGraphRebuilt = options?.refreshGraph ? await builder(resolvedPath, options.signal) : false;
+  const invokeBuilder = (targetPath: string): boolean | Promise<boolean> =>
+    options?.graphBuilder
+      ? options.graphBuilder(targetPath, options.signal)
+      : defaultGraphifyBuilder(targetPath, { signal: options?.signal });
+  let astGraphRebuilt = options?.refreshGraph ? await invokeBuilder(resolvedPath) : false;
   runGraphAndConditionalRegexScan(resolvedPath, ctx);
   if (ctx.graphFiles.length === 0 && options?.autoBuildIfMissing && !astGraphRebuilt) {
-    astGraphRebuilt = await builder(resolvedPath, options.signal);
+    astGraphRebuilt = await invokeBuilder(resolvedPath);
     if (astGraphRebuilt) {
       runGraphAndConditionalRegexScan(resolvedPath, ctx);
     }

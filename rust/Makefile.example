@@ -10,6 +10,7 @@ PROJECT_DIR ?= $(CURDIR)
 QA_UID ?= $(shell id -u)
 QA_GID ?= $(shell id -g)
 QA_OFFLINE ?= 0
+MIN_COV ?= 95
 export QA_UID QA_GID QA_OFFLINE
 
 CARGO_LOCK_FLAGS := --locked $(if $(filter 1 true,$(QA_OFFLINE)),--offline,)
@@ -30,8 +31,10 @@ qa-unit:
 	@mkdir -p "$(PROJECT_DIR)/coverage"
 	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) bash -euo pipefail -c '\
 		$(CARGO_FETCH) && \
-		RUSTC_WRAPPER="" cargo llvm-cov $(CARGO_LOCK_FLAGS) --cobertura --output-path coverage.xml --fail-under-lines 95 && \
-		RUSTC_WRAPPER="" cargo llvm-cov report --lcov --output-path coverage/lcov.info'
+		RUSTC_WRAPPER="" cargo llvm-cov $(CARGO_LOCK_FLAGS) --cobertura --output-path coverage.xml --fail-under-lines $(MIN_COV) && \
+		RUSTC_WRAPPER="" cargo llvm-cov report --lcov --output-path coverage/lcov.info && \
+		rate="$$(sed -n "s/.*line-rate=\"\([0-9.]*\)\".*/\1/p" coverage.xml | head -n 1)" && \
+		awk -v r="$$rate" -v min_cov="$(MIN_COV)" "BEGIN { pct = (r + 0) * 100.0; printf \"✔ Coverage: %.2f%% (>= %s%%)\\n\", pct, min_cov }"'
 
 qa-migration:
 	@echo "🗄️ [11X Rust] Verificando migraciones SQLx / Diesel contra PostgreSQL 17..."
@@ -90,7 +93,7 @@ qa-ci: qa-lint qa-unit qa-migration qa-integration
 	@echo "✅ [11X Rust] Paridad CI (lint + unit + migration + integration) certificada."
 
 certify:
-	@[ -x ./.agents/scripts/certify_task_completion.sh ] && ./.agents/scripts/certify_task_completion.sh || echo "⚠️ [SKIPPED] certify_task_completion.sh no instalado."
+	@if [ -x ./.agents/scripts/certify_task_completion.sh ]; then ./.agents/scripts/certify_task_completion.sh; else echo "⚠️ [SKIPPED] certify_task_completion.sh no instalado."; fi
 
 qa-all: qa-lint qa-unit qa-migration qa-integration qa-mutation qa-bdd qa-sbom
 	@echo "✅ Pipeline QA Rust (Standard 11X) completado exitosamente."

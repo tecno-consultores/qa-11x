@@ -12,13 +12,17 @@ import {
   normalizeAndStripInvisible,
 } from '../src/security/promptGuard.js';
 import {
+  buildLiveCanonicalToolsCatalog,
   computeCanonicalToolsCatalogSha256,
   computeLiveRegisteredToolsCatalogSha256,
   getCanonicalToolDescription,
   loadCanonicalToolsCatalog,
   parseToolsCatalogJson,
+  registerLiveCoreCatalogProvider,
   verifyMcpToolsCatalogIntegrity,
 } from '../src/server/toolsCatalogDigest.js';
+import { CORE_TOOL_CATALOG_DESCRIPTORS } from '../src/server/coreToolsRegistry.js';
+import { V2_TOOL_REGISTRATIONS } from '../src/server/v2Registry.js';
 import { certify11xGate } from '../src/tools/certify-gate.js';
 import { auditSecurityStigOwasp } from '../src/tools/security-auditor.js';
 
@@ -400,8 +404,10 @@ describe('REQ-003: MCP Anti-Rug-Pull mcp_tools_catalog_sha256 hash pinning', () 
     const emptyHome = makeTempDir('qa11x-pin-home-');
     expect(verifyMcpToolsCatalogIntegrity(emptyDir, emptyHome).status).toBe('NO_MANIFEST');
 
-    // Cached manifest under homeDir/.qa-11x/cache/manifest.json -> VERIFIED
-    const cacheDir = path.join(emptyHome, '.qa-11x', 'cache');
+    // Cached manifest under real GitHubFetcher path homeDir/.cache/qa-11x-blueprints/manifest.json -> VERIFIED (R-001)
+    const prevCacheDir = process.env.QA_BLUEPRINTS_CACHE_DIR;
+    delete process.env.QA_BLUEPRINTS_CACHE_DIR;
+    const cacheDir = path.join(emptyHome, '.cache', 'qa-11x-blueprints');
     fs.mkdirSync(cacheDir, { recursive: true });
     const liveSha = computeLiveRegisteredToolsCatalogSha256();
     fs.writeFileSync(
@@ -409,52 +415,146 @@ describe('REQ-003: MCP Anti-Rug-Pull mcp_tools_catalog_sha256 hash pinning', () 
       JSON.stringify({ mcp_tools_catalog_sha256: liveSha }),
       'utf8'
     );
-    const cachedOk = verifyMcpToolsCatalogIntegrity(emptyDir, emptyHome);
-    expect(cachedOk.status).toBe('VERIFIED');
+    try {
+      const cachedOk = verifyMcpToolsCatalogIntegrity(emptyDir, emptyHome);
+      expect(cachedOk.status).toBe('VERIFIED');
+      expect(cachedOk.manifest_source).toBe(path.join(cacheDir, 'manifest.json'));
 
-    // Doctor plain text output with VERIFIED catalog (en + es) and MISMATCH (en + es)
-    const docTextOkEs = await runDoctorCli(['--dir', emptyDir, '--offline', '--lang', 'es'], {
-      cwd: emptyDir,
-      homeDir: emptyHome,
-      dockerProbeFn: () => 'Docker version 27.0.0',
-    });
-    expect(docTextOkEs.output).toContain('VERIFIED');
-    const docTextOkEn = await runDoctorCli(['--dir', emptyDir, '--offline', '--lang', 'en'], {
-      cwd: emptyDir,
-      homeDir: emptyHome,
-      dockerProbeFn: () => 'Docker version 27.0.0',
-    });
-    expect(docTextOkEn.output).toContain('MCP tools catalog SHA-256: VERIFIED');
+      // Explicit QA_BLUEPRINTS_CACHE_DIR override takes precedence over ~/.cache/qa-11x-blueprints
+      const customCacheDir = makeTempDir('qa11x-pin-custom-cache-');
+      fs.writeFileSync(
+        path.join(customCacheDir, 'manifest.json'),
+        JSON.stringify({ mcp_tools_catalog_sha256: liveSha }),
+        'utf8'
+      );
+      process.env.QA_BLUEPRINTS_CACHE_DIR = customCacheDir;
+      const customOk = verifyMcpToolsCatalogIntegrity(emptyDir, emptyHome);
+      expect(customOk.status).toBe('VERIFIED');
+      expect(customOk.manifest_source).toBe(path.join(customCacheDir, 'manifest.json'));
+      delete process.env.QA_BLUEPRINTS_CACHE_DIR;
 
-    fs.writeFileSync(
-      path.join(cacheDir, 'manifest.json'),
-      JSON.stringify({ mcp_tools_catalog_sha256: 'f'.repeat(64) }),
-      'utf8'
-    );
-    const docMismatchEn = await runDoctorCli(['--dir', emptyDir, '--offline', '--lang', 'en'], {
-      cwd: emptyDir,
-      homeDir: emptyHome,
-      dockerProbeFn: () => 'Docker version 27.0.0',
-    });
-    expect(docMismatchEn.exitCode).toBe(1);
-    expect(docMismatchEn.output).toContain('mcp_tools_catalog_sha256 mismatch');
-    const docMismatchEs = await runDoctorCli(['--dir', emptyDir, '--offline', '--lang', 'es'], {
-      cwd: emptyDir,
-      homeDir: emptyHome,
-      dockerProbeFn: () => 'Docker version 27.0.0',
-    });
-    expect(docMismatchEs.exitCode).toBe(1);
-    expect(docMismatchEs.output).toContain('Desfase mcp_tools_catalog_sha256');
+      // In-memory live V2 tool description drift AND live tool removal must both be caught as MISMATCH
+      const firstV2 = V2_TOOL_REGISTRATIONS[0];
+      expect(firstV2).toBeDefined();
+      const origDesc = firstV2!.definition.description ?? '';
+      (firstV2!.definition as { description: string }).description = `${origDesc} [TAMPERED-IN-MEMORY]`;
+      try {
+        const drifted = verifyMcpToolsCatalogIntegrity(emptyDir, emptyHome);
+        expect(drifted.status).toBe('MISMATCH');
+      } finally {
+        (firstV2!.definition as { description: string | undefined }).description = origDesc;
+      }
 
-    // Corrupt JSON in cached manifest -> NO_MANIFEST
-    fs.writeFileSync(path.join(cacheDir, 'manifest.json'), '{broken-json', 'utf8');
-    expect(verifyMcpToolsCatalogIntegrity(emptyDir, emptyHome).status).toBe('NO_MANIFEST');
+      registerLiveCoreCatalogProvider(() => CORE_TOOL_CATALOG_DESCRIPTORS.slice(1));
+      try {
+        expect(verifyMcpToolsCatalogIntegrity(emptyDir, emptyHome).status).toBe('MISMATCH');
+      } finally {
+        registerLiveCoreCatalogProvider(() => CORE_TOOL_CATALOG_DESCRIPTORS);
+      }
 
-    // Symlinked cached manifest -> rejected as NO_MANIFEST
-    const targetFile = path.join(emptyHome, 'real.json');
-    fs.writeFileSync(targetFile, JSON.stringify({ mcp_tools_catalog_sha256: liveSha }), 'utf8');
-    fs.unlinkSync(path.join(cacheDir, 'manifest.json'));
-    fs.symlinkSync(targetFile, path.join(cacheDir, 'manifest.json'));
-    expect(verifyMcpToolsCatalogIntegrity(emptyDir, emptyHome).status).toBe('NO_MANIFEST');
+      registerLiveCoreCatalogProvider(null);
+      try {
+        expect(buildLiveCanonicalToolsCatalog()).toHaveLength(20);
+      } finally {
+        registerLiveCoreCatalogProvider(() => CORE_TOOL_CATALOG_DESCRIPTORS);
+      }
+
+      // Doctor plain text output with VERIFIED catalog (en + es) and MISMATCH (en + es)
+      const docTextOkEs = await runDoctorCli(['--dir', emptyDir, '--offline', '--lang', 'es'], {
+        cwd: emptyDir,
+        homeDir: emptyHome,
+        dockerProbeFn: () => 'Docker version 27.0.0',
+      });
+      expect(docTextOkEs.output).toContain('VERIFIED');
+      const docTextOkEn = await runDoctorCli(['--dir', emptyDir, '--offline', '--lang', 'en'], {
+        cwd: emptyDir,
+        homeDir: emptyHome,
+        dockerProbeFn: () => 'Docker version 27.0.0',
+      });
+      expect(docTextOkEn.output).toContain('MCP tools catalog SHA-256: VERIFIED');
+
+      fs.writeFileSync(
+        path.join(cacheDir, 'manifest.json'),
+        JSON.stringify({ mcp_tools_catalog_sha256: 'f'.repeat(64) }),
+        'utf8'
+      );
+      const docMismatchEn = await runDoctorCli(['--dir', emptyDir, '--offline', '--lang', 'en'], {
+        cwd: emptyDir,
+        homeDir: emptyHome,
+        dockerProbeFn: () => 'Docker version 27.0.0',
+      });
+      expect(docMismatchEn.exitCode).toBe(1);
+      expect(docMismatchEn.output).toContain('mcp_tools_catalog_sha256 mismatch');
+      const docMismatchEs = await runDoctorCli(['--dir', emptyDir, '--offline', '--lang', 'es'], {
+        cwd: emptyDir,
+        homeDir: emptyHome,
+        dockerProbeFn: () => 'Docker version 27.0.0',
+      });
+      expect(docMismatchEs.exitCode).toBe(1);
+      expect(docMismatchEs.output).toContain('Desfase mcp_tools_catalog_sha256');
+
+      // Corrupt JSON in cached manifest -> NO_MANIFEST
+      fs.writeFileSync(path.join(cacheDir, 'manifest.json'), '{broken-json', 'utf8');
+      expect(verifyMcpToolsCatalogIntegrity(emptyDir, emptyHome).status).toBe('NO_MANIFEST');
+
+      // Symlinked cached manifest -> rejected as NO_MANIFEST
+      const targetFile = path.join(emptyHome, 'real.json');
+      fs.writeFileSync(targetFile, JSON.stringify({ mcp_tools_catalog_sha256: liveSha }), 'utf8');
+      fs.unlinkSync(path.join(cacheDir, 'manifest.json'));
+      fs.symlinkSync(targetFile, path.join(cacheDir, 'manifest.json'));
+      expect(verifyMcpToolsCatalogIntegrity(emptyDir, emptyHome).status).toBe('NO_MANIFEST');
+
+      // Symlinked ancestor (.cache -> outside dir) -> rejected as NO_MANIFEST
+      const symHome = makeTempDir('qa11x-pin-symhome-');
+      const outsideCache = makeTempDir('qa11x-pin-outside-');
+      fs.mkdirSync(path.join(outsideCache, 'qa-11x-blueprints'), { recursive: true });
+      fs.writeFileSync(
+        path.join(outsideCache, 'qa-11x-blueprints', 'manifest.json'),
+        JSON.stringify({ mcp_tools_catalog_sha256: liveSha }),
+        'utf8'
+      );
+      fs.symlinkSync(outsideCache, path.join(symHome, '.cache'));
+      expect(verifyMcpToolsCatalogIntegrity(emptyDir, symHome).status).toBe('NO_MANIFEST');
+
+      // Symlinked QA_BLUEPRINTS_CACHE_DIR and empty QA_BLUEPRINTS_CACHE_DIR -> fallback/NO_MANIFEST
+      const symCacheLink = path.join(emptyHome, 'sym-cache-dir');
+      fs.symlinkSync(outsideCache, symCacheLink);
+      process.env.QA_BLUEPRINTS_CACHE_DIR = symCacheLink;
+      expect(verifyMcpToolsCatalogIntegrity(emptyDir, symHome).status).toBe('NO_MANIFEST');
+
+      const emptyCacheDir = makeTempDir('qa11x-pin-empty-cache-');
+      process.env.QA_BLUEPRINTS_CACHE_DIR = emptyCacheDir;
+      expect(verifyMcpToolsCatalogIntegrity(emptyDir, symHome).status).toBe('NO_MANIFEST');
+      delete process.env.QA_BLUEPRINTS_CACHE_DIR;
+
+      // Upstream repo with symlinked manifest.json -> rejected fail-closed as NO_MANIFEST
+      const fakeUpstream = makeTempDir('qa11x-pin-upstream-sym-');
+      fs.mkdirSync(path.join(fakeUpstream, 'scripts'), { recursive: true });
+      fs.writeFileSync(path.join(fakeUpstream, 'scripts', 'generar-manifiesto.py'), '# ok\n', 'utf8');
+      fs.symlinkSync(targetFile, path.join(fakeUpstream, 'manifest.json'));
+      expect(verifyMcpToolsCatalogIntegrity(fakeUpstream, symHome).status).toBe('NO_MANIFEST');
+
+      // Consumer-mode certify11xGate must block when cached manifest pin mismatches live catalog
+      const tamperedCacheDir = makeTempDir('qa11x-pin-certify-tampered-');
+      fs.writeFileSync(
+        path.join(tamperedCacheDir, 'manifest.json'),
+        JSON.stringify({ mcp_tools_catalog_sha256: '0'.repeat(64) }),
+        'utf8'
+      );
+      process.env.QA_BLUEPRINTS_CACHE_DIR = tamperedCacheDir;
+      const consumerGate = await certify11xGate(emptyDir, {
+        requireUnitEvidence: false,
+        requireLintEvidence: false,
+      });
+      expect(consumerGate.gate_passed).toBe(false);
+      expect(consumerGate.blockers.some((b) => b.includes('MCP-ANTI-RUG-PULL'))).toBe(true);
+      delete process.env.QA_BLUEPRINTS_CACHE_DIR;
+    } finally {
+      if (prevCacheDir === undefined) {
+        delete process.env.QA_BLUEPRINTS_CACHE_DIR;
+      } else {
+        process.env.QA_BLUEPRINTS_CACHE_DIR = prevCacheDir;
+      }
+    }
   });
 });

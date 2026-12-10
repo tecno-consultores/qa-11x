@@ -934,6 +934,10 @@ def test_sync_governance_syncs_checks_and_enforces_budgets(tmp_path: Path) -> No
     assert ".agents/schemas/session_checkpoint.schema.json" in (
         tmp_path / "manifest.json"
     ).read_text(encoding="utf-8")
+    assert mod.classify_common_file("scripts/extra.cfg") == (
+        "scripts/extra.cfg",
+        "copy_if_missing",
+    )
 
 
 def test_sync_governance_with_ast_invokes_script_on_changes(tmp_path: Path) -> None:
@@ -1043,10 +1047,15 @@ def test_sync_governance_classifiers_compare_git_and_cli_branches(
         "append_missing_lines"
     )
     assert mod.classify_stack_file(Path("npmrc.example"))[1] == "append_missing_lines"
+    assert (
+        mod.classify_stack_file(Path(".browserslistrc.example"))[1]
+        == "append_missing_lines"
+    )
     assert mod.classify_stack_file(Path("docker-compose.qa.yml"))[1] == (
         "copy_if_missing_or_update_qa"
     )
-    assert mod.classify_stack_file(Path("pytest.ini.example"))[1] == "surgical_merge"
+    assert mod.classify_stack_file(Path("package.json.example"))[1] == "surgical_merge"
+    assert mod.classify_stack_file(Path("pytest.ini.example"))[1] == "copy_if_missing"
     assert (
         mod.classify_stack_file(Path("test/sample.unit.py.example"))[1]
         == "copy_if_missing"

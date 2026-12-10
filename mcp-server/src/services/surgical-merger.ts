@@ -149,8 +149,12 @@ export class SurgicalMerger {
       });
       return { finalContent: res.merged, changes: res.changes };
     }
-    const res = this.mergeGitignoreOrNpmrc(existingContent, exampleContent);
-    return { finalContent: res.merged, changes: res.changes };
+    return {
+      finalContent: existingContent,
+      changes: [
+        `Error: No existe merger estructural seguro para '${base}'; archivo preservado sin cambios.`,
+      ],
+    };
   }
 
   private resolveMergeStatus(hasChanges: boolean, dryRun: boolean): 'merged' | 'skipped' | 'dry_run' {
@@ -247,11 +251,7 @@ export class SurgicalMerger {
     assertNotSymlinkPath(targetFilePath);
     fs.writeFileSync(targetFilePath, finalContent, 'utf-8');
 
-    if (
-      strategy === 'overwrite_executable' ||
-      targetName.endsWith('.sh') ||
-      targetName.endsWith('.py')
-    ) {
+    if (strategy === 'overwrite_executable' || targetName.endsWith('.sh')) {
       try {
         // eslint-disable-next-line sonarjs/file-permissions -- Shared repo scripts require 0o755 so non-root Docker UIDs can execute them
         fs.chmodSync(targetFilePath, 0o755);

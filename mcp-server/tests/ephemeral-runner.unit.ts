@@ -23,8 +23,13 @@ import { isDocFilePath } from '../src/services/qa-evidence.js';
 function assertShellCommandsParseCleanly(commands: readonly string[][]): void {
   for (const cmd of commands) {
     const cIdx = cmd.findIndex((tok) => tok === '-c');
-    if (cIdx > 0 && (cmd[cIdx - 1] === 'bash' || cmd[cIdx - 1] === 'sh')) {
-      execFileSync(cmd[cIdx - 1]!, ['-n', '-c', cmd[cIdx + 1]!]);
+    if (cIdx <= 0 || !cmd[cIdx + 1]) continue;
+    const shellBin = cmd
+      .slice(0, cIdx)
+      .reverse()
+      .find((tok) => tok === 'bash' || tok === 'sh');
+    if (shellBin) {
+      execFileSync(shellBin, ['-n', '-c', cmd[cIdx + 1]!]);
     }
   }
 }
@@ -1202,7 +1207,7 @@ describe('ephemeral-runner', () => {
     );
     expect(unsafeOrFallback.ok).toBe(false);
 
-    // Validar los 10 <stack>/Makefile.example reales sin omitir silenciosamente
+    // Validar los 15 <stack>/Makefile.example reales sin omitir silenciosamente (BX-01, B-004, BX-04, LAB2-P02)
     const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
     const stackTargets: ReadonlyArray<readonly [string, readonly string[]]> = [
       ['fastapi', ['qa-lint', 'qa-unit', 'qa-migration', 'qa-integration', 'qa-contracts', 'qa-load', 'qa-ci', 'qa-mutation', 'qa-bdd', 'qa-dast', 'qa-profile', 'qa-chaos', 'qa-observability', 'qa-sbom', 'qa-all', 'clean-cache', 'down-caches']],
@@ -1215,6 +1220,11 @@ describe('ephemeral-runner', () => {
       ['bash-scripts', ['qa-lint', 'qa-unit', 'qa-observability', 'qa-all', 'clean-cache', 'down-caches']],
       ['ai-evals', ['qa-lint', 'qa-unit', 'qa-offline', 'qa-ci', 'qa-all', 'clean-cache', 'down-caches']],
       ['vibe-rescue', ['qa-lint', 'qa-audit', 'qa-audit-enforce', 'qa-unit', 'qa-ci', 'qa-all', 'clean-cache', 'down-caches']],
+      ['dotnet', ['qa-lint', 'qa-unit', 'qa-migration', 'qa-integration', 'qa-mutation', 'qa-bdd', 'qa-dast', 'qa-load', 'qa-sbom', 'qa-ci', 'qa-all', 'clean-cache', 'down-caches']],
+      ['java', ['qa-lint', 'qa-unit', 'qa-migration', 'qa-integration', 'qa-mutation', 'qa-bdd', 'qa-dast', 'qa-load', 'qa-sbom', 'qa-ci', 'qa-all', 'clean-cache', 'down-caches']],
+      ['go', ['qa-lint', 'qa-unit', 'qa-migration', 'qa-integration', 'qa-mutation', 'qa-bdd', 'qa-dast', 'qa-load', 'qa-sbom', 'qa-ci', 'qa-all', 'clean-cache', 'down-caches']],
+      ['flutter', ['qa-lint', 'qa-unit', 'qa-mutation', 'qa-e2e', 'qa-sbom', 'qa-ci', 'qa-all', 'clean-cache', 'down-caches']],
+      ['rust', ['qa-lint', 'qa-unit', 'qa-migration', 'qa-integration', 'qa-mutation', 'qa-bdd', 'qa-dast', 'qa-load', 'qa-sbom', 'qa-ci', 'qa-all', 'clean-cache', 'down-caches']],
     ];
     for (const [stack, targets] of stackTargets) {
       const stackDir = path.join(repoRoot, stack);
@@ -1224,6 +1234,9 @@ describe('ephemeral-runner', () => {
       for (const tgt of targets) {
         const r = resolveMakefileDockerRecipes(mkContent, tgt, stackDir);
         expect(r.ok, `${stack}/${tgt}: ${r.ok ? '' : r.reason}`).toBe(true);
+        if (r.ok) {
+          assertShellCommandsParseCleanly(r.commands);
+        }
       }
     }
 
@@ -1238,6 +1251,71 @@ describe('ephemeral-runner', () => {
       const mkContent = fs.readFileSync(path.join(stackDir, 'Makefile.example'), 'utf8');
       const r = resolveMakefileDockerRecipes(mkContent, tgt, stackDir);
       expect(r.ok, `${stack}/${tgt} debe fallar cerrado en fallback sin make`).toBe(false);
+    }
+  });
+
+  it('verifica BX-01 (certify fail-closed), BX-04 (radon) y B-004 (QA_OFFLINE=1|true y funciones GNU Make) en los 15 Makefiles', () => {
+    const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+    const allStacks = [
+      'fastapi',
+      'python',
+      'node-backend',
+      'vue3',
+      'react-frontend',
+      'php',
+      'mobile-appium',
+      'bash-scripts',
+      'ai-evals',
+      'vibe-rescue',
+      'dotnet',
+      'java',
+      'go',
+      'flutter',
+      'rust',
+    ];
+    for (const stack of allStacks) {
+      const mkContent = fs.readFileSync(path.join(repoRoot, stack, 'Makefile.example'), 'utf8');
+      const lines = mkContent.split(/\r?\n/);
+      const certifyIdx = lines.findIndex((line) => line.trim() === 'certify:');
+      expect(certifyIdx, `${stack}/Makefile.example debe definir certify:`).toBeGreaterThanOrEqual(0);
+      const certifyLines: string[] = [];
+      for (let i = certifyIdx + 1; i < lines.length && lines[i]?.startsWith('\t'); i += 1) {
+        certifyLines.push(lines[i]!);
+      }
+      const certifyBody = certifyLines.join('\n');
+      expect(certifyBody).toContain('certify_task_completion.sh');
+      expect(certifyBody.includes('&&') && certifyBody.includes('|| echo')).toBe(false);
+      expect(certifyBody).toContain('if [ -x');
+      if (stack === 'fastapi' || stack === 'python') {
+        expect(mkContent).not.toContain('test -z "$(uv run radon');
+        expect(mkContent).not.toContain('test -z "\\$$(uv run radon');
+      }
+    }
+
+    const prevOffline = process.env.QA_OFFLINE;
+    try {
+      for (const offlineVal of ['1', 'true']) {
+        process.env.QA_OFFLINE = offlineVal;
+        const rustMk = fs.readFileSync(path.join(repoRoot, 'rust', 'Makefile.example'), 'utf8');
+        const rustLint = resolveMakefileDockerRecipes(rustMk, 'qa-lint', path.join(repoRoot, 'rust'));
+        expect(rustLint.ok, `rust/qa-lint QA_OFFLINE=${offlineVal}`).toBe(true);
+        if (rustLint.ok) {
+          const joined = rustLint.commands.flat().join(' ');
+          expect(joined).toContain('--offline');
+          expect(joined).not.toContain('cargo fetch');
+        }
+        const pyMk = fs.readFileSync(path.join(repoRoot, 'python', 'Makefile.example'), 'utf8');
+        const pyLoad = resolveMakefileDockerRecipes(pyMk, 'qa-load', path.join(repoRoot, 'python'));
+        expect(pyLoad.ok, `python/qa-load QA_OFFLINE=${offlineVal}`).toBe(true);
+      }
+      const orExpanded = expandMakefileVariables(
+        '$(or $(EMPTY_VAR),smoke)',
+        new Map<string, string>([['EMPTY_VAR', '']])
+      );
+      expect(orExpanded).toBe('smoke');
+    } finally {
+      if (prevOffline === undefined) delete process.env.QA_OFFLINE;
+      else process.env.QA_OFFLINE = prevOffline;
     }
   });
 
@@ -1561,5 +1639,29 @@ describe('ephemeral-runner', () => {
       'run',
       'test',
     ]);
+  });
+
+  it('expandMakefileVariables evalúa $(if), $(filter), $(or), delimitadores anidados y variables sin cerrar', () => {
+    const vars = new Map<string, string>([
+      ['MODE', 'offline'],
+      ['EMPTY', ''],
+      ['FILES', 'a.ts b.js c.ts'],
+      ['FALLBACK', 'default-val'],
+    ]);
+    expect(expandMakefileVariables('$(if $(MODE),yes,no)', vars)).toBe('yes');
+    expect(expandMakefileVariables('$(if $(EMPTY),yes,no)', vars)).toBe('no');
+    expect(expandMakefileVariables('$(if $(EMPTY),yes)', vars)).toBe('');
+    expect(expandMakefileVariables('$(if onlyone)', vars)).toBe('');
+    expect(expandMakefileVariables('$(filter %.ts,$(FILES))', vars)).toBe('a.ts c.ts');
+    expect(expandMakefileVariables('$(filter a.ts,$(FILES))', vars)).toBe('a.ts');
+    expect(expandMakefileVariables('$(filter solo)', vars)).toBe('');
+    expect(expandMakefileVariables('$(or $(EMPTY),${FALLBACK},other)', vars)).toBe('default-val');
+    expect(expandMakefileVariables('$(or $(EMPTY),)', vars)).toBe('');
+    expect(expandMakefileVariables('$(if $(filter %.ts,$(FILES)),${MODE},off)', vars)).toBe('offline');
+    expect(expandMakefileVariables('$(UNCLOSED', vars)).toBe('$(UNCLOSED');
+    expect(expandMakefileVariables('$$ESCAPED $X', vars)).toBe('$ESCAPED $X');
+    const cmdSubTokens = tokenizeCommandArgs('sh -c "echo $(printf \\"hi\\") $(unclosed"');
+    expect(cmdSubTokens[0]).toBe('sh');
+    expect(cmdSubTokens[2]).toContain('$(unclosed');
   });
 });

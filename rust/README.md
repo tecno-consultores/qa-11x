@@ -16,6 +16,8 @@ Enterprise QA-11X blueprint for **Rust Stable** systems & APIs (`Axum`, `Actix-w
 - `docker-compose.qa.yml` — Hardened non-root compose (`cap_drop: [ALL]`, `read_only: true`, isolated project `CARGO_HOME` and `SCCACHE_DIR` volumes, `TZ=${TZ:-UTC}`).
 - `Makefile.example` — Enforces `--locked`, `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo llvm-cov --cobertura --fail-under-lines 95`, `cargo mutants`, `cargo deny check advisories bans licenses sources`, `cargo cyclonedx`, Karate BDD, `clean` (Level-1 purges `target/` compilation outputs while preserving `target/karate-reports`), `down-caches`, and `QA_OFFLINE=1`.
 - `deny.toml.example` — Enforces approved licenses, denies wildcards and broken crypto crates (`md-5`, `sha-1`, `des`).
+- `gitignore.example` — Canonical `.gitignore` rules for Cargo/mutation outputs, coverage/SBOM artifacts, and the 13 `thin_repo_governance` `.agents/` entries.
+- `initdb/01-init-rls-role.sql.example` — Idempotent PostgreSQL 17 role provisioning for `app_runtime_user` (`NOBYPASSRLS`, `REVOKE ALL ON SCHEMA public FROM PUBLIC`).
 - `limpieza.sh` — 3-level workspace cleanup with Alpine non-root UID recovery.
 
 ## Quick Start
@@ -23,5 +25,7 @@ Enterprise QA-11X blueprint for **Rust Stable** systems & APIs (`Axum`, `Actix-w
 ```bash
 cp Makefile.example Makefile
 cp deny.toml.example deny.toml
+cp gitignore.example .gitignore
+mkdir -p initdb && cp initdb/01-init-rls-role.sql.example initdb/01-init-rls-role.sql
 make qa-ci
 ```

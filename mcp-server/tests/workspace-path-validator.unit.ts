@@ -9,6 +9,12 @@ import {
   WorkspacePathValidationError,
   resolveSafeProjectPath,
 } from '../src/security/workspacePathValidator.js';
+import { validateV2ToolWorkspaceArgs } from '../src/server/v2Registry.js';
+import { bootstrapOrMerge11x } from '../src/tools/bootstrap-merge.js';
+import { defaultGraphifyBuilder } from '../src/tools/blast-radius.js';
+import { assertNoSymlinkBetween } from '../src/tools/ecosystem-specs/projectDiscovery.js';
+import { writeTextAtomicSafe } from '../src/tools/ecosystem-specs/atomicWriter.js';
+import { GitHubFetcher } from '../src/services/github-fetcher.js';
 
 describe('workspacePathValidator (F2.5 SEC-PATH-01)', () => {
   let tmpSubDir: string;
@@ -244,5 +250,88 @@ describe('workspacePathValidator (F2.5 SEC-PATH-01)', () => {
         process.env.TMPDIR = prevTmpDir;
       }
     }
+  });
+
+  it('cierra las 4 brechas SEC-PATH-01 de R-005 (v2Registry, bootstrap-merge dryRun, blast-radius graphify-out, assertNoSymlinkBetween y atomicWriter)', async () => {
+    const wsA = path.join(tmpSubDir, 'ws-a');
+    const wsB = path.join(tmpSubDir, 'ws-b');
+    fs.mkdirSync(wsA, { recursive: true });
+    fs.mkdirSync(wsB, { recursive: true });
+
+    // 1. Absolute targetDir outside workspaceRoot must throw WorkspacePathValidationError
+    expect(() =>
+      validateV2ToolWorkspaceArgs({ workspaceRoot: wsA, targetDir: wsB })
+    ).toThrow(WorkspacePathValidationError);
+
+    // 2. remediationSubdir and spec_path traversal must throw WorkspacePathValidationError
+    expect(() =>
+      validateV2ToolWorkspaceArgs({ workspaceRoot: wsA, remediationSubdir: '../../escape' })
+    ).toThrow(WorkspacePathValidationError);
+    expect(() =>
+      validateV2ToolWorkspaceArgs({ project_path: wsA, spec_path: '../../etc/passwd.md' })
+    ).toThrow(WorkspacePathValidationError);
+
+    // 3. assertNoSymlinkBetween must fail-closed (throw) when candidateAbs escapes rootReal
+    expect(() => assertNoSymlinkBetween(fs.realpathSync(wsA), fs.realpathSync(wsB))).toThrow(
+      WorkspacePathValidationError
+    );
+
+    // 4. writeTextAtomicSafe must reject target outside workspaceReal
+    expect(() =>
+      writeTextAtomicSafe(fs.realpathSync(wsA), path.join(fs.realpathSync(wsB), 'pwn.txt'), 'x')
+    ).toThrow(WorkspacePathValidationError);
+
+    // 5. bootstrapOrMerge11x must reject symlink AGENTS.md even when dryRun=true BEFORE reading it
+    const secretOutside = path.join(wsB, 'secret.txt');
+    fs.writeFileSync(secretOutside, 'TOP_SECRET', 'utf8');
+    fs.symlinkSync(secretOutside, path.join(wsA, 'AGENTS.md'));
+    const mockBundleRoot = path.join(tmpSubDir, 'mock-blueprints');
+    fs.mkdirSync(path.join(mockBundleRoot, 'python'), { recursive: true });
+    const dummyMakefile = '# python makefile\n';
+    fs.writeFileSync(path.join(mockBundleRoot, 'python', 'Makefile.example'), dummyMakefile, 'utf8');
+    const dummySha = (await import('node:crypto'))
+      .createHash('sha256')
+      .update(dummyMakefile)
+      .digest('hex');
+    fs.writeFileSync(
+      path.join(mockBundleRoot, 'manifest.json'),
+      JSON.stringify({
+        schema_version: '1.0.0',
+        blueprint_version: '3.19.0',
+        common_files: [],
+        agent_governance_files: [],
+        stacks: {
+          python: {
+            description: 'Python',
+            files: [
+              {
+                path: 'python/Makefile.example',
+                target_name: 'Makefile',
+                merge_strategy: 'copy_if_missing',
+                sha256: dummySha,
+              },
+            ],
+          },
+        },
+      }),
+      'utf8'
+    );
+    const fetcher = new GitHubFetcher({ localOverridePath: mockBundleRoot });
+    await expect(
+      bootstrapOrMerge11x(wsA, 'python', true, { fetcher })
+    ).rejects.toThrow(/symlink|SEC-PATH-01/i);
+
+    // 6. defaultGraphifyBuilder must reject symlink graphify-out before mounting RW into Docker
+    const wsC = path.join(tmpSubDir, 'ws-c');
+    fs.mkdirSync(wsC, { recursive: true });
+    fs.symlinkSync(wsB, path.join(wsC, 'graphify-out'));
+    let dockerCalled = false;
+    await expect(
+      defaultGraphifyBuilder(wsC, ((_cmd: string, _args: readonly string[], _opts: unknown, cb: (e: Error | null) => void) => {
+        dockerCalled = true;
+        cb(null);
+      }) as never)
+    ).rejects.toThrow(WorkspacePathValidationError);
+    expect(dockerCalled).toBe(false);
   });
 });

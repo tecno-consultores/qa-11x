@@ -505,7 +505,11 @@ export class TaskStateGuard {
       }, timeoutMs);
       record.timer.unref();
     });
-    return Promise.race([taskFn(record.controller.signal), timeoutPromise]);
+    const taskPromise = taskFn(record.controller.signal);
+    taskPromise.catch(() => {
+      // Absorbe rechazos tardíos si timeoutPromise gana la carrera (evita UnhandledPromiseRejection, R-007).
+    });
+    return Promise.race([taskPromise, timeoutPromise]);
   }
 
   private handleTaskTimeout(

@@ -18,6 +18,7 @@ services:
     cap_add:
       - CHOWN
       - FOWNER
+      - DAC_OVERRIDE
     volumes:
       - m2-cache:/m2/repository
       - gradle-cache:/gradle/cache
@@ -47,6 +48,8 @@ services:
       POSTGRES_PASSWORD: qa_password
     tmpfs:
       - /var/lib/postgresql/data
+    volumes:
+      - ./initdb:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U qa_user -d qa_db"]
       interval: 3s
@@ -69,6 +72,8 @@ services:
       - /tmp:size=32M,noexec,nosuid,nodev
     security_opt:
       - no-new-privileges:true
+    # Perfil QA efímero (sin ports: al host): deshabilita comandos admin peligrosos preservando EVAL/EVALSHA/FLUSHDB.
+    # Producción: usar ACL pre-renderizado con `user default off` (sin ${ENV_VAR} literales en aclfile).
     command: >
       keydb-server
       --server-threads 2
@@ -77,6 +82,12 @@ services:
       --dir /tmp
       --maxmemory 256mb
       --maxmemory-policy volatile-lru
+      --rename-command CONFIG ""
+      --rename-command DEBUG ""
+      --rename-command SHUTDOWN ""
+      --rename-command SLAVEOF ""
+      --rename-command REPLICAOF ""
+      --rename-command FLUSHALL ""
     healthcheck:
       test: ["CMD-SHELL", "keydb-cli ping | grep PONG"]
       interval: 5s
@@ -109,7 +120,7 @@ services:
       GRADLE_USER_HOME: /gradle/cache
       QA_OFFLINE: '${QA_OFFLINE:-0}'
       SPRING_DATASOURCE_URL: 'jdbc:postgresql://postgres:5432/qa_db'
-      SPRING_DATASOURCE_USERNAME: 'app_user'
+      SPRING_DATASOURCE_USERNAME: 'app_runtime_user'
       SPRING_DATASOURCE_PASSWORD: 'app_password'
       FLYWAY_URL: 'jdbc:postgresql://postgres:5432/qa_db'
       FLYWAY_USER: 'qa_user'
@@ -153,7 +164,7 @@ services:
       GRADLE_USER_HOME: /gradle/cache
       SERVER_PORT: '8080'
       SPRING_DATASOURCE_URL: 'jdbc:postgresql://postgres:5432/qa_db'
-      SPRING_DATASOURCE_USERNAME: 'app_user'
+      SPRING_DATASOURCE_USERNAME: 'app_runtime_user'
       SPRING_DATASOURCE_PASSWORD: 'app_password'
       SPRING_DATA_REDIS_HOST: 'keydb'
       SPRING_DATA_REDIS_PORT: '6379'

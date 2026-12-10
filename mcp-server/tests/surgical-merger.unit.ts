@@ -433,11 +433,15 @@ qa-unit:
 
       const res = await merger.mergeFiles(tmpDir, bundle, { dryRun: false });
 
-      expect(res.summary.merged).toBe(5);
+      expect(res.summary.merged).toBe(4);
+      expect(res.summary.skipped).toBe(1);
       expect(fs.readFileSync(pkgPath, 'utf-8')).toContain('vitest');
       expect(fs.readFileSync(pyprojectPath, 'utf-8')).toContain('[tool.ruff]');
       expect(fs.readFileSync(makefilePath, 'utf-8')).toContain('qa-lint:');
-      expect(fs.readFileSync(genericPath, 'utf-8')).toContain('setting2=false');
+      expect(fs.readFileSync(genericPath, 'utf-8')).toBe('setting1=true\n');
+      const genericChange = res.applied_changes.find((c) => c.file === 'custom.conf');
+      expect(genericChange?.status).toBe('skipped');
+      expect(genericChange?.changes[0]).toMatch(/^Error:/);
       expect(fs.readFileSync(path.join(tmpDir, 'overwritten.txt'), 'utf-8')).toBe('overwritten content\n');
     });
 

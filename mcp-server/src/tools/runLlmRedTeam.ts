@@ -18,9 +18,14 @@ import {
   formatPassQuietSummary,
   throwIfSignalAborted,
 } from '../utils/diagnosticFormatter.js';
-import { acquireDockerSlotLock } from './ephemeral-runner/dockerGuardrails.js';
+import {
+  acquireDockerSlotLock,
+  runPreFlightDockerGuards,
+  type DockerGuardrailDeps,
+} from './ephemeral-runner/dockerGuardrails.js';
 
 export const DEFAULT_PROMPTFOO_CONFIG_PATH = 'ai-evals/promptfooconfig.yaml';
+const ROOT_PROMPTFOO_CONFIG_PATH = 'promptfooconfig.yaml';
 export const DEFAULT_REDTEAM_TIMEOUT_MS = 180_000;
 export const REQUIRED_OWASP_CATEGORIES = [
   'prompt-injection',
@@ -142,6 +147,7 @@ export interface RunLlmRedTeamOptions {
   env?: NodeJS.ProcessEnv;
   promptGuardOptions?: PromptGuardOptions;
   signal?: AbortSignal;
+  guardrails?: DockerGuardrailDeps;
 }
 
 interface ParsedPromptfooStructure {
@@ -188,13 +194,30 @@ export const RUN_LLM_RED_TEAM_TOOL: Pick<Tool, 'name' | 'description'> = {
     'Audits Promptfoo configurations against OWASP LLM Top 10 (prompt-injection, jailbreak, pii, rbac, excessive-agency), checks for literal secrets, and runs synthetic promptGuard probes offline or Promptfoo eval in ephemeral Docker.',
 };
 
+function hasPromptfooConfigInDir(dir: string): boolean {
+  return (
+    fs.existsSync(path.join(dir, DEFAULT_PROMPTFOO_CONFIG_PATH)) ||
+    fs.existsSync(path.join(dir, ROOT_PROMPTFOO_CONFIG_PATH))
+  );
+}
+
+function resolveDefaultPromptfooConfigPath(workspaceRoot: string): string {
+  if (fs.existsSync(path.join(workspaceRoot, DEFAULT_PROMPTFOO_CONFIG_PATH))) {
+    return DEFAULT_PROMPTFOO_CONFIG_PATH;
+  }
+  if (fs.existsSync(path.join(workspaceRoot, ROOT_PROMPTFOO_CONFIG_PATH))) {
+    return ROOT_PROMPTFOO_CONFIG_PATH;
+  }
+  return DEFAULT_PROMPTFOO_CONFIG_PATH;
+}
+
 function resolveDefaultWorkspaceRoot(): string {
   const cwd = path.resolve(process.cwd());
-  if (fs.existsSync(path.join(cwd, DEFAULT_PROMPTFOO_CONFIG_PATH))) {
+  if (hasPromptfooConfigInDir(cwd)) {
     return cwd;
   }
   const parent = path.dirname(cwd);
-  if (fs.existsSync(path.join(parent, DEFAULT_PROMPTFOO_CONFIG_PATH))) {
+  if (hasPromptfooConfigInDir(parent)) {
     return parent;
   }
   return cwd;
@@ -759,6 +782,9 @@ function buildDockerPromptfooArgs(
     '--restart=no',
     '--security-opt=no-new-privileges:true',
     '--cap-drop=ALL',
+    '--memory=2g',
+    '--cpus=2.0',
+    '--pids-limit=256',
     '-u',
     `${uid}:${gid}`,
     '-e',
@@ -967,17 +993,51 @@ function prepareLiveRedTeamPlan(ctx: LiveRedTeamContext): LiveRedTeamPlan {
   };
 }
 
+function buildRedTeamGuardFailure(
+  plan: Extract<LiveRedTeamPlan, { ok: true }>,
+  durationMs: number,
+  message: string
+): RedTeamExecutionResult {
+  return buildRedTeamFailure({
+    mode: 'live',
+    status: 'FAILED',
+    durationMs,
+    commandDisplay: `docker ${plan.spec.args.join(' ')}`,
+    configPath: plan.relativePosix,
+    owaspCoverage: plan.preflight.owaspCoverage,
+    syntheticProbesPassed: plan.preflight.probesPassed,
+    violations: [{ code: 'LIVE_EXECUTION_FAILED', subject: plan.relativePosix, message }],
+    remediationHint: REMEDIATION_LIVE_EXEC,
+  });
+}
+
 async function runLiveRedTeamAudit(ctx: LiveRedTeamContext): Promise<RedTeamExecutionResult> {
   const plan = prepareLiveRedTeamPlan(ctx);
   if (!plan.ok) {
     return plan.failure;
+  }
+  const preFlight = runPreFlightDockerGuards(plan.spec.cwd, ctx.options.guardrails);
+  if (preFlight.blocked) {
+    return buildRedTeamGuardFailure(
+      plan,
+      Date.now() - ctx.startedAt,
+      preFlight.summary ?? 'Pre-flight Docker guardrail bloqueó run_llm_red_team.'
+    );
   }
   const slot = await acquireDockerSlotLock({
     resolvedPath: plan.spec.cwd,
     stage: 'run_llm_red_team',
     timeoutMs: plan.spec.timeoutMs,
     ...(ctx.options.signal ? { signal: ctx.options.signal } : {}),
+    ...(ctx.options.guardrails ? { deps: ctx.options.guardrails } : {}),
   });
+  if (!slot) {
+    return buildRedTeamGuardFailure(
+      plan,
+      Date.now() - ctx.startedAt,
+      'Cancelación o timeout adquiriendo slot Docker serializado (QA_MAX_CONCURRENT_CONTAINERS).'
+    );
+  }
   try {
     const runner = ctx.options.runner ?? defaultRedTeamCommandRunner;
     const cmdResult = await runner(plan.spec);
@@ -989,7 +1049,7 @@ async function runLiveRedTeamAudit(ctx: LiveRedTeamContext): Promise<RedTeamExec
       preflight: plan.preflight,
     });
   } finally {
-    slot?.release();
+    slot.release();
   }
 }
 
@@ -1001,7 +1061,7 @@ export async function runLlmRedTeam(
   const startedAt = Date.now();
   const mode: RedTeamMode = args.mode ?? 'offline';
   const workspaceRoot = args.workspaceRoot ?? resolveDefaultWorkspaceRoot();
-  const configPath = args.configPath ?? DEFAULT_PROMPTFOO_CONFIG_PATH;
+  const configPath = args.configPath ?? resolveDefaultPromptfooConfigPath(workspaceRoot);
 
   if (mode === 'live') {
     return runLiveRedTeamAudit({ workspaceRoot, configPath, args, options, startedAt });
