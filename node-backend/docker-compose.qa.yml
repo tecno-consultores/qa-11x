@@ -146,6 +146,9 @@ services:
     restart: "no"
     cpus: "${QA_CPU_LIMIT:-2.0}"
     pids_limit: 256
+    read_only: true
+    cap_drop:
+      - ALL
     security_opt:
       - no-new-privileges:true
     profiles:
@@ -160,7 +163,7 @@ services:
       - --tc-image
       - gaiadocker/iproute2@sha256:d0cd5819fbeaf2e7501dcb223bb5bad4fda7c1e76ff9877baba6e559c70b6d1e
       - --duration
-      - 1m
+      - "${PUMBA_DURATION:-2m}"
       - delay
       - --time
       - "500"

@@ -140,7 +140,7 @@ export const CleanWorkspaceInputSchema = z.object({
     .optional()
     .default(false)
     .describe(
-      'If true, also purges human-readable logs and reports (playwright-report/, htmlcov/, reports/, *.log, .agents/artifacts/, target/). Preserved by default.'
+      'If true, also purges human-readable logs and reports (playwright-report/, htmlcov/, reports/, *.log, .agents/artifacts/, target/{site/jacoco,pit-reports,karate-reports}, TestResults/, build/reports/). Preserved by default.'
     ),
   deep_prune: z
     .boolean()
@@ -274,6 +274,8 @@ export interface CleanWorkspaceResult {
   preserved_reports?: string[];
   found_containers?: string[];
   removed_containers?: string[];
+  found_networks?: string[];
+  removed_networks?: string[];
   docker_fallback_used: boolean;
   recommended_command: string;
 }
@@ -762,6 +764,7 @@ export interface GitHubFetcherOptions {
 export interface MergeFilesOptions {
   dryRun?: boolean;
   createBackup?: boolean;
+  stack?: string;
 }
 
 // ============================================================================

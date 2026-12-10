@@ -340,7 +340,7 @@ function collectFilePyIncludeLinks(
   return links;
 }
 
-function collectPythonGlobalPrefixes(
+export function collectPythonGlobalPrefixes(
   projectAbs: string,
   pyFiles: readonly string[]
 ): Map<string, string> {
@@ -371,11 +371,12 @@ interface PyScanState {
   readonly outerPrefix: string;
   readonly localPrefixes: Map<string, string>;
   readonly flaskVars: Set<string>;
+  readonly djangoViewVerbs: ReadonlyMap<string, readonly HttpVerb[]>;
   readonly collector: ProviderCollector;
   sawDataclass: boolean;
 }
 
-function resolvePythonCombinedPrefix(outerPrefix: string, localPref: string): string {
+export function resolvePythonCombinedPrefix(outerPrefix: string, localPref: string): string {
   if (outerPrefix && !localPref.startsWith(outerPrefix)) {
     return joinRoutePaths(outerPrefix, localPref);
   }
@@ -429,6 +430,90 @@ function normalizeDjangoPatternSubpath(raw: string): string {
   return out;
 }
 
+const PY_API_VIEW_VERBS_RE = /@api_view\(\s*\[([^\]]*)\]\s*\)/;
+const PY_DEF_NAME_RE = /^def\s+([A-Za-z_]\w*)\s*\(/;
+const PY_CBV_CLASS_RE = /^class\s+([A-Z]\w*)\s*\(([^)]+)\)\s*:/;
+
+interface DjangoViewVerbAcc {
+  pendingApiVerbs: HttpVerb[] | null;
+  currentClass: string | null;
+  readonly out: Map<string, HttpVerb[]>;
+}
+
+function stripLeadingAsyncKeyword(trimmed: string): string {
+  return trimmed.startsWith('async ') ? trimmed.slice(6).trimStart() : trimmed;
+}
+
+function recordCbvMethodVerb(line: string, acc: DjangoViewVerbAcc): void {
+  if (!acc.currentClass || !/^\s/.test(line)) return;
+  const defM = PY_DEF_NAME_RE.exec(stripLeadingAsyncKeyword(line.trim()));
+  const verb = defM?.[1] ? toHttpVerb(defM[1]) : null;
+  if (!verb) return;
+  const list = acc.out.get(acc.currentClass) ?? [];
+  if (!list.includes(verb)) list.push(verb);
+  acc.out.set(acc.currentClass, list);
+}
+
+function stepDjangoViewVerbLine(line: string, acc: DjangoViewVerbAcc): void {
+  const trimmed = line.trim();
+  const apiM = PY_API_VIEW_VERBS_RE.exec(trimmed);
+  if (apiM?.[1] !== undefined) {
+    acc.pendingApiVerbs = parseQuotedMethods(apiM[1]);
+    return;
+  }
+  const defM = PY_DEF_NAME_RE.exec(stripLeadingAsyncKeyword(trimmed));
+  if (defM?.[1] && acc.pendingApiVerbs) {
+    acc.out.set(defM[1], acc.pendingApiVerbs);
+    acc.pendingApiVerbs = null;
+    return;
+  }
+  if (trimmed && !trimmed.startsWith('@') && !trimmed.startsWith('#')) {
+    acc.pendingApiVerbs = null;
+  }
+  const clsM = PY_CBV_CLASS_RE.exec(line);
+  if (clsM?.[1]) {
+    acc.currentClass = clsM[1];
+    return;
+  }
+  if (acc.currentClass && line.length > 0 && !/^\s/.test(line)) {
+    acc.currentClass = null;
+  }
+  recordCbvMethodVerb(line, acc);
+}
+
+function indexDjangoViewVerbsInLines(
+  lines: readonly string[],
+  out: Map<string, HttpVerb[]>
+): void {
+  const acc: DjangoViewVerbAcc = { pendingApiVerbs: null, currentClass: null, out };
+  for (const line of lines) {
+    stepDjangoViewVerbLine(line, acc);
+  }
+}
+
+function collectDjangoProjectViewVerbs(
+  projectAbs: string,
+  pyFiles: readonly string[]
+): Map<string, readonly HttpVerb[]> {
+  const map = new Map<string, HttpVerb[]>();
+  for (const relFile of pyFiles) {
+    const lines = readSourceLines(projectAbs, relFile);
+    indexDjangoViewVerbsInLines(lines, map);
+  }
+  return map;
+}
+
+function resolveDjangoTargetVerbs(
+  rawTarget: string,
+  djangoViewVerbs: ReadonlyMap<string, readonly HttpVerb[]>
+): readonly HttpVerb[] {
+  const noAsView = rawTarget.endsWith('.as_view') ? rawTarget.slice(0, -'.as_view'.length) : rawTarget;
+  const parts = noAsView.split('.');
+  const sym = parts[parts.length - 1] ?? '';
+  const found = djangoViewVerbs.get(sym);
+  return found && found.length > 0 ? found : ['GET'];
+}
+
 function scanDjangoUrlLine(line: string, lineNo: number, state: PyScanState): void {
   if (!state.relFile.endsWith('urls.py')) return;
   const regM = /\b\w+\.register\(\s*r?['"]([^'"]+)['"]/.exec(line);
@@ -461,14 +546,17 @@ function scanDjangoUrlLine(line: string, lineNo: number, state: PyScanState): vo
     if (!pathM[2]?.includes('admin.site')) {
       const normSub = normalizeDjangoPatternSubpath(pathM[1] ?? '');
       const fullPath = joinRoutePaths(state.outerPrefix, normSub);
-      pushEndpoint(state.collector, {
-        method: 'GET',
-        path: fullPath,
-        framework: FW_DJANGO,
-        source_kind: 'code',
-        file: state.relFile,
-        line: lineNo,
-      });
+      const verbs = resolveDjangoTargetVerbs(pathM[2] ?? '', state.djangoViewVerbs);
+      for (const method of verbs) {
+        pushEndpoint(state.collector, {
+          method,
+          path: fullPath,
+          framework: FW_DJANGO,
+          source_kind: 'code',
+          file: state.relFile,
+          line: lineNo,
+        });
+      }
     }
   }
 }
@@ -547,20 +635,24 @@ function scanPythonModelLine(line: string, trimmed: string, lineNo: number, stat
   state.sawDataclass = false;
 }
 
-function scanPythonFile(
-  projectAbs: string,
-  relFile: string,
-  globalPrefixes: ReadonlyMap<string, string>,
-  collector: ProviderCollector
-): void {
-  const lines = readSourceLines(projectAbs, relFile);
-  const fileStem = path.basename(relFile, '.py');
+interface PythonFileScanCtx {
+  readonly projectAbs: string;
+  readonly relFile: string;
+  readonly globalPrefixes: ReadonlyMap<string, string>;
+  readonly djangoViewVerbs: ReadonlyMap<string, readonly HttpVerb[]>;
+  readonly collector: ProviderCollector;
+}
+
+function scanPythonFile(ctx: PythonFileScanCtx): void {
+  const lines = readSourceLines(ctx.projectAbs, ctx.relFile);
+  const fileStem = path.basename(ctx.relFile, '.py');
   const state: PyScanState = {
-    relFile,
-    outerPrefix: globalPrefixes.get(relFile) ?? globalPrefixes.get(fileStem) ?? '',
+    relFile: ctx.relFile,
+    outerPrefix: ctx.globalPrefixes.get(ctx.relFile) ?? ctx.globalPrefixes.get(fileStem) ?? '',
     localPrefixes: new Map<string, string>(),
     flaskVars: new Set<string>(),
-    collector,
+    djangoViewVerbs: ctx.djangoViewVerbs,
+    collector: ctx.collector,
     sawDataclass: false,
   };
   for (let i = 0; i < lines.length; i += 1) {
@@ -829,6 +921,13 @@ function parseInlineRegisterParam(body: string): string | null {
   return NODE_INLINE_PARAM_PAREN_RE.exec(cursor)?.[1] ?? null;
 }
 
+function findInlineBodyBrace(body: string): number {
+  const paramOpen = body.indexOf('(');
+  if (paramOpen < 0) return body.indexOf('{');
+  const paramClose = findMatchingDelimEnd(body, paramOpen, '(', ')');
+  return body.indexOf('{', paramClose + 1);
+}
+
 function collectInlineRegisterBlocks(lines: readonly string[]): InlineRegisterLineBlock[] {
   const joined = lines.join('\n');
   if (!joined.includes('.register(')) return [];
@@ -846,7 +945,7 @@ function collectInlineRegisterBlocks(lines: readonly string[]): InlineRegisterLi
     const closeParen = findMatchingDelimEnd(joined, openParen, '(', ')');
     const body = joined.slice(openParen + 1, closeParen);
     const param = parseInlineRegisterParam(body);
-    const relBrace = body.indexOf('{');
+    const relBrace = findInlineBodyBrace(body);
     if (!param || relBrace < 0) continue;
     const openBrace = openParen + 1 + relBrace;
     const closeBrace = findMatchingDelimEnd(joined, openBrace, '{', '}');
@@ -1642,6 +1741,10 @@ function stepOpenApiYamlSection(line: string, state: OpenApiYamlState): boolean 
     state.section = 'schemas';
     return true;
   }
+  if (state.section === 'schemas' && /^\s{2}[A-Za-z_][\w-]*\s*:/.test(line)) {
+    state.section = 'none';
+    return true;
+  }
   if (/^[A-Za-z]/.test(line)) {
     state.section = 'none';
     state.currentPath = '';
@@ -1760,8 +1863,15 @@ export function extractProjectProviderArtifacts(project: DiscoveredProject): {
   if (project.stacks.includes('fastapi') || project.stacks.includes('python')) {
     const pyFiles = collectProjectSourceFiles(project.absPath, PY_EXTS, false);
     const globalPrefixes = collectPythonGlobalPrefixes(project.absPath, pyFiles);
+    const djangoViewVerbs = collectDjangoProjectViewVerbs(project.absPath, pyFiles);
     for (const relFile of pyFiles) {
-      scanPythonFile(project.absPath, relFile, globalPrefixes, collector);
+      scanPythonFile({
+        projectAbs: project.absPath,
+        relFile,
+        globalPrefixes,
+        djangoViewVerbs,
+        collector,
+      });
     }
   }
 

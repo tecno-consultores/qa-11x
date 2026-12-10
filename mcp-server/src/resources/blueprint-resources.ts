@@ -17,7 +17,7 @@ const POSTGRES_ES_DOC_PATH = 'docs/04_GUIA_DESARROLLO_SEGURO_Y_MITIGACION_DE_VUL
 const POSTGRES_EN_REF_SUFFIX = '08-postgres-rls-zero-downtime-migrations.md';
 
 const SECURITY_DISA_ES_BANNER = [
-  '# 22 Patrones de Seguridad DISA ASD STIG V6R5 & OWASP v4.2 — Guía Operativa ES',
+  '# 22 Patrones de Seguridad DISA ASD STIG V6R5 & OWASP ASVS 5.0 — Guía Operativa ES',
   '',
   `> **Nota Bilingüe:** Las reglas normativas de \`02-security-disa-owasp-22.md\` se mantienen en inglés de alta densidad por eficiencia de tokens; consulta \`${POSTGRES_ES_DOC_PATH}\` para la guía detallada en español.`,
   '',
@@ -127,8 +127,8 @@ export class BlueprintResources {
     } else {
       content =
         resolvedLang === 'es'
-          ? `# 22 Patrones de Seguridad DISA ASD STIG V6R5 & OWASP v4.2\n\nConsulte ${POSTGRES_ES_DOC_PATH}`
-          : '# 22 Security Patterns DISA ASD STIG V6R5 & OWASP v4.2\n\nSee docs/04_GUIA_DESARROLLO_SEGURO_Y_MITIGACION_DE_VULNERABILIDADES.md';
+          ? `# 22 Patrones de Seguridad DISA ASD STIG V6R5 & OWASP ASVS 5.0\n\nConsulte ${POSTGRES_ES_DOC_PATH}`
+          : '# 22 Security Patterns DISA ASD STIG V6R5 & OWASP ASVS 5.0\n\nSee docs/04_GUIA_DESARROLLO_SEGURO_Y_MITIGACION_DE_VULNERABILIDADES.md';
     }
     return {
       uri: 'blueprint://security/disa-owasp-22',

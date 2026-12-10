@@ -245,7 +245,7 @@ describe('REQ-002: SEC-17 Unicode Smuggling & .mcp.json security auditing', () =
             invalidEntry: 'not-an-object',
             pinnedPrerelease: {
               command: 'npx.cmd',
-              args: ['-y', '-p', 'helper-pkg', '@scope/safe@1.2.3-rc.1'],
+              args: ['-y', '--node-arg', '--max-old-space-size=2048', '-p', 'helper-pkg@1.0.0', '@scope/safe@1.2.3-rc.1'],
               env: {
                 API_TOKEN: '$API_TOKEN',
                 OTHER_SECRET: '<INSERT_SECRET>',

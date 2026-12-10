@@ -1,4 +1,4 @@
-# 🔐 The 22 Canonical Security Patterns (DISA ASD STIG V6R5 + OWASP Developer Guide v4.2)
+# 🔐 The 22 Canonical Security Patterns (DISA ASD STIG V6R5 + OWASP ASVS 5.0 / MASVS v2.1)
 
 > **OUTPUT LANGUAGE & DYNAMIC MIRRORING:** Respond in **user's prompt language** (unless `AGENTS.md` fixes it); docs/commits match `README.md`/`CHANGELOG.md` (Spec 19; `.agents/**` English).
 
@@ -65,29 +65,56 @@ async def secure_ws(websocket: WebSocket):
     await websocket.accept()
 ```
 
-### Pattern 04: Anti-SSRF Pre-DNS Check
+### Pattern 04: Anti-SSRF Pre-DNS Check (Pinned IP & Zero Redirects)
 ```python
+from dataclasses import dataclass
 import ipaddress, socket
 from urllib.parse import urlparse
+import httpx
 
 FORBIDDEN_HOSTS = {"localhost", "api", "postgres", "keydb", "redis"}
 
-def validate_safe_outgoing_url(url_str: str) -> str:
+@dataclass(frozen=True)
+class PinnedTarget:
+    scheme: str
+    hostname: str
+    pinned_ip: str
+    port: int
+    path_and_query: str
+
+def resolve_safe_outgoing_target(url_str: str) -> PinnedTarget:
     parsed = urlparse(url_str.strip())
     if parsed.scheme not in ("http", "https") or parsed.username or parsed.password:
         raise ValueError("Invalid URL scheme or embedded credentials")
     hostname = (parsed.hostname or "").rstrip(".").lower()
     if not hostname or hostname in FORBIDDEN_HOSTS:
         raise ValueError("Target host is prohibited")
-    addr_info = socket.getaddrinfo(hostname, None)
+    port = parsed.port or (443 if parsed.scheme == "https" else 80)
+    addr_info = socket.getaddrinfo(hostname, port, type=socket.SOCK_STREAM)
     if not addr_info:
         raise ValueError("Target host could not be resolved")
+    pinned_ip: str | None = None
     for _, _, _, _, sockaddr in addr_info:
         raw_ip = ipaddress.ip_address(sockaddr[0].split("%", 1)[0])
         ip = raw_ip.ipv4_mapped if isinstance(raw_ip, ipaddress.IPv6Address) and raw_ip.ipv4_mapped else raw_ip
         if not ip.is_global or ip.is_multicast or ip.is_unspecified:
             raise ValueError("Target resolves to non-global/restricted IP space")
-    return url_str
+        pinned_ip = pinned_ip or str(ip)
+    assert pinned_ip is not None
+    path_q = (parsed.path or "/") + (f"?{parsed.query}" if parsed.query else "")
+    return PinnedTarget(parsed.scheme, hostname, pinned_ip, port, path_q)
+
+async def fetch_pinned_safe(url_str: str) -> httpx.Response:
+    target = resolve_safe_outgoing_target(url_str)
+    ip_host = f"[{target.pinned_ip}]" if ":" in target.pinned_ip else target.pinned_ip
+    pinned_url = f"{target.scheme}://{ip_host}:{target.port}{target.path_and_query}"
+    # Pin connection to validated IP + preserve Host/TLS SNI + disable redirects (prevents DNS rebinding TOCTOU)
+    async with httpx.AsyncClient(follow_redirects=False, timeout=10.0) as client:
+        return await client.get(
+            pinned_url,
+            headers={"Host": target.hostname},
+            extensions={"sni_hostname": target.hostname},
+        )
 ```
 
 ### Pattern 12: Hide API Docs in Production & Controlled L05 Schemathesis Fuzzing (`SEC-07`)
@@ -136,7 +163,7 @@ export async function executeSecureLogoff(apiLogoutUrl: string): Promise<void> {
 }
 ```
 
-### Pattern 15: Constant-Time Anti-Enumeration & Lockout (Non-Blocking Argon2id)
+### Pattern 15: Constant-Time Anti-Enumeration & Fixed-Window Lua Lockout (Non-Blocking Argon2id)
 ```python
 import anyio
 from argon2 import PasswordHasher
@@ -144,11 +171,21 @@ from argon2.exceptions import VerifyMismatchError
 
 ph = PasswordHasher(time_cost=3, memory_cost=65536, parallelism=4)
 DUMMY_ARGON2_HASH = ph.hash("ConstantTime_Dummy_Secret_2026!@#")
+_ATOMIC_INCR_EXPIRE_LUA = (
+    "local c = redis.call('INCR', KEYS[1]); "
+    "if c == 1 or redis.call('TTL', KEYS[1]) == -1 then "
+    "redis.call('EXPIRE', KEYS[1], tonumber(ARGV[1])); end; return c"
+)
+_AUTH_ERR_MSG = "Invalid credentials or account temporarily locked."
 
 async def verify_auth_constant_time(redis, user_record: dict | None, password: str, username: str) -> bool:
     fail_key = f"auth_fail:{username}"
     if int(await redis.get(fail_key) or 0) >= 3:
-        raise PermissionError("Account temporarily locked (15m window).")
+        try:
+            await anyio.to_thread.run_sync(ph.verify, DUMMY_ARGON2_HASH, password)
+        except VerifyMismatchError:
+            pass
+        raise PermissionError(_AUTH_ERR_MSG)
     target_hash = user_record["password_hash"] if user_record else DUMMY_ARGON2_HASH
     try:
         await anyio.to_thread.run_sync(ph.verify, target_hash, password)
@@ -156,11 +193,8 @@ async def verify_auth_constant_time(redis, user_record: dict | None, password: s
     except VerifyMismatchError:
         valid = False
     if not valid:
-        pipe = redis.pipeline()
-        pipe.incr(fail_key)
-        pipe.expire(fail_key, 900)
-        await pipe.execute()
-        raise PermissionError("Invalid credentials or account locked.")
+        await redis.eval(_ATOMIC_INCR_EXPIRE_LUA, 1, fail_key, 900)
+        raise PermissionError(_AUTH_ERR_MSG)
     await redis.delete(fail_key)
     return True
 ```
@@ -280,6 +314,7 @@ Multi-step unauthenticated flows (`POST /auth/login` returning `mfa_enrollment_r
 4. **Symmetric `PREAUTH_PUBLIC_ROUTES` Allowlist & Unmocked Continuity Test:** Share an explicit `PREAUTH_PUBLIC_ROUTES` constant across backend `CSRF`/`Idempotency` middlewares (when excluded prior to JWT issuance) and the frontend HTTP `401` interceptor (never firing `/auth/refresh` or authenticated telemetry when no session exists). Always verify `POST /auth/login` -> `POST /auth/mfa/*` in a **single continuous test** backed by the same in-memory/live KeyDB/Redis instance without intermediate mocks or manual `redis.set(...)` seeding.
 
 ```python
+from collections.abc import Callable
 import secrets
 from fastapi import HTTPException, Request
 
@@ -295,13 +330,31 @@ async def issue_preauth_challenge(redis, user_id: str, tenant_id: str, purpose: 
     await redis.expire(f"preauth:challenge:{challenge_id}", PREAUTH_TTL_SECONDS)
     return challenge_id
 
-async def consume_preauth_challenge_atomic(redis, request: Request, challenge_id: str, otp_valid: bool) -> dict[str, str]:
+async def consume_preauth_challenge_atomic(
+    redis,
+    request: Request,
+    challenge_id: str,
+    otp_code: str,
+    verify_otp: Callable[[dict[str, str], str], bool],
+) -> dict[str, str]:
     origin = request.headers.get("origin")
-    sec_site = request.headers.get("sec-fetch-site", "same-origin")
-    if sec_site not in ("same-origin", "same-site", "none") or (origin is not None and origin not in settings.ALLOWED_ORIGINS):
+    sec_site = request.headers.get("sec-fetch-site")
+    # Fail-closed: require at least one valid browser context header (no default "same-origin")
+    if origin is None and sec_site is None:
+        raise HTTPException(status_code=403, detail="Missing Origin/Sec-Fetch-Site context")
+    if (sec_site is not None and sec_site not in ("same-origin", "same-site")) or (
+        origin is not None and origin not in settings.ALLOWED_ORIGINS
+    ):
         raise HTTPException(status_code=403, detail="Cross-site pre-auth request blocked")
     key = f"preauth:challenge:{challenge_id}"
-    if not otp_valid:
+    raw_peek = await redis.hgetall(key)
+    if not raw_peek:
+        raise HTTPException(status_code=401, detail="Challenge expired or already consumed")
+    challenge = {
+        (k.decode() if isinstance(k, bytes) else k): (v.decode() if isinstance(v, bytes) else v)
+        for k, v in raw_peek.items()
+    }
+    if not verify_otp(challenge, otp_code):
         fail_lua = (
             "if redis.call('EXISTS', KEYS[1]) == 0 then return -1 end; "
             "local n = redis.call('HINCRBY', KEYS[1], 'attempts', 1); "

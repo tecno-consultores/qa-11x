@@ -23,17 +23,44 @@ set -euo pipefail
 hdr_out=""
 body_out=""
 url=""
+has_connect_timeout=0
+has_max_time=0
+used_config_stdin=0
+for raw_arg in "$@"; do
+  if [ -n "${CLOUDFLARE_API_TOKEN:-}" ] && [[ "${raw_arg}" == *"${CLOUDFLARE_API_TOKEN}"* ]]; then
+    printf 'SECURITY_FAIL: CLOUDFLARE_API_TOKEN leaked in curl argv\n' >&2
+    exit 99
+  fi
+done
 while [ $# -gt 0 ]; do
   case "$1" in
     -D) hdr_out="$2"; shift 2 ;;
     -o) body_out="$2"; shift 2 ;;
+    -K)
+      if [ "$2" = "-" ]; then
+        used_config_stdin=1
+        cat >/dev/null
+      fi
+      shift 2
+      ;;
+    --connect-timeout) has_connect_timeout=1; shift 2 ;;
+    --max-time) has_max_time=1; shift 2 ;;
     -X|-H|--data) shift 2 ;;
     http://*|https://*) url="$1"; shift ;;
     *) shift ;;
   esac
 done
 
+if [ "${has_connect_timeout}" -ne 1 ] || [ "${has_max_time}" -ne 1 ]; then
+  printf 'TIMEOUT_FAIL: curl called without --connect-timeout and --max-time\n' >&2
+  exit 98
+fi
+
 if [[ "${url}" == *"/purge_cache" ]]; then
+  if [ "${used_config_stdin}" -ne 1 ]; then
+    printf 'AUTH_CONFIG_FAIL: expected -K - stdin config for Cloudflare purge\n' >&2
+    exit 97
+  fi
   if [ "${MOCK_CF_FAIL:-0}" = "1" ]; then
     printf '{"success":false,"errors":[{"message":"denied"}]}\n'
   else

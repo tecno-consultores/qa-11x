@@ -200,50 +200,15 @@ function extractFirstText(result: Awaited<ReturnType<Client['callTool']>>): stri
   return items[0]?.text ?? '';
 }
 
-function getLatestTsMtimeMs(dirPath: string): number {
-  if (!fs.existsSync(dirPath)) return 0;
-  let latest = 0;
-  for (const entry of fs.readdirSync(dirPath, { withFileTypes: true })) {
-    const fullPath = path.join(dirPath, entry.name);
-    let mtime = 0;
-    if (entry.isDirectory()) {
-      mtime = getLatestTsMtimeMs(fullPath);
-    } else if (entry.name.endsWith('.ts')) {
-      mtime = fs.statSync(fullPath).mtimeMs;
-    }
-    if (mtime > latest) latest = mtime;
-  }
-  return latest;
-}
-
 function ensureBuiltDistEntry(): string {
   const mcpRoot = fs.existsSync(path.resolve(process.cwd(), 'src', 'index.ts'))
     ? process.cwd()
     : path.resolve(process.cwd(), 'mcp-server');
   const distEntry = path.join(mcpRoot, 'dist', 'index.js');
-  const requiredDistFiles = [
-    distEntry,
-    path.join(mcpRoot, 'dist', 'server.js'),
-    path.join(mcpRoot, 'dist', 'cli.js'),
-  ];
-  const srcLatestMtime = getLatestTsMtimeMs(path.join(mcpRoot, 'src'));
-  const pkgMtime = fs.statSync(path.join(mcpRoot, 'package.json')).mtimeMs;
-  const minDistMtime = requiredDistFiles.every((f) => fs.existsSync(f))
-    ? Math.min(...requiredDistFiles.map((f) => fs.statSync(f).mtimeMs))
-    : 0;
-  const needsBuild = minDistMtime === 0 || Math.max(srcLatestMtime, pkgMtime) > minDistMtime;
-  if (needsBuild) {
-    const localTsc = path.join(mcpRoot, 'node_modules', '.bin', 'tsc');
-    if (fs.existsSync(localTsc)) {
-      execFileSync(localTsc, ['-p', 'tsconfig.build.json'], { cwd: mcpRoot, stdio: 'pipe' });
-    } else {
-      const tscBin = path.join(mcpRoot, 'node_modules', 'typescript', 'bin', 'tsc');
-      execFileSync(process.execPath, [tscBin, '-p', 'tsconfig.build.json'], {
-        cwd: mcpRoot,
-        stdio: 'pipe',
-      });
-    }
-  }
+  expect(
+    fs.existsSync(distEntry),
+    `Expected prebuilt MCP dist entry at ${distEntry} (built by Vitest globalSetup or 'make build')`
+  ).toBe(true);
   return distEntry;
 }
 
@@ -803,6 +768,48 @@ describe('Live MCP Protocol & CLI Parity Integration (InMemoryTransport + StdioC
     const wsDir = path.join(tmpRoot, 'struct-ws');
     fs.mkdirSync(wsDir, { recursive: true });
     seedTargetWorkspace(wsDir);
+    fs.mkdirSync(path.join(wsDir, 'tests'), { recursive: true });
+    fs.writeFileSync(
+      path.join(wsDir, 'tests', 'demo.unit.ts'),
+      '// @JIRA-101\nexport const demoOk = true;\n',
+      'utf8'
+    );
+    fs.mkdirSync(path.join(wsDir, 'architecture'), { recursive: true });
+    fs.writeFileSync(
+      path.join(wsDir, 'architecture', 'qa-11x.calm.json'),
+      JSON.stringify(
+        {
+          $schema: 'https://calm.finos.org/release/1.0-rc1/meta/calm.json',
+          'unique-id': 'demo-struct-ws',
+          name: 'Demo Struct WS',
+          nodes: [
+            { 'unique-id': 'web-ui', 'node-type': 'service', name: 'Web UI', description: 'SPA' },
+            { 'unique-id': 'api-svc', 'node-type': 'service', name: 'API', description: 'REST API' },
+          ],
+          relationships: [
+            {
+              'unique-id': 'ui-to-api',
+              description: 'UI calls API',
+              'relationship-type': { interacts: { actor: 'web-ui', nodes: ['api-svc'] } },
+            },
+          ],
+          controls: {
+            'zero-trust': {
+              description: 'TLS everywhere',
+              requirements: [
+                {
+                  'requirement-url': 'https://owasp.org/ASVS',
+                  config: { 'control-id': 'zero-trust-01' },
+                },
+              ],
+            },
+          },
+        },
+        null,
+        2
+      ),
+      'utf8'
+    );
     const repoPath = resolveOrSeedBlueprintRepo(tmpRoot);
 
     const prevLocalPath = process.env.QA_BLUEPRINTS_LOCAL_PATH;
@@ -832,8 +839,8 @@ describe('Live MCP Protocol & CLI Parity Integration (InMemoryTransport + StdioC
 
       const sampleArgsByTool: Readonly<Record<string, Record<string, unknown>>> = {
         inspect_project_config: { project_path: wsDir },
-        fetch_blueprint_bundle: { stack: 'python', include_common_and_agents: false },
-        bootstrap_or_merge_11x: { project_path: wsDir, stack: 'python', dry_run: true },
+        fetch_blueprint_bundle: { stack: 'fastapi', include_common_and_agents: false },
+        bootstrap_or_merge_11x: { project_path: wsDir, stack: 'fastapi', dry_run: true },
         inspect_ast_blast_radius: { project_path: wsDir, target_symbol: 'computeTotal' },
         clean_workspace_11x: { project_path: wsDir, dry_run: true },
         audit_security_stig_owasp: { project_path: wsDir },
@@ -875,7 +882,10 @@ describe('Live MCP Protocol & CLI Parity Integration (InMemoryTransport + StdioC
         },
         session_flight_recorder: {
           project_path: wsDir,
-          action: 'recover',
+          action: 'save',
+          task_id: 'STRUCT-1',
+          active_step: 'S1',
+          intent_140chars: 'Verify structuredContent across all 20 MCP tools',
         },
         analyze_ecosystem_specs: {
           workspaceRoot: wsDir,
@@ -893,6 +903,9 @@ describe('Live MCP Protocol & CLI Parity Integration (InMemoryTransport + StdioC
           : [];
         const firstTxt = typeof contentItems[0]?.text === 'string' ? contentItems[0].text : '';
         expect(firstTxt, `Tool '${tool.name}' falló validación de esquema`).not.toContain('-32602');
+        expect(res.isError, `Tool '${tool.name}' devolvió isError=true: ${firstTxt}`).not.toBe(
+          true
+        );
         expect(
           res.structuredContent,
           `Tool '${tool.name}' no retornó structuredContent`

@@ -46,8 +46,12 @@ jobs:
       - name: Execute MCP Server lint, build, unit, clean-room example E2E & Karate BDD
         run: make lint && make build && make test-mcp && make test-example && make test-karate
 
-      - name: Execute real Blueprints (Frontend/Backend/Mobile), Compose boot, Playwright+Axe & Scanners
-        run: make test-frontend-blueprints && make test-backend-blueprints && make test-mobile-blueprints && make test-compose-real && make test-impact-explorer-e2e && make test-real-scanners
+      - name: Execute real Blueprints (Frontend/Backend/Mobile on push; PRs covered by ci-tiered-qa.yml D12)
+        if: github.event_name == 'push'
+        run: make test-frontend-blueprints && make test-backend-blueprints && make test-mobile-blueprints
+
+      - name: Execute real Compose boot, Playwright+Axe & Scanners
+        run: make test-compose-real && make test-impact-explorer-e2e && make test-real-scanners
 
       - name: Execute Trivy IaC/FS audit & CycloneDX SBOM generation
         run: make audit && make sbom

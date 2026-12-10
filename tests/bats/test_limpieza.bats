@@ -80,7 +80,7 @@ setup() {
   [ ! -f "${FAKE_ROOT}/.DS_Store" ]
   [ ! -f "${FAKE_ROOT}/src/Thumbs.db" ]
   [ ! -f "${FAKE_ROOT}/src/edit.swp" ]
-  [ ! -f "${FAKE_ROOT}/src/old.bak" ]
+  [ -f "${FAKE_ROOT}/src/old.bak" ]
   [ ! -f "${FAKE_ROOT}/ACTIVE_TASK.md" ]
   [ ! -f "${FAKE_ROOT}/graphify-out/junk.tmp" ]
   [ ! -d "${FAKE_ROOT}/graphify-out/cache" ]
@@ -140,9 +140,14 @@ setup() {
   echo "{}" >"${FAKE_ROOT}/.agents/.cache/sarif/scan.sarif"
   echo "# draft" >"${FAKE_ROOT}/.agents/proposals/p.md"
   echo "bak" >"${FAKE_ROOT}/.agents/backups/b.md"
+  echo "scoped-bak" >"${FAKE_ROOT}/.agents/old.bak"
+  mkdir -p "${FAKE_ROOT}/src"
+  echo "user-bak" >"${FAKE_ROOT}/src/keep.bak"
 
   run env HOME="${FAKE_HOME}" TMPDIR="${FAKE_TMP}" PATH="${FAKE_BIN}" LC_ALL=C "${FAKE_ROOT}/scripts/limpieza.sh" --quiet --deep
   assert_success
+  [ ! -f "${FAKE_ROOT}/.agents/old.bak" ]
+  [ -f "${FAKE_ROOT}/src/keep.bak" ]
 
   [ ! -d "${FAKE_ROOT}/reports" ]
   [ ! -d "${FAKE_ROOT}/prometheus_data" ]
@@ -697,4 +702,39 @@ EOF
   assert_success
   run grep -F "/workspace/vue3/.svelte-kit" "${log_file}"
   assert_failure
+}
+
+@test "limpieza.sh: purga .NET bin/ con .csproj y preserva target/site/jacoco en Nivel 1 eliminando target vacío" {
+  local ws="${BATS_TEST_TMPDIR}/limp_poly_lvl1"
+  local ws_empty="${BATS_TEST_TMPDIR}/limp_poly_empty"
+  local bin_dir="${BATS_TEST_TMPDIR}/limp_poly_bin"
+  local fake_home="${BATS_TEST_TMPDIR}/limp_poly_home"
+  mkdir -p "${ws}/scripts" "${ws}/bin" "${ws}/target/classes" "${ws}/target/site/jacoco" "${ws}/target/site/junk" "${ws_empty}/scripts" "${ws_empty}/target/classes" "${ws_empty}/target/site/junk" "${bin_dir}" "${fake_home}"
+  cp "${CLEAN_SCRIPT}" "${ws}/scripts/limpieza.sh"
+  cp "${CLEAN_SCRIPT}" "${ws_empty}/scripts/limpieza.sh"
+  chmod +x "${ws}/scripts/limpieza.sh" "${ws_empty}/scripts/limpieza.sh"
+  echo "<Project/>" >"${ws}/App.csproj"
+  echo "dll" >"${ws}/bin/App.dll"
+  echo "cls" >"${ws}/target/classes/A.class"
+  echo "html" >"${ws}/target/site/jacoco/index.html"
+  echo "tmp" >"${ws}/target/site/junk/a.tmp"
+  echo "cls" >"${ws_empty}/target/classes/B.class"
+  echo "tmp" >"${ws_empty}/target/site/junk/b.tmp"
+
+  cat >"${bin_dir}/docker" <<'EOF'
+#!/usr/bin/env bash
+exit 0
+EOF
+  chmod +x "${bin_dir}/docker"
+
+  run env HOME="${fake_home}" TMPDIR="${BATS_TEST_TMPDIR}" PATH="${bin_dir}:/usr/bin:/bin" LC_ALL=C "${ws}/scripts/limpieza.sh" --quiet
+  assert_success
+  [ ! -d "${ws}/bin" ]
+  [ ! -d "${ws}/target/classes" ]
+  [ ! -d "${ws}/target/site/junk" ]
+  [ -f "${ws}/target/site/jacoco/index.html" ]
+
+  run env HOME="${fake_home}" TMPDIR="${BATS_TEST_TMPDIR}" PATH="${bin_dir}:/usr/bin:/bin" LC_ALL=C "${ws_empty}/scripts/limpieza.sh" --quiet
+  assert_success
+  [ ! -d "${ws_empty}/target" ]
 }

@@ -140,7 +140,7 @@ function runFastifyPrefixHop(
   let changed = false;
   for (const [ownerRel, targetRel, pref] of directMounts) {
     for (const ownerPref of filePrefixes.get(ownerRel) ?? []) {
-      if (ownerPref && addUniquePrefix(filePrefixes, targetRel, joinDistinctPrefix(ownerPref, pref))) {
+      if (addUniquePrefix(filePrefixes, targetRel, joinDistinctPrefix(ownerPref, pref))) {
         changed = true;
       }
     }
@@ -212,6 +212,12 @@ function collectFastifyReceivers(cleaned: string, isMounted: boolean): Set<strin
   return receivers;
 }
 
+function findInlinePluginBodyBrace(body: string): number {
+  const paramOpen = body.indexOf('(');
+  const paramClose = findMatchingDelimEnd(body, paramOpen, '(', ')');
+  return body.indexOf('{', paramClose + 1);
+}
+
 function collectFastifyInlineBlocks(cleaned: string): FastifyInlineBlock[] {
   const blocks: FastifyInlineBlock[] = [];
   REGISTER_CALL_RE.lastIndex = 0;
@@ -222,7 +228,7 @@ function collectFastifyInlineBlocks(cleaned: string): FastifyInlineBlock[] {
     const body = cleaned.slice(openParen + 1, closeParen);
     const param = parseInlinePluginParam(body);
     if (!param) continue;
-    const relBrace = body.indexOf('{');
+    const relBrace = findInlinePluginBodyBrace(body);
     if (relBrace < 0) continue;
     const openBrace = openParen + 1 + relBrace;
     const closeBrace = findMatchingDelimEnd(cleaned, openBrace, '{', '}');

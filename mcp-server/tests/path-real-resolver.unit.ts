@@ -98,7 +98,10 @@ describe('pathRealResolver (fallback defensivo de lstatSync/realpathSync)', () =
       return String(target);
     };
     mockHooks.readlinkOverride = () => '../resolved-dest';
-    expect(() => resolveRealTargetWithSymlinks('/tmp/rel-dir/sym')).not.toThrow();
+    expect(resolveRealTargetWithSymlinks('/tmp/rel-dir/sym')).toEqual({
+      ok: true,
+      resolved: path.resolve('/tmp/resolved-dest'),
+    });
 
     // readlinkSync fallido sobre symlink falla cerrado con reason='unresolvable'
     mockHooks.readlinkOverride = () => {

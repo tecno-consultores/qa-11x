@@ -288,7 +288,7 @@ function consumeSqlDollarQuotedToken(text: string, start: number): { text: strin
   return { text: text.slice(start, endIdx), nextIndex: endIdx };
 }
 
-function stripSqlCommentsPreservingLines(text: string): string {
+export function stripSqlCommentsPreservingLines(text: string): string {
   let out = '';
   let i = 0;
   while (i < text.length) {
@@ -398,22 +398,6 @@ const PG17_VIEW_KW_RE = /\bVIEW\b/i;
 const PG17_EXCLUDED_VIEW_RE = /\b(?:MATERIALIZED|TEMP|TEMPORARY)\s+VIEW\b/i;
 const PG17_SECURITY_INVOKER_RE = /\bsecurity_invoker\s*=\s*(?:true|on|1)\b/i;
 
-function lineHasPg17Ignore(text: string): boolean {
-  const lower = text.toLowerCase();
-  const idx = lower.indexOf('qa-11x-ignore');
-  if (idx === -1) return false;
-  const after = text.slice(idx + 'qa-11x-ignore'.length);
-  const colonIdx = after.indexOf(':');
-  if (colonIdx === -1) return false;
-  const rules = after.slice(0, colonIdx).toUpperCase();
-  const reason = after.slice(colonIdx + 1).trim();
-  return rules.includes(QA_PG17_RLS_RULE) && reason.length >= 12;
-}
-
-function hasInlinePg17Ignore(rawLines: readonly string[], lineNo: number): boolean {
-  return lineHasPg17Ignore(rawLines[lineNo - 1] ?? '') || lineHasPg17Ignore(rawLines[lineNo - 2] ?? '');
-}
-
 function extractPg17ViewName(header: string): string {
   const viewMatch = PG17_VIEW_KW_RE.exec(header);
   if (!viewMatch) return 'view';
@@ -427,7 +411,6 @@ function extractPg17ViewName(header: string): string {
 
 function scanSqlViewsWithoutSecurityInvoker(relPath: string, rawText: string): SecurityFinding[] {
   const sanitized = stripSqlCommentsPreservingLines(rawText);
-  const rawLines = rawText.split(/\r?\n/);
   const findings: SecurityFinding[] = [];
   let offset = 0;
 
@@ -437,11 +420,7 @@ function scanSqlViewsWithoutSecurityInvoker(relPath: string, rawText: string): S
     if (createMatch && asMatch && PG17_VIEW_KW_RE.test(stmt.slice(createMatch.index, asMatch.index))) {
       const header = stmt.slice(createMatch.index, asMatch.index);
       const lineNo = (sanitized.slice(0, offset + createMatch.index).match(/\n/g) ?? []).length + 1;
-      if (
-        !PG17_EXCLUDED_VIEW_RE.test(header) &&
-        !PG17_SECURITY_INVOKER_RE.test(header) &&
-        !hasInlinePg17Ignore(rawLines, lineNo)
-      ) {
+      if (!PG17_EXCLUDED_VIEW_RE.test(header) && !PG17_SECURITY_INVOKER_RE.test(header)) {
         findings.push({
           rule_id: QA_PG17_RLS_RULE,
           severity: 'HIGH',

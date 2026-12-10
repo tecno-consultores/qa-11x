@@ -864,7 +864,7 @@ describe('QA-11X v3.9.0 — Compliance Audit, AST Auto-Build, OpenCode, Email Te
     fs.writeFileSync(path.join(gvDir, 'src', 'views', 'OrdersDashboard.vue'), '<template><main>ok</main></template>\n', 'utf-8');
     fs.writeFileSync(path.join(gvDir, 'tests', 'grouped-views.unit.ts'), "import OrdersDashboard from '../src/views/OrdersDashboard.vue';\nvoid OrdersDashboard;\n", 'utf-8');
     fs.writeFileSync(path.join(gvDir, 'test', 'ui_business_flow.feature'), 'Feature: UI\nScenario: OrdersDashboard\n', 'utf-8');
-    fs.writeFileSync(path.join(gvDir, 'e2e', 'orders.e2e.ts'), '// OrdersDashboard\n', 'utf-8');
+    fs.writeFileSync(path.join(gvDir, 'e2e', 'orders.e2e.ts'), "test('OrdersDashboard renders', async () => {});\n", 'utf-8');
     fs.writeFileSync(path.join(gvDir, 'scripts', 'verificar-secretos.sh'), '#!/usr/bin/env bash\n', 'utf-8');
     fs.writeFileSync(path.join(gvDir, 'scripts', 'deploy.sh'), '#!/usr/bin/env bash\n', 'utf-8');
     fs.writeFileSync(path.join(gvDir, 'limpieza.sh'), '#!/usr/bin/env bash\n', 'utf-8');

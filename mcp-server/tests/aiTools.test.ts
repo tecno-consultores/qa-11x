@@ -704,8 +704,34 @@ describe('runLlmRedTeam (T3.2)', () => {
       capturedSpec?.args.some((arg) => arg.startsWith('sinfallas/base-node-ionic:26@sha256:'))
     ).toBe(true);
     expect(capturedSpec?.args).toContain('PROMPTFOO_DISABLE_TELEMETRY=1');
+    expect(capturedSpec?.args).toContain('PROMPTFOO_DISABLE_REDTEAM_REMOTE_GENERATION=1');
+    expect(capturedSpec?.args).toContain('PROMPTFOO_JUDGE_PROVIDER');
     expect(capturedSpec?.args).toContain('GEMINI_API_KEY');
+    expect(capturedSpec?.args.join(' ')).toContain('--filter-providers');
+    expect(capturedSpec?.args.join(' ')).toContain('^google:');
+    expect(capturedSpec?.args.join(' ')).toContain('promptfoo redteam run');
     expect(capturedSpec?.args.join(' ')).not.toContain('dummy-gemini-key');
+    expect(capturedSpec?.env.PROMPTFOO_JUDGE_PROVIDER).toBe('google:gemini-2.5-flash');
+
+    let localSpec: RedTeamCommandSpec | undefined;
+    const localBaseUrl = ['http', '://host.docker.internal:8000/v1'].join('');
+    const localLive = await runLlmRedTeam(
+      { mode: 'live', workspaceRoot: ws },
+      {
+        env: { OPENAI_API_BASE: localBaseUrl },
+        runner: (spec) => {
+          localSpec = spec;
+          return Promise.resolve({ exitCode: 0, stdout: 'ok', stderr: '' });
+        },
+      }
+    );
+    expect(localLive.passed).toBe(true);
+    expect(localSpec?.args).toContain('--add-host=host.docker.internal:host-gateway');
+    expect(localSpec?.args).toContain('OPENAI_BASE_URL');
+    expect(localSpec?.args).toContain('OPENAI_API_BASE_URL');
+    expect(localSpec?.args.join(' ')).not.toContain(localBaseUrl);
+    expect(localSpec?.env.OPENAI_BASE_URL).toBe(localBaseUrl);
+    expect(localSpec?.env.OPENAI_API_BASE_URL).toBe(localBaseUrl);
 
     const liveFail = await runLlmRedTeam(
       { mode: 'live', workspaceRoot: ws, timeoutMs: 190_000 },
@@ -796,6 +822,7 @@ describe('aiEvalsBlueprint (T3.2)', () => {
     const emptyFallback = readAiEvalsBlueprint(emptyTmp);
     expect(emptyFallback.source).toBe('embedded-fallback');
     expect(emptyFallback.text).toContain('indirect-prompt-injection');
+    expect(emptyFallback.text).not.toContain('apiKey: "${OPENAI_API_KEY}"');
 
     fs.mkdirSync(path.join(emptyTmp, 'ai-evals'), { recursive: true });
     const outsideCfg = path.join(outsideTmp, 'evil.yaml');

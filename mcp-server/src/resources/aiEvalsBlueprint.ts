@@ -49,7 +49,7 @@ const EMBEDDED_PROMPTFOO_FALLBACK = `description: "QA-11X Matriz Multi-Modelo RA
 providers:
   - id: openai:gpt-4.1-mini
     config:
-      apiKey: "\${OPENAI_API_KEY}"
+      temperature: 0
   - id: ollama:chat:qwen3:8b
     config:
       temperature: 0

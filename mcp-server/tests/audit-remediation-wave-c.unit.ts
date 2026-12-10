@@ -205,8 +205,17 @@ describe('Wave C Audit Remediation Contracts (CLI Catalog, Hints, StructuredCont
       [projectDir, '--offline', '--no-require-lint-evidence', '--json'],
       { cwd: projectDir }
     );
-    expect(defaultRun.output).toContain('"certify"');
-    expect(optOutRun.output).toContain('"certify"');
+    const defaultPayload = JSON.parse(defaultRun.output) as {
+      certify?: { check_statuses?: Record<string, string>; blockers?: string[] };
+    };
+    const optOutPayload = JSON.parse(optOutRun.output) as {
+      certify?: { check_statuses?: Record<string, string>; blockers?: string[] };
+    };
+    expect(defaultPayload.certify?.check_statuses?.lint_evidence_verified).toBeDefined();
+    expect(optOutPayload.certify?.check_statuses?.lint_evidence_verified).toBe('SKIPPED');
+    expect(
+      (optOutPayload.certify?.blockers ?? []).some((b) => /lint_evidence|qa-lint/i.test(b))
+    ).toBe(false);
   });
 
   it('pins mcp-config version by default and opts into @latest only when --latest is passed', () => {

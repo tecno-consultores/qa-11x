@@ -102,7 +102,11 @@ export async function bootstrapOrMerge11x(
   const bundle = await resolvedFetcher.fetchStackBundle(stack, true, true);
 
   // Ejecutar la fusión quirúrgica no destructiva
-  const result = await resolvedMerger.mergeFiles(resolvedPath, bundle, { dryRun, createBackup });
+  const result = await resolvedMerger.mergeFiles(resolvedPath, bundle, {
+    dryRun,
+    createBackup,
+    stack,
+  });
 
   if (!bundle.some((b) => path.basename(b.target_name) === 'AGENTS.md')) {
     injectAgentsConnectorIfMissingFromBundle({ resolvedPath, stack, dryRun, createBackup, result });

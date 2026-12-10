@@ -62,6 +62,7 @@ export const COVERAGE_STAGE_SET = new Set(['unit', 'ci', 'all']);
 export const MAKE_NOOP_FLAGS = new Set(['-s', '--silent', '--no-print-directory']);
 export const SHELL_CHAIN_TOKENS = new Set(['&&', '||', ';', '|']);
 const COBERTURA_XML_NAME = 'coverage.xml';
+const NODE_COBERTURA_XML = 'cobertura-coverage.xml';
 const DIRECT_COBERTURA_NAME = 'cobertura.xml';
 const DOTNET_COBERTURA_NAME = 'coverage.cobertura.xml';
 const GO_COVERAGE_SRC_NAME = 'coverage.out';
@@ -96,7 +97,7 @@ interface CoverageHarvestCandidate {
 
 const ROOT_COVERAGE_CANDIDATES: readonly CoverageHarvestCandidate[] = [
   { srcRel: COBERTURA_XML_NAME, destName: DIRECT_COBERTURA_NAME },
-  { srcRel: path.join('coverage', 'cobertura-coverage.xml'), destName: 'node-cobertura.xml' },
+  { srcRel: path.join('coverage', NODE_COBERTURA_XML), destName: 'node-cobertura.xml' },
   { srcRel: path.join('coverage', DIRECT_COBERTURA_NAME), destName: 'rust-cobertura.xml' },
   { srcRel: path.join('TestResults', DOTNET_COBERTURA_NAME), destName: 'dotnet-cobertura.xml' },
   { srcRel: path.join('target', 'site', 'jacoco', 'jacoco.xml'), destName: 'java-jacoco.xml' },
@@ -163,10 +164,18 @@ function collectNestedCoverageSubdirs(
     const nestedRel = path.join(covParentRel, entry.name);
     found.push(
       { srcRel: path.join(nestedRel, LCOV_INFO_NAME), destName: lcovDest, rewriteSubDir: subDir },
-      { srcRel: path.join(nestedRel, 'cobertura-coverage.xml'), destName: xmlDest }
+      { srcRel: path.join(nestedRel, NODE_COBERTURA_XML), destName: xmlDest }
     );
   }
   return found;
+}
+
+function readCandidateMtimeMs(filePath: string): number {
+  try {
+    return fs.statSync(filePath).mtimeMs;
+  } catch {
+    return -1;
+  }
 }
 
 function collectNestedTestResultsCoverage(
@@ -178,23 +187,31 @@ function collectNestedTestResultsCoverage(
   if (!fs.existsSync(resultsDir) || !fs.statSync(resultsDir).isDirectory()) {
     return [];
   }
-  const xmlDest = subDir ? `${subDir}-dotnet.xml` : 'dotnet-cobertura.xml';
-  const found: CoverageHarvestCandidate[] = [];
-  for (const entry of fs.readdirSync(resultsDir, { withFileTypes: true })) {
-    if (!entry.isDirectory()) {
-      continue;
-    }
-    found.push({
-      srcRel: path.join(resultsRel, entry.name, DOTNET_COBERTURA_NAME),
-      destName: xmlDest,
-    });
-  }
-  return found;
+  const baseDest = subDir ? `${subDir}-dotnet` : 'dotnet-cobertura';
+  const ranked = fs
+    .readdirSync(resultsDir, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => {
+      const srcRel = path.join(resultsRel, entry.name, DOTNET_COBERTURA_NAME);
+      return {
+        srcRel,
+        name: entry.name,
+        mtimeMs: readCandidateMtimeMs(path.join(resolvedPath, srcRel)),
+      };
+    })
+    .filter((item) => item.mtimeMs >= 0)
+    .sort((a, b) => b.mtimeMs - a.mtimeMs || a.name.localeCompare(b.name));
+
+  return ranked.map((item, idx) => ({
+    srcRel: item.srcRel,
+    destName: idx === 0 ? `${baseDest}.xml` : `${baseDest}-${idx}.xml`,
+  }));
 }
 
 function buildCoverageCandidates(resolvedPath: string): CoverageHarvestCandidate[] {
   const subdirCandidates = MONOREPO_COVERAGE_SUBDIRS.flatMap((subDir) => [
     { srcRel: path.join(subDir, COBERTURA_XML_NAME), destName: `${subDir}.xml` },
+    { srcRel: path.join(subDir, 'coverage', NODE_COBERTURA_XML), destName: `${subDir}.xml` },
     { srcRel: path.join(subDir, 'coverage', DIRECT_COBERTURA_NAME), destName: `${subDir}.xml` },
     { srcRel: path.join(subDir, 'TestResults', DOTNET_COBERTURA_NAME), destName: `${subDir}-dotnet.xml` },
     { srcRel: path.join(subDir, 'target', 'site', 'jacoco', 'jacoco.xml'), destName: `${subDir}-jacoco.xml` },
@@ -203,6 +220,7 @@ function buildCoverageCandidates(resolvedPath: string): CoverageHarvestCandidate
       destName: `${subDir}-jacoco.xml`,
     },
     { srcRel: path.join(subDir, 'coverage', GO_COVERAGE_SRC_NAME), destName: `${subDir}-coverage.out` },
+    { srcRel: path.join(subDir, GO_COVERAGE_SRC_NAME), destName: `${subDir}-coverage.out` },
     { srcRel: path.join(subDir, 'build', 'logs', DIRECT_COBERTURA_NAME), destName: `${subDir}.xml` },
     { srcRel: path.join(subDir, 'coverage', 'clover.xml'), destName: `${subDir}.xml` },
     { srcRel: path.join(subDir, '.agents', '.cache', 'coverage', 'bash.xml'), destName: `${subDir}.xml` },

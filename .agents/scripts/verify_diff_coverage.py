@@ -17,7 +17,11 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from _common import git_safe_directory_args
+_SCRIPT_DIR = Path(__file__).resolve().parent
+if str(_SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(_SCRIPT_DIR))
+
+from _common import git_safe_directory_args  # noqa: E402
 
 EXIT_OK = 0
 EXIT_COVERAGE_FAIL = 10
@@ -358,8 +362,25 @@ def _resolve_safe_xml_fromstring() -> Callable[[str], ET.Element]:
         return ET.fromstring
 
 
+_ALLOWED_COVERAGE_DTD_RE = re.compile(
+    r"<!DOCTYPE\s+(?:"
+    r'report\s+PUBLIC\s+"-//JACOCO//DTD Report [^"\r\n<>[\]]+//EN"\s+"report\.dtd"'
+    r'|coverage\s+SYSTEM\s+"(?:https?://cobertura\.sourceforge\.net/xml/)?'
+    r'coverage-04\.dtd"'
+    r")\s*>\r?\n?",
+    re.IGNORECASE,
+)
+
+
+def _strip_known_coverage_dtd(raw_xml: str) -> str:
+    if "<!ENTITY" in raw_xml.upper():
+        return raw_xml
+    return _ALLOWED_COVERAGE_DTD_RE.sub("", raw_xml)
+
+
 def _parse_xml_strict(raw_xml: str) -> ET.Element:
-    outside_cdata = _CDATA_RE.sub("", raw_xml).upper()
+    sanitized_xml = _strip_known_coverage_dtd(raw_xml)
+    outside_cdata = _CDATA_RE.sub("", sanitized_xml).upper()
     if "<!DOCTYPE" in outside_cdata or "<!ENTITY" in outside_cdata:
         raise SecurityValidationError(
             "Violación Anti-XXE (APSC-DV-002390/002550): "
@@ -367,7 +388,7 @@ def _parse_xml_strict(raw_xml: str) -> ET.Element:
         )
     try:
         parse_fn = _resolve_safe_xml_fromstring()
-        return parse_fn(raw_xml)
+        return parse_fn(sanitized_xml)
     except (ET.ParseError, ValueError, TypeError, LookupError) as exc:
         raise SecurityValidationError(
             f"Reporte XML inválido o corrupto: {exc}"
@@ -884,8 +905,7 @@ def collect_git_changes(
         if ci_range is not None:
             raw_diff = _run_git_diff(workspace_root, ci_range)
     changes = parse_unified_diff(raw_diff)
-    if base_ref is None:
-        _collect_untracked_files(workspace_root, changes)
+    _collect_untracked_files(workspace_root, changes)
     return changes
 
 

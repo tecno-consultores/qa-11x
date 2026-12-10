@@ -22,6 +22,9 @@ import {
   GOVERNANCE_DOC_ROADMAP,
   GOVERNANCE_DOC_SECURITY,
   GOVERNANCE_DOC_TESTING,
+  findExistingAdrRelPath,
+  findExistingCalmRelPath,
+  findExistingCodeownersRelPath,
   resolveFixedGitBinary,
   slugifyProjectName,
 } from './governanceDetector.js';
@@ -376,7 +379,7 @@ function renderTestingTemplate(meta: ProjectGovernanceMetadata, lang: 'es' | 'en
       '## Umbrales Mínimos',
       '- Cobertura unitaria: `>= 95%` líneas/ramas (`standard`/`enterprise`).',
       '- Complejidad ciclomática: `CC <= 5`, Cognitiva `<= 15`.',
-      '- Seguridad estática: `0` hallazgos `CRITICAL`/`HIGH` (`SEC-01..16`).',
+      '- Seguridad estática: `0` hallazgos `CRITICAL`/`HIGH` (`SEC-01..17`).',
       '',
     ].join('\n');
   }
@@ -393,7 +396,7 @@ function renderTestingTemplate(meta: ProjectGovernanceMetadata, lang: 'es' | 'en
     '## Minimum Thresholds',
     '- Unit coverage: `>= 95%` lines/branches (`standard`/`enterprise`).',
     '- Cyclomatic complexity: `CC <= 5`, Cognitive `<= 15`.',
-    '- Static security: `0` `CRITICAL`/`HIGH` findings (`SEC-01..16`).',
+    '- Static security: `0` `CRITICAL`/`HIGH` findings (`SEC-01..17`).',
     '',
   ].join('\n');
 }
@@ -408,7 +411,7 @@ function renderSecurityTemplate(meta: ProjectGovernanceMetadata, lang: 'es' | 'e
       '| :--- | :--- |',
       `| \`${meta.version}\` | ✅ Sí |`,
       '',
-      '## Controles Activos (QA-11X / DISA STIG V6R5 / OWASP v4.2)',
+      '## Controles Activos (QA-11X / DISA STIG V6R5 / OWASP ASVS 5.0 / MASVS v2.1)',
       '- Cero secretos expuestos en el repositorio (`SEC-10`, escaneo pre-commit).',
       '- Ejecución aislada sin privilegios en Docker efímero (`Rule Zero`).',
       '- Auditoría estática y validación antes de cada `git commit` local (`QA-GIT-GATE-01`).',
@@ -426,7 +429,7 @@ function renderSecurityTemplate(meta: ProjectGovernanceMetadata, lang: 'es' | 'e
     '| :--- | :--- |',
     `| \`${meta.version}\` | ✅ Yes |`,
     '',
-    '## Active Controls (QA-11X / DISA STIG V6R5 / OWASP v4.2)',
+    '## Active Controls (QA-11X / DISA STIG V6R5 / OWASP ASVS 5.0 / MASVS v2.1)',
     '- Zero secrets committed to source control (`SEC-10`, pre-commit guard).',
     '- Non-root ephemeral Docker execution (`Rule Zero`).',
     '- Static security audit and verification prior to local `git commit` (`QA-GIT-GATE-01`).',
@@ -578,52 +581,15 @@ function renderTemplateById(
   }
 }
 
-function findFirstMatchingEntry(
-  projectPath: string,
-  dir: string,
-  predicate: (entry: string) => boolean
-): string | null {
-  const abs = path.join(projectPath, dir);
-  if (!fs.existsSync(abs)) return null;
-  try {
-    const entries = fs
-      .readdirSync(abs)
-      .filter(predicate)
-      .sort((a, b) => a.localeCompare(b));
-    return entries[0] ? `${dir}/${entries[0]}` : null;
-  } catch {
-    return null;
-  }
-}
-
-function findFirstExistingMarkdownInDirs(
-  projectPath: string,
-  dirs: readonly string[]
-): string | null {
-  for (const dir of dirs) {
-    const found = findFirstMatchingEntry(projectPath, dir, (e) => e.endsWith('.md'));
-    if (found !== null) return found;
-  }
-  return null;
-}
-
 function findExistingAlternateRelPath(projectPath: string, id: GovernanceFileId): string | null {
   if (id === GOVERNANCE_DOC_CALM) {
-    return findFirstMatchingEntry(
-      projectPath,
-      'architecture',
-      (e) => e.endsWith('.calm.json') || e === 'calm.json'
-    );
+    return findExistingCalmRelPath(projectPath);
   }
   if (id === GOVERNANCE_DOC_CODEOWNERS) {
-    return (
-      ['.github/CODEOWNERS', 'CODEOWNERS', 'docs/CODEOWNERS'].find((alt) =>
-        fs.existsSync(path.join(projectPath, alt))
-      ) ?? null
-    );
+    return findExistingCodeownersRelPath(projectPath);
   }
   if (id === GOVERNANCE_DOC_ADR) {
-    return findFirstExistingMarkdownInDirs(projectPath, ['docs/adr', 'docs/adrs', 'adr']);
+    return findExistingAdrRelPath(projectPath);
   }
   return null;
 }

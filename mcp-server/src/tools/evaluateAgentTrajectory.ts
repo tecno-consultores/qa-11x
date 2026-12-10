@@ -590,14 +590,22 @@ function isStandaloneStart(text: string, idx: number): boolean {
   return prevCh === undefined || !TOKEN_ADJACENT_CHAR_RE.test(prevCh);
 }
 
+function resolveTokenStart(text: string, start: number): number {
+  if (start > 0 && text[start - 1] === '-' && isStandaloneStart(text, start - 1)) {
+    return start - 1;
+  }
+  return start;
+}
+
 function appendTokenIfStandalone(
   text: string,
   start: number,
   end: number,
   tokens: string[]
 ): void {
-  if (isStandaloneStart(text, start)) {
-    tokens.push(text.slice(start, end));
+  const effectiveStart = resolveTokenStart(text, start);
+  if (isStandaloneStart(text, effectiveStart)) {
+    tokens.push(text.slice(effectiveStart, end));
   }
 }
 
@@ -691,16 +699,16 @@ function appendThresholdViolations(
   metrics: TrajectoryMetrics,
   violations: TrajectoryViolation[]
 ): void {
-  if (metrics.compilationRate < MIN_COMPILATION_RATE) {
+  if (metrics.compilationRate <= MIN_COMPILATION_RATE) {
     violations.push({
       code: 'LOW_COMPILATION_RATE',
-      message: `Tasa de compilación insuficiente: ${metrics.compilationRate} < ${MIN_COMPILATION_RATE}.`,
+      message: `Tasa de compilación insuficiente: ${metrics.compilationRate} <= ${MIN_COMPILATION_RATE} (se requiere > ${MIN_COMPILATION_RATE}).`,
     });
   }
-  if (metrics.regenerationRate > MAX_REGENERATION_RATE) {
+  if (metrics.regenerationRate >= MAX_REGENERATION_RATE) {
     violations.push({
       code: 'EXCESSIVE_REGENERATION',
-      message: `Tasa de regeneración excesiva: ${metrics.regenerationRate} > ${MAX_REGENERATION_RATE}.`,
+      message: `Tasa de regeneración excesiva: ${metrics.regenerationRate} >= ${MAX_REGENERATION_RATE} (se requiere < ${MAX_REGENERATION_RATE}).`,
     });
   }
   if (metrics.trajectoryScore < MIN_TRAJECTORY_SCORE) {
@@ -949,6 +957,9 @@ function buildDockerPytestArgs(
   const uid = process.getuid?.() ?? 1000;
   const gid = process.getgid?.() ?? 1000;
   const envFlags = activeEnvKeys.flatMap((key) => ['-e', key]);
+  const hasLocalEndpoint =
+    activeEnvKeys.includes('OLLAMA_BASE_URL') || activeEnvKeys.includes('OPENAI_API_BASE');
+  const hostFlags = hasLocalEndpoint ? ['--add-host=host.docker.internal:host-gateway'] : [];
   return [
     'run',
     '--rm',
@@ -958,6 +969,7 @@ function buildDockerPytestArgs(
     '--memory=2g',
     '--cpus=2.0',
     '--pids-limit=256',
+    ...hostFlags,
     '-u',
     `${uid}:${gid}`,
     '-e',

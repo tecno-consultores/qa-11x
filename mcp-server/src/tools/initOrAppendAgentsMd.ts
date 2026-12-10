@@ -30,7 +30,11 @@ import {
   readQa11xConfig,
   writeQa11xConfig,
 } from '../services/qa11xConfig.js';
-import { applyGovernanceDocuments } from '../services/governanceTemplates.js';
+import {
+  applyGovernanceDocuments,
+  normalizeGovernanceDocId,
+  parseDeclineGovernanceEntry,
+} from '../services/governanceTemplates.js';
 import type {
   BilingualMirrorsMode,
   GovernanceTemplateApplyItem,
@@ -798,6 +802,19 @@ function applyInitGovernanceAndPersistConfig(params: {
   };
 }
 
+function validateInitGovernanceOptionsBeforeWrite(
+  options: InitOrAppendAgentsMdOptions,
+  persistedConfig: ReturnType<typeof readQa11xConfig>
+): void {
+  resolveInitTierSelection(options.tier, persistedConfig);
+  for (const rawId of options.governanceDocs ?? options.governance_docs ?? []) {
+    normalizeGovernanceDocId(rawId);
+  }
+  for (const rawDecline of options.declineGovernanceDocs ?? options.decline_governance_docs ?? []) {
+    parseDeclineGovernanceEntry(rawDecline);
+  }
+}
+
 export async function initOrAppendAgentsMd(
   options: InitOrAppendAgentsMdOptions
 ): Promise<InitOrAppendAgentsMdResult> {
@@ -808,13 +825,14 @@ export async function initOrAppendAgentsMd(
 
   const resolvedPath = resolveValidProjectDirectory(rawProjectPath);
   const dryRun = options.dryRun ?? options.dry_run ?? true;
+  const persistedConfig = readQa11xConfig(resolvedPath);
+  validateInitGovernanceOptionsBeforeWrite(options, persistedConfig);
   const inspection = await inspectProjectConfig(resolvedPath);
   const detectedStacks = inspection.detected_stacks;
   const projectName = resolveProjectDisplayName(resolvedPath);
 
   const agentsMdPath = resolveSafeBridgePath(resolvedPath, AGENTS_MD_FILENAME);
   const existingAgentsMd = fs.existsSync(agentsMdPath) ? fs.readFileSync(agentsMdPath, UTF8) : '';
-  const persistedConfig = readQa11xConfig(resolvedPath);
   const lang =
     options.lang !== undefined
       ? validateSupportedLang(options.lang)

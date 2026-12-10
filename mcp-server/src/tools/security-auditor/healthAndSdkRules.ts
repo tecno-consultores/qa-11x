@@ -457,6 +457,22 @@ function skipSingleRunOption(cmd: string, start: number): number {
   return idx;
 }
 
+const LEADING_ENV_CMD_RE = /^env\s+/;
+const LEADING_VAR_ASSIGN_RE = /^[A-Za-z_]\w*=(?:"[^"]*"|'[^']*'|\S+)\s+/;
+
+function stripLeadingEnvPrefix(command: string): string {
+  let rest = command;
+  while (true) {
+    if (LEADING_ENV_CMD_RE.test(rest)) {
+      rest = rest.replace(LEADING_ENV_CMD_RE, '');
+    } else if (LEADING_VAR_ASSIGN_RE.test(rest)) {
+      rest = rest.replace(LEADING_VAR_ASSIGN_RE, '');
+    } else {
+      return rest;
+    }
+  }
+}
+
 function stripLeadingRunOptions(rawCommand: string): string {
   let pos = 0;
   const trimmed = rawCommand.trim();
@@ -466,7 +482,7 @@ function stripLeadingRunOptions(rawCommand: string): string {
       pos += 1;
     }
   }
-  return trimmed.slice(pos);
+  return stripLeadingEnvPrefix(trimmed.slice(pos));
 }
 
 function extractDockerfileRunBlocks(content: string): DockerRunBlock[] {

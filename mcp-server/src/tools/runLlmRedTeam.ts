@@ -768,6 +768,52 @@ function collectActiveCredentialKeys(env: NodeJS.ProcessEnv): string[] {
   });
 }
 
+function resolvePromptfooProviderFilter(activeKeys: readonly string[]): string {
+  const keySet = new Set(activeKeys);
+  const patterns: string[] = [];
+  if (keySet.has('OPENAI_API_KEY') || keySet.has('OPENAI_API_BASE')) patterns.push('^openai:');
+  if (keySet.has('ANTHROPIC_API_KEY')) patterns.push('^anthropic:');
+  if (keySet.has('GEMINI_API_KEY')) patterns.push('^google:');
+  if (keySet.has('OLLAMA_BASE_URL')) patterns.push('^ollama:');
+  return patterns.join('|') || '.*';
+}
+
+function resolvePromptfooJudgeProvider(
+  activeKeys: readonly string[],
+  env: NodeJS.ProcessEnv
+): string {
+  const explicit = env.PROMPTFOO_JUDGE_PROVIDER?.trim();
+  if (explicit) return explicit;
+  const customModel = env.QA_LLM_MODEL?.trim() ?? '';
+  const keySet = new Set(activeKeys);
+  if (keySet.has('OPENAI_API_KEY') || keySet.has('OPENAI_API_BASE')) {
+    return `openai:${customModel || 'gpt-4.1-mini'}`;
+  }
+  if (keySet.has('ANTHROPIC_API_KEY')) {
+    return `anthropic:messages:${customModel || 'claude-sonnet-4-5'}`;
+  }
+  if (keySet.has('GEMINI_API_KEY')) {
+    return `google:${customModel || 'gemini-2.5-flash'}`;
+  }
+  return `ollama:chat:${customModel || 'qwen3:8b'}`;
+}
+
+function buildLiveRedTeamEnv(
+  env: NodeJS.ProcessEnv,
+  activeKeys: readonly string[]
+): NodeJS.ProcessEnv {
+  const liveEnv: NodeJS.ProcessEnv = {
+    ...env,
+    PROMPTFOO_JUDGE_PROVIDER: resolvePromptfooJudgeProvider(activeKeys, env),
+  };
+  const openAiBase = env.OPENAI_API_BASE?.trim();
+  if (openAiBase) {
+    liveEnv.OPENAI_BASE_URL = openAiBase;
+    liveEnv.OPENAI_API_BASE_URL = openAiBase;
+  }
+  return liveEnv;
+}
+
 function buildDockerPromptfooArgs(
   workspaceRoot: string,
   relativeConfigPath: string,
@@ -775,7 +821,17 @@ function buildDockerPromptfooArgs(
 ): string[] {
   const uid = process.getuid?.() ?? 1000;
   const gid = process.getgid?.() ?? 1000;
+  const keySet = new Set(activeKeys);
   const envFlags = activeKeys.flatMap((key) => ['-e', key]);
+  if (keySet.has('OPENAI_API_BASE')) {
+    envFlags.push('-e', 'OPENAI_BASE_URL', '-e', 'OPENAI_API_BASE_URL');
+  }
+  const hasLocalEndpoint = keySet.has('OLLAMA_BASE_URL') || keySet.has('OPENAI_API_BASE');
+  const hostFlags = hasLocalEndpoint ? ['--add-host=host.docker.internal:host-gateway'] : [];
+  const providerFilter = resolvePromptfooProviderFilter(activeKeys);
+  const shellCmd =
+    'promptfoo eval -c "$1" --filter-providers "$2" --no-progress-bar --no-cache && ' +
+    'promptfoo redteam run -c "$1" --filter-providers "$2" --no-progress-bar --no-cache';
   return [
     'run',
     '--rm',
@@ -785,6 +841,7 @@ function buildDockerPromptfooArgs(
     '--memory=2g',
     '--cpus=2.0',
     '--pids-limit=256',
+    ...hostFlags,
     '-u',
     `${uid}:${gid}`,
     '-e',
@@ -792,19 +849,23 @@ function buildDockerPromptfooArgs(
     '-e',
     'PROMPTFOO_DISABLE_TELEMETRY=1',
     '-e',
+    'PROMPTFOO_DISABLE_REDTEAM_REMOTE_GENERATION=1',
+    '-e',
     'PROMPTFOO_CONFIG_DIR=/tmp/.promptfoo',
+    '-e',
+    'PROMPTFOO_JUDGE_PROVIDER',
     ...envFlags,
     '-v',
     `${path.resolve(workspaceRoot)}:/app:ro`,
     '-w',
     '/app',
     NODE_QA_IMAGE,
-    'promptfoo',
-    'eval',
+    'sh',
     '-c',
+    shellCmd,
+    '_',
     relativeConfigPath,
-    '--no-progress-bar',
-    '--no-cache',
+    providerFilter,
   ];
 }
 
@@ -975,6 +1036,7 @@ function prepareLiveRedTeamPlan(ctx: LiveRedTeamContext): LiveRedTeamPlan {
     };
   }
 
+  const liveEnv = buildLiveRedTeamEnv(env, activeKeys);
   return {
     ok: true,
     relativePosix: safeTarget.relativePosix,
@@ -986,7 +1048,7 @@ function prepareLiveRedTeamPlan(ctx: LiveRedTeamContext): LiveRedTeamPlan {
       file: 'docker',
       args: buildDockerPromptfooArgs(workspaceRoot, safeTarget.relativePosix, activeKeys),
       cwd: path.resolve(workspaceRoot),
-      env,
+      env: liveEnv,
       timeoutMs: Math.max(DEFAULT_REDTEAM_TIMEOUT_MS, args.timeoutMs ?? DEFAULT_REDTEAM_TIMEOUT_MS),
       ...(options.signal ? { signal: options.signal } : {}),
     },

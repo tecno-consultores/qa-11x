@@ -3,8 +3,9 @@
 # Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)
 # Propósito: Inicializar la barrera de entrada Git (Lefthook o hooks POSIX puros) respetando Rule Zero (cero contaminación del host).
 
-LC_ALL=C
-set -euo pipefail
+export LC_ALL=C
+set -Eeuo pipefail
+shopt -s inherit_errexit
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="${QA11X_REPO_ROOT:-${SCRIPT_DIR}}"
@@ -66,6 +67,11 @@ VUE3_STAGED=()
 REACT_STAGED=()
 NODE_STAGED=()
 PHP_STAGED=()
+DOTNET_STAGED=()
+JAVA_STAGED=()
+GO_STAGED=()
+FLUTTER_STAGED=()
+RUST_STAGED=()
 for sfile in "${STAGED_FILES[@]+"${STAGED_FILES[@]}"}"; do
 	[ -f "${sfile}" ] || continue
 	case "${sfile}" in
@@ -98,10 +104,25 @@ for sfile in "${STAGED_FILES[@]+"${STAGED_FILES[@]}"}"; do
 		php/*.php)
 			if [ -f "php/composer.json" ]; then PHP_STAGED+=("${sfile#php/}"); fi
 			;;
+		dotnet/*.cs)
+			if compgen -G "dotnet/*.csproj" >/dev/null 2>&1 || compgen -G "dotnet/*.sln" >/dev/null 2>&1; then DOTNET_STAGED+=("${sfile#dotnet/}"); fi
+			;;
+		java/*.java | java/*.kt)
+			if [ -f "java/pom.xml" ] || [ -f "java/build.gradle" ] || [ -f "java/build.gradle.kts" ]; then JAVA_STAGED+=("${sfile#java/}"); fi
+			;;
+		go/*.go)
+			if [ -f "go/go.mod" ]; then GO_STAGED+=("${sfile#go/}"); fi
+			;;
+		flutter/*.dart)
+			if [ -f "flutter/pubspec.yaml" ]; then FLUTTER_STAGED+=("${sfile#flutter/}"); fi
+			;;
+		rust/*.rs)
+			if [ -f "rust/Cargo.toml" ]; then RUST_STAGED+=("${sfile#rust/}"); fi
+			;;
 		mcp-server/src/*.ts | mcp-server/tests/*.ts)
 			MCP_TS_STAGED+=("${sfile#mcp-server/}")
 			;;
-		node-backend/* | vue3/* | react-frontend/* | php/* | mcp-server/* | mobile-appium/*)
+		node-backend/* | vue3/* | react-frontend/* | php/* | mcp-server/* | mobile-appium/* | dotnet/* | java/* | go/* | flutter/* | rust/*)
 			case "${sfile}" in
 				*.sh) SH_STAGED+=("${sfile}") ;;
 			esac
@@ -109,7 +130,7 @@ for sfile in "${STAGED_FILES[@]+"${STAGED_FILES[@]}"}"; do
 		*.py)
 			PY_STAGED+=("${sfile}")
 			;;
-		*.sh | scripts/*.sh.example)
+		*.sh | scripts/*.sh.example | tests/e2e/*.sh)
 			SH_STAGED+=("${sfile}")
 			;;
 	esac
@@ -138,12 +159,29 @@ if [ "${#PHP_STAGED[@]}" -gt 0 ] && [ -f "./php/docker-compose.qa.yml" ]; then
 	(cd php && QA_UID="$(id -u)" QA_GID="$(id -g)" docker compose -f docker-compose.qa.yml run --rm -T -u "$(id -u):$(id -g)" qa-php \
 		sh -c 'php -d allow_url_fopen=1 "$(command -v composer)" --quiet run-script qa:lint')
 fi
+if [ "${#DOTNET_STAGED[@]}" -gt 0 ] && [ -f "./dotnet/docker-compose.qa.yml" ]; then
+	(cd dotnet && QA_UID="$(id -u)" QA_GID="$(id -g)" docker compose -f docker-compose.qa.yml run --rm -T -u "$(id -u):$(id -g)" qa-dotnet bash -c 'dotnet format --verify-no-changes')
+fi
+if [ "${#JAVA_STAGED[@]}" -gt 0 ] && [ -f "./java/docker-compose.qa.yml" ]; then
+	(cd java && QA_UID="$(id -u)" QA_GID="$(id -g)" docker compose -f docker-compose.qa.yml run --rm -T -u "$(id -u):$(id -g)" qa-java bash -c 'if [ -f pom.xml ]; then mvn -B -q checkstyle:check pmd:check; else gradle --no-daemon checkstyleMain pmdMain; fi')
+fi
+if [ "${#GO_STAGED[@]}" -gt 0 ] && [ -f "./go/docker-compose.qa.yml" ]; then
+	(cd go && QA_UID="$(id -u)" QA_GID="$(id -g)" docker compose -f docker-compose.qa.yml run --rm -T -u "$(id -u):$(id -g)" qa-go bash -c 'golangci-lint run ./...')
+fi
+if [ "${#FLUTTER_STAGED[@]}" -gt 0 ] && [ -f "./flutter/docker-compose.qa.yml" ]; then
+	(cd flutter && QA_UID="$(id -u)" QA_GID="$(id -g)" docker compose -f docker-compose.qa.yml run --rm -T -u "$(id -u):$(id -g)" qa-flutter bash -c 'dart format --output=none --set-exit-if-changed . && flutter analyze --fatal-infos')
+fi
+if [ "${#RUST_STAGED[@]}" -gt 0 ] && [ -f "./rust/docker-compose.qa.yml" ]; then
+	(cd rust && QA_UID="$(id -u)" QA_GID="$(id -g)" docker compose -f docker-compose.qa.yml run --rm -T -u "$(id -u):$(id -g)" qa-rust bash -c 'cargo fmt --check && cargo clippy --all-targets -- -D warnings')
+fi
 if [ "${#MCP_TS_STAGED[@]}" -gt 0 ] && [ -f "./mcp-server/package.json" ]; then
 	MCP_PRECOMMIT_VOLS=()
 	if [ -d "./mobile-appium" ]; then
 		MCP_PRECOMMIT_VOLS+=(-v "$(pwd)/mobile-appium:/mobile-appium:ro")
 	fi
-	docker run --rm --restart=no --security-opt=no-new-privileges:true -u "$(id -u):$(id -g)" -e HOME=/tmp -e PNPM_HOME=/tmp/pnpm -e pnpm_config_store_dir=/tmp/.pnpm-store -e pnpm_config_manage_package_manager_versions=false -e QA_OFFLINE="${QA_OFFLINE:-0}" -v "$(pwd)/mcp-server:/app" ${MCP_PRECOMMIT_VOLS[@]+"${MCP_PRECOMMIT_VOLS[@]}"} -w /app sinfallas/base-node-ionic:26@sha256:4d5e0875682fc64f5063940093a24c422968662fe79a4555fb42fd4ecf1686a4 \
+	MCP_NET_ARGS=()
+	[ "${QA_OFFLINE:-0}" = "1" ] && MCP_NET_ARGS=(--network none)
+	docker run --rm --restart=no ${MCP_NET_ARGS[@]+"${MCP_NET_ARGS[@]}"} --cap-drop=ALL --security-opt=no-new-privileges:true -u "$(id -u):$(id -g)" -e HOME=/tmp -e PNPM_HOME=/tmp/pnpm -e pnpm_config_store_dir=/tmp/.pnpm-store -e pnpm_config_manage_package_manager_versions=false -e QA_OFFLINE="${QA_OFFLINE:-0}" -v "$(pwd)/mcp-server:/app" ${MCP_PRECOMMIT_VOLS[@]+"${MCP_PRECOMMIT_VOLS[@]}"} -w /app sinfallas/base-node-ionic:26@sha256:4d5e0875682fc64f5063940093a24c422968662fe79a4555fb42fd4ecf1686a4 \
 		bash -c 'PNPM_FLAGS=(--frozen-lockfile --prefer-offline --trust-lockfile --silent); [ "${QA_OFFLINE:-0}" = "1" ] && PNPM_FLAGS+=(--offline); pnpm install "${PNPM_FLAGS[@]}" && npx eslint --max-warnings 0 "$@" && pnpm --silent run typecheck' _ "${MCP_TS_STAGED[@]}"
 fi
 if [ "${#SH_STAGED[@]}" -gt 0 ] && { [ -f "./docker-compose.qa.yml" ] || [ -f "./lefthook.yml" ] || [ -f "./manifest.json" ]; }; then
@@ -238,7 +276,7 @@ if [ "${QA_PRE_PUSH_FULL:-0}" = "1" ] || [ -z "${PUSH_BASE}" ] || [ -z "${CHANGE
 	KARATE_CHANGED=true
 	BASH_CHANGED=true
 else
-	NON_DOC_FILES="$(printf '%s\n' "${CHANGED_FILES}" | grep -Ev '^((docs/|catalogs/).*\.md$|([^/]+/)?(README|CHANGELOG|TESTING|SECURITY|ROADMAP)(\.es)?\.md$|(RESOURCES|CONTRIBUTING)(\.es)?\.md$|llms\.txt$)' || true)"
+	NON_DOC_FILES="$(printf '%s\n' "${CHANGED_FILES}" | grep -Ev '^(docs/.*\.md$|(mcp-server/)?(README|CHANGELOG|TESTING|ROADMAP|RESOURCES|CONTRIBUTING)(\.es)?\.md$)' || true)"
 	if [ -z "${NON_DOC_FILES}" ]; then
 		DOCS_ONLY_PUSH=true
 		echo "ℹ️ [QA-11X | pre-push] Vía rápida DOCS_ONLY (solo documentación frente a ${PUSH_BASE}; omitiendo suites pesadas)."
@@ -269,6 +307,9 @@ fi
 if [ "${MCP_CHANGED}" = true ] && [ -f "./mcp-server/package.json" ]; then
 	mkdir -p .agents/.cache/coverage && chmod 0700 .agents/.cache
 	MCP_EXTRA_VOLS=()
+	if [ -f "./manifest.json" ]; then
+		MCP_EXTRA_VOLS+=(-v "$(pwd)/manifest.json:/manifest.json:ro")
+	fi
 	if [ -f "./lefthook.yml" ]; then
 		MCP_EXTRA_VOLS+=(-v "$(pwd)/lefthook.yml:/lefthook.yml:ro")
 	fi
@@ -283,7 +324,9 @@ if [ "${MCP_CHANGED}" = true ] && [ -f "./mcp-server/package.json" ]; then
 			MCP_EXTRA_VOLS+=(-v "$(pwd)/${dir}:/${dir}:ro")
 		fi
 	done
-	docker run --rm --restart=no --security-opt=no-new-privileges:true -u "$(id -u):$(id -g)" -e HOME=/tmp -e PNPM_HOME=/tmp/pnpm -e pnpm_config_store_dir=/tmp/.pnpm-store -e pnpm_config_manage_package_manager_versions=false -e QA_OFFLINE="${QA_OFFLINE:-0}" \
+	MCP_PUSH_NET_ARGS=()
+	[ "${QA_OFFLINE:-0}" = "1" ] && MCP_PUSH_NET_ARGS=(--network none)
+	docker run --rm --restart=no ${MCP_PUSH_NET_ARGS[@]+"${MCP_PUSH_NET_ARGS[@]}"} --cap-drop=ALL --security-opt=no-new-privileges:true -u "$(id -u):$(id -g)" -e HOME=/tmp -e PNPM_HOME=/tmp/pnpm -e pnpm_config_store_dir=/tmp/.pnpm-store -e pnpm_config_manage_package_manager_versions=false -e QA_OFFLINE="${QA_OFFLINE:-0}" \
 		-v "$(pwd)/mcp-server:/app" -v "$(pwd)/.agents/.cache/coverage:/cov-out" ${MCP_EXTRA_VOLS[@]+"${MCP_EXTRA_VOLS[@]}"} -w /app sinfallas/base-node-ionic:26@sha256:4d5e0875682fc64f5063940093a24c422968662fe79a4555fb42fd4ecf1686a4 \
 		bash -c "PNPM_FLAGS=(--frozen-lockfile --prefer-offline --trust-lockfile --silent); [ \"\${QA_OFFLINE:-0}\" = \"1\" ] && PNPM_FLAGS+=(--offline); pnpm install \"\${PNPM_FLAGS[@]}\" && pnpm --silent run lint && pnpm --silent run typecheck && pnpm --silent run test:unit && if [ -f coverage/lcov.info ]; then sed -E 's|^SF:/app/|SF:mcp-server/|; s|^SF:(src/)|SF:mcp-server/\1|' coverage/lcov.info > /cov-out/mcp-server.info; fi && if [ -f /hooks/qa-11x-subagent-guard.test.cjs ]; then node --test --experimental-test-coverage --test-coverage-include='/hooks/qa-11x-subagent-guard.cjs' --test-reporter=lcov --test-reporter-destination=/cov-out/hooks.raw.info /hooks/qa-11x-subagent-guard.test.cjs && sed -E 's|^SF:(\.\./)?/?hooks/|SF:hooks/|' /cov-out/hooks.raw.info > /cov-out/hooks.info && rm -f /cov-out/hooks.raw.info; fi && rm -rf coverage .eslintcache"
 	if [ -x "./scripts/probar-mcp-example.sh" ]; then

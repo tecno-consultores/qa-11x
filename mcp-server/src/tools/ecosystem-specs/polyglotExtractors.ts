@@ -54,13 +54,25 @@ function readLinesSafe(fullPath: string): string[] {
   }
 }
 
-function readFirstQuotedInParens(line: string, fromIdx: number): string {
+function readLeadingSpringQuotedValue(raw: string): string {
+  let cursor = raw.trimStart();
+  if (cursor.startsWith('{')) cursor = cursor.slice(1).trimStart();
+  if (!cursor.startsWith('"')) return '';
+  const endQuote = cursor.indexOf('"', 1);
+  return endQuote > 0 ? cursor.slice(1, endQuote) : '';
+}
+
+function readSpringMappingPathInParens(line: string, fromIdx: number): string {
   const open = line.indexOf('(', fromIdx);
   if (open < 0) return '';
   const close = line.indexOf(')', open + 1);
   if (close < 0) return '';
-  const qM = /"([^"]*)"/.exec(line.slice(open + 1, close));
-  return qM?.[1] ?? '';
+  const inner = line.slice(open + 1, close);
+  const named = /\b(?:value|path)\s*=/.exec(inner);
+  if (named) {
+    return readLeadingSpringQuotedValue(inner.slice(named.index + named[0].length));
+  }
+  return readLeadingSpringQuotedValue(inner);
 }
 
 interface PolyglotProviderCollector {
@@ -152,14 +164,35 @@ function parseJavaTableName(trimmed: string): string | undefined {
 }
 
 function scanJavaMappingLine(trimmed: string, lineNo: number, state: JavaFileScanState): void {
-  if (!state.classPrefix && trimmed.includes('@RequestMapping(')) {
-    state.classPrefix = readFirstQuotedInParens(trimmed, trimmed.indexOf('@RequestMapping'));
+  if (trimmed.includes('@RequestMapping(')) {
+    const reqIdx = trimmed.indexOf('@RequestMapping');
+    const reqVerbs = Array.from(
+      trimmed.matchAll(/RequestMethod\.(GET|POST|PUT|PATCH|DELETE)\b/g),
+      (vm) => state.col.helpers.toHttpVerb(pickAt(vm, 1))
+    ).filter((v): v is HttpVerb => v !== null);
+    if (reqVerbs.length > 0) {
+      const subPath = readSpringMappingPathInParens(trimmed, reqIdx);
+      for (const verb of Array.from(new Set(reqVerbs))) {
+        addEndpoint(state.col, {
+          method: verb,
+          path: state.col.helpers.joinRoutePaths(state.classPrefix, subPath),
+          framework: 'spring-boot',
+          source_kind: 'code',
+          file: state.relFile,
+          line: lineNo,
+        });
+      }
+      return;
+    }
+    if (!state.classPrefix) {
+      state.classPrefix = readSpringMappingPathInParens(trimmed, reqIdx);
+    }
   }
   const verbM = JAVA_METHOD_MAPPING_RE.exec(trimmed);
   if (!verbM?.[1]) return;
   const verb = state.col.helpers.toHttpVerb(verbM[1]);
   if (!verb) return;
-  const subPath = readFirstQuotedInParens(trimmed, verbM.index + verbM[0].length);
+  const subPath = readSpringMappingPathInParens(trimmed, verbM.index + verbM[0].length);
   addEndpoint(state.col, {
     method: verb,
     path: state.col.helpers.joinRoutePaths(state.classPrefix, subPath),
@@ -420,7 +453,22 @@ interface FlutterScanTarget {
   readonly views: UiViewEntry[];
 }
 
-function scanDartHttpLine(trimmed: string, relFile: string, lineNo: number, target: FlutterScanTarget): void {
+const DART_ERROR_HANDLING_RE = /\b(?:try\s*\{|catch\s*\(|on\s+[A-Z]\w*Exception\b|\.catchError\()/;
+
+function detectDartErrorHandling(lines: readonly string[], lineIdx: number): boolean {
+  const start = Math.max(0, lineIdx - 4);
+  const end = Math.min(lines.length, lineIdx + 6);
+  const windowText = lines.slice(start, end).join('\n');
+  return DART_ERROR_HANDLING_RE.test(windowText);
+}
+
+function scanDartHttpLine(
+  lines: readonly string[],
+  lineIdx: number,
+  relFile: string,
+  target: FlutterScanTarget
+): void {
+  const trimmed = (lines[lineIdx] ?? '').trim();
   const headM = DART_CLIENT_HEAD_RE.exec(trimmed);
   if (!headM?.[1]) return;
   const openP = trimmed.indexOf('(', headM.index + headM[0].length);
@@ -440,8 +488,9 @@ function scanDartHttpLine(trimmed: string, relFile: string, lineNo: number, targ
     ...(parsed.baseUrlVar ? { base_url_var: parsed.baseUrlVar } : {}),
     client_kind: 'flutter-dio-http',
     is_external: parsed.isExternal,
+    has_error_handling: detectDartErrorHandling(lines, lineIdx),
     file: relFile,
-    line: lineNo,
+    line: lineIdx + 1,
   });
 }
 
@@ -450,7 +499,7 @@ function scanDartFile(projectAbs: string, relFile: string, target: FlutterScanTa
   for (let i = 0; i < lines.length; i += 1) {
     const trimmed = (lines[i] ?? '').trim();
     if (!trimmed || trimmed.startsWith('//')) continue;
-    scanDartHttpLine(trimmed, relFile, i + 1, target);
+    scanDartHttpLine(lines, i, relFile, target);
     const routeM = DART_GOROUTE_PATH_RE.exec(trimmed);
     if (routeM?.[1]) {
       target.views.push({ project_slug: target.projectSlug, name: routeM[1], kind: 'route', file: relFile, line: i + 1 });

@@ -12,9 +12,12 @@
 #   EDGE_NO_CACHE_PATHS="/api/health,/api/status" bash scripts/audit-edge.sh https://app.example.com
 #   CLOUDFLARE_ZONE_ID=... CLOUDFLARE_API_TOKEN=... bash scripts/audit-edge.sh --purge-cloudflare-cache https://app.example.com
 
-set -euo pipefail
+export LC_ALL=C
+set -Eeuo pipefail
+shopt -s inherit_errexit
 
 CURL_BIN="${CURL_BIN:-curl}"
+CURL_TIMEOUT_ARGS=(--connect-timeout "${EDGE_CONNECT_TIMEOUT:-10}" --max-time "${EDGE_MAX_TIME:-30}")
 EDGE_MISSING_ASSET_PROBE="${EDGE_MISSING_ASSET_PROBE:-/assets/__audit_missing_probe__.js}"
 EDGE_NO_CACHE_PATHS="${EDGE_NO_CACHE_PATHS:-}"
 CLOUDFLARE_API_BASE="${CLOUDFLARE_API_BASE:-https://api.cloudflare.com/client/v4}"
@@ -112,12 +115,16 @@ purge_cloudflare_zone_cache() {
     printf '❌ [EDGE-11X] --purge-cloudflare-cache requiere CLOUDFLARE_ZONE_ID y CLOUDFLARE_API_TOKEN en entorno.\n' >&2
     return 1
   fi
+  if printf '%s' "${CLOUDFLARE_API_TOKEN}" | grep -qE '[[:cntrl:]"]'; then
+    printf '❌ [EDGE-11X] CLOUDFLARE_API_TOKEN contiene caracteres no permitidos.\n' >&2
+    return 1
+  fi
   local purge_resp="${TMP_DIR}/cf_purge.json"
-  "${CURL_BIN}" -fsS -X POST \
-    "${CLOUDFLARE_API_BASE%/}/zones/${CLOUDFLARE_ZONE_ID}/purge_cache" \
-    -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
-    -H "Content-Type: application/json" \
-    --data '{"purge_everything":true}' >"${purge_resp}"
+  printf 'header = "Authorization: Bearer %s"\n' "${CLOUDFLARE_API_TOKEN}" |
+    "${CURL_BIN}" -fsS "${CURL_TIMEOUT_ARGS[@]}" -X POST -K - \
+      "${CLOUDFLARE_API_BASE%/}/zones/${CLOUDFLARE_ZONE_ID}/purge_cache" \
+      -H "Content-Type: application/json" \
+      --data '{"purge_everything":true}' >"${purge_resp}"
   if ! grep -Eq '"success"[[:space:]]*:[[:space:]]*true' "${purge_resp}"; then
     printf '❌ [EDGE-11X] Purga de caché Cloudflare falló (sin "success":true).\n' >&2
     return 1
@@ -132,7 +139,7 @@ fi
 # 1. Auditar GET / (HTML entrypoint, Cache-Control y cabeceras de seguridad)
 ROOT_HDR="${TMP_DIR}/root.headers"
 ROOT_BODY="${TMP_DIR}/root.html"
-"${CURL_BIN}" -sS -L -D "${ROOT_HDR}" -o "${ROOT_BODY}" "${BASE_URL}/"
+"${CURL_BIN}" -sS "${CURL_TIMEOUT_ARGS[@]}" -L -D "${ROOT_HDR}" -o "${ROOT_BODY}" "${BASE_URL}/"
 
 ROOT_STATUS="$(get_http_status "${ROOT_HDR}")"
 if [ "${ROOT_STATUS}" != "200" ]; then
@@ -172,7 +179,7 @@ if [ -z "${MODULE_SRC}" ]; then
 fi
 if [ -n "${MODULE_SRC}" ]; then
   ASSET_HDR="${TMP_DIR}/asset.headers"
-  "${CURL_BIN}" -sS -I -D "${ASSET_HDR}" -o /dev/null "${BASE_URL}${MODULE_SRC}"
+  "${CURL_BIN}" -sS "${CURL_TIMEOUT_ARGS[@]}" -I -D "${ASSET_HDR}" -o /dev/null "${BASE_URL}${MODULE_SRC}"
   ASSET_STATUS="$(get_http_status "${ASSET_HDR}")"
   ASSET_CT="$(printf '%s' "$(get_header_ci "${ASSET_HDR}" "Content-Type")" | tr '[:upper:]' '[:lower:]')"
   if [ "${ASSET_STATUS}" != "200" ]; then
@@ -188,7 +195,7 @@ fi
 
 # 3. Verificar sonda inexistente bajo /assets/* -> HTTP 404 estricto (nunca 200 text/html)
 PROBE_HDR="${TMP_DIR}/probe.headers"
-"${CURL_BIN}" -sS -D "${PROBE_HDR}" -o /dev/null "${BASE_URL}${EDGE_MISSING_ASSET_PROBE}"
+"${CURL_BIN}" -sS "${CURL_TIMEOUT_ARGS[@]}" -D "${PROBE_HDR}" -o /dev/null "${BASE_URL}${EDGE_MISSING_ASSET_PROBE}"
 PROBE_STATUS="$(get_http_status "${PROBE_HDR}")"
 if [ "${PROBE_STATUS}" != "404" ]; then
   printf '❌ [EDGE-11X] Sonda %s devolvió HTTP %s (esperado 404; posible fallback SPA /* -> 200 contaminando /assets/*).\n' \
@@ -204,7 +211,7 @@ if [ -n "${EDGE_NO_CACHE_PATHS}" ]; then
     [ -n "${clean_p}" ] || continue
     [[ "${clean_p}" == /* ]] || clean_p="/${clean_p}"
     extra_hdr="${TMP_DIR}/extra_$(printf '%s' "${clean_p}" | tr '/?' '__').headers"
-    "${CURL_BIN}" -sS -D "${extra_hdr}" -o /dev/null "${BASE_URL}${clean_p}"
+    "${CURL_BIN}" -sS "${CURL_TIMEOUT_ARGS[@]}" -D "${extra_hdr}" -o /dev/null "${BASE_URL}${clean_p}"
     extra_cc="$(get_header_ci "${extra_hdr}" "Cache-Control")"
     check_no_positive_cache_override "GET ${clean_p}" "${extra_cc}"
   done

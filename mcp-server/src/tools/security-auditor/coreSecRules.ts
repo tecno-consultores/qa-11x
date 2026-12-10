@@ -1320,7 +1320,7 @@ function joinSec07CallSnippet(lines: readonly string[], startIndex: number): str
 
 function hasFlaskDebugViolation(line: string, hasFlaskMarker: boolean): boolean {
   if (!hasFlaskMarker || line.trimStart().startsWith('#')) return false;
-  if (/\belse\s+False\b/.test(line)) return false;
+  if (/\belse\s+False\b/.test(line) && !SEC07_TAUTOLOGICAL_IF_TRUE_RE.test(line)) return false;
   return (
     SEC07_FLASK_DEBUG_RUN_RE.test(line) ||
     SEC07_FLASK_DEBUG_PROP_RE.test(line) ||
@@ -1666,8 +1666,11 @@ const SEC10_PLACEHOLDER_MARKERS = [
   'replace_me',
   'xxxx',
   'dummy-',
+  'dummy_',
   'fake-',
+  'fake_',
   'mock-',
+  'mock_',
   '<example',
   '<redacted',
 ] as const;
@@ -1723,20 +1726,6 @@ function inspectSec10Line(
       line: index + 1,
       message: 'Contraseña, API key o clave secreta en texto plano asignada directamente en el código.',
       remediation: 'Utilizar variables de entorno o almacén de secretos externo.',
-    };
-  }
-  if (
-    relPath.endsWith('.dart') &&
-    /\.setString\(\s*['"][^'"]*(?:token|password|passwd|secret|api_?key|jwt)[^'"]*['"]/i.test(line)
-  ) {
-    return {
-      rule_id: 'SEC-10',
-      severity: 'HIGH',
-      stig_owasp_ref: SEC_10_REF,
-      file: relPath,
-      line: index + 1,
-      message: 'Almacenamiento de credenciales/tokens sensibles en SharedPreferences sin cifrar detectado en Flutter/Dart.',
-      remediation: 'Almacenar tokens y secretos exclusivamente en flutter_secure_storage (Keystore/Keychain).',
     };
   }
   return null;

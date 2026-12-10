@@ -60,6 +60,8 @@ export type {
 } from './ecosystem-specs/types.js';
 
 const PREVIEW_FINDINGS_CAP = 10;
+const EXHAUSTIVE_PREVIEW_FINDINGS_CAP = 25;
+const EXHAUSTIVE_DEFAULT_MAX_FINDINGS = 250;
 
 export const ANALYZE_ECOSYSTEM_SPECS_TOOL: Pick<Tool, 'name' | 'description'> = {
   name: 'analyze_ecosystem_specs',
@@ -85,6 +87,7 @@ async function analyzeSingleProject(
     project,
     buildGraphs: ctx.buildGraphs,
     refreshGraphs: ctx.refreshGraphs,
+    detailLevel: ctx.detailLevel,
     execFileFn: ctx.deps.execFileFn,
     graphBuilderFn: ctx.deps.graphBuilderFn,
     signal: ctx.deps.signal,
@@ -168,9 +171,14 @@ function buildRecommendedDeliverables(
   ];
 }
 
-function resolveBoundedMaxFindings(raw?: number): number {
+function resolveBoundedMaxFindings(
+  raw?: number,
+  detailLevel: EcosystemDetailLevel = DEFAULT_ECOSYSTEM_DETAIL_LEVEL
+): number {
   if (typeof raw !== 'number' || !Number.isFinite(raw)) {
-    return DEFAULT_MAX_FINDINGS_PER_CATEGORY;
+    return detailLevel === 'exhaustive'
+      ? EXHAUSTIVE_DEFAULT_MAX_FINDINGS
+      : DEFAULT_MAX_FINDINGS_PER_CATEGORY;
   }
   return Math.min(500, Math.max(1, Math.floor(raw)));
 }
@@ -254,7 +262,9 @@ export async function runAnalyzeEcosystemSpecs(
   const generateSkeletons = args.generateSkeletons !== false;
   const openApiMode = resolveOpenApiMode(args.generateOpenApi);
   const generateImpactExplorer = args.generateImpactExplorer !== false;
-  const maxFindings = resolveBoundedMaxFindings(args.maxFindingsPerCategory);
+  const maxFindings = resolveBoundedMaxFindings(args.maxFindingsPerCategory, detailLevel);
+  const previewCap =
+    detailLevel === 'exhaustive' ? EXHAUSTIVE_PREVIEW_FINDINGS_CAP : PREVIEW_FINDINGS_CAP;
 
   const records: ProjectAnalysisRecord[] = [];
   for (const project of discovered) {
@@ -280,7 +290,7 @@ export async function runAnalyzeEcosystemSpecs(
   const functionalFlows =
     detailLevel === 'standard'
       ? []
-      : traceEcosystemFunctionalFlows(workspaceReal, records, integrationEdges);
+      : traceEcosystemFunctionalFlows(workspaceReal, records, integrationEdges, detailLevel);
   const sharedIntegrationEdges = correlateSharedIntegrations(workspaceReal, records);
 
   const outputRel = toPosixRel(workspaceReal, outputRealDir);
@@ -378,14 +388,14 @@ export async function runAnalyzeEcosystemSpecs(
     findings_total_counts: findingsTotalCounts,
     truncated_categories: truncatedCategories,
     findings_preview: {
-      broken_consumer_calls: findings.BROKEN_CONSUMER_CALL.slice(0, PREVIEW_FINDINGS_CAP),
-      orphan_provider_endpoints: findings.ORPHAN_PROVIDER_ENDPOINT.slice(0, PREVIEW_FINDINGS_CAP),
-      channel_asymmetry: findings.CHANNEL_ASYMMETRY.slice(0, PREVIEW_FINDINGS_CAP),
-      env_config_drift: findings.ENV_CONFIG_DRIFT.slice(0, PREVIEW_FINDINGS_CAP),
-      ast_structural: findings.AST_STRUCTURAL_FINDINGS.slice(0, PREVIEW_FINDINGS_CAP),
-      spec_vs_code_drift: findings.SPEC_VS_CODE_DRIFT.slice(0, PREVIEW_FINDINGS_CAP),
-      payload_schema_drift: findings.PAYLOAD_SCHEMA_DRIFT.slice(0, PREVIEW_FINDINGS_CAP),
-      unhandled_contracts: findings.UNHANDLED_PAGINATION_OR_ERROR_CONTRACT.slice(0, PREVIEW_FINDINGS_CAP),
+      broken_consumer_calls: findings.BROKEN_CONSUMER_CALL.slice(0, previewCap),
+      orphan_provider_endpoints: findings.ORPHAN_PROVIDER_ENDPOINT.slice(0, previewCap),
+      channel_asymmetry: findings.CHANNEL_ASYMMETRY.slice(0, previewCap),
+      env_config_drift: findings.ENV_CONFIG_DRIFT.slice(0, previewCap),
+      ast_structural: findings.AST_STRUCTURAL_FINDINGS.slice(0, previewCap),
+      spec_vs_code_drift: findings.SPEC_VS_CODE_DRIFT.slice(0, previewCap),
+      payload_schema_drift: findings.PAYLOAD_SCHEMA_DRIFT.slice(0, previewCap),
+      unhandled_contracts: findings.UNHANDLED_PAGINATION_OR_ERROR_CONTRACT.slice(0, previewCap),
     },
     recommended_deliverables: deliverables,
     next_steps: buildEcosystemNextSteps(

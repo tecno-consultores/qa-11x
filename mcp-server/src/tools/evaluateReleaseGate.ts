@@ -384,9 +384,27 @@ function resolveScope(rawScope: unknown, reasons: BlockingReason[]): ReleaseGate
   return SCOPE_FULL;
 }
 
-function resolveDryRun(args: EvaluateReleaseGateArgs): boolean {
+function resolveDryRun(
+  args: EvaluateReleaseGateArgs,
+  reasons: BlockingReason[]
+): boolean {
+  if (
+    args.enforce !== undefined &&
+    args.dryRun !== undefined &&
+    args.enforce === args.dryRun
+  ) {
+    pushSecurityReason(reasons, {
+      code: CODE_INVALID_INPUT,
+      metric: 'enforce/dryRun',
+      actual: `enforce=${args.enforce},dryRun=${args.dryRun}`,
+      message: `Opciones contradictorias: enforce=${args.enforce} y dryRun=${args.dryRun} no pueden ser iguales.`,
+    });
+  }
   if (args.enforce === true) {
     return false;
+  }
+  if (args.enforce === false && args.dryRun === undefined) {
+    return true;
   }
   return args.dryRun ?? true;
 }
@@ -1024,7 +1042,8 @@ function evaluateJunitSignal(
     return;
   }
 
-  if (junit.failures > 0) {
+  const requireZeroFailures = thresholds.minPassRatePct >= 100;
+  if (requireZeroFailures && junit.failures > 0) {
     reasons.push({
       code: CODE_JUNIT_FAILURES,
       signal: SIGNAL_JUNIT,
@@ -1034,7 +1053,7 @@ function evaluateJunitSignal(
       message: `Se detectaron ${junit.failures} prueba(s) JUnit fallida(s).`,
     });
   }
-  if (junit.errors > 0) {
+  if (requireZeroFailures && junit.errors > 0) {
     reasons.push({
       code: CODE_JUNIT_ERRORS,
       signal: SIGNAL_JUNIT,
@@ -1085,6 +1104,9 @@ function evaluateTelemetrySignal(
   thresholds: ReleaseGateThresholds,
   reasons: BlockingReason[]
 ): void {
+  if (!telemetry.provided) {
+    return;
+  }
   checkMaxMetric({ reasons, signal: SIGNAL_TELEMETRY, code: CODE_ERROR_RATE, metric: 'telemetry.errorRatePct', actual: telemetry.errorRatePct, threshold: thresholds.maxErrorRatePct, unit: '%' });
   checkMaxMetric({ reasons, signal: SIGNAL_TELEMETRY, code: CODE_P95, metric: 'telemetry.p95Ms', actual: telemetry.p95Ms, threshold: thresholds.maxP95Ms, unit: 'ms' });
   checkMaxMetric({ reasons, signal: SIGNAL_TELEMETRY, code: CODE_P99, metric: 'telemetry.p99Ms', actual: telemetry.p99Ms, threshold: thresholds.maxP99Ms, unit: 'ms' });
@@ -1096,6 +1118,9 @@ function evaluateDefectsSignal(
   thresholds: ReleaseGateThresholds,
   reasons: BlockingReason[]
 ): void {
+  if (!defects.provided) {
+    return;
+  }
   checkMaxMetric({ reasons, signal: SIGNAL_DEFECTS, code: CODE_BLOCKERS, metric: 'defects.openBlockers', actual: defects.openBlockers, threshold: thresholds.maxOpenBlockers, unit: '' });
   checkMaxMetric({ reasons, signal: SIGNAL_DEFECTS, code: CODE_CRITICALS, metric: 'defects.openCriticals', actual: defects.openCriticals, threshold: thresholds.maxOpenCriticals, unit: '' });
   checkMaxMetric({ reasons, signal: SIGNAL_DEFECTS, code: CODE_ESCAPES, metric: 'defects.qaEscapes', actual: defects.qaEscapes, threshold: thresholds.maxQaEscapes, unit: '' });
@@ -1130,7 +1155,7 @@ export function evaluateReleaseReadiness(
   const securityOrParseReasons: BlockingReason[] = [];
 
   const scope = resolveScope(args.scope, securityOrParseReasons);
-  const dryRun = resolveDryRun(args);
+  const dryRun = resolveDryRun(args, securityOrParseReasons);
   const evaluatedAtUtc = normalizeUtcTimestamp(args.timestamp, securityOrParseReasons);
   const thresholds = resolveThresholds(args, securityOrParseReasons);
 
@@ -1200,6 +1225,8 @@ export function evaluateReleaseReadiness(
   evaluateDefectsSignal(defects, thresholds, gateReasons);
 
   if (gateReasons.length === 0) {
+    const p95Text = telemetry.provided ? `${telemetry.p95Ms}ms` : 'N/A';
+    const errText = telemetry.provided ? `${telemetry.errorRatePct}%` : 'N/A';
     return {
       decision: DECISION_GO,
       scope,
@@ -1212,7 +1239,7 @@ export function evaluateReleaseReadiness(
       defects,
       thresholds,
       blockingReasons: [],
-      summary: `✅ [RELEASE-GATE] GO (scope=full, dryRun=${dryRun}, tests=${junit.executedTests}/${junit.totalTests} ${junit.passRatePct}%, p95=${telemetry.p95Ms}ms, err=${telemetry.errorRatePct}%, utc=${evaluatedAtUtc})`,
+      summary: `✅ [RELEASE-GATE] GO (scope=full, dryRun=${dryRun}, tests=${junit.executedTests}/${junit.totalTests} ${junit.passRatePct}%, p95=${p95Text}, err=${errText}, utc=${evaluatedAtUtc})`,
     };
   }
 

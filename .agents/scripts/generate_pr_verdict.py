@@ -579,7 +579,8 @@ def _has_coverage_reports(workspace_real: Path, reports_dir: str) -> bool:
     if not rep_path.is_dir():
         return False
     return any(
-        p.is_file() and p.suffix in {".xml", ".info"} for p in rep_path.iterdir()
+        p.is_file() and p.suffix in {".xml", ".info", ".out"}
+        for p in rep_path.iterdir()
     )
 
 

@@ -60,10 +60,9 @@ const ARROW_ASYNC_DECL_RE = /^(?:const|let)\s+([a-zA-Z_$]\w*)\s*=\s*async\s*\(/;
 const PY_FN_DECL_RE = /^def\s+([a-zA-Z_]\w*)\s*\(/;
 const ERROR_HANDLING_RE = /\b(?:try\s*\{|\.catch\(|if\s*\(\s*![a-zA-Z_$]\w*\.ok\b|response\.ok|except\s)/;
 const PAGINATION_READ_RE = /\b(?:\.items\b|\.results\b|\.total\b|\.next_page\b|\.pagination\b|page=|limit=|offset=)/i;
-const FETCH_CALL_RE =
-  /(?<![.\w$])(?:(?:window|globalThis|event|ctx)\.)?(?:\$fetch|useFetch|useLazyFetch|fetch)\(\s*(['"`])([^'"`\r\n]+)\1/;
-const FETCH_GENERIC_CALL_RE =
-  /(?<![.\w$])(?:(?:window|globalThis|event|ctx)\.)?(?:\$fetch|useFetch|useLazyFetch|fetch)<[^>\r\n]{1,120}>\(\s*(['"`])([^'"`\r\n]+)\1/;
+const FETCH_HEAD_RE =
+  /(?<![.\w$])(?:(?:window|globalThis|event|ctx)\.)?(?:\$fetch|useFetch|useLazyFetch|fetch)\b/;
+const FIRST_QUOTED_ARG_RE = /^\(\s*(['"`])([^'"`\r\n]+)\1/;
 const JS_QUOTE_CHARS: ReadonlySet<string> = new Set(["'", '"', '`']);
 const INLINE_METHOD_OPT_RE = /\bmethod\s*:\s*['"`]([a-z]+)['"`]/i;
 const REQUEST_OBJ_HEAD_RE = /\b(?:axios|api|http|client)(?:\.request)?\(\s*\{/;
@@ -88,7 +87,8 @@ const LOCAL_API_HOSTNAMES: ReadonlySet<string> = new Set([
   'host.docker.internal',
 ]);
 const EXTERNAL_HTTP_URL_RE = /^https?:\/\//i;
-const UI_DIR_RE = /(?:^|\/)(views|pages|screens)\/([^/]+)\.(vue|svelte|tsx|jsx|ts)$/i;
+const UI_VIEW_FOLDERS: ReadonlySet<string> = new Set(['views', 'pages', 'screens', 'components']);
+const UI_VIEW_EXTS: ReadonlySet<string> = new Set(['.vue', '.svelte', '.tsx', '.jsx', '.ts']);
 const ANGULAR_COMP_RE = /(?:^|\/)([^/]+)\.component\.ts$/i;
 const NON_UI_TS_STEM_RE = /^(?:index|types|constants|utils|helpers)$/i;
 const ROUTER_PATH_RE = /\bpath\s*:\s*['"](\/[\w/:.-]*)['"]/;
@@ -490,6 +490,35 @@ function scanJsRequestConfigCall(
   );
 }
 
+function skipBalancedGenericArgs(line: string, startIdx: number): number {
+  let idx = startIdx;
+  while (idx < line.length && /\s/.test(line[idx] ?? '')) idx += 1;
+  if (line[idx] !== '<') return idx;
+  let depth = 0;
+  while (idx < line.length) {
+    const ch = line[idx];
+    if (ch === '<') depth += 1;
+    else if (ch === '>' && line[idx - 1] !== '=') {
+      depth -= 1;
+      if (depth === 0) return idx + 1;
+    }
+    idx += 1;
+  }
+  return -1;
+}
+
+function matchFetchUrlOnLine(line: string): { readonly url: string; readonly openParenCol: number } | null {
+  const head = FETCH_HEAD_RE.exec(line);
+  if (!head) return null;
+  const afterGen = skipBalancedGenericArgs(line, head.index + head[0].length);
+  if (afterGen < 0) return null;
+  let cursor = afterGen;
+  while (cursor < line.length && /\s/.test(line[cursor] ?? '')) cursor += 1;
+  const argM = FIRST_QUOTED_ARG_RE.exec(line.slice(cursor));
+  if (!argM?.[2]) return null;
+  return { url: argM[2], openParenCol: cursor };
+}
+
 function scanJsHttpCallLine(lines: readonly string[], idx: number, ctx: JsFileScanContext): void {
   const line = lines[idx] ?? '';
   const contractCtx = detectCallContractContext(lines, idx);
@@ -499,14 +528,13 @@ function scanJsHttpCallLine(lines: readonly string[], idx: number, ctx: JsFileSc
     ...contractCtx,
   };
   scanJsClientMethodCall(line, meta, ctx);
-  const fetchCall = FETCH_CALL_RE.exec(line) ?? FETCH_GENERIC_CALL_RE.exec(line);
-  if (fetchCall?.[2]) {
-    const openParenCol = fetchCall.index + fetchCall[0].lastIndexOf('(');
+  const fetchCall = matchFetchUrlOnLine(line);
+  if (fetchCall) {
     recordJsCall(
-      parseConsumerCallUrl(fetchCall[2], ctx.filePrefix, ctx.state.envPrefixByKey),
+      parseConsumerCallUrl(fetchCall.url, ctx.filePrefix, ctx.state.envPrefixByKey),
       {
-        verb: resolveFetchVerb(lines, idx, openParenCol),
-        rawUrl: fetchCall[2],
+        verb: resolveFetchVerb(lines, idx, fetchCall.openParenCol),
+        rawUrl: fetchCall.url,
         clientKind: 'fetch',
         file: ctx.relFile,
         line: meta.lineNo,
@@ -554,14 +582,31 @@ function mapUiFolderToKind(folder: string): UiViewEntry['kind'] {
   return 'view';
 }
 
+function matchUiFolderFile(
+  relFile: string
+): { readonly folder: string; readonly stem: string; readonly ext: string } | null {
+  const norm = relFile.replace(/\\/g, '/');
+  const ext = path.posix.extname(norm).toLowerCase();
+  if (!UI_VIEW_EXTS.has(ext)) return null;
+  const parts = norm.split('/');
+  const folder = parts
+    .slice(0, -1)
+    .map((p) => p.toLowerCase())
+    .find((p) => UI_VIEW_FOLDERS.has(p));
+  if (!folder) return null;
+  const base = parts[parts.length - 1] ?? '';
+  const stem = base.slice(0, base.length - ext.length);
+  return stem ? { folder, stem, ext } : null;
+}
+
 function recordUiFileIfView(relFile: string, state: ConsumerScanState): void {
-  const m = UI_DIR_RE.exec(relFile);
-  if (m?.[1] && m[2] && m[3]) {
-    if (m[3].toLowerCase() === 'ts' && NON_UI_TS_STEM_RE.test(m[2])) return;
+  const m = matchUiFolderFile(relFile);
+  if (m) {
+    if (m.ext === '.ts' && (m.folder === 'components' || NON_UI_TS_STEM_RE.test(m.stem))) return;
     state.views.push({
       project_slug: state.projectSlug,
-      name: m[2],
-      kind: mapUiFolderToKind(m[1].toLowerCase()),
+      name: m.stem,
+      kind: mapUiFolderToKind(m.folder),
       file: relFile,
       line: 1,
     });

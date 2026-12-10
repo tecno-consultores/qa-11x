@@ -307,12 +307,12 @@ describe('auditVibePrototype MCP tool (T4.5)', () => {
     fs.writeFileSync(externalDecoy, 'outside\n', 'utf8');
     fs.unlinkSync(planPath);
     fs.symlinkSync(externalDecoy, planPath);
-    expect(() =>
-      auditVibePrototype(
-        { targetDir: '.', dryRun: false, remediationSubdir: 'qa11x-rescue' },
-        { workspaceRoot: ws },
-      ),
-    ).toThrow(/Symlink rechazado/);
+    const symDestRes = auditVibePrototype(
+      { targetDir: '.', dryRun: false, remediationSubdir: 'qa11x-rescue' },
+      { workspaceRoot: ws },
+    );
+    expect(symDestRes.hasSecurityOrInputError).toBe(true);
+    expect(symDestRes.summary).toMatch(/Symlink rechazado/);
 
     // Rechaza symlink en directorio ancestro cuando la hoja destino no existe aún (sym_dir/escaped_rescue)
     const outsideDir = makeTempDir('qa11x-vibe-outside-');
@@ -679,5 +679,162 @@ describe('auditVibePrototype branch coverage & Docker/SQL/gitignore edge cases',
     expect(res.hasSecurityOrInputError).toBe(false);
     const copiedRls = fs.readFileSync(path.join(ws, 'qa11x-rescue', 'rls_hardening.sql'), 'utf8');
     expect(copiedRls).toContain(customMarker);
+  });
+
+  it('R-013/RX-03/B-029/B-036: handles destructured Server Actions, strict view ignore, global SQL RLS, single-pass SQL comments, JWT/sk_live_ in .env, constant-time HMAC, UI webhook anti-FP, monorepo lockfiles, Fastify method arrays, and safe emit catch', () => {
+    const ws = makeTempDir('qa11x-vibe-1b1b-');
+    fs.mkdirSync(path.join(ws, 'sql'), { recursive: true });
+    fs.mkdirSync(path.join(ws, 'src', 'actions'), { recursive: true });
+    fs.mkdirSync(path.join(ws, 'src', 'components'), { recursive: true });
+    fs.mkdirSync(path.join(ws, 'src', 'webhooks'), { recursive: true });
+    fs.mkdirSync(path.join(ws, 'src', 'routes'), { recursive: true });
+    fs.mkdirSync(path.join(ws, 'packages', 'web'), { recursive: true });
+    fs.mkdirSync(path.join(ws, 'tests'), { recursive: true });
+    fs.writeFileSync(path.join(ws, 'tests', 'ok.unit.ts'), 'export const ok = true;\n', 'utf8');
+
+    // 1. Cross-file SQL RLS + single-pass comment stripper (-- /* ... -- */) + bare qa-11x-ignore view rejection
+    fs.writeFileSync(
+      path.join(ws, 'sql', '001_tables.sql'),
+      [
+        'CREATE TABLE invoices (id UUID PRIMARY KEY, tenant_id UUID NOT NULL);',
+        '-- /* trap line comment opening block',
+        'CREATE TABLE sneaky_unprotected (id UUID PRIMARY KEY);',
+        '-- */ trap line comment closing block',
+        '-- qa-11x-ignore',
+        'CREATE VIEW v_bare_ignore AS SELECT id FROM invoices;',
+      ].join('\n'),
+      'utf8',
+    );
+    fs.writeFileSync(
+      path.join(ws, 'sql', '002_rls.sql'),
+      [
+        'ALTER TABLE invoices ENABLE ROW LEVEL SECURITY;',
+        'ALTER TABLE invoices FORCE ROW LEVEL SECURITY;',
+      ].join('\n'),
+      'utf8',
+    );
+
+    // 2. Destructured Server Action with inline types + ArkType (should PASS!) + export default unsafe action (should FAIL!)
+    fs.writeFileSync(
+      path.join(ws, 'src', 'actions', 'destructured_ok.ts'),
+      [
+        "'use server';",
+        "import { type } from 'arktype';",
+        'const UpdateSchema = type({ id: "string", amount: "number" });',
+        'export async function updateOrder({ id, amount }: { id: string; amount: number }): Promise<{ ok: boolean }> {',
+        '  const session = await verifySession();',
+        '  const parsed = UpdateSchema({ id, amount });',
+        '  if (parsed instanceof type.errors) throw new Error("400");',
+        '  return { ok: Boolean(session) };',
+        '}',
+      ].join('\n'),
+      'utf8',
+    );
+    fs.writeFileSync(
+      path.join(ws, 'src', 'actions', 'default_unsafe.ts'),
+      [
+        "'use server';",
+        'export default async function (input: { id: string }) {',
+        '  const c = cookies();',
+        '  return { c, id: input.id };',
+        '}',
+      ].join('\n'),
+      'utf8',
+    );
+
+    // 3. UI component with "webhook" in path (anti-FP!) vs server webhook using === instead of timingSafeEqual (FAIL!)
+    fs.writeFileSync(
+      path.join(ws, 'src', 'components', 'WebhookBadge.ts'),
+      'export function renderWebhookBadge(status: string): string { return `Webhook: ${status}`; }\n',
+      'utf8',
+    );
+    fs.writeFileSync(
+      path.join(ws, 'src', 'webhooks', 'non_constant.ts'),
+      [
+        "import { createHmac } from 'node:crypto';",
+        "app.post('/api/webhooks/stripe', async (req, res) => {",
+        "  const key = req.headers['Idempotency-Key'];",
+        "  const expected = createHmac('sha256', secret).update(raw).digest('hex');",
+        "  if (expected !== req.headers['stripe-signature']) return res.status(401).end();",
+        '  return res.json({ ok: true, key });',
+        '});',
+      ].join('\n'),
+      'utf8',
+    );
+
+    // 4. Fastify method array ['GET', 'POST'] without Idempotency-Key
+    fs.writeFileSync(
+      path.join(ws, 'src', 'routes', 'fastify_arr.ts'),
+      [
+        'fastify.route({',
+        "  method: ['GET', 'POST'],",
+        "  url: '/orders',",
+        '  handler: async () => ({ ok: true }),',
+        '});',
+      ].join('\n'),
+      'utf8',
+    );
+
+    // 5. Untracked .env with non-sensitive key name holding JWT + sk_live_ literal
+    const jwtTok = ['eyJhbGciOiJIUzI1NiJ9', 'eyJzdWIiOiIxMjM0NTY3ODkwIn0', 'signature_value_12345'].join('.');
+    const stripeLive = ['sk_live', '1234567890abcdef123456'].join('_');
+    fs.writeFileSync(
+      path.join(ws, '.env'),
+      `CUSTOM_DATA=${jwtTok}\nSTRIPE_VAL=${stripeLive}\n`,
+      'utf8',
+    );
+
+    // 6. Monorepo package.json: peerDependencies "*" allowed, optionalDependencies "*" flagged, subpackage missing lockfile flagged
+    fs.writeFileSync(
+      path.join(ws, 'package.json'),
+      JSON.stringify({
+        name: 'root-monorepo',
+        peerDependencies: { react: '*' },
+        optionalDependencies: { badopt: 'latest' },
+      }),
+      'utf8',
+    );
+    fs.writeFileSync(
+      path.join(ws, 'packages', 'web', 'package.json'),
+      JSON.stringify({ name: 'web-pkg', dependencies: { badsub: '*' } }),
+      'utf8',
+    );
+
+    const res = auditVibePrototype({ targetDir: '.' }, { workspaceRoot: ws });
+    // Global SQL RLS: invoices protected in 002_rls.sql -> NO finding; sneaky_unprotected caught; v_bare_ignore caught!
+    expect(res.findings.some((f) => f.message.includes("CREATE TABLE 'invoices'"))).toBe(false);
+    expect(res.findings.some((f) => f.message.includes("CREATE TABLE 'sneaky_unprotected'"))).toBe(true);
+    expect(res.findings.some((f) => f.message.includes("CREATE VIEW 'v_bare_ignore'"))).toBe(true);
+
+    // Server actions: destructured_ok -> 0 findings; default_unsafe -> flagged!
+    expect(res.findings.some((f) => f.file.endsWith('destructured_ok.ts'))).toBe(false);
+    expect(res.findings.some((f) => f.ruleId === VIBE_RULE_TYPE && f.file.endsWith('default_unsafe.ts'))).toBe(true);
+
+    // Webhooks: WebhookBadge UI -> 0 findings; non_constant createHmac !== -> VIBE-SEC-001!
+    expect(res.findings.some((f) => f.file.endsWith('WebhookBadge.ts'))).toBe(false);
+    expect(res.findings.some((f) => f.ruleId === VIBE_RULE_SEC && f.file.endsWith('non_constant.ts'))).toBe(true);
+
+    // Fastify method array -> VIBE-TYPE-003!
+    expect(res.findings.some((f) => f.ruleId === VIBE_RULE_TYPE && f.file.endsWith('fastify_arr.ts'))).toBe(true);
+
+    // .env literal JWT + sk_live_ -> VIBE-SEC-001!
+    expect(res.findings.filter((f) => f.ruleId === VIBE_RULE_SEC && f.file === '.env').length).toBeGreaterThanOrEqual(2);
+
+    // Monorepo package.json: peerDependencies react "*" NOT flagged; optionalDependencies badopt + packages/web badsub flagged!
+    expect(res.findings.some((f) => f.message.includes("'react'"))).toBe(false);
+    expect(res.findings.some((f) => f.message.includes("'badopt'"))).toBe(true);
+    expect(res.findings.some((f) => f.file === 'packages/web/package.json' && f.message.includes("'badsub'"))).toBe(true);
+
+    // emitRemediationBundle symlink destination returns hasSecurityOrInputError instead of throwing uncaught!
+    const symWs = makeTempDir('qa11x-vibe-emit-sym-');
+    fs.mkdirSync(path.join(symWs, 'out'), { recursive: true });
+    const outsideTarget = path.join(ws, 'outside_rls.sql');
+    fs.writeFileSync(outsideTarget, '-- outside\n', 'utf8');
+    fs.symlinkSync(outsideTarget, path.join(symWs, 'out', 'rls_hardening.sql'));
+    const symRes = auditVibePrototype(
+      { targetDir: '.', dryRun: false, remediationSubdir: 'out' },
+      { workspaceRoot: symWs },
+    );
+    expect(symRes.hasSecurityOrInputError).toBe(true);
   });
 });

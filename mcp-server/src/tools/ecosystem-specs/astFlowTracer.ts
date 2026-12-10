@@ -7,13 +7,16 @@ import { reportDebugCatchError } from '../../utils/diagnosticFormatter.js';
 import { isSafeRegularFile } from './projectDiscovery.js';
 import {
   UTF8_ENCODING,
+  type EcosystemDetailLevel,
   type FunctionalFlowTrace,
   type IntegrationEdge,
   type ProjectAnalysisRecord,
 } from './types.js';
 
 const MAX_FLOWS_TRACED = 50;
+const EXHAUSTIVE_MAX_FLOWS_TRACED = 200;
 const MAX_HOPS = 4;
+const EXHAUSTIVE_MAX_HOPS = 8;
 
 interface FileAdjacency {
   readonly forward: Map<string, Set<string>>;
@@ -29,6 +32,7 @@ interface FlowTraceContext {
   readonly workspaceReal: string;
   readonly bySlug: ReadonlyMap<string, ProjectAnalysisRecord>;
   readonly adjCache: Map<string, FileAdjacency>;
+  readonly maxHops: number;
 }
 
 function normFile(raw: string): string {
@@ -82,7 +86,11 @@ function getCachedProjectAdj(ctx: FlowTraceContext, proj: ProjectAnalysisRecord)
   return cached;
 }
 
-function bfsReachableFiles(startFile: string, adj: ReadonlyMap<string, ReadonlySet<string>>): string[] {
+function bfsReachableFiles(
+  startFile: string,
+  adj: ReadonlyMap<string, ReadonlySet<string>>,
+  maxHops = MAX_HOPS
+): string[] {
   const visited = new Set<string>([startFile]);
   const queue: Array<readonly [string, number]> = [[startFile, 0]];
   const discovered: string[] = [];
@@ -90,7 +98,7 @@ function bfsReachableFiles(startFile: string, adj: ReadonlyMap<string, ReadonlyS
   while (head < queue.length) {
     const current = queue[head];
     head += 1;
-    if (!current || current[1] >= MAX_HOPS) continue;
+    if (!current || current[1] >= maxHops) continue;
     const neighbors = adj.get(current[0]);
     if (!neighbors) continue;
     for (const next of Array.from(neighbors).sort((a, b) => a.localeCompare(b))) {
@@ -155,8 +163,8 @@ function buildFlowTrace(
 
   const consumerFile = stripSlugAndLine(edge.consumer_location, consumer.slug);
   const providerFile = stripSlugAndLine(edge.provider_location, provider.slug);
-  const upstream = bfsReachableFiles(consumerFile, getCachedProjectAdj(ctx, consumer).reverse);
-  const downstream = bfsReachableFiles(providerFile, getCachedProjectAdj(ctx, provider).forward);
+  const upstream = bfsReachableFiles(consumerFile, getCachedProjectAdj(ctx, consumer).reverse, ctx.maxHops);
+  const downstream = bfsReachableFiles(providerFile, getCachedProjectAdj(ctx, provider).forward, ctx.maxHops);
 
   const uiEntry = resolveUiEntryFile(consumer, consumerFile, upstream);
   const ep = provider.endpoints.find(
@@ -190,17 +198,21 @@ function buildFlowTrace(
 export function traceEcosystemFunctionalFlows(
   workspaceReal: string,
   records: readonly ProjectAnalysisRecord[],
-  edges: readonly IntegrationEdge[]
+  edges: readonly IntegrationEdge[],
+  detailLevel: EcosystemDetailLevel = 'deep'
 ): FunctionalFlowTrace[] {
+  const isExhaustive = detailLevel === 'exhaustive';
+  const maxFlows = isExhaustive ? EXHAUSTIVE_MAX_FLOWS_TRACED : MAX_FLOWS_TRACED;
   const ctx: FlowTraceContext = {
     workspaceReal,
     bySlug: new Map<string, ProjectAnalysisRecord>(records.map((r) => [r.slug, r])),
     adjCache: new Map<string, FileAdjacency>(),
+    maxHops: isExhaustive ? EXHAUSTIVE_MAX_HOPS : MAX_HOPS,
   };
   const flows: FunctionalFlowTrace[] = [];
   const seenKeys = new Set<string>();
   for (const edge of edges) {
-    if (flows.length >= MAX_FLOWS_TRACED) break;
+    if (flows.length >= maxFlows) break;
     const dedupKey = `${edge.consumer_slug}:${edge.method}:${edge.normalized_path}:${edge.provider_slug}`;
     if (seenKeys.has(dedupKey)) continue;
     seenKeys.add(dedupKey);

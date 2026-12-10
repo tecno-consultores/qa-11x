@@ -6,6 +6,11 @@ import * as path from 'node:path';
 import { reportDebugCatchError } from '../../utils/diagnosticFormatter.js';
 import { collectProjectSourceFiles, isSafeRegularFile } from './projectDiscovery.js';
 import {
+  collectPythonGlobalPrefixes,
+  joinRoutePaths,
+  resolvePythonCombinedPrefix,
+} from './providerExtractor.js';
+import {
   UTF8_ENCODING,
   type AsyncJobEntry,
   type ConsumerHttpCall,
@@ -33,7 +38,9 @@ const ALL_CODE_EXTS: ReadonlySet<string> = new Set([
   '.rs',
 ]);
 
-const PY_WS_ROUTE_RE = /@\w+\.websocket\(\s*['"]([^'"]+)['"]/;
+const PY_WS_ROUTE_RE = /@(\w+)\.websocket\(\s*['"]([^'"]+)['"]/;
+const PY_LOCAL_ROUTER_ASSIGN_RE = /^(\w+)\s*=\s*APIRouter\(/;
+const PY_LOCAL_PREFIX_KW_RE = /\bprefix\s*=\s*['"]([^'"]+)['"]/;
 const NODE_WS_DIRECT_RE = /(?:new\s+WebSocket(?:Server)?|app\.ws)\(\s*['"`]([^'"`\r\n]+)['"`]/;
 const NODE_WS_OPT_PATH_RE = /new\s+WebSocketServer\(\s*\{[^}\r\n]{0,160}path\s*:\s*['"`]([^'"`\r\n]+)['"`]/;
 const SOCKET_IO_EVENT_RE = /\b(?:io|socket)\.on\(\s*['"]([^'"]+)['"]/;
@@ -100,20 +107,55 @@ function extractParenSnippet(line: string): string | undefined {
   return inner.length > 0 ? inner : undefined;
 }
 
-function scanRealtimeLines(
-  projectSlug: string,
-  relFile: string,
-  lines: readonly string[],
-  out: RealtimeChannelEntry[]
-): void {
+function collectPyLocalRouterPrefixes(lines: readonly string[]): Map<string, string> {
+  const localPrefs = new Map<string, string>();
+  for (let i = 0; i < lines.length; i += 1) {
+    const trimmed = (lines[i] ?? '').trim();
+    const m = PY_LOCAL_ROUTER_ASSIGN_RE.exec(trimmed);
+    if (!m?.[1]) continue;
+    const windowText = lines.slice(i, Math.min(lines.length, i + 4)).join(' ');
+    const openIdx = windowText.indexOf('(');
+    const closeIdx = openIdx >= 0 ? windowText.indexOf(')', openIdx + 1) : -1;
+    const callBody = closeIdx > openIdx ? windowText.slice(openIdx + 1, closeIdx) : '';
+    const pref = PY_LOCAL_PREFIX_KW_RE.exec(callBody);
+    if (pref?.[1]) localPrefs.set(m[1], pref[1]);
+  }
+  return localPrefs;
+}
+
+function resolveWsPathForLine(
+  line: string,
+  outerPyPrefix: string,
+  pyLocalPrefixes: ReadonlyMap<string, string>
+): string | null {
+  const pyMatch = PY_WS_ROUTE_RE.exec(line);
+  if (pyMatch?.[1] && pyMatch[2]) {
+    const combined = resolvePythonCombinedPrefix(outerPyPrefix, pyLocalPrefixes.get(pyMatch[1]) ?? '');
+    return combined ? joinRoutePaths(combined, pyMatch[2]) : pyMatch[2];
+  }
+  const nodeMatch = NODE_WS_DIRECT_RE.exec(line) ?? NODE_WS_OPT_PATH_RE.exec(line);
+  return nodeMatch?.[1] ?? null;
+}
+
+interface RealtimeScanInput {
+  readonly projectSlug: string;
+  readonly relFile: string;
+  readonly lines: readonly string[];
+  readonly out: RealtimeChannelEntry[];
+  readonly outerPyPrefix: string;
+}
+
+function scanRealtimeLines(input: RealtimeScanInput): void {
+  const { projectSlug, relFile, lines, out, outerPyPrefix } = input;
   const socketEvents = new Set<string>();
   let firstSocketLine = 0;
+  const pyLocalPrefixes = relFile.endsWith('.py') ? collectPyLocalRouterPrefixes(lines) : new Map<string, string>();
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i] ?? '';
     const lineNo = i + 1;
-    const wsMatch = PY_WS_ROUTE_RE.exec(line) ?? NODE_WS_DIRECT_RE.exec(line) ?? NODE_WS_OPT_PATH_RE.exec(line);
-    if (wsMatch?.[1]) {
-      out.push({ project_slug: projectSlug, protocol: 'websocket', channel_or_path: wsMatch[1], events: [], file: relFile, line: lineNo });
+    const wsPath = resolveWsPathForLine(line, outerPyPrefix, pyLocalPrefixes);
+    if (wsPath) {
+      out.push({ project_slug: projectSlug, protocol: 'websocket', channel_or_path: wsPath, events: [], file: relFile, line: lineNo });
     }
     const ioEv = SOCKET_IO_EVENT_RE.exec(line);
     if (ioEv?.[1]) {
@@ -261,9 +303,25 @@ export function extractAsyncAndExternalArtifacts(
   const realtimeChannels: RealtimeChannelEntry[] = [];
   const asyncJobs: AsyncJobEntry[] = [];
 
-  for (const relFile of collectProjectSourceFiles(project.absPath, ALL_CODE_EXTS, false)) {
+  const allCodeFiles = collectProjectSourceFiles(project.absPath, ALL_CODE_EXTS, false);
+  const pyFiles = allCodeFiles.filter((f) => f.endsWith('.py'));
+  const pyGlobalPrefixes =
+    pyFiles.length > 0
+      ? collectPythonGlobalPrefixes(project.absPath, pyFiles)
+      : new Map<string, string>();
+
+  for (const relFile of allCodeFiles) {
     const lines = readLinesSafe(path.join(project.absPath, relFile));
-    scanRealtimeLines(project.slug, relFile, lines, realtimeChannels);
+    const pyOuter = relFile.endsWith('.py')
+      ? (pyGlobalPrefixes.get(relFile) ?? pyGlobalPrefixes.get(path.basename(relFile, '.py')) ?? '')
+      : '';
+    scanRealtimeLines({
+      projectSlug: project.slug,
+      relFile,
+      lines,
+      out: realtimeChannels,
+      outerPyPrefix: pyOuter,
+    });
     scanAsyncJobLines(project.slug, relFile, lines, asyncJobs);
   }
 

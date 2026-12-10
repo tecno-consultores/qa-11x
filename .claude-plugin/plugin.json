@@ -2,7 +2,7 @@
   "name": "qa-11x",
   "displayName": "qa-11x (QA-11X v3.19)",
   "version": "3.19.0",
-  "description": "Enterprise QA & DevSecOps Standard (QA-11X v3.19): 13 Modular Skills & @sinfallas/mcp-qa-11x MCP Server (DISA STIG V6R5, OWASP v4.2, Graphify AST, Screenplay & FINOS CALM).",
+  "description": "Enterprise QA & DevSecOps Standard (QA-11X v3.19): 13 Modular Skills & @sinfallas/mcp-qa-11x MCP Server (DISA STIG V6R5, OWASP ASVS 5.0, MASVS v2.1, Graphify AST, Screenplay & FINOS CALM).",
   "author": {
     "name": "Jesus Palencia (Tecno Consultores)",
     "email": "sinfallas@gmail.com"

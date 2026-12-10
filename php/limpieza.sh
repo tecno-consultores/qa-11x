@@ -4,8 +4,9 @@
 # Propósito: Script de limpieza y purga profunda para el entorno QA PHP 8.2-8.5 (Estándar 11X)
 # Erradica bloqueos de permisos generados por Docker (UID 0 / UID 10001 / UID no-coincidente) sin requerir sudo mediante Alpine efímero.
 
-LC_ALL=C
-set -euo pipefail
+export LC_ALL=C
+set -Eeuo pipefail
+shopt -s inherit_errexit
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "${SCRIPT_DIR}"
@@ -70,7 +71,7 @@ if [ "${INCLUDE_REPORTS}" = true ]; then
     sbom.cyclonedx.json sbom-*.cdx.json cbom.cyclonedx.json cbom-*.cdx.json \
     zap-report.html zap-report.json openapi.json release-readiness.json release-readiness.md \
     qa-11x-last-failure.json ./*.log 2>/dev/null || true
-  rm -rf htmlcov/ build/logs/ target/ test/target/ allure-results/ allure-report/ .allure/ reports/ .agents/artifacts/ 2>/dev/null || true
+  rm -rf htmlcov/ coverage/ pacts/ build/logs/ target/ test/target/ allure-results/ allure-report/ .allure/ reports/ .agents/artifacts/ 2>/dev/null || true
 fi
 
 if [ -d "graphify-out" ]; then
@@ -78,23 +79,28 @@ if [ -d "graphify-out" ]; then
 fi
 
 find . \( -name ".git" -o -name "node_modules" -o -name ".venv" -o -name "venv" -o -name "vendor" \) -prune \
-  -o -type f \( -name ".DS_Store" -o -name "._*" -o -name "Thumbs.db" -o -name "ehthumbs.db" -o -name "Desktop.ini" -o -name "*.swp" -o -name "*.swo" -o -name "*.swn" -o -name "*~" -o -name ".#*" -o -name "#*#" -o -name "*.orig" -o -name "*.rej" -o -name "*.bak" \) -exec rm -f {} + 2>/dev/null || true
+  -o -type f \( -name ".DS_Store" -o -name "._*" -o -name "Thumbs.db" -o -name "ehthumbs.db" -o -name "Desktop.ini" -o -name "*.swp" -o -name "*.swo" -o -name "*.swn" -o -name "*~" -o -name ".#*" -o -name "#*#" -o -name "*.orig" -o -name "*.rej" \) -exec rm -f {} + 2>/dev/null || true
 
 if command -v docker >/dev/null 2>&1; then
-  docker run --rm --network none --restart=no --security-opt=no-new-privileges:true -v "${SCRIPT_DIR}:/work" alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab sh -c '
+  docker run --rm --network none --restart=no --security-opt=no-new-privileges:true \
+    --cap-drop=ALL --cap-add=CHOWN --cap-add=FOWNER --cap-add=DAC_OVERRIDE \
+    --cpus=1.0 --memory=256m --pids-limit=64 \
+    -v "${SCRIPT_DIR}:/work" alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab sh -c '
     rm -rf /work/.phpunit.cache /work/.phpunit.result.cache /work/.php-cs-fixer.cache /work/.php-cs-fixer.dist.cache /work/.psalm \
       /work/karate.jar /work/karate-*.jar /work/.trivycache /work/.agents/tmp 2>/dev/null || true
     if [ "$4" = "true" ]; then
-      rm -rf /work/htmlcov /work/build/logs /work/coverage.xml /work/junit.xml /work/infection.log /work/infection-summary.log /work/infection-report.json \
+      rm -rf /work/htmlcov /work/coverage /work/pacts /work/build/logs /work/coverage.xml /work/junit.xml /work/infection.log /work/infection-summary.log /work/infection-report.json \
         /work/k6-summary.json /work/k6-results.json /work/chaos-report.html /work/chaos-report.json \
         /work/openapi.json /work/sbom.cyclonedx.json /work/sbom-*.cdx.json /work/cbom.cyclonedx.json /work/cbom-*.cdx.json \
         /work/zap-report.html /work/zap-report.json /work/release-readiness.json /work/release-readiness.md /work/qa-11x-last-failure.json /work/*.log \
         /work/target /work/test/target /work/allure-results /work/allure-report /work/.allure /work/reports /work/.agents/artifacts 2>/dev/null || true
     fi
     if [ "$3" = "true" ]; then
-      rm -rf /work/vendor /work/dist /work/prometheus_data 2>/dev/null || true
+      rm -rf /work/vendor /work/dist /work/prometheus_data \
+        /work/.agents/backups /work/.agents/proposals /work/.agents/.qa-evidence.json \
+        /work/.agents/.cache/coverage /work/.agents/.cache/sarif 2>/dev/null || true
     fi
-    find /work \( -name ".git" -o -name "node_modules" -o -name ".venv" -o -name "venv" -o -name "vendor" \) -prune -o -type f \( -name ".DS_Store" -o -name "Thumbs.db" -o -name "*.swp" -o -name "*.swo" -o -name "*~" -o -name "*.orig" -o -name "*.rej" -o -name "*.bak" \) -exec rm -f {} + 2>/dev/null || true
+    find /work \( -name ".git" -o -name "node_modules" -o -name ".venv" -o -name "venv" -o -name "vendor" \) -prune -o -type f \( -name ".DS_Store" -o -name "Thumbs.db" -o -name "*.swp" -o -name "*.swo" -o -name "*~" -o -name "*.orig" -o -name "*.rej" \) -exec rm -f {} + 2>/dev/null || true
     chown -hR "$1:$2" /work/src /work/tests /work/test /work/config /work/public /work/migrations 2>/dev/null || true
     find /work \( -name ".git" -o -name "node_modules" -o -name ".venv" -o -name "venv" -o -name "vendor" \) -prune -o \( -user 0 -o -user 10001 -o ! -user "$1" -o ! -group "$2" \) -exec chown -h "$1:$2" {} + 2>/dev/null || true
   ' _ "${CURRENT_UID}" "${CURRENT_GID}" "${DEEP_PRUNE}" "${INCLUDE_REPORTS}" >/dev/null 2>&1 || true
@@ -102,6 +108,13 @@ fi
 
 if [ "${DEEP_PRUNE}" = true ]; then
   rm -rf vendor dist/ reports/ prometheus_data/ .agents/backups .agents/proposals .agents/.qa-evidence.json .agents/.cache/coverage .agents/.cache/sarif 2>/dev/null || true
+  find . \( -name ".git" -o -name "node_modules" -o -name ".venv" -o -name "venv" -o -name "vendor" \) -prune \
+    -o -type f \( -name "*.11x-backup" -o -name "*.11x-incoming" \) -exec rm -f {} + 2>/dev/null || true
+  for bak_dir in .agents scripts; do
+    if [ -d "${bak_dir}" ] && [ ! -L "${bak_dir}" ]; then
+      find "${bak_dir}" -type f -name "*.bak" -exec rm -f {} + 2>/dev/null || true
+    fi
+  done
 fi
 
 if [ "${DOCKER_PRUNE}" = true ] && command -v docker >/dev/null 2>&1; then

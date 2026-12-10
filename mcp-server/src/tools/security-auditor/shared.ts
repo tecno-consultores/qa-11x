@@ -217,8 +217,6 @@ export const WS_PUBSUB_TENANT_MARKERS = [
   'same_tenant',
   'ws:${',
   'ws:{',
-  '.startsWith(',
-  '.startswith(',
 ];
 export const PLAYWRIGHT_CONFIG_RE = /(?:^|\/)playwright\.config\.(?:ts|js|mjs|mts)$/i;
 export const E2E_TEST_FILE_RE = /(?:(?:^|\/)(?:e2e|tests\/e2e)\/)|(?:\.(?:e2e|spec)\.(?:ts|tsx|js|jsx|mjs)$)/i;

@@ -196,7 +196,9 @@ describe('Ola 0 Remediations — Active Bugs & Security Regression Suite', () =>
     fs.mkdirSync(badServices, { recursive: true });
     fs.chmodSync(badServices, 0o000);
     try {
-      await auditSecurityStigOwasp(unreadableSvcRoot);
+      const unreadableAudit = await auditSecurityStigOwasp(unreadableSvcRoot);
+      expect(unreadableAudit.passed).toBe(true);
+      expect(unreadableAudit.findings_count.CRITICAL).toBe(0);
     } finally {
       fs.chmodSync(badServices, 0o700);
     }

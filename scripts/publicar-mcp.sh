@@ -311,7 +311,7 @@ publish_mcp_registry() {
     -e MCP_MODE="${reg_mode}" -e MCP_AUTH="${auth_method}" \
     ${reg_auth_env_args[@]+"${reg_auth_env_args[@]}"} \
     -v "${SERVER_JSON}:/app/server.json:ro" -w /app "${IMAGE_NAME}" \
-    sh -c 'set -eu; curl -fsSL "$MCP_PUB_URL" -o /tmp/m.tgz; printf "%s  /tmp/m.tgz\n" "$MCP_PUB_SHA" | sha256sum -c - >/dev/null; tar -xzf /tmp/m.tgz -C /tmp mcp-publisher; /tmp/mcp-publisher validate /app/server.json; if [ "$MCP_MODE" = publish ]; then if [ "$MCP_AUTH" = github-token ]; then /tmp/mcp-publisher login github --token "$MCP_GITHUB_TOKEN"; else /tmp/mcp-publisher login "$MCP_AUTH"; fi && /tmp/mcp-publisher publish /app/server.json; fi'; then
+    sh -c 'set -eu; curl -fsSL --connect-timeout 15 --max-time 60 "$MCP_PUB_URL" -o /tmp/m.tgz; printf "%s  /tmp/m.tgz\n" "$MCP_PUB_SHA" | sha256sum -c - >/dev/null; tar -xzf /tmp/m.tgz -C /tmp mcp-publisher; /tmp/mcp-publisher validate /app/server.json; if [ "$MCP_MODE" = publish ]; then if [ "$MCP_AUTH" = github-token ]; then /tmp/mcp-publisher login github --token "$MCP_GITHUB_TOKEN"; else /tmp/mcp-publisher login "$MCP_AUTH"; fi && /tmp/mcp-publisher publish /app/server.json; fi'; then
     echo -e "\e[31m❌ ERROR [MCP Registry]: Falló la validación o publicación con mcp-publisher (${MCP_PUBLISHER_VERSION}).\e[0m" >&2
     echo "💡 Para namespaces de organización (io.github.tecno-consultores/*), configure MCP_GITHUB_TOKEN (Classic PAT con scope read:org en .env) o ejecute con GitHub OIDC." >&2
     exit 1
@@ -323,8 +323,8 @@ publish_mcp_registry() {
   fi
 
   echo "🔍 Verificando indexación en ${MCP_REGISTRY_URL}/v0.1/servers..."
-  if docker run --rm --restart=no --security-opt=no-new-privileges:true -u "${CURRENT_UID}:${CURRENT_GID}" -e HOME=/tmp "${IMAGE_NAME}" \
-    curl -fsSL "${MCP_REGISTRY_URL}/v0.1/servers?search=${SERVER_NAME}" 2>/dev/null | grep -qF "${SERVER_NAME}"; then
+  if docker run --rm --restart=no --cap-drop=ALL --security-opt=no-new-privileges:true -u "${CURRENT_UID}:${CURRENT_GID}" -e HOME=/tmp "${IMAGE_NAME}" \
+    curl -fsSL --connect-timeout 10 --max-time 30 --get --data-urlencode "search=${SERVER_NAME}" "${MCP_REGISTRY_URL}/v0.1/servers" 2>/dev/null | grep -qF "${SERVER_NAME}"; then
     echo -e "\e[32m✔ [MCP Registry] ${SERVER_NAME}@${SERVER_VERSION} visible en ${MCP_REGISTRY_URL}.\e[0m"
   else
     echo -e "\e[33m⚠️ Aviso [MCP Registry]: Publicación enviada; la indexación en ${MCP_REGISTRY_URL} puede tardar unos segundos.\e[0m"

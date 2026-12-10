@@ -63,6 +63,7 @@ setup() {
 
   printf '# Architect\n' >"${mini_repo}/.agents/skills/qa-11x-architect/SKILL.md"
   printf 'SKILL_MAX_BYTES = 20480\n' >"${mini_repo}/.agents/scripts/_budgets.py"
+  printf 'HELPER = 1\n' >"${mini_repo}/.agents/scripts/_common.py"
   printf '{"type":"object"}\n' >"${mini_repo}/.agents/schemas/session_checkpoint.schema.json"
   printf '#!/usr/bin/env bash\nexit 0\n' >"${mini_repo}/.agents/scripts/certify_task_completion.sh"
   printf '#!/usr/bin/env bash\nexit 0\n' >"${mini_repo}/scripts/publicar-mcp.sh"
@@ -75,6 +76,7 @@ root = Path(sys.argv[1])
 rels = [
     ".agents/skills/qa-11x-architect/SKILL.md",
     ".agents/scripts/_budgets.py",
+    ".agents/scripts/_common.py",
     ".agents/schemas/session_checkpoint.schema.json",
     ".agents/scripts/certify_task_completion.sh",
     "scripts/publicar-mcp.sh",
@@ -104,6 +106,8 @@ PY
   assert_output --partial "Instalación de Skills QA 11X Completada con Éxito"
   [ -f "${test_dir}/.agents/scripts/_budgets.py" ]
   [ ! -x "${test_dir}/.agents/scripts/_budgets.py" ]
+  [ -f "${test_dir}/.agents/scripts/_common.py" ]
+  [ ! -x "${test_dir}/.agents/scripts/_common.py" ]
   [ ! -x "${test_dir}/.agents/schemas/session_checkpoint.schema.json" ]
   [ -x "${test_dir}/.agents/scripts/certify_task_completion.sh" ]
   [ ! -f "${test_dir}/scripts/publicar-mcp.sh" ]
@@ -126,6 +130,7 @@ PY
 
   printf '# Architect\n' >"${mini_repo}/.agents/skills/qa-11x-architect/SKILL.md"
   printf 'SKILL_MAX_BYTES = 20480\n' >"${mini_repo}/.agents/scripts/_budgets.py"
+  printf 'HELPER = 1\n' >"${mini_repo}/.agents/scripts/_common.py"
   printf '{"type":"object"}\n' >"${mini_repo}/.agents/schemas/session_checkpoint.schema.json"
   printf '#!/usr/bin/env bash\nexit 0\n' >"${mini_repo}/.agents/scripts/certify_task_completion.sh"
   printf '#!/usr/bin/env bash\nexit 0\n' >"${mini_repo}/scripts/limpieza.sh"
@@ -139,6 +144,7 @@ root = Path(sys.argv[1])
 rels = [
     ".agents/skills/qa-11x-architect/SKILL.md",
     ".agents/scripts/_budgets.py",
+    ".agents/scripts/_common.py",
     ".agents/schemas/session_checkpoint.schema.json",
     ".agents/scripts/certify_task_completion.sh",
     "scripts/limpieza.sh",

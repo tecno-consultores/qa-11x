@@ -5,7 +5,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { SecurityFinding } from '../../types.js';
 import { reportDebugCatchError } from '../../utils/diagnosticFormatter.js';
-import { SEC_11_REF, UI_11X_02_REF, isTestFilePath } from './shared.js';
+import { SEC_11_REF, UI_11X_02_REF, isTestFilePath, readTextFileSafe } from './shared.js';
 
 const UI_GEOMETRY_EXTS = new Set(['.vue', '.svelte', '.tsx', '.jsx', '.html']);
 
@@ -399,7 +399,23 @@ export function isNonHttpNodeCliEntry(projectPath: string, relFile: string): boo
   }
 }
 
-const SEC08_OSHP_SCAN_EXTS = new Set(['.py', '.ts', '.js', '.php', '.yaml', '.yml']);
+const SEC08_OSHP_SCAN_EXTS = new Set([
+  '.py',
+  '.ts',
+  '.js',
+  '.mjs',
+  '.cjs',
+  '.mts',
+  '.php',
+  '.go',
+  '.rs',
+  '.java',
+  '.kt',
+  '.cs',
+  '.yaml',
+  '.yml',
+  '.conf',
+]);
 const SEC08_EXPLICIT_HEADER_MARKERS = [
   'Strict-Transport-Security',
   'Content-Security-Policy',
@@ -407,10 +423,21 @@ const SEC08_EXPLICIT_HEADER_MARKERS = [
   'SECURE_HSTS_SECONDS',
   'SECURE_CONTENT_TYPE_NOSNIFF',
   'SecurityMiddleware',
+  'SecurityFilterChain',
+  'UseHsts(',
+  'Talisman(',
+  'SetResponseHeaderLayer',
+  'unrolled/secure',
+  'contentSecurityPolicy(',
+  'httpStrictTransportSecurity(',
 ] as const;
 const SEC08_NODE_OSHP_MIDDLEWARE_RE =
   /['"]@fastify\/helmet['"]|\bfastifyHelmet\b|\bhelmet\s*\(|\bsecureHeaders\s*\(/;
 const SEC08_CSP_DISABLED_RE = /\bcontentSecurityPolicy\s*:\s*false\b/;
+const SEC08_JS_HTTP_SERVER_RE =
+  /\b(?:NestFactory|express|fastify|Hono|Koa|createServer)\b/;
+const SEC08_POLYGLOT_HTTP_ENTRY_RE =
+  /\b(?:Flask\s*\(|gin\.(?:Default|New)|chi\.NewRouter|echo\.New|fiber\.New|http\.ListenAndServe|axum::Router|actix_web::HttpServer|rocket::build|WebApplication\.CreateBuilder|@SpringBootApplication)\b/;
 
 function hasValidOshpHeadersConfig(text: string): boolean {
   if (SEC08_EXPLICIT_HEADER_MARKERS.some((marker) => text.includes(marker))) {
@@ -422,21 +449,56 @@ function hasValidOshpHeadersConfig(text: string): boolean {
   return !SEC08_CSP_DISABLED_RE.test(text);
 }
 
+function isClassicBackendEntryPath(relFile: string): boolean {
+  return (
+    relFile.endsWith('main.py') ||
+    relFile.endsWith('app.py') ||
+    relFile.endsWith('wsgi.py') ||
+    relFile.endsWith('asgi.py') ||
+    relFile.endsWith('manage.py') ||
+    relFile.endsWith('server.ts') ||
+    relFile.endsWith('index.ts') ||
+    relFile.endsWith('public/index.php') ||
+    relFile.endsWith('Kernel.php') ||
+    relFile.endsWith('routes/api.php')
+  );
+}
+
+const SEC08_JS_ENTRY_SUFFIXES = [
+  'main.ts',
+  'app.ts',
+  'server.js',
+  'index.js',
+  'app.js',
+  'main.js',
+] as const;
+const SEC08_POLY_ENTRY_SUFFIXES = [
+  '.py',
+  'main.go',
+  'server.go',
+  'main.rs',
+  'Program.cs',
+  'Startup.cs',
+  'Application.java',
+  'Application.kt',
+] as const;
+
+function isPolyglotOrJsHttpBackendEntry(projectPath: string, relFile: string): boolean {
+  const norm = relFile.replace(/\\/g, '/');
+  const isJsCandidate = SEC08_JS_ENTRY_SUFFIXES.some((s) => norm.endsWith(s));
+  const isPolyCandidate = !isJsCandidate && SEC08_POLY_ENTRY_SUFFIXES.some((s) => norm.endsWith(s));
+  if (!isJsCandidate && !isPolyCandidate) return false;
+  const text = readTextFileSafe(path.join(projectPath, relFile));
+  if (text === null) return false;
+  return isJsCandidate ? SEC08_JS_HTTP_SERVER_RE.test(text) : SEC08_POLYGLOT_HTTP_ENTRY_RE.test(text);
+}
+
 export function checkSec08Oshp(projectPath: string, allRelFiles: string[]): SecurityFinding[] {
   const prodFiles = allRelFiles.filter((f) => !isTestFilePath(f));
   const hasBackendApp = prodFiles.some(
     (f) =>
-      (f.endsWith('main.py') ||
-        f.endsWith('app.py') ||
-        f.endsWith('wsgi.py') ||
-        f.endsWith('asgi.py') ||
-        f.endsWith('manage.py') ||
-        f.endsWith('server.ts') ||
-        f.endsWith('index.ts') ||
-        f.endsWith('public/index.php') ||
-        f.endsWith('Kernel.php') ||
-        f.endsWith('routes/api.php')) &&
-      !isNonHttpNodeCliEntry(projectPath, f)
+      (isClassicBackendEntryPath(f) && !isNonHttpNodeCliEntry(projectPath, f)) ||
+      isPolyglotOrJsHttpBackendEntry(projectPath, f)
   );
   if (!hasBackendApp) return [];
 

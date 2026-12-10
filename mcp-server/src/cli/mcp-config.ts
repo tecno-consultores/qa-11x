@@ -33,6 +33,7 @@ import {
   formatUnknownOptionError,
   hasHelpFlag,
   matchFlagValue,
+  parseJsonOrJsonc,
   suggestClosestToken,
 } from './cliArgHelpers.js';
 import { renderSubcommandHelpText, resolveCliHelpLang } from './commandCatalog.js';
@@ -295,8 +296,27 @@ function buildGooseExtensionLines(pkgSpec: string, toolset?: ToolsetMode): strin
   ];
 }
 
+const GOOSE_EXT_SECTION_HEADER = 'extensions:';
+
+function isGooseExtensionsHeaderLine(line: string): boolean {
+  if (/^\s/.test(line)) {
+    return false;
+  }
+  const hashIdx = line.indexOf('#');
+  const withoutComment = (hashIdx === -1 ? line : line.slice(0, hashIdx)).trim();
+  if (!withoutComment.startsWith('extensions')) {
+    return false;
+  }
+  const rest = withoutComment.slice('extensions'.length).trimStart();
+  if (!rest.startsWith(':')) {
+    return false;
+  }
+  const val = rest.slice(1).trim();
+  return val === '' || val === '{}' || val === '{ }';
+}
+
 function buildGooseYamlSnippet(pkgSpec: string, toolset?: ToolsetMode): string {
-  return ['extensions:', ...buildGooseExtensionLines(pkgSpec, toolset), ''].join('\n');
+  return [GOOSE_EXT_SECTION_HEADER, ...buildGooseExtensionLines(pkgSpec, toolset), ''].join('\n');
 }
 
 const COMMAND_CLIENT_BUILDERS: Readonly<
@@ -401,7 +421,7 @@ function parseExistingJsonDoc(
   sectionKey: string = MCP_SERVERS_KEY
 ): Record<string, unknown> | null {
   try {
-    const parsed: unknown = JSON.parse(fs.readFileSync(targetPath, UTF8_ENCODING));
+    const parsed: unknown = parseJsonOrJsonc(fs.readFileSync(targetPath, UTF8_ENCODING));
     if (!isPlainObject(parsed)) {
       return null;
     }
@@ -559,13 +579,37 @@ function prepareJsonClientInstall(
   };
 }
 
+function stripLegacyOpenCodeServersQaEntry(
+  existingMcp: Record<string, unknown>
+): Record<string, unknown> {
+  const legacyServers = existingMcp.servers;
+  if (!isPlainObject(legacyServers) || !Object.hasOwn(legacyServers, QA_SERVER_KEY)) {
+    return existingMcp;
+  }
+  const restServers: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(legacyServers)) {
+    if (k !== QA_SERVER_KEY) {
+      restServers[k] = v;
+    }
+  }
+  const nextMcp: Record<string, unknown> = { ...existingMcp };
+  if (Object.keys(restServers).length > 0) {
+    nextMcp.servers = restServers;
+  } else {
+    delete nextMcp.servers;
+  }
+  return nextMcp;
+}
+
 function prepareOpenCodeClientInstall(
   relPath: string,
   targetPath: string,
   ctx: SnippetTargetContext
 ): PlannedClientInstall {
   const { existed, existingDoc } = readExistingJsonOrThrow(relPath, targetPath, ctx.homeDir, 'mcp');
-  const existingMcp = (existingDoc.mcp as Record<string, unknown> | undefined) ?? {};
+  const existingMcp = stripLegacyOpenCodeServersQaEntry(
+    (existingDoc.mcp as Record<string, unknown> | undefined) ?? {}
+  );
   const mergedDoc: Record<string, unknown> = {
     ...(existingDoc.$schema === undefined ? { $schema: OPENCODE_SCHEMA_URL } : {}),
     ...existingDoc,
@@ -614,27 +658,49 @@ function prepareZedClientInstall(
   };
 }
 
+function findGooseExtensionsSectionEnd(lines: readonly string[], extIdx: number): number {
+  for (let i = extIdx + 1; i < lines.length; i += 1) {
+    const ln = lines[i] ?? '';
+    const trimmed = ln.trim();
+    if (trimmed !== '' && !/^\s/.test(ln) && !trimmed.startsWith('#')) {
+      return i;
+    }
+  }
+  return lines.length;
+}
+
 function upsertGooseYaml(existing: string | null, entryLines: readonly string[]): string {
   if (existing === null || existing.trim().length === 0) {
-    return ['extensions:', ...entryLines, ''].join('\n');
+    return [GOOSE_EXT_SECTION_HEADER, ...entryLines, ''].join('\n');
   }
   const lines = stripTrailingNewlines(existing).split('\n');
-  const extIdx = lines.findIndex((line) => /^extensions\s*:\s*$/.test(line.trim()));
+  const extIdx = lines.findIndex(isGooseExtensionsHeaderLine);
   if (extIdx === -1) {
-    return `${lines.join('\n')}\n\nextensions:\n${entryLines.join('\n')}\n`;
+    return `${lines.join('\n')}\n\n${GOOSE_EXT_SECTION_HEADER}\n${entryLines.join('\n')}\n`;
   }
-  const qaIdx = lines.findIndex(
-    (line, idx) => idx > extIdx && new RegExp(`^\\s{2}${QA_SERVER_KEY}\\s*:`).test(line)
-  );
-  if (qaIdx === -1) {
-    const out = [...lines.slice(0, extIdx + 1), ...entryLines, ...lines.slice(extIdx + 1)];
+  const normalizedLines = [...lines];
+  normalizedLines[extIdx] = GOOSE_EXT_SECTION_HEADER;
+  const extEndIdx = findGooseExtensionsSectionEnd(normalizedLines, extIdx);
+  const qaRelIdx = normalizedLines
+    .slice(extIdx + 1, extEndIdx)
+    .findIndex((line) => /^\s{2}qa-11x\s*:/.test(line));
+  if (qaRelIdx === -1) {
+    const out = [
+      ...normalizedLines.slice(0, extIdx + 1),
+      ...entryLines,
+      ...normalizedLines.slice(extIdx + 1),
+    ];
     return `${out.join('\n')}\n`;
   }
+  const qaIdx = extIdx + 1 + qaRelIdx;
   let endIdx = qaIdx + 1;
-  while (endIdx < lines.length && (/^\s{4,}/.test(lines[endIdx] ?? '') || (lines[endIdx] ?? '').trim() === '')) {
+  while (
+    endIdx < extEndIdx &&
+    (/^\s{4,}/.test(normalizedLines[endIdx] ?? '') || (normalizedLines[endIdx] ?? '').trim() === '')
+  ) {
     endIdx += 1;
   }
-  const out = [...lines.slice(0, qaIdx), ...entryLines, ...lines.slice(endIdx)];
+  const out = [...normalizedLines.slice(0, qaIdx), ...entryLines, ...normalizedLines.slice(endIdx)];
   return `${out.join('\n')}\n`;
 }
 

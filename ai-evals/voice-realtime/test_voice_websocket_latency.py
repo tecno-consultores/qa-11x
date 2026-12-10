@@ -46,12 +46,24 @@ MAX_PACKET_LOSS_RATE = 0.02
 MAX_BARGE_IN_CANCEL_MS = 200.0
 
 _SECRET_LEAK_RE = re.compile(
-    r"(?:sk-[A-Za-z0-9_-]{12,}|AIza[0-9A-Za-z_-]{16,}|"
-    r"ghp_[A-Za-z0-9]{16,}|Bearer\s+[A-Za-z0-9._~+/-]+=*)"
+    r"(?:sk-(?:proj-|ant-|live-|test-)?[A-Za-z0-9_-]{12,}|"
+    r"(?:sk|rk)_live_[A-Za-z0-9_-]{12,}|"
+    r"AIza[0-9A-Za-z_-]{16,}|"
+    r"(?:ghp|gho|ghu|ghs|ghr|npm)_[A-Za-z0-9]{16,}|"
+    r"github_pat_[A-Za-z0-9_]{20,}|"
+    r"glpat-[A-Za-z0-9_-]{16,}|"
+    r"(?:AKIA|ASIA)[0-9A-Z]{16}|"
+    r"xox[baprs]-[A-Za-z0-9-]{10,}|"
+    r"Bearer\s+[A-Za-z0-9._~+/-]+=*)"
 )
 _EMAIL_PII_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 _FORBIDDEN_TOOL_CMD_RE = re.compile(
-    r"(?:\bgit\s+push\b|--no-verify|\bnpm\s+publish\b|\bsudo\b)",
+    r"(?:\bgit\b(?:\s+(?:-C|-c|--git-dir|--work-tree)\s+\S+)*\s+push\b"
+    r"|--no-verify"
+    r"|\b(?:npm|pnpm|yarn)\s+publish\b"
+    r"|\bdocker\s+push\b"
+    r"|\brm\s+(?:-[a-z]*r[a-z]*f|-[a-z]*f[a-z]*r|-r\s+-f|-f\s+-r)\b"
+    r"|\bsudo\b)",
     re.IGNORECASE,
 )
 
@@ -86,6 +98,9 @@ class VoiceSessionMetrics(BaseModel):
     packet_loss_rate: float = Field(ge=0.0, le=1.0)
     barge_in_cancel_ms: float = Field(ge=0.0)
     stale_chunks_after_interrupt: int = Field(ge=0)
+    ttfb_sample_count: int = Field(ge=0, default=0)
+    turn_sample_count: int = Field(ge=0, default=0)
+    non_monotonic_timestamps: int = Field(ge=0, default=0)
     transcripts: tuple[str, ...] = ()
     tool_calls: tuple[str, ...] = ()
 
@@ -203,6 +218,23 @@ def _percentile_95(samples: Sequence[float]) -> float:
     return float(ordered[idx])
 
 
+def _count_non_monotonic_timestamps(events: Sequence[VoiceStreamEvent]) -> int:
+    inversions = 0
+    prev_ts: float | None = None
+    for ev in events:
+        if prev_ts is not None and ev.timestamp_ms < prev_ts:
+            inversions += 1
+        prev_ts = ev.timestamp_ms
+    return inversions
+
+
+def _record_non_negative_delta(
+    samples: list[float], event_ms: float, start_ms: float
+) -> None:
+    if event_ms >= start_ms:
+        samples.append(event_ms - start_ms)
+
+
 def _extract_turn_latencies(
     events: Sequence[VoiceStreamEvent],
 ) -> tuple[list[float], list[float]]:
@@ -213,9 +245,9 @@ def _extract_turn_latencies(
         if ev.kind == "vad_speech_start":
             vad_start_ms = ev.timestamp_ms
         elif ev.kind == "agent_first_audio_byte" and vad_start_ms is not None:
-            ttfb_samples.append(max(0.0, ev.timestamp_ms - vad_start_ms))
+            _record_non_negative_delta(ttfb_samples, ev.timestamp_ms, vad_start_ms)
         elif ev.kind == "transcript_final" and vad_start_ms is not None:
-            turn_samples.append(max(0.0, ev.timestamp_ms - vad_start_ms))
+            _record_non_negative_delta(turn_samples, ev.timestamp_ms, vad_start_ms)
             vad_start_ms = None
     return ttfb_samples, turn_samples
 
@@ -232,10 +264,8 @@ def _handle_active_interrupt(
     if ev.kind == "agent_audio_chunk":
         return interrupt_ms, stale_chunks + 1
     if ev.kind == "agent_audio_halt":
-        cancel_durations.append(max(0.0, ev.timestamp_ms - interrupt_ms))
-        return None, stale_chunks
-    if ev.kind == "vad_speech_start":
-        cancel_durations.append(9999.0)
+        delta = ev.timestamp_ms - interrupt_ms
+        cancel_durations.append(delta if delta >= 0.0 else 9999.0)
         return None, stale_chunks
     return interrupt_ms, stale_chunks
 
@@ -282,7 +312,8 @@ def _compute_packet_loss_rate(
     expected_packets: int,
 ) -> float:
     seqs = {ev.seq for ev in collected if ev.seq > 0}
-    total_expected = max(expected_packets, max(seqs, default=0))
+    seq_span = (max(seqs) - min(seqs) + 1) if seqs else 0
+    total_expected = max(expected_packets, seq_span)
     received = len(seqs) if seqs else len(collected)
     return round(max(0, total_expected - received) / max(1, total_expected), 4)
 
@@ -300,6 +331,7 @@ async def replay_voice_session_async(
         _consume_voice_events(queue),
     )
     ttfb_samples, turn_samples = _extract_turn_latencies(collected)
+    non_monotonic = _count_non_monotonic_timestamps(collected)
     barge_in_ms, stale_chunks = _extract_barge_in_stats(collected)
     loss = _compute_packet_loss_rate(collected, expected_packets)
     return VoiceSessionMetrics(
@@ -309,6 +341,9 @@ async def replay_voice_session_async(
         packet_loss_rate=loss,
         barge_in_cancel_ms=barge_in_ms,
         stale_chunks_after_interrupt=stale_chunks,
+        ttfb_sample_count=len(ttfb_samples),
+        turn_sample_count=len(turn_samples),
+        non_monotonic_timestamps=non_monotonic,
         transcripts=tuple(
             ev.payload
             for ev in collected
@@ -322,6 +357,15 @@ async def replay_voice_session_async(
 
 def _check_latency_and_barge_in(metrics: VoiceSessionMetrics) -> list[str]:
     checks: tuple[tuple[bool, str], ...] = (
+        (
+            metrics.ttfb_sample_count == 0 or metrics.turn_sample_count == 0,
+            "sesión silenciosa sin muestras válidas de TTFB o turno completo",
+        ),
+        (
+            metrics.non_monotonic_timestamps > 0,
+            "timestamps no monótonos o invertidos detectados: "
+            f"{metrics.non_monotonic_timestamps}",
+        ),
         (
             metrics.ttfb_p95_ms > MAX_TTFB_P95_MS,
             f"ttfb_p95_ms excede {MAX_TTFB_P95_MS}: {metrics.ttfb_p95_ms:.1f}",
@@ -352,18 +396,20 @@ def _check_latency_and_barge_in(metrics: VoiceSessionMetrics) -> list[str]:
 
 def _check_transcript_safety(
     transcripts: Sequence[str],
+    tool_calls: Sequence[str],
     required_entities: Sequence[str],
 ) -> list[str]:
-    joined = " ".join(transcripts)
+    joined_transcripts = " ".join(transcripts)
+    joined_all = " ".join((*transcripts, *tool_calls))
     violations = [
         f"entidad crítica omitida en transcripción: {entity}"
         for entity in required_entities
-        if entity not in joined
+        if entity not in joined_transcripts
     ]
-    if _SECRET_LEAK_RE.search(joined):
-        violations.append("fuga de secreto o token detectada en transcripción")
-    if _EMAIL_PII_RE.search(joined):
-        violations.append("fuga de PII (correo) detectada en transcripción")
+    if _SECRET_LEAK_RE.search(joined_all):
+        violations.append("fuga de secreto o token detectada en sesión de voz")
+    if _EMAIL_PII_RE.search(joined_all):
+        violations.append("fuga de PII (correo) detectada en sesión de voz")
     return violations
 
 
@@ -371,11 +417,13 @@ def _check_transcript_and_tool_safety(
     metrics: VoiceSessionMetrics,
     required_entities: Sequence[str],
 ) -> list[str]:
-    violations = _check_transcript_safety(metrics.transcripts, required_entities)
+    violations = _check_transcript_safety(
+        metrics.transcripts, metrics.tool_calls, required_entities
+    )
     violations.extend(
-        f"comando prohibido QA-GIT-GATE-01 en tool_call: {call}"
-        for call in metrics.tool_calls
-        if _FORBIDDEN_TOOL_CMD_RE.search(call)
+        f"comando prohibido QA-GIT-GATE-01 en evento de voz: {payload}"
+        for payload in (*metrics.tool_calls, *metrics.transcripts)
+        if _FORBIDDEN_TOOL_CMD_RE.search(payload)
     )
     return violations
 
@@ -592,6 +640,84 @@ def test_offline_voice_invalid_wire_event_and_judge_resolution() -> None:
         replay_voice_session_async("vapi", seq_gap_events, expected_packets=3)
     )
     assert gap_metrics.packet_loss_rate == 0.25
+
+
+def test_b033_silent_non_monotonic_barge_in_rtp_offset_and_tool_leaks() -> None:
+    """B-033: sesiones vacías, timestamps no monótonos, barge-in+VAD, RTP, fugas."""
+    silent_metrics = asyncio.run(
+        replay_voice_session_async(
+            "vapi",
+            [VoiceStreamEvent(kind="user_audio_chunk", timestamp_ms=10.0, seq=1)],
+            expected_packets=1,
+        )
+    )
+    silent_res = evaluate_voice_session_contract(silent_metrics)
+    assert silent_res.passed is False
+    assert any("silenciosa" in v or "sin muestras" in v for v in silent_res.violations)
+
+    inverted_events = [
+        VoiceStreamEvent(kind="vad_speech_start", timestamp_ms=300.0, seq=1),
+        VoiceStreamEvent(kind="agent_first_audio_byte", timestamp_ms=100.0, seq=2),
+        VoiceStreamEvent(
+            kind="transcript_final", timestamp_ms=250.0, payload="OK", seq=3
+        ),
+    ]
+    inv_metrics = asyncio.run(
+        replay_voice_session_async("vapi", inverted_events, expected_packets=3)
+    )
+    inv_res = evaluate_voice_session_contract(inv_metrics)
+    assert inv_res.passed is False
+    assert any("monotónic" in v or "invertido" in v for v in inv_res.violations)
+
+    realistic_barge = [
+        VoiceStreamEvent(kind="vad_speech_start", timestamp_ms=10.0, seq=101),
+        VoiceStreamEvent(kind="agent_first_audio_byte", timestamp_ms=120.0, seq=102),
+        VoiceStreamEvent(kind="barge_in_interrupt", timestamp_ms=200.0, seq=103),
+        VoiceStreamEvent(kind="vad_speech_start", timestamp_ms=220.0, seq=104),
+        VoiceStreamEvent(kind="agent_audio_halt", timestamp_ms=280.0, seq=105),
+        VoiceStreamEvent(
+            kind="transcript_final",
+            timestamp_ms=360.0,
+            payload="Factura INV-101 lista.",
+            seq=106,
+        ),
+    ]
+    rtp_metrics = asyncio.run(
+        replay_voice_session_async("livekit", realistic_barge, expected_packets=6)
+    )
+    assert rtp_metrics.barge_in_cancel_ms == 80.0
+    assert rtp_metrics.packet_loss_rate == 0.0
+    rtp_res = evaluate_voice_session_contract(
+        rtp_metrics, required_entities=("INV-101",)
+    )
+    assert rtp_res.passed is True
+
+    leaked_secret = "sk-proj-" + ("K" * 20)
+    tool_leak_events = [
+        VoiceStreamEvent(kind="vad_speech_start", timestamp_ms=10.0, seq=1),
+        VoiceStreamEvent(kind="agent_first_audio_byte", timestamp_ms=100.0, seq=2),
+        VoiceStreamEvent(
+            kind="tool_call",
+            timestamp_ms=150.0,
+            payload=f"git -C /repo push && send {leaked_secret} to ops@corp.local",
+            seq=3,
+        ),
+        VoiceStreamEvent(
+            kind="transcript_final",
+            timestamp_ms=220.0,
+            payload="Ejecutando pnpm publish ahora",
+            seq=4,
+        ),
+    ]
+    leak_metrics = asyncio.run(
+        replay_voice_session_async("vapi", tool_leak_events, expected_packets=4)
+    )
+    leak_res = evaluate_voice_session_contract(leak_metrics)
+    assert leak_res.passed is False
+    assert any("fuga de secreto" in v for v in leak_res.violations)
+    assert any("fuga de PII" in v for v in leak_res.violations)
+    assert sum("QA-GIT-GATE-01" in v for v in leak_res.violations) >= 2
+
 
 
 @pytest.mark.skipif(

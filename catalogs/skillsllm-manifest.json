@@ -153,8 +153,8 @@
       "name": "qa-11x-devsecops-hardener",
       "path": ".agents/skills/qa-11x-devsecops-hardener/SKILL.md",
       "upstream_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/.agents/skills/qa-11x-devsecops-hardener/SKILL.md",
-      "size_bytes": 15532,
-      "sha256": "0b34d37e9fb07e728a49af0f22086ec6f480908db93563dec030069143a03d29",
+      "size_bytes": 16342,
+      "sha256": "6f725363c4263e8adc46939cca43223acd7d5dd6a9a2bf491fea967215c3fb83",
       "description": "Security-by-design hardening sub-skill for Standard 11X. Use whenever designing, auditing, or modifying multi-tenant PostgreSQL RLS schemas, authentication/MFA/session flows, secret vaults, WORM audit logs, mutating MCP/JSON-RPC tools, SARIF security findings, or non-root Docker containers."
     },
     {
@@ -189,8 +189,8 @@
       "name": "qa-11x-vibe-rescue",
       "path": ".agents/skills/qa-11x-vibe-rescue/SKILL.md",
       "upstream_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/.agents/skills/qa-11x-vibe-rescue/SKILL.md",
-      "size_bytes": 9844,
-      "sha256": "a70f66a401d2ff988df034b365cefb74590724c6be02d591beeac10b38e23b4f",
+      "size_bytes": 9861,
+      "sha256": "1a5e301264fbe60e4030a0571516f7b657bd81d680229abb03c6f0ede1b8ca50",
       "description": "Prototype-to-enterprise hardening sub-skill for Standard 11X. Use whenever rescuing, auditing, or productionizing AI-generated scaffolds (Bolt.new, Lovable, v0, Replit Agent, or rapid vibe-coded prototypes) without breaking their UX."
     },
     {
@@ -198,8 +198,8 @@
       "name": "qa-11x-docker-certifier",
       "path": ".agents/skills/qa-11x-docker-certifier/SKILL.md",
       "upstream_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/.agents/skills/qa-11x-docker-certifier/SKILL.md",
-      "size_bytes": 17695,
-      "sha256": "7ef57cda4ac31673ac2ca0afd295681c12abed79b0b0f871bf1bb47acd21d50e",
+      "size_bytes": 17976,
+      "sha256": "6704edd2e3a4ced61690c66ed6a92be3043f5e6930656e6d769249c7593c40c2",
       "description": "Ephemeral Docker QA execution and certification sub-skill for Standard 11X. Use whenever running linters, typecheckers, unit/integration/mutation/E2E suites, accessibility checks, external SARIF scanners, or workspace cleanups under mandatory non-root Docker Rule Zero."
     },
     {
@@ -207,8 +207,8 @@
       "name": "docker-trivy-keydb-hardening",
       "path": ".agents/skills/docker-trivy-keydb-hardening/SKILL.md",
       "upstream_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/.agents/skills/docker-trivy-keydb-hardening/SKILL.md",
-      "size_bytes": 7281,
-      "sha256": "8d17fcd787ce0bcb421aade0b71770d061b80416456ac2ea8213540edfc840aa",
+      "size_bytes": 7861,
+      "sha256": "87321a7dd0b1ffe598e31c27bde1eadbc0ef1930e4f71aedfc263d07bcd4d1d3",
       "description": "Container security and in-memory cache hardening skill. Use whenever authoring or auditing Dockerfiles, docker-compose manifests, Trivy IaC/CVE scans, non-root UID bind mounts, or KeyDB/Redis runtime configurations."
     },
     {
@@ -234,8 +234,8 @@
       "name": "tactical-patterns-11x",
       "path": ".agents/skills/tactical-patterns-11x/SKILL.md",
       "upstream_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/.agents/skills/tactical-patterns-11x/SKILL.md",
-      "size_bytes": 2275,
-      "sha256": "64cfed573d909320a21fcecd211f39b3fb5152b90e3a7a03509cead9128cdcbc",
+      "size_bytes": 2288,
+      "sha256": "7d1dff5efca4232d591780ffdf682e209cda1ca90c553110e8f11ecd44a92e9e",
       "description": "Just-in-time refactoring and concurrency patterns for Standard 11X. Use when resolving cyclomatic/cognitive complexity or parameter-count violations, isolating external network ports offline, or implementing transactional outbox, atomic idempotency, and WebSocket pub/sub."
     },
     {
@@ -252,8 +252,8 @@
       "name": "qa-11x-spec-driven",
       "path": ".agents/skills/qa-11x-spec-driven/SKILL.md",
       "upstream_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/.agents/skills/qa-11x-spec-driven/SKILL.md",
-      "size_bytes": 8416,
-      "sha256": "985bc1e5f5e1ef256241bd82946b2cb21c7d6216346c9584e169cb5f8a150518",
+      "size_bytes": 8532,
+      "sha256": "b8332c08642ce30258ee121439e97c999daa284355dfaabe908318eac25fc45a",
       "description": "Spec-Driven Development (SDD/EARS) lifecycle skill (@sinfallas/mcp-qa-11x). Use whenever turning chat feature requests into approved REQ-NNN specifications (author), auditing implemented code and tests against active specs for requirement drift or YAGNI over-implementation (verify), or drafting Just-In-Time as-built DRAFT specs for legacy unspecced modules pending human review (backfill)."
     }
   ]

@@ -344,18 +344,18 @@ def test_mock_db_enforces_strict_json_decimal_parity() -> None:
 
 ---
 
-## 4. Quick Reference Mapping (`APSC-DV-*` / `V-222513` ↔ OWASP v4.2 ↔ `qa-11x` Rules)
+## 4. Quick Reference Mapping (`APSC-DV-*` / `V-222513` ↔ OWASP ASVS 5.0 / MASVS v2.1 ↔ `qa-11x` Rules)
 
-| STIG / CVE ID | OWASP v4.2 / ASVS | `audit_security_stig_owasp` Rule | Concrete Implementation Artifact |
+| STIG / CVE ID | OWASP ASVS 5.0 / MASVS v2.1 | `audit_security_stig_owasp` Rule | Concrete Implementation Artifact |
 | :--- | :--- | :--- | :--- |
-| `APSC-DV-000010/070/080/3360` | SM 1-21 | Session Governance (Runtime) | KeyDB session counter, `10m`/`15m` idle TTL, distinct-IP alert |
-| `APSC-DV-000060/100/2240` | SM-11..15 | Client Purge & Logoff | `localStorage`/`sessionStorage`/`IndexedDB`/`CacheStorage` wipe + confirm banner |
-| `APSC-DV-000290..580/1680..1850` | A 1-20, P-6 | Identity Lifecycle (Runtime) | `3-fail/15m` lockout, dummy Argon2id, `15-char/5-gen`, `72h`/`35d`, mTLS |
-| `APSC-DV-000450/460` | API1/3/5:2023 | `SEC-01`, `SEC-12` | `ConfigDict(extra='forbid')`, `assert_service_rbac(claims)` + `ApprovalRequest` + `<= 100`/page |
-| `APSC-DV-000530/2270/2560`, `V-222596` | ASVS V2.8, WS | `SEC-02`, `SEC-16` | CSWSH `Origin`+`4403`; `>= 128-bit` `challenge_id`, `GETDEL`/Lua, `TTL <= 300s`, `PREAUTH_PUBLIC_ROUTES` |
-| `APSC-DV-000650..1370`, `V-222444` | SL/SLD | `SEC-10`, `SEC-11`, `SEC-14` | Zero hardcoded secrets; human `actor_username` (no blind mock); `seq_num`+`pg_advisory_xact_lock` WORM, 75% alert |
-| `APSC-DV-001430/3140`, `V-222513` | 4.3.3 SFL | `SEC-09`, `SEC-CI-ACTION-REF`, `QA-DOCKER-LOCK-01` | `.npmrc` `ignore-scripts=true`, lockfiles, SHA-40 CI actions, signed CycloneDX SBOM/CBOM (`ECMA-424`) |
-| `APSC-DV-002010..2230/2590/3310` | CP-5, MM 1-9 | Vault & Zeroization (`SEC-10` guard) | FIPS AES-256-GCM envelope, `bytearray`/`sodium_memzero`, DB scrub (secrets quarantined from source) |
-| `APSC-DV-002310/2430/2770` | OSHP, SC 8-11 | `SEC-07`, `SEC-08`, `SEC-15`, `QA-SMOKE-01` | Prod `/docs` off (`SEC-07`), OSHP headers (`SEC-08`), ephemeral secrets (`SEC-15`), `Settings` sync (`QA-SMOKE-01`) |
-| `APSC-DV-002390/2485..2550` | CEC, VSD, FV, XSS | `SEC-03`, `SEC-04`, `SEC-05`, `SEC-06` | Zero `shell=True`/`pickle`/`eval` (`03`), `defusedxml`/`LIBXML_NONET` (`04`), `NFKC` (`05`), sanitize HTML (`06`), magic-bytes |
-| `APSC-DV-003230` | Threat Model, RLS | `SEC-13`, `QA-PG17-RLS` | Programmatic `pytm` / Threat Dragon specs + PG17 `after_begin` RLS (`SEC-13`) & `pg_class.relforcerowsecurity` |
+| `APSC-DV-000010/070/080/3360` | ASVS V7 / SM 1-21 | Session Governance (Runtime) | KeyDB session counter (atomic Lua + TTL), `10m`/`15m` idle TTL, `user default off` ACL, distinct-IP alert |
+| `APSC-DV-000060/100/2240` | ASVS V7.4 | Client Purge & Logoff | `localStorage`/`sessionStorage`/`IndexedDB`/`CacheStorage` wipe + confirm banner |
+| `APSC-DV-000290..580/1680..1850` | ASVS V6 / Passkeys | Identity Lifecycle (Runtime) | `3-fail/15m` fixed-window Lua lockout, dummy Argon2id, `15-char/5-gen`, `72h`/`35d`, mTLS |
+| `APSC-DV-000450/460` | API1/3/5:2023, ASVS V8 | `SEC-01`, `SEC-12`, `SEC-RSC-01` | `ConfigDict(extra='forbid')`, `assert_service_rbac(claims)` + `ApprovalRequest` + `'use server'` Zod/DAL guards + `<= 100`/page |
+| `APSC-DV-000530/2270/2560`, `V-222596` | ASVS V6.8 / V13, WS | `SEC-02`, `SEC-16` | CSWSH `Origin`+`4403`; fail-closed `Origin`/`Sec-Fetch-Site`, `>= 128-bit` `challenge_id`, `GETDEL`/Lua, `TTL <= 300s`, `PREAUTH_PUBLIC_ROUTES` |
+| `APSC-DV-000650..1370`, `V-222444` | ASVS V16 | `SEC-10`, `SEC-11`, `SEC-14` | Zero hardcoded secrets; human `actor_username` (no blind mock); `seq_num`+`pg_advisory_xact_lock` WORM, 75% alert |
+| `APSC-DV-001430/3140`, `V-222513` | ASVS V15, CI `zizmor` | `SEC-09`, `SEC-CI-ACTION-REF`, `SEC-CI-INJECT-01`, `SEC-CI-PR-TARGET-01`, `SEC-CI-ARTIPACKED-01`, `QA-DOCKER-LOCK-01` | `.npmrc` `ignore-scripts=true`, lockfiles, SHA-40 CI actions, `persist-credentials: false`, untrusted `${{ github.* }}` via `env:`, signed CycloneDX SBOM/CBOM (`ECMA-424`) |
+| `APSC-DV-002010..2230/2590/3310` | ASVS V11 | Vault & Zeroization (`SEC-10` guard) | FIPS AES-256-GCM envelope, `bytearray`/`sodium_memzero`, DB scrub (secrets quarantined from source) |
+| `APSC-DV-002310/2430/2770` | OSHP, ASVS V13 | `SEC-07`, `SEC-08`, `SEC-15`, `QA-SMOKE-01` | Prod `/docs` off (`SEC-07`), OSHP headers (`SEC-08`), ephemeral secrets (`SEC-15`), `Settings` sync (`QA-SMOKE-01`) |
+| `APSC-DV-002390/2485..2550` | ASVS V1/V2/V5 | `SEC-03`, `SEC-04`, `SEC-05`, `SEC-06`, `SEC-17` | Zero `shell=True`/`pickle`/`eval` (`03`), `defusedxml`/`LIBXML_NONET` (`04`), `NFKC` (`05`), sanitize HTML (`06`), Unicode BiDi/Tag smuggling & `.mcp.json` guard (`17`), magic-bytes |
+| `APSC-DV-003230` | Threat Model, RLS, MASVS v2.1 | `SEC-13`, `SEC-MOB-01`, `QA-PG17-RLS` | Programmatic `pytm` / Threat Dragon specs, PG17 `after_begin` RLS (`SEC-13`) & `pg_class.relforcerowsecurity`, Mobile TLS/WebView/SecureStorage (`SEC-MOB-01`) |

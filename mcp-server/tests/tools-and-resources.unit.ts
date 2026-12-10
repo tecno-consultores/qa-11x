@@ -1573,7 +1573,8 @@ describe('Tools and Resources Integration Suite', () => {
       fs.mkdirSync(dummyPlaywright, { recursive: true });
       fs.mkdirSync(dummyProm, { recursive: true });
 
-      const res = await cleanWorkspace11x(targetProjectDir, true, false);
+      const noDockerClean = { dockerContainerCleaner: () => ({ found: [], removed: [] }) };
+      const res = await cleanWorkspace11x(targetProjectDir, true, false, noDockerClean);
       expect(res.dry_run).toBe(true);
       expect(res.include_reports).toBe(false);
       expect(res.deep_prune).toBe(false);
@@ -1588,7 +1589,10 @@ describe('Tools and Resources Integration Suite', () => {
       expect(res.removed_targets).toHaveLength(0);
       expect(res.recommended_command).toBe('./scripts/limpieza.sh');
 
-      const resReports = await cleanWorkspace11x(targetProjectDir, true, false, { includeReports: true });
+      const resReports = await cleanWorkspace11x(targetProjectDir, true, false, {
+        ...noDockerClean,
+        includeReports: true,
+      });
       expect(resReports.include_reports).toBe(true);
       expect(resReports.found_targets).toContain('reports');
       expect(resReports.found_targets).toContain('playwright-report');
@@ -1596,7 +1600,7 @@ describe('Tools and Resources Integration Suite', () => {
       expect(resReports.preserved_reports).toBeUndefined();
       expect(resReports.recommended_command).toBe('./scripts/limpieza.sh --include-reports');
 
-      const resDeep = await cleanWorkspace11x(targetProjectDir, true, true);
+      const resDeep = await cleanWorkspace11x(targetProjectDir, true, true, noDockerClean);
       expect(resDeep.include_reports).toBe(true);
       expect(resDeep.found_targets).toContain('reports');
       expect(resDeep.found_targets).toContain('playwright-report');
@@ -1644,7 +1648,8 @@ describe('Tools and Resources Integration Suite', () => {
       fs.writeFileSync(validCheckpoint, '{"status":"IN_PROGRESS"}');
       fs.writeFileSync(validLastFail, '{"status":"failed"}');
 
-      const resNormal = await cleanWorkspace11x(targetProjectDir, false, false);
+      const noDockerClean = { dockerContainerCleaner: () => ({ found: [], removed: [] }) };
+      const resNormal = await cleanWorkspace11x(targetProjectDir, false, false, noDockerClean);
       expect(resNormal.dry_run).toBe(false);
       expect(resNormal.include_reports).toBe(false);
       expect(resNormal.deep_prune).toBe(false);
@@ -1667,7 +1672,10 @@ describe('Tools and Resources Integration Suite', () => {
       expect(fs.existsSync(validLastFail)).toBe(true);
       expect(fs.existsSync(validBackupTree)).toBe(true);
 
-      const resWithReports = await cleanWorkspace11x(targetProjectDir, false, false, { includeReports: true });
+      const resWithReports = await cleanWorkspace11x(targetProjectDir, false, false, {
+        ...noDockerClean,
+        includeReports: true,
+      });
       expect(resWithReports.include_reports).toBe(true);
       expect(resWithReports.removed_targets).toContain('allure-results');
       expect(resWithReports.removed_targets).toContain('release-readiness.json');
@@ -1677,7 +1685,7 @@ describe('Tools and Resources Integration Suite', () => {
       expect(fs.existsSync(dummyEvidence)).toBe(true);
       expect(fs.existsSync(dummyCovCache)).toBe(true);
 
-      const res = await cleanWorkspace11x(targetProjectDir, false, true);
+      const res = await cleanWorkspace11x(targetProjectDir, false, true, noDockerClean);
       expect(res.dry_run).toBe(false);
       expect(res.include_reports).toBe(true);
       expect(res.deep_prune).toBe(true);
@@ -1770,14 +1778,18 @@ describe('Tools and Resources Integration Suite', () => {
       fs.symlinkSync(path.join(tmpDir, 'does-not-exist-cache'), danglingCache);
       fs.symlinkSync(path.join(tmpDir, 'does-not-exist-target'), danglingRes);
 
-      const dryNormal = await cleanWorkspace11x(targetProjectDir, true, false);
+      const noDockerClean = { dockerContainerCleaner: () => ({ found: [], removed: [] }) };
+      const dryNormal = await cleanWorkspace11x(targetProjectDir, true, false, noDockerClean);
       expect(dryNormal.found_targets).toContain(path.join('vibe-rescue', '.pytest_cache'));
       expect(dryNormal.found_targets).toContain('.ruff_cache');
       expect(dryNormal.found_targets).not.toContain(path.join('mobile-appium', 'coverage'));
       expect(dryNormal.preserved_reports).toContain(path.join('mobile-appium', 'coverage'));
       expect(dryNormal.preserved_reports).toContain('test-results');
 
-      const realReports = await cleanWorkspace11x(targetProjectDir, false, false, { includeReports: true });
+      const realReports = await cleanWorkspace11x(targetProjectDir, false, false, {
+        ...noDockerClean,
+        includeReports: true,
+      });
       expect(realReports.removed_targets).toContain(path.join('mobile-appium', 'coverage'));
       expect(realReports.removed_targets).toContain(path.join('vibe-rescue', '.pytest_cache'));
       expect(realReports.removed_targets).toContain('.ruff_cache');
@@ -1795,7 +1807,9 @@ describe('Tools and Resources Integration Suite', () => {
       const ws = fs.mkdtempSync(path.join(tmpDir, 'ws-sym-agents-'));
       fs.symlinkSync(outside, path.join(ws, '.agents'));
 
-      const res = await cleanWorkspace11x(ws, false, true);
+      const res = await cleanWorkspace11x(ws, false, true, {
+        dockerContainerCleaner: () => ({ found: [], removed: [] }),
+      });
       expect(res.found_targets).not.toContain('.agents/artifacts');
       expect(res.removed_targets).not.toContain('.agents/artifacts');
       expect(fs.existsSync(path.join(outside, 'artifacts', 'keep.txt'))).toBe(true);

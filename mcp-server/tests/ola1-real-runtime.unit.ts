@@ -198,7 +198,10 @@ describe('Ola 1 — Real runtime timeout, loopback HTTP, hardened Docker runners
 
   it('invokes real compiled CLI and real MCP JSON-RPC stdio protocol when dist/index.js is present', async () => {
     const distEntry = path.resolve(process.cwd(), 'dist', 'index.js');
-    if (!fs.existsSync(distEntry)) return;
+    expect(
+      fs.existsSync(distEntry),
+      `dist/index.js must exist (compiled by globalSetup or 'make build'): ${distEntry}`
+    ).toBe(true);
 
     const verOut = execFileSync(process.execPath, [distEntry, '--version'], { encoding: 'utf8' }).trim();
     expect(verOut).toMatch(/^\d+\.\d+\.\d+/);

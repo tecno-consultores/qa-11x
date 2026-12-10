@@ -193,8 +193,12 @@ export function executeInventoryMode(ctx: ModeExecutionContext): TmsSyncResult {
   };
 }
 
+function stripCdataBlocksForXxeScan(rawXml: string): string {
+  return rawXml.replace(/<!\[CDATA\[[\s\S]*?\]\]>/g, '');
+}
+
 function assertSafeXmlPayload(rawXml: string): void {
-  const upper = rawXml.toUpperCase();
+  const upper = stripCdataBlocksForXxeScan(rawXml).toUpperCase();
   if (upper.includes('<!DOCTYPE') || upper.includes('<!ENTITY')) {
     throw new TmsSecurityError(
       CODE_XXE_DETECTED,
@@ -203,27 +207,18 @@ function assertSafeXmlPayload(rawXml: string): void {
   }
 }
 
-function stripDelimitedSection(xml: string, openMarker: string, closeMarker: string): string {
-  let cursor = 0;
-  let output = '';
-  while (cursor < xml.length) {
-    const start = xml.indexOf(openMarker, cursor);
-    if (start === -1) {
-      return output + xml.slice(cursor);
-    }
-    output += xml.slice(cursor, start);
-    const end = xml.indexOf(closeMarker, start + openMarker.length);
-    if (end === -1) {
-      throw new TmsSecurityError(CODE_INVALID_INPUT, 'Contenido JUnit XML truncado o mal formado.');
-    }
-    cursor = end + closeMarker.length;
+function decodeNumericEntity(match: string, hex: string | undefined, dec: string | undefined): string {
+  const code = hex ? Number.parseInt(hex, 16) : Number.parseInt(dec ?? '', 10);
+  if (!Number.isInteger(code) || code <= 0 || code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff)) {
+    return match;
   }
-  return output;
+  return String.fromCodePoint(code);
 }
 
 function decodeXmlText(raw: string): string {
   const unwrapped = raw.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1');
   return unwrapped
+    .replace(/&#(?:x([0-9a-fA-F]{1,6})|(\d{1,7}));/g, decodeNumericEntity)
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"')
@@ -288,27 +283,44 @@ function findClosingTagAngleBracket(xml: string, startPos: number): number {
   return quote !== null ? firstQuotedAngle : -1;
 }
 
-function tokenizeXmlTags(cleanedXml: string): XmlTagToken[] {
+const SPECIAL_XML_DELIMITERS: ReadonlyArray<readonly [string, string, string]> = [
+  ['<![CDATA[', ']]>', 'Sección CDATA XML sin cierre detectada.'],
+  ['<!--', '-->', 'Contenido JUnit XML truncado o mal formado.'],
+  ['<?', '?>', 'Contenido JUnit XML truncado o mal formado.'],
+];
+
+function skipSpecialXmlConstruct(xml: string, openIdx: number): number | null {
+  for (const [openMarker, closeMarker, errMsg] of SPECIAL_XML_DELIMITERS) {
+    if (!xml.startsWith(openMarker, openIdx)) {
+      continue;
+    }
+    const endIdx = xml.indexOf(closeMarker, openIdx + openMarker.length);
+    if (endIdx === -1) {
+      throw new TmsSecurityError(CODE_INVALID_INPUT, errMsg);
+    }
+    return endIdx + closeMarker.length;
+  }
+  return null;
+}
+
+function tokenizeXmlTags(rawXml: string): XmlTagToken[] {
   const tokens: XmlTagToken[] = [];
   let cursor = 0;
-  while (cursor < cleanedXml.length) {
-    const openIdx = cleanedXml.indexOf('<', cursor);
+  while (cursor < rawXml.length) {
+    const openIdx = rawXml.indexOf('<', cursor);
     if (openIdx === -1) {
       break;
     }
-    if (cleanedXml.startsWith('<![CDATA[', openIdx)) {
-      const cdataEnd = cleanedXml.indexOf(']]>', openIdx + 9);
-      if (cdataEnd === -1) {
-        throw new TmsSecurityError(CODE_INVALID_INPUT, 'Sección CDATA XML sin cierre detectada.');
-      }
-      cursor = cdataEnd + 3;
+    const skippedTo = skipSpecialXmlConstruct(rawXml, openIdx);
+    if (skippedTo !== null) {
+      cursor = skippedTo;
       continue;
     }
-    const closeIdx = findClosingTagAngleBracket(cleanedXml, openIdx + 1);
+    const closeIdx = findClosingTagAngleBracket(rawXml, openIdx + 1);
     if (closeIdx === -1) {
       throw new TmsSecurityError(CODE_INVALID_INPUT, 'Etiqueta XML sin cierre detectada.');
     }
-    const token = parseXmlTagToken(cleanedXml.slice(openIdx + 1, closeIdx), openIdx, closeIdx);
+    const token = parseXmlTagToken(rawXml.slice(openIdx + 1, closeIdx), openIdx, closeIdx);
     if (token) {
       tokens.push(token);
     }
@@ -388,29 +400,28 @@ function applyTestCaseStart(state: JunitBuilderState, token: XmlTagToken): void 
 function applyOutcomeToken(
   state: JunitBuilderState,
   token: XmlTagToken,
-  cleanedXml: string,
+  rawXml: string,
   env: Readonly<Record<string, string | undefined>>
 ): void {
   if (!state.currentCase) {
     return;
   }
-  if (!token.isClosing && token.name === 'skipped') {
-    state.currentCase.status = 'skipped';
-    state.currentCase.detail = formatTruncatedDetail(token.attrs.message, '', env) || 'Skipped';
+  const isFailureTag = token.name === 'failure' || token.name === 'error';
+  if (!isFailureTag && token.name !== 'skipped') {
     return;
   }
-  if (token.isClosing && (token.name === 'failure' || token.name === 'error')) {
-    const inner = decodeXmlText(cleanedXml.slice(state.currentBodyStart, token.openPos));
+  if (token.isClosing) {
+    const inner = decodeXmlText(rawXml.slice(state.currentBodyStart, token.openPos));
+    const fallback = token.name === 'skipped' ? 'Skipped' : 'Failed';
     state.currentCase.detail =
-      formatTruncatedDetail(state.currentFailureMessage, inner, env) || 'Failed';
+      formatTruncatedDetail(state.currentFailureMessage, inner, env) || fallback;
     return;
   }
-  if (!token.isClosing && (token.name === 'failure' || token.name === 'error')) {
-    state.currentCase.status = 'failed';
-    state.currentBodyStart = token.endPos + 1;
-    state.currentFailureMessage = token.attrs.message?.trim() ?? '';
-    state.currentCase.detail = formatTruncatedDetail(state.currentFailureMessage, '', env) || 'Failed';
-  }
+  state.currentCase.status = token.name === 'skipped' ? 'skipped' : 'failed';
+  state.currentBodyStart = token.endPos + 1;
+  state.currentFailureMessage = token.attrs.message?.trim() ?? '';
+  const fallback = token.name === 'skipped' ? 'Skipped' : 'Failed';
+  state.currentCase.detail = formatTruncatedDetail(state.currentFailureMessage, '', env) || fallback;
 }
 
 function handleJunitToken(
@@ -458,9 +469,7 @@ export function parseJunitXmlReport(
   env: Readonly<Record<string, string | undefined>>
 ): ParsedJunitSummary {
   assertSafeXmlPayload(rawXml);
-  const noComments = stripDelimitedSection(rawXml, '<!--', '-->');
-  const cleaned = stripDelimitedSection(noComments, '<?', '?>');
-  const tokens = tokenizeXmlTags(cleaned);
+  const tokens = tokenizeXmlTags(rawXml);
   const state: JunitBuilderState = {
     currentCase: null,
     currentBodyStart: 0,
@@ -469,7 +478,7 @@ export function parseJunitXmlReport(
     sawSuiteOrCase: false,
   };
   for (const token of tokens) {
-    handleJunitToken(state, token, cleaned, env);
+    handleJunitToken(state, token, rawXml, env);
   }
   if (!state.sawSuiteOrCase) {
     throw new TmsSecurityError(CODE_INVALID_INPUT, 'El archivo XML no contiene nodos <testsuite> ni <testcase>.');

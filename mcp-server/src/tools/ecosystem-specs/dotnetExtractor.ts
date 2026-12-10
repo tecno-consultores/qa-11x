@@ -513,6 +513,16 @@ function recordDotnetEndpoint(
   });
 }
 
+function resolveDotnetCombinedRawPath(
+  rawTemplate: string,
+  classRouteResolved: string,
+  joinRoutePaths: DotnetProviderHelpers['joinRoutePaths']
+): string {
+  if (rawTemplate.startsWith('~/')) return rawTemplate.slice(1);
+  if (rawTemplate.startsWith('/')) return rawTemplate;
+  return joinRoutePaths(classRouteResolved, rawTemplate);
+}
+
 function emitControllerActionEndpoint(
   lines: readonly string[],
   sigIdx: number,
@@ -522,9 +532,11 @@ function emitControllerActionEndpoint(
   const parsedSig = parseControllerMethodSignature(lines, sigIdx, state.pending.producesModel);
   if (!parsedSig) return;
   const rawTemplate = state.pending.httpTemplate || state.pending.routeTemplate || '';
-  const combinedRawPath = rawTemplate.startsWith('/')
-    ? rawTemplate
-    : state.helpers.joinRoutePaths(state.classRouteResolved, rawTemplate);
+  const combinedRawPath = resolveDotnetCombinedRawPath(
+    rawTemplate,
+    state.classRouteResolved,
+    state.helpers.joinRoutePaths
+  );
   const combinedPath = combinedRawPath
     .replace(/\[controller\]/gi, state.ctrlToken)
     .replace(/\[action\]/gi, parsedSig.handlerName.toLowerCase());

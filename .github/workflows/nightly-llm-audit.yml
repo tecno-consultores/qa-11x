@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)
 #
-# Workflow nocturno y de PRs para contratos offline de IA/skills y auditoría live multi-modelo.
+# Workflow nocturno y manual para auditoría live multi-modelo y contratos IA (PRs cubiertos por qa-11x-ci.yml D12).
 
 name: QA 11X Nightly LLM & Skills Adherence Audit
 
@@ -9,22 +9,13 @@ on:
   schedule:
     - cron: '0 3 * * *'
   workflow_dispatch:
-  pull_request:
-    paths:
-      - 'tests/evals/**'
-      - 'ai-evals/**'
-      - '.agents/skills/**'
-      - 'AI_MASTER_PROMPT.md'
-      - 'AI_MASTER_PROMPT.es.md'
-      - 'Makefile'
-      - '.github/workflows/nightly-llm-audit.yml'
 
 permissions:
   contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name != 'schedule' }}
+  cancel-in-progress: false
 
 jobs:
   offline-ai-and-skills-contracts:

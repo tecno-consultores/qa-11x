@@ -102,12 +102,18 @@ When deploying cache, rate-limiting, idempotency locks (`idemp:{tenant_id}:{user
   ```
 
 ### KeyDB / Valkey ACL Hardening (`user default off`, OWASP ASVS 5.0)
-- For staging/production caches, mount a read-only `users.acl` (`0400`) disabling the anonymous `default` account and granting least-privilege prefixes to named service users:
+- **NEVER write `${ENV_VAR}` directly into a mounted `--aclfile`:** KeyDB/Redis does NOT interpolate environment variables inside ACL files, which would set literal strings like `${KEYDB_APP_PASSWORD}` as public passwords.
+- Render `users.acl.tmpl` at container boot via `envsubst` into an ephemeral `tmpfs` file (`chmod 0400 /tmp/keydb/users.acl`), or pre-hash secrets offline as `#<sha256>` (`printf '%s' "$SECRET" | sha256sum`):
   ```text
-  # users.acl (mounted :ro at /etc/keydb/users.acl with --aclfile /etc/keydb/users.acl)
+  # users.acl.tmpl -> render with envsubst to tmpfs /tmp/keydb/users.acl (0400), OR commit SHA-256 hashes (#<hex>)
   user default off
-  user app_worker on >${KEYDB_APP_PASSWORD} ~idemp:* ~session:* ~ws:* &ws:* +@read +@write +@pubsub -@admin -@dangerous
-  user healthcheck on >${KEYDB_HC_PASSWORD} -@all +ping
+  user app_worker on #<sha256_of_KEYDB_APP_PASSWORD> ~idemp:* ~session:* ~ws:* &ws:* +@read +@write +@pubsub -@admin -@dangerous
+  user healthcheck on #<sha256_of_KEYDB_HC_PASSWORD> -@all +ping
+  ```
+  ```sh
+  # Boot rendering alternative (non-root entrypoint with tmpfs /tmp/keydb):
+  # umask 0377 && envsubst '${KEYDB_APP_HASH} ${KEYDB_HC_HASH}' < /etc/keydb/users.acl.tmpl > /tmp/keydb/users.acl
+  # exec keydb-server --aclfile /tmp/keydb/users.acl --protected-mode yes
   ```
 
 ### OpenVEX Suppressions & SLSA / Cosign OIDC Provenance

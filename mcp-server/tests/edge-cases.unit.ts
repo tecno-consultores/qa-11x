@@ -52,6 +52,7 @@ describe('11X Comprehensive Branch and Edge-Case Coverage Suite', () => {
       fs.writeFileSync(targetFile, 'dummy-jar-content');
 
       const result = await cleanWorkspace11x(tempDir, false, true, {
+        dockerContainerCleaner: () => ({ found: [], removed: [] }),
         fallbackExecutor: (baseDir, targets) =>
           executeAlpineFallback(baseDir, targets, ((() => {
             if (fs.existsSync(targetFile)) fs.unlinkSync(targetFile);
@@ -121,6 +122,7 @@ describe('11X Comprehensive Branch and Edge-Case Coverage Suite', () => {
       process.env.PATH = '';
       try {
         const defaultFallbackRes = await cleanWorkspace11x(tempDir, false, false, {
+          dockerContainerCleaner: () => ({ found: [], removed: [] }),
           targetRemover: () => ({ removed: false }),
         });
         expect(defaultFallbackRes.docker_fallback_used).toBe(false);

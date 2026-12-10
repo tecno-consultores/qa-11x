@@ -2,12 +2,13 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)
 
-"""Auditoría para prevenir modelos ORM huérfanos sin migración de base de datos.
+"""Auditoría políglota de paridad entre modelos ORM y migraciones de base de datos.
 
-Inspecciona modelos SQLAlchemy en src/models/ (o models/) y modelos Django ORM
-(``models.Model``), valida que todas las tablas declaradas existan tras aplicar
-cronológicamente las migraciones Alembic (``upgrade``) o Django (``CreateModel``/
-``DeleteModel``) y que los revision IDs de Alembic no superen VARCHAR(32).
+Inspecciona modelos SQLAlchemy/Alembic, Django ORM, EF Core (.NET), JPA/Flyway-
+Liquibase (Java), Go sqlc/goose/migrate, Rust Diesel/SQLx, Prisma (Node/TS) y
+PHP Laravel/Doctrine, acumulando todos los stacks presentes y validando que todas
+las tablas declaradas existan tras aplicar cronológicamente sus migraciones (y que
+los revision IDs de Alembic no superen VARCHAR(32)).
 """
 
 from __future__ import annotations
@@ -234,8 +235,13 @@ def _unquote_ident(raw: str) -> str:
     return raw.strip().strip('"').strip("`")
 
 
+_SQL_GOOSE_DOWN_RE = re.compile(r"(?im)^[ \t]*--[ \t]*\+goose[ \t]+down\b")
+
+
 def _extract_sql_ops(sql: str) -> list[tuple[str, ...]]:
-    without_block = _SQL_BLOCK_COMMENT_RE.sub(" ", sql)
+    down_m = _SQL_GOOSE_DOWN_RE.search(sql)
+    up_only = sql[: down_m.start()] if down_m is not None else sql
+    without_block = _SQL_BLOCK_COMMENT_RE.sub(" ", up_only)
     cleaned = _SQL_LINE_COMMENT_RE.sub("", without_block)
     positioned: list[tuple[int, tuple[str, ...]]] = []
     for match in _SQL_DDL_RE.finditer(cleaned):
@@ -830,6 +836,13 @@ def _validate_django_orm_if_present(root: Path) -> int | None:
 
 _EF_DBSET_RE = re.compile(r"\bDbSet<\s*([A-Za-z_]\w*)\s*>\s+([A-Za-z_]\w*)")
 _EF_TABLE_ATTR_RE = re.compile(r'\[\s*Table\s*\(\s*"([^"]+)"')
+_EF_TABLE_CLASS_RE = re.compile(
+    r'\[\s*Table\s*\(\s*"([^"]+)".*?class\s+([A-Za-z_]\w*)',
+    re.DOTALL,
+)
+_EF_ENTITY_TO_TABLE_RE = re.compile(
+    r'\.Entity<\s*([A-Za-z_]\w*)\s*>[^;]{0,200}?\.ToTable\s*\(\s*"([^"]+)"'
+)
 _EF_TO_TABLE_RE = re.compile(r'\.ToTable\s*\(\s*"([^"]+)"')
 _EF_MIG_CREATE_RE = re.compile(
     r'\.CreateTable\s*\([^)]*?name\s*:\s*"([^"]+)"', re.DOTALL
@@ -884,49 +897,116 @@ def _collect_sql_migrated_tables(sql_files: list[Path]) -> set[str]:
     return tables
 
 
-def _extract_ef_migration_tables(content: str) -> set[str]:
-    mig: set[str] = set()
-    for m in _EF_MIG_CREATE_RE.finditer(content):
-        mig.add(m.group(1).lower())
-    for m in _EF_MIG_DROP_RE.finditer(content):
-        mig.discard(m.group(1).lower())
-    for m in _EF_MIG_RENAME_RE.finditer(content):
-        mig.discard(m.group(1).lower())
-        mig.add(m.group(2).lower())
-    return mig
+_EF_UP_METHOD_RE = re.compile(
+    r"\b(?:public|protected)\s+(?:override\s+)?void\s+Up\s*\([^)]{0,200}\)"
+)
+_PHP_UP_METHOD_RE = re.compile(r"\bfunction\s+up\s*\([^)]{0,200}\)", re.IGNORECASE)
 
 
-def _extract_ef_entity_tables(content: str) -> set[str]:
-    orm = {m.group(1).lower() for m in _EF_TABLE_ATTR_RE.finditer(content)}
-    orm.update(m.group(1).lower() for m in _EF_TO_TABLE_RE.finditer(content))
-    if not orm:
-        orm.update(m.group(2).lower() for m in _EF_DBSET_RE.finditer(content))
-    return orm
+def _skip_code_quote(text: str, start: int) -> int:
+    quote, idx = text[start], start + 1
+    while idx < len(text):
+        if text[idx] == "\\":
+            idx += 2
+            continue
+        if text[idx] == quote:
+            return idx + 1
+        idx += 1
+    return len(text)
 
 
-def _extract_ef_file_tables(content: str, is_mig: bool) -> tuple[set[str], set[str]]:
-    if is_mig:
-        return set(), _extract_ef_migration_tables(content)
-    return _extract_ef_entity_tables(content), set()
+def _extract_brace_block(text: str, open_idx: int) -> str:
+    depth, idx = 0, open_idx
+    while idx < len(text):
+        ch = text[idx]
+        if ch in {"'", '"'}:
+            idx = _skip_code_quote(text, idx)
+            continue
+        depth += (1 if ch == "{" else 0) - (1 if ch == "}" else 0)
+        if depth == 0:
+            return text[open_idx : idx + 1]
+        idx += 1
+    return text[open_idx:]
+
+
+def _scope_to_up_method(content: str, pattern: re.Pattern[str]) -> str:
+    m = pattern.search(content)
+    if m is None:
+        return content
+    open_idx = content.find("{", m.end())
+    return content if open_idx == -1 else _extract_brace_block(content, open_idx)
+
+
+def _apply_ef_migration_file(content: str, mig_tables: set[str]) -> None:
+    scoped = _scope_to_up_method(content, _EF_UP_METHOD_RE)
+    ops: list[tuple[int, tuple[str, ...]]] = [
+        (m.start(), ("create", m.group(1))) for m in _EF_MIG_CREATE_RE.finditer(scoped)
+    ]
+    ops.extend(
+        (m.start(), ("drop", m.group(1))) for m in _EF_MIG_DROP_RE.finditer(scoped)
+    )
+    ops.extend(
+        (m.start(), ("rename", m.group(1), m.group(2)))
+        for m in _EF_MIG_RENAME_RE.finditer(scoped)
+    )
+    ops.sort(key=lambda item: item[0])
+    _apply_sql_ops_to_set([op for _, op in ops], mig_tables)
+
+
+def _extract_ef_entity_maps(
+    non_mig_contents: list[str],
+) -> tuple[dict[str, str], set[str]]:
+    entity_map: dict[str, str] = {}
+    explicit: set[str] = set()
+    for content in non_mig_contents:
+        for m in _EF_TABLE_CLASS_RE.finditer(content):
+            entity_map[m.group(2)] = m.group(1).lower()
+            explicit.add(m.group(1).lower())
+        for m in _EF_ENTITY_TO_TABLE_RE.finditer(content):
+            entity_map[m.group(1)] = m.group(2).lower()
+            explicit.add(m.group(2).lower())
+        explicit.update(m.group(1).lower() for m in _EF_TABLE_ATTR_RE.finditer(content))
+        explicit.update(m.group(1).lower() for m in _EF_TO_TABLE_RE.finditer(content))
+    return entity_map, explicit
+
+
+def _collect_ef_orm_tables(non_mig_contents: list[str]) -> set[str]:
+    entity_map, orm_tables = _extract_ef_entity_maps(non_mig_contents)
+    for content in non_mig_contents:
+        for m in _EF_DBSET_RE.finditer(content):
+            orm_tables.add(entity_map.get(m.group(1), m.group(2).lower()))
+    return orm_tables
+
+
+def _split_ef_cs_files(cs_files: list[Path]) -> tuple[list[Path], list[str]]:
+    mig_files: list[Path] = []
+    non_mig_contents: list[str] = []
+    for fpath in cs_files:
+        if "migrations" in {p.lower() for p in fpath.parts}:
+            mig_files.append(fpath)
+        elif (raw := _read_text_safe(fpath)) is not None:
+            non_mig_contents.append(raw)
+    return mig_files, non_mig_contents
+
+
+def _collect_ef_migrated_tables(mig_files: list[Path]) -> set[str]:
+    mig_tables: set[str] = set()
+    for mpath in sorted(mig_files, key=lambda p: p.name):
+        raw = _read_text_safe(mpath)
+        if raw is not None:
+            _apply_ef_migration_file(raw, mig_tables)
+    return mig_tables
 
 
 def _collect_ef_core_parity(root: Path) -> tuple[str, set[str], set[str]] | None:
     cs_files = _iter_polyglot_files(root, (".cs",))
     if not cs_files:
         return None
-    orm_tables: set[str] = set()
-    mig_tables: set[str] = set()
-    for fpath in cs_files:
-        content = _read_text_safe(fpath)
-        if content is None:
-            continue
-        is_mig = "migrations" in {p.lower() for p in fpath.parts}
-        orm_part, mig_part = _extract_ef_file_tables(content, is_mig)
-        orm_tables.update(orm_part)
-        mig_tables.update(mig_part)
+    mig_files, non_mig_contents = _split_ef_cs_files(cs_files)
+    orm_tables = _collect_ef_orm_tables(non_mig_contents)
     if not orm_tables:
         return None
-    return "EF Core", orm_tables, mig_tables
+    return "EF Core", orm_tables, _collect_ef_migrated_tables(mig_files)
 
 
 def _extract_jpa_entity_table(content: str) -> str | None:
@@ -1012,8 +1092,27 @@ def _extract_sql_query_tables(query_files: list[Path]) -> set[str]:
     return referenced
 
 
+def _dir_has_go_marker(directory: Path) -> bool:
+    return (directory / "go.mod").is_file() or (directory / "sqlc.yaml").is_file()
+
+
+def _has_go_marker_dir(root: Path) -> bool:
+    if _dir_has_go_marker(root):
+        return True
+    try:
+        children = sorted(root.iterdir())
+    except OSError:
+        return False
+    return any(
+        child.is_dir()
+        and child.name not in CANONICAL_IGNORED_DIRS
+        and _dir_has_go_marker(child)
+        for child in children
+    )
+
+
 def _collect_go_sql_parity(root: Path) -> tuple[str, set[str], set[str]] | None:
-    if not ((root / "go.mod").is_file() or (root / "sqlc.yaml").is_file()):
+    if not _has_go_marker_dir(root):
         return None
     query_files = [
         p
@@ -1031,32 +1130,142 @@ def _collect_go_sql_parity(root: Path) -> tuple[str, set[str], set[str]] | None:
     return "Go sqlc/goose/migrate", referenced, _collect_sql_migrated_tables(mig_files)
 
 
+_PRISMA_MODEL_RE = re.compile(r"^\s*model\s+([A-Za-z_]\w*)\s*\{", re.MULTILINE)
+_PRISMA_MAP_RE = re.compile(r'@@map\(\s*"([^"]+)"\s*\)')
+_PHP_ELOQUENT_TABLE_RE = re.compile(r"\$table\s*=\s*['\"]([A-Za-z0-9_]+)['\"]")
+_PHP_DOCTRINE_TABLE_RE = re.compile(
+    r"ORM\\Table\s*\([^)]{0,160}?name\s*[:=]\s*['\"]([A-Za-z0-9_]+)['\"]"
+)
+_PHP_SCHEMA_CREATE_RE = re.compile(r"Schema::create\(\s*['\"]([A-Za-z0-9_]+)['\"]")
+_PHP_SCHEMA_DROP_RE = re.compile(
+    r"Schema::drop(?:IfExists)?\(\s*['\"]([A-Za-z0-9_]+)['\"]"
+)
+_PHP_SCHEMA_RENAME_RE = re.compile(
+    r"Schema::rename\(\s*['\"]([A-Za-z0-9_]+)['\"]\s*,\s*['\"]([A-Za-z0-9_]+)['\"]"
+)
+
+
+def _extract_prisma_schema_tables(raw: str) -> set[str]:
+    tables: set[str] = set()
+    matches = list(_PRISMA_MODEL_RE.finditer(raw))
+    for idx, cur in enumerate(matches):
+        end = matches[idx + 1].start() if idx + 1 < len(matches) else len(raw)
+        map_m = _PRISMA_MAP_RE.search(raw[cur.start() : end])
+        tables.add((map_m.group(1) if map_m else cur.group(1)).lower())
+    return tables
+
+
+def _collect_prisma_parity(root: Path) -> tuple[str, set[str], set[str]] | None:
+    schema_files = [
+        p for p in _iter_polyglot_files(root, (".prisma",)) if p.name == "schema.prisma"
+    ]
+    if not schema_files:
+        return None
+    orm_tables: set[str] = set()
+    for sf in schema_files:
+        raw = _read_text_safe(sf)
+        if raw is not None:
+            orm_tables.update(_extract_prisma_schema_tables(raw))
+    if not orm_tables:
+        return None
+    mig_files = [
+        p
+        for p in _iter_polyglot_files(root, (".sql",))
+        if "/prisma/migrations/" in f"/{p.as_posix().lower()}"
+        and p.name == "migration.sql"
+    ]
+    return "Prisma", orm_tables, _collect_sql_migrated_tables(mig_files)
+
+
+def _apply_php_migration_ops(raw: str, mig_tables: set[str]) -> None:
+    scoped = _scope_to_up_method(raw, _PHP_UP_METHOD_RE)
+    ops: list[tuple[int, tuple[str, ...]]] = [
+        (m.start(), ("create", m.group(1)))
+        for m in _PHP_SCHEMA_CREATE_RE.finditer(scoped)
+    ]
+    ops.extend(
+        (m.start(), ("drop", m.group(1))) for m in _PHP_SCHEMA_DROP_RE.finditer(scoped)
+    )
+    ops.extend(
+        (m.start(), ("rename", m.group(1), m.group(2)))
+        for m in _PHP_SCHEMA_RENAME_RE.finditer(scoped)
+    )
+    ops.sort(key=lambda item: item[0])
+    _apply_sql_ops_to_set([op for _, op in ops], mig_tables)
+    _apply_sql_ops_to_set(_extract_sql_ops(scoped), mig_tables)
+
+
+def _extract_php_file_orm_tables(raw: str) -> set[str]:
+    found = {m.group(1).lower() for m in _PHP_ELOQUENT_TABLE_RE.finditer(raw)}
+    found.update(m.group(1).lower() for m in _PHP_DOCTRINE_TABLE_RE.finditer(raw))
+    return found
+
+
+def _split_php_orm_and_migrations(
+    php_files: list[Path],
+) -> tuple[set[str], list[Path]]:
+    orm_tables: set[str] = set()
+    mig_files: list[Path] = []
+    for fpath in php_files:
+        if "/migrations/" in f"/{fpath.as_posix().lower()}":
+            mig_files.append(fpath)
+        elif (raw := _read_text_safe(fpath)) is not None:
+            orm_tables.update(_extract_php_file_orm_tables(raw))
+    return orm_tables, mig_files
+
+
+def _collect_php_migrated_tables(mig_files: list[Path]) -> set[str]:
+    mig_tables: set[str] = set()
+    for mf in sorted(mig_files, key=lambda p: p.name):
+        raw = _read_text_safe(mf)
+        if raw is not None:
+            _apply_php_migration_ops(raw, mig_tables)
+    return mig_tables
+
+
+def _collect_php_orm_parity(root: Path) -> tuple[str, set[str], set[str]] | None:
+    php_files = _iter_polyglot_files(root, (".php",))
+    if not php_files:
+        return None
+    orm_tables, mig_files = _split_php_orm_and_migrations(php_files)
+    if not orm_tables:
+        return None
+    return "PHP Laravel/Doctrine", orm_tables, _collect_php_migrated_tables(mig_files)
+
+
+def _report_single_polyglot_outcome(
+    label: str, orm_tables: set[str], mig_tables: set[str]
+) -> bool:
+    missing = orm_tables - mig_tables
+    if missing:
+        print(
+            f"❌ ERROR: Se detectaron modelos {label} huérfanos sin migración: "
+            f"{', '.join(sorted(missing))}"
+        )
+        return False
+    print(
+        f"✔ [ORM Parity] {len(orm_tables)} tablas {label} "
+        f"({', '.join(sorted(orm_tables))}) sincronizadas."
+    )
+    return True
+
+
 def _try_polyglot_orm_validation(root: Path | None) -> int | None:
     if root is None:
         return None
-    for collector in (
+    collectors = (
         _collect_ef_core_parity,
         _collect_jpa_parity,
         _collect_go_sql_parity,
         _collect_rust_diesel_parity,
-    ):
-        outcome = collector(root)
-        if outcome is None:
-            continue
-        label, orm_tables, mig_tables = outcome
-        missing = orm_tables - mig_tables
-        if missing:
-            print(
-                f"❌ ERROR: Se detectaron modelos {label} huérfanos sin migración: "
-                f"{', '.join(sorted(missing))}"
-            )
-            return 1
-        print(
-            f"✔ [ORM Parity] {len(orm_tables)} tablas {label} "
-            f"({', '.join(sorted(orm_tables))}) sincronizadas."
-        )
-        return 0
-    return None
+        _collect_prisma_parity,
+        _collect_php_orm_parity,
+    )
+    outcomes = [res for col in collectors if (res := col(root)) is not None]
+    if not outcomes:
+        return None
+    ok_list = [_report_single_polyglot_outcome(*item) for item in outcomes]
+    return 0 if all(ok_list) else 1
 
 
 def _try_django_orm_validation(root: Path | None) -> int | None:
@@ -1064,9 +1273,10 @@ def _try_django_orm_validation(root: Path | None) -> int | None:
         return None
     try:
         django_rc = _validate_django_orm_if_present(root)
-        if django_rc is not None:
-            return django_rc
-        return _try_polyglot_orm_validation(root)
+        poly_rc = _try_polyglot_orm_validation(root)
+        if django_rc is None and poly_rc is None:
+            return None
+        return 1 if (django_rc == 1 or poly_rc == 1) else 0
     except ValueError as exc:
         print(f"❌ ERROR: {exc}")
         return 1
@@ -1083,21 +1293,22 @@ def _run_orm_vs_migrations(
     except ValueError as exc:
         print(f"❌ ERROR: {exc}")
         return 1
+    extra_rc = _try_django_orm_validation(root)
     if not orm_tables:
-        django_rc = _try_django_orm_validation(root)
-        if django_rc is not None:
-            return django_rc
+        if extra_rc is not None:
+            return extra_rc
         print("⚠️ SKIPPED [ORM Parity]: 0 modelos con __tablename__ detectados.")
         return exit_skipped_code
     try:
-        return _validate_orm_migrations(orm_tables, migrations_dir)
+        sqla_rc = _validate_orm_migrations(orm_tables, migrations_dir)
     except ValueError as exc:
         print(f"❌ ERROR: {exc}")
         return 1
+    return 1 if (sqla_rc == 1 or extra_rc == 1) else 0
 
 
 def main(target_root: Path | None = None, exit_skipped_code: int = 0) -> int:
-    root = REPO_ROOT if target_root is None else target_root
+    root = REPO_ROOT if target_root is None else target_root.resolve()
     backend_dir = _resolve_backend_dir(root)
     migrations_dir = _resolve_migrations_dir(backend_dir, root)
 

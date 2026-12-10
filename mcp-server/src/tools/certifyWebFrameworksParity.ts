@@ -16,7 +16,8 @@ const HTTP_VERBS_SET = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']);
 const NODE_SOURCE_EXTS = ['.ts', '.tsx', '.js', '.jsx', '.mts', '.mjs'] as const;
 const NUXT_CONFIG_FILES = ['nuxt.config.ts', 'nuxt.config.js', 'nuxt.config.mjs'] as const;
 const FLASK_CONVERTER_RE = /<([A-Za-z0-9_:]+)>/g;
-const FLASK_MARKER_TOKENS = ['from flask', 'import flask', 'Blueprint(', 'Flask(', '.route(', '.add_url_rule('] as const;
+const FLASK_MARKER_TOKENS = ['from flask', 'import flask', 'Blueprint(', 'Flask(', '.add_url_rule('] as const;
+const FASTAPI_MARKER_TOKENS = ['from fastapi', 'import fastapi', 'FastAPI(', 'APIRouter('] as const;
 const KOA_HONO_MARKER_TOKENS = [
   'new Router(',
   'new KoaRouter(',
@@ -24,7 +25,7 @@ const KOA_HONO_MARKER_TOKENS = [
   '.basePath(',
   '.openapi(',
 ] as const;
-const HONO_STRING_ROUTE_RE = /\.route\(\s*['"`]/;
+const HONO_STRING_ROUTE_RE = /\.route\(\s*['"`][^'"`\r\n]+['"`]\s*,/;
 const PY_BLUEPRINT_ASSIGN_RE = /\b([A-Za-z_]\w*)\s*=\s*(?:flask\.)?Blueprint\(/g;
 const PY_URL_PREFIX_KW_RE = /\burl_prefix\s*=\s*['"]([^'"]+)['"]/;
 const PY_REGISTER_BP_RE = /\bregister_blueprint\(/g;
@@ -79,8 +80,9 @@ export function isNuxtLayoutVueFile(filePath: string): boolean {
 }
 
 export function isKoaOrHonoPrefixedCode(code: string): boolean {
+  const cleaned = stripJsCommentsPreserveLines(code);
   return (
-    KOA_HONO_MARKER_TOKENS.some((tok) => code.includes(tok)) || HONO_STRING_ROUTE_RE.test(code)
+    KOA_HONO_MARKER_TOKENS.some((tok) => cleaned.includes(tok)) || HONO_STRING_ROUTE_RE.test(cleaned)
   );
 }
 
@@ -101,7 +103,14 @@ export function normalizeFlaskRoutePath(rawPath: string): string {
 }
 
 export function isFlaskPythonCode(code: string): boolean {
-  return FLASK_MARKER_TOKENS.some((tok) => code.includes(tok));
+  const cleaned = stripPythonCommentsKeepLines(code);
+  if (FLASK_MARKER_TOKENS.some((tok) => cleaned.includes(tok))) {
+    return true;
+  }
+  if (FASTAPI_MARKER_TOKENS.some((tok) => cleaned.includes(tok))) {
+    return false;
+  }
+  return false;
 }
 
 export function findMatchingDelimEnd(
@@ -545,35 +554,57 @@ function collectHonoCreateRouteDefs(cleaned: string): Map<string, readonly [stri
   return defs;
 }
 
-function extractHonoOpenApiRoutes(
-  rawCode: string,
-  cleaned: string,
-  relFile: string,
-  prefs: ReadonlyMap<string, string>
-): CertifyBackendRoute[] {
-  const defs = collectHonoCreateRouteDefs(cleaned);
+interface HonoOpenApiExtractInput {
+  readonly rawCode: string;
+  readonly cleaned: string;
+  readonly relFile: string;
+  readonly prefs: ReadonlyMap<string, string>;
+  readonly outerPrefix: string;
+}
+
+function resolveHonoOpenApiPrefix(
+  recv: string,
+  prefs: ReadonlyMap<string, string>,
+  outerPrefix: string
+): string {
+  const fallback = recv !== 'app' && recv !== 'server' ? outerPrefix : '';
+  return prefs.get(recv) ?? fallback;
+}
+
+function extractHonoOpenApiRoutes(input: HonoOpenApiExtractInput): CertifyBackendRoute[] {
+  const defs = collectHonoCreateRouteDefs(input.cleaned);
   const routes: CertifyBackendRoute[] = [];
   HONO_OPENAPI_CALL_RE.lastIndex = 0;
   let m: RegExpExecArray | null;
-  while ((m = HONO_OPENAPI_CALL_RE.exec(cleaned)) !== null) {
+  while ((m = HONO_OPENAPI_CALL_RE.exec(input.cleaned)) !== null) {
     const recv = pickAt(m, 1);
-    const pref = prefs.get(recv) ?? '';
-    const tail = cleaned.slice(m.index + m[0].length, m.index + m[0].length + 400);
-    const ignored = hasParityIgnoreNearIndex(rawCode, m.index);
+    const pref = resolveHonoOpenApiPrefix(recv, input.prefs, input.outerPrefix);
+    const tail = input.cleaned.slice(m.index + m[0].length, m.index + m[0].length + 400);
+    const ignored = hasParityIgnoreNearIndex(input.rawCode, m.index);
     if (tail.trimStart().startsWith('createRoute')) {
       const openBrace = tail.indexOf('{');
       const body = openBrace >= 0 ? tail.slice(openBrace, findMatchingDelimEnd(tail, openBrace, '{', '}') + 1) : '';
       const mm = OBJ_METHOD_RE.exec(body);
       const pm = OBJ_PATH_RE.exec(body);
       if (mm?.[1] && pm?.[1]) {
-        routes.push({ verb: mm[1].toUpperCase(), path: joinUrlPaths(pref, pm[1]), relFile, ignoredInParity: ignored });
+        routes.push({
+          verb: mm[1].toUpperCase(),
+          path: joinUrlPaths(pref, pm[1]),
+          relFile: input.relFile,
+          ignoredInParity: ignored,
+        });
       }
       continue;
     }
     const idM = /^\s*([A-Za-z_$][\w$]*)/.exec(tail);
     const def = idM?.[1] ? defs.get(idM[1]) : undefined;
     if (def) {
-      routes.push({ verb: def[0], path: joinUrlPaths(pref, def[1]), relFile, ignoredInParity: ignored });
+      routes.push({
+        verb: def[0],
+        path: joinUrlPaths(pref, def[1]),
+        relFile: input.relFile,
+        ignoredInParity: ignored,
+      });
     }
   }
   return routes;
@@ -619,19 +650,43 @@ function pushKoaHonoLineRoutes(
   }
 }
 
+const BARE_CHAIN_RECV_RE = /^([a-z_$][\w$]*)$/i;
+const CHAIN_CONTINUATION_RE = /^\.(?:get|post|put|patch|delete|basePath)\(/i;
+
+function resolveChainStartReceiver(line: string, nextTrimmed: string): string | null {
+  const direct = RECEIVER_VERB_RE.exec(line) ?? INLINE_BASEPATH_RECV_RE.exec(line);
+  if (direct?.[1]) return direct[1];
+  const bare = BARE_CHAIN_RECV_RE.exec(line.trim());
+  if (bare?.[1] && CHAIN_CONTINUATION_RE.test(nextTrimmed)) {
+    return bare[1];
+  }
+  return null;
+}
+
 function extractKoaHonoChainedRoutes(input: KoaHonoChainInput): CertifyBackendRoute[] {
   const routes: CertifyBackendRoute[] = [];
   const lines = input.cleaned.split(/\r?\n/);
   const rawLines = input.rawCode.split(/\r?\n/);
   let charOffset = 0;
+  let activePref: string | null = null;
   for (let i = 0; i < lines.length; i += 1) {
     const line = pickAt(lines, i);
-    const first = RECEIVER_VERB_RE.exec(line) ?? INLINE_BASEPATH_RECV_RE.exec(line);
-    if (first?.[1]) {
-      const pref = resolveLineKoaHonoPrefix(first[1], line, input.prefs, input.outerPrefix);
+    const trimmed = line.trim();
+    const nextTrimmed = (lines[i + 1] ?? '').trim();
+    const startRecv = resolveChainStartReceiver(line, nextTrimmed);
+    if (startRecv) {
+      activePref = resolveLineKoaHonoPrefix(startRecv, line, input.prefs, input.outerPrefix);
       const ignored = hasParityIgnoreNearIndex(input.rawCode, charOffset);
-      pushKoaHonoLineRoutes(routes, line, pref, { relFile: input.relFile, ignored });
+      pushKoaHonoLineRoutes(routes, line, activePref, { relFile: input.relFile, ignored });
+    } else if (activePref !== null && trimmed.startsWith('.')) {
+      const bpM = /\.basePath\(\s*['"`]([^'"`\r\n]+)['"`]\s*\)/.exec(trimmed);
+      if (bpM?.[1]) activePref = joinUrlPaths(activePref, bpM[1]);
+      const ignored = hasParityIgnoreNearIndex(input.rawCode, charOffset);
+      pushKoaHonoLineRoutes(routes, line, activePref, { relFile: input.relFile, ignored });
+    } else if (trimmed) {
+      activePref = null;
     }
+    if (trimmed.endsWith(';')) activePref = null;
     charOffset += pickAt(rawLines, i).length + 1;
   }
   return routes;
@@ -721,7 +776,15 @@ export function extractKoaHonoRoutesFromFiles(
       prefs.set(sym, joinUrlPaths(mPref, prefs.get(sym) ?? ''));
     }
     const outerPrefix = fileMounts.get(item.relFile) ?? '';
-    routes.push(...extractHonoOpenApiRoutes(item.rawCode, item.cleaned, item.relFile, prefs));
+    routes.push(
+      ...extractHonoOpenApiRoutes({
+        rawCode: item.rawCode,
+        cleaned: item.cleaned,
+        relFile: item.relFile,
+        prefs,
+        outerPrefix,
+      })
+    );
     routes.push(
       ...extractKoaHonoChainedRoutes({
         rawCode: item.rawCode,

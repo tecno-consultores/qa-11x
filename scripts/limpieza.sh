@@ -4,8 +4,9 @@
 # Propósito: Script universal de limpieza y saneamiento de espacio de trabajo (Estándar QA 11X)
 # Erradica restos de pruebas, basura de SO/editores y bloqueos de permisos Docker (UID 0 / 10001) sin sudo.
 
-LC_ALL=C
-set -euo pipefail
+export LC_ALL=C
+set -Eeuo pipefail
+shopt -s inherit_errexit
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
@@ -72,7 +73,27 @@ clean_scope_dir() {
     "${dir}/.vite" "${dir}/.vite-ssg-temp" "${dir}/.parcel-cache" "${dir}/storybook-static" \
     "${dir}/.nyc_output" "${dir}/.stryker-tmp" "${dir}/.clinic" \
     "${dir}/playwright/.cache" "${dir}/.lighthouseci" "${dir}/.lhcache" \
-    "${dir}/.eslintcache" "${dir}/.stylelintcache" 2>/dev/null || true
+    "${dir}/.eslintcache" "${dir}/.stylelintcache" \
+    "${dir}/.dart_tool" "${dir}/.pub-cache" "${dir}/.gradle" \
+    "${dir}/obj" "${dir}/StrykerOutput" "${dir}/mutants.out" \
+    "${dir}/.gocache" "${dir}/.golangci-cache" 2>/dev/null || true
+
+  if [ -n "${dir}" ] && [ -d "${dir}/bin" ] && [ ! -L "${dir}/bin" ]; then
+    if [ -d "${dir}/obj" ] || compgen -G "${dir}/*.csproj" >/dev/null 2>&1 || compgen -G "${dir}/*.sln" >/dev/null 2>&1; then
+      rm -rf "${dir:?}/bin" 2>/dev/null || true
+    fi
+  fi
+
+  if [ -d "${dir}/target" ] && [ ! -L "${dir}/target" ]; then
+    find "${dir}/target" -mindepth 1 -maxdepth 1 \
+      ! -name 'site' ! -name 'pit-reports' ! -name 'karate-reports' \
+      -exec rm -rf {} + 2>/dev/null || true
+    if [ -d "${dir}/target/site" ] && [ ! -L "${dir}/target/site" ]; then
+      find "${dir}/target/site" -mindepth 1 -maxdepth 1 ! -name 'jacoco' -exec rm -rf {} + 2>/dev/null || true
+      rmdir "${dir}/target/site" 2>/dev/null || true
+    fi
+    rmdir "${dir}/target" 2>/dev/null || true
+  fi
 
   # Nivel 2: logs y reportes legibles por humanos (preservados por defecto; solo con --include-reports o --deep)
   if [ "${INCLUDE_REPORTS}" = true ]; then
@@ -95,6 +116,7 @@ clean_scope_dir() {
     rm -rf \
       "${dir}/htmlcov" "${dir}/coverage_report" "${dir}/coverage" \
       "${dir}/target" "${dir}/test/target" \
+      "${dir}/TestResults" "${dir}/build/reports" "${dir}/mutation-report" \
       "${dir}/allure-results" "${dir}/allure-report" "${dir}/.allure" \
       "${dir}/.agents/artifacts" "${dir}/test-results" "${dir}/playwright-report" "${dir}/blob-report" \
       "${dir}/cypress/videos" "${dir}/cypress/screenshots" "${dir}/nginx-logs" "${dir}/reports" \
@@ -207,7 +229,7 @@ rm -rf \
 rm -f ./ACTIVE_TASK.md 2>/dev/null || true
 clean_scope_dir "." "false"
 
-for sub in backend frontend fastapi vue3 react-frontend node-backend python php bash-scripts ai-evals mobile-appium vibe-rescue mcp-server mcp-server/example mcp-server/example/backend mcp-server/example/frontend; do
+for sub in backend frontend fastapi vue3 react-frontend node-backend python php bash-scripts ai-evals mobile-appium vibe-rescue dotnet java go flutter rust mcp-server mcp-server/example mcp-server/example/backend mcp-server/example/frontend; do
   if [ -d "${sub}" ]; then
     if [ "${sub}" = "mcp-server" ]; then
       clean_scope_dir "${sub}" "true"
@@ -242,14 +264,17 @@ find . \
   -name "*.py[cod]" -o -name "*\$py.class" -o \
   -name ".DS_Store" -o -name "._*" -o -name "Thumbs.db" -o -name "ehthumbs.db" -o -name "Desktop.ini" -o \
   -name "*.swp" -o -name "*.swo" -o -name "*.swn" -o -name "*~" -o -name ".#*" -o -name "#*#" -o \
-  -name "*.orig" -o -name "*.rej" -o -name "*.bak" \
+  -name "*.orig" -o -name "*.rej" \
   \) -exec rm -f {} + 2>/dev/null || true
 
 # 5. Fallback con contenedor efímero Alpine para archivos creados por UID 0 (root) o UID 10001 (base-node-ionic) y normalización UID:GID
 CURRENT_UID="$(id -u)"
 CURRENT_GID="$(id -g)"
 if command -v docker >/dev/null 2>&1; then
-  docker run --rm --network none --restart=no --security-opt=no-new-privileges:true -v "${REPO_ROOT}:/workspace" alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab sh -c '
+  docker run --rm --network none --restart=no --security-opt=no-new-privileges:true \
+    --cap-drop=ALL --cap-add=CHOWN --cap-add=FOWNER --cap-add=DAC_OVERRIDE \
+    --cpus=1.0 --memory=256m --pids-limit=64 \
+    -v "${REPO_ROOT}:/workspace" alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab sh -c '
     rm -rf /workspace/.coverage /workspace/.coverage.* /workspace/.pnpm-store /workspace/.turbo \
            /workspace/*/.pnpm-store /workspace/*/.turbo /workspace/mcp-server/example/.pnpm-store \
            /workspace/mobile-appium/.pnpm-store \
@@ -272,10 +297,24 @@ if command -v docker >/dev/null 2>&1; then
            /workspace/node-backend/.clinic \
            /workspace/python/.pytest_cache /workspace/python/.mypy_cache /workspace/python/.ruff_cache \
            /workspace/php/.phpunit.cache /workspace/php/.psalm \
-           /workspace/bash-scripts/.bats-battery 2>/dev/null || true
+           /workspace/bash-scripts/.bats-battery \
+           /workspace/dotnet/obj /workspace/dotnet/StrykerOutput /workspace/java/.gradle \
+           /workspace/go/.gocache /workspace/go/.golangci-cache \
+           /workspace/flutter/.dart_tool /workspace/flutter/.pub-cache \
+           /workspace/rust/mutants.out 2>/dev/null || true
+    for tdir in /workspace/target /workspace/java/target /workspace/rust/target; do
+      if [ -d "${tdir}" ] && [ ! -L "${tdir}" ]; then
+        find "${tdir}" -mindepth 1 -maxdepth 1 ! -name "site" ! -name "pit-reports" ! -name "karate-reports" -exec rm -rf {} + 2>/dev/null || true
+        if [ -d "${tdir}/site" ] && [ ! -L "${tdir}/site" ]; then
+          find "${tdir}/site" -mindepth 1 -maxdepth 1 ! -name "jacoco" -exec rm -rf {} + 2>/dev/null || true
+          rmdir "${tdir}/site" 2>/dev/null || true
+        fi
+        rmdir "${tdir}" 2>/dev/null || true
+      fi
+    done
     if [ "$3" = "true" ]; then
       rm -rf /workspace/htmlcov /workspace/coverage_report /workspace/coverage \
-             /workspace/target /workspace/test/target \
+             /workspace/target /workspace/test/target /workspace/TestResults /workspace/build/reports /workspace/mutation-report \
              /workspace/allure-results /workspace/allure-report /workspace/.allure \
              /workspace/.agents/artifacts /workspace/*/.agents/artifacts \
              /workspace/reports /workspace/*/reports \
@@ -285,7 +324,10 @@ if command -v docker >/dev/null 2>&1; then
              /workspace/backend/htmlcov /workspace/frontend/coverage /workspace/fastapi/htmlcov \
              /workspace/vue3/coverage /workspace/react-frontend/coverage /workspace/node-backend/coverage \
              /workspace/python/htmlcov /workspace/php/htmlcov /workspace/php/target /workspace/php/test/target \
-             /workspace/bash-scripts/coverage_report /workspace/bash-scripts/target /workspace/bash-scripts/test/target 2>/dev/null || true
+             /workspace/bash-scripts/coverage_report /workspace/bash-scripts/target /workspace/bash-scripts/test/target \
+             /workspace/dotnet/TestResults /workspace/dotnet/target /workspace/java/target /workspace/java/build/reports \
+             /workspace/go/coverage /workspace/go/target /workspace/flutter/coverage /workspace/flutter/mutation-report \
+             /workspace/rust/coverage /workspace/rust/target 2>/dev/null || true
     fi
     if [ "$4" = "true" ]; then
       rm -rf /workspace/prometheus_data /workspace/*/prometheus_data \
@@ -293,7 +335,7 @@ if command -v docker >/dev/null 2>&1; then
              /workspace/node-backend/dist /workspace/python/dist 2>/dev/null || true
     fi
     find /workspace \( -name ".git" -o -name "node_modules" \) -prune -o -type d \( -name "__pycache__" -o -name "*.egg-info" \) -prune -exec rm -rf {} + 2>/dev/null || true
-    find /workspace \( -name ".git" -o -name "node_modules" \) -prune -o -type f \( -name "*.py[cod]" -o -name ".DS_Store" -o -name "Thumbs.db" -o -name "*.swp" -o -name "*.swo" -o -name "*~" -o -name "*.orig" -o -name "*.rej" -o -name "*.bak" \) -exec rm -f {} + 2>/dev/null || true
+    find /workspace \( -name ".git" -o -name "node_modules" \) -prune -o -type f \( -name "*.py[cod]" -o -name ".DS_Store" -o -name "Thumbs.db" -o -name "*.swp" -o -name "*.swo" -o -name "*~" -o -name "*.orig" -o -name "*.rej" \) -exec rm -f {} + 2>/dev/null || true
     chown -hR "$1:$2" /workspace/src /workspace/tests /workspace/test /workspace/scripts /workspace/docs /workspace/mcp-server /workspace/.agents /workspace/graphify-out /workspace/*/graphify-out 2>/dev/null || true
     find /workspace \( -name ".git" -o -name "node_modules" \) -prune -o \( -user 0 -o -user 10001 \) -exec chown -h "$1:$2" {} + 2>/dev/null || true
   ' _ "${CURRENT_UID}" "${CURRENT_GID}" "${INCLUDE_REPORTS}" "${DEEP_CLEAN}" >/dev/null 2>&1 || true
@@ -309,6 +351,11 @@ if [ "${DEEP_CLEAN}" = true ]; then
     \( -name ".git" -o -name "node_modules" -o -name ".venv" -o -name "venv" -o -name "vendor" \) -prune \
     -o -type f \( -name "*.11x-backup" -o -name "*.11x-incoming" \) \
     -exec rm -f {} + 2>/dev/null || true
+  for bak_dir in .agents scripts ./*/.agents; do
+    if [ -d "${bak_dir}" ] && [ ! -L "${bak_dir}" ]; then
+      find "${bak_dir}" -type f -name "*.bak" -exec rm -f {} + 2>/dev/null || true
+    fi
+  done
 fi
 
 if [ "${DOCKER_PRUNE}" = true ] && [ "${PRUNE_YES}" = true ] && command -v docker >/dev/null 2>&1; then

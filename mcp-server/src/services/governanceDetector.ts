@@ -399,7 +399,12 @@ function listSortedFilesBySuffix(dirPath: string, suffix: string): string[] {
   }
 }
 
-function findExistingCalmRelPath(projectPath: string, files: readonly string[]): string | null {
+export const ADR_SEARCH_DIRS = ['docs/adr', 'docs/adrs', 'adr'] as const;
+
+export function findExistingCalmRelPath(
+  projectPath: string,
+  files: readonly string[] = []
+): string | null {
   if (fs.existsSync(path.join(projectPath, 'architecture', 'qa-11x.calm.json'))) {
     return 'architecture/qa-11x.calm.json';
   }
@@ -416,12 +421,17 @@ function findExistingCalmRelPath(projectPath: string, files: readonly string[]):
   return hit ? `architecture/${hit}` : null;
 }
 
-function findExistingAdrRelPath(projectPath: string): string | null {
-  const mdFile = listSortedFilesBySuffix(path.join(projectPath, 'docs', 'adr'), '.md')[0];
-  return mdFile ? `docs/adr/${mdFile}` : null;
+export function findExistingAdrRelPath(projectPath: string): string | null {
+  for (const dir of ADR_SEARCH_DIRS) {
+    const mdFile = listSortedFilesBySuffix(path.join(projectPath, dir), '.md')[0];
+    if (mdFile) {
+      return `${dir}/${mdFile}`;
+    }
+  }
+  return null;
 }
 
-function findExistingCodeownersRelPath(projectPath: string): string | null {
+export function findExistingCodeownersRelPath(projectPath: string): string | null {
   for (const rel of CODEOWNERS_CANDIDATES) {
     if (fs.existsSync(path.join(projectPath, rel))) {
       return rel;

@@ -1629,9 +1629,9 @@ Feature: Validación BDD de Contratos y Comportamiento del MCP Server y CLI (@si
     * def publicarMcp46 = karate.readAsString(repoRoot + '/scripts/publicar-mcp.sh')
     * assert publicarMcp46.contains('ensure_fresh_dist_before_pack')
 
-    * def liveMcpTest46 = karate.readAsString(mcpRoot + '/tests/live-mcp-protocol.test.ts')
-    * assert liveMcpTest46.contains('getLatestTsMtimeMs')
-    * assert liveMcpTest46.contains('mtimeMs')
+    * def globalSetup46 = karate.readAsString(mcpRoot + '/tests/globalSetup.ts')
+    * assert globalSetup46.contains('getLatestTsMtimeMs')
+    * assert globalSetup46.contains('mtimeMs')
 
   Scenario: 47. Contratos Fase 9 (F9.1, F9.9) — Separación resources/list (11) vs resources/templates/list (2), ESLint 9 Flat Config, tsconfig.typecheck y Vite 6 / vue-tsc
     * def repoFsRoot47 = Files.exists(Paths.get('/repo/manifest.json')) ? '/repo' : '..'
@@ -2269,8 +2269,10 @@ Feature: Validación BDD de Contratos y Comportamiento del MCP Server y CLI (@si
 
   Scenario: 67. Hito 39 (Zero-New-Image) — NestJS, Koa, Hono HTTP/OpenAPI, Nuxt 3-4 / Nitro Parity, .nuxt Hygiene y SSR Hydration
     * def inspectSrc67 = karate.readAsString(mcpRoot + '/src/tools/inspect-project.ts')
-    * assert inspectSrc67.contains("'koa'")
-    * assert inspectSrc67.contains("'hono'")
+    * def stackMarkers67 = karate.readAsString(mcpRoot + '/src/utils/stackDetectionMarkers.ts')
+    * assert inspectSrc67.contains('CANONICAL_NODE_BACKEND_DEPS')
+    * assert stackMarkers67.contains("'koa'")
+    * assert stackMarkers67.contains("'hono'")
     * assert inspectSrc67.contains('nuxt.config.ts')
     * def ignoredSrc67 = karate.readAsString(mcpRoot + '/src/utils/ignoredDirs.ts')
     * assert ignoredSrc67.contains("'.nuxt'")

@@ -578,8 +578,11 @@ function extractNestControllerPrefix(content: string): string {
 }
 
 function extractRouterPrefix(content: string): string {
-  const pyOrKoa = /\b(?:url_)?prefix\s*[=:]\s*["']([^"']+)["']/i.exec(content);
-  if (pyOrKoa?.[1]) return pyOrKoa[1];
+  const routerCtor =
+    /\b(?:APIRouter|Blueprint|Router|register_blueprint|include_router)\s*\([^)\n]*\b(?:url_)?prefix\s*[=:]\s*["']([^"']+)["']/i.exec(
+      content
+    );
+  if (routerCtor?.[1]) return routerCtor[1];
   const koaCall = /\.prefix\(\s*["']([^"']+)["']\s*\)/.exec(content);
   if (koaCall?.[1]) return koaCall[1];
   const honoBp = /\.basePath\(\s*["']([^"']+)["']\s*\)/.exec(content);
@@ -598,17 +601,106 @@ function resolveEndpointPath(rawPath: string, routerPrefix: string): string {
   return `${cleanPrefix}${cleanSub}`;
 }
 
-function hasKarateMethodInFeature(methodStr: string, featureText: string): boolean {
-  const upperMethod = methodStr.toUpperCase();
-  const methodScanner = /\bmethod\s+([a-z]+)/gi;
-  let match = methodScanner.exec(featureText);
-  while (match !== null) {
-    if (pickAt(match, 1).toUpperCase() === upperMethod) {
-      return true;
-    }
-    match = methodScanner.exec(featureText);
+interface KarateScenarioBlock {
+  readonly methods: ReadonlySet<string>;
+  readonly pathCandidates: readonly string[];
+}
+
+function stripGherkinComments(rawFeature: string): string[] {
+  return rawFeature
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((trimmed) => trimmed.length > 0 && !trimmed.startsWith('#'));
+}
+
+function extractUrlPathname(rawUrl: string): string {
+  const stripped = pickAt(rawUrl.split('?'), 0).trim();
+  const schemeIdx = stripped.indexOf('://');
+  if (schemeIdx === -1) {
+    return stripped;
   }
-  return false;
+  const slashAfterHost = stripped.indexOf('/', schemeIdx + 3);
+  return slashAfterHost === -1 ? '/' : stripped.slice(slashAfterHost);
+}
+
+function collectLineKarateTokens(
+  line: string,
+  methods: Set<string>,
+  urlPaths: string[],
+  pathLiterals: string[]
+): void {
+  for (const m of line.matchAll(/\bmethod\s+([a-z]+)/gi)) {
+    methods.add(pickAt(m, 1).toUpperCase());
+  }
+  for (const m of line.matchAll(/\burl\s+['"]([^'"\n]+)['"]/gi)) {
+    if (m[1] !== undefined) urlPaths.push(extractUrlPathname(m[1]));
+  }
+  for (const m of line.matchAll(/\bpath\s+['"]([^'"\n]+)['"]/gi)) {
+    if (m[1] !== undefined) pathLiterals.push(m[1]);
+  }
+}
+
+function combineUrlAndPathCandidates(
+  urlPaths: readonly string[],
+  pathLiterals: readonly string[]
+): string[] {
+  const combined: string[] = [...urlPaths, ...pathLiterals];
+  for (const base of urlPaths) {
+    const cleanBase = base === '/' ? '' : base;
+    for (const sub of pathLiterals) {
+      combined.push(resolveEndpointPath(sub, cleanBase));
+    }
+  }
+  return combined;
+}
+
+function collectScenarioMethodsAndPaths(lines: readonly string[]): KarateScenarioBlock {
+  const methods = new Set<string>();
+  const urlPaths: string[] = [];
+  const pathLiterals: string[] = [];
+  for (const line of lines) {
+    collectLineKarateTokens(line, methods, urlPaths, pathLiterals);
+  }
+  return { methods, pathCandidates: combineUrlAndPathCandidates(urlPaths, pathLiterals) };
+}
+
+function isGherkinScenarioHeader(line: string): boolean {
+  const lower = line.toLowerCase();
+  if (!lower.startsWith('scenario')) return false;
+  const colonIdx = lower.indexOf(':');
+  if (colonIdx === -1) return false;
+  const head = lower.slice(0, colonIdx).trim();
+  return head === 'scenario' || head === 'scenario outline' || head === 'scenario template';
+}
+
+function parseKarateFeatureBlocks(rawFeature: string): KarateScenarioBlock[] {
+  const lines = stripGherkinComments(rawFeature);
+  const bgLines: string[] = [];
+  const scenarioBuckets: string[][] = [];
+  let inBg = false;
+  let currentScenario: string[] | null = null;
+  for (const line of lines) {
+    if (/^Background\s*:/i.test(line)) {
+      inBg = true;
+      currentScenario = null;
+      continue;
+    }
+    if (isGherkinScenarioHeader(line)) {
+      inBg = false;
+      currentScenario = [];
+      scenarioBuckets.push(currentScenario);
+      continue;
+    }
+    if (inBg) {
+      bgLines.push(line);
+    } else if (currentScenario !== null) {
+      currentScenario.push(line);
+    }
+  }
+  if (scenarioBuckets.length === 0) {
+    return lines.length > 0 ? [collectScenarioMethodsAndPaths(lines)] : [];
+  }
+  return scenarioBuckets.map((scLines) => collectScenarioMethodsAndPaths([...bgLines, ...scLines]));
 }
 
 function trimTrailingSlashes(raw: string): string {
@@ -635,21 +727,20 @@ function matchesKaratePathCandidate(fullPath: string, candidateRaw: string): boo
   });
 }
 
-function isEndpointCoveredInFeature(methodStr: string, fullPath: string, featureText: string): boolean {
-  if (featureText.length === 0 || !hasKarateMethodInFeature(methodStr, featureText)) {
+function isEndpointCoveredInFeature(
+  methodStr: string,
+  fullPath: string,
+  featureBlocks: readonly KarateScenarioBlock[]
+): boolean {
+  if (featureBlocks.length === 0) {
     return false;
   }
-  const pathLiteralScanner = /\b(?:path|url)\s+['"]([^'"\n]+)['"]/gi;
-  let match = pathLiteralScanner.exec(featureText);
-  while (match !== null) {
-    const capturedPath = match[1];
-    if (capturedPath !== undefined && matchesKaratePathCandidate(fullPath, capturedPath)) {
-      return true;
-    }
-    match = pathLiteralScanner.exec(featureText);
-  }
-  const cleanLiteral = fullPath.length > 1 && fullPath.endsWith('/') ? fullPath.slice(0, -1) : fullPath;
-  return cleanLiteral.length > 1 && !cleanLiteral.includes('{') && featureText.includes(cleanLiteral);
+  const upperMethod = methodStr.toUpperCase();
+  return featureBlocks.some(
+    (block) =>
+      block.methods.has(upperMethod) &&
+      block.pathCandidates.some((cand) => matchesKaratePathCandidate(fullPath, cand))
+  );
 }
 
 interface EndpointLineParseInput {
@@ -657,7 +748,7 @@ interface EndpointLineParseInput {
   readonly routerPrefix: string;
   readonly routeFile: string;
   readonly lineIndex: number;
-  readonly featureText: string;
+  readonly featureBlocks: readonly KarateScenarioBlock[];
 }
 
 const ENDPOINT_DECLARATION_PATTERNS: readonly RegExp[] = [
@@ -882,15 +973,27 @@ function matchEndpointDeclarations(
   return matchFrameworkLineEndpoints(lineStr, routeFile);
 }
 
+function isCommentedSourceLine(lineStr: string): boolean {
+  const trimmed = lineStr.trimStart();
+  return (
+    trimmed.length === 0 ||
+    (trimmed.startsWith('#') && !trimmed.startsWith('#[')) ||
+    trimmed.startsWith('//') ||
+    trimmed.startsWith('/*') ||
+    trimmed.startsWith('*')
+  );
+}
+
 function parseEndpointsFromLine(input: EndpointLineParseInput): UntestedApiEndpoint[] {
-  const { lineStr, routerPrefix, routeFile, lineIndex, featureText } = input;
+  const { lineStr, routerPrefix, routeFile, lineIndex, featureBlocks } = input;
+  if (isCommentedSourceLine(lineStr)) return [];
   const matches = matchEndpointDeclarations(lineStr, routeFile);
   if (matches.length === 0) return [];
 
   const results: UntestedApiEndpoint[] = [];
   for (const matched of matches) {
     const fullPath = resolveEndpointPath(matched.rawPath, routerPrefix);
-    if (isEndpointCoveredInFeature(matched.methodStr, fullPath, featureText)) continue;
+    if (isEndpointCoveredInFeature(matched.methodStr, fullPath, featureBlocks)) continue;
     results.push({
       method: matched.methodStr as 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
       path: fullPath,
@@ -904,7 +1007,7 @@ function parseEndpointsFromLine(input: EndpointLineParseInput): UntestedApiEndpo
 function parseFileEndpoints(
   content: string,
   routeFile: string,
-  featureText: string
+  featureBlocks: readonly KarateScenarioBlock[]
 ): UntestedApiEndpoint[] {
   const untested: UntestedApiEndpoint[] = [];
   const routerPrefix = extractRouterPrefix(content);
@@ -916,7 +1019,7 @@ function parseFileEndpoints(
         routerPrefix,
         routeFile,
         lineIndex: i,
-        featureText,
+        featureBlocks,
       })
     );
   }
@@ -945,9 +1048,12 @@ export function findUntestedApiEndpoints(
       f.endsWith('.feature') &&
       (f.includes('api_test') || f.includes('test/') || f.includes('tests/') || f.includes('features/'))
   );
-  let featureText = '';
+  const featureBlocks: KarateScenarioBlock[] = [];
   for (const bddFile of bddFeatures) {
-    featureText += readFileContentSafe(projectPath, bddFile) + '\n';
+    const rawFeature = readFileContentSafe(projectPath, bddFile);
+    if (rawFeature) {
+      featureBlocks.push(...parseKarateFeatureBlocks(rawFeature));
+    }
   }
 
   const absRouteFiles = routeFiles.map((f) => path.join(projectPath, f));
@@ -955,7 +1061,7 @@ export function findUntestedApiEndpoints(
   const untested: UntestedApiEndpoint[] = [];
   for (const route of fastifyParity.routes) {
     if (route.ignoredInParity) continue;
-    if (!isEndpointCoveredInFeature(route.verb, route.path, featureText)) {
+    if (!isEndpointCoveredInFeature(route.verb, route.path, featureBlocks)) {
       untested.push({
         method: route.verb as 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
         path: route.path,
@@ -968,7 +1074,7 @@ export function findUntestedApiEndpoints(
     if (fastifyParity.handledRelFiles.has(routeFile)) continue;
     const content = readFileContentSafe(projectPath, routeFile);
     if (content) {
-      untested.push(...parseFileEndpoints(content, routeFile, featureText));
+      untested.push(...parseFileEndpoints(content, routeFile, featureBlocks));
     }
   }
 
@@ -997,19 +1103,69 @@ function unitTextReferencesView(text: string, viewFile: string, lowerBase: strin
   return tokens.some((tok) => text.includes(tok));
 }
 
+function hasDelimitedViewToken(corpusLower: string, lowerToken: string): boolean {
+  if (corpusLower.length === 0 || lowerToken.length === 0) {
+    return false;
+  }
+  let idx = corpusLower.indexOf(lowerToken);
+  while (idx !== -1) {
+    const before = idx > 0 ? (corpusLower[idx - 1] ?? '') : '';
+    const after = corpusLower[idx + lowerToken.length] ?? '';
+    const beforeBoundary = before === '' || !/[a-z0-9]/.test(before);
+    const afterBoundary = after === '' || !/[a-z0-9]/.test(after);
+    if (beforeBoundary && afterBoundary) {
+      return true;
+    }
+    idx = corpusLower.indexOf(lowerToken, idx + 1);
+  }
+  return false;
+}
+
+function stripJsCommentsForViewScan(raw: string): string {
+  return raw
+    .replace(/\/\*[\s\S]*?\*\//g, ' ')
+    .split(/\r?\n/)
+    .filter((line) => !line.trimStart().startsWith('//'))
+    .join('\n');
+}
+
+const ROOT_UI_SCOPE_DIRS = new Set([
+  'src',
+  'app',
+  'pages',
+  'views',
+  'routes',
+  'components',
+  'tests',
+  'test',
+  '__tests__',
+  'e2e',
+]);
+
+function resolveUiPackageScope(file: string): string {
+  const known = resolveIsolationScope(file);
+  if (known) return known;
+  const parts = file.replace(/\\/g, '/').split('/');
+  const first = parts[0] ?? '';
+  if (parts.length >= 2 && first && !ROOT_UI_SCOPE_DIRS.has(first.toLowerCase())) {
+    return `${first}/`;
+  }
+  return '';
+}
+
 function findViewUnitTestFile(
   viewFile: string,
   lowerBase: string,
   unitTexts: ReadonlyArray<readonly [string, string]>
 ): string | undefined {
-  const direct = unitTexts.find(([rel]) => rel.toLowerCase().includes(lowerBase));
-  if (direct) return direct[0];
-  const viewScope = resolveIsolationScope(viewFile);
-  const grouped = unitTexts.find(([rel, text]) => {
-    const unitScope = resolveIsolationScope(rel);
-    const sameOrRootScope = unitScope === viewScope || unitScope === '';
-    return sameOrRootScope && unitTextReferencesView(text, viewFile, lowerBase);
+  const viewScope = resolveUiPackageScope(viewFile);
+  const scopedUnits = unitTexts.filter(([rel]) => {
+    const unitScope = resolveUiPackageScope(rel);
+    return unitScope === viewScope || unitScope === '';
   });
+  const direct = scopedUnits.find(([rel]) => hasDelimitedViewToken(rel.toLowerCase(), lowerBase));
+  if (direct) return direct[0];
+  const grouped = scopedUnits.find(([, text]) => unitTextReferencesView(text, viewFile, lowerBase));
   return grouped?.[0];
 }
 
@@ -1057,14 +1213,14 @@ export function findUntestedUiViews(
   );
   let uiFeatureText = '';
   for (const f of bddFeatures) {
-    uiFeatureText += readFileContentSafe(projectPath, f) + '\n';
+    uiFeatureText += stripGherkinComments(readFileContentSafe(projectPath, f)).join('\n') + '\n';
   }
   const lowerFeature = uiFeatureText.toLowerCase();
 
   const e2eFiles = files.filter((f) => f.includes('e2e/') || f.includes('.e2e.'));
   let e2eText = '';
   for (const f of e2eFiles) {
-    e2eText += readFileContentSafe(projectPath, f) + '\n';
+    e2eText += stripJsCommentsForViewScan(readFileContentSafe(projectPath, f)) + '\n';
   }
   const lowerE2e = e2eText.toLowerCase();
 
@@ -1074,8 +1230,8 @@ export function findUntestedUiViews(
     const lowerName = baseName.toLowerCase();
     const matchedUnit = findViewUnitTestFile(viewFile, lowerName, unitTexts);
     const hasUnit = matchedUnit !== undefined;
-    const inBdd = lowerFeature.length > 0 && lowerFeature.includes(lowerName);
-    const inE2e = lowerE2e.length > 0 && lowerE2e.includes(lowerName);
+    const inBdd = hasDelimitedViewToken(lowerFeature, lowerName);
+    const inE2e = hasDelimitedViewToken(lowerE2e, lowerName);
 
     if (!hasUnit || !inBdd || !inE2e) {
       untestedViews.push({

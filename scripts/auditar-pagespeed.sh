@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)
-set -euo pipefail
+export LC_ALL=C
+set -Eeuo pipefail
+shopt -s inherit_errexit
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
@@ -33,6 +35,8 @@ if ! command -v docker >/dev/null 2>&1; then
 fi
 
 exec docker run --rm --restart=no \
+  --cap-drop=ALL \
+  --cpus=1.0 --memory=512m --pids-limit=128 \
   --security-opt=no-new-privileges:true \
   -u "$(id -u):$(id -g)" \
   -e HOME=/tmp \

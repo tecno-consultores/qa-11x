@@ -722,7 +722,12 @@ function extractTrapDockerArgs(stmt: string, currentDir: string): string[] | nul
   if (tokens[0] !== 'trap' || tokens.length < 3 || !tokens[1]) {
     return null;
   }
-  const coreTrapped = stripSafeCleanupTrapSuffix(tokens[1].trim());
+  const trapped = tokens[1].trim();
+  const downFallback = resolveDockerComposeDownFallback(trapped, currentDir);
+  if (downFallback) {
+    return downFallback;
+  }
+  const coreTrapped = stripSafeCleanupTrapSuffix(trapped);
   if (!isAllowedDockerRecipe(coreTrapped) || hasUnquotedShellSyntax(coreTrapped)) {
     return null;
   }

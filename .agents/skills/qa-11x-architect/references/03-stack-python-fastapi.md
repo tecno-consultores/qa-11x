@@ -173,7 +173,7 @@ export QA_UID QA_GID
 
 qa-lint:
 	docker compose --project-directory "$(PROJECT_DIR)" -f docker-compose.qa.yml run --rm -T -u "$(QA_UID):$(QA_GID)" qa-backend bash -c "\
-		uv sync --all-extras -q && \
+		uv sync --frozen --all-extras -q && \
 		uv run ruff check src/ tests/ && \
 		uv run ruff format --check src/ tests/ && \
 		uv run mypy --strict --cache-dir=/tmp/mypy src/ && \
@@ -183,7 +183,7 @@ qa-lint:
 		uv run pip-audit"
 
 qa-unit:
-	docker compose --project-directory "$(PROJECT_DIR)" -f docker-compose.qa.yml run --rm -T -u "$(QA_UID):$(QA_GID)" -e COVERAGE_FILE=/tmp/.coverage -e PYTHONPATH=/app qa-backend bash -c "uv sync --all-extras -q && uv run pytest -q --tb=short --import-mode=importlib -m 'not integration' --cov=src --cov-fail-under=95"
+	docker compose --project-directory "$(PROJECT_DIR)" -f docker-compose.qa.yml run --rm -T -u "$(QA_UID):$(QA_GID)" -e COVERAGE_FILE=/tmp/.coverage -e PYTHONPATH=/app/src qa-backend bash -c "uv sync --frozen --all-extras -q && uv run pytest -q --tb=short --import-mode=importlib -m 'not integration' --cov=src --cov-fail-under=95"
 
 qa-migration:
 	bash -c 'if [ -f .agents/scripts/verify_alembic_orm_parity.py ]; then \
@@ -198,11 +198,11 @@ qa-migration:
 qa-integration:
 	bash -c 'trap "docker compose --project-directory \"$(PROJECT_DIR)\" -f docker-compose.qa.yml down --remove-orphans >/dev/null 2>&1 || true" EXIT; \
 		docker compose --project-directory "$(PROJECT_DIR)" -f docker-compose.qa.yml up -d --wait --wait-timeout 60 postgres keydb && \
-		docker compose --project-directory "$(PROJECT_DIR)" -f docker-compose.qa.yml run --rm -T -u "$(QA_UID):$(QA_GID)" -e COVERAGE_FILE=/tmp/.coverage -e PYTHONPATH=/app qa-backend bash -c "uv sync --frozen --all-extras -q && ([ ! -f alembic.ini ] || DATABASE_URL=\"\$$MIGRATION_DATABASE_URL\" uv run alembic upgrade head) && { uv run pytest -q --tb=short --import-mode=importlib --no-cov -m integration; rc=\$$?; [ \$$rc -eq 5 ] && exit 0 || exit \$$rc; }"'
+		docker compose --project-directory "$(PROJECT_DIR)" -f docker-compose.qa.yml run --rm -T -u "$(QA_UID):$(QA_GID)" -e COVERAGE_FILE=/tmp/.coverage -e PYTHONPATH=/app/src qa-backend bash -c "uv sync --frozen --all-extras -q && ([ ! -f alembic.ini ] || DATABASE_URL=\"\$$MIGRATION_DATABASE_URL\" uv run alembic upgrade head) && { uv run pytest -q --tb=short --import-mode=importlib --no-cov -m integration; rc=\$$?; [ \$$rc -eq 5 ] && exit 0 || exit \$$rc; }"'
 
 qa-contracts:
 	mkdir -p "$(PROJECT_DIR)/pacts"
-	docker compose --project-directory "$(PROJECT_DIR)" -f docker-compose.qa.yml run --rm -T -u "$(QA_UID):$(QA_GID)" -e PACT_OUTPUT_DIR=/app/pacts -e PYTHONPATH=/app qa-backend bash -c "uv sync --frozen --all-extras -q && uv run pytest -q --tb=short --no-cov tests/contracts/"
+	docker compose --project-directory "$(PROJECT_DIR)" -f docker-compose.qa.yml run --rm -T -u "$(QA_UID):$(QA_GID)" -e PACT_OUTPUT_DIR=/app/pacts -e PYTHONPATH=/app/src qa-backend bash -c "uv sync --frozen --all-extras -q && uv run pytest -q --tb=short --no-cov tests/contracts/"
 
 qa-load:
 	mkdir -p "$(PROJECT_DIR)/reports"

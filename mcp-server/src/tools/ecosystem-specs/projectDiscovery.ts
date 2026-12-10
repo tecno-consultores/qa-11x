@@ -9,6 +9,12 @@ import {
   resolveRealTarget,
 } from '../../security/workspacePathValidator.js';
 import { AI_PYTHON_TOKENS } from '../../utils/aiFrameworkTokens.js';
+import {
+  CANONICAL_FRONTEND_NODE_DEPS,
+  CANONICAL_MOBILE_PACKAGE_DEPS,
+  CANONICAL_NODE_BACKEND_DEPS,
+  hasFullstackJsApiDir,
+} from '../../utils/stackDetectionMarkers.js';
 import { reportDebugCatchError } from '../../utils/diagnosticFormatter.js';
 import { CANONICAL_IGNORED_DIRS } from '../../utils/ignoredDirs.js';
 import { STATIC_OPENAPI_FILENAMES, detectProjectApiDocs } from './apiDocsDetector.js';
@@ -68,26 +74,9 @@ const PROJECT_MANIFEST_FILES: readonly string[] = [
   ...STATIC_OPENAPI_FILENAMES,
 ];
 
-const MOBILE_PACKAGE_DEPS: readonly string[] = [
-  'appium',
-  'webdriverio',
-  '@wdio/cli',
-  'react-native',
-  'expo',
-  '@capacitor/core',
-  '@ionic/vue',
-  '@ionic/react',
-  '@ionic/angular',
-];
+const MOBILE_PACKAGE_DEPS: readonly string[] = CANONICAL_MOBILE_PACKAGE_DEPS;
 
-const NODE_BACKEND_DEPS: readonly string[] = [
-  'express',
-  'fastify',
-  '@nestjs/core',
-  'koa',
-  'hono',
-  '@modelcontextprotocol/sdk',
-];
+const NODE_BACKEND_DEPS: readonly string[] = CANONICAL_NODE_BACKEND_DEPS;
 
 const TEST_DIR_NAMES: ReadonlySet<string> = new Set([
   'tests',
@@ -301,26 +290,7 @@ function detectAuxiliaryNodeStacks(deps: ReadonlySet<string>, stacks: EcosystemS
   if (deps.has('lovable-tagger')) addStack(stacks, 'vibe-rescue');
 }
 
-const EXTRA_FRONTEND_DEPS: readonly string[] = [
-  'react',
-  'react-dom',
-  'next',
-  '@angular/core',
-  '@angular/cli',
-  '@analogjs/platform',
-  'svelte',
-  '@sveltejs/kit',
-];
-
-function hasFullstackJsApiDir(projectAbs: string): boolean {
-  return [
-    path.join(projectAbs, 'app', 'api'),
-    path.join(projectAbs, 'src', 'app', 'api'),
-    path.join(projectAbs, 'src', 'routes', 'api'),
-    path.join(projectAbs, 'server', 'api'),
-    path.join(projectAbs, 'server', 'routes'),
-  ].some((d) => fs.existsSync(d));
-}
+const EXTRA_FRONTEND_DEPS: readonly string[] = CANONICAL_FRONTEND_NODE_DEPS;
 
 function hasModernWebFramework(projectAbs: string, deps: ReadonlySet<string>): boolean {
   if (EXTRA_FRONTEND_DEPS.some((d) => deps.has(d))) return true;
@@ -436,6 +406,13 @@ function detectDotnetStack(
   return { hasMobile, hasApi };
 }
 
+const GO_STDLIB_HTTP_RE = /\bhttp\.(?:HandleFunc|Handle|ListenAndServe|NewServeMux)\b/;
+
+function hasGoStdlibHttpApi(projectAbs: string): boolean {
+  const goFiles = collectProjectSourceFiles(projectAbs, new Set(['.go']), false).slice(0, 40);
+  return goFiles.some((rel) => GO_STDLIB_HTTP_RE.test(safeReadUtf8(path.join(projectAbs, rel))));
+}
+
 function detectPolyglotNativeStacks(
   projectAbs: string,
   stacks: EcosystemStack[]
@@ -450,7 +427,12 @@ function detectPolyglotNativeStacks(
   const goMod = safeReadUtf8(path.join(projectAbs, 'go.mod'));
   if (goMod || hasDirectExtension(projectAbs, '.go')) {
     addStack(stacks, 'go');
-    if (/gin-gonic|labstack\/echo|go-chi\/chi|gofiber\/fiber|gorilla\/mux/i.test(goMod)) hasApi = true;
+    if (
+      /gin-gonic|labstack\/echo|go-chi\/chi|gofiber\/fiber|gorilla\/mux/i.test(goMod) ||
+      hasGoStdlibHttpApi(projectAbs)
+    ) {
+      hasApi = true;
+    }
   }
   const pubspec = safeReadUtf8(path.join(projectAbs, 'pubspec.yaml'));
   if (pubspec.split(/\r?\n/).some((ln) => /^\s*flutter\s*:/.test(ln) || /sdk\s*:\s*flutter/i.test(ln))) {

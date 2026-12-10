@@ -105,9 +105,9 @@ class TestPolyglotApiParity(unittest.TestCase):
                 "backend/routes.rs",
                 (
                     '#[get("/nodes")] async fn list() {}\n'
-                    'Router::new().nest("/api/v1", r)\n'
-                    '.route("/nodes/{id}", post(create).delete(del));\n'
-                    '.route("/fallback", unknown_handler);\n'
+                    'Router::new().nest("/api/v1", Router::new()\n'
+                    '  .route("/nodes/{id}", post(create).delete(del))\n'
+                    '  .route("/fallback", unknown_handler));\n'
                 ),
             )
             go_routes = api_fw.extract_go_routes_from_scope(root / "backend", root)
@@ -117,7 +117,7 @@ class TestPolyglotApiParity(unittest.TestCase):
 
             rs_routes = api_fw.extract_rust_routes_from_scope(root / "backend", root)
             rs_pairs = {(r[0], r[1]) for r in rs_routes}
-            self.assertIn(("GET", "/api/v1/nodes"), rs_pairs)
+            self.assertIn(("GET", "/nodes"), rs_pairs)
             self.assertIn(("POST", "/api/v1/nodes/{id}"), rs_pairs)
             self.assertIn(("DELETE", "/api/v1/nodes/{id}"), rs_pairs)
             self.assertIn(("GET", "/api/v1/fallback"), rs_pairs)

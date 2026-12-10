@@ -10,6 +10,12 @@ from collections.abc import Collection, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from _vibe_parsers import (
+    MINIMAL_FIX_BY_RULE,
+    SKIP_IMPACT_BY_RULE,
+    ScanCoverageStats,
+    strip_sql_comments_single_pass,
+)
 from _vibe_v319_rules import (
     EmitFindingFn,
     scan_dockerfile_v319,
@@ -19,11 +25,14 @@ from _vibe_v319_rules import (
 )
 
 IGNORED_DIRS = frozenset({
-    "node_modules", ".git", "dist", "build", ".next", ".nuxt", ".output",
-    ".svelte-kit", ".angular", ".venv", "venv", "vendor",
-    "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", "coverage",
-    "graphify-out", "target", ".tox", ".stryker-tmp", "mutants", "htmlcov",
-    "qa11x-rescue",
+    "node_modules", ".git", "dist", "build", "coverage", ".nyc_output",
+    ".turbo", ".cache", ".pnpm-store", ".venv", "venv", ".tox", ".nox",
+    ".hypothesis", ".schemathesis", "mutants", ".mutmut-cache", "vendor",
+    "target", "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache",
+    "htmlcov", "graphify-out", ".stryker-tmp", ".trivycache", "test-results",
+    ".next", ".nuxt", ".output", ".svelte-kit", ".angular", ".dart_tool",
+    ".pub-cache", ".gradle", "obj", "TestResults", "StrykerOutput",
+    "mutants.out", "qa11x-rescue",
 })
 CLIENT_PATH_RE = re.compile(
     r"(?:^|/)(?:client|frontend|web|ui|components|pages|views)/",
@@ -49,9 +58,14 @@ CLIENT_SECRET_VAR_RE = re.compile(
     r"[A-Z0-9_]*)\b"
 )
 LITERAL_KEY_RE = re.compile(
-    r"\b(?:sk-(?:proj-)?[A-Za-z0-9_-]{16,}|(?:ghp|gho|ghs|npm)_[A-Za-z0-9]{20,}"
+    r"(?:\b(?:sk-(?:proj-|ant-|live-|test-)?[A-Za-z0-9_-]{16,}"
+    r"|(?:sk|rk)_live_[A-Za-z0-9]{16,}"
+    r"|(?:ghp|gho|ghu|ghs|ghr|npm)_[A-Za-z0-9]{20,}"
     r"|github_pat_[A-Za-z0-9_]{20,}|AIza[0-9A-Za-z_-]{20,}"
-    r"|AKIA[0-9A-Z]{16}|glpat-[A-Za-z0-9_-]{20,})\b"
+    r"|(?:AKIA|ASIA)[0-9A-Z]{16}|glpat-[A-Za-z0-9_-]{20,}"
+    r"|xox[baprs]-[A-Za-z0-9-]{10,}"
+    r"|eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,})\b"
+    r"|-----BEGIN[ \t]+[A-Z0-9 ]{0,40}PRIVATE" r" KEY-----)"
 )
 ENV_ASSIGN_RE = re.compile(
     r"^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.+?)\s*$"
@@ -61,7 +75,8 @@ SENSITIVE_ENV_KEY_RE = re.compile(
     re.IGNORECASE,
 )
 PLACEHOLDER_VAL_RE = re.compile(
-    r"(?:example|placeholder|changeme|change_me|your_|redacted|<[^>]+>)",
+    r"^(?:(?:example|placeholder|your_)[a-z0-9_-]*|changeme|change_me"
+    r"|redacted|<[^<>\n]+>)$",
     re.IGNORECASE,
 )
 REDACT_ASSIGN_RE = re.compile(
@@ -74,14 +89,15 @@ REDACT_BEARER_RE = re.compile(
     re.IGNORECASE,
 )
 REDACT_LITERAL_RE = re.compile(
-    r"\b(?:sk-(?:proj-)?[A-Za-z0-9_-]{12,}|(?:ghp|gho|ghs|npm)_[A-Za-z0-9]{16,}"
+    r"\b(?:sk-(?:proj-|ant-|live-|test-)?[A-Za-z0-9_-]{12,}"
+    r"|(?:sk|rk)_live_[A-Za-z0-9]{12,}"
+    r"|(?:ghp|gho|ghu|ghs|ghr|npm)_[A-Za-z0-9]{16,}"
     r"|github_pat_[A-Za-z0-9_]{16,}|AIza[0-9A-Za-z_-]{16,}"
-    r"|AKIA[0-9A-Z]{16}|glpat-[A-Za-z0-9_-]{16,}"
+    r"|(?:AKIA|ASIA)[0-9A-Z]{16}|glpat-[A-Za-z0-9_-]{16,}"
+    r"|xox[baprs]-[A-Za-z0-9-]{10,}"
     r"|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,})"
 )
 
-SQL_BLOCK_COMMENT_RE = re.compile(r"/\*[\s\S]*?\*/")
-SQL_LINE_COMMENT_RE = re.compile(r"--[^\n]*")
 SQL_PERMISSIVE_RE = re.compile(
     r"\b(?:USING|WITH\s+CHECK)\s*\(\s*true\s*\)",
     re.IGNORECASE,
@@ -117,7 +133,7 @@ MUTATING_ROUTE_RE = re.compile(
     r"|\b(?:app|router|fastify|server|instance)\.(?:post|put|patch|delete)"
     r"(?:<[^>\r\n]{1,120}>)?\s*\("
     r"|\b(?:app|router|fastify|server|instance)\.route\s*\(\s*\{[^}]{0,220}"
-    r"\bmethod\s*:\s*['\"`](?:POST|PUT|PATCH|DELETE)['\"`]"
+    r"\bmethod\s*:\s*(?:\[[^\]\r\n]{0,80})?['\"`](?:POST|PUT|PATCH|DELETE)['\"`]"
     r"|export\s+async\s+function\s+(?:POST|PUT|PATCH|DELETE)\b"
     r"|export\s+function\s+(?:POST|PUT|PATCH|DELETE)\b"
     r"|export\s+const\s+(?:POST|PUT|PATCH|DELETE)\b[^=\n]{0,80}=\s*async\s*\("
@@ -161,6 +177,8 @@ class AuditFinding:
     file: str
     line: int
     message: str
+    minimal_fix: str = ""
+    skip_impact: str = ""
 
 
 @dataclass
@@ -168,13 +186,15 @@ class ScanContext:
     """Estado mutable acotado para mantener aridad <= 4 en los escaneres."""
 
     target_dir: Path
-    env_ignored: bool
     max_lines: int
     gitignore_patterns: Collection[str] = field(default_factory=tuple)
     findings: list[AuditFinding] = field(default_factory=list)
     env_keys: set[str] = field(default_factory=set)
     has_any_test: bool = False
     workspace_has_rls: bool = False
+    rls_enabled: set[str] = field(default_factory=set)
+    rls_forced: set[str] = field(default_factory=set)
+    stats: ScanCoverageStats = field(default_factory=ScanCoverageStats)
 
 
 def redact_secrets(text: str) -> str:
@@ -222,6 +242,8 @@ def add_finding(
             file=rel,
             line=line,
             message=redact_secrets(message),
+            minimal_fix=MINIMAL_FIX_BY_RULE[rule_id],
+            skip_impact=SKIP_IMPACT_BY_RULE[rule_id],
         )
     )
 
@@ -235,9 +257,11 @@ def _match_wildcard_env(name: str, pat: str) -> bool:
 def _env_pattern_matches(rel: str, fname: str, pat: str) -> bool:
     if pat.startswith("/"):
         target = pat[1:]
-        if "/" in rel:
+        if "/" in rel and "/" not in target:
             return rel == target
         return rel == target or _match_wildcard_env(rel, target)
+    if "/" in pat:
+        return rel == pat or _match_wildcard_env(rel, pat)
     return fname == pat or rel == pat or _match_wildcard_env(fname, pat)
 
 
@@ -270,7 +294,7 @@ def is_env_file_ignored(rel: str, fname: str, patterns: Collection[str]) -> bool
 
 def scan_env_file(rel: str, lines: Sequence[str], ctx: ScanContext) -> None:
     """Audita variables en archivos .env y recolecta nombres para plantilla."""
-    file_ignored = ctx.env_ignored or is_env_file_ignored(
+    file_ignored = is_env_file_ignored(
         rel, Path(rel).name, ctx.gitignore_patterns
     )
     for idx, line in enumerate(lines, start=1):
@@ -280,13 +304,13 @@ def scan_env_file(rel: str, lines: Sequence[str], ctx: ScanContext) -> None:
         key, value = match.group(1), match.group(2).strip().strip("\"'")
         ctx.env_keys.add(key)
         is_placeholder = not value or bool(PLACEHOLDER_VAL_RE.search(value))
+        has_literal = bool(LITERAL_KEY_RE.search(value))
         if CLIENT_SECRET_VAR_RE.match(key):
             msg = f"Variable cliente privilegiada: {key}={REDACTION_MARKER}"
             add_finding(ctx.findings, "VIBE-SEC-001", (rel, idx), msg)
-        elif (
-            not file_ignored
-            and SENSITIVE_ENV_KEY_RE.search(key)
-            and not is_placeholder
+        elif not file_ignored and (
+            (SENSITIVE_ENV_KEY_RE.search(key) and not is_placeholder)
+            or has_literal
         ):
             msg = f"Secreto en .env sin .gitignore: {key}={REDACTION_MARKER}"
             add_finding(ctx.findings, "VIBE-SEC-001", (rel, idx), msg)
@@ -307,11 +331,8 @@ def scan_source_secrets(
 
 
 def strip_sql_comments(sql_text: str) -> str:
-    """Elimina comentarios SQL preservando saltos de linea exactos."""
-    without_block = SQL_BLOCK_COMMENT_RE.sub(
-        lambda m: "\n" * m.group(0).count("\n"), sql_text
-    )
-    return SQL_LINE_COMMENT_RE.sub("", without_block)
+    """Elimina comentarios SQL en una pasada preservando saltos de linea."""
+    return strip_sql_comments_single_pass(sql_text)
 
 
 def _normalize_sql_table(raw_name: str) -> str:
@@ -346,13 +367,20 @@ def _apply_rls_clause(
             _apply_rls_op(enabled if op[0] else forced, op[1], table_name)
 
 
-def _collect_sql_rls_tables(cleaned: str) -> tuple[set[str], set[str]]:
-    enabled: set[str] = set()
-    forced: set[str] = set()
+def apply_sql_rls_from_text(
+    cleaned: str, enabled: set[str], forced: set[str]
+) -> None:
+    """Acumula estado ENABLE/DISABLE/FORCE/NO FORCE RLS sobre sets globales."""
     for match in SQL_ALTER_TABLE_RE.finditer(cleaned):
         _apply_rls_clause(
             _normalize_sql_table(match.group(1)), match.group(2), enabled, forced
         )
+
+
+def _collect_sql_rls_tables(cleaned: str) -> tuple[set[str], set[str]]:
+    enabled: set[str] = set()
+    forced: set[str] = set()
+    apply_sql_rls_from_text(cleaned, enabled, forced)
     return enabled, forced
 
 
@@ -371,6 +399,7 @@ def scan_sql_file(
     findings: list[AuditFinding],
     *,
     workspace_has_rls: bool = False,
+    global_rls: tuple[set[str], set[str]] | None = None,
 ) -> None:
     """Audita politicas RLS por cada tabla SQL, vistas PG17 y detecta BYPASSRLS."""
     cleaned = strip_sql_comments(raw_text)
@@ -383,7 +412,9 @@ def scan_sql_file(
         msg = "Uso inseguro de BYPASSRLS detectado en definicion SQL"
         loc = (rel, find_line(lines, SQL_BYPASSRLS_RE))
         add_finding(findings, "VIBE-RLS-002", loc, msg)
-    enabled, forced = _collect_sql_rls_tables(cleaned)
+    enabled, forced = (
+        global_rls if global_rls is not None else _collect_sql_rls_tables(cleaned)
+    )
     for match in SQL_CREATE_TABLE_RE.finditer(cleaned):
         table_name = _normalize_sql_table(match.group(1))
         if table_name not in enabled or table_name not in forced:
@@ -426,7 +457,9 @@ def _scan_non_test_code(
         add_finding(findings, "VIBE-TYPE-003", loc, msg)
     emit = _make_emitter(findings)
     scan_use_server_actions_v319(rel, text, lines, emit)
-    scan_webhook_hmac_v319(rel, text, lines, emit)
+    scan_webhook_hmac_v319(
+        rel, text, lines, emit, is_client=_is_client_source(rel_path, rel)
+    )
     if len(lines) > max_lines:
         msg = f"Archivo monolitico ({len(lines)} > {max_lines} lineas); CC<=5"
         add_finding(findings, "VIBE-ARCH-004", (rel, 1), msg)

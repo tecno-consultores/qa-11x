@@ -191,7 +191,9 @@ describe('Milestone 33 Wave 1 — Config v3, Hygiene, Gate Parity & Tier Enforce
     writeFile(tmpDir, 'playwright-report/index.html', '<html/>');
     writeFile(tmpDir, '.pytest_cache/v', 'x');
 
-    const normalRes = await cleanWorkspace11x(tmpDir, false, false);
+    const normalRes = await cleanWorkspace11x(tmpDir, false, false, {
+      dockerContainerCleaner: () => ({ found: [], removed: [] }),
+    });
     expect(normalRes.removed_targets).toContain('.pytest_cache');
     expect(normalRes.preserved_reports).toContain('playwright-report');
     expect(fs.existsSync(path.join(tmpDir, 'playwright-report/index.html'))).toBe(true);
@@ -201,7 +203,9 @@ describe('Milestone 33 Wave 1 — Config v3, Hygiene, Gate Parity & Tier Enforce
     expect(fs.existsSync(path.join(tmpDir, '.agents/.qa-evidence.json'))).toBe(true);
     expect(fs.existsSync(path.join(tmpDir, '.agents/proposals/p1.md'))).toBe(true);
 
-    const deepRes = await cleanWorkspace11x(tmpDir, false, true);
+    const deepRes = await cleanWorkspace11x(tmpDir, false, true, {
+      dockerContainerCleaner: () => ({ found: [], removed: [] }),
+    });
     expect(deepRes.deep_prune).toBe(true);
     expect(deepRes.include_reports).toBe(true);
     expect(fs.existsSync(path.join(tmpDir, 'playwright-report'))).toBe(false);

@@ -9,7 +9,7 @@ description: >-
 
 > **OUTPUT LANGUAGE & DYNAMIC MIRRORING:** Respond in **user's prompt language** (unless `AGENTS.md` fixes it); docs/commits match `README.md`/`CHANGELOG.md` (Spec 19; `.agents/**` English).
 
-5-stage deterministic rescue protocol converting AI-generated prototypes (Bolt.new, Lovable, v0, Replit Agent, rapid vibe-coding scaffolds) into enterprise-grade, DISA STIG V6R5 / OWASP v4.2 compliant Standard 11X systems **without destroying validated visual UX or product velocity**.
+5-stage deterministic rescue protocol converting AI-generated prototypes (Bolt.new, Lovable, v0, Replit Agent, rapid vibe-coding scaffolds) into enterprise-grade, DISA STIG V6R5 / OWASP ASVS 5.0 / MASVS v2.1 compliant Standard 11X systems **without destroying validated visual UX or product velocity**.
 
 ---
 

@@ -53,9 +53,9 @@ _UNTRUSTED_GHA_RE = re.compile(
     + r"(?:pull_request|issue|comment|discussion|commits|head_commit|pages|review)"
     + r"\.[A-Za-z0-9_.\[\]]{1,80})\s*\}\}"
 )
-_RUN_KEY_RE = re.compile(r"^(\s*)(?:-\s+)?run\s*:(.*)$")
+_RUN_KEY_RE = re.compile(r"^(\s*(?:-\s+)?)run\s*:(.*)$")
 _BLOCK_SCALAR_RE = re.compile(r"^[|>][+-]?\d*$")
-_PR_HEAD_REF_RE = re.compile(r"github\.event\.pull_request\.head\b")
+_PR_HEAD_REF_RE = re.compile(r"github\.(?:event\.pull_request\.head|head_ref)\b")
 _PERSIST_CREDS_FALSE_RE = re.compile(
     r"persist-credentials\s*:\s*false\b", re.IGNORECASE
 )
@@ -187,22 +187,69 @@ def _inspect_single_run_line(
     return False, -1
 
 
+def _effective_key_indent(line: str) -> tuple[int, int, str, bool]:
+    item_indent = _leading_spaces(line)
+    sliced = line[item_indent:]
+    is_dash = sliced.startswith("- ")
+    rest = sliced[2:].lstrip(" ") if is_dash else sliced
+    key_indent = item_indent + (len(sliced) - len(rest)) if is_dash else item_indent
+    return item_indent, key_indent, rest, is_dash
+
+
+def _find_step_start(lines: list[str], uses_idx: int, key_indent: int) -> int:
+    start = uses_idx
+    for idx in range(uses_idx - 1, -1, -1):
+        stripped = lines[idx].strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        if _leading_spaces(lines[idx]) < key_indent:
+            return idx if stripped.startswith("- ") else start
+        start = idx
+    return start
+
+
+def _find_step_end(lines: list[str], uses_idx: int, key_indent: int) -> int:
+    end = uses_idx
+    for idx in range(uses_idx + 1, len(lines)):
+        stripped = lines[idx].strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        if _leading_spaces(lines[idx]) < key_indent:
+            break
+        end = idx
+    return end
+
+
 def _collect_step_with_lines(lines: list[str], uses_idx: int) -> list[str]:
-    step_indent = _leading_spaces(lines[uses_idx])
+    _, key_indent, _, is_dash = _effective_key_indent(lines[uses_idx])
+    start = uses_idx if is_dash else _find_step_start(lines, uses_idx, key_indent)
+    end = _find_step_end(lines, uses_idx, key_indent)
     collected: list[str] = []
-    for cur in lines[uses_idx + 1 :]:
+    with_indent = -1
+    for cur in lines[start : end + 1]:
         stripped = cur.strip()
         if not stripped or stripped.startswith("#"):
             continue
-        cur_indent = _leading_spaces(cur)
-        at_sibling = cur_indent == step_indent and stripped.startswith("-")
-        at_step_key = cur_indent <= step_indent and stripped.startswith(
-            ("name:", "uses:", "run:")
+        with_indent = _accumulate_with_line(
+            cur, stripped, (key_indent, with_indent), collected
         )
-        if cur_indent < step_indent or at_sibling or at_step_key:
-            break
-        collected.append(stripped)
     return collected
+
+
+def _accumulate_with_line(
+    cur: str,
+    stripped: str,
+    indents: tuple[int, int],
+    collected: list[str],
+) -> int:
+    key_indent, with_indent = indents
+    item_indent, cur_key_indent, rest, _ = _effective_key_indent(cur)
+    if with_indent >= 0 and item_indent > with_indent:
+        collected.append(stripped)
+        return with_indent
+    if cur_key_indent == key_indent and rest.startswith("with:"):
+        return cur_key_indent
+    return -1
 
 
 def _is_checkout_step(line: str) -> bool:
@@ -302,6 +349,13 @@ def _load_yaml_doc(path: Path, txt: str, errors: list[str]) -> dict[str, Any] | 
     return doc
 
 
+def _has_valid_job_timeout(job_cfg: Any) -> bool:
+    if isinstance(job_cfg, dict) and job_cfg.get("uses"):
+        return True
+    timeout = job_cfg.get("timeout-minutes") if isinstance(job_cfg, dict) else None
+    return isinstance(timeout, int) and not isinstance(timeout, bool) and timeout > 0
+
+
 def _validate_workflow_jobs(
     wf_path: Path, doc: dict[str, Any], errors: list[str]
 ) -> None:
@@ -312,8 +366,7 @@ def _validate_workflow_jobs(
         errors.append(f"{wf_path}: falta jobs:")
         return
     for job_name, job_cfg in jobs.items():
-        timeout = job_cfg.get("timeout-minutes") if isinstance(job_cfg, dict) else None
-        if not isinstance(timeout, int) or isinstance(timeout, bool) or timeout <= 0:
+        if not _has_valid_job_timeout(job_cfg):
             errors.append(f"{wf_path}: job {job_name!r} sin timeout-minutes > 0")
 
 

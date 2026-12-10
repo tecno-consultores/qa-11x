@@ -65,6 +65,9 @@ outputs:
   sarif-path:
     description: 'Path to generated QA-11X SARIF security report (if created)'
     value: ${{ steps.run-proportional-gates.outputs.sarif-path }}
+  verdict-sha:
+    description: 'Short SHA-256 attestation digest from .agents/artifacts/pr_verdict_attestation.json (if created)'
+    value: ${{ steps.run-proportional-gates.outputs.verdict-sha }}
 
 runs:
   using: 'composite'
@@ -205,7 +208,7 @@ runs:
       uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
       with:
         path: ${{ inputs.working-directory }}/graphify-out
-        key: ${{ runner.os }}-graphify-pr-check-${{ inputs.working-directory }}-${{ hashFiles('**/*.py', '**/*.ts', '**/*.tsx', '**/*.js', '**/*.vue', '**/*.php', '**/*.sh') }}
+        key: ${{ runner.os }}-graphify-pr-check-${{ inputs.working-directory }}-${{ hashFiles('**/*.py', '**/*.ts', '**/*.tsx', '**/*.js', '**/*.vue', '**/*.php', '**/*.sh', '**/*.cs', '**/*.java', '**/*.go', '**/*.dart', '**/*.rs') }}
         restore-keys: |
           ${{ runner.os }}-graphify-pr-check-${{ inputs.working-directory }}-
 
@@ -248,9 +251,9 @@ runs:
         SAVINGS_PCT="50"
         GRAPH_STATUS="SKIPPED"
 
-        if [ "${EFFECTIVE_TIER:-standard}" != "starter" ] && { [ -f ".agents/scripts/select_tests_by_blast_radius.py" ] || [ -f ".agents/scripts/inspect_blast_radius.py" ]; }; then
+        if [ "${EFFECTIVE_TIER:-standard}" != "starter" ] && { [ "${EFFECTIVE_TIER:-standard}" = "enterprise" ] || [ -f ".agents/scripts/select_tests_by_blast_radius.py" ] || [ -f ".agents/scripts/inspect_blast_radius.py" ]; }; then
           if [ "${CACHE_HIT:-false}" != "true" ] || [ ! -s "graphify-out/graph.json" ]; then
-            if ! docker run --rm --restart=no --network none \
+            if ! docker run --rm --restart=no --network none --cap-drop=ALL \
               --security-opt=no-new-privileges:true \
               -u "$(id -u):$(id -g)" \
               -e HOME=/tmp \
@@ -267,6 +270,10 @@ runs:
           fi
         fi
 
+        count_non_doc_files() {
+          awk 'NF && ($0 ~ /^(\.agents|catalogs)\// || $0 ~ /^(AGENTS|AI_MASTER_PROMPT(\.es)?|SECURITY(\.es)?)\.md$/ || $0 == "llms.txt" || $0 ~ /^(python|fastapi|node-backend|vue3|react-frontend|bash-scripts|php|mobile-appium|ai-evals|vibe-rescue|dotnet|java|go|flutter|rust)\/README(\.es)?\.md$/ || ($0 !~ /\.md$/ && $0 !~ /^docs\//)) { c++ } END { print c + 0 }' "$1"
+        }
+
         NORM_EVENT="${EVENT_NAME:-pull_request}"
         case "${NORM_EVENT}" in
           pull_request_target|merge_group) NORM_EVENT="pull_request" ;;
@@ -277,7 +284,7 @@ runs:
             BLAST_TIER="nightly-full"
             SAVINGS_PCT="0"
           elif [ -s "${CHANGED_FILE}" ]; then
-            NON_DOC_COUNT="$(awk 'NF && ($0 ~ /^(\.agents|catalogs)\// || $0 ~ /^(AGENTS|AI_MASTER_PROMPT(\.es)?|SECURITY(\.es)?)\.md$/ || $0 ~ /^(python|fastapi|node-backend|vue3|react-frontend|bash-scripts|php|mobile-appium|ai-evals|vibe-rescue)\/README(\.es)?\.md$/ || ($0 !~ /\.md$/ && $0 !~ /^docs\//)) { c++ } END { print c + 0 }' "${CHANGED_FILE}")"
+            NON_DOC_COUNT="$(count_non_doc_files "${CHANGED_FILE}")"
             if [ "${NON_DOC_COUNT}" -eq 0 ]; then
               BLAST_TIER="docs-only"
               SAVINGS_PCT="85"
@@ -298,7 +305,7 @@ runs:
           elif git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
             SELECT_ARGS+=(--base-ref "HEAD~1")
           fi
-          docker run --rm --restart=no --network none \
+          docker run --rm --restart=no --network none --cap-drop=ALL \
             --security-opt=no-new-privileges:true \
             -u "$(id -u):$(id -g)" \
             -e HOME=/tmp \
@@ -317,28 +324,46 @@ runs:
           BLAST_TIER="nightly-full"
           SAVINGS_PCT="0"
         elif [ -f ".agents/scripts/inspect_blast_radius.py" ] && [ -s "${CHANGED_FILE}" ]; then
-          FIRST_CHANGED="$(head -n 1 "${CHANGED_FILE}")"
-          INSPECT_RC=0
-          docker run --rm --restart=no --network none \
-            --security-opt=no-new-privileges:true \
-            -u "$(id -u):$(id -g)" \
-            -e HOME=/tmp \
-            -e PYTHONDONTWRITEBYTECODE=1 \
-            -v "$(pwd):/app:ro" \
-            -w /app \
-            "${INPUT_PYTHON_IMAGE}" \
-            python3 .agents/scripts/inspect_blast_radius.py --allow-missing -- "${FIRST_CHANGED}" || INSPECT_RC=$?
-          if [ "${INSPECT_RC}" -eq 2 ] || [ "${GRAPH_STATUS}" != "PASS" ]; then
-            GRAPH_STATUS="SKIPPED"
-            echo "::warning::[graph=SKIPPED] inspect_blast_radius fallback (rc=${INSPECT_RC})." >&2
-          fi
-          NON_DOC_COUNT="$(awk 'NF && ($0 ~ /^(\.agents|catalogs)\// || $0 ~ /^(AGENTS|AI_MASTER_PROMPT(\.es)?|SECURITY(\.es)?)\.md$/ || $0 ~ /^(python|fastapi|node-backend|vue3|react-frontend|bash-scripts|php|mobile-appium|ai-evals|vibe-rescue)\/README(\.es)?\.md$/ || ($0 !~ /\.md$/ && $0 !~ /^docs\//)) { c++ } END { print c + 0 }' "${CHANGED_FILE}")"
+          NON_DOC_COUNT="$(count_non_doc_files "${CHANGED_FILE}")"
           if [ "${NON_DOC_COUNT}" -eq 0 ]; then
             BLAST_TIER="docs-only"
             SAVINGS_PCT="85"
+          else
+            INSPECTED=0
+            HIGH_RISK_HIT=0
+            while IFS= read -r changed_item; do
+              [ -n "${changed_item}" ] || continue
+              case "${changed_item}" in
+                *.md | docs/*) continue ;;
+              esac
+              INSPECT_RC=0
+              INSPECT_OUT="$(docker run --rm --restart=no --network none --cap-drop=ALL \
+                --security-opt=no-new-privileges:true \
+                -u "$(id -u):$(id -g)" \
+                -e HOME=/tmp \
+                -e PYTHONDONTWRITEBYTECODE=1 \
+                -v "$(pwd):/app:ro" \
+                -w /app \
+                "${INPUT_PYTHON_IMAGE}" \
+                python3 .agents/scripts/inspect_blast_radius.py --allow-missing -- "${changed_item}" 2>&1)" || INSPECT_RC=$?
+              printf '%s\n' "${INSPECT_OUT}"
+              if [ "${INSPECT_RC}" -eq 2 ] || [ "${GRAPH_STATUS}" != "PASS" ]; then
+                GRAPH_STATUS="SKIPPED"
+                echo "::warning::[graph=SKIPPED] inspect_blast_radius fallback (rc=${INSPECT_RC})." >&2
+              fi
+              if printf '%s\n' "${INSPECT_OUT}" | grep -Eq '(HIGH|CRITICAL)'; then
+                HIGH_RISK_HIT=1
+              fi
+              INSPECTED=$((INSPECTED + 1))
+              [ "${INSPECTED}" -ge 10 ] && break
+            done < "${CHANGED_FILE}"
+            if [ "${HIGH_RISK_HIT}" -eq 1 ]; then
+              BLAST_TIER="full-regression"
+              SAVINGS_PCT="0"
+            fi
           fi
         elif [ -s "${CHANGED_FILE}" ]; then
-          NON_DOC_COUNT="$(awk 'NF && ($0 ~ /^(\.agents|catalogs)\// || $0 ~ /^(AGENTS|AI_MASTER_PROMPT(\.es)?|SECURITY(\.es)?)\.md$/ || $0 ~ /^(python|fastapi|node-backend|vue3|react-frontend|bash-scripts|php|mobile-appium|ai-evals|vibe-rescue)\/README(\.es)?\.md$/ || ($0 !~ /\.md$/ && $0 !~ /^docs\//)) { c++ } END { print c + 0 }' "${CHANGED_FILE}")"
+          NON_DOC_COUNT="$(count_non_doc_files "${CHANGED_FILE}")"
           if [ "${NON_DOC_COUNT}" -eq 0 ]; then
             BLAST_TIER="docs-only"
             SAVINGS_PCT="85"
@@ -455,7 +480,7 @@ runs:
         if [ -x "scripts/verificar-secretos.sh" ]; then
           ./scripts/verificar-secretos.sh
         else
-          docker run --rm --restart=no --network none \
+          docker run --rm --restart=no --network none --cap-drop=ALL \
             --security-opt=no-new-privileges:true \
             -u "$(id -u):$(id -g)" \
             -e HOME=/tmp \
@@ -466,18 +491,21 @@ runs:
             python3 -c '
         import pathlib, re, sys
         pat = re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----|(?:ghp|gho|ghu|ghs|npm)_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{30,}|glpat-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|sk-(?:proj-|ant-|live-|test-)?[A-Za-z0-9_-]{20,}|AIza[0-9A-Za-z_-]{35}|xox[baprs]-[A-Za-z0-9_-]{12,}")
-        ign = re.compile(r"\$\{\{|\$\{|example|placeholder|dummy|changeme", re.I)
-        skip = {".git", "node_modules", "dist", ".venv", "coverage", "graphify-out"}
+        ign = re.compile(r"\$\{\{|\$\{|example|placeholder|dummy|changeme|qa-secret-fixture-ok", re.I)
+        skip = {".git", "node_modules", "dist", ".venv", "venv", "vendor", "coverage", "graphify-out", "target", "obj", "bin", ".dart_tool", ".gradle", ".gocache", ".golangci-cache", ".pytest_cache", ".mypy_cache", ".ruff_cache"}
         hits = []
         for p in pathlib.Path(".").rglob("*"):
             if any(part in skip for part in p.parts) or not p.is_file():
+                continue
+            if p.name == ".env" or (p.name.startswith(".env.") and not p.name.endswith((".example", ".sample", ".template"))):
+                hits.append(f"{p}:1 (.env file tracked/present)")
                 continue
             try:
                 txt = p.read_text(encoding="utf-8", errors="ignore")
             except OSError:
                 continue
             for idx, line in enumerate(txt.splitlines(), 1):
-                if any(not ign.search(m.group(0)) for m in pat.finditer(line)):
+                if pat.search(line) and not ign.search(line):
                     hits.append(f"{p}:{idx}")
         if hits:
             print("❌ Potential exposed secrets found:", ", ".join(hits[:10]), file=sys.stderr)
@@ -594,12 +622,13 @@ runs:
           fi
 
           CERTIFY_LOG="$(mktemp "${GATE_TMP_DIR}/qa11x-certify.XXXXXX.log")"
+          CERTIFY_UNAVAILABLE=0
           if command -v make >/dev/null 2>&1 && [ -f "Makefile" ] && grep -q '^certify:' Makefile; then
             make certify 2>&1 | tee "${CERTIFY_LOG}"
           elif [ -x ".agents/scripts/certify_task_completion.sh" ]; then
             ./.agents/scripts/certify_task_completion.sh 2>&1 | tee "${CERTIFY_LOG}"
           elif [ -f "mcp-server/dist/index.js" ]; then
-            docker run --rm --restart=no --network none \
+            docker run --rm --restart=no --network none --cap-drop=ALL \
               --security-opt=no-new-privileges:true \
               -u "$(id -u):$(id -g)" \
               -e HOME=/tmp \
@@ -608,15 +637,29 @@ runs:
               -w /app \
               "${INPUT_NODE_IMAGE}" \
               node mcp-server/dist/index.js certify --offline 2>&1 | tee "${CERTIFY_LOG}"
-          elif command -v docker >/dev/null 2>&1 && docker run --rm --restart=no --security-opt=no-new-privileges:true -u "$(id -u):$(id -g)" -e HOME=/tmp -e npm_config_cache=/tmp/.npm -v "${NPM_CACHE_DIR}:/tmp/.npm" -v "$(pwd):/app:ro" -w /app "${INPUT_NODE_IMAGE}" npx -y @sinfallas/mcp-qa-11x@3.19.0 certify --help >/dev/null 2>&1; then
-            docker run --rm --restart=no --security-opt=no-new-privileges:true -u "$(id -u):$(id -g)" -e HOME=/tmp -e npm_config_cache=/tmp/.npm -e QA_OUTPUT_LANG="${INPUT_LANG}" -v "${NPM_CACHE_DIR}:/tmp/.npm" -v "$(pwd):/app:ro" -w /app "${INPUT_NODE_IMAGE}" npx -y @sinfallas/mcp-qa-11x@3.19.0 certify --offline 2>&1 | tee "${CERTIFY_LOG}"
+          elif command -v docker >/dev/null 2>&1 && docker run --rm --restart=no --cap-drop=ALL --security-opt=no-new-privileges:true -u "$(id -u):$(id -g)" -e HOME=/tmp -e npm_config_cache=/tmp/.npm -v "${NPM_CACHE_DIR}:/tmp/.npm" -v "$(pwd):/app:ro" -w /app "${INPUT_NODE_IMAGE}" npx -y @sinfallas/mcp-qa-11x@3.19.0 certify --help >/dev/null 2>&1; then
+            docker run --rm --restart=no --cap-drop=ALL --security-opt=no-new-privileges:true -u "$(id -u):$(id -g)" -e HOME=/tmp -e npm_config_cache=/tmp/.npm -e QA_OUTPUT_LANG="${INPUT_LANG}" -v "${NPM_CACHE_DIR}:/tmp/.npm" -v "$(pwd):/app:ro" -w /app "${INPUT_NODE_IMAGE}" npx -y @sinfallas/mcp-qa-11x@3.19.0 certify --offline 2>&1 | tee "${CERTIFY_LOG}"
           else
+            CERTIFY_UNAVAILABLE=1
             echo "⚠️ [SKIPPED] certify_11x_gate unavailable in workspace" | tee "${CERTIFY_LOG}"
             SKIPPED_GATES=$((SKIPPED_GATES + 1))
           fi
-          if grep -qE '([1-9][0-9]* SKIPPED|"skipped"[[:space:]]*:[[:space:]]*[1-9]|"verdict"[[:space:]]*:[[:space:]]*"SKIPPED"|\[SKIPPED\]|⚠️.*SKIPPED|SKIPPED[[:space:]]*:)' "${CERTIFY_LOG}" 2>/dev/null; then
+          if [ "${CERTIFY_UNAVAILABLE}" -eq 0 ] && grep -qE '([1-9][0-9]* SKIPPED|"skipped"[[:space:]]*:[[:space:]]*[1-9]|"verdict"[[:space:]]*:[[:space:]]*"SKIPPED"|\[SKIPPED\]|⚠️.*SKIPPED|SKIPPED[[:space:]]*:)' "${CERTIFY_LOG}" 2>/dev/null; then
             SKIPPED_GATES=$((SKIPPED_GATES + 1))
           fi
+        fi
+
+        if [ -f ".agents/scripts/generate_pr_verdict.py" ] && [ ! -f ".agents/artifacts/pr_verdict_attestation.json" ]; then
+          mkdir -p .agents/artifacts
+          docker run --rm --restart=no --network none --cap-drop=ALL \
+            --security-opt=no-new-privileges:true \
+            -u "$(id -u):$(id -g)" \
+            -e HOME=/tmp \
+            -e PYTHONDONTWRITEBYTECODE=1 \
+            -v "$(pwd):/app" \
+            -w /app \
+            "${INPUT_PYTHON_IMAGE}" \
+            python3 .agents/scripts/generate_pr_verdict.py --workspace /app --report-only >/dev/null 2>&1 || true
         fi
 
         if [ "${SKIPPED_GATES}" -gt 0 ]; then

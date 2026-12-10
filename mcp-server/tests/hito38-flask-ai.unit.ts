@@ -317,6 +317,41 @@ describe('Hito 38: Flask & 5 Agentic AI Frameworks (Zero-New-Image)', () => {
       'utf8'
     );
     expect(adapterSrc).not.toContain('evaluateAgentTrajectory');
+
+    // R-014: boolean status: false -> 'failed', no synthetic LlamaIndex step on empty source_nodes,
+    // and canonical steps preserve retries/compiled/durationMs.
+    const boolFailedTrace = normalizeRawAiTrace({
+      tasks_output: [{ agent: 'auditor', status: false, raw: 'failed run' }],
+    });
+    expect(boolFailedTrace.steps[0]?.status).toBe('failed');
+
+    const llamaEmptyNodes = normalizeRawAiTrace({
+      query: 'Policy?',
+      response: 'OK [doc_1]',
+      source_nodes: [],
+      retrieval_context: ['[doc_1] Policy text'],
+    });
+    expect(llamaEmptyNodes.detectedFormat).toBe('llamaindex');
+    expect(llamaEmptyNodes.steps).toHaveLength(0);
+
+    const canonicalRich = normalizeRawAiTrace({
+      steps: [
+        {
+          tool: 'edit_file',
+          status: 'failed',
+          retries: 2,
+          compiled: false,
+          durationMs: 420,
+        },
+      ],
+    });
+    expect(canonicalRich.steps[0]).toMatchObject({
+      tool: 'edit_file',
+      status: 'failed',
+      retries: 2,
+      compiled: false,
+      durationMs: 420,
+    });
   });
 
   it('enforces SEC-03 AI RCE sinks and SEC-07 Flask debug=True + LangGraph HIGH recursion_limit', async () => {

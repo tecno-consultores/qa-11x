@@ -184,6 +184,7 @@ function collectOrphanEndpoints(
   if (!hasConsumers) return [];
   const findings: OrphanProviderEndpointFinding[] = [];
   for (const ep of allProviders) {
+    if (ep.source_kind === 'openapi') continue;
     if (INFRA_EXEMPT_PATHS.has(ep.normalized_path)) continue;
     const key = `${ep.project_slug}:${ep.method}:${ep.normalized_path}`;
     if (matchedEndpointKeys.has(key)) continue;
@@ -403,42 +404,82 @@ function collectEnvUrlsAndProviderPorts(projects: readonly ProjectAnalysisRecord
   return { consumerUrls, providerPorts };
 }
 
+function findMismatchedPortConsumers(
+  consumerUrls: readonly ConsumerEnvUrlRef[],
+  providerPorts: ReadonlySet<string>
+): Array<{ readonly ref: ConsumerEnvUrlRef; readonly port: string }> {
+  if (providerPorts.size === 0) return [];
+  const mismatched: Array<{ readonly ref: ConsumerEnvUrlRef; readonly port: string }> = [];
+  for (const cu of consumerUrls) {
+    const port = extractPortFromUrl(cu.url);
+    if (port && /^https?:\/\/(?:localhost|127\.0\.0\.1)/i.test(cu.url) && !providerPorts.has(port)) {
+      mismatched.push({ ref: cu, port });
+    }
+  }
+  return mismatched;
+}
+
+function pickCrossProjectDriftAnchor(consumerUrls: readonly ConsumerEnvUrlRef[]): ConsumerEnvUrlRef {
+  const urlCounts = new Map<string, number>();
+  for (const cu of consumerUrls) {
+    urlCounts.set(cu.url, (urlCounts.get(cu.url) ?? 0) + 1);
+  }
+  const sorted = [...consumerUrls].sort(
+    (a, b) =>
+      (urlCounts.get(a.url) ?? 0) - (urlCounts.get(b.url) ?? 0) ||
+      a.slug.localeCompare(b.slug) ||
+      a.key.localeCompare(b.key)
+  );
+  return sorted[0]!;
+}
+
 function collectCrossProjectBaseUrlDrift(
   projects: readonly ProjectAnalysisRecord[]
 ): EnvConfigDriftFinding[] {
   const { consumerUrls, providerPorts } = collectEnvUrlsAndProviderPorts(projects);
+  if (consumerUrls.length === 0) return [];
+  const sortedConsumers = [...consumerUrls].sort(
+    (a, b) => a.slug.localeCompare(b.slug) || a.key.localeCompare(b.key) || a.url.localeCompare(b.url)
+  );
+  const distinctProjects = Array.from(new Set(sortedConsumers.map((c) => c.slug))).sort((a, b) =>
+    a.localeCompare(b)
+  );
+  const uniqueUrls = Array.from(new Set(sortedConsumers.map((c) => c.url))).sort((a, b) =>
+    a.localeCompare(b)
+  );
+  const hasMultiConsumerConflict = distinctProjects.length > 1 && uniqueUrls.length > 1;
+  const mismatchedPorts = findMismatchedPortConsumers(sortedConsumers, providerPorts);
   const findings: EnvConfigDriftFinding[] = [];
-  const distinctProjects = Array.from(new Set(consumerUrls.map((c) => c.slug)));
-  const uniqueUrls = Array.from(new Set(consumerUrls.map((c) => c.url)));
-  if (distinctProjects.length > 1 && uniqueUrls.length > 1 && consumerUrls[0]) {
-    const first = consumerUrls[0];
-    findings.push({
-      category: CAT_ENV,
-      kind: KIND_BASE_URL_DRIFT,
-      severity: 'HIGH',
-      project_slug: first.slug,
-      key: first.key,
-      file: first.file,
-      line: first.line,
-      related_projects: distinctProjects,
-      message: `Consumer projects configure conflicting API base URLs across .env files: ${uniqueUrls.join(' vs ')}.`,
-    });
-  }
-  if (providerPorts.size === 0) return findings;
-  for (const cu of consumerUrls) {
-    const port = extractPortFromUrl(cu.url);
-    if (port && /^https?:\/\/(?:localhost|127\.0\.0\.1)/i.test(cu.url) && !providerPorts.has(port)) {
+  if (mismatchedPorts.length > 0) {
+    const portList = Array.from(providerPorts).sort((a, b) => a.localeCompare(b)).join(', ');
+    for (const { ref, port } of mismatchedPorts) {
       findings.push({
         category: CAT_ENV,
         kind: KIND_BASE_URL_DRIFT,
         severity: 'HIGH',
-        project_slug: cu.slug,
-        key: cu.key,
-        file: cu.file,
-        line: cu.line,
-        message: `${cu.slug}/${cu.file}:L${cu.line} points '${cu.key}' to port ${port}, but API providers declare PORT [${Array.from(providerPorts).join(', ')}].`,
+        project_slug: ref.slug,
+        key: ref.key,
+        file: ref.file,
+        line: ref.line,
+        ...(hasMultiConsumerConflict ? { related_projects: distinctProjects } : {}),
+        message: `${ref.slug}/${ref.file}:L${ref.line} points '${ref.key}' to port ${port}, but API providers declare PORT [${portList}].`,
       });
     }
+    return findings;
+  }
+  if (hasMultiConsumerConflict) {
+    const anchor = pickCrossProjectDriftAnchor(sortedConsumers);
+    findings.push({
+      category: CAT_ENV,
+      kind: KIND_BASE_URL_DRIFT,
+      severity: 'HIGH',
+      project_slug: anchor.slug,
+      key: anchor.key,
+      file: anchor.file,
+      line: anchor.line,
+      related_projects: distinctProjects,
+      message: `Consumer projects configure conflicting API base URLs across .env files: ${uniqueUrls.join(' vs ')}.`,
+    });
   }
   return findings;
 }

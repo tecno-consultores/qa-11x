@@ -17,6 +17,7 @@ _VIBE_DIR = Path(__file__).resolve().parents[1]
 if str(_VIBE_DIR) not in sys.path:
     sys.path.insert(0, str(_VIBE_DIR))
 
+import _vibe_rules as vr  # noqa: E402
 import audit_vibe_prototype as auditor  # noqa: E402
 from _vibe_rules import (  # noqa: E402
     TEST_FILE_RE,
@@ -116,6 +117,7 @@ def test_nominal_multistage_rls_and_self_audit_pass(
     (toolkit_copy / "tests").mkdir(parents=True)
     for rel_file in (
         "audit_vibe_prototype.py",
+        "_vibe_parsers.py",
         "_vibe_rules.py",
         "_vibe_v319_rules.py",
         "templates/rls_hardening.sql",
@@ -367,7 +369,10 @@ def test_gitignore_per_env_file_and_extended_secret_patterns(
     assert "RAISE EXCEPTION 'WORM hash validation error" in rls_sql
     assert "WORM semantic audit error" in rls_sql
     assert "SECURITY DEFINER" in rls_sql
-    assert "REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE audit_log_worm" in rls_sql
+    assert (
+        "REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE public.audit_log_worm"
+        in rls_sql
+    )
     assert "WORM tenant isolation error" in rls_sql
     assert "p_resource_display_name must be human-readable" in rls_sql
     assert "pg_catalog.jsonb_build_array" in rls_sql
@@ -809,6 +814,342 @@ def test_v319_pg17_views_rsc_webhooks_and_supply_chain_rules(tmp_path: Path) -> 
         encoding="utf-8"
     )
     assert "c.relkind IN ('r', 'p')" in rls_sql
+
+
+def test_ola1b_vibe_parity_sql_lexer_hmac_monorepo_docker_and_rls_hardening(
+    tmp_path: Path,
+) -> None:
+    """R-013/RX-03/B-029/B-032/B-036/B-037: paridad TS-Python y rls_hardening."""
+    app = tmp_path / "ola1b_vibe"
+    (app / "sql").mkdir(parents=True)
+    (app / "src" / "actions").mkdir(parents=True)
+    (app / "src" / "components").mkdir(parents=True)
+    (app / "src" / "webhooks").mkdir(parents=True)
+    (app / "src" / "routes").mkdir(parents=True)
+    (app / "packages" / "web").mkdir(parents=True)
+    (app / "tests").mkdir(parents=True)
+    (app / "tests" / "ok.unit.ts").write_text("export const ok = true;\n", "utf-8")
+
+    # B-029 + R-013 + RX-03 + B-036: single-pass SQL comments, cross-file RLS,
+    # bare qa-11x-ignore rejected, >400 char view header parsed
+    long_cols = ", ".join(f"col_{i}" for i in range(60))
+    (app / "sql" / "001_schema.sql").write_text(
+        "CREATE TABLE orders (id UUID PRIMARY KEY, tenant_id UUID NOT NULL);\n"
+        "-- /* line comment trapping block start\n"
+        "CREATE TABLE bypassed_tbl (id UUID PRIMARY KEY);\n"
+        "-- */ line comment end\n"
+        "-- qa-11x-ignore\n"
+        "CREATE VIEW v_bare_ignore AS SELECT id FROM orders;\n"
+        f"CREATE VIEW v_long_hdr ({long_cols}) AS SELECT id FROM orders;\n",
+        encoding="utf-8",
+    )
+    (app / "sql" / "002_rls.sql").write_text(
+        "ALTER TABLE orders ENABLE ROW LEVEL SECURITY;\n"
+        "ALTER TABLE orders FORCE ROW LEVEL SECURITY;\n",
+        encoding="utf-8",
+    )
+
+    # B-029: untracked .env with JWT + sk_live_ under non-sensitive key name
+    jwt_a, jwt_b, jwt_c = (
+        "eyJhbGciOiJIUzI1NiJ9",
+        "eyJzdWIiOiIxMjM0NTY3ODkwIn0",
+        "sig_value_123456",
+    )
+    jwt_tok = f"{jwt_a}.{jwt_b}.{jwt_c}"
+    stripe_live = "sk_live_" + "1234567890abcdef1234"
+    (app / ".env").write_text(
+        f"CUSTOM_VAL={jwt_tok}\nSTRIPE_LIVE={stripe_live}\n",
+        encoding="utf-8",
+    )
+
+    # B-032: Dockerfile pinned only by tag (no @sha256:) MUST fail VIBE-QA-005
+    (app / "Dockerfile").write_text(
+        "FROM python:3.15-slim\nUSER 1001\n",
+        encoding="utf-8",
+    )
+
+    # RX-03 + B-036: destructured Server Action passes; export default unsafe fails
+    (app / "src" / "actions" / "destructured.ts").write_text(
+        "'use server';\n"
+        "import { type } from 'arktype';\n"
+        "const S = type({ id: 'string' });\n"
+        "export async function upd(\n"
+        "  { id }: { id: string }\n"
+        "): Promise<{ ok: boolean }> {\n"
+        "  const s = await verifySession();\n"
+        "  const r = S({ id });\n"
+        "  if (r instanceof type.errors) throw new Error('400');\n"
+        "  return { ok: Boolean(s) };\n"
+        "}\n",
+        encoding="utf-8",
+    )
+    (app / "src" / "actions" / "default_bad.ts").write_text(
+        "'use server';\n"
+        "export default async function (x: string) {\n"
+        "  return cookies();\n"
+        "}\n",
+        encoding="utf-8",
+    )
+
+    # B-036: UI WebhookBadge anti-FP + non-constant createHmac !== flagged
+    (app / "src" / "components" / "WebhookBadge.ts").write_text(
+        "export const WebhookBadge = (s: string) => `status:${s}`;\n",
+        encoding="utf-8",
+    )
+    (app / "src" / "webhooks" / "weak_hmac.ts").write_text(
+        "import { createHmac } from 'node:crypto';\n"
+        "app.post('/webhooks/pay', (req, res) => {\n"
+        "  const k = req.headers['Idempotency-Key'];\n"
+        "  const h = createHmac('sha256', sec).update(body).digest('hex');\n"
+        "  if (h !== req.headers['x-sig']) return 401;\n"
+        "  return res.json({ k });\n"
+        "});\n",
+        encoding="utf-8",
+    )
+
+    # R-013: Fastify method array
+    (app / "src" / "routes" / "arr.ts").write_text(
+        "fastify.route({\n"
+        "  method: ['GET', 'POST'],\n"
+        "  url: '/x',\n"
+        "  handler: async () => 1,\n"
+        "});\n",
+        encoding="utf-8",
+    )
+
+    # B-036: monorepo lockfile + optionalDependencies checked + peerDependencies exempt
+    (app / "package.json").write_text(
+        json.dumps(
+            {
+                "name": "root",
+                "peerDependencies": {"react": "*"},
+                "optionalDependencies": {"optbad": "latest"},
+            }
+        ),
+        encoding="utf-8",
+    )
+    (app / "packages" / "web" / "package.json").write_text(
+        json.dumps({"name": "web", "dependencies": {"subbad": "*"}}),
+        encoding="utf-8",
+    )
+
+    rep = auditor.audit_prototype(app, dry_run=False, emit_dir=app / "qa11x-rescue")
+    findings = rep["findings"]
+    assert not any("CREATE TABLE 'orders'" in f["message"] for f in findings)
+    assert any("CREATE TABLE 'bypassed_tbl'" in f["message"] for f in findings)
+    assert any("CREATE VIEW 'v_bare_ignore'" in f["message"] for f in findings)
+    assert any("CREATE VIEW 'v_long_hdr'" in f["message"] for f in findings)
+    assert any(
+        f["rule_id"] == "VIBE-QA-005"
+        and f["file"] == "Dockerfile"
+        and "@sha256" in f["message"]
+        for f in findings
+    )
+    assert not any(f["file"].endswith("destructured.ts") for f in findings)
+    assert any(
+        f["rule_id"] == "VIBE-TYPE-003" and f["file"].endswith("default_bad.ts")
+        for f in findings
+    )
+    assert not any(f["file"].endswith("WebhookBadge.ts") for f in findings)
+    assert any(
+        f["rule_id"] == "VIBE-SEC-001" and f["file"].endswith("weak_hmac.ts")
+        for f in findings
+    )
+    assert any(
+        f["rule_id"] == "VIBE-TYPE-003" and f["file"].endswith("arr.ts")
+        for f in findings
+    )
+    assert len([f for f in findings if f["file"] == ".env"]) >= 2
+    assert not any("'react'" in f["message"] for f in findings)
+    assert any("'optbad'" in f["message"] for f in findings)
+    assert any(
+        f["file"] == "packages/web/package.json" and "'subbad'" in f["message"]
+        for f in findings
+    )
+    # B-032: 4-field evidence + Not checked: in report & RESCUE_PLAN.md
+    assert "not_checked" in rep
+    assert all("minimal_fix" in f and "skip_impact" in f for f in findings)
+    plan_md = (app / "qa11x-rescue" / "RESCUE_PLAN.md").read_text(encoding="utf-8")
+    assert "## Not checked:" in plan_md
+    assert "**Fix mínimo:**" in plan_md
+
+    # B-037 approved: rls_hardening.sql hardening assertions
+    rls_sql = (_VIBE_DIR / "templates" / "rls_hardening.sql").read_text("utf-8")
+    assert "TO CURRENT_USER" not in rls_sql
+    assert "app_worm_writer" in rls_sql
+    assert "UNIQUE (tenant_id, id)" in rls_sql
+    assert "p_created_at TIMESTAMPTZ DEFAULT clock_timestamp()" in rls_sql
+    assert "regexp_replace" in rls_sql
+    assert "[1-8][0-9a-f]{3}" in rls_sql
+    assert "pgcrypto" in rls_sql
+    assert rls_sql.count("DROP FUNCTION IF EXISTS") == 1
+
+
+def test_vibe_parsers_and_v319_edge_branch_coverage(tmp_path: Path) -> None:
+    """Cubre lexer SQL, Server Actions avanzadas, view ignores y Not checked:."""
+    import _vibe_parsers as vp
+    import _vibe_v319_rules as v319
+
+    # SQL single-pass lexer: escaped quotes, unclosed quote, $tag$, nested /* */
+    sql_sample = (
+        "SELECT 'it''s -- ok', $fn$/* keep */$fn$, $bad, $$raw$$;\n"
+        "/* outer /* inner */ still comment\n*/ SELECT 1;\n"
+        "SELECT 'unclosed"
+    )
+    stripped = vp.strip_sql_comments_single_pass(sql_sample)
+    assert "'it''s -- ok'" in stripped
+    assert "$fn$/* keep */$fn$" in stripped
+    assert "still comment" not in stripped
+    assert vp._read_dollar_tag("$", 0) is None
+    assert vp._consume_sql_dollar("$fn$unclosed", 0) == ("$fn$unclosed", 12)
+
+    # Top-level block comment + inline use server + generic/const/object return
+    assert vp.has_top_level_use_server(["/* c\n */", "// note", "'use server';"])
+    assert not vp.has_top_level_use_server(["/* c */", "const x = 1;"])
+    hdr = vp.extract_action_header
+    assert hdr("export function <T>(x: T) {}", allow_non_exported=False) is None
+    assert (
+        hdr("export const fn: Fn = async <T>(x: T) => 1;", allow_non_exported=False)
+        is not None
+    )
+    assert hdr("export const a => 1;", allow_non_exported=False) is None
+    assert hdr("export const 123 = 1;", allow_non_exported=False) is None
+    assert hdr("export default const x = () => 1;", allow_non_exported=False) is None
+    assert vp._find_paren_after_generic("fn<T", 2) == -1
+    assert vp._skip_js_str("'a\\'b'", 0) == 6
+    assert vp._skip_js_str("'unclosed", 0) == 9
+    assert vp._skip_balanced("(a 'b')", 0, ("(", ")")) == 7
+    assert vp._skip_balanced("(unclosed", 0, ("(", ")")) == 9
+    assert vp._find_body_brace("(): { ok: boolean } { return { ok: true }; }", 2) == 20
+    assert vp._find_body_brace("() => 42;", 2) == -1
+    assert vp.slice_action_body(
+        ["export const f = (x: string) => x;"], 0, 17
+    ).endswith(";")
+    assert vp.is_direct_inline_use_server("const x = 1;") is False
+    assert (
+        vp.is_direct_inline_use_server("function f() {\n  // c\n  'use server';\n}")
+        is True
+    )
+    assert vp.is_direct_inline_use_server("function f() {\n  return 1;\n}") is False
+
+    # View ignore: expired date, invalid date, non-matching rule, missing colon
+    assert v319._is_expired_reason("expires=2020-01-01 legacy") is True
+    assert v319._is_expired_reason("expires=9999-99-99 bad date") is False
+    assert v319._is_valid_view_ignore_line("-- qa-11x-ignore no-colon") is False
+    assert (
+        v319._is_valid_view_ignore_line("-- qa-11x-ignore OTHER: long reason 123456")
+        is False
+    )
+    assert v319._extract_view_name("CREATE TABLE x") == "view"
+
+    # Inline 'use server', .py/.d.ts webhook skip, monorepo pyproject, not_checked
+    edge_dir = tmp_path / "edge_app"
+    (edge_dir / "node_modules").mkdir(parents=True)
+    (edge_dir / "node_modules" / "skip.ts").write_text(
+        "export const x: any = 1;\n", "utf-8"
+    )
+    (edge_dir / "src").mkdir(parents=True)
+    (edge_dir / "src" / "types").mkdir(parents=True)
+    (edge_dir / "tests").mkdir(parents=True)
+    (edge_dir / "tests" / "ok.unit.ts").write_text("export const ok = true;\n", "utf-8")
+    (edge_dir / "README.txt").write_text("non-scannable\n", "utf-8")
+    (edge_dir / "src" / "inline.tsx").write_text(
+        "export function Page() {\n"
+        "  async function saveInline(raw: unknown) {\n"
+        "    'use server';\n"
+        "    return raw;\n"
+        "  }\n"
+        "  return saveInline;\n"
+        "}\n",
+        "utf-8",
+    )
+    (edge_dir / "src" / "types" / "webhook.d.ts").write_text(
+        "export type W = string;\n", "utf-8"
+    )
+    (edge_dir / "src" / "tenant_orm.py").write_text(
+        "q = 'app.current_tenant_id'\n", "utf-8"
+    )
+    (edge_dir / "sub_py").mkdir()
+    (edge_dir / "sub_py" / "pyproject.toml").write_text(
+        '[project]\nname="s"\n', "utf-8"
+    )
+    (edge_dir / "uv.lock").write_text("version = 1\n", "utf-8")
+    (edge_dir / "sym_skip.ts").symlink_to(edge_dir / "README.txt")
+    (edge_dir / ".gitignore").write_text("apps/*/.env\n", "utf-8")
+    assert is_env_file_ignored("apps/web/.env", ".env", ("apps/*/.env",)) is True
+
+    rep = auditor.audit_prototype(edge_dir, dry_run=True)
+    assert any("saveInline" in f["message"] for f in rep["findings"])
+    assert not any("Page" in f["message"] for f in rep["findings"])
+    assert not any("webhook.d.ts" in f["file"] for f in rep["findings"])
+    assert not any("pyproject.toml" in f["file"] for f in rep["findings"])
+    assert any("ignored directory" in item for item in rep["not_checked"])
+    assert any("symbolic link" in item for item in rep["not_checked"])
+    assert any("non-code/binary" in item for item in rep["not_checked"])
+    empty_plan = vp.build_rescue_plan_md(
+        edge_dir, (100, "ENTERPRISE_READY", "rls.sql"), [], ()
+    )
+    assert empty_plan.endswith("- Ninguna exclusion de alcance registrada.\n")
+    assert (
+        v319.detect_workspace_has_rls_v319([edge_dir / "src" / "tenant_orm.py"])
+        is True
+    )
+
+    # atomic write cleanup on error
+    with pytest.raises(OSError):
+        vp.write_atomic_new_file(edge_dir / "tests", "cannot replace dir")
+
+
+def test_vibe_parsers_and_v319_diff_edges(tmp_path: Path) -> None:
+    """Cubre bordes de _vibe_parsers, _vibe_rules, _vibe_v319_rules y RLS global."""
+    import _vibe_parsers as vp
+    import _vibe_v319_rules as v319
+
+    assert vp.strip_sql_comments_single_pass("SELECT $1 FROM t;") == "SELECT $1 FROM t;"
+    assert vp.has_top_level_use_server(["/*", " * blk", " */", "'use server';"]) is True
+    assert vp.has_top_level_use_server(["// only comment"]) is False
+    hdr = vp.extract_action_header(
+        "export async function fn <T> (x: T) {", allow_non_exported=False
+    )
+    assert hdr is not None
+    decl = "export async function decl(x: string): void;"
+    assert vp.slice_action_body([decl], 0, decl.index("(")).endswith(";")
+    assert vp.is_direct_inline_use_server("{\n  // comment only\n") is False
+    assert (
+        vp.extract_action_header("const broken => {}", allow_non_exported=True) is None
+    )
+    inline_src = (
+        "async function saveItem({ id }: { id: string }): Promise<{ ok: boolean }> {\n"
+        "  'use server';\n"
+        "  return { ok: Boolean(id) };\n"
+        "}\n"
+        "export const typedAct: (x: string) => Promise<void> = async (x) => {\n"
+        "  'use server';\n"
+        "  void x;\n"
+        "};\n"
+    )
+    rsc_findings: list[auditor.AuditFinding] = []
+    v319.scan_use_server_actions_v319(
+        "app/inline.ts",
+        inline_src,
+        inline_src.splitlines(),
+        vr._make_emitter(rsc_findings),
+    )
+    assert any("saveItem" in f.message for f in rsc_findings)
+    assert any("typedAct" in f.message for f in rsc_findings)
+
+    sql_findings: list[auditor.AuditFinding] = []
+    vr.scan_sql_file("s.sql", "CREATE TABLE solo (id INT);", sql_findings)
+    assert any("solo" in f.message for f in sql_findings)
+    assert v319._extract_view_name("CREATE VIEW IF NOT EXISTS v_safe") == "v_safe"
+    v319_findings: list[auditor.AuditFinding] = []
+    v319.scan_workspace_lockfiles_v319(
+        tmp_path / "missing_manifests", vr._make_emitter(v319_findings)
+    )
+    assert v319_findings == []
+    assert auditor._precollect_global_rls([tmp_path / "missing.sql"]) == (set(), set())
+
+
 
 
 

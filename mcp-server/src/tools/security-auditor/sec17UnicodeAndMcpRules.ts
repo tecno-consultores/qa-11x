@@ -50,7 +50,8 @@ const AI_RULE_ROOT_FILES = new Set([
 ]);
 const AI_RULE_EXTS = new Set(['.md', '.mdc', '.txt', '.json']);
 const NPX_SKIP_FLAGS = new Set(['-y', '--yes', '-q', '--quiet', '--no-install', '--offline']);
-const NPX_VALUE_FLAGS = new Set(['-p', '--package', '-c', '--call', '--node-arg']);
+const NPX_PKG_VALUE_FLAGS = new Set(['-p', '--package']);
+const NPX_OTHER_VALUE_FLAGS = new Set(['-c', '--call', '--node-arg']);
 const SECRET_TOKEN_RES: readonly RegExp[] = [
   /\b(?:ghp|gho|ghu|ghs|ghr|npm)_[A-Za-z0-9]{20,255}\b/,
   /\bgithub_pat_\w{20,255}\b/,
@@ -258,25 +259,59 @@ function isPlaintextSecretValue(keyName: string, rawValue: string): boolean {
   return SECRET_KEY_NAME_RE.test(keyName) && trimmed.length >= 16 && !/\s/.test(trimmed);
 }
 
-function extractNpxPackageArg(args: readonly unknown[]): string | null {
-  let skipNext = false;
+function extractInlinePackageFlagValue(token: string): string | null {
+  if (token.startsWith('--package=')) {
+    return token.slice('--package='.length).trim();
+  }
+  if (token.startsWith('-p=')) {
+    return token.slice('-p='.length).trim();
+  }
+  return null;
+}
+
+interface NpxScanState {
+  mode: 'normal' | 'expect_pkg' | 'skip_val';
+  foundPositional: boolean;
+  readonly packages: string[];
+}
+
+function consumeNpxToken(token: string, state: NpxScanState): void {
+  if (state.mode === 'expect_pkg') {
+    state.packages.push(token);
+    state.mode = 'normal';
+    return;
+  }
+  if (state.mode === 'skip_val') {
+    state.mode = 'normal';
+    return;
+  }
+  const inlinePkg = extractInlinePackageFlagValue(token);
+  if (inlinePkg !== null) {
+    if (inlinePkg.length > 0) state.packages.push(inlinePkg);
+    return;
+  }
+  if (NPX_PKG_VALUE_FLAGS.has(token)) {
+    state.mode = 'expect_pkg';
+    return;
+  }
+  if (NPX_OTHER_VALUE_FLAGS.has(token)) {
+    state.mode = 'skip_val';
+    return;
+  }
+  if (!NPX_SKIP_FLAGS.has(token) && !token.startsWith('-') && !state.foundPositional) {
+    state.packages.push(token);
+    state.foundPositional = true;
+  }
+}
+
+function extractNpxPackageArgs(args: readonly unknown[]): string[] {
+  const state: NpxScanState = { mode: 'normal', foundPositional: false, packages: [] };
   for (const item of args) {
     if (typeof item !== 'string') continue;
     const token = item.trim();
-    if (skipNext) {
-      skipNext = false;
-      continue;
-    }
-    if (NPX_VALUE_FLAGS.has(token)) {
-      skipNext = true;
-      continue;
-    }
-    if (NPX_SKIP_FLAGS.has(token) || token.startsWith('-')) {
-      continue;
-    }
-    return token;
+    if (token.length > 0) consumeNpxToken(token, state);
   }
-  return null;
+  return state.packages;
 }
 
 function isNpxCommand(command: unknown): boolean {
@@ -334,16 +369,17 @@ function auditSingleMcpServerEntry(
   const rawArgs = Array.isArray(obj.args) ? obj.args : [];
 
   if (isNpxCommand(obj.command)) {
-    const pkg = extractNpxPackageArg(rawArgs);
-    if (pkg && !isPinnedSemverPackage(pkg)) {
-      findings.push(
-        buildSec17Finding(
-          relPath,
-          findLineNumberContaining(rawText, pkg),
-          `Servidor MCP '${serverName}' ejecuta npx sin fijar versión SemVer exacta ('${pkg}').`,
-          SEC_17_MCP_NPX_REMEDIATION
-        )
-      );
+    for (const pkg of extractNpxPackageArgs(rawArgs)) {
+      if (!isPinnedSemverPackage(pkg)) {
+        findings.push(
+          buildSec17Finding(
+            relPath,
+            findLineNumberContaining(rawText, pkg),
+            `Servidor MCP '${serverName}' ejecuta npx sin fijar versión SemVer exacta ('${pkg}').`,
+            SEC_17_MCP_NPX_REMEDIATION
+          )
+        );
+      }
     }
   }
 
@@ -449,18 +485,6 @@ function collectAiAndMarkdownCandidates(
   }
 }
 
-function hasInlineSec17Ignore(lineText: string): boolean {
-  const lower = lineText.toLowerCase();
-  const idx = lower.indexOf('qa-11x-ignore');
-  if (idx === -1) return false;
-  const tail = lineText.slice(idx + 'qa-11x-ignore'.length);
-  const colonIdx = tail.indexOf(':');
-  if (colonIdx === -1) return false;
-  const rules = tail.slice(0, colonIdx).toUpperCase();
-  const reason = tail.slice(colonIdx + 1).trim();
-  return rules.includes(SEC_17_RULE) && reason.length >= 12;
-}
-
 export function checkSec17MarkdownAndAiRules(
   projectPath: string,
   alreadyScannedRelSet: ReadonlySet<string>,
@@ -475,12 +499,7 @@ export function checkSec17MarkdownAndAiRules(
     const raw = readTextFileSafe(absFile);
     if (raw === null) continue;
     const lines = raw.split(/\r?\n/);
-    for (const item of checkSec17UnicodeAndMcp(rel, lines)) {
-      const lineText = item.line >= 1 && item.line <= lines.length ? (lines[item.line - 1] ?? '') : '';
-      if (!hasInlineSec17Ignore(lineText)) {
-        findings.push(item);
-      }
-    }
+    findings.push(...checkSec17UnicodeAndMcp(rel, lines));
   }
   return findings;
 }

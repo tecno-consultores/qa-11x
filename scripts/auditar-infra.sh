@@ -5,7 +5,7 @@
 # Cumple estrictamente con la Regla Cero (ejecución en contenedor Docker efímero con montaje :ro)
 # e incluye caché criptográfica SHA-256 para evitar re-escaneos redundantes cuando IaC/lockfiles no cambian.
 
-LC_ALL=C
+export LC_ALL=C
 set -Eeuo pipefail
 shopt -s inherit_errexit 2>/dev/null || true
 
@@ -183,7 +183,14 @@ AWK
 
   mapfile -d '' -t cmp_files < <(find "${REPO_ROOT}" -maxdepth 4 \
     \( -name node_modules -o -name .git -o -name dist -o -name .venv -o -name vendor -o -name target -o -name graphify-out -o -name tests -o -name test -o -name __tests__ \) -prune \
-    -o -type f \( -name 'docker-compose.qa*.yml' -o -name 'docker-compose.test*.yml' -o -name 'docker-compose.deploy*.yml' -o -name 'compose.qa*.yml' -o -name 'compose.test*.yml' -o -name 'compose.deploy*.yml' \) -print0 2>/dev/null)
+    -o -type f \( \
+    -name 'docker-compose.qa*.yml' -o -name 'docker-compose.qa*.yaml' -o -name 'docker-compose.qa*.yml.example' -o -name 'docker-compose.qa*.yaml.example' \
+    -o -name 'docker-compose.test*.yml' -o -name 'docker-compose.test*.yaml' -o -name 'docker-compose.test*.yml.example' -o -name 'docker-compose.test*.yaml.example' \
+    -o -name 'docker-compose.deploy*.yml' -o -name 'docker-compose.deploy*.yaml' -o -name 'docker-compose.deploy*.yml.example' -o -name 'docker-compose.deploy*.yaml.example' \
+    -o -name 'compose.qa*.yml' -o -name 'compose.qa*.yaml' -o -name 'compose.qa*.yml.example' -o -name 'compose.qa*.yaml.example' \
+    -o -name 'compose.test*.yml' -o -name 'compose.test*.yaml' \
+    -o -name 'compose.deploy*.yml' -o -name 'compose.deploy*.yaml' \
+    \) -print0 2>/dev/null)
   for cmp_file in "${cmp_files[@]}"; do
     rel="${cmp_file#"${REPO_ROOT}/"}"
     if ! out="$(awk -v file="${rel}" "${awk_loop_compose}" "${cmp_file}")"; then
@@ -215,16 +222,30 @@ fi
 # Calcular huella SHA-256 portable (Linux sha256sum o macOS shasum) de IaC, workflows, Makefiles y lockfiles
 compute_iac_fingerprint() {
   local hasher="$1"
+  local -a find_args=(
+    "${REPO_ROOT}" -maxdepth 4
+    \( -name node_modules -o -name .git -o -name dist -o -name .venv -o -name vendor \) -prune
+    -o -type f \(
+    -name 'docker-compose*.yml' -o -name 'docker-compose*.yaml'
+    -o -name 'compose*.yml' -o -name 'compose*.yaml'
+    -o -name 'Dockerfile*' -o -name '.trivy.yaml' -o -name '.trivyignore*' -o -name '.openvex.json'
+    -o -name 'package.json' -o -name 'pnpm-lock.yaml' -o -name 'package-lock.json' -o -name 'yarn.lock'
+    -o -name 'pyproject.toml' -o -name 'uv.lock' -o -name 'requirements*.txt' -o -name 'poetry.lock' -o -name 'Pipfile.lock'
+    -o -name 'composer.json' -o -name 'composer.lock'
+    -o -name 'pom.xml' -o -name 'build.gradle*' -o -name 'gradle.lockfile'
+    -o -name 'go.mod' -o -name 'go.sum'
+    -o -name 'Cargo.toml' -o -name 'Cargo.lock'
+    -o -name 'pubspec.yaml' -o -name 'pubspec.lock'
+    -o -name 'packages.lock.json' -o -name '*.csproj'
+    -o -name 'Makefile' -o -name 'Makefile.example' -o -name '*.tf' -o -name '*.tfvars' -o -name '*.example'
+    -o -path '*/.github/workflows/*.yml' -o -path '*/.github/workflows/*.yaml'
+    -o -path '*/.github/actions/*/action.yml' -o -path '*/.github/actions/*/action.yaml'
+    \) -print0
+  )
   if [ "${hasher}" = "sha256sum" ]; then
-    find "${REPO_ROOT}" -maxdepth 4 \
-      \( -name node_modules -o -name .git -o -name dist -o -name .venv -o -name vendor \) -prune \
-      -o -type f \( -name 'docker-compose*.yml' -o -name 'Dockerfile*' -o -name '.trivy.yaml' -o -name '.trivyignore*' -o -name '.openvex.json' -o -name 'package.json' -o -name 'pnpm-lock.yaml' -o -name 'package-lock.json' -o -name 'pyproject.toml' -o -name 'uv.lock' -o -name 'composer.json' -o -name 'composer.lock' -o -name 'pom.xml' -o -name 'requirements*.txt' -o -name 'poetry.lock' -o -name 'Pipfile.lock' -o -name 'Cargo.lock' -o -name 'go.sum' -o -name 'Makefile' -o -name 'Makefile.example' -o -name '*.tf' -o -name '*.tfvars' -o -name '*.example' -o -path '*/.github/workflows/*.yml' -o -path '*/.github/workflows/*.yaml' -o -path '*/.github/actions/*/action.yml' -o -path '*/.github/actions/*/action.yaml' \) \
-      -print0 2>/dev/null | sort -z | xargs -0 sha256sum 2>/dev/null | sha256sum | awk '{print $1}'
+    find "${find_args[@]}" 2>/dev/null | sort -z | xargs -0 sha256sum 2>/dev/null | sha256sum | awk '{print $1}'
   else
-    find "${REPO_ROOT}" -maxdepth 4 \
-      \( -name node_modules -o -name .git -o -name dist -o -name .venv -o -name vendor \) -prune \
-      -o -type f \( -name 'docker-compose*.yml' -o -name 'Dockerfile*' -o -name '.trivy.yaml' -o -name '.trivyignore*' -o -name '.openvex.json' -o -name 'package.json' -o -name 'pnpm-lock.yaml' -o -name 'package-lock.json' -o -name 'pyproject.toml' -o -name 'uv.lock' -o -name 'composer.json' -o -name 'composer.lock' -o -name 'pom.xml' -o -name 'requirements*.txt' -o -name 'poetry.lock' -o -name 'Pipfile.lock' -o -name 'Cargo.lock' -o -name 'go.sum' -o -name 'Makefile' -o -name 'Makefile.example' -o -name '*.tf' -o -name '*.tfvars' -o -name '*.example' -o -path '*/.github/workflows/*.yml' -o -path '*/.github/workflows/*.yaml' -o -path '*/.github/actions/*/action.yml' -o -path '*/.github/actions/*/action.yaml' \) \
-      -print0 2>/dev/null | sort -z | xargs -0 shasum -a 256 2>/dev/null | shasum -a 256 | awk '{print $1}'
+    find "${find_args[@]}" 2>/dev/null | sort -z | xargs -0 shasum -a 256 2>/dev/null | shasum -a 256 | awk '{print $1}'
   fi
 }
 

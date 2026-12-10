@@ -85,7 +85,10 @@ describe('Flight Recorder Atómico (Tool #19 session_flight_recorder & Resource 
       expect(fromEnv.source).toBe('workspace');
       delete process.env.QA_BLUEPRINTS_LOCAL_PATH;
       const fromCwdFallback = readTacticalPatternsSkillResource(undefined, 'en');
-      expect(fromCwdFallback.source === 'workspace' || fromCwdFallback.source === 'embedded-fallback').toBe(true);
+      const repoSkillExists = fs.existsSync(
+        path.resolve(import.meta.dirname, '..', '..', '.agents', 'skills', 'tactical-patterns-11x', 'SKILL.md')
+      );
+      expect(fromCwdFallback.source).toBe(repoSkillExists ? 'workspace' : 'embedded-fallback');
     } finally {
       cwdSpy.mockRestore();
       if (prevEnv === undefined) {
@@ -554,13 +557,33 @@ describe('Flight Recorder Atómico (Tool #19 session_flight_recorder & Resource 
     );
     expect(badEntryMfRes.status).toBe('FAILED');
 
-    // Manifest válido + sin execFileFn ejercita buildPythonInvocation (docker --network none) y cae limpio en ENOENT
+    // Manifest válido + mock ENOENT ejercita buildPythonInvocation (docker --network none) sin invocar docker real
     fs.writeFileSync(mfPath, JSON.stringify({ agent_governance_files: [{ path: '.agents/scripts/checkpoint_ctl.py', sha256: mfSha }] }), 'utf8');
+    const capturedDockerCalls: Array<{ bin: string; args: readonly string[] }> = [];
+    const mockNoDockerExec = ((
+      bin: string,
+      args: readonly string[],
+      _opts: unknown,
+      cb?: (err: NodeJS.ErrnoException | null, stdout: string, stderr: string) => void
+    ) => {
+      capturedDockerCalls.push({ bin, args });
+      const err = new Error('spawn docker ENOENT') as NodeJS.ErrnoException;
+      err.code = 'ENOENT';
+      if (cb) cb(err, '', '');
+      return {} as ReturnType<typeof execFile>;
+    }) as unknown as typeof execFile;
     const dockerFallbackRes = await runSessionFlightRecorder(
       { project_path: manifestProj, action: 'save', task_id: 'MF-1', active_step: 'S1', intent_140chars: 'Docker builder coverage' },
-      { preferPythonCtl: true }
+      {
+        preferPythonCtl: true,
+        forceDockerInvocation: true,
+        execFileFn: mockNoDockerExec,
+        guardrails: { enabled: false },
+      }
     );
     expect(dockerFallbackRes.status).toBe('PASSED');
+    expect(dockerFallbackRes.backend).toBe('native-ts');
+    expect(capturedDockerCalls.some((c) => c.bin === 'docker' && c.args.includes('--network') && c.args.includes('none'))).toBe(true);
 
     // Rechaza si checkpoint_ctl.py es un directorio (stat.isFile() === false)
     fs.unlinkSync(mfCtl);

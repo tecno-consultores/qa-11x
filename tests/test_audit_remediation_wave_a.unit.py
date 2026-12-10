@@ -447,6 +447,52 @@ class TestOrphanApiAndExtractedGates(unittest.TestCase):
             rc_hdr, errs_hdr, _, _ = lw.lint_workflows_workspace(ws)
             self.assertEqual((rc_hdr, errs_hdr), (0, []))
 
+            # R-010: - run: | followed by sibling env:, with: before uses:,
+            # github.head_ref in pull_request_target, and reusable caller job uses:
+            (wf_dir / "bad.yml").write_text(
+                "name: R010SafeAndCaller\n"
+                "on: [pull_request]\n"
+                "permissions:\n"
+                "  contents: read\n"
+                "jobs:\n"
+                "  call_reusable:\n"
+                f"    uses: org/repo/.github/workflows/reusable.yml@{'b' * 40}\n"
+                "  build:\n"
+                "    timeout-minutes: 10\n"
+                "    steps:\n"
+                "      - with:\n"
+                "          persist-credentials: false\n"
+                f"        uses: {sha_checkout}\n"
+                "      - run: |\n"
+                '          echo "$PR_TITLE"\n'
+                "        env:\n"
+                "          PR_TITLE: ${{ github.event.pull_request.title }}\n",
+                encoding="utf-8",
+            )
+            rc_r010_ok, errs_r010_ok, _, _ = lw.lint_workflows_workspace(ws)
+            self.assertEqual((rc_r010_ok, errs_r010_ok), (0, []))
+
+            (wf_dir / "bad.yml").write_text(
+                "name: R010HeadRef\n"
+                "on:\n"
+                "  pull_request_target:\n"
+                "permissions:\n"
+                "  contents: read\n"
+                "jobs:\n"
+                "  build:\n"
+                "    timeout-minutes: 10\n"
+                "    steps:\n"
+                "      - with:\n"
+                "          ref: ${{ github.head_ref }}\n"
+                "          persist-credentials: false\n"
+                f"        uses: {sha_checkout}\n",
+                encoding="utf-8",
+            )
+            rc_r010_bad, errs_r010_bad, _, _ = lw.lint_workflows_workspace(ws)
+            self.assertEqual(rc_r010_bad, 1)
+            self.assertTrue(any("SEC-CI-PR-TARGET-01" in e for e in errs_r010_bad))
+            self.assertFalse(any("SEC-CI-ARTIPACKED-01" in e for e in errs_r010_bad))
+
     def test_normalize_kcov_cobertura_shell_quotes_heredoc_and_merge(self) -> None:
         norm = _import_script("normalize_kcov_cobertura")
         lines = [

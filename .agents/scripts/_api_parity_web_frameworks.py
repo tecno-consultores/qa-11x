@@ -78,7 +78,9 @@ _KOA_HONO_TOKENS = (
     ".basePath(",
     ".openapi(",
 )
-_HONO_STR_ROUTE_RE = re.compile(r"\.route\(\s*['\"`]")
+_HONO_STR_ROUTE_RE = re.compile(r"\.route\(\s*['\"`][^'\"`\r\n]+['\"`]\s*,")
+_BARE_CHAIN_RECV_RE = re.compile(r"^([A-Za-z_$][\w$]*)$")
+_CHAIN_CONT_HEAD_RE = re.compile(r"^\.(?:get|post|put|patch|delete|basePath)\(", re.I)
 
 _FASTIFY_MARKERS = (
     "from 'fastify'",
@@ -319,15 +321,22 @@ def _resolve_openapi_call(
     return None
 
 
+def _resolve_openapi_prefix(
+    recv: str, prefs: dict[str, str], outer_pref: str
+) -> str:
+    fallback = "" if recv in ("app", "server") else outer_pref
+    return prefs.get(recv) or fallback
+
+
 def _extract_openapi_calls(
     cleaned: str,
-    rel_file: str,
-    prefs: dict[str, str],
+    meta: tuple[str, dict[str, str], str],
     route_defs: dict[str, tuple[str, str]],
 ) -> list[RawRouteTuple]:
+    rel_file, prefs, outer_pref = meta
     routes: list[RawRouteTuple] = []
     for m in _HONO_INLINE_OPENAPI_RE.finditer(cleaned):
-        pref = prefs.get(m.group(1), "")
+        pref = _resolve_openapi_prefix(m.group(1), prefs, outer_pref)
         tail = cleaned[m.end() : m.end() + 400]
         resolved = _resolve_openapi_call(tail, route_defs)
         if resolved is None:
@@ -362,16 +371,51 @@ def _extract_line_chained_routes(
     return routes
 
 
+def _find_chain_start_receiver(line: str, next_trimmed: str) -> str | None:
+    first = _RECEIVER_VERB_RE.search(line) or _INLINE_BASEPATH_RECV_RE.search(line)
+    if first is not None:
+        return first.group(1)
+    bare = _BARE_CHAIN_RECV_RE.match(line.strip())
+    if bare is not None and _CHAIN_CONT_HEAD_RE.match(next_trimmed):
+        return bare.group(1)
+    return None
+
+
+def _step_chain_line(
+    line: str,
+    next_trimmed: str,
+    active_pref: str | None,
+    ctx: tuple[dict[str, str], str],
+) -> tuple[str | None, str | None]:
+    prefs, outer_pref = ctx
+    trimmed = line.strip()
+    start_recv = _find_chain_start_receiver(line, next_trimmed)
+    if start_recv is not None:
+        pref = _resolve_line_receiver_prefix(start_recv, line, prefs, outer_pref)
+        return pref, (None if trimmed.endswith(";") else pref)
+    if active_pref is not None and trimmed.startswith("."):
+        bp_m = _INLINE_BASEPATH_RE.search(trimmed)
+        pref = join_url_paths(active_pref, bp_m.group(1)) if bp_m else active_pref
+        return pref, (None if trimmed.endswith(";") else pref)
+    next_active = None if trimmed else active_pref
+    return None, next_active
+
+
 def _extract_chained_and_prefixed_routes(
     cleaned: str, rel_file: str, prefs: dict[str, str], outer_pref: str
 ) -> list[RawRouteTuple]:
     routes: list[RawRouteTuple] = []
-    for line_idx, line in enumerate(cleaned.splitlines(), start=1):
-        first = _RECEIVER_VERB_RE.search(line) or _INLINE_BASEPATH_RECV_RE.search(line)
-        if not first:
-            continue
-        pref = _resolve_line_receiver_prefix(first.group(1), line, prefs, outer_pref)
-        routes.extend(_extract_line_chained_routes(line, pref, rel_file, line_idx))
+    lines = cleaned.splitlines()
+    active_pref: str | None = None
+    for idx, line in enumerate(lines):
+        next_trimmed = lines[idx + 1].strip() if idx + 1 < len(lines) else ""
+        use_pref, active_pref = _step_chain_line(
+            line, next_trimmed, active_pref, (prefs, outer_pref)
+        )
+        if use_pref is not None:
+            routes.extend(
+                _extract_line_chained_routes(line, use_pref, rel_file, idx + 1)
+            )
     return routes
 
 
@@ -441,7 +485,7 @@ def extract_koa_hono_routes_from_scope(
             prefs[sym] = join_url_paths(mpref, prefs.get(sym, ""))
         outer = file_mounts.get(rel, "")
         route_defs = _collect_create_route_defs(cleaned)
-        routes.extend(_extract_openapi_calls(cleaned, rel, prefs, route_defs))
+        routes.extend(_extract_openapi_calls(cleaned, (rel, prefs, outer), route_defs))
         routes.extend(_extract_chained_and_prefixed_routes(cleaned, rel, prefs, outer))
     return routes
 
@@ -608,7 +652,7 @@ def _run_fastify_mount_hop(
     changed = False
     for owner, target, pref in mounts:
         for owner_pref in file_prefs.get(owner, ()):
-            if owner_pref and _add_unique_pref(
+            if _add_unique_pref(
                 file_prefs, target, _join_distinct_prefix(owner_pref, pref)
             ):
                 changed = True
@@ -649,6 +693,14 @@ def _collect_fastify_receivers(cleaned: str, is_mounted: bool) -> set[str]:
     return recvs
 
 
+def _find_inline_body_brace(body: str) -> int:
+    param_open = body.find("(")
+    if param_open < 0:
+        return body.find("{")
+    param_close = _find_delim_end(body, param_open, "(", ")")
+    return body.find("{", param_close + 1)
+
+
 def _collect_fastify_inline_blocks(
     cleaned: str,
 ) -> list[tuple[int, int, str, str]]:
@@ -658,7 +710,7 @@ def _collect_fastify_inline_blocks(
         close_p = _find_delim_end(cleaned, open_p, "(", ")")
         body = cleaned[open_p + 1 : close_p]
         head = _FASTIFY_INLINE_HEAD_RE.match(body)
-        rel_brace = body.find("{")
+        rel_brace = _find_inline_body_brace(body)
         if head and rel_brace >= 0:
             open_b = open_p + 1 + rel_brace
             close_b = _find_delim_end(cleaned, open_b, "{", "}")

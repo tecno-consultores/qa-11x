@@ -22,6 +22,7 @@ import {
   UTF8_ENCODING,
   type AstCommunitySummary,
   type DiscoveredProject,
+  type EcosystemDetailLevel,
   type GodModuleMetric,
   type GraphBuildStatus,
   type GraphBuilderCallbackInput,
@@ -120,6 +121,7 @@ export interface BuildProjectGraphInput {
   readonly project: DiscoveredProject;
   readonly buildGraphs: boolean;
   readonly refreshGraphs: boolean;
+  readonly detailLevel?: EcosystemDetailLevel;
   readonly execFileFn?: typeof execFile;
   readonly graphBuilderFn?: (input: GraphBuilderCallbackInput) => Promise<{ ok: boolean; error?: string }>;
   readonly signal?: AbortSignal;
@@ -421,11 +423,14 @@ function buildGodModulesList(
 
 function buildTopHubNodes(
   nodeById: ReadonlyMap<string, RawGraphNode>,
-  degreeMap: ReadonlyMap<string, number>
+  degreeMap: ReadonlyMap<string, number>,
+  detailLevel: EcosystemDetailLevel = 'deep'
 ): HubNodeMetric[] {
+  const minDegree = detailLevel === 'exhaustive' ? 2 : 4;
+  const maxHubs = detailLevel === 'exhaustive' ? 25 : 5;
   const hubs: HubNodeMetric[] = [];
   for (const [id, degree] of degreeMap.entries()) {
-    if (degree < 4) continue;
+    if (degree < minDegree) continue;
     const node = nodeById.get(id);
     const srcFile = normRelPath(String(node?.source_file ?? ''));
     if (!srcFile || isTestSourcePath(srcFile)) continue;
@@ -437,7 +442,7 @@ function buildTopHubNodes(
     });
   }
   const sorted = [...hubs].sort((a, b) => b.degree - a.degree || a.id.localeCompare(b.id));
-  return sorted.slice(0, 5);
+  return sorted.slice(0, maxHubs);
 }
 
 interface ParsedGraphMetrics {
@@ -465,8 +470,10 @@ function emptyGraphMetrics(): ParsedGraphMetrics {
 }
 
 function buildCommunitySummaries(
-  communityFiles: ReadonlyMap<string, Map<string, number>>
+  communityFiles: ReadonlyMap<string, Map<string, number>>,
+  detailLevel: EcosystemDetailLevel = 'deep'
 ): AstCommunitySummary[] {
+  const maxTopFiles = detailLevel === 'exhaustive' ? 15 : 3;
   const summaries: AstCommunitySummary[] = [];
   for (const [id, fileCounts] of communityFiles.entries()) {
     let total = 0;
@@ -479,13 +486,16 @@ function buildCommunitySummaries(
     summaries.push({
       id,
       nodes_count: total,
-      top_files: rankedFiles.slice(0, 3).map((item) => item.file),
+      top_files: rankedFiles.slice(0, maxTopFiles).map((item) => item.file),
     });
   }
   return summaries.sort((a, b) => b.nodes_count - a.nodes_count || a.id.localeCompare(b.id));
 }
 
-function indexGraphNodesForMetrics(nodes: readonly RawGraphNode[]): {
+function indexGraphNodesForMetrics(
+  nodes: readonly RawGraphNode[],
+  detailLevel: EcosystemDetailLevel = 'deep'
+): {
   readonly nodeById: Map<string, RawGraphNode>;
   readonly nodeCounts: Map<string, number>;
   readonly communities: Set<string>;
@@ -514,7 +524,7 @@ function indexGraphNodesForMetrics(nodes: readonly RawGraphNode[]): {
     nodeById,
     nodeCounts,
     communities,
-    communitySummaries: buildCommunitySummaries(communityFiles),
+    communitySummaries: buildCommunitySummaries(communityFiles, detailLevel),
   };
 }
 
@@ -594,13 +604,19 @@ function accumulateLinkMetrics(
   };
 }
 
-export function analyzeAstGraphFile(graphJsonAbs: string): ParsedGraphMetrics {
+export function analyzeAstGraphFile(
+  graphJsonAbs: string,
+  detailLevel: EcosystemDetailLevel = 'deep'
+): ParsedGraphMetrics {
   if (!isSafeRegularFile(graphJsonAbs)) return emptyGraphMetrics();
   try {
     const parsed = JSON.parse(fs.readFileSync(graphJsonAbs, UTF8_ENCODING)) as RawGraphDocument;
     const nodes = Array.isArray(parsed.nodes) ? parsed.nodes : [];
     const links = Array.isArray(parsed.links) ? parsed.links : [];
-    const { nodeById, nodeCounts, communities, communitySummaries } = indexGraphNodesForMetrics(nodes);
+    const { nodeById, nodeCounts, communities, communitySummaries } = indexGraphNodesForMetrics(
+      nodes,
+      detailLevel
+    );
     const { adj, fileAdj, fanIn, fanOut, degreeMap } = accumulateLinkMetrics(links, nodeById);
     return {
       nodesCount: nodeById.size,
@@ -610,7 +626,7 @@ export function analyzeAstGraphFile(graphJsonAbs: string): ParsedGraphMetrics {
       cycles: detectDirectedCycles(adj),
       fileCycles: detectDirectedCycles(fileAdj),
       godModules: buildGodModulesList(nodeCounts, fanIn, fanOut),
-      topHubNodes: buildTopHubNodes(nodeById, degreeMap),
+      topHubNodes: buildTopHubNodes(nodeById, degreeMap, detailLevel),
     };
   } catch (err: unknown) {
     reportDebugCatchError(`ecosystemSpecs.analyzeAstGraphFile(${graphJsonAbs})`, err);
@@ -658,7 +674,9 @@ export async function buildAndAnalyzeProjectGraph(
   const buildResult = await resolveGraphBuildExecution(input, graphOutAbsDir, graphJsonAbs);
   const graphExists = isSafeRegularFile(graphJsonAbs);
   const reportExists = isSafeRegularFile(graphReportAbs);
-  const metrics = graphExists ? analyzeAstGraphFile(graphJsonAbs) : emptyGraphMetrics();
+  const metrics = graphExists
+    ? analyzeAstGraphFile(graphJsonAbs, input.detailLevel ?? 'deep')
+    : emptyGraphMetrics();
 
   return {
     status: buildResult.status,

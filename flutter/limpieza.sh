@@ -3,8 +3,9 @@
 # Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)
 # Propósito: Script de limpieza y saneamiento para el entorno QA Flutter 3.50 / Dart (Estándar 11X)
 
-LC_ALL=C
-set -euo pipefail
+export LC_ALL=C
+set -Eeuo pipefail
+shopt -s inherit_errexit
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "${SCRIPT_DIR}"
@@ -55,7 +56,7 @@ fi
 CURRENT_UID="$(id -u)"
 CURRENT_GID="$(id -g)"
 rm -f ./ACTIVE_TASK.md .task_scratchpad.md .agents/*.scratchpad.md 2>/dev/null || true
-rm -rf .dart_tool/ build/ .trivycache/ .agents/tmp/ 2>/dev/null || true
+rm -rf .dart_tool/ .pub-cache/ build/ .trivycache/ .agents/tmp/ 2>/dev/null || true
 
 if [ "${INCLUDE_REPORTS}" = true ]; then
   rm -f sbom.cyclonedx.json sbom-*.cdx.json ./*.log 2>/dev/null || true
@@ -67,10 +68,16 @@ if [ -d "graphify-out" ]; then
 fi
 
 if command -v docker >/dev/null 2>&1; then
-  docker run --rm --network none --restart=no --security-opt=no-new-privileges:true -v "${SCRIPT_DIR}:/work" alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab sh -c '
-    rm -rf /work/.dart_tool /work/build /work/.trivycache /work/.agents/tmp 2>/dev/null || true
+  docker run --rm --network none --restart=no --security-opt=no-new-privileges:true \
+    --cap-drop=ALL --cap-add=CHOWN --cap-add=FOWNER --cap-add=DAC_OVERRIDE \
+    --cpus=1.0 --memory=256m --pids-limit=64 \
+    -v "${SCRIPT_DIR}:/work" alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab sh -c '
+    rm -rf /work/.dart_tool /work/.pub-cache /work/build /work/.trivycache /work/.agents/tmp 2>/dev/null || true
     if [ "$4" = "true" ]; then
-      rm -rf /work/coverage /work/mutation-report /work/reports /work/.agents/artifacts /work/*.log 2>/dev/null || true
+      rm -rf /work/coverage /work/mutation-report /work/reports /work/.agents/artifacts /work/sbom.cyclonedx.json /work/sbom-*.cdx.json /work/*.log 2>/dev/null || true
+    fi
+    if [ "$3" = "true" ]; then
+      rm -rf /work/.agents/backups /work/.agents/proposals /work/.agents/.qa-evidence.json /work/.agents/.cache/coverage /work/.agents/.cache/sarif 2>/dev/null || true
     fi
     find /work \( -name ".git" \) -prune -o \( -user 0 -o -user 10001 -o ! -user "$1" -o ! -group "$2" \) -exec chown -h "$1:$2" {} + 2>/dev/null || true
   ' _ "${CURRENT_UID}" "${CURRENT_GID}" "${DEEP_PRUNE}" "${INCLUDE_REPORTS}" >/dev/null 2>&1 || true
@@ -78,6 +85,13 @@ fi
 
 if [ "${DEEP_PRUNE}" = true ]; then
   rm -rf reports/ .agents/backups .agents/proposals .agents/.qa-evidence.json .agents/.cache/coverage .agents/.cache/sarif 2>/dev/null || true
+  find . \( -name ".git" \) -prune \
+    -o -type f \( -name "*.11x-backup" -o -name "*.11x-incoming" \) -exec rm -f {} + 2>/dev/null || true
+  for bak_dir in .agents scripts; do
+    if [ -d "${bak_dir}" ] && [ ! -L "${bak_dir}" ]; then
+      find "${bak_dir}" -type f -name "*.bak" -exec rm -f {} + 2>/dev/null || true
+    fi
+  done
 fi
 
 if [ "${DOCKER_PRUNE}" = true ] && command -v docker >/dev/null 2>&1; then

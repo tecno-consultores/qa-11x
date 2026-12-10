@@ -340,6 +340,12 @@ export function buildQa11xConfigV3Payload(input: BuildQa11xConfigV3Input): {
     ...(input.force ? {} : parseGovernanceDocsMap(input.existingRaw?.governanceDocs)),
     ...(input.governanceDocs ?? {}),
   };
+  const effectiveVibePrototypeDetected = resolveOptionalBooleanConfig(
+    input.vibePrototypeDetected,
+    input.existingRaw,
+    'vibePrototypeDetected',
+    input.force
+  );
   const effectiveRequireRedGreen = resolveOptionalBooleanConfig(
     input.requireRedGreenEvidence,
     input.existingRaw,
@@ -362,8 +368,8 @@ export function buildQa11xConfigV3Payload(input: BuildQa11xConfigV3Input): {
     stacks: cleanStacks,
     governanceDocs: mergedGovDocs,
     ruleZeroEphemeralDocker: true,
-    ...(input.vibePrototypeDetected !== undefined
-      ? { vibePrototypeDetected: input.vibePrototypeDetected }
+    ...(effectiveVibePrototypeDetected !== undefined
+      ? { vibePrototypeDetected: effectiveVibePrototypeDetected }
       : {}),
     ...(effectiveRequireRedGreen !== undefined
       ? { requireRedGreenEvidence: effectiveRequireRedGreen }

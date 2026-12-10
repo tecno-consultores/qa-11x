@@ -4390,12 +4390,12 @@ describe('Tool #20 analyze_ecosystem_specs & Zero-Footprint Multi-Project Revers
     const svgKeyEv = firstSvgNode?.dispatch('keydown', { key: 'Enter' });
     expect(svgKeyEv?.prevented).toBe(true);
     const impactItemsForKey = findDescendants(detailBox, (n) => n.classList.contains('impact-item'));
-    if (impactItemsForKey[0]) {
-      expect(impactItemsForKey[0].tagName).toBe('BUTTON');
-      expect(impactItemsForKey[0].getAttribute('type')).toBe('button');
-      expect(impactItemsForKey[0].getAttribute('tabindex')).toBe('0');
-      impactItemsForKey[0].dispatch('click');
-    }
+    expect(impactItemsForKey.length).toBeGreaterThan(0);
+    const keyImpactItem = impactItemsForKey[0];
+    expect(keyImpactItem?.tagName).toBe('BUTTON');
+    expect(keyImpactItem?.getAttribute('type')).toBe('button');
+    expect(keyImpactItem?.getAttribute('tabindex')).toBe('0');
+    keyImpactItem?.dispatch('click');
     const tableRowForKey = findDescendants(tableBody, (n) => n.classList.contains('node-row'))[0];
     expect(tableRowForKey?.getAttribute('tabindex')).toBe('0');
     expect(tableRowForKey?.getAttribute('role')).toBe('button');

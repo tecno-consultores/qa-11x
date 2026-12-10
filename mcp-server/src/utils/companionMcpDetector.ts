@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)
 
 import * as fs from 'node:fs';
+import { parseJsonOrJsonc } from './jsoncParser.js';
 import { resolveSafeChildPath, resolveSafeHomeDir } from '../services/github-fetcher.js';
 import type { CompanionMcpCapabilitySummary, CompanionMcpDiscoverySummary } from '../types.js';
 import { reportDebugCatchError } from './diagnosticFormatter.js';
@@ -70,16 +71,68 @@ function stripHashComments(raw: string, filePath: string): string {
     .join('\n');
 }
 
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isDisabledServerEntry(entry: unknown): boolean {
+  if (!isPlainRecord(entry)) {
+    return false;
+  }
+  return entry.disabled === true || entry.enabled === false;
+}
+
+function appendActiveServerEntries(
+  serverMap: Record<string, unknown>,
+  chunks: string[]
+): void {
+  for (const [key, entry] of Object.entries(serverMap)) {
+    if (key === 'servers' || isDisabledServerEntry(entry)) {
+      continue;
+    }
+    chunks.push(`${key} ${JSON.stringify(entry)}`);
+  }
+}
+
+function collectJsonActiveServerChunks(raw: string): string | null {
+  try {
+    const parsed = parseJsonOrJsonc(raw);
+    if (!isPlainRecord(parsed)) {
+      return '';
+    }
+    const mcpObj = isPlainRecord(parsed.mcp) ? parsed.mcp : undefined;
+    const legacyMcpServers = mcpObj && isPlainRecord(mcpObj.servers) ? mcpObj.servers : undefined;
+    const maps = [
+      parsed.mcpServers,
+      parsed.servers,
+      parsed.context_servers,
+      mcpObj,
+      legacyMcpServers,
+    ].filter(isPlainRecord);
+    const chunks: string[] = [];
+    for (const serverMap of maps) {
+      appendActiveServerEntries(serverMap, chunks);
+    }
+    return chunks.join('\n').toLowerCase();
+  } catch {
+    return null;
+  }
+}
+
 function readNormalizedConfigSafe(filePath: string): string | null {
   try {
     if (!fs.existsSync(filePath)) {
       return null;
     }
-    const stat = fs.statSync(filePath);
-    if (!stat.isFile() || stat.size > MAX_CONFIG_BYTES) {
+    const stat = fs.lstatSync(filePath);
+    if (stat.isSymbolicLink() || !stat.isFile() || stat.size > MAX_CONFIG_BYTES) {
       return null;
     }
     const raw = fs.readFileSync(filePath, UTF8_ENCODING);
+    const lowerPath = filePath.toLowerCase();
+    if (lowerPath.endsWith('.json') || lowerPath.endsWith('.jsonc')) {
+      return collectJsonActiveServerChunks(raw);
+    }
     return stripHashComments(raw, filePath).toLowerCase();
   } catch (err: unknown) {
     reportDebugCatchError(`companionMcpDetector.readNormalizedConfigSafe(${filePath})`, err);
@@ -92,11 +145,23 @@ interface LoadedIdeConfig {
   readonly lowerContent: string;
 }
 
+function resolveIdeConfigPathSafe(homeDir: string, relPath: string): string | null {
+  try {
+    return resolveSafeChildPath(homeDir, relPath);
+  } catch (err: unknown) {
+    reportDebugCatchError(`companionMcpDetector.resolveSafeChildPath(${relPath})`, err);
+    return null;
+  }
+}
+
 function loadIdeConfigs(homeDir: string, targets: readonly IdeMcpTargetSpec[]): LoadedIdeConfig[] {
   const loaded: LoadedIdeConfig[] = [];
   for (const target of targets) {
     for (const relPath of target.relPaths) {
-      const fullPath = resolveSafeChildPath(homeDir, relPath);
+      const fullPath = resolveIdeConfigPathSafe(homeDir, relPath);
+      if (!fullPath) {
+        continue;
+      }
       const lowerContent = readNormalizedConfigSafe(fullPath);
       if (lowerContent !== null) {
         loaded.push({ path: fullPath, lowerContent });

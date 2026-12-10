@@ -17,12 +17,12 @@ pre-commit:
     fastapi-lint:
       root: "fastapi/"
       glob: "*.py"
-      run: bash -c 'if [ ! -f docker-compose.qa.yml ] || [ ! -f pyproject.toml ]; then exit 0; fi; docker compose -f docker-compose.qa.yml run --rm -T -u "$(id -u):$(id -g)" -e HOME=/tmp -e UV_CACHE_DIR=/tmp/uv-cache -e QA_OFFLINE="${QA_OFFLINE:-0}" qa-backend bash -c '\''UV_FLAGS=(--all-extras -q); [ -f uv.lock ] && UV_FLAGS+=(--frozen); [ "${QA_OFFLINE:-0}" = "1" ] && UV_FLAGS+=(--offline); uv sync "${UV_FLAGS[@]}" && uv run --no-sync ruff check "$@" && uv run --no-sync ruff format --check "$@" && uv run --no-sync mypy --strict --cache-dir=/tmp/mypy "$@"'\'' _ "$@"' _ {staged_files}
+      run: bash -c 'if [ ! -f docker-compose.qa.yml ] || [ ! -f pyproject.toml ]; then exit 0; fi; QA_UID="$(id -u)" QA_GID="$(id -g)" docker compose -f docker-compose.qa.yml run --rm -T --entrypoint bash -u "$(id -u):$(id -g)" -e HOME=/tmp -e UV_CACHE_DIR=/tmp/uv-cache -e UV_PROJECT_ENVIRONMENT=/tmp/qa-venv -e RUFF_CACHE_DIR=/tmp/ruff-cache -e PYTHONDONTWRITEBYTECODE=1 -e QA_OFFLINE="${QA_OFFLINE:-0}" qa-backend -c '\''UV_FLAGS=(--all-extras -q); [ -f uv.lock ] && UV_FLAGS+=(--frozen); [ "${QA_OFFLINE:-0}" = "1" ] && UV_FLAGS+=(--offline); uv sync "${UV_FLAGS[@]}" && uv run --no-sync ruff check "$@" && uv run --no-sync ruff format --check "$@" && uv run --no-sync mypy --strict --cache-dir=/tmp/mypy "$@"'\'' _ "$@"' _ {staged_files}
 
     python-lint:
       root: "python/"
       glob: "*.py"
-      run: bash -c 'if [ ! -f docker-compose.qa.yml ] || [ ! -f pyproject.toml ]; then exit 0; fi; docker compose -f docker-compose.qa.yml run --rm -T -u "$(id -u):$(id -g)" -e HOME=/tmp -e UV_CACHE_DIR=/tmp/uv-cache -e QA_OFFLINE="${QA_OFFLINE:-0}" qa-backend bash -c '\''UV_FLAGS=(--all-extras -q); [ -f uv.lock ] && UV_FLAGS+=(--frozen); [ "${QA_OFFLINE:-0}" = "1" ] && UV_FLAGS+=(--offline); uv sync "${UV_FLAGS[@]}" && uv run --no-sync ruff check "$@" && uv run --no-sync ruff format --check "$@" && uv run --no-sync mypy --strict --cache-dir=/tmp/mypy "$@"'\'' _ "$@"' _ {staged_files}
+      run: bash -c 'if [ ! -f docker-compose.qa.yml ] || [ ! -f pyproject.toml ]; then exit 0; fi; QA_UID="$(id -u)" QA_GID="$(id -g)" docker compose -f docker-compose.qa.yml run --rm -T --entrypoint bash -u "$(id -u):$(id -g)" -e HOME=/tmp -e UV_CACHE_DIR=/tmp/uv-cache -e UV_PROJECT_ENVIRONMENT=/tmp/qa-venv -e RUFF_CACHE_DIR=/tmp/ruff-cache -e PYTHONDONTWRITEBYTECODE=1 -e PYTHONPATH=/app/src -e QA_OFFLINE="${QA_OFFLINE:-0}" qa-backend -c '\''UV_FLAGS=(--all-extras -q); [ -f uv.lock ] && UV_FLAGS+=(--frozen); [ "${QA_OFFLINE:-0}" = "1" ] && UV_FLAGS+=(--offline); uv sync "${UV_FLAGS[@]}" && uv run --no-sync ruff check "$@" && uv run --no-sync ruff format --check "$@" && uv run --no-sync mypy --strict --cache-dir=/tmp/mypy "$@"'\'' _ "$@"' _ {staged_files}
 
     # --------------------------------------------------------------------------
     # ECOSISTEMA JAVASCRIPT (NODE, VUE3 & REACT)
@@ -30,17 +30,17 @@ pre-commit:
     vue3-lint:
       root: "vue3/"
       glob: "*.{js,ts,vue}"
-      run: bash -c 'if [ ! -f docker-compose.qa.yml ] || [ ! -f package.json ]; then exit 0; fi; docker compose -f docker-compose.qa.yml run --rm -T -u "$(id -u):$(id -g)" -e HOME=/tmp -e pnpm_config_manage_package_manager_versions=false -e QA_OFFLINE="${QA_OFFLINE:-0}" qa-frontend bash -c '\''PNPM_FLAGS=(--prefer-offline --silent); [ -f pnpm-lock.yaml ] && PNPM_FLAGS+=(--frozen-lockfile); [ "${QA_OFFLINE:-0}" = "1" ] && PNPM_FLAGS+=(--offline); pnpm install "${PNPM_FLAGS[@]}" && npx prettier --check "$@" && npx eslint --max-warnings 0 "$@"'\'' _ "$@"' _ {staged_files}
+      run: bash -c 'if [ ! -f docker-compose.qa.yml ] || [ ! -f package.json ]; then exit 0; fi; QA_UID="$(id -u)" QA_GID="$(id -g)" docker compose -f docker-compose.qa.yml run --rm -T -u "$(id -u):$(id -g)" -e HOME=/tmp -e pnpm_config_manage_package_manager_versions=false -e QA_OFFLINE="${QA_OFFLINE:-0}" qa-frontend bash -c '\''PNPM_FLAGS=(--prefer-offline --silent); [ -f pnpm-lock.yaml ] && PNPM_FLAGS+=(--frozen-lockfile); [ "${QA_OFFLINE:-0}" = "1" ] && PNPM_FLAGS+=(--offline); pnpm install "${PNPM_FLAGS[@]}" && npx prettier --check "$@" && npx eslint --max-warnings 0 "$@"'\'' _ "$@"' _ {staged_files}
 
     react-lint:
       root: "react-frontend/"
       glob: "*.{js,ts,tsx}"
-      run: bash -c 'if [ ! -f docker-compose.qa.yml ] || [ ! -f package.json ]; then exit 0; fi; docker compose -f docker-compose.qa.yml run --rm -T -u "$(id -u):$(id -g)" -e HOME=/tmp -e pnpm_config_manage_package_manager_versions=false -e QA_OFFLINE="${QA_OFFLINE:-0}" qa-frontend bash -c '\''PNPM_FLAGS=(--prefer-offline --silent); [ -f pnpm-lock.yaml ] && PNPM_FLAGS+=(--frozen-lockfile); [ "${QA_OFFLINE:-0}" = "1" ] && PNPM_FLAGS+=(--offline); pnpm install "${PNPM_FLAGS[@]}" && npx prettier --check "$@" && npx eslint --max-warnings 0 "$@"'\'' _ "$@"' _ {staged_files}
+      run: bash -c 'if [ ! -f docker-compose.qa.yml ] || [ ! -f package.json ]; then exit 0; fi; QA_UID="$(id -u)" QA_GID="$(id -g)" docker compose -f docker-compose.qa.yml run --rm -T -u "$(id -u):$(id -g)" -e HOME=/tmp -e pnpm_config_manage_package_manager_versions=false -e QA_OFFLINE="${QA_OFFLINE:-0}" qa-frontend bash -c '\''PNPM_FLAGS=(--prefer-offline --silent); [ -f pnpm-lock.yaml ] && PNPM_FLAGS+=(--frozen-lockfile); [ "${QA_OFFLINE:-0}" = "1" ] && PNPM_FLAGS+=(--offline); pnpm install "${PNPM_FLAGS[@]}" && npx prettier --check "$@" && npx eslint --max-warnings 0 "$@"'\'' _ "$@"' _ {staged_files}
 
     node-backend-lint:
       root: "node-backend/"
       glob: "*.{js,ts}"
-      run: bash -c 'if [ ! -f docker-compose.qa.yml ] || [ ! -f package.json ]; then exit 0; fi; docker compose -f docker-compose.qa.yml run --rm -T -u "$(id -u):$(id -g)" -e HOME=/tmp -e pnpm_config_manage_package_manager_versions=false -e QA_OFFLINE="${QA_OFFLINE:-0}" qa-node-backend bash -c '\''PNPM_FLAGS=(--prefer-offline --silent); [ -f pnpm-lock.yaml ] && PNPM_FLAGS+=(--frozen-lockfile); [ "${QA_OFFLINE:-0}" = "1" ] && PNPM_FLAGS+=(--offline); pnpm install "${PNPM_FLAGS[@]}" && npx prettier --check "$@" && npx eslint --max-warnings 0 "$@"'\'' _ "$@"' _ {staged_files}
+      run: bash -c 'if [ ! -f docker-compose.qa.yml ] || [ ! -f package.json ]; then exit 0; fi; QA_UID="$(id -u)" QA_GID="$(id -g)" docker compose -f docker-compose.qa.yml run --rm -T -u "$(id -u):$(id -g)" -e HOME=/tmp -e pnpm_config_manage_package_manager_versions=false -e QA_OFFLINE="${QA_OFFLINE:-0}" qa-node-backend bash -c '\''PNPM_FLAGS=(--prefer-offline --silent); [ -f pnpm-lock.yaml ] && PNPM_FLAGS+=(--frozen-lockfile); [ "${QA_OFFLINE:-0}" = "1" ] && PNPM_FLAGS+=(--offline); pnpm install "${PNPM_FLAGS[@]}" && npx prettier --check "$@" && npx eslint --max-warnings 0 "$@"'\'' _ "$@"' _ {staged_files}
 
     # --------------------------------------------------------------------------
     # ECOSISTEMA PHP 8.2-8.5
@@ -48,7 +48,35 @@ pre-commit:
     php-lint:
       root: "php/"
       glob: "*.php"
-      run: bash -c 'if [ ! -f docker-compose.qa.yml ] || [ ! -f composer.json ]; then exit 0; fi; docker compose -f docker-compose.qa.yml run --rm -T -u "$(id -u):$(id -g)" qa-php sh -c '\''php -d allow_url_fopen=1 "$(command -v composer)" --quiet run-script qa:lint'\'''
+      run: bash -c 'if [ ! -f docker-compose.qa.yml ] || [ ! -f composer.json ]; then exit 0; fi; QA_UID="$(id -u)" QA_GID="$(id -g)" docker compose -f docker-compose.qa.yml run --rm -T -u "$(id -u):$(id -g)" qa-php sh -c '\''php -d allow_url_fopen=1 "$(command -v composer)" --quiet run-script qa:lint'\'''
+
+    # --------------------------------------------------------------------------
+    # ECOSISTEMA WAVE 3 (.NET, JAVA, GO, FLUTTER, RUST)
+    # --------------------------------------------------------------------------
+    dotnet-lint:
+      root: "dotnet/"
+      glob: "*.cs"
+      run: bash -c 'if [ ! -f docker-compose.qa.yml ] || ! compgen -G "*.csproj" >/dev/null 2>&1 && ! compgen -G "*.sln" >/dev/null 2>&1; then exit 0; fi; QA_UID="$(id -u)" QA_GID="$(id -g)" docker compose -f docker-compose.qa.yml run --rm -T -u "$(id -u):$(id -g)" qa-dotnet bash -c "dotnet format --verify-no-changes"'
+
+    java-lint:
+      root: "java/"
+      glob: "*.{java,kt}"
+      run: bash -c 'if [ ! -f docker-compose.qa.yml ] || { [ ! -f pom.xml ] && [ ! -f build.gradle ] && [ ! -f build.gradle.kts ]; }; then exit 0; fi; QA_UID="$(id -u)" QA_GID="$(id -g)" docker compose -f docker-compose.qa.yml run --rm -T -u "$(id -u):$(id -g)" qa-java bash -c "if [ -f pom.xml ]; then mvn -B -q checkstyle:check pmd:check; else gradle --no-daemon checkstyleMain pmdMain; fi"'
+
+    go-lint:
+      root: "go/"
+      glob: "*.go"
+      run: bash -c 'if [ ! -f docker-compose.qa.yml ] || [ ! -f go.mod ]; then exit 0; fi; QA_UID="$(id -u)" QA_GID="$(id -g)" docker compose -f docker-compose.qa.yml run --rm -T -u "$(id -u):$(id -g)" qa-go bash -c "golangci-lint run ./..."'
+
+    flutter-lint:
+      root: "flutter/"
+      glob: "*.dart"
+      run: bash -c 'if [ ! -f docker-compose.qa.yml ] || [ ! -f pubspec.yaml ]; then exit 0; fi; QA_UID="$(id -u)" QA_GID="$(id -g)" docker compose -f docker-compose.qa.yml run --rm -T -u "$(id -u):$(id -g)" qa-flutter bash -c "dart format --output=none --set-exit-if-changed . && flutter analyze --fatal-infos"'
+
+    rust-lint:
+      root: "rust/"
+      glob: "*.rs"
+      run: bash -c 'if [ ! -f docker-compose.qa.yml ] || [ ! -f Cargo.toml ]; then exit 0; fi; QA_UID="$(id -u)" QA_GID="$(id -g)" docker compose -f docker-compose.qa.yml run --rm -T -u "$(id -u):$(id -g)" qa-rust bash -c "cargo fmt --check && cargo clippy --all-targets -- -D warnings"'
 
     # --------------------------------------------------------------------------
     # ECOSISTEMA BASH (DEVOPS)
@@ -60,8 +88,8 @@ pre-commit:
       run: bash -c 'if [ ! -f docker-compose.qa.yml ]; then exit 0; fi; docker compose -f docker-compose.qa.yml run --rm -T -u "$(id -u):$(id -g)" qa-bash bash -c '\''shellcheck -x "$@" && shfmt -i 2 -ci -d "$@"'\'' _ "$@"' _ {staged_files}
 
     repo-bash-lint:
-      glob: "{*.sh,**/*.sh,scripts/*.sh,scripts/**/*.sh,.agents/scripts/*.sh,*/limpieza.sh,mcp-server/example/verify-v2.sh}"
-      run: bash -c 'files=(); for f in "$@"; do [ -f "$f" ] || continue; case "$f" in .venv/*|venv/*|.tox/*|.nox/*|mutants/*|node_modules/*|vendor/*|.bats-battery/*|graphify-out/*) continue ;; esac; if [ -f bash-scripts/docker-compose.qa.yml ] && [[ "$f" == bash-scripts/* ]] && [ "$f" != "bash-scripts/limpieza.sh" ]; then continue; fi; files+=("$f"); done; [ "${#files[@]}" -eq 0 ] && exit 0; docker run --rm --restart=no --network none --security-opt=no-new-privileges:true -u "$(id -u):$(id -g)" -e HOME=/tmp -e _USER=qa -v "$(pwd):/repo:ro" -w /repo sinfallas/base-bash-qa@sha256:a8f15e0f0dd31ed0184f6ba9e7d7a096c27b6e1c5a19cac35c277a50145dab8e bash -c '\''shellcheck -x "$@" && shfmt -i 2 -ci -d "$@"'\'' _ "${files[@]}"' _ {staged_files}
+      glob: "{*.sh,**/*.sh,scripts/*.sh,scripts/*.sh.example,scripts/**/*.sh,.agents/scripts/*.sh,tests/e2e/*.sh,*/limpieza.sh,mcp-server/example/verify-v2.sh}"
+      run: bash -c 'files=(); for f in "$@"; do [ -f "$f" ] || continue; case "$f" in .venv/*|venv/*|.tox/*|.nox/*|mutants/*|node_modules/*|vendor/*|.bats-battery/*|graphify-out/*) continue ;; esac; if [ -f bash-scripts/docker-compose.qa.yml ] && [[ "$f" == bash-scripts/* ]] && [ "$f" != "bash-scripts/limpieza.sh" ]; then continue; fi; files+=("$f"); done; [ "${#files[@]}" -eq 0 ] && exit 0; docker run --rm --restart=no --network none --cap-drop=ALL --security-opt=no-new-privileges:true -u "$(id -u):$(id -g)" -e HOME=/tmp -e _USER=qa -v "$(pwd):/repo:ro" -w /repo sinfallas/base-bash-qa@sha256:a8f15e0f0dd31ed0184f6ba9e7d7a096c27b6e1c5a19cac35c277a50145dab8e bash -c '\''shellcheck -x "$@" && shfmt -i 2 -ci -d "$@"'\'' _ "${files[@]}"' _ {staged_files}
 
     repo-python-lint:
       glob: "{*.py,**/*.py,src/*.py,src/**/*.py,app/*.py,app/**/*.py,.agents/scripts/*.py,scripts/*.py,tests/*.py,tests/**/*.py,vibe-rescue/*.py,vibe-rescue/**/*.py,ai-evals/*.py,ai-evals/**/*.py}"
@@ -70,7 +98,7 @@ pre-commit:
     mcp-lint:
       root: "mcp-server/"
       glob: "*.ts"
-      run: bash -c 'if [ ! -f package.json ]; then exit 0; fi; MCP_PRECOMMIT_VOLS=(); [ -d "../mobile-appium" ] && MCP_PRECOMMIT_VOLS+=(-v "$(cd .. && pwd)/mobile-appium:/mobile-appium:ro"); docker run --rm --restart=no --security-opt=no-new-privileges:true -u "$(id -u):$(id -g)" -e HOME=/tmp -e PNPM_HOME=/tmp/pnpm -e pnpm_config_store_dir=/tmp/.pnpm-store -e pnpm_config_manage_package_manager_versions=false -e QA_OFFLINE="${QA_OFFLINE:-0}" -v "$(pwd):/app" ${MCP_PRECOMMIT_VOLS[@]+"${MCP_PRECOMMIT_VOLS[@]}"} -w /app sinfallas/base-node-ionic:26@sha256:4d5e0875682fc64f5063940093a24c422968662fe79a4555fb42fd4ecf1686a4 bash -c '\''PNPM_FLAGS=(--frozen-lockfile --prefer-offline --trust-lockfile --silent); [ "${QA_OFFLINE:-0}" = "1" ] && PNPM_FLAGS+=(--offline); pnpm install "${PNPM_FLAGS[@]}" && npx eslint --max-warnings 0 "$@" && pnpm --silent run typecheck'\'' _ "$@"' _ {staged_files}
+      run: bash -c 'if [ ! -f package.json ]; then exit 0; fi; MCP_PRECOMMIT_VOLS=(); [ -d "../mobile-appium" ] && MCP_PRECOMMIT_VOLS+=(-v "$(cd .. && pwd)/mobile-appium:/mobile-appium:ro"); NET_ARGS=(); [ "${QA_OFFLINE:-0}" = "1" ] && NET_ARGS=(--network none); docker run --rm --restart=no ${NET_ARGS[@]+"${NET_ARGS[@]}"} --cap-drop=ALL --security-opt=no-new-privileges:true -u "$(id -u):$(id -g)" -e HOME=/tmp -e PNPM_HOME=/tmp/pnpm -e pnpm_config_store_dir=/tmp/.pnpm-store -e pnpm_config_manage_package_manager_versions=false -e QA_OFFLINE="${QA_OFFLINE:-0}" -v "$(pwd):/app" ${MCP_PRECOMMIT_VOLS[@]+"${MCP_PRECOMMIT_VOLS[@]}"} -w /app sinfallas/base-node-ionic:26@sha256:4d5e0875682fc64f5063940093a24c422968662fe79a4555fb42fd4ecf1686a4 bash -c '\''PNPM_FLAGS=(--frozen-lockfile --prefer-offline --trust-lockfile --silent); [ "${QA_OFFLINE:-0}" = "1" ] && PNPM_FLAGS+=(--offline); pnpm install "${PNPM_FLAGS[@]}" && npx eslint --max-warnings 0 "$@" && pnpm --silent run typecheck'\'' _ "$@"' _ {staged_files}
 
     # --------------------------------------------------------------------------
     # PROTECCIÓN DE SECRETOS (Global, deduplicado sobre staged)
@@ -114,13 +142,13 @@ pre-push:
       run: |-
         bash -c 'QA_TIER="standard"; if [ -f scripts/generar-manifiesto.py ] && [ -f manifest.json ]; then QA_TIER="enterprise"; elif [ -f .qa-11x.json ]; then parsed=$(sed -nE "s/.*\"tier\"[[:space:]]*:[[:space:]]*\"(starter|standard|enterprise)\".*/\1/p" .qa-11x.json | head -n 1); [ -n "${parsed}" ] && QA_TIER="${parsed}"; fi; if [ "${QA_TIER}" = "starter" ]; then echo "ℹ️ [QA-11X | Tier: starter] auditar-infra.sh omitido en pre-push."; exit 0; fi; ./scripts/auditar-infra.sh'
 
-    mcp-example-smoke:
-      glob: "{mcp-server/**,manifest.json}"
-      run: bash -c '[ ! -x ./scripts/probar-mcp-example.sh ] && exit 0; ./scripts/probar-mcp-example.sh --in-place'
-
     mcp-unit-and-lint:
-      glob: "{mcp-server/**,manifest.json,mobile-appium/**,vibe-rescue/**,.github/**,hooks/**,.claude-plugin/**,gemini-extension.json,GEMINI_EXTENSION.md,dotnet/**,java/**,go/**,flutter/**,rust/**}"
-      run: bash -c '[ ! -f mcp-server/package.json ] && exit 0; mkdir -p .agents/.cache/coverage && chmod 0700 .agents/.cache; MCP_EXTRA_VOLS=(); [ -f "./lefthook.yml" ] && MCP_EXTRA_VOLS+=(-v "$(pwd)/lefthook.yml:/lefthook.yml:ro"); [ -f "./gemini-extension.json" ] && MCP_EXTRA_VOLS+=(-v "$(pwd)/gemini-extension.json:/gemini-extension.json:ro"); [ -f "./GEMINI_EXTENSION.md" ] && MCP_EXTRA_VOLS+=(-v "$(pwd)/GEMINI_EXTENSION.md:/GEMINI_EXTENSION.md:ro"); for dir in mobile-appium vibe-rescue .github architecture .agents hooks .claude-plugin fastapi python node-backend vue3 react-frontend php bash-scripts ai-evals dotnet java go flutter rust; do [ -d "./${dir}" ] && MCP_EXTRA_VOLS+=(-v "$(pwd)/${dir}:/${dir}:ro"); done; docker run --rm --restart=no --security-opt=no-new-privileges:true -u "$(id -u):$(id -g)" -e HOME=/tmp -e PNPM_HOME=/tmp/pnpm -e pnpm_config_store_dir=/tmp/.pnpm-store -e pnpm_config_manage_package_manager_versions=false -e QA_OFFLINE="${QA_OFFLINE:-0}" -v "$(pwd)/mcp-server:/app" -v "$(pwd)/.agents/.cache/coverage:/cov-out" ${MCP_EXTRA_VOLS[@]+"${MCP_EXTRA_VOLS[@]}"} -w /app sinfallas/base-node-ionic:26@sha256:4d5e0875682fc64f5063940093a24c422968662fe79a4555fb42fd4ecf1686a4 bash -c "PNPM_FLAGS=(--frozen-lockfile --prefer-offline --trust-lockfile --silent); [ \"\${QA_OFFLINE:-0}\" = \"1\" ] && PNPM_FLAGS+=(--offline); pnpm install \"\${PNPM_FLAGS[@]}\" && pnpm --silent run lint && pnpm --silent run typecheck && pnpm --silent run test:unit && if [ -f coverage/lcov.info ]; then sed -E '\''s|^SF:/app/|SF:mcp-server/|; s|^SF:(src/)|SF:mcp-server/\1|'\'' coverage/lcov.info > /cov-out/mcp-server.info; fi && if [ -f /hooks/qa-11x-subagent-guard.test.cjs ]; then node --test --experimental-test-coverage --test-coverage-include='\''/hooks/qa-11x-subagent-guard.cjs'\'' --test-reporter=lcov --test-reporter-destination=/cov-out/hooks.raw.info /hooks/qa-11x-subagent-guard.test.cjs && sed -E '\''s|^SF:(\.\./)?/?hooks/|SF:hooks/|'\'' /cov-out/hooks.raw.info > /cov-out/hooks.info && rm -f /cov-out/hooks.raw.info; fi && rm -rf coverage .eslintcache"'
+      glob: "{mcp-server/**,manifest.json,server.json,scripts/generar-manifiesto.py,mobile-appium/**,vibe-rescue/**,.github/**,hooks/**,.claude-plugin/**,gemini-extension.json,GEMINI_EXTENSION.md,dotnet/**,java/**,go/**,flutter/**,rust/**}"
+      run: bash -c '[ ! -f mcp-server/package.json ] && exit 0; mkdir -p .agents/.cache/coverage && chmod 0700 .agents/.cache; MCP_EXTRA_VOLS=(); [ -f "./manifest.json" ] && MCP_EXTRA_VOLS+=(-v "$(pwd)/manifest.json:/manifest.json:ro"); [ -f "./lefthook.yml" ] && MCP_EXTRA_VOLS+=(-v "$(pwd)/lefthook.yml:/lefthook.yml:ro"); [ -f "./gemini-extension.json" ] && MCP_EXTRA_VOLS+=(-v "$(pwd)/gemini-extension.json:/gemini-extension.json:ro"); [ -f "./GEMINI_EXTENSION.md" ] && MCP_EXTRA_VOLS+=(-v "$(pwd)/GEMINI_EXTENSION.md:/GEMINI_EXTENSION.md:ro"); for dir in mobile-appium vibe-rescue .github architecture .agents hooks .claude-plugin fastapi python node-backend vue3 react-frontend php bash-scripts ai-evals dotnet java go flutter rust; do [ -d "./${dir}" ] && MCP_EXTRA_VOLS+=(-v "$(pwd)/${dir}:/${dir}:ro"); done; NET_ARGS=(); [ "${QA_OFFLINE:-0}" = "1" ] && NET_ARGS=(--network none); docker run --rm --restart=no ${NET_ARGS[@]+"${NET_ARGS[@]}"} --cap-drop=ALL --security-opt=no-new-privileges:true -u "$(id -u):$(id -g)" -e HOME=/tmp -e PNPM_HOME=/tmp/pnpm -e pnpm_config_store_dir=/tmp/.pnpm-store -e pnpm_config_manage_package_manager_versions=false -e QA_OFFLINE="${QA_OFFLINE:-0}" -v "$(pwd)/mcp-server:/app" -v "$(pwd)/.agents/.cache/coverage:/cov-out" ${MCP_EXTRA_VOLS[@]+"${MCP_EXTRA_VOLS[@]}"} -w /app sinfallas/base-node-ionic:26@sha256:4d5e0875682fc64f5063940093a24c422968662fe79a4555fb42fd4ecf1686a4 bash -c "PNPM_FLAGS=(--frozen-lockfile --prefer-offline --trust-lockfile --silent); [ \"\${QA_OFFLINE:-0}\" = \"1\" ] && PNPM_FLAGS+=(--offline); pnpm install \"\${PNPM_FLAGS[@]}\" && pnpm --silent run lint && pnpm --silent run typecheck && pnpm --silent run test:unit && if [ -f coverage/lcov.info ]; then sed -E '\''s|^SF:/app/|SF:mcp-server/|; s|^SF:(src/)|SF:mcp-server/\1|'\'' coverage/lcov.info > /cov-out/mcp-server.info; fi && if [ -f /hooks/qa-11x-subagent-guard.test.cjs ]; then node --test --experimental-test-coverage --test-coverage-include='\''/hooks/qa-11x-subagent-guard.cjs'\'' --test-reporter=lcov --test-reporter-destination=/cov-out/hooks.raw.info /hooks/qa-11x-subagent-guard.test.cjs && sed -E '\''s|^SF:(\.\./)?/?hooks/|SF:hooks/|'\'' /cov-out/hooks.raw.info > /cov-out/hooks.info && rm -f /cov-out/hooks.raw.info; fi && rm -rf coverage .eslintcache"'
+
+    mcp-example-smoke:
+      glob: "{mcp-server/**,manifest.json,server.json,scripts/generar-manifiesto.py}"
+      run: bash -c '[ ! -x ./scripts/probar-mcp-example.sh ] && exit 0; ./scripts/probar-mcp-example.sh --in-place'
 
     ai-evals-offline:
       glob: "{ai-evals/**,tests/evals/**,.agents/skills/**}"

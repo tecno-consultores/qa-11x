@@ -78,6 +78,7 @@ function collectSharedContext(rawTrace: JsonRecord): string[] {
 }
 
 function normalizeStepStatus(raw: unknown): StepStatus {
+  if (raw === false) return 'failed';
   const text = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
   if (text === 'error') return 'error';
   if (text === 'failed' || text === 'false') return 'failed';
@@ -197,7 +198,7 @@ function normalizeLlamaIndexTrace(rawTrace: JsonRecord): NormalizedAiTrace {
   const steps: AgentTrajectoryStep[] = [];
   const rawCalls = readRecordArray(rawTrace, 'tool_calls');
   appendStepsFromToolCalls(rawCalls, new Map(), steps);
-  if (steps.length === 0 && retrievalContext.length > 0) {
+  if (steps.length === 0 && nodes.length > 0) {
     steps.push({
       tool: 'llamaindex_retrieve',
       args: {
@@ -271,6 +272,27 @@ function detectAiTraceFormat(rawTrace: JsonRecord, requested?: AiTraceFormat): D
   return 'canonical';
 }
 
+function readFiniteNumber(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+}
+
+function normalizeCanonicalStep(step: JsonRecord): AgentTrajectoryStep | null {
+  const tool = readString(step.tool);
+  if (!tool) return null;
+  const out = readString(step.output);
+  const retries = readFiniteNumber(step.retries);
+  const durationMs = readFiniteNumber(step.durationMs);
+  return {
+    tool,
+    ...(step.args !== undefined ? { args: step.args } : {}),
+    status: normalizeStepStatus(step.status),
+    ...(out ? { output: out } : {}),
+    ...(retries !== undefined ? { retries } : {}),
+    ...(typeof step.compiled === 'boolean' ? { compiled: step.compiled } : {}),
+    ...(durationMs !== undefined ? { durationMs } : {}),
+  };
+}
+
 export function normalizeRawAiTrace(
   rawTrace: Record<string, unknown>,
   traceFormat: AiTraceFormat = 'auto'
@@ -289,17 +311,7 @@ export function normalizeRawAiTrace(
     return normalizeCrewAiTrace(rawTrace);
   }
   const canonicalSteps = readRecordArray(rawTrace, 'steps')
-    .map((s): AgentTrajectoryStep | null => {
-      const tool = readString(s.tool);
-      if (!tool) return null;
-      const out = readString(s.output);
-      return {
-        tool,
-        ...(s.args !== undefined ? { args: s.args } : {}),
-        status: normalizeStepStatus(s.status),
-        ...(out ? { output: out } : {}),
-      };
-    })
+    .map(normalizeCanonicalStep)
     .filter((s): s is AgentTrajectoryStep => s !== null);
   const actualOutput = readString(rawTrace.actualOutput) ?? readString(rawTrace.actual_output);
   const retrievalContext = collectSharedContext(rawTrace);

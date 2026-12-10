@@ -21,19 +21,146 @@ const USE_SERVER_DIRECTIVES = new Set([
   '"use server";',
 ]);
 
-function hasUseServerDirective(lines: readonly string[]): boolean {
-  return lines.some((line) => {
-    const commentIdx = line.indexOf('//');
-    const codePart = (commentIdx === -1 ? line : line.slice(0, commentIdx)).trim();
-    return USE_SERVER_DIRECTIVES.has(codePart);
-  });
+export function isJsTsActionExt(ext: string): boolean {
+  return JS_TS_EXTS.has(ext.toLowerCase());
 }
-const EXPORT_FN_RES: readonly RegExp[] = [
-  /^\s*export\s+async\s+function\s+([A-Za-z_$]\w*)\s*\(/,
-  /^\s*export\s+function\s+([A-Za-z_$]\w*)\s*\(/,
-  /^\s*export\s+const\s+([A-Za-z_$]\w*)\s*=\s*async\s*\(/,
-  /^\s*export\s+const\s+([A-Za-z_$]\w*)\s*=\s*\(/,
-];
+
+function stripLineCommentForDirective(line: string): string {
+  const commentIdx = line.indexOf('//');
+  return (commentIdx === -1 ? line : line.slice(0, commentIdx)).trim();
+}
+
+export function hasTopLevelUseServerDirective(lines: readonly string[]): boolean {
+  let inBlockComment = false;
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    if (inBlockComment) {
+      if (trimmed.includes('*/')) inBlockComment = false;
+      continue;
+    }
+    if (trimmed.startsWith('/*')) {
+      if (!trimmed.includes('*/')) inBlockComment = true;
+      continue;
+    }
+    if (trimmed.startsWith('//')) continue;
+    return USE_SERVER_DIRECTIVES.has(stripLineCommentForDirective(line));
+  }
+  return false;
+}
+
+export function hasAnyUseServerDirective(lines: readonly string[]): boolean {
+  return lines.some((line) => USE_SERVER_DIRECTIVES.has(stripLineCommentForDirective(line)));
+}
+
+export interface ServerActionHeader {
+  readonly name: string;
+  readonly paramParenCol: number;
+}
+
+const IDENT_RE = /^[A-Za-z_$]\w*/;
+
+function consumeKeywordPrefix(rest: string, keyword: string): string | null {
+  if (!rest.startsWith(keyword)) return null;
+  const after = rest.slice(keyword.length);
+  if (after.length === 0 || !/\s/.test(after[0] ?? '')) return null;
+  return after.trimStart();
+}
+
+function findParamParenAfterOptionalGeneric(line: string, fromIdx: number): number {
+  let idx = fromIdx;
+  while (idx < line.length && /\s/.test(line[idx] ?? '')) idx += 1;
+  if (line[idx] === '<') {
+    const close = line.indexOf('>', idx + 1);
+    if (close === -1) return -1;
+    idx = close + 1;
+    while (idx < line.length && /\s/.test(line[idx] ?? '')) idx += 1;
+  }
+  return line[idx] === '(' ? idx : -1;
+}
+
+function parseFunctionDeclHeader(
+  line: string,
+  rest: string,
+  allowAnonymousDefault: boolean
+): ServerActionHeader | null {
+  const afterFn = consumeKeywordPrefix(rest, 'function');
+  if (afterFn === null) return null;
+  const offset = line.length - afterFn.length;
+  const identMatch = IDENT_RE.exec(afterFn);
+  if (identMatch) {
+    const parenCol = findParamParenAfterOptionalGeneric(line, offset + identMatch[0].length);
+    return parenCol === -1 ? null : { name: identMatch[0], paramParenCol: parenCol };
+  }
+  if (!allowAnonymousDefault) return null;
+  const parenCol = findParamParenAfterOptionalGeneric(line, offset);
+  return parenCol === -1 ? null : { name: 'default', paramParenCol: parenCol };
+}
+
+const ASSIGN_SKIP_DELIMS: Readonly<Record<string, string>> = {
+  '(': ')',
+  '<': '>',
+  '[': ']',
+  '{': '}',
+};
+
+function isPlainAssignEq(line: string, idx: number): boolean {
+  return line.charAt(idx) === '=' && line.charAt(idx + 1) !== '>';
+}
+
+function findConstAssignmentEq(line: string, fromIdx: number): number {
+  let idx = fromIdx;
+  while (idx < line.length) {
+    const ch = line.charAt(idx);
+    const closer = ASSIGN_SKIP_DELIMS[ch];
+    if (closer) {
+      idx = skipBalancedDelim(line, idx, ch, closer);
+    } else if (isPlainAssignEq(line, idx)) {
+      return idx;
+    } else {
+      idx += 1;
+    }
+  }
+  return -1;
+}
+
+function parseConstArrowHeader(line: string, rest: string): ServerActionHeader | null {
+  const afterConst = consumeKeywordPrefix(rest, 'const');
+  if (afterConst === null) return null;
+  const identMatch = IDENT_RE.exec(afterConst);
+  if (!identMatch) return null;
+  const afterNameIdx = line.length - afterConst.length + identMatch[0].length;
+  const eqIdx = findConstAssignmentEq(line, afterNameIdx);
+  if (eqIdx === -1) return null;
+  let rhs = line.slice(eqIdx + 1).trimStart();
+  const afterAsync = consumeKeywordPrefix(rhs, 'async');
+  if (afterAsync !== null) rhs = afterAsync;
+  const rhsOffset = line.length - rhs.length;
+  const parenCol = findParamParenAfterOptionalGeneric(line, rhsOffset);
+  return parenCol === -1 ? null : { name: identMatch[0], paramParenCol: parenCol };
+}
+
+export function extractServerActionHeader(
+  line: string,
+  allowNonExported = false
+): ServerActionHeader | null {
+  let rest = line.trimStart();
+  const afterExport = consumeKeywordPrefix(rest, 'export');
+  if (afterExport === null && !allowNonExported) return null;
+  if (afterExport !== null) rest = afterExport;
+
+  const afterDefault = consumeKeywordPrefix(rest, 'default');
+  const isDefault = afterDefault !== null;
+  if (isDefault) rest = afterDefault;
+
+  const afterAsync = consumeKeywordPrefix(rest, 'async');
+  if (afterAsync !== null) rest = afterAsync;
+
+  const fnHeader = parseFunctionDeclHeader(line, rest, isDefault);
+  if (fnHeader !== null) return fnHeader;
+  return isDefault ? null : parseConstArrowHeader(line, rest);
+}
+
 const PREAUTH_ACTION_NAME_RE =
   /^(?:login|signIn|signUp|register|logout|forgotPassword|resetPassword)/i;
 const SCHEMA_VALIDATION_MARKERS = [
@@ -48,14 +175,26 @@ const SCHEMA_VALIDATION_MARKERS = [
   'v.parse(',
   'v.safeParse(',
 ];
-const SESSION_GUARD_MARKERS = [
+export const SCHEMA_CALL_MARKERS = [
+  '.parse(',
+  '.safeParse(',
+  '.safeParseAsync(',
+  '.parseAsync(',
+  'v.parse(',
+  'v.safeParse(',
+  'type.errors',
+  '.assert(',
+  'assert(',
+  'validate(',
+  'mask(',
+] as const;
+export const SESSION_GUARD_MARKERS = [
   'auth(',
   'getServerSession',
   'getUser(',
   'verifySession',
   'requireRole',
   'requireSession',
-  'cookies(',
 ];
 
 const ANDROID_CLEARTEXT_RE = /android:usesCleartextTraffic\s*=\s*["']true["']/i;
@@ -67,40 +206,162 @@ const SHARED_PREFS_SET_RE = /\b(?:setString|putString)\s*\(\s*([^,\r\n]{1,120})/
 const SENSITIVE_MOBILE_KEY_RE =
   /token|jwt|secret|password|passwd|api_?key|refresh_?token|access_?token|auth/i;
 
-function extractExportedActionName(line: string): string | null {
-  for (const re of EXPORT_FN_RES) {
-    const match = re.exec(line);
-    if (match?.[1]) {
-      return match[1];
+function skipJsStringLiteral(text: string, start: number): number {
+  const quote = text[start];
+  let idx = start + 1;
+  while (idx < text.length) {
+    const ch = text[idx];
+    if (ch === '\\') {
+      idx += 2;
+      continue;
     }
+    if (ch === quote) return idx + 1;
+    idx += 1;
   }
-  return null;
+  return text.length;
 }
 
-function collectActionBlockText(lines: readonly string[], startIdx: number): string {
-  const slice: string[] = [];
-  let braceDepth = 0;
-  let sawOpenBrace = false;
-  for (let i = startIdx; i < Math.min(lines.length, startIdx + 80); i += 1) {
-    const cur = pickAt(lines, i);
-    slice.push(cur);
-    for (const ch of cur) {
-      if (ch === '{') {
-        braceDepth += 1;
-        sawOpenBrace = true;
-      } else if (ch === '}') {
-        braceDepth -= 1;
-      }
+function skipBalancedDelim(text: string, openIdx: number, openCh: string, closeCh: string): number {
+  let depth = 0;
+  let idx = openIdx;
+  while (idx < text.length) {
+    const ch = text[idx];
+    if (ch === "'" || ch === '"' || ch === '`') {
+      idx = skipJsStringLiteral(text, idx);
+      continue;
     }
-    if (sawOpenBrace && braceDepth <= 0) {
-      break;
+    if (ch === openCh) depth += 1;
+    else if (ch === closeCh) {
+      depth -= 1;
+      if (depth === 0) return idx + 1;
     }
+    idx += 1;
   }
-  return slice.join('\n');
+  return text.length;
+}
+
+function nextNonSpaceChar(text: string, start: number): string {
+  let idx = start;
+  while (idx < text.length && /\s/.test(text[idx] ?? '')) {
+    idx += 1;
+  }
+  return text[idx] ?? '';
+}
+
+function isObjectReturnTypeBrace(text: string, braceIdx: number, sawColon: boolean): number {
+  if (!sawColon) return -1;
+  const afterClose = skipBalancedDelim(text, braceIdx, '{', '}');
+  const nextCh = nextNonSpaceChar(text, afterClose);
+  return '{|&=['.includes(nextCh) && nextCh.length > 0 ? afterClose : -1;
+}
+
+const CLOSE_DELIM_FOR: Readonly<Record<string, string>> = {
+  '<': '>',
+  '(': ')',
+  '[': ']',
+};
+
+function resolveArrowBodyBrace(text: string, arrowIdx: number): number {
+  const afterArrow = arrowIdx + 2;
+  return nextNonSpaceChar(text, afterArrow) === '{' ? text.indexOf('{', afterArrow) : -1;
+}
+
+function findBodyBraceAfterParams(text: string, startIdx: number): number {
+  let idx = startIdx;
+  let sawColon = false;
+  while (idx < text.length) {
+    const ch = text[idx] ?? '';
+    if (ch === '=' && text[idx + 1] === '>') {
+      return resolveArrowBodyBrace(text, idx);
+    }
+    if (ch === ':') {
+      sawColon = true;
+      idx += 1;
+      continue;
+    }
+    const closer = CLOSE_DELIM_FOR[ch];
+    if (closer) {
+      idx = skipBalancedDelim(text, idx, ch, closer);
+      continue;
+    }
+    if (ch === '{') {
+      const typeSkip = isObjectReturnTypeBrace(text, idx, sawColon);
+      if (typeSkip === -1) return idx;
+      idx = typeSkip;
+      continue;
+    }
+    idx += 1;
+  }
+  return -1;
+}
+
+export function sliceServerActionBody(
+  lines: readonly string[],
+  startIdx: number,
+  paramParenCol: number
+): string {
+  const chunk = lines.slice(startIdx, startIdx + 80).join('\n');
+  const afterParams = skipBalancedDelim(chunk, paramParenCol, '(', ')');
+  const bodyBraceIdx = findBodyBraceAfterParams(chunk, afterParams);
+  if (bodyBraceIdx === -1) {
+    const semiIdx = chunk.indexOf(';', afterParams);
+    return semiIdx === -1 ? chunk : chunk.slice(0, semiIdx + 1);
+  }
+  const endIdx = skipBalancedDelim(chunk, bodyBraceIdx, '{', '}');
+  return chunk.slice(bodyBraceIdx, endIdx);
 }
 
 function hasAnyMarker(text: string, markers: readonly string[]): boolean {
   return markers.some((marker) => text.includes(marker));
+}
+
+function isDirectInlineUseServerBody(body: string): boolean {
+  const openBrace = body.indexOf('{');
+  if (openBrace === -1) return false;
+  const innerLines = body.slice(openBrace + 1).split(/\r?\n/);
+  for (const line of innerLines) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('//')) continue;
+    return USE_SERVER_DIRECTIVES.has(stripLineCommentForDirective(line));
+  }
+  return false;
+}
+
+export interface AuditedServerAction {
+  readonly fnName: string;
+  readonly line: number;
+  readonly hasSchema: boolean;
+  readonly hasSession: boolean;
+  readonly isPreAuth: boolean;
+}
+
+export function collectAuditedServerActions(
+  lines: readonly string[],
+  fullText: string
+): AuditedServerAction[] {
+  const topLevel = hasTopLevelUseServerDirective(lines);
+  if (!topLevel && !hasAnyUseServerDirective(lines)) {
+    return [];
+  }
+  const cleanFullText = fullText.replace(/\bJSON\.parse\s*\(/g, '');
+  const fileHasSchema = hasAnyMarker(cleanFullText, SCHEMA_VALIDATION_MARKERS);
+  const actions: AuditedServerAction[] = [];
+
+  for (const [idx, line] of lines.entries()) {
+    const header = extractServerActionHeader(line, !topLevel);
+    if (!header) continue;
+    const body = sliceServerActionBody(lines, idx, header.paramParenCol);
+    if (!topLevel && !isDirectInlineUseServerBody(body)) continue;
+    const cleanBody = body.replace(/\bJSON\.parse\s*\(/g, '');
+    actions.push({
+      fnName: header.name,
+      line: idx + 1,
+      hasSchema: fileHasSchema && hasAnyMarker(cleanBody, SCHEMA_CALL_MARKERS),
+      hasSession: hasAnyMarker(body, SESSION_GUARD_MARKERS),
+      isPreAuth: PREAUTH_ACTION_NAME_RE.test(header.name),
+    });
+  }
+  return actions;
 }
 
 export function checkSecRsc01ServerActions(
@@ -111,46 +372,33 @@ export function checkSecRsc01ServerActions(
   if (norm.endsWith('.example') || isTestFilePath(norm) || isAuditorSelfDefinition(norm)) {
     return [];
   }
-  if (!JS_TS_EXTS.has(path.extname(norm).toLowerCase())) {
+  if (!isJsTsActionExt(path.extname(norm))) {
     return [];
   }
-  const fullText = lines.join('\n');
-  if (!hasUseServerDirective(lines)) {
-    return [];
-  }
-
   const findings: SecurityFinding[] = [];
-  const fileHasSchema = hasAnyMarker(fullText, SCHEMA_VALIDATION_MARKERS);
-  for (const [idx, line] of lines.entries()) {
-    const fnName = extractExportedActionName(line);
-    if (!fnName) continue;
-    const body = collectActionBlockText(lines, idx);
-    const hasSchema = fileHasSchema && hasAnyMarker(body, ['.parse(', '.safeParse(', '.safeParseAsync(', '.parseAsync(', 'v.parse(', 'v.safeParse(']);
-    const hasSession = hasAnyMarker(body, SESSION_GUARD_MARKERS);
-    const isPreAuth = PREAUTH_ACTION_NAME_RE.test(fnName);
-
-    if (!hasSchema) {
+  for (const action of collectAuditedServerActions(lines, lines.join('\n'))) {
+    if (!action.hasSchema) {
       findings.push({
         rule_id: SEC_RSC_01_RULE,
         severity: 'MEDIUM',
         confidence: 'HEURISTIC',
         stig_owasp_ref: SEC_RSC_01_REF,
         file: relPath,
-        line: idx + 1,
-        message: `Server Action '${fnName}' ('use server') carece de validación de esquema (Zod/Valibot/ArkType parse/safeParse).`,
+        line: action.line,
+        message: `Server Action '${action.fnName}' ('use server') carece de validación de esquema (Zod/Valibot/ArkType/Superstruct).`,
         remediation:
           'Validar los argumentos de entrada con un esquema estricto (ej. Schema.safeParse(input)) antes de ejecutar mutaciones en Server Actions.',
       });
     }
-    if (!isPreAuth && !hasSession) {
+    if (!action.isPreAuth && !action.hasSession) {
       findings.push({
         rule_id: SEC_RSC_01_RULE,
         severity: 'MEDIUM',
         confidence: 'HEURISTIC',
         stig_owasp_ref: SEC_RSC_01_REF,
         file: relPath,
-        line: idx + 1,
-        message: `Server Action privada '${fnName}' ('use server') carece de verificación de sesión/rol (auth/verifySession/getServerSession/getUser/requireRole/cookies).`,
+        line: action.line,
+        message: `Server Action privada '${action.fnName}' ('use server') carece de verificación de sesión/rol (auth/verifySession/getServerSession/getUser/requireRole).`,
         remediation:
           'Verificar la sesión y autorización RBAC al inicio de cada Server Action no pública (patrón Data Access Layer).',
       });
@@ -263,7 +511,9 @@ function scanMobileCodeLines(
   const ctx: MobileLineScanContext = {
     relPath,
     isCapacitorConfig,
-    usesSharedPrefs: /SharedPreferences|getSharedPreferences/i.test(lines.join('\n')),
+    usesSharedPrefs: /(?:^|\W)SharedPreferences\b|\bgetSharedPreferences\b/i.test(
+      lines.join('\n')
+    ),
   };
   for (const [idx, line] of lines.entries()) {
     const trimmed = line.trim();

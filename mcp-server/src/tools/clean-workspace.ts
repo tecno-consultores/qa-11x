@@ -7,10 +7,7 @@ import { execFileSync } from 'node:child_process';
 import { resolveSafeProjectPath } from '../security/workspacePathValidator.js';
 import { CleanWorkspaceResult } from '../types.js';
 import { reportDebugCatchError } from '../utils/diagnosticFormatter.js';
-import {
-  isWorkspaceScopedContainer,
-  parseRestartingContainers,
-} from './ephemeral-runner/dockerGuardrails.js';
+import { isWorkspaceScopedContainer } from './ephemeral-runner/dockerGuardrails.js';
 
 export const ALPINE_FALLBACK_IMAGE =
   'alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab';
@@ -271,10 +268,22 @@ function scanTechnicalArtifactsInDir(
   ];
 }
 
+function collectTopLevelLogFiles(baseDir: string): string[] {
+  const found: string[] = [];
+  for (const entry of fs.readdirSync(baseDir, { withFileTypes: true })) {
+    if (entry.isSymbolicLink() || !entry.isFile()) continue;
+    if (entry.name.endsWith('.log') && !hasSymlinkAncestorSegment(baseDir, entry.name)) {
+      found.push(entry.name);
+    }
+  }
+  return found;
+}
+
 function scanHumanReportsInDir(baseDir: string): string[] {
   return [
     ...collectExistingEntries(baseDir, HUMAN_REPORT_DIR_NAMES),
     ...collectExistingEntries(baseDir, HUMAN_REPORT_FILE_PATTERNS),
+    ...collectTopLevelLogFiles(baseDir),
   ];
 }
 
@@ -328,22 +337,43 @@ function scanWorkspaceScope(
   return Array.from(new Set([...rootItems, ...subItems])).sort((a, b) => a.localeCompare(b));
 }
 
+function isProtectedBreakerPath(normalizedRel: string): boolean {
+  return (
+    PROTECTED_BREAKER_REL_PATHS.has(normalizedRel) ||
+    normalizedRel.endsWith('/.agents/.cache/certify_state.json') ||
+    normalizedRel === '.agents/.cache' ||
+    normalizedRel.endsWith('/.agents/.cache')
+  );
+}
+
+function trimTrailingSlashes(input: string): string {
+  let end = input.length;
+  while (end > 0 && input[end - 1] === '/') {
+    end -= 1;
+  }
+  return input.slice(0, end);
+}
+
+function hasUnsafeTargetSegment(relPath: string, normalizedRel: string): boolean {
+  const trimmed = trimTrailingSlashes(normalizedRel);
+  if (!relPath || relPath.includes('\0') || path.isAbsolute(relPath)) return true;
+  if (trimmed === '' || trimmed === '.') return true;
+  return relPath.split(/[\\/]/).includes('..');
+}
+
+function isProtectedOrUnsafeTarget(baseDir: string, relPath: string, checkSymlink = true): boolean {
+  const normalizedRel = relPath.replace(/\\/g, '/');
+  if (hasUnsafeTargetSegment(relPath, normalizedRel) || isProtectedBreakerPath(normalizedRel)) {
+    return true;
+  }
+  return checkSymlink && hasSymlinkAncestorSegment(baseDir, relPath);
+}
+
 export function removeTarget(
   baseDir: string,
   relPath: string
 ): { removed: boolean; error?: unknown } {
-  const normalizedRel = relPath.replace(/\\/g, '/');
-  if (
-    !relPath ||
-    relPath.includes('\0') ||
-    path.isAbsolute(relPath) ||
-    relPath.split(/[\\/]/).includes('..') ||
-    PROTECTED_BREAKER_REL_PATHS.has(normalizedRel) ||
-    normalizedRel.endsWith('/.agents/.cache/certify_state.json') ||
-    normalizedRel === '.agents/.cache' ||
-    normalizedRel.endsWith('/.agents/.cache') ||
-    hasSymlinkAncestorSegment(baseDir, relPath)
-  ) {
+  if (isProtectedOrUnsafeTarget(baseDir, relPath, true)) {
     return {
       removed: false,
       error: new Error(`Ruta insegura, protegida (BREAKER-42) o symlink ancestral rechazado: ${relPath}`),
@@ -372,14 +402,7 @@ export function executeAlpineFallback(
     return false;
   }
   const dirExists = fs.existsSync(baseDir);
-  const safeTargets = targets.filter(
-    (t) =>
-      t.length > 0 &&
-      !t.includes('..') &&
-      !path.isAbsolute(t) &&
-      !t.includes('\0') &&
-      (!dirExists || !hasSymlinkAncestorSegment(baseDir, t))
-  );
+  const safeTargets = targets.filter((t) => !isProtectedOrUnsafeTarget(baseDir, t, dirExists));
   if (safeTargets.length === 0) return false;
   try {
     const workspaceTargets = safeTargets.map((t) => `/workspace/${t}`);
@@ -400,6 +423,9 @@ export function executeAlpineFallback(
         '--cap-add=CHOWN',
         '--cap-add=FOWNER',
         '--cap-add=DAC_OVERRIDE',
+        '--cpus=1.0',
+        '--memory=256m',
+        '--pids-limit=64',
         '-e',
         `TARGET_OWNER=${uid}:${gid}`,
         '-v',
@@ -476,6 +502,8 @@ function executeTargetDeletion(
 export interface DockerContainerCleanOutcome {
   readonly found: string[];
   readonly removed: string[];
+  readonly foundNetworks?: string[];
+  readonly removedNetworks?: string[];
 }
 
 export interface CleanWorkspaceDeps {
@@ -489,10 +517,44 @@ export interface CleanWorkspaceDeps {
   readonly execFileSyncFn?: typeof execFileSync;
 }
 
+interface WorkspaceContainerEntry {
+  readonly id: string;
+  readonly label: string;
+  readonly status: string;
+  readonly project: string;
+}
+
+interface WorkspaceNetworkEntry {
+  readonly id: string;
+  readonly label: string;
+}
+
+function normalizeDockerLabelValue(raw: string | undefined): string {
+  const trimmed = (raw ?? '').trim();
+  return trimmed === '<no value>' ? '' : trimmed;
+}
+
+function parseWorkspaceContainerLine(
+  line: string,
+  resolvedPath: string
+): WorkspaceContainerEntry | null {
+  const [rawId, rawName, rawStatus, rawWorkingDir, rawProject] = line.split('|');
+  const id = (rawId ?? '').trim();
+  const workingDir = normalizeDockerLabelValue(rawWorkingDir);
+  if (!id || !isWorkspaceScopedContainer(workingDir, resolvedPath)) return null;
+  const name = (rawName ?? '').trim() || id;
+  return {
+    id,
+    label: `${name}(${id})`,
+    status: (rawStatus ?? '').trim(),
+    project: normalizeDockerLabelValue(rawProject),
+  };
+}
+
 function listWorkspaceContainers(
   resolvedPath: string,
   execSyncFn: typeof execFileSync
-): Array<{ id: string; label: string; status: string }> {
+): WorkspaceContainerEntry[] {
   try {
     const raw = execSyncFn(
       'docker',
@@ -506,29 +568,78 @@ function listWorkspaceContainers(
         '--filter',
         'status=dead',
         '--format',
-        '{{.ID}}|{{.Names}}|{{.State}}|{{.Label "com.docker.compose.project.working_dir"}}',
+        '{{.ID}}|{{.Names}}|{{.State}}|{{.Label "com.docker.compose.project.working_dir"}}|{{.Label "com.docker.compose.project"}}',
       ],
       { timeout: 2000, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }
     );
-    return parseRestartingContainers(String(raw))
-      .filter((c) => isWorkspaceScopedContainer(c.workingDir, resolvedPath))
-      .map((c) => ({ id: c.id, label: `${c.name}(${c.id})`, status: c.image }));
+    const results: WorkspaceContainerEntry[] = [];
+    for (const line of String(raw).split(/\r?\n/)) {
+      const parsed = parseWorkspaceContainerLine(line, resolvedPath);
+      if (parsed) results.push(parsed);
+    }
+    return results;
   } catch (err: unknown) {
     reportDebugCatchError('cleanWorkspace.listWorkspaceContainers', err);
     return [];
   }
 }
 
-function defaultCleanWorkspaceContainers(
+function parseWorkspaceNetworkLine(
+  line: string,
   resolvedPath: string,
-  dryRun: boolean,
-  execSyncFn: typeof execFileSync = execFileSync
-): DockerContainerCleanOutcome {
-  const candidates = listWorkspaceContainers(resolvedPath, execSyncFn);
-  const found = candidates.map((c) => c.label);
-  if (dryRun || candidates.length === 0) {
-    return { found, removed: [] };
+  scopedProjects: ReadonlySet<string>
+): WorkspaceNetworkEntry | null {
+  const [rawId, rawName, rawProject, rawWorkingDir] = line.split('|');
+  const id = (rawId ?? '').trim();
+  if (!id) return null;
+  const project = normalizeDockerLabelValue(rawProject);
+  const workingDir = normalizeDockerLabelValue(rawWorkingDir);
+  const matchesProject = project.length > 0 && scopedProjects.has(project);
+  if (!matchesProject && !isWorkspaceScopedContainer(workingDir, resolvedPath)) {
+    return null;
   }
+  const name = (rawName ?? '').trim() || id;
+  return { id, label: `${name}(${id})` };
+}
+
+function listWorkspaceNetworks(
+  resolvedPath: string,
+  scopedProjects: ReadonlySet<string>,
+  execSyncFn: typeof execFileSync
+): WorkspaceNetworkEntry[] {
+  try {
+    const raw = execSyncFn(
+      'docker',
+      [
+        'network',
+        'ls',
+        '--filter',
+        'label=com.docker.compose.project',
+        '--format',
+        '{{.ID}}|{{.Name}}|{{.Label "com.docker.compose.project"}}|{{.Label "com.docker.compose.project.working_dir"}}',
+      ],
+      { timeout: 2000, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }
+    );
+    const seen = new Set<string>();
+    const results: WorkspaceNetworkEntry[] = [];
+    for (const line of String(raw).split(/\r?\n/)) {
+      const parsed = parseWorkspaceNetworkLine(line, resolvedPath, scopedProjects);
+      if (parsed && !seen.has(parsed.id)) {
+        seen.add(parsed.id);
+        results.push(parsed);
+      }
+    }
+    return results;
+  } catch (err: unknown) {
+    reportDebugCatchError('cleanWorkspace.listWorkspaceNetworks', err);
+    return [];
+  }
+}
+
+function removeWorkspaceContainerEntries(
+  candidates: readonly WorkspaceContainerEntry[],
+  execSyncFn: typeof execFileSync
+): string[] {
   const removed: string[] = [];
   for (const item of candidates) {
     try {
@@ -544,7 +655,41 @@ function defaultCleanWorkspaceContainers(
       reportDebugCatchError('cleanWorkspace.removeWorkspaceContainer', err);
     }
   }
-  return { found, removed };
+  return removed;
+}
+
+function removeWorkspaceNetworkEntries(
+  networks: readonly WorkspaceNetworkEntry[],
+  execSyncFn: typeof execFileSync
+): string[] {
+  const removed: string[] = [];
+  for (const net of networks) {
+    try {
+      execSyncFn('docker', ['network', 'rm', net.id], { timeout: 3000, stdio: 'ignore' });
+      removed.push(net.label);
+    } catch (err: unknown) {
+      reportDebugCatchError('cleanWorkspace.removeWorkspaceNetwork', err);
+    }
+  }
+  return removed;
+}
+
+function defaultCleanWorkspaceContainers(
+  resolvedPath: string,
+  dryRun: boolean,
+  execSyncFn: typeof execFileSync = execFileSync
+): DockerContainerCleanOutcome {
+  const candidates = listWorkspaceContainers(resolvedPath, execSyncFn);
+  const scopedProjects = new Set(candidates.map((c) => c.project).filter(Boolean));
+  const networks = listWorkspaceNetworks(resolvedPath, scopedProjects, execSyncFn);
+  const found = candidates.map((c) => c.label);
+  const foundNetworks = networks.map((n) => n.label);
+  if (dryRun) {
+    return { found, removed: [], foundNetworks, removedNetworks: [] };
+  }
+  const removed = removeWorkspaceContainerEntries(candidates, execSyncFn);
+  const removedNetworks = removeWorkspaceNetworkEntries(networks, execSyncFn);
+  return { found, removed, foundNetworks, removedNetworks };
 }
 
 function resolveRecommendedCommand(deepPrune: boolean, effectiveIncludeReports: boolean): string {
@@ -653,6 +798,12 @@ function executeCleanWorkspace11x(
       ? {
           found_containers: containerOutcome.found,
           removed_containers: containerOutcome.removed,
+        }
+      : {}),
+    ...((containerOutcome.foundNetworks?.length ?? 0) > 0
+      ? {
+          found_networks: containerOutcome.foundNetworks,
+          removed_networks: containerOutcome.removedNetworks ?? [],
         }
       : {}),
     docker_fallback_used: dockerFallbackUsed,

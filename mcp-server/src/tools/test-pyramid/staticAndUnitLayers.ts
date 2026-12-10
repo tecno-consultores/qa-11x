@@ -525,8 +525,8 @@ const MIN_COVERAGE_CLI_RE = /--min(?:-coverage)?[= ]+([0-9.]+)/gi;
 const VITEST_THRESHOLD_RE = /\b(?:lines|branches|statements|functions|thresholds)[ \t]*:[ \t]*([0-9.]+)/gi;
 const PKG_THRESHOLD_RE = /"(?:lines|branches|statements|functions)"[ \t]*:[ \t]*([0-9.]+)/gi;
 const PHPUNIT_THRESHOLD_RE = /\b(?:minCoverage|highLowerBound)="([0-9.]+)"/gi;
-const POLYGLOT_THRESHOLD_RE =
-  /(?:--fail-under-lines[= ]+|Threshold[= ]+|minimum>\s*0\.)([0-9.]+)/gi;
+const JACOCO_MINIMUM_RE = /<minimum>\s*([0-9.]+)\s*<\/minimum>/gi;
+const POLYGLOT_THRESHOLD_RE = /(?:--fail-under-lines[= ]+|Threshold[= ]+)([0-9.]+)/gi;
 const POLYGLOT_MIN_COV_RE = /\bmin_cov(?:[ \t]{0,4}[?:]?=[ \t]{0,4}|[ \t]+)([0-9.]+)/gi;
 
 const NODE_TEST_COV_RE = /--test-coverage-(?:lines|branches|functions)[= ]+([0-9.]+)/gi;
@@ -580,22 +580,29 @@ function collectVitest4CoverageAudit(
   };
 }
 
-function hasNumericThresholdAtLeast(content: string, patterns: readonly RegExp[], minVal: number): boolean {
+function normalizeParsedThreshold(match: RegExpMatchArray): number {
+  const parsed = Number(match[1]);
+  const rawMatch = match[0].toLowerCase();
+  if (rawMatch.includes('<minimum>') && parsed <= 1) {
+    return parsed * 100;
+  }
+  return parsed;
+}
+
+function collectNumericThresholds(
+  content: string,
+  patterns: readonly RegExp[],
+  minVal: number
+): Array<{ readonly val: number; readonly min: number }> {
   const entries: Array<{ readonly val: number; readonly min: number }> = [];
   for (const re of patterns) {
     for (const match of content.matchAll(re)) {
-      const parsed = Number(match[1]);
-      if (Number.isFinite(parsed)) {
-        const requiredMin = BRANCH_METRIC_RE.test(match[0]) ? Math.min(minVal, 90) : minVal;
-        entries.push({ val: parsed, min: requiredMin });
-      }
+      const val = normalizeParsedThreshold(match);
+      const requiredMin = BRANCH_METRIC_RE.test(match[0]) ? Math.min(minVal, 90) : minVal;
+      entries.push({ val, min: requiredMin });
     }
   }
-  return (
-    entries.length > 0 &&
-    entries.every((entry) => entry.val >= entry.min) &&
-    entries.some((entry) => entry.val >= minVal)
-  );
+  return entries;
 }
 
 function hasCoverageThreshold95(cfg: CoverageConfigBundle): boolean {
@@ -608,6 +615,7 @@ function hasCoverageThreshold95(cfg: CoverageConfigBundle): boolean {
         MIN_COVERAGE_CLI_RE,
         NODE_TEST_COV_RE,
         KCOV_THRESHOLD_RE,
+        JACOCO_MINIMUM_RE,
         POLYGLOT_THRESHOLD_RE,
         POLYGLOT_MIN_COV_RE,
       ],
@@ -616,9 +624,20 @@ function hasCoverageThreshold95(cfg: CoverageConfigBundle): boolean {
     [cfg.pkgJson, [PKG_THRESHOLD_RE, VITEST_THRESHOLD_RE, COV_FAIL_UNDER_RE, NODE_TEST_COV_RE]],
     [cfg.composer, [MIN_COVERAGE_CLI_RE]],
     [cfg.phpunitXml, [PHPUNIT_THRESHOLD_RE]],
-    [cfg.polyglotBuild, [POLYGLOT_THRESHOLD_RE, POLYGLOT_MIN_COV_RE]],
+    [cfg.polyglotBuild, [JACOCO_MINIMUM_RE, POLYGLOT_THRESHOLD_RE, POLYGLOT_MIN_COV_RE]],
   ];
-  return checks.some(([text, patterns]) => text.length > 0 && hasNumericThresholdAtLeast(text, patterns, 95));
+  const activeConfigs = checks
+    .filter(([text]) => text.length > 0)
+    .map(([text, patterns]) => collectNumericThresholds(text, patterns, 95))
+    .filter((entries) => entries.length > 0);
+  if (activeConfigs.length === 0) {
+    return false;
+  }
+  return activeConfigs.every(
+    (entries) =>
+      entries.every((entry) => entry.val >= entry.min) &&
+      entries.some((entry) => entry.val >= 95)
+  );
 }
 
 export function evaluateLayer03UnitIsolated(
@@ -729,12 +748,18 @@ function determineOrmParityStatus(
     return { status: STATUS_COVERED, missingReqs };
   }
   if (hasMigrations || hasParityScript || hasPostgres) {
-    if (!hasMigrations) missingReqs.push('Faltan migraciones versionadas (alembic/versions).');
+    if (!hasMigrations) {
+      missingReqs.push(
+        'Faltan migraciones versionadas (alembic/versions, prisma/migrations, database/migrations, Migrations/ o db/migration).'
+      );
+    }
     if (!hasParityScript) missingReqs.push(`Falta script .agents/scripts/${VERIFY_ALEMBIC_ORM_PARITY}.`);
     if (!hasPostgres) missingReqs.push('Falta servicio PostgreSQL real en docker-compose.qa.yml.');
     return { status: STATUS_PARTIAL, missingReqs };
   }
-  missingReqs.push('Modelos ORM detectados pero no existen migraciones ni verificación contra BD real.');
+  missingReqs.push(
+    'Modelos ORM detectados pero no existen migraciones versionadas ni verificación de paridad contra BD real.'
+  );
   return { status: STATUS_MISSING, missingReqs };
 }
 
@@ -771,6 +796,8 @@ export function evaluateLayer04OrmParity(
       f.includes('alembic/versions') ||
       f.includes('migrations/versions') ||
       /(?:^|\/)migrations\/\d{4}_[^/]+\.py$/.test(f) ||
+      /(?:^|\/)prisma\/migrations\/[^/]+\/migration\.sql$/i.test(f) ||
+      /(?:^|\/)(?:database\/)?migrations\/[^/]+\.php$/i.test(f) ||
       /(?:^|\/)(?:Migrations|migrations|db\/migration)\/[^/]+\.(?:cs|sql|xml|ya?ml)$/i.test(f)
   );
   const hasParityScript = files.some((f) => f.includes(VERIFY_ALEMBIC_ORM_PARITY));

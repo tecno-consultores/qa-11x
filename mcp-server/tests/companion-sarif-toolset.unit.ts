@@ -35,6 +35,7 @@ import {
   ingestExternalSarifReports,
   MAX_SARIF_FILE_BYTES,
 } from '../src/utils/sarifIngester.js';
+import { buildSarifLog } from '../src/utils/sarifFormatter.js';
 
 function writeText(filePath: string, content: string): void {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
@@ -442,7 +443,14 @@ describe('Companion MCPs, Federated SARIF, Rule Zero Blocker, expect_red & --too
     });
     expect(dirtyBlocked.gate_passed).toBe(false);
     expect(dirtyBlocked.checks.unit_evidence_verified).toBe(false);
-    expect(await certify11xGate(projDir, { requireLintEvidence: false, requireUnitEvidence: false })).toBeDefined();
+    const relaxedGate = await certify11xGate(projDir, {
+      requireLintEvidence: false,
+      requireUnitEvidence: false,
+      execFileSyncFn: mockGitSync,
+    });
+    expect(relaxedGate.gate_passed).toBe(true);
+    expect(relaxedGate.check_statuses?.lint_evidence_verified).toBe('SKIPPED');
+    expect(relaxedGate.check_statuses?.unit_evidence_verified).toBe('SKIPPED');
   });
 
   it('supports --toolset core|auto|full across server, index CLI dispatch, and mcp-config', async () => {
@@ -803,5 +811,107 @@ describe('Companion MCPs, Federated SARIF, Rule Zero Blocker, expect_red & --too
     });
     expect(docText.exitCode).toBe(0);
     expect(docText.output).toContain('Companion MCPs: semgrep');
+  });
+
+  it('R-012: preserves CRITICAL in SARIF round-trip via security-severity, honors defaultConfiguration.level, and filters kind/suppressions', () => {
+    const sarifDir = path.join(projDir, DEFAULT_SARIF_CACHE_REL_DIR);
+    fs.mkdirSync(sarifDir, { recursive: true });
+
+    // Round-trip buildSarifLog -> ingestExternalSarifReports must preserve CRITICAL (not degrade to HIGH)
+    const generated = buildSarifLog([
+      {
+        ruleId: 'SEC-03',
+        severity: 'CRITICAL',
+        message: 'Shell injection',
+        file: 'src/exec.ts',
+        line: 12,
+        remediation: 'Use execFile with fixed args.',
+      },
+      {
+        ruleId: 'SEC-08',
+        severity: 'MEDIUM',
+        message: 'Missing HSTS',
+        file: 'src/server.ts',
+        line: 1,
+      },
+    ]);
+    writeText(path.join(sarifDir, 'roundtrip.sarif'), JSON.stringify(generated));
+
+    // External SARIF exercising defaultConfiguration.level, omitted level -> warning (MEDIUM),
+    // properties.severity fallback, kind !== fail filter, and accepted vs rejected suppressions
+    writeText(
+      path.join(sarifDir, 'sarif210-edges.sarif'),
+      JSON.stringify({
+        version: '2.1.0',
+        runs: [
+          {
+            tool: {
+              driver: {
+                name: 'codeql',
+                rules: [
+                  { id: 'rule.err', defaultConfiguration: { level: 'error' } },
+                  { id: 'rule.default-warn' },
+                ],
+              },
+            },
+            results: [
+              {
+                ruleId: 'rule.err',
+                message: { text: 'Inherited error level' },
+                locations: [{ physicalLocation: { artifactLocation: { uri: 'src/a.ts' }, region: { startLine: 2 } } }],
+              },
+              {
+                ruleId: 'rule.default-warn',
+                message: { text: 'Omitted level defaults to warning -> MEDIUM' },
+                locations: [{ physicalLocation: { artifactLocation: { uri: 'src/b.ts' }, region: { startLine: 3 } } }],
+              },
+              {
+                ruleId: 'rule.prop-crit',
+                level: 'error',
+                properties: { severity: 'CRITICAL' },
+                message: { text: 'Explicit properties.severity CRITICAL without CVSS' },
+                locations: [{ physicalLocation: { artifactLocation: { uri: 'src/c.ts' }, region: { startLine: 4 } } }],
+              },
+              {
+                ruleId: 'rule.pass',
+                kind: 'pass',
+                level: 'error',
+                message: { text: 'Passed check must be filtered' },
+              },
+              {
+                ruleId: 'rule.not-applicable',
+                kind: 'notApplicable',
+                level: 'warning',
+                message: { text: 'Not applicable must be filtered' },
+              },
+              {
+                ruleId: 'rule.suppressed-accepted',
+                level: 'error',
+                suppressions: [{ kind: 'inSource', status: 'accepted' }],
+                message: { text: 'Accepted suppression must be filtered' },
+              },
+              {
+                ruleId: 'rule.suppressed-rejected',
+                level: 'error',
+                suppressions: [{ kind: 'inSource', status: 'rejected' }],
+                message: { text: 'Rejected suppression must remain active' },
+                locations: [{ physicalLocation: { artifactLocation: { uri: 'src/d.ts' }, region: { startLine: 5 } } }],
+              },
+            ],
+          },
+        ],
+      })
+    );
+
+    const summary = ingestExternalSarifReports(projDir);
+    const critRoundtrip = summary.findings.find((f) => f.rule_id.endsWith(':SEC-03'));
+    expect(critRoundtrip?.severity).toBe('CRITICAL');
+    expect(summary.findings.find((f) => f.rule_id === 'SARIF:codeql:rule.err')?.severity).toBe('HIGH');
+    expect(summary.findings.find((f) => f.rule_id === 'SARIF:codeql:rule.default-warn')?.severity).toBe('MEDIUM');
+    expect(summary.findings.find((f) => f.rule_id === 'SARIF:codeql:rule.prop-crit')?.severity).toBe('CRITICAL');
+    expect(summary.findings.some((f) => f.rule_id.includes('rule.pass'))).toBe(false);
+    expect(summary.findings.some((f) => f.rule_id.includes('rule.not-applicable'))).toBe(false);
+    expect(summary.findings.some((f) => f.rule_id.includes('rule.suppressed-accepted'))).toBe(false);
+    expect(summary.findings.some((f) => f.rule_id.includes('rule.suppressed-rejected'))).toBe(true);
   });
 });

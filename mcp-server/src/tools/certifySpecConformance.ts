@@ -9,6 +9,7 @@ import {
   type LoadedQa11xConfig,
   readQa11xConfig,
 } from '../services/qa11xConfig.js';
+import { resolveExplicitGitRoot } from '../services/qa-evidence.js';
 import { reportDebugCatchError } from '../utils/diagnosticFormatter.js';
 
 const UTF8 = 'utf8' as const;
@@ -18,7 +19,8 @@ const REQ_DEF_RE = /^\s*[-*]\s+\*{0,2}(REQ-\d{3,})\*{0,2}\b(.*)$/;
 const MATRIX_ROW_RE = /^\|\s*`?(REQ-\d{3,})`?\s*\|([^|]+)\|([^|]+)\|([^|]+)\|([^|]+)\|([^|]*)\|/;
 const EARS_MODAL_RE = /\b(?:SHALL|DEBE|IF|THEN|SI|ENTONCES)\b/i;
 const UNWANTED_RE = /(?:\(`?Unwanted`?\)|\bIF\b.*\bTHEN\b|\bSI\b.*\bENTONCES\b)/i;
-const VAGUE_ADVERB_RE = /\b(?:fast|scalable|r[aá]pido|escalable|efficient|eficiente)\b/i;
+const VAGUE_ADVERB_RE =
+  /\b(?:fast|scalable|r[aá]pido|escalable|efficient|eficiente)\b|\b(?:be|is|remain)\s+secure\b|\b(?:ser|sea)\s+seguro\b/i;
 const LINE_NUM_RE = /^L?(\d+)$/;
 const PROD_EXT_RE = /\.(?:py|ts|tsx|js|jsx|mjs|cjs|vue|svelte|php|go|rs|java|kt|cs|dart|sh)$/i;
 const TEST_FILE_PATTERNS: readonly RegExp[] = [
@@ -31,7 +33,7 @@ const TEST_FILE_PATTERNS: readonly RegExp[] = [
 ];
 const HIGH_RISK_PATH_RE = /(?:^|\/)(?:routes?|routers?|controllers?|models?|migrations?|schemas?|api)\//i;
 const IGNORED_PROD_PREFIXES = ['.agents/', 'docs/', 'graphify-out/', 'catalogs/', '.github/'] as const;
-const GIT_CANDIDATES = ['/usr/bin/git', '/usr/local/bin/git', '/bin/git'] as const;
+const GIT_CMD = 'git' as const;
 
 const VALID_SPEC_STATUSES = new Set(['DRAFT', 'APPROVED', 'SUPERSEDED']);
 const VALID_ORIGINS = new Set(['FORWARD', 'BACKFILL_AS_BUILT']);
@@ -84,8 +86,7 @@ function resolveSafeRelativeFile(
   return { ok: true, fullPath };
 }
 
-function readActiveCheckpointSpecPath(projectPath: string): string | null {
-  const ckptPath = path.join(projectPath, CHECKPOINT_REL);
+function readCheckpointFileSpecPath(ckptPath: string): string | null {
   try {
     const stat = fs.lstatSync(ckptPath, { throwIfNoEntry: false });
     if (!stat || stat.isSymbolicLink() || !stat.isFile()) return null;
@@ -99,6 +100,19 @@ function readActiveCheckpointSpecPath(projectPath: string): string | null {
   }
 }
 
+function readActiveCheckpointSpecPath(
+  projectPath: string,
+  gitRoot: string | null
+): { readonly specPath: string; readonly baseDir: string } | null {
+  const localSpec = readCheckpointFileSpecPath(path.join(projectPath, CHECKPOINT_REL));
+  if (localSpec) return { specPath: localSpec, baseDir: projectPath };
+  if (gitRoot && path.resolve(gitRoot) !== path.resolve(projectPath)) {
+    const parentSpec = readCheckpointFileSpecPath(path.join(gitRoot, CHECKPOINT_REL));
+    if (parentSpec) return { specPath: parentSpec, baseDir: gitRoot };
+  }
+  return null;
+}
+
 function parsePorcelainLine(line: string): string {
   if (line.length < 4 || line.charAt(0) === 'D' || line.charAt(1) === 'D') return '';
   let raw = line.slice(3).trim();
@@ -107,31 +121,70 @@ function parsePorcelainLine(line: string): string {
   return raw.replace(/^"|"$/g, '').replace(/\\/g, '/');
 }
 
-function resolveGitExecutable(): string | null {
-  return GIT_CANDIDATES.find((candidate) => fs.existsSync(candidate)) ?? null;
-}
-
-function collectGitChangedFiles(projectPath: string): string[] {
-  if (!fs.existsSync(path.join(projectPath, '.git'))) return [];
-  const gitBin = resolveGitExecutable();
-  if (!gitBin) return [];
+function runGitTextSafe(gitRoot: string, args: readonly string[]): string | null {
   try {
-    const stdout = execFileSync(gitBin, ['-c', 'core.quotepath=false', 'status', '--porcelain=v1', '-uall'], {
-      cwd: projectPath,
+    return execFileSync(GIT_CMD, ['-c', 'core.quotepath=false', ...args], {
+      cwd: gitRoot,
       encoding: UTF8,
       timeout: 5000,
       stdio: ['ignore', 'pipe', 'ignore'],
     });
-    const out = new Set<string>();
-    for (const line of stdout.split(/\r?\n/)) {
+  } catch (err: unknown) {
+    reportDebugCatchError(`certifySpecConformance.runGitTextSafe(${args[0] ?? ''})`, err);
+    return null;
+  }
+}
+
+function buildDiffBaseCandidates(explicitBaseRef?: string): string[] {
+  const candidates: string[] = [];
+  if (explicitBaseRef?.trim()) candidates.push(explicitBaseRef.trim());
+  const ghBase = process.env.GITHUB_BASE_REF?.trim();
+  if (ghBase) candidates.push(`origin/${ghBase}`);
+  candidates.push('HEAD~1');
+  return candidates;
+}
+
+function collectGitDiffFiles(gitRoot: string, explicitBaseRef?: string): string[] {
+  for (const ref of buildDiffBaseCandidates(explicitBaseRef)) {
+    if (runGitTextSafe(gitRoot, ['rev-parse', '--verify', ref]) === null) continue;
+    const diffOut = runGitTextSafe(gitRoot, ['diff', '--name-only', '--diff-filter=ACMR', `${ref}...HEAD`]);
+    if (diffOut === null) continue;
+    const files = diffOut
+      .split(/\r?\n/)
+      .map((line) => line.trim().replace(/^"|"$/g, '').replace(/\\/g, '/'))
+      .filter((line) => line.length > 0);
+    return Array.from(new Set(files)).sort((a, b) => a.localeCompare(b));
+  }
+  return [];
+}
+
+function collectGitChangedFiles(
+  projectPath: string,
+  gitRoot: string | null,
+  explicitBaseRef?: string
+): string[] {
+  if (!gitRoot) return [];
+  const statusOut = runGitTextSafe(gitRoot, ['status', '--porcelain=v1', '-uall']);
+  const out = new Set<string>();
+  if (statusOut !== null) {
+    for (const line of statusOut.split(/\r?\n/)) {
       const clean = parsePorcelainLine(line);
       if (clean) out.add(clean);
     }
-    return Array.from(out).sort((a, b) => a.localeCompare(b));
-  } catch (err: unknown) {
-    reportDebugCatchError('certifySpecConformance.collectGitChangedFiles', err);
-    return [];
   }
+  if (explicitBaseRef?.trim() || out.size === 0) {
+    for (const file of collectGitDiffFiles(gitRoot, explicitBaseRef)) {
+      out.add(file);
+    }
+  }
+  const relSub = path.relative(gitRoot, projectPath).replace(/\\/g, '/');
+  if (!relSub || relSub === '.') {
+    return Array.from(out).sort((a, b) => a.localeCompare(b));
+  }
+  const subPrefix = `${relSub}/`;
+  return Array.from(out)
+    .map((p) => (p.startsWith(subPrefix) ? p.slice(subPrefix.length) : p))
+    .sort((a, b) => a.localeCompare(b));
 }
 
 function isProdCodeFile(relPath: string): boolean {
@@ -219,12 +272,20 @@ function parseRequirements(
   return { reqs, errors };
 }
 
-function parseMatrixRows(lines: readonly string[]): Map<string, MatrixRow> {
+function parseMatrixRows(
+  lines: readonly string[],
+  relSpec: string
+): { readonly rows: Map<string, MatrixRow>; readonly errors: string[] } {
   const rows = new Map<string, MatrixRow>();
+  const errors: string[] = [];
   for (const line of lines) {
     const match = MATRIX_ROW_RE.exec(line.trim());
     if (!match) continue;
     const reqId = match[1]!.trim();
+    if (rows.has(reqId)) {
+      errors.push(`${relSpec}: fila duplicada '${reqId}' en la Matriz de Conformidad.`);
+      continue;
+    }
     rows.set(reqId, {
       reqId,
       priority: (match[2] ?? '').trim().toUpperCase(),
@@ -234,7 +295,7 @@ function parseMatrixRows(lines: readonly string[]): Map<string, MatrixRow> {
       notes: (match[6] ?? '').trim(),
     });
   }
-  return rows;
+  return { rows, errors };
 }
 
 interface LineTokenCheckInput {
@@ -410,28 +471,45 @@ export function validateSingleFeatureSpec(
     const draft = evaluateDraftStatus(relSpec, origin, options);
     return { blockers: [...blockers, ...draft.blockers], warnings: draft.warnings };
   }
+  if (status === 'SUPERSEDED' && options.fromCheckpoint) {
+    blockers.push(
+      `${relSpec}: spec en estado SUPERSEDED no puede mantenerse activa como spec_path en el checkpoint.`
+    );
+    return { blockers, warnings: [] };
+  }
   if (status === 'APPROVED') {
-    blockers.push(...validateApprovedMatrix(projectPath, relSpec, reqs, parseMatrixRows(lines)));
+    const parsedMatrix = parseMatrixRows(lines, relSpec);
+    blockers.push(...parsedMatrix.errors);
+    blockers.push(...validateApprovedMatrix(projectPath, relSpec, reqs, parsedMatrix.rows));
   }
   return { blockers, warnings: [] };
 }
 
+interface CandidateSpecEntry {
+  readonly rel: string;
+  readonly baseDir: string;
+  readonly fromCkpt: boolean;
+}
+
 function discoverCandidateSpecs(
   projectPath: string,
+  gitRoot: string | null,
   specsDir: string,
   changed: readonly string[]
-): Array<{ readonly rel: string; readonly fromCkpt: boolean }> {
-  const candidates: Array<{ readonly rel: string; readonly fromCkpt: boolean }> = [];
+): CandidateSpecEntry[] {
+  const candidates: CandidateSpecEntry[] = [];
   const seen = new Set<string>();
-  const ckptSpec = readActiveCheckpointSpecPath(projectPath);
-  if (ckptSpec) {
-    candidates.push({ rel: ckptSpec, fromCkpt: true });
-    seen.add(ckptSpec);
+  const ckpt = readActiveCheckpointSpecPath(projectPath, gitRoot);
+  if (ckpt) {
+    candidates.push({ rel: ckpt.specPath, baseDir: ckpt.baseDir, fromCkpt: true });
+    seen.add(ckpt.specPath);
   }
   const prefix = `${specsDir}/`;
   for (const rel of changed) {
     if (rel.startsWith(prefix) && rel.endsWith('.spec.md') && !seen.has(rel)) {
-      candidates.push({ rel, fromCkpt: false });
+      const resolvedBase =
+        fs.existsSync(path.join(projectPath, rel)) || !gitRoot ? projectPath : gitRoot;
+      candidates.push({ rel, baseDir: resolvedBase, fromCkpt: false });
       seen.add(rel);
     }
   }
@@ -454,15 +532,30 @@ function buildMissingSpecsResult(
   return { status: 'SKIPPED', specsChecked: [], blockers: [], warnings: [] };
 }
 
+function loadEffectiveSpecConfig(
+  projectPath: string,
+  gitRoot: string | null,
+  loadedConfig?: LoadedQa11xConfig
+): LoadedQa11xConfig {
+  if (loadedConfig) return loadedConfig;
+  const localCfg = readQa11xConfig(projectPath);
+  if (localCfg.exists || !gitRoot || path.resolve(gitRoot) === path.resolve(projectPath)) {
+    return localCfg;
+  }
+  return readQa11xConfig(gitRoot);
+}
+
 export function checkActiveSpecConformance(
   projectPath: string,
-  loadedConfig?: LoadedQa11xConfig
+  loadedConfig?: LoadedQa11xConfig,
+  options?: { readonly baseRef?: string }
 ): SpecConformanceCheckResult {
-  const cfg = loadedConfig ?? readQa11xConfig(projectPath);
+  const gitRoot = resolveExplicitGitRoot(projectPath);
+  const cfg = loadEffectiveSpecConfig(projectPath, gitRoot, loadedConfig);
   const specsDir = cfg.specsDir || DEFAULT_SPECS_DIR;
-  const changed = collectGitChangedFiles(projectPath);
+  const changed = collectGitChangedFiles(projectPath, gitRoot, options?.baseRef);
   const prodChanged = changed.filter(isProdCodeFile);
-  const candidates = discoverCandidateSpecs(projectPath, specsDir, changed);
+  const candidates = discoverCandidateSpecs(projectPath, gitRoot, specsDir, changed);
   if (candidates.length === 0) {
     return buildMissingSpecsResult(cfg, specsDir, prodChanged);
   }
@@ -470,7 +563,7 @@ export function checkActiveSpecConformance(
   const blockers: string[] = [];
   const warnings: string[] = [];
   for (const item of candidates) {
-    const res = validateSingleFeatureSpec(projectPath, item.rel, {
+    const res = validateSingleFeatureSpec(item.baseDir, item.rel, {
       hasProdChanges: prodChanged.length > 0,
       fromCheckpoint: item.fromCkpt,
     });

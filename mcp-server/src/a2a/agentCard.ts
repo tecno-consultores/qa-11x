@@ -145,7 +145,7 @@ export const QA_11X_SKILLS: readonly AgentSkillDescriptor[] = [
   {
     id: 'qa-11x-devsecops-hardener',
     name: 'QA 11X DevSecOps Hardener',
-    description: 'DISA ASD STIG V6R5, OWASP v4.2 controls, multi-tenant RLS, and AES-GCM secrets vault.',
+    description: 'DISA ASD STIG V6R5, OWASP ASVS 5.0 / MASVS v2.1 controls, multi-tenant RLS, and AES-GCM secrets vault.',
     tags: [TAG_SECURITY, 'stig', 'owasp'],
   },
   {

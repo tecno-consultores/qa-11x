@@ -587,20 +587,10 @@ function countLineBraceDelta(line: string): number {
   return delta;
 }
 
-function extractScriptBlockHasGuard(
-  lines: readonly string[],
-  startIdx: number,
-  guardRe: RegExp
-): boolean {
-  const blockLines: string[] = [];
-  for (let i = startIdx + 1; i < lines.length; i += 1) {
-    const cur = pickAt(lines, i);
-    if (/<\/script>/i.test(cur)) break;
-    if (/^\s*import\b/.test(cur)) continue;
-    blockLines.push(cur);
-  }
-  return guardRe.test(blockLines.join('\n'));
-}
+const EARLY_CLIENT_RETURN_GUARD_RE =
+  /\bif\s*\([^)]*(?:!(?:import\.meta\.client|process\.client|browser)\b|typeof\s+window\s*===?\s*['"]undefined['"])[^)]*\)\s*return\b/;
+const SCRIPT_OPEN_TAG_RE = /<script\b[^>]*>/i;
+const SCRIPT_CLOSE_TAG_RE = /<\/script>/i;
 
 function buildSvelteKitGlobalFinding(relPath: string, lineNum: number): SecurityFinding {
   return {
@@ -620,6 +610,73 @@ interface ScriptSsrScanOptions {
   readonly buildFinding: (relPath: string, lineNum: number) => SecurityFinding;
 }
 
+interface ScriptBlockScanState {
+  inScript: boolean;
+  braceDepth: number;
+  earlyReturnGuarded: boolean;
+  prevWasBracelessGuard: boolean;
+}
+
+interface ScriptScanContext {
+  readonly relPath: string;
+  readonly options: ScriptSsrScanOptions;
+  readonly state: ScriptBlockScanState;
+  readonly findings: SecurityFinding[];
+}
+
+function scanScriptBodyFragment(
+  ctx: ScriptScanContext,
+  lineNum: number,
+  fragment: string,
+  prevLine: string
+): void {
+  const trimmed = fragment.trim();
+  if (!trimmed || /^\s*import\b/.test(trimmed)) return;
+  const { state, options } = ctx;
+  if (state.braceDepth === 0 && EARLY_CLIENT_RETURN_GUARD_RE.test(trimmed)) {
+    state.earlyReturnGuarded = true;
+    return;
+  }
+  const hasLineGuard =
+    state.earlyReturnGuarded ||
+    state.prevWasBracelessGuard ||
+    options.guardRe.test(trimmed) ||
+    isGuardedBrowserGlobalLine(trimmed, prevLine);
+  if (state.braceDepth === 0 && !hasLineGuard && BROWSER_GLOBAL_ACCESS_RE.test(trimmed)) {
+    ctx.findings.push(options.buildFinding(ctx.relPath, lineNum));
+  }
+  state.prevWasBracelessGuard =
+    state.braceDepth === 0 &&
+    options.guardRe.test(trimmed) &&
+    !trimmed.includes('{') &&
+    !trimmed.includes(';');
+  state.braceDepth = Math.max(0, state.braceDepth + countLineBraceDelta(trimmed));
+}
+
+function resetScriptState(state: ScriptBlockScanState, inScript: boolean): void {
+  state.inScript = inScript;
+  state.braceDepth = 0;
+  state.earlyReturnGuarded = false;
+  state.prevWasBracelessGuard = false;
+}
+
+function processScriptOpenLine(
+  ctx: ScriptScanContext,
+  line: string,
+  lineNum: number,
+  prevLine: string
+): void {
+  const openMatch = SCRIPT_OPEN_TAG_RE.exec(line);
+  if (!openMatch) return;
+  const afterOpen = line.slice(openMatch.index + openMatch[0].length);
+  const closeMatch = SCRIPT_CLOSE_TAG_RE.exec(afterOpen);
+  resetScriptState(ctx.state, closeMatch === null);
+  const fragment = closeMatch ? afterOpen.slice(0, closeMatch.index) : afterOpen;
+  if (fragment.trim().length > 0) {
+    scanScriptBodyFragment(ctx, lineNum, fragment, prevLine);
+  }
+}
+
 function findScriptBlockSsrGlobalViolations(
   relPath: string,
   content: string,
@@ -627,28 +684,33 @@ function findScriptBlockSsrGlobalViolations(
 ): SecurityFinding[] {
   const findings: SecurityFinding[] = [];
   const lines = content.split(/\r?\n/);
-  let inScript = false;
-  let guarded = false;
-  let braceDepth = 0;
+  const ctx: ScriptScanContext = {
+    relPath,
+    options,
+    findings,
+    state: {
+      inScript: false,
+      braceDepth: 0,
+      earlyReturnGuarded: false,
+      prevWasBracelessGuard: false,
+    },
+  };
   for (const [idx, line] of lines.entries()) {
-    if (!inScript && /<script\b[^>]*>/i.test(line)) {
-      inScript = true;
-      braceDepth = 0;
-      guarded = extractScriptBlockHasGuard(lines, idx, options.guardRe);
+    const prevLine = pickAt(lines, idx - 1);
+    if (!ctx.state.inScript) {
+      processScriptOpenLine(ctx, line, idx + 1, prevLine);
       continue;
     }
-    if (inScript && /<\/script>/i.test(line)) {
-      inScript = false;
+    const closeMatch = SCRIPT_CLOSE_TAG_RE.exec(line);
+    if (closeMatch) {
+      const beforeClose = line.slice(0, closeMatch.index);
+      if (beforeClose.trim().length > 0) {
+        scanScriptBodyFragment(ctx, idx + 1, beforeClose, prevLine);
+      }
+      resetScriptState(ctx.state, false);
       continue;
     }
-    if (!inScript) continue;
-    const isHit =
-      !guarded &&
-      braceDepth === 0 &&
-      BROWSER_GLOBAL_ACCESS_RE.test(line) &&
-      !isGuardedBrowserGlobalLine(line, pickAt(lines, idx - 1));
-    if (isHit) findings.push(options.buildFinding(relPath, idx + 1));
-    braceDepth = Math.max(0, braceDepth + countLineBraceDelta(line));
+    scanScriptBodyFragment(ctx, idx + 1, line, prevLine);
   }
   return findings;
 }

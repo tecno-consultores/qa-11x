@@ -10,7 +10,7 @@ description: >-
 
 > **OUTPUT LANGUAGE & DYNAMIC MIRRORING:** Respond in **user's prompt language** (unless `AGENTS.md` fixes it); docs/commits match `README.md`/`CHANGELOG.md` (Spec 19; `.agents/**` English).
 
-Operational security-by-design sub-skill for Standard 11X (`qa-11x-architect`), enforcing the **22 canonical DISA ASD STIG V6R5 & OWASP v4.2 controls**, PostgreSQL 15–17+ RLS (`QA-PG17-RLS`), pre-auth continuity (`SEC-16`), AES-256-GCM Vaults, WORM hash-chains, service-layer RBAC, and rootless container runtime contracts.
+Operational security-by-design sub-skill for Standard 11X (`qa-11x-architect`), enforcing the **22 canonical DISA ASD STIG V6R5 & OWASP ASVS 5.0 / MASVS v2.1 controls**, PostgreSQL 15–17+ RLS (`QA-PG17-RLS`), KeyDB ACL (`user default off`), pre-auth continuity (`SEC-16`), Unicode smuggling/CI/RSC/Mobile rules (`SEC-17`, `SEC-CI-*`, `SEC-RSC-01`, `SEC-MOB-01`), AES-256-GCM Vaults, WORM hash-chains, service-layer RBAC, and rootless container runtime contracts.
 
 ---
 
@@ -27,7 +27,7 @@ Activate strictly on demand when designing, auditing, or modifying:
 
 ---
 
-## 2. Consolidated 22-Control Matrix (DISA ASD STIG V6R5 & OWASP v4.2)
+## 2. Consolidated 22-Control Matrix (DISA ASD STIG V6R5 & OWASP ASVS 5.0 / MASVS v2.1)
 
 | # | Control | STIG V6R5 | OWASP | Mandatory 11X Enforcement |
 | :-: | :--- | :--- | :--- | :--- |
@@ -107,7 +107,7 @@ Unauthenticated multi-step ceremonies (`login -> mfa_enrollment_required | mfa_c
 - Check magic bytes (`finfo_file`/`python-magic`), cap streams `<= 10 MB`, store `noexec` outside web root via indexed allowlists (`APSC-DV-002485/002960`).
 
 ### 6.2. WORM Audit Chains & Semantic Integrity (`APSC-DV-001350`, `000650`)
-- **Hash-Chain Serialization:** Never chain `prev_record_hash` solely by `created_at DESC` (clock ties race). Pair monotonic `BIGINT seq_num` with `SELECT pg_advisory_xact_lock(hashtext(:tenant_key))`, track `_in_tx_audit_hash` in `session.sync_session.info`, and call `await session.flush()`.
+- **Hash-Chain Serialization:** Never chain `prev_record_hash` solely by `created_at DESC` (clock ties race). Pair monotonic `BIGINT seq_num` with `SELECT pg_advisory_xact_lock(hashtext(:tenant_key))`, track per-tenant `_in_tx_audit_hashes` in `session.sync_session.info` (clearing via `@event.listens_for(AsyncSession.sync_session_class, "after_transaction_end")` on commit/rollback), and call `await session.flush()`.
 - **Strict JSONB / `Decimal` Parity:** Validate `AuditLog.before_state`/`after_state` with `json.dumps(..., sort_keys=True)` **without `default=str`**; populate `Numeric(p, s)` fixtures with `decimal.Decimal`.
 - **Anti-Blind-Mock & Anti-Raw-UUID:** Only in isolated `.unit.*` suites (never integration/Anti-Silo) may `write_audit_log` use an `AsyncMock` — and ONLY with explicit `call_args` assertions verifying `actor_username`/`resource_display_name` are human-readable (never raw UUID v4 `claims.get("sub")`) and match semantic UI badges (`UI-11X-02`, no catch-all `else`).
 - **Logging & Scrubbing:** Emit UTC ms + `trace_id`, zero secrets/PII (`APSC-DV-000650`), alert at **75%** audit capacity (`APSC-DV-001090`), and scrub DB exports (`APSC-DV-003310`).
@@ -118,6 +118,7 @@ Unauthenticated multi-step ceremonies (`login -> mfa_enrollment_required | mfa_c
 - **`QA-HEALTH-01` & `QA-CLI-TTY-01`:** Boot orchestrators under default prod `Settings()` without mocking `OPTIONAL_WORKERS` (surfacing `task.exception()`); detect `isTTY`/`isatty()` without `--stdio` to print help and `exit(0)` in `<= 5s`.
 - **Rootless Alignment (`QA-COV-01`, `QA-DOCKER-TTY-01`, `QA-CI-ESCAPE-01`, `QA-MAKE-CURDIR-01` & `pnpm-store-init`):** Use `cap_drop: [ALL]`, `no-new-privileges:true`, `read_only: true` (`/tmp` `tmpfs` + pre-created `Dockerfile` dirs for writable `tmpfs` caches like `/app/.wrangler` with `noexec,nosuid,nodev`), `docker compose run --rm -T` in `CI=true` scripts/workflows, single-dollar `$(pwd)`/`$(id -u)` in GitHub Actions `run:` steps (`QA-CI-ESCAPE-01`), `$(CURDIR)` instead of `$(PWD)` in sub-Makefiles (`QA-MAKE-CURDIR-01`), Trivy `HIGH/CRITICAL = 0`, `-u "$(id -u):$(id -g)"`, `HOME=/tmp`, `COVERAGE_FILE=/tmp/.coverage`, `UV_CACHE_DIR=/tmp/uv-cache`, and `pnpm_config_store_dir=/pnpm/store` + `pnpm-store-init` (`chmod -R a+rwX /pnpm`) on `UID 10001` Node images to prevent `os error 13`.
 
-### 6.4. Federated SAST/SARIF Delegation & `fp-check` Triage (`Rule Zero`)
-- **Companion MCP vs. Ephemeral Docker SARIF:** When `inspect_project_config` detects a live Companion MCP (`playwright`, `chrome-devtools`, `semgrep`, `serena`, `sonarqube`, `snyk`, `trivy`, `appium` — specifically SAST/SCA servers `semgrep`, `sonarqube`, `snyk`, `trivy`), delegate inter-file taint analysis to that MCP while keeping `audit_security_stig_owasp` for the 39 native 11X invariants. Without a Companion MCP, run external scanners **exclusively inside non-root ephemeral Docker** (`--rm --restart=no --network none`, serialized under `QA_MAX_CONCURRENT_CONTAINERS=1`) emitting `.agents/.cache/sarif/*.sarif`.
+### 6.4. Federated SAST/SARIF Delegation, `v3.19.0` Modern Rules (`45` Static) & `fp-check` Triage (`Rule Zero`)
+- **Modern `v3.19.0` Ruleset (`OWASP ASVS 5.0` / `MASVS v2.1`):** Enforce `SEC-17` (Unicode BiDi/Tag/Variation-Selector smuggling & `.mcp.json` token/tool-poisoning), `SEC-CI-INJECT-01` / `SEC-CI-PR-TARGET-01` / `SEC-CI-ARTIPACKED-01` (`zizmor` CI parity), `SEC-RSC-01` (`'use server'` schema + DAL auth guards), `SEC-MOB-01` (cleartext/WebView/AsyncStorage MASVS v2.1), and KeyDB ACL `user default off` (rendered via `envsubst` to tmpfs `0400` or `#<sha256>`, never literal `${ENV_VAR}`).
+- **Companion MCP vs. Ephemeral Docker SARIF:** When `inspect_project_config` detects a live Companion MCP (`playwright`, `chrome-devtools`, `semgrep`, `serena`, `sonarqube`, `snyk`, `trivy`, `appium` — specifically SAST/SCA servers `semgrep`, `sonarqube`, `snyk`, `trivy`), delegate inter-file taint analysis to that MCP while keeping `audit_security_stig_owasp` for the 45 native 11X invariants. Without a Companion MCP, run external scanners **exclusively inside non-root ephemeral Docker** (`--rm --restart=no --network none`, serialized under `QA_MAX_CONCURRENT_CONTAINERS=1`) emitting `.agents/.cache/sarif/*.sarif`.
 - **Mandatory `fp-check` Before Patching or Suppressing:** Inspect `finding.confidence` (`HIGH` | `MEDIUM` | `HEURISTIC`) and trace AST caller reachability (`inspect_ast_blast_radius`) before altering production code on `HEURISTIC` matches. Only after confirming a true false positive, annotate the exact line with `# qa-11x-ignore <RULE_ID>: <justification >= 12 chars>` (audited via `suppressed_findings_count`, never silent).

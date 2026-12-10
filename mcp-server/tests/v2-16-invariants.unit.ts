@@ -676,7 +676,9 @@ describe('v2.16.0 Invariants, SEC-16, Gate Parity & CLI Suite', () => {
       fs.mkdirSync(path.join(fakeMcpDir, 'dist'), { recursive: true });
       fs.writeFileSync(path.join(fakeMcpDir, 'package.json'), '{"name":"@sinfallas/mcp-qa-11x"}', 'utf8');
       fs.writeFileSync(path.join(fakeMcpDir, 'zap.yaml'), 'env: {}', 'utf8');
-      await cleanWorkspace11x(fakeMcpDir);
+      await cleanWorkspace11x(fakeMcpDir, true, false, {
+        dockerContainerCleaner: () => ({ found: [], removed: [] }),
+      });
       expect(fs.existsSync(path.join(fakeMcpDir, 'dist'))).toBe(true);
       expect(fs.existsSync(path.join(fakeMcpDir, 'zap.yaml'))).toBe(true);
 
@@ -718,7 +720,9 @@ describe('v2.16.0 Invariants, SEC-16, Gate Parity & CLI Suite', () => {
       fs.writeFileSync(path.join(consumerDir, '.qa-11x-version'), '{"version":"2.20.1"}', 'utf8');
       fs.writeFileSync(path.join(consumerDir, 'zap.yaml'), 'env: {}', 'utf8');
       fs.writeFileSync(path.join(consumerDir, 'package.json'), '{"name":"my-webapp"}', 'utf8');
-      await cleanWorkspace11x(consumerDir, false, true);
+      await cleanWorkspace11x(consumerDir, false, true, {
+        dockerContainerCleaner: () => ({ found: [], removed: [] }),
+      });
       expect(fs.existsSync(path.join(consumerDir, 'dist'))).toBe(false);
       expect(fs.existsSync(path.join(consumerDir, '.turbo'))).toBe(false);
       expect(fs.existsSync(path.join(consumerDir, '.agents', 'proposals'))).toBe(false);
@@ -735,7 +739,9 @@ describe('v2.16.0 Invariants, SEC-16, Gate Parity & CLI Suite', () => {
       expect(fs.existsSync(path.join(consumerDir, 'zap.yaml'))).toBe(true);
 
       const directMcpRoot = path.join(consumerDir, 'mcp-server');
-      await cleanWorkspace11x(directMcpRoot, false, false);
+      await cleanWorkspace11x(directMcpRoot, false, false, {
+        dockerContainerCleaner: () => ({ found: [], removed: [] }),
+      });
       expect(fs.existsSync(path.join(directMcpRoot, 'dist'))).toBe(true);
 
       // SEC-16 variants: onResponseError + /2fa/, evalsha, idemp:preauth, 2fa/verify

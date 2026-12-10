@@ -16,7 +16,7 @@
 - **Mutation (`MSI >= 80%`):** `dotnet stryker -f stryker-config.json` with `concurrency: 1` inside Docker.
 - **ORM Parity:** `DbSet<T>` entities (`[Table]` / `.ToTable()`) MUST match `Migrations/*.cs` (`CreateTable`/`DropTable`/`RenameTable`) and `dotnet ef migrations has-pending-model-changes`.
 - **API Parity:** ASP.NET Core `[ApiController]` + `[Route]` + `[HttpGet..Delete]` (including `[controller]`/`[action]` tokens) and Minimal APIs (`MapGroup`/`MapGet..Delete`) are audited for 0 orphan routes.
-- **PG17 RLS:** Set `app.current_tenant` inside `DbConnectionInterceptor.ConnectionOpenedAsync` / transaction begin using `NOBYPASSRLS` role (`app_user`).
+- **PG17 RLS:** Set `SET LOCAL app.current_tenant_id` inside `DbTransactionInterceptor.TransactionStartedAsync` (never connection-scoped `ConnectionOpenedAsync`, which leaks across connection pools) using the `NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS` role (`app_runtime_user`).
 - **SBOM:** `dotnet CycloneDX <solution.sln> -F Json -u /nuget/packages -o reports -fn sbom.cdx.json --disable-package-restore`.
 
 ## 4. 2025–2026 .NET Hardening (`v3.19.0`)

@@ -19,6 +19,12 @@ _SCRIPT_DIR = str(Path(__file__).resolve().parent)
 if _SCRIPT_DIR not in sys.path:
     sys.path.insert(0, _SCRIPT_DIR)
 
+from _vibe_parsers import (  # noqa: E402
+    ScanCoverageStats,
+    build_not_checked_items,
+    build_rescue_plan_md,
+    write_atomic_new_file,
+)
 from _vibe_rules import (  # noqa: E402
     CODE_EXTENSIONS,
     DEFAULT_ENV_KEYS,
@@ -29,6 +35,7 @@ from _vibe_rules import (  # noqa: E402
     AuditFinding,
     ScanContext,
     add_finding,
+    apply_sql_rls_from_text,
     is_test_path,
     redact_secrets,
     scan_code_file,
@@ -36,6 +43,7 @@ from _vibe_rules import (  # noqa: E402
     scan_source_secrets,
     scan_sql_file,
     scan_tsconfig_or_docker,
+    strip_sql_comments,
 )
 from _vibe_v319_rules import (  # noqa: E402
     detect_workspace_has_rls_v319,
@@ -99,22 +107,38 @@ def resolve_contained_path(
     return resolved
 
 
+def _filter_walk_dirs(
+    root_path: Path,
+    dirs: list[str],
+    excluded_dir: Path | None,
+    stats: ScanCoverageStats | None,
+) -> list[str]:
+    kept: list[str] = []
+    for d in sorted(dirs):
+        if d in IGNORED_DIRS:
+            if stats is not None:
+                stats.ignored_dir_count += 1
+            continue
+        if excluded_dir is None or (root_path / d).resolve() != excluded_dir:
+            kept.append(d)
+    return kept
+
+
 def _collect_project_files(
     target_dir: Path,
     excluded_dir: Path | None = None,
+    stats: ScanCoverageStats | None = None,
 ) -> list[Path]:
     collected: list[Path] = []
     for root, dirs, files in os.walk(target_dir, followlinks=False):
         root_path = Path(root)
-        dirs[:] = sorted(
-            d
-            for d in dirs
-            if d not in IGNORED_DIRS
-            and (excluded_dir is None or (root_path / d).resolve() != excluded_dir)
-        )
+        dirs[:] = _filter_walk_dirs(root_path, dirs, excluded_dir, stats)
         for fname in sorted(files):
             fpath = root_path / fname
-            if not fpath.is_symlink():
+            if fpath.is_symlink():
+                if stats is not None:
+                    stats.symlink_skipped_count += 1
+            else:
                 collected.append(fpath)
     return collected
 
@@ -157,7 +181,11 @@ def _scan_decoded_file(
         return
     if fpath.suffix == ".sql":
         scan_sql_file(
-            rel, text, ctx.findings, workspace_has_rls=ctx.workspace_has_rls
+            rel,
+            text,
+            ctx.findings,
+            workspace_has_rls=ctx.workspace_has_rls,
+            global_rls=(ctx.rls_enabled, ctx.rls_forced),
         )
         return
     if fpath.suffix in CODE_EXTENSIONS:
@@ -170,10 +198,14 @@ def _scan_decoded_file(
 
 def _process_single_file(fpath: Path, ctx: ScanContext) -> None:
     rel_path = fpath.relative_to(ctx.target_dir)
+    if fpath.suffix == ".sql":
+        ctx.stats.sql_file_count += 1
     has_test = is_test_path(rel_path)
     ctx.has_any_test = ctx.has_any_test or has_test
     if _is_scannable_file(fpath):
         _scan_decoded_file(fpath, rel_path, has_test, ctx)
+    else:
+        ctx.stats.skipped_non_scannable_count += 1
 
 
 def _load_rls_template() -> str:
@@ -219,34 +251,8 @@ def _write_if_absent(
     if path.exists():
         skipped.append(path.as_posix())
         return
-    path.write_text(content, encoding="utf-8")
+    write_atomic_new_file(path, content)
     outcome_written.append(path.as_posix())
-
-
-def _build_rescue_plan_md(
-    target_dir: Path,
-    score: int,
-    verdict: str,
-    findings: Sequence[AuditFinding],
-) -> str:
-    lines = [
-        "# Plan de Rescate Vibe-to-Enterprise (QA-11X)",
-        "",
-        f"- **Objetivo:** `{target_dir.name}`",
-        f"- **Puntaje:** `{score}/100` (`{verdict}`)",
-        f"- **Plantilla RLS:** `{RLS_TEMPLATE_REL}`",
-        "",
-        "## Hallazgos Priorizados",
-    ]
-    if not findings:
-        lines.append("- Sin hallazgos criticos o altos.")
-        return "\n".join(lines) + "\n"
-    for item in findings:
-        lines.append(
-            f"- [{item.severity}] `{item.rule_id}` ({item.stage}) "
-            f"`{item.file}:{item.line}` — {item.message}"
-        )
-    return "\n".join(lines) + "\n"
 
 
 def _compute_summary(
@@ -269,6 +275,8 @@ def emit_remediation_bundle(
     out_dir: Path,
     findings: Sequence[AuditFinding],
     env_keys: Sequence[str] = (),
+    *,
+    not_checked: Sequence[str] = (),
 ) -> RemediationOutcome:
     """Emite rls_hardening.sql, .env.example y RESCUE_PLAN.md sin sobrescribir."""
     safe_out_dir = _assert_no_symlink_in_emit_ancestors(target_dir, out_dir)
@@ -286,23 +294,45 @@ def emit_remediation_bundle(
     keys = sorted(set(env_keys)) if env_keys else list(DEFAULT_ENV_KEYS)
     env_example = "".join(f"{key}=<CHANGE_ME_IN_VAULT>\n" for key in keys)
     _write_if_absent(safe_out_dir / ".env.example", env_example, written, skipped)
-    plan_md = _build_rescue_plan_md(target_dir, score, verdict, findings)
+    plan_md = build_rescue_plan_md(
+        target_dir, (score, verdict, RLS_TEMPLATE_REL), findings, not_checked
+    )
     _write_if_absent(safe_out_dir / "RESCUE_PLAN.md", plan_md, written, skipped)
     return RemediationOutcome(tuple(written), tuple(skipped))
+
+
+def _precollect_global_rls(files: Sequence[Path]) -> tuple[set[str], set[str]]:
+    enabled: set[str] = set()
+    forced: set[str] = set()
+    for fpath in sorted(files):
+        if fpath.suffix != ".sql":
+            continue
+        try:
+            cleaned = strip_sql_comments(
+                fpath.read_text(encoding="utf-8", errors="replace")
+            )
+        except OSError:
+            continue
+        apply_sql_rls_from_text(cleaned, enabled, forced)
+    return enabled, forced
 
 
 def _scan_directory_tree(
     target_dir: Path,
     max_lines: int,
     emit_dir: Path | None,
-) -> tuple[list[AuditFinding], set[str]]:
-    project_files = _collect_project_files(target_dir, emit_dir)
+) -> tuple[list[AuditFinding], set[str], ScanCoverageStats]:
+    stats = ScanCoverageStats()
+    project_files = _collect_project_files(target_dir, emit_dir, stats)
+    rls_enabled, rls_forced = _precollect_global_rls(project_files)
     ctx = ScanContext(
         target_dir=target_dir,
-        env_ignored=False,
         max_lines=max_lines,
         gitignore_patterns=_read_gitignore_patterns(target_dir),
         workspace_has_rls=detect_workspace_has_rls_v319(project_files),
+        rls_enabled=rls_enabled,
+        rls_forced=rls_forced,
+        stats=stats,
     )
     for fpath in project_files:
         _process_single_file(fpath, ctx)
@@ -311,6 +341,7 @@ def _scan_directory_tree(
         lambda rid, loc, msg, sev: add_finding(
             ctx.findings, rid, loc, msg, severity=sev
         ),
+        project_files,
     )
 
     if not ctx.has_any_test:
@@ -320,7 +351,7 @@ def _scan_directory_tree(
             (".", 1),
             "Cero archivos de prueba; exigir >= 95% cobertura en Docker no-root",
         )
-    return ctx.findings, ctx.env_keys
+    return ctx.findings, ctx.env_keys, ctx.stats
 
 
 def audit_prototype(
@@ -335,15 +366,17 @@ def audit_prototype(
         raise ValueError(f"El directorio objetivo no existe: {target_dir}")
     if max_lines <= 0:
         raise ValueError(f"max_lines debe ser positivo: {max_lines}")
-    if emit_dir is not None:
-        emit_dir = _assert_no_symlink_in_emit_ancestors(target_dir, emit_dir)
-
-    findings, env_keys = _scan_directory_tree(target_dir, max_lines, emit_dir)
+    eff_emit = emit_dir or (None if dry_run else target_dir / "qa11x-rescue")
+    if eff_emit is not None:
+        eff_emit = _assert_no_symlink_in_emit_ancestors(target_dir, eff_emit)
+    findings, env_keys, stats = _scan_directory_tree(target_dir, max_lines, eff_emit)
+    not_checked = build_not_checked_items(stats, dry_run)
     counts, score, verdict = _compute_summary(findings)
-    should_emit = emit_dir is not None and not dry_run
     remediation = (
-        emit_remediation_bundle(target_dir, emit_dir, findings, sorted(env_keys))
-        if should_emit and emit_dir is not None
+        emit_remediation_bundle(
+            target_dir, eff_emit, findings, sorted(env_keys), not_checked=not_checked
+        )
+        if eff_emit is not None and not dry_run
         else RemediationOutcome((), ())
     )
     return {
@@ -354,6 +387,7 @@ def audit_prototype(
         "counts": counts,
         "rls_template": RLS_TEMPLATE_REL,
         "findings": [asdict(f) for f in findings],
+        "not_checked": not_checked,
         "remediation": {
             "written_files": list(remediation.written_files),
             "skipped_existing": list(remediation.skipped_existing),
@@ -389,7 +423,7 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--target", default=".", help="Directorio a auditar")
     parser.add_argument("--workspace-root", default=None, help="Raiz permitida")
-    parser.add_argument("--json", action="store_true", help="Imprime salida JSON")
+    parser.add_argument("--json", action="store_true", help="Salida JSON")
     parser.add_argument(
         "--dry-run",
         action=argparse.BooleanOptionalAction,
@@ -397,20 +431,13 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Modo seguro sin escritura (default: True)",
     )
     parser.add_argument(
-        "--emit-remediation",
-        default=None,
-        help="Directorio para emitir plantilla RLS, .env.example y RESCUE_PLAN.md",
+        "--emit-remediation", default=None, help="Subdirectorio de remediacion"
     )
     parser.add_argument(
-        "--max-lines",
-        type=int,
-        default=DEFAULT_MAX_LINES,
-        help="Umbral maximo de lineas por modulo (default: 500)",
+        "--max-lines", type=int, default=DEFAULT_MAX_LINES, help="Max lineas/modulo"
     )
     parser.add_argument(
-        "--enforce",
-        action="store_true",
-        help="Retorna exit code 1 si el veredicto es RESCUE_REQUIRED",
+        "--enforce", action="store_true", help="Exit 1 si RESCUE_REQUIRED"
     )
     return parser
 

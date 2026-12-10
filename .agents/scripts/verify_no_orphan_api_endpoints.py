@@ -1176,6 +1176,36 @@ def _detect_frontend_dirs(repo_root: Path) -> list[Path]:
     return _collect_root_fe_dirs(repo_root)
 
 
+_NODE_BACKEND_PKG_TOKENS = (
+    '"express"',
+    '"fastify"',
+    '"@nestjs/core"',
+    '"koa"',
+    '"hono"',
+)
+
+
+def _has_root_node_backend(repo_root: Path) -> bool:
+    pkg = repo_root / "package.json"
+    if not pkg.is_file() or not (repo_root / "src").is_dir():
+        return False
+    raw = pkg.read_text(encoding="utf-8", errors="ignore")
+    return any(tok in raw for tok in _NODE_BACKEND_PKG_TOKENS)
+
+
+def _has_polyglot_backend_marker(repo_root: Path) -> bool:
+    markers = (
+        repo_root / "pom.xml",
+        repo_root / "build.gradle",
+        repo_root / "build.gradle.kts",
+        repo_root / "go.mod",
+        repo_root / "Cargo.toml",
+    )
+    if any(m.is_file() for m in markers):
+        return True
+    return any(repo_root.glob("*.csproj")) or any(repo_root.glob("*.sln"))
+
+
 def _has_backend_dir(repo_root: Path) -> bool:
     candidates = (
         repo_root / "fastapi",
@@ -1190,7 +1220,11 @@ def _has_backend_dir(repo_root: Path) -> bool:
         repo_root / "python" / "manage.py",
         repo_root / "src" / "main.py",
     )
-    return any(d.exists() for d in candidates)
+    return (
+        any(d.exists() for d in candidates)
+        or _has_root_node_backend(repo_root)
+        or _has_polyglot_backend_marker(repo_root)
+    )
 
 
 def _is_api_consumer_target(compact: str) -> bool:
@@ -1623,14 +1657,16 @@ def _collect_generic_pair(
     py_src = _find_generic_python_src(repo_root)
     if py_src is not None:
         be_routes.extend(_extract_fastapi_routes_from_src(py_src, repo_root))
-    backend_src = repo_root / "backend" / "src"
-    if backend_src.exists():
+    node_src_dirs = [
+        d for d in (repo_root / "backend" / "src", repo_root / "src") if d.exists()
+    ]
+    if node_src_dirs:
         _, fastify_handled = extract_fastify_routes_with_handled(
-            [backend_src], repo_root
+            node_src_dirs, repo_root
         )
         be_routes.extend(
             _extract_node_routes_from_dirs(
-                [backend_src], repo_root, skip_rel_files=fastify_handled
+                node_src_dirs, repo_root, skip_rel_files=fastify_handled
             )
         )
     be_routes.extend(_collect_generic_framework_routes(repo_root))

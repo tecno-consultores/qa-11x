@@ -204,6 +204,7 @@ describe('Paridad Pre-Push 1:1 con CI (QA Evidence, Stages integration/ci, Dynam
     expect(computeCodeStateFingerprint(tmpDir).isGitRepo).toBe(false);
     recordQaStageEvidence(tmpDir, 'lint', 'PASSED');
     recordQaStageEvidence(tmpDir, 'dast', 'PASSED');
+    expect(fs.existsSync(path.join(tmpDir, '.agents', '.qa-evidence.json'))).toBe(false);
 
     // Con .git en raíz y sub-stack hijo
     fs.mkdirSync(path.join(tmpDir, '.git'), { recursive: true });

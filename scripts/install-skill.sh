@@ -149,7 +149,7 @@ while [ $# -gt 0 ]; do
       printf "%bInstalador Universal de Skills QA 11X%b\n" "${C_BOLD}" "${C_RESET}"
       printf "Uso: install-skill.sh [opciones]\n\n"
       printf "Opciones:\n"
-      printf "  --target, -t <entorno>   Destino: auto (defecto) | workspace | antigravity | claude | cursor | windsurf | codex | hermes | all\n"
+      printf "  --target, -t <entorno>   Destino: auto (defecto) | workspace | antigravity | gemini-cli | claude | cursor | windsurf | codex | hermes | opencode | copilot | agents | all\n"
       printf "  --lang, -l <auto|es|en>  Política de idioma (defecto: conserva idioma previo o auto)\n"
       printf "  --include-scripts        Instala también .agents/scripts/* y archivos comunes (excluye monorepo y protege scripts/* propios)\n"
       printf "  --init-agents            Inyecta o actualiza el bloque conector Thin-Repo en AGENTS.md del proyecto\n"
@@ -733,7 +733,8 @@ prune_retired_canonical_skill_files() {
     graphify-ast-navigator \
     refactoring-ui \
     tactical-patterns-11x \
-    qa-11x-reverse-specs; do
+    qa-11x-reverse-specs \
+    qa-11x-spec-driven; do
     _cdir="${_dest_skills}/${_cskill}"
     [ -d "${_cdir}" ] && [ ! -L "${_cdir}" ] || continue
     find "${_cdir}" -type f | while IFS= read -r _existing_f; do
@@ -892,7 +893,7 @@ if [ "${INCLUDE_SCRIPTS}" -eq 1 ]; then
     if [ -f "./${dest_rel}" ]; then
       if [ "$(compute_sha256 "./${dest_rel}")" = "${actual_s_sha}" ]; then
         case "${dest_rel}" in
-          *.json | */_budgets.py | *.yml | *.yaml | *.md) chmod 0644 "./${dest_rel}" ;;
+          *.json | */_*.py | *.yml | *.yaml | *.md) chmod 0644 "./${dest_rel}" ;;
           *) chmod +x "./${dest_rel}" ;;
         esac
         continue
@@ -933,7 +934,7 @@ if [ "${INCLUDE_SCRIPTS}" -eq 1 ]; then
     fi
     cp "${s_tmp}" "./${dest_rel}"
     case "${dest_rel}" in
-      *.json | */_budgets.py | *.yml | *.yaml | *.md) chmod 0644 "./${dest_rel}" ;;
+      *.json | */_*.py | *.yml | *.yaml | *.md) chmod 0644 "./${dest_rel}" ;;
       *) chmod +x "./${dest_rel}" ;;
     esac
   done <"${SCRIPT_INDEX}"

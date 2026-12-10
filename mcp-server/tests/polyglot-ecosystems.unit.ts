@@ -210,12 +210,13 @@ describe('Wave 3 Polyglot Ecosystems (dotnet, java, go, flutter, rust)', () => {
       writeFile(tmpDir, 'obj/Debug/App.cache', 'obj');
       writeFile(tmpDir, '.dart_tool/package_config.json', '{}');
 
-      const dry = await cleanWorkspace11x(tmpDir, true, false);
+      const noDockerClean = { dockerContainerCleaner: () => ({ found: [], removed: [] }) };
+      const dry = await cleanWorkspace11x(tmpDir, true, false, noDockerClean);
       expect(dry.preserved_reports).toEqual(
         expect.arrayContaining(['target/site/jacoco', 'target/pit-reports', 'target/karate-reports'])
       );
 
-      const applied = await cleanWorkspace11x(tmpDir, false, false);
+      const applied = await cleanWorkspace11x(tmpDir, false, false, noDockerClean);
       expect(fs.existsSync(path.join(tmpDir, 'target/classes'))).toBe(false);
       expect(fs.existsSync(path.join(tmpDir, 'target/debug'))).toBe(false);
       expect(fs.existsSync(path.join(tmpDir, 'target/site/jacoco/jacoco.xml'))).toBe(true);
@@ -228,18 +229,18 @@ describe('Wave 3 Polyglot Ecosystems (dotnet, java, go, flutter, rust)', () => {
         expect.arrayContaining(['target/site/jacoco', 'target/pit-reports', 'target/karate-reports'])
       );
 
-      await cleanWorkspace11x(tmpDir, false, false, { includeReports: true });
+      await cleanWorkspace11x(tmpDir, false, false, { ...noDockerClean, includeReports: true });
       expect(fs.existsSync(path.join(tmpDir, 'target/site/jacoco'))).toBe(false);
 
       const csprojOnlyDir = path.join(tmpDir, 'dotnet-csproj-only');
       writeFile(csprojOnlyDir, 'App.csproj', '<Project />\n');
       writeFile(csprojOnlyDir, 'bin/Release/App.dll', 'dll');
-      await cleanWorkspace11x(csprojOnlyDir, false, false);
+      await cleanWorkspace11x(csprojOnlyDir, false, false, noDockerClean);
       expect(fs.existsSync(path.join(csprojOnlyDir, 'bin'))).toBe(false);
 
       const nonDotnetBinDir = path.join(tmpDir, 'plain-bin');
       writeFile(nonDotnetBinDir, 'bin/helper.sh', '#!/bin/sh\n');
-      await cleanWorkspace11x(nonDotnetBinDir, false, false);
+      await cleanWorkspace11x(nonDotnetBinDir, false, false, noDockerClean);
       expect(fs.existsSync(path.join(nonDotnetBinDir, 'bin/helper.sh'))).toBe(true);
     });
   });
@@ -726,8 +727,21 @@ describe('Wave 3 Polyglot Ecosystems (dotnet, java, go, flutter, rust)', () => {
       expect(brokenOrmRes.detected).toBe(true);
       expect(brokenOrmRes.blockers).toHaveLength(3);
 
-      writeFile(ormBroken, 'Migrations/20260101_Init.cs', 'public partial class Init {}\n');
-      writeFile(ormBroken, 'src/main/resources/db/migration/V1__init.sql', 'CREATE TABLE orders(id INT);\n');
+      writeFile(
+        ormBroken,
+        'Migrations/20260101_Init.cs',
+        'public partial class Init { void Up() { migrationBuilder.CreateTable(name: "Orders", columns: t => new {}); } }\n'
+      );
+      writeFile(
+        ormBroken,
+        'src/main/resources/db/migration/V1__init.sql',
+        'CREATE TABLE "order" (id INT);\nCREATE TABLE orders(id INT);\n'
+      );
+      writeFile(
+        ormBroken,
+        'migrations/20260101_init/up.sql',
+        'CREATE TABLE orders(id INT);\n'
+      );
       const okOrmRes = evaluatePolyglotOrmParity(ormBroken);
       expect(okOrmRes.detected).toBe(true);
       expect(okOrmRes.blockers).toHaveLength(0);
@@ -843,7 +857,7 @@ describe('Wave 3 Polyglot Ecosystems (dotnet, java, go, flutter, rust)', () => {
       const ids = new Set(report.findings.map((f) => f.rule_id));
       expect(ids.has('SEC-03')).toBe(true);
       expect(ids.has('SEC-04')).toBe(true);
-      expect(ids.has('SEC-10')).toBe(true);
+      expect(ids.has('SEC-MOB-01')).toBe(true);
       expect(ids.has('QA-DOCKER-LOCK-01')).toBe(true);
       const rustUnsafeFindings = report.findings.filter(
         (f) => f.rule_id === 'SEC-03' && f.file === 'bad.rs' && f.message.toLowerCase().includes('unsafe')

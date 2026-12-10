@@ -16,7 +16,7 @@ import {
   resolveGooseMcpRelPath,
   resolveZedMcpRelPath,
 } from '../../utils/ideConfigPaths.js';
-import type { ResolvedCliLang } from '../cliArgHelpers.js';
+import { type ResolvedCliLang, parseJsonOrJsonc } from '../cliArgHelpers.js';
 import { SUPPORTED_MCP_CLIENTS } from '../mcp-config.js';
 import type { UninstallItemOutcome } from './types.js';
 
@@ -26,8 +26,20 @@ const UNINSTALL_BACKUP_SUFFIX = '.11x-uninstall-backup';
 const SECURE_FILE_MODE = 0o600;
 const CODEX_SECTION_HEADER = '[mcp_servers.qa-11x]';
 const TOML_SECTION_HEADER_RE = /^\s*\[{1,2}[^[\]]+\]{1,2}/;
-const GOOSE_EXT_HEADER_RE = /^extensions\s*:\s*$/;
 const GOOSE_QA_ENTRY_RE = /^\s{2}qa-11x\s*:/;
+
+function isGooseExtensionsHeader(line: string): boolean {
+  if (/^\s/.test(line)) {
+    return false;
+  }
+  const hashIdx = line.indexOf('#');
+  const withoutComment = (hashIdx === -1 ? line : line.slice(0, hashIdx)).trim();
+  if (!withoutComment.startsWith('extensions')) {
+    return false;
+  }
+  const rest = withoutComment.slice('extensions'.length).trimStart();
+  return rest === ':' || rest.startsWith(':') && rest.slice(1).trim() === '';
+}
 const CAT_MCP = 'mcp-client-config' as const;
 
 export interface McpCleanupContext {
@@ -88,22 +100,50 @@ function backupAndDeleteFile(
   return backupPath;
 }
 
+function omitQaKey(record: Record<string, unknown>): {
+  readonly cleaned: Record<string, unknown>;
+  readonly removed: boolean;
+} {
+  if (!Object.hasOwn(record, QA_SERVER_KEY)) {
+    return { cleaned: record, removed: false };
+  }
+  const cleaned: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(record)) {
+    if (k !== QA_SERVER_KEY) {
+      cleaned[k] = v;
+    }
+  }
+  return { cleaned, removed: true };
+}
+
 function removeKeyFromJsonSection(
   doc: Record<string, unknown>,
   sectionKey: string
 ): { readonly updatedDoc: Record<string, unknown>; readonly removed: boolean } {
   const section = doc[sectionKey];
-  if (!isPlainObject(section) || !Object.hasOwn(section, QA_SERVER_KEY)) {
+  if (!isPlainObject(section)) {
     return { updatedDoc: doc, removed: false };
   }
-  const restSection: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(section)) {
-    if (k !== QA_SERVER_KEY) {
-      restSection[k] = v;
+  const direct = omitQaKey(section);
+  let nextSection = direct.cleaned;
+  let removed = direct.removed;
+  if (sectionKey === 'mcp' && isPlainObject(nextSection.servers)) {
+    const legacy = omitQaKey(nextSection.servers);
+    if (legacy.removed) {
+      removed = true;
+      nextSection = { ...nextSection };
+      if (Object.keys(legacy.cleaned).length > 0) {
+        nextSection.servers = legacy.cleaned;
+      } else {
+        delete nextSection.servers;
+      }
     }
   }
+  if (!removed) {
+    return { updatedDoc: doc, removed: false };
+  }
   return {
-    updatedDoc: { ...doc, [sectionKey]: restSection },
+    updatedDoc: { ...doc, [sectionKey]: nextSection },
     removed: true,
   };
 }
@@ -124,7 +164,7 @@ function cleanSingleJsonFile(
   const raw = fs.readFileSync(targetPath, UTF8).replace(/^\uFEFF/, '');
   let parsed: unknown;
   try {
-    parsed = JSON.parse(raw);
+    parsed = parseJsonOrJsonc(raw);
   } catch (err: unknown) {
     const detail = err instanceof Error ? err.message : String(err);
     const msg =
@@ -230,7 +270,7 @@ function findGooseExtensionsBlockEnd(lines: readonly string[], extIdx: number): 
 
 function stripGooseYamlEntry(existing: string): { readonly content: string; readonly removed: boolean } {
   const lines = existing.replaceAll('\r\n', '\n').split('\n');
-  const extIdx = lines.findIndex((line) => GOOSE_EXT_HEADER_RE.test(line.trim()));
+  const extIdx = lines.findIndex(isGooseExtensionsHeader);
   if (extIdx === -1) {
     return { content: existing, removed: false };
   }

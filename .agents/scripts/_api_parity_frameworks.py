@@ -1247,21 +1247,32 @@ def _extract_exported_js_verbs(cleaned: str) -> list[tuple[str, int]]:
     return found
 
 
+def _last_segment_index(parts: tuple[str, ...], target: str) -> int:
+    for idx in range(len(parts) - 1, -1, -1):
+        if parts[idx] == target:
+            return idx
+    return -1
+
+
 def _nextjs_route_segments(rel_parts: tuple[str, ...]) -> tuple[str, ...] | None:
-    if not rel_parts or "app" not in rel_parts[:-1]:
+    if not rel_parts:
+        return None
+    app_idx = _last_segment_index(rel_parts[:-1], "app")
+    if app_idx < 0:
         return None
     stem, ext = os.path.splitext(rel_parts[-1])
     if stem != "route" or ext not in (".ts", ".tsx", ".js", ".jsx"):
         return None
-    return rel_parts[rel_parts.index("app") + 1 : -1]
+    return rel_parts[app_idx + 1 : -1]
 
 
 def _sveltekit_route_segments(rel_parts: tuple[str, ...]) -> tuple[str, ...] | None:
     if not rel_parts or rel_parts[-1] not in ("+server.ts", "+server.js"):
         return None
-    if "routes" not in rel_parts[:-1]:
+    routes_idx = _last_segment_index(rel_parts[:-1], "routes")
+    if routes_idx < 0:
         return None
-    return rel_parts[rel_parts.index("routes") + 1 : -1]
+    return rel_parts[routes_idx + 1 : -1]
 
 
 def extract_fullstack_js_routes(
@@ -1315,18 +1326,12 @@ _CS_MINIMAL_MAP_RE = re.compile(
     r'\b(\w+)\.Map(Get|Post|Put|Patch|Delete)\s*\(\s*"([^"]*)"'
 )
 
-_JAVA_CLASS_MAPPING_RE = re.compile(
-    r'@RequestMapping\s*\(\s*(?:value\s*=\s*|path\s*=\s*)?["{]([^"}\)]+)',
-)
-_JAVA_METHOD_MAPPING_RE = re.compile(
-    r'@(Get|Post|Put|Patch|Delete)Mapping\s*'
-    r'(?:\(\s*(?:(?:value|path)\s*=\s*)?"([^"]*)"[^)]*\))?'
-)
-_JAVA_REQ_METHOD_RE = re.compile(
-    r'@RequestMapping\s*\([^)]*?(?:value|path)\s*=\s*"([^"]*)"'
-    r'[^)]*?method\s*=\s*RequestMethod\.(GET|POST|PUT|PATCH|DELETE)',
-    re.DOTALL,
-)
+_JAVA_CLASS_DECL_RE = re.compile(r"\bclass\s+[A-Z]\w*")
+_JAVA_NAMED_PATH_RE = re.compile(r'\b(?:value|path)\s*=\s*(?:\{\s*)?"([^"]*)"')
+_JAVA_POS_PATH_RE = re.compile(r'^\s*(?:\{\s*)?"([^"]*)"')
+_JAVA_METHOD_HEAD_RE = re.compile(r"@(Get|Post|Put|Patch|Delete)Mapping\b")
+_JAVA_REQ_HEAD_RE = re.compile(r"@RequestMapping\b")
+_JAVA_REQ_VERB_RE = re.compile(r"RequestMethod\.(GET|POST|PUT|PATCH|DELETE)\b")
 
 _GO_NET_HTTP_RE = re.compile(
     r'\b\w+\.Handle(?:Func)?\s*\(\s*"([^"]+)"',
@@ -1364,6 +1369,14 @@ def _resolve_cs_tokens(raw_path: str, ctrl_name: str, action_name: str) -> str:
     return re.sub(r"\[action\]", action_name.lower(), resolved, flags=re.IGNORECASE)
 
 
+def _join_cs_action_path(prefix: str, sub: str) -> str:
+    if sub.startswith("~/"):
+        return join_url_paths("", sub[1:])
+    if sub.startswith("/"):
+        return join_url_paths("", sub)
+    return join_url_paths(prefix, sub)
+
+
 def _extract_dotnet_controller_routes(
     cleaned: str, rel_file: str
 ) -> list[RawRouteTuple]:
@@ -1380,7 +1393,7 @@ def _extract_dotnet_controller_routes(
         verb = match.group(1).upper()
         sub = match.group(2) or ""
         action = match.group(3)
-        full = join_url_paths(prefix, sub)
+        full = _join_cs_action_path(prefix, sub)
         resolved = _resolve_cs_tokens(full, ctrl_name, action)
         ln = _line_of_offset(cleaned, match.start())
         routes.append((verb, resolved, rel_file, ln, ln))
@@ -1414,12 +1427,55 @@ def extract_dotnet_routes_from_scope(
     return routes
 
 
-def _extract_java_class_prefix(cleaned: str) -> str:
-    cls_idx = cleaned.find("class ")
-    if cls_idx <= 0:
+def _read_optional_paren_body(text: str, start_idx: int) -> str:
+    idx = start_idx
+    while idx < len(text) and text[idx].isspace():
+        idx += 1
+    if idx >= len(text) or text[idx] != "(":
         return ""
-    match = _JAVA_CLASS_MAPPING_RE.search(cleaned[:cls_idx])
-    return match.group(1).strip().strip('"') if match else ""
+    close_end = _find_matching_delim(text, idx, _PAREN_SCAN_RE, ("(", ")"))
+    return text[idx + 1 : max(idx + 1, close_end - 1)]
+
+
+def _extract_spring_mapping_path(paren_inner: str) -> str:
+    named = _JAVA_NAMED_PATH_RE.search(paren_inner)
+    if named is not None:
+        return named.group(1)
+    pos = _JAVA_POS_PATH_RE.match(paren_inner)
+    return pos.group(1) if pos is not None else ""
+
+
+def _find_java_class_offset(cleaned: str) -> int:
+    cls_m = _JAVA_CLASS_DECL_RE.search(cleaned)
+    return cls_m.start() if cls_m is not None else 0
+
+
+def _extract_java_class_prefix(cleaned: str) -> str:
+    cls_start = _find_java_class_offset(cleaned)
+    if cls_start <= 0:
+        return ""
+    header = cleaned[:cls_start]
+    req_m = _JAVA_REQ_HEAD_RE.search(header)
+    if req_m is None:
+        return ""
+    inner = _read_optional_paren_body(header, req_m.end())
+    return _extract_spring_mapping_path(inner)
+
+
+def _extract_java_req_mapping_routes(
+    cleaned: str, body_start: int, prefix: str, rel_file: str
+) -> list[RawRouteTuple]:
+    routes: list[RawRouteTuple] = []
+    for m in _JAVA_REQ_HEAD_RE.finditer(cleaned, body_start):
+        inner = _read_optional_paren_body(cleaned, m.end())
+        verbs = list(dict.fromkeys(_JAVA_REQ_VERB_RE.findall(inner)))
+        if not verbs:
+            continue
+        sub = _extract_spring_mapping_path(inner)
+        full = join_url_paths(prefix, sub)
+        ln = _line_of_offset(cleaned, m.start())
+        routes.extend((v, full, rel_file, ln, ln) for v in verbs)
+    return routes
 
 
 def extract_java_routes_from_scope(
@@ -1434,14 +1490,17 @@ def extract_java_routes_from_scope(
             continue
         rel_file = fpath.relative_to(repo_root).as_posix()
         prefix = _extract_java_class_prefix(cleaned)
-        for m in _JAVA_METHOD_MAPPING_RE.finditer(cleaned):
+        body_start = _find_java_class_offset(cleaned)
+        for m in _JAVA_METHOD_HEAD_RE.finditer(cleaned):
             ln = _line_of_offset(cleaned, m.start())
-            full = join_url_paths(prefix, m.group(2) or "")
+            sub = _extract_spring_mapping_path(
+                _read_optional_paren_body(cleaned, m.end())
+            )
+            full = join_url_paths(prefix, sub)
             routes.append((m.group(1).upper(), full, rel_file, ln, ln))
-        for m in _JAVA_REQ_METHOD_RE.finditer(cleaned):
-            ln = _line_of_offset(cleaned, m.start())
-            full = join_url_paths(prefix, m.group(1))
-            routes.append((m.group(2).upper(), full, rel_file, ln, ln))
+        routes.extend(
+            _extract_java_req_mapping_routes(cleaned, body_start, prefix, rel_file)
+        )
     return routes
 
 
@@ -1482,18 +1541,35 @@ def extract_go_routes_from_scope(
     return routes
 
 
+def _collect_rust_nest_spans(cleaned: str) -> list[tuple[int, int, str]]:
+    spans: list[tuple[int, int, str]] = []
+    for m in _RUST_NEST_RE.finditer(cleaned):
+        open_p = cleaned.find("(", m.start())
+        close_end = _find_matching_delim(cleaned, open_p, _PAREN_SCAN_RE, ("(", ")"))
+        spans.append((open_p, close_end, m.group(1)))
+    spans.sort(key=lambda item: (item[0], -item[1]))
+    return spans
+
+
+def _active_rust_prefix(pos: int, spans: list[tuple[int, int, str]]) -> str:
+    acc = ""
+    for start, end, pref in spans:
+        if start <= pos < end:
+            acc = join_url_paths(acc, pref)
+    return acc
+
+
 def _extract_rust_file_routes(cleaned: str, rel_file: str) -> list[RawRouteTuple]:
-    nest_m = _RUST_NEST_RE.search(cleaned)
-    prefix = nest_m.group(1) if nest_m else ""
+    spans = _collect_rust_nest_spans(cleaned)
     routes: list[RawRouteTuple] = []
     for m in _RUST_ACTIX_ATTR_RE.finditer(cleaned):
         ln = _line_of_offset(cleaned, m.start())
-        full = join_url_paths(prefix, m.group(2))
+        full = join_url_paths(_active_rust_prefix(m.start(), spans), m.group(2))
         routes.append((m.group(1).upper(), full, rel_file, ln, ln))
     for m in _RUST_AXUM_ROUTE_RE.finditer(cleaned):
         ln = _line_of_offset(cleaned, m.start())
         verbs = [v.upper() for v in _RUST_AXUM_VERB_RE.findall(m.group(2))] or ["GET"]
-        full = join_url_paths(prefix, m.group(1))
+        full = join_url_paths(_active_rust_prefix(m.start(), spans), m.group(1))
         routes.extend((v, full, rel_file, ln, ln) for v in verbs)
     return routes
 

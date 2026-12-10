@@ -360,7 +360,7 @@ const UNTRUSTED_GHA_EXPR_RES: readonly RegExp[] = [
   /\$\{\{\s*github\.head_ref\s*\}\}/,
   /\$\{\{\s*github\.event\.(?:pull_request|issue|comment|discussion|commits|head_commit|pages|review)\.[A-Za-z0-9_.[\]]{1,80}\s*\}\}/,
 ];
-const PR_HEAD_REF_RE = /github\.event\.pull_request\.head\b/;
+const PR_HEAD_REF_RE = /github\.(?:event\.pull_request\.head|head_ref)\b/;
 const BLOCK_SCALAR_RE = /^[|>][+-]?\d*$/;
 
 function getLeadingSpaces(line: string): number {
@@ -371,16 +371,26 @@ function getLeadingSpaces(line: string): number {
   return count;
 }
 
+function getEffectiveKeyIndent(line: string): {
+  readonly itemIndent: number;
+  readonly keyIndent: number;
+  readonly rest: string;
+  readonly isDash: boolean;
+} {
+  const itemIndent = getLeadingSpaces(line);
+  const sliced = line.slice(itemIndent);
+  const isDash = sliced.startsWith('- ');
+  const rest = isDash ? sliced.slice(2).trimStart() : sliced;
+  const keyIndent = isDash ? itemIndent + (sliced.length - rest.length) : itemIndent;
+  return { itemIndent, keyIndent, rest, isDash };
+}
+
 function parseRunDirective(line: string): { indent: number; afterColon: string } | null {
-  const indent = getLeadingSpaces(line);
-  let rest = line.slice(indent);
-  if (rest.startsWith('- ')) {
-    rest = rest.slice(2).trimStart();
-  }
+  const { keyIndent, rest } = getEffectiveKeyIndent(line);
   if (!rest.startsWith('run')) return null;
   const tail = rest.slice(3).trimStart();
   if (!tail.startsWith(':')) return null;
-  return { indent, afterColon: tail.slice(1).trim() };
+  return { indent: keyIndent, afterColon: tail.slice(1).trim() };
 }
 
 function hasUntrustedGhaExpr(text: string): boolean {
@@ -469,23 +479,63 @@ function hasPullRequestTargetTrigger(lines: readonly string[]): boolean {
   });
 }
 
-function collectStepWithBlock(lines: readonly string[], usesIdx: number): string[] {
-  const usesLine = pickAt(lines, usesIdx);
-  const stepIndent = getLeadingSpaces(usesLine);
-  const block: string[] = [];
+function findStepStart(lines: readonly string[], usesIdx: number, keyIndent: number): number {
+  let start = usesIdx;
+  for (let j = usesIdx - 1; j >= 0; j -= 1) {
+    const cur = pickAt(lines, j);
+    const trimmed = cur.trim();
+    if (!trimmed || trimmed.startsWith('#')) continue;
+    if (getLeadingSpaces(cur) < keyIndent) {
+      return trimmed.startsWith('- ') ? j : start;
+    }
+    start = j;
+  }
+  return start;
+}
+
+function findStepEnd(lines: readonly string[], usesIdx: number, keyIndent: number): number {
+  let end = usesIdx;
   for (let j = usesIdx + 1; j < lines.length; j += 1) {
     const cur = pickAt(lines, j);
     const trimmed = cur.trim();
     if (!trimmed || trimmed.startsWith('#')) continue;
-    const curIndent = getLeadingSpaces(cur);
-    if (curIndent < stepIndent) break;
-    if (curIndent === stepIndent && trimmed.startsWith('-')) break;
-    if (curIndent <= stepIndent && /^\w[\w-]*\s*:/.test(trimmed) && !trimmed.startsWith('with:')) {
-      if (trimmed.startsWith('name:') || trimmed.startsWith('uses:') || trimmed.startsWith('run:')) {
-        break;
-      }
+    if (getLeadingSpaces(cur) < keyIndent) break;
+    end = j;
+  }
+  return end;
+}
+
+function findStepBounds(
+  lines: readonly string[],
+  usesIdx: number
+): { readonly start: number; readonly end: number; readonly keyIndent: number } {
+  const usesMeta = getEffectiveKeyIndent(pickAt(lines, usesIdx));
+  const start = usesMeta.isDash ? usesIdx : findStepStart(lines, usesIdx, usesMeta.keyIndent);
+  const end = findStepEnd(lines, usesIdx, usesMeta.keyIndent);
+  return { start, end, keyIndent: usesMeta.keyIndent };
+}
+
+function collectStepWithBlock(lines: readonly string[], usesIdx: number): string[] {
+  const { start, end, keyIndent } = findStepBounds(lines, usesIdx);
+  const block: string[] = [];
+  let inWith = false;
+  let withIndent = -1;
+  for (let j = start; j <= end; j += 1) {
+    const cur = pickAt(lines, j);
+    const trimmed = cur.trim();
+    if (!trimmed || trimmed.startsWith('#')) continue;
+    const meta = getEffectiveKeyIndent(cur);
+    if (inWith && meta.itemIndent <= withIndent) {
+      inWith = false;
     }
-    block.push(trimmed);
+    if (inWith) {
+      block.push(trimmed);
+      continue;
+    }
+    if (meta.keyIndent === keyIndent && /^with\s*:/.test(meta.rest)) {
+      inWith = true;
+      withIndent = meta.keyIndent;
+    }
   }
   return block;
 }

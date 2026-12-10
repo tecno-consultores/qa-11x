@@ -406,3 +406,115 @@ def test_hito38_multi_framework_trace_adapters() -> None:
     )
     assert len(ds.goldens) == 5
 
+
+def test_b030_redaction_nan_nested_failures_context_and_promptfoo_yaml() -> None:
+    """B-030: prefixed keys, quoted spaces, NaN/nested failures, context dicts, YAML."""
+    rk_tok = "rk_live_" + ("X" * 20)
+    gh_pat = "github_pat_" + ("Y" * 24)
+    aws_sts = "ASIA" + ("Z" * 16)
+    slack_tok = "xoxb-" + "1234567890-abcdef123456"  # qa-secret-fixture-ok
+    raw = (
+        'MY_APP_API_KEY="my secret with spaces" '  # qa-secret-fixture-ok
+        "DB_PASSWORD='my pass 123' "  # qa-secret-fixture-ok
+        f"{rk_tok} {gh_pat} {aws_sts} {slack_tok}"
+    )
+    redacted = golden_from_traces.sanitize_trace_text(raw)
+    for leaked in (
+        "my secret with spaces",
+        "my pass 123",
+        rk_tok,
+        gh_pat,
+        aws_sts,
+        slack_tok,
+    ):
+        assert leaked not in redacted
+
+    assert golden_from_traces.is_failed_or_degraded_trace({"score": float("nan")})
+    assert golden_from_traces.is_failed_or_degraded_trace(
+        {"score": 0.99, "threshold": float("nan")}
+    )
+    assert golden_from_traces.is_failed_or_degraded_trace(
+        {"steps": [{"tool": "run_qa", "status": False}]}
+    )
+    assert golden_from_traces.is_failed_or_degraded_trace(
+        {"tasks_output": [{"agent": "sec", "status": False}]}
+    )
+    assert golden_from_traces.is_failed_or_degraded_trace(
+        {"messages": [{"role": "tool", "is_error": True}]}
+    )
+
+    ctx_camel = golden_from_traces._extract_context_list(
+        {
+            "retrievalContext": [
+                {"page_content": "Policy A"},
+                {"text": "Policy B"},
+            ]
+        }
+    )
+    assert ctx_camel == ("Policy A", "Policy B")
+    ctx_docs = golden_from_traces._extract_context_list(
+        {"documents": [{"content": "Doc C"}]}
+    )
+    assert ctx_docs == ("Doc C",)
+
+    crew_failed = golden_from_traces.extract_agent_trajectory_steps(
+        {"tasks_output": [{"agent": "sec", "status": False, "raw": "err"}]}
+    )
+    assert crew_failed[0]["status"] == "failed"
+
+    secret_val = "sk-proj-" + ("S" * 20)
+    canonical_sanitized = golden_from_traces.extract_agent_trajectory_steps(
+        {
+            "steps": [
+                {
+                    "tool": "run_cmd",
+                    "args": {"token": secret_val, "nested": ["admin@corp.local"]},
+                    "output": f"leaked {secret_val}",
+                    "status": False,
+                }
+            ]
+        }
+    )
+    assert canonical_sanitized[0]["status"] == "failed"
+    assert secret_val not in json.dumps(canonical_sanitized)
+    assert "admin@corp.local" not in json.dumps(canonical_sanitized)
+
+    ds = golden_from_traces.build_deepeval_dataset(
+        [
+            {
+                "input": "Check policy",
+                "actual_output": "Failed",
+                "retrieval_context": ["[doc_1] Alpha", "[doc_2] Beta"],
+                "passed": False,
+            }
+        ]
+    )
+    parsed_yaml = yaml.safe_load(golden_from_traces.serialize_promptfoo_yaml(ds))
+    assert "prompts" in parsed_yaml
+    assert "providers" in parsed_yaml
+    assert isinstance(parsed_yaml["tests"][0]["vars"]["context"], str)
+    assert "[doc_1] Alpha" in parsed_yaml["tests"][0]["vars"]["context"]
+    assert "[doc_2] Beta" in parsed_yaml["tests"][0]["vars"]["context"]
+    assert golden_from_traces._normalize_step_status("failed") == "failed"
+    assert golden_from_traces._sanitize_nested_value(42) == 42
+    assert golden_from_traces._is_failed_nested_entry({"status": "error"}) is True
+    assert golden_from_traces._parse_tool_args("{invalid-json") == "{invalid-json"
+    assert (
+        golden_from_traces._resolve_call_status({"is_error": True}, "passed")
+        == "error"
+    )
+    opaque_args = golden_from_traces._parse_tool_args(
+        '{"OPENAI_API_KEY": "my-opaque-secret-val", '  # qa-secret-fixture-ok
+        '"nested": {"db_password": "CorrectHorseBattery"}, '  # qa-secret-fixture-ok
+        '"ok": "public"}'
+    )
+    assert opaque_args["OPENAI_API_KEY"] == "[REDACTED_SECRET]"
+    assert opaque_args["nested"]["db_password"] == "[REDACTED_SECRET]"
+    assert opaque_args["ok"] == "public"
+    json_str_redacted = golden_from_traces.sanitize_trace_text(
+        '{"OPENAI_API_KEY": "opaque-json-val", "ok": "hi"}'  # qa-secret-fixture-ok
+    )
+    assert "opaque-json-val" not in json_str_redacted
+    assert '"ok": "hi"}' in json_str_redacted
+
+

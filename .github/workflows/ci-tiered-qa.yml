@@ -46,7 +46,7 @@ jobs:
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: graphify-out
-          key: ${{ runner.os }}-graphify-root-${{ hashFiles('**/*.py', '**/*.ts', '**/*.tsx', '**/*.js', '**/*.vue', '**/*.php', '**/*.sh') }}
+          key: ${{ runner.os }}-graphify-root-${{ hashFiles('**/*.py', '**/*.ts', '**/*.tsx', '**/*.js', '**/*.vue', '**/*.php', '**/*.sh', '**/*.cs', '**/*.java', '**/*.go', '**/*.dart', '**/*.rs') }}
           restore-keys: |
             ${{ runner.os }}-graphify-root-
 
@@ -197,7 +197,7 @@ jobs:
           path: |
             graphify-out
             */graphify-out
-          key: ${{ runner.os }}-graphify-all-${{ hashFiles('**/*.py', '**/*.ts', '**/*.tsx', '**/*.js', '**/*.vue', '**/*.php', '**/*.sh') }}
+          key: ${{ runner.os }}-graphify-all-${{ hashFiles('**/*.py', '**/*.ts', '**/*.tsx', '**/*.js', '**/*.vue', '**/*.php', '**/*.sh', '**/*.cs', '**/*.java', '**/*.go', '**/*.dart', '**/*.rs') }}
           restore-keys: |
             ${{ runner.os }}-graphify-all-
 

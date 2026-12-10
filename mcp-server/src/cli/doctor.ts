@@ -53,6 +53,7 @@ import {
   hasHelpFlag,
   isSameResolvedDir,
   matchFlagValue,
+  parseJsonOrJsonc,
   resolveCliProjectPath,
   resolveComparablePath,
 } from './cliArgHelpers.js';
@@ -454,7 +455,7 @@ function inspectJsonPinning(
   rawText: string,
   lang: ResolvedCliLang
 ): string | null {
-  const raw = JSON.parse(rawText) as Record<string, unknown>;
+  const raw = parseJsonOrJsonc(rawText) as Record<string, unknown>;
   const mcpObj = isRecordObj(raw.mcp) ? raw.mcp : undefined;
   const legacyMcpServers = mcpObj && isRecordObj(mcpObj.servers) ? mcpObj.servers : undefined;
   const serverMaps = [

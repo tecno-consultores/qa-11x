@@ -356,7 +356,12 @@ class CSRFProtectionMiddleware(BaseHTTPMiddleware):
         if request.method in ("GET", "HEAD", "OPTIONS"):
             return await call_next(request)
 
-        # 🔒 Regla OWASP: Exime ÚNICAMENTE llamadas Bearer verificadas SIN cookie de sesión
+        # 🔒 Regla OWASP: Exime ÚNICAMENTE llamadas Bearer verificadas SIN cookie de sesión.
+        # IMPORTANTE: Dado que BaseHTTPMiddleware de Starlette corre ANTES de Depends(...) de FastAPI,
+        # puebla request.state.auth_scheme en un AuthenticationMiddleware exterior (registrado DESPUÉS
+        # de CSRFProtectionMiddleware por el orden LIFO de Starlette):
+        #   app.add_middleware(CSRFProtectionMiddleware)
+        #   app.add_middleware(BearerAuthMiddleware)  # corre primero y fija request.state.auth_scheme = "bearer"
         has_session_cookie = bool(request.cookies.get("session_id"))
         if getattr(request.state, "auth_scheme", None) == "bearer" and not has_session_cookie:
             return await call_next(request)
@@ -537,6 +542,54 @@ ABSOLUTE_SESSION_LIFETIME_SEC = 8 * 3600 # OWASP SM-8: Expiración absoluta de s
 MAX_CONCURRENT_SESSIONS = 2             # DISA STIG V-222387: Límite de sesiones simultáneas
 
 
+# 🔒 Script Lua atómico: purga IDs expirados, aplica MAX_CONCURRENT_SESSIONS sin TOCTOU,
+# guarda HSET + expires_at absoluto y acota user_sessions:{user_id} con TTL ABSOLUTE_SESSION_LIFETIME_SEC.
+_ATOMIC_CREATE_SESSION_LUA = """
+local set_key = KEYS[1]
+local new_sess_key = KEYS[2]
+local prev_sid = ARGV[1]
+local new_sid = ARGV[2]
+local max_sessions = tonumber(ARGV[3])
+local idle_ttl = tonumber(ARGV[4])
+local abs_ttl = tonumber(ARGV[5])
+local user_id = ARGV[6]
+local role = ARGV[7]
+local client_ip = ARGV[8]
+local now = ARGV[9]
+local expires_at = ARGV[10]
+
+if prev_sid ~= '' then
+  redis.call('DEL', 'sess:' .. prev_sid)
+  redis.call('SREM', set_key, prev_sid)
+end
+
+local live = 0
+for _, sid in ipairs(redis.call('SMEMBERS', set_key)) do
+  if redis.call('EXISTS', 'sess:' .. sid) == 1 then
+    live = live + 1
+  else
+    redis.call('SREM', set_key, sid)
+  end
+end
+
+if live >= max_sessions then
+  return 0
+end
+
+redis.call('HSET', new_sess_key,
+  'user_id', user_id,
+  'role', role,
+  'ip', client_ip,
+  'created_at', now,
+  'last_activity', now,
+  'expires_at', expires_at)
+redis.call('EXPIRE', new_sess_key, idle_ttl)
+redis.call('SADD', set_key, new_sid)
+redis.call('EXPIRE', set_key, abs_ttl)
+return 1
+"""
+
+
 @dataclass(frozen=True)
 class SessionCreateSpec:
     user_id: str
@@ -550,49 +603,59 @@ async def create_or_rotate_session(
     previous_session_id: str | None = None,
 ) -> str:
     user_sessions_key = f"user_sessions:{spec.user_id}"
-    # 🔒 DISA STIG V-222581 / OWASP SM-9: Invalidar sesión previa y depurarla del SET de usuario
-    if previous_session_id:
-        await redis_client.delete(f"sess:{previous_session_id}")
-        await redis_client.srem(user_sessions_key, previous_session_id)
-
     # 🔒 DISA STIG V-222582 / V-222583: CSPRNG criptográfico (256 bits de entropía, sin reciclaje)
     new_session_id = secrets.token_urlsafe(32)
-
-    # 🔒 DISA STIG V-222387 / V-222672: Purgar IDs expirados antes de contar concurrencia
-    raw_sessions = await redis_client.smembers(user_sessions_key)
-    live_sessions = []
-    for raw_sid in raw_sessions:
-        sid = raw_sid.decode() if isinstance(raw_sid, bytes) else raw_sid
-        if await redis_client.exists(f"sess:{sid}"):
-            live_sessions.append(sid)
-        else:
-            await redis_client.srem(user_sessions_key, sid)
-
-    if len(live_sessions) >= MAX_CONCURRENT_SESSIONS:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Límite máximo de sesiones concurrentes alcanzado.",
-        )
-
     idle_ttl = (
         IDLE_TIMEOUT_PRIVILEGED_SEC
         if spec.role in {"SUPERADMIN", "ADMIN", "SECOPS"}
         else IDLE_TIMEOUT_STANDARD_SEC
     )
     now = int(time.time())
-    await redis_client.hset(
+    expires_at = now + ABSOLUTE_SESSION_LIFETIME_SEC
+    effective_ttl = min(idle_ttl, ABSOLUTE_SESSION_LIFETIME_SEC)
+
+    created = await redis_client.eval(
+        _ATOMIC_CREATE_SESSION_LUA,
+        2,
+        user_sessions_key,
         f"sess:{new_session_id}",
-        mapping={
-            "user_id": spec.user_id,
-            "role": spec.role,
-            "ip": spec.client_ip,
-            "created_at": str(now),
-            "last_activity": str(now),
-        },
+        previous_session_id or "",
+        new_session_id,
+        MAX_CONCURRENT_SESSIONS,
+        effective_ttl,
+        ABSOLUTE_SESSION_LIFETIME_SEC,
+        spec.user_id,
+        spec.role,
+        spec.client_ip,
+        str(now),
+        str(expires_at),
     )
-    await redis_client.expire(f"sess:{new_session_id}", idle_ttl)
-    await redis_client.sadd(user_sessions_key, new_session_id)
+    if int(created) != 1:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Límite máximo de sesiones concurrentes alcanzado.",
+        )
     return new_session_id
+
+
+async def touch_or_expire_session(redis_client, session_id: str, idle_ttl: int) -> dict[str, str]:
+    """Aplica ABSOLUTE_SESSION_LIFETIME_SEC al renovar actividad y acota el TTL deslizante."""
+    key = f"sess:{session_id}"
+    raw = await redis_client.hgetall(key)
+    if not raw:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Sesión expirada.")
+    sess = {
+        (k.decode() if isinstance(k, bytes) else k): (v.decode() if isinstance(v, bytes) else v)
+        for k, v in raw.items()
+    }
+    now = int(time.time())
+    remaining_abs = int(sess.get("expires_at", "0")) - now
+    if remaining_abs <= 0:
+        await redis_client.delete(key)
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Tiempo máximo absoluto de sesión alcanzado.")
+    await redis_client.hset(key, "last_activity", str(now))
+    await redis_client.expire(key, min(idle_ttl, remaining_abs))
+    return sess
 
 async def revoke_all_user_sessions(redis_client, user_id: str) -> None:
     """DISA STIG V-222549 / OWASP SM-19: Revocación total al deshabilitar cuenta o cambiar credenciales."""
@@ -1212,8 +1275,16 @@ final class DisaStigSecurityGuard
         }
     }
 
+    private const ATOMIC_INCR_EXPIRE_LUA = <<<'LUA'
+local c = redis.call('INCR', KEYS[1])
+if c == 1 or redis.call('TTL', KEYS[1]) == -1 then
+    redis.call('EXPIRE', KEYS[1], tonumber(ARGV[1]))
+end
+return c
+LUA;
+
     /**
-     * Patrón 15 (APSC-DV-000530): Verificación Argon2id en tiempo constante con bloqueo a 3 intentos / 15m en KeyDB.
+     * Patrón 15 (APSC-DV-000530): Verificación Argon2id en tiempo constante con bloqueo a 3 intentos / 15m (ventana fija Lua) en KeyDB.
      */
     public static function verifyCredentialsConstantTime(\Redis $keydb, ?array $userRecord, string $password, string $username): bool
     {
@@ -1228,7 +1299,7 @@ final class DisaStigSecurityGuard
 
         $isValid = password_verify($password, $targetHash) && $userRecord !== null;
         if (!$isValid) {
-            $keydb->multi()->incr($failKey)->expire($failKey, 900)->exec();
+            $keydb->eval(self::ATOMIC_INCR_EXPIRE_LUA, [$failKey, 900], 1);
             throw new \RuntimeException('Credenciales inválidas o cuenta temporalmente bloqueada.');
         }
         $keydb->del($failKey);

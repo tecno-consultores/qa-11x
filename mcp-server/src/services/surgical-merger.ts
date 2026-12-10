@@ -113,11 +113,15 @@ export class SurgicalMerger {
     targetName: string,
     existingContent: string,
     exampleContent: string,
-    projectContext: { readonly projectName: string; readonly targetProjectDir?: string } = {
+    projectContext: {
+      readonly projectName: string;
+      readonly targetProjectDir?: string;
+      readonly stack?: string;
+    } = {
       projectName: 'Project',
     }
   ): { finalContent: string; changes: string[] } {
-    const { projectName, targetProjectDir } = projectContext;
+    const { projectName, targetProjectDir, stack } = projectContext;
     const base = path.basename(targetName);
     const jsonOrTomlHandlers: Record<
       string,
@@ -142,8 +146,11 @@ export class SurgicalMerger {
     }
     if (base === 'AGENTS.md') {
       const preservedStacks = detectExistingStacks(existingContent);
+      const mergedStacks = stack
+        ? Array.from(new Set([...preservedStacks, stack]))
+        : preservedStacks;
       const preservedLang = detectConnectorLang(existingContent);
-      const res = this.mergeAgentsMd(existingContent, projectName, preservedStacks, {
+      const res = this.mergeAgentsMd(existingContent, projectName, mergedStacks, {
         projectDir: targetProjectDir,
         ...(preservedLang !== undefined ? { lang: preservedLang } : {}),
       });
@@ -168,8 +175,9 @@ export class SurgicalMerger {
     item: FetchedFileItem,
     targetFilePath: string,
     dryRun: boolean,
-    projectName = 'Project'
+    context: { readonly projectName: string; readonly stack?: string } = { projectName: 'Project' }
   ): { status: 'merged' | 'skipped' | 'dry_run'; changes: string[]; finalContent: string } {
+    const { projectName, stack } = context;
     if (item.merge_strategy === 'copy_if_missing') {
       return {
         status: 'skipped',
@@ -191,6 +199,7 @@ export class SurgicalMerger {
       const res = this.resolveSurgicalMerge(item.target_name, existingContent, item.content, {
         projectName,
         targetProjectDir,
+        stack,
       });
       if (res.changes.some((c) => c.startsWith('Error:'))) {
         return { status: 'skipped', changes: res.changes, finalContent: existingContent };
@@ -264,18 +273,21 @@ export class SurgicalMerger {
   private resolveInitialFileContent(
     item: FetchedFileItem,
     projectName: string,
-    targetProjectDir?: string
+    targetProjectDir?: string,
+    stack?: string
   ): string {
-    return path.basename(item.target_name) === 'AGENTS.md'
-      ? this.mergeAgentsMd('', projectName, [], { projectDir: targetProjectDir }).merged
-      : item.content;
+    if (path.basename(item.target_name) !== 'AGENTS.md') {
+      return item.content;
+    }
+    const initialStacks = stack ? [stack] : [];
+    return this.mergeAgentsMd('', projectName, initialStacks, { projectDir: targetProjectDir }).merged;
   }
 
   private evaluateSingleBundleItem(
     item: FetchedFileItem,
     targetFilePath: string,
     dryRun: boolean,
-    projectName: string
+    context: { readonly projectName: string; readonly stack?: string }
   ): {
     status: 'created' | 'merged' | 'skipped' | 'dry_run';
     changes: string[];
@@ -288,13 +300,14 @@ export class SurgicalMerger {
         changes: [`Creado archivo: ${item.target_name}`],
         finalContent: this.resolveInitialFileContent(
           item,
-          projectName,
-          path.dirname(targetFilePath)
+          context.projectName,
+          path.dirname(targetFilePath),
+          context.stack
         ),
         existed: false,
       };
     }
-    return { ...this.processExistingFile(item, targetFilePath, dryRun, projectName), existed: true };
+    return { ...this.processExistingFile(item, targetFilePath, dryRun, context), existed: true };
   }
 
   public mergeFiles(
@@ -332,6 +345,30 @@ export class SurgicalMerger {
     }
   }
 
+  private persistEvaluatedBundleItem(
+    params: {
+      readonly targetProjectDir: string;
+      readonly targetFilePath: string;
+      readonly item: FetchedFileItem;
+      readonly evaluated: {
+        readonly status: 'created' | 'merged' | 'skipped' | 'dry_run';
+        readonly finalContent: string;
+        readonly existed: boolean;
+      };
+      readonly dryRun: boolean;
+      readonly createBackup: boolean;
+    }
+  ): void {
+    const { targetProjectDir, targetFilePath, item, evaluated, dryRun, createBackup } = params;
+    if (dryRun || evaluated.status === 'skipped') {
+      return;
+    }
+    if (createBackup && evaluated.existed && fs.existsSync(targetFilePath)) {
+      this.backupExistingFile(targetProjectDir, targetFilePath, item.target_name);
+    }
+    this.writeMergedFile(targetFilePath, evaluated.finalContent, item.merge_strategy, item.target_name);
+  }
+
   private executeMergeFiles(
     targetProjectDir: string,
     bundleFiles: FetchedFileItem[],
@@ -350,9 +387,10 @@ export class SurgicalMerger {
     let skippedCount = 0;
 
     const projectName = path.basename(path.resolve(targetProjectDir)) || 'Project';
+    const mergeContext = { projectName, stack: options?.stack };
     for (const item of bundleFiles) {
       const targetFilePath = resolveSafeChildPath(targetProjectDir, item.target_name);
-      const evaluated = this.evaluateSingleBundleItem(item, targetFilePath, dryRun, projectName);
+      const evaluated = this.evaluateSingleBundleItem(item, targetFilePath, dryRun, mergeContext);
 
       if (!evaluated.existed) {
         createdCount++;
@@ -362,12 +400,14 @@ export class SurgicalMerger {
         skippedCount++;
       }
 
-      if (!dryRun && evaluated.status !== 'skipped') {
-        if (createBackup && evaluated.existed && fs.existsSync(targetFilePath)) {
-          this.backupExistingFile(targetProjectDir, targetFilePath, item.target_name);
-        }
-        this.writeMergedFile(targetFilePath, evaluated.finalContent, item.merge_strategy, item.target_name);
-      }
+      this.persistEvaluatedBundleItem({
+        targetProjectDir,
+        targetFilePath,
+        item,
+        evaluated,
+        dryRun,
+        createBackup,
+      });
 
       appliedChanges.push({
         file: item.target_name,

@@ -35,6 +35,22 @@ const SEVERITY_TO_LEVEL: Readonly<Record<SarifSeverity, SarifLevel>> = {
   INFO: 'note',
 };
 
+const SEVERITY_TO_SECURITY_SCORE: Readonly<Record<SarifSeverity, string>> = {
+  CRITICAL: '9.8',
+  HIGH: '7.5',
+  MEDIUM: '5.0',
+  LOW: '2.0',
+  INFO: '0.0',
+};
+
+const SEVERITY_RANK: Readonly<Record<SarifSeverity, number>> = {
+  INFO: 0,
+  LOW: 1,
+  MEDIUM: 2,
+  HIGH: 3,
+  CRITICAL: 4,
+};
+
 export function severityToSarifLevel(severity: SarifSeverity): SarifLevel {
   return SEVERITY_TO_LEVEL[severity];
 }
@@ -56,14 +72,8 @@ function normalizeArtifactUri(rawFile: string): string {
 interface MutableSarifRule {
   readonly rule: Record<string, unknown>;
   hasExplicitRemediation: boolean;
-  highestLevel: SarifLevel;
+  highestSeverity: SarifSeverity;
 }
-
-const SARIF_LEVEL_RANK: Readonly<Record<SarifLevel, number>> = {
-  note: 0,
-  warning: 1,
-  error: 2,
-};
 
 function buildSarifRules(
   findings: readonly SarifFindingInput[]
@@ -77,9 +87,13 @@ function buildSarifRules(
         existing.rule.help = { text: redactPiiAndSecrets(item.remediation) };
         existing.hasExplicitRemediation = true;
       }
-      if (SARIF_LEVEL_RANK[level] > SARIF_LEVEL_RANK[existing.highestLevel]) {
+      if (SEVERITY_RANK[item.severity] > SEVERITY_RANK[existing.highestSeverity]) {
         existing.rule.defaultConfiguration = { level };
-        existing.highestLevel = level;
+        existing.rule.properties = {
+          severity: item.severity,
+          'security-severity': SEVERITY_TO_SECURITY_SCORE[item.severity],
+        };
+        existing.highestSeverity = item.severity;
       }
       continue;
     }
@@ -88,12 +102,16 @@ function buildSarifRules(
       : redactPiiAndSecrets(item.message);
     seen.set(item.ruleId, {
       hasExplicitRemediation: Boolean(item.remediation),
-      highestLevel: level,
+      highestSeverity: item.severity,
       rule: {
         id: item.ruleId,
         shortDescription: { text: item.ruleId },
         help: { text: helpText },
         defaultConfiguration: { level },
+        properties: {
+          severity: item.severity,
+          'security-severity': SEVERITY_TO_SECURITY_SCORE[item.severity],
+        },
       },
     });
   }
@@ -119,6 +137,7 @@ function buildSarifResultEntry(item: SarifFindingInput): Record<string, unknown>
     ],
     properties: {
       severity: item.severity,
+      'security-severity': SEVERITY_TO_SECURITY_SCORE[item.severity],
       ...(item.remediation ? { remediation: redactPiiAndSecrets(item.remediation) } : {}),
     },
   };

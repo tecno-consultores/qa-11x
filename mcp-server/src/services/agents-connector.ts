@@ -266,6 +266,17 @@ function countMarkerOccurrences(content: string, marker: string): number {
   return count;
 }
 
+function stripOrphanMarkerLines(text: string, marker: string): string {
+  if (!text.includes(marker)) {
+    return text;
+  }
+  return text
+    .split('\n')
+    .filter((line) => line.trim() !== marker)
+    .map((line) => (line.includes(marker) ? line.replaceAll(marker, '').trimEnd() : line))
+    .join('\n');
+}
+
 export function replaceDelimitedSection(
   existingContent: string,
   spec: DelimitedSectionSpec
@@ -280,16 +291,28 @@ export function replaceDelimitedSection(
       ? existingContent.indexOf(endMarker, startIdx + startMarker.length)
       : existingContent.indexOf(endMarker);
   if (startIdx !== -1 && endIdx !== -1 && endIdx > startIdx) {
-    const before = existingContent.slice(0, startIdx);
-    const cleanedAfter = stripDuplicateDelimitedBlocks(
-      existingContent.slice(endIdx + endMarker.length),
-      startMarker,
+    const before = stripOrphanMarkerLines(existingContent.slice(0, startIdx), endMarker);
+    const cleanedAfter = stripOrphanMarkerLines(
+      stripOrphanMarkerLines(
+        stripDuplicateDelimitedBlocks(
+          existingContent.slice(endIdx + endMarker.length),
+          startMarker,
+          endMarker
+        ),
+        startMarker
+      ),
       endMarker
     );
     return { finalContent: `${before}${block}${cleanedAfter}`, action: 'updated_block' };
   }
-  const trimmed = existingContent.trimEnd();
-  return { finalContent: `${trimmed}${appendSeparator}${block}\n`, action: 'appended' };
+  const sanitized = stripOrphanMarkerLines(
+    stripOrphanMarkerLines(existingContent, startMarker),
+    endMarker
+  ).trimEnd();
+  if (!sanitized) {
+    return { finalContent: emptyDocument, action: 'updated_block' };
+  }
+  return { finalContent: `${sanitized}${appendSeparator}${block}\n`, action: 'appended' };
 }
 
 function isClosingFrontmatterFence(trimmedWithTrailingFence: string): boolean {
@@ -405,29 +428,47 @@ export function buildCanonicalAiderBridgeBlock(
   ].join('\n');
 }
 
+function extractDelimitedScopeForLang(content: string): string {
+  const pairs: ReadonlyArray<readonly [string, string]> = [
+    [CONNECTOR_START_MARKER, CONNECTOR_END_MARKER],
+    [BRIDGE_START_MARKER, BRIDGE_END_MARKER],
+    [AIDER_BRIDGE_START, AIDER_BRIDGE_END],
+  ];
+  for (const [startM, endM] of pairs) {
+    const sIdx = content.indexOf(startM);
+    if (sIdx === -1) continue;
+    const eIdx = content.indexOf(endM, sIdx + startM.length);
+    if (eIdx > sIdx) {
+      return content.slice(sIdx, eIdx + endM.length);
+    }
+  }
+  return content;
+}
+
 export function detectConnectorLang(content: string): OutputLanguageMode | undefined {
+  const scope = extractDelimitedScopeForLang(content);
   if (
-    content.includes('Conector Global Thin-Client QA 11X') ||
-    content.includes('strictly in **Spanish**') ||
-    content.includes('estrictamente en **Español**') ||
-    content.includes('in Spanish (`es`)') ||
-    /\blang:\s*`?es`?\b/i.test(content)
+    scope.includes('Conector Global Thin-Client QA 11X') ||
+    scope.includes('strictly in **Spanish**') ||
+    scope.includes('estrictamente en **Español**') ||
+    scope.includes('in Spanish (`es`)') ||
+    /\blang:\s*`?es`?\b/i.test(scope)
   ) {
     return 'es';
   }
   if (
-    content.includes('strictly in **English**') ||
-    content.includes('in English (`en`)') ||
-    /\blang:\s*`?en`?\b/i.test(content)
+    scope.includes('strictly in **English**') ||
+    scope.includes('in English (`en`)') ||
+    /\blang:\s*`?en`?\b/i.test(scope)
   ) {
     return 'en';
   }
   if (
-    content.includes("user's prompt language") ||
-    /\blang:\s*`?auto`?\b/i.test(content) ||
-    content.includes(CONNECTOR_START_MARKER) ||
-    content.includes(BRIDGE_START_MARKER) ||
-    content.includes(AIDER_BRIDGE_START)
+    scope.includes("user's prompt language") ||
+    /\blang:\s*`?auto`?\b/i.test(scope) ||
+    scope.includes(CONNECTOR_START_MARKER) ||
+    scope.includes(BRIDGE_START_MARKER) ||
+    scope.includes(AIDER_BRIDGE_START)
   ) {
     return 'auto';
   }

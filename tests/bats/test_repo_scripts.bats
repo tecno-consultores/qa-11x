@@ -2879,25 +2879,25 @@ EOF
   # 1. Roadmap fail propagates directly (lines 1029)
   printf 'import sys; sys.exit(1)\n' >"${work}/.agents/scripts/verify_roadmap_consistency.py"
   printf 'import sys; sys.exit(0)\n' >"${work}/.agents/scripts/verify_spec_conformance.py"
-  run bash -c "cd '${work}' && QA11X_DOCKERENV_OVERRIDE='${HERMETIC_DOCKERENV}' bash .agents/scripts/certify_task_completion.sh"
+  run bash -c "cd '${work}' && QA11X_DOCKERENV_PATH='${HERMETIC_DOCKERENV}' bash .agents/scripts/certify_task_completion.sh"
   assert_failure
 
   # 2. Roadmap SKIPPED (20) + spec conformance FAIL (1) blocks Gate 9 (lines 1032-1035)
   printf 'import sys; sys.exit(20)\n' >"${work}/.agents/scripts/verify_roadmap_consistency.py"
   printf 'import sys; sys.exit(1)\n' >"${work}/.agents/scripts/verify_spec_conformance.py"
-  run bash -c "cd '${work}' && QA11X_DOCKERENV_OVERRIDE='${HERMETIC_DOCKERENV}' bash .agents/scripts/certify_task_completion.sh"
+  run bash -c "cd '${work}' && QA11X_DOCKERENV_PATH='${HERMETIC_DOCKERENV}' bash .agents/scripts/certify_task_completion.sh"
   assert_failure
 
   # 3. Roadmap SKIPPED (20) + spec conformance PASS (0) promotes Gate 9 to PASS (lines 1037-1038)
   printf 'import sys; sys.exit(20)\n' >"${work}/.agents/scripts/verify_roadmap_consistency.py"
   printf 'import sys; sys.exit(0)\n' >"${work}/.agents/scripts/verify_spec_conformance.py"
-  run bash -c "cd '${work}' && QA11X_DOCKERENV_OVERRIDE='${HERMETIC_DOCKERENV}' bash .agents/scripts/certify_task_completion.sh"
+  run bash -c "cd '${work}' && QA11X_DOCKERENV_PATH='${HERMETIC_DOCKERENV}' bash .agents/scripts/certify_task_completion.sh"
   assert_success
 
   # 4. Roadmap PASS (0) + spec conformance SKIPPED (20) with '⚠️ SKIPPED' stdout stays PASS under --strict
   printf 'print("✔ [Roadmap] OK")\n' >"${work}/.agents/scripts/verify_roadmap_consistency.py"
   printf 'import sys; print("⚠️ SKIPPED [Spec Conformance]: Sin spec."); sys.exit(20)\n' >"${work}/.agents/scripts/verify_spec_conformance.py"
-  run bash -c "cd '${work}' && QA11X_DOCKERENV_OVERRIDE='${HERMETIC_DOCKERENV}' bash .agents/scripts/certify_task_completion.sh --strict"
+  run bash -c "cd '${work}' && QA11X_DOCKERENV_PATH='${HERMETIC_DOCKERENV}' bash .agents/scripts/certify_task_completion.sh --strict"
   assert_success
   assert_output --partial "✔ [Gate 9]"
 }

@@ -231,10 +231,28 @@ describe('REQ-006: Full-Stack RSC (SEC-RSC-01) & SSR Global Reactive State (QA-S
       'utf8'
     );
 
+    fs.writeFileSync(
+      path.join(dir, 'src', 'actions', 'inline-destructured.ts'),
+      [
+        'export async function saveItem({ id }: { id: string }): Promise<{ ok: boolean }> {',
+        "  'use server';",
+        '  return { ok: Boolean(id) };',
+        '}',
+        'export const typedArrow: (x: string) => Promise<void> = async (x) => {',
+        "  'use server';",
+        '  void x;',
+        '};',
+        'const notAnArrow => {};',
+      ].join('\n'),
+      'utf8'
+    );
+
     const res = await auditSecurityStigOwasp(dir);
     const rsc = res.findings.filter((f) => f.rule_id === 'SEC-RSC-01');
     expect(rsc.some((f) => f.file.endsWith('/unsafe.ts'))).toBe(true);
     expect(rsc.some((f) => f.file.endsWith('/preauth-no-zod.ts'))).toBe(true);
+    expect(rsc.some((f) => f.file.endsWith('/inline-destructured.ts') && f.message.includes('saveItem'))).toBe(true);
+    expect(rsc.some((f) => f.file.endsWith('/inline-destructured.ts') && f.message.includes('typedArrow'))).toBe(true);
     expect(rsc.some((f) => f.file.endsWith('/safe.ts'))).toBe(false);
     expect(rsc.every((f) => f.severity === 'MEDIUM' && f.confidence === 'HEURISTIC')).toBe(true);
 
@@ -243,6 +261,8 @@ describe('REQ-006: Full-Stack RSC (SEC-RSC-01) & SSR Global Reactive State (QA-S
       (f) => f.ruleId === VIBE_RULE_TYPE && /use server|Server Action/i.test(f.message)
     );
     expect(vibeRsc.some((f) => f.file.endsWith('/unsafe.ts'))).toBe(true);
+    expect(vibeRsc.some((f) => f.file.endsWith('/inline-destructured.ts') && f.message.includes('saveItem'))).toBe(true);
+    expect(vibeRsc.some((f) => f.file.endsWith('/inline-destructured.ts') && f.message.includes('typedArrow'))).toBe(true);
     expect(vibeRsc.some((f) => f.file.endsWith('/safe.ts'))).toBe(false);
     expect(vibeRsc.every((f) => f.severity === 'HIGH')).toBe(true);
   });
@@ -527,5 +547,464 @@ describe('REQ-008: Spring Actuator, Go Slowloris (SEC-07) & Mobile MASVS v2.1 (S
     );
     const crossTenantRes = await auditSecurityStigOwasp(singleTenantDir);
     expect(crossTenantRes.findings.filter((f) => f.rule_id === 'QA-PG17-RLS')).toHaveLength(1);
+  });
+});
+
+describe('Ola 1B (R-009..R-011): unified suppressions, CI/WS parity, and SAST anti-bypass/anti-FP', () => {
+  it('R-009: applies unified qa-11x-ignore + QA-IGNORE-EXPIRED to project-level rules and restricts prev-line ignore to pure comments', async () => {
+    const dir = makeTempDir('qa11x-r009-');
+    fs.mkdirSync(path.join(dir, 'migrations'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
+
+    // Multi-tenant SQL with expired ignore on QA-PG17-RLS AND valid prev-line pure comment ignore
+    fs.writeFileSync(
+      path.join(dir, 'migrations', '001_rls.sql'),
+      [
+        'CREATE TABLE orders (id UUID PRIMARY KEY, tenant_id UUID NOT NULL);',
+        'ALTER TABLE orders ENABLE ROW LEVEL SECURITY;',
+        '-- qa-11x-ignore QA-PG17-RLS: legacy aggregate view expires=2020-01-01',
+        'CREATE VIEW v_expired_view AS SELECT id FROM orders;',
+        '-- qa-11x-ignore QA-PG17-RLS: approved readonly view expires=2099-12-31',
+        'CREATE VIEW v_valid_prev_comment AS SELECT id FROM orders;',
+      ].join('\n'),
+      'utf8'
+    );
+
+    // Project-level SEC-17 on AGENTS.md with expired ignore + valid ignore
+    fs.writeFileSync(
+      path.join(dir, 'AGENTS.md'),
+      [
+        '<!-- qa-11x-ignore SEC-17: legacy fixture docs expires=2020-01-01 -->',
+        'Unsafe \u202e bidi expired',
+        '<!-- qa-11x-ignore SEC-17: approved security test vector expires=2099-12-31 -->',
+        'Documented \u202e bidi vector',
+      ].join('\n'),
+      'utf8'
+    );
+
+    // Inline code + comment on line N-1 MUST NOT suppress line N
+    fs.writeFileSync(
+      path.join(dir, 'src', 'no_leak.py'),
+      [
+        'import subprocess',
+        'subprocess.run(a, shell=True)  # qa-11x-ignore SEC-03: approved isolated script expires=2099-12-31',
+        'subprocess.run(b, shell=True)',
+      ].join('\n'),
+      'utf8'
+    );
+
+    const res = await auditSecurityStigOwasp(dir, {
+      referenceDate: new Date('2026-06-01T00:00:00Z'),
+      strictIgnoreTriggers: true,
+    });
+
+    // Expired project-level suppressions MUST emit QA-IGNORE-EXPIRED and leave underlying finding active
+    expect(
+      res.findings.some((f) => f.rule_id === 'QA-IGNORE-EXPIRED' && f.file.endsWith('001_rls.sql'))
+    ).toBe(true);
+    expect(
+      res.findings.some((f) => f.rule_id === 'QA-PG17-RLS' && f.file.endsWith('001_rls.sql') && f.line === 4)
+    ).toBe(true);
+    expect(
+      res.findings.some((f) => f.rule_id === 'QA-IGNORE-EXPIRED' && f.file === 'AGENTS.md')
+    ).toBe(true);
+    expect(
+      res.findings.some((f) => f.rule_id === 'SEC-17' && f.file === 'AGENTS.md' && f.line === 2)
+    ).toBe(true);
+
+    // Valid prev-line pure comment suppressions MUST be recorded in suppressed_findings (and not active)
+    expect(
+      res.suppressed_findings?.some(
+        (s) => s.rule_id === 'QA-PG17-RLS' && s.file.endsWith('001_rls.sql') && s.line === 6
+      )
+    ).toBe(true);
+    expect(
+      res.findings.some((f) => f.rule_id === 'QA-PG17-RLS' && f.line === 6)
+    ).toBe(false);
+    expect(
+      res.suppressed_findings?.some((s) => s.rule_id === 'SEC-17' && s.file === 'AGENTS.md' && s.line === 4)
+    ).toBe(true);
+    expect(
+      res.findings.some((f) => f.rule_id === 'SEC-17' && f.file === 'AGENTS.md' && f.line === 4)
+    ).toBe(false);
+
+    // Code + inline ignore on line 2 MUST NOT suppress line 3
+    expect(
+      res.findings.some((f) => f.rule_id === 'SEC-03' && f.file.endsWith('no_leak.py') && f.line === 3)
+    ).toBe(true);
+  });
+
+  it('R-010: fixes - run: | followed by sibling env:, github.head_ref in pull_request_target, with: before uses:, and SEC-WS-PUBSUB-01 startsWith bypass', async () => {
+    const dir = makeTempDir('qa11x-r010-');
+    fs.mkdirSync(path.join(dir, '.github', 'workflows'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
+
+    fs.writeFileSync(
+      path.join(dir, '.github', 'workflows', 'safe_run_env.yml'),
+      [
+        'name: Safe Run Then Env',
+        'on: [pull_request]',
+        'permissions:',
+        '  contents: read',
+        'jobs:',
+        '  ci:',
+        '    runs-on: ubuntu-latest',
+        '    timeout-minutes: 10',
+        '    steps:',
+        '      - with:',
+        '          persist-credentials: false',
+        '        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09',
+        '      - run: |',
+        '          echo "$PR_TITLE"',
+        '        env:',
+        '          PR_TITLE: ${{ github.event.pull_request.title }}',
+      ].join('\n'),
+      'utf8'
+    );
+
+    fs.writeFileSync(
+      path.join(dir, '.github', 'workflows', 'pwn_head_ref.yml'),
+      [
+        'name: Pwn Head Ref',
+        'on:',
+        '  pull_request_target:',
+        'permissions:',
+        '  contents: read',
+        'jobs:',
+        '  ci:',
+        '    runs-on: ubuntu-latest',
+        '    timeout-minutes: 10',
+        '    steps:',
+        '      - with:',
+        '          ref: ${{ github.head_ref }}',
+        '          persist-credentials: false',
+        '        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09',
+      ].join('\n'),
+      'utf8'
+    );
+
+    fs.writeFileSync(
+      path.join(dir, 'src', 'ws_bypass.ts'),
+      [
+        'export function relay(url: string, ws_manager: { broadcast: (p: unknown) => void }, msg: unknown) {',
+        "  if (url.startsWith('https://')) {",
+        '    ws_manager.broadcast(msg);',
+        '  }',
+        '}',
+      ].join('\n'),
+      'utf8'
+    );
+
+    const res = await auditSecurityStigOwasp(dir);
+    expect(
+      res.findings.filter((f) => f.file.endsWith('safe_run_env.yml'))
+    ).toEqual([]);
+    expect(
+      res.findings.some(
+        (f) => f.rule_id === 'SEC-CI-PR-TARGET-01' && f.file.endsWith('pwn_head_ref.yml')
+      )
+    ).toBe(true);
+    expect(
+      res.findings.some(
+        (f) => f.rule_id === 'SEC-CI-ARTIPACKED-01' && f.file.endsWith('pwn_head_ref.yml')
+      )
+    ).toBe(false);
+    expect(
+      res.findings.some((f) => f.rule_id === 'SEC-WS-PUBSUB-01' && f.file.endsWith('ws_bypass.ts'))
+    ).toBe(true);
+  });
+
+  it('R-011: closes npx -p, RUN ENV=val pnpm, single-line/partial SSR script, EncryptedSharedPreferences, Dart dedup, cookies()/JSON.parse, Flask ternary, and polyglot SEC-08', async () => {
+    const dir = makeTempDir('qa11x-r011-');
+    fs.mkdirSync(path.join(dir, 'pages'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'src', 'actions'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'android'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'lib'), { recursive: true });
+
+    // 1. npx -y -p evil-pkg -c evil-pkg & --package=evil2
+    fs.writeFileSync(
+      path.join(dir, '.mcp.json'),
+      JSON.stringify({
+        mcpServers: {
+          bad1: { command: 'npx', args: ['-y', '-p', 'evil-pkg', '-c', 'evil-pkg'] },
+          bad2: { command: 'npx', args: ['--package=evil-inline-pkg', '-c', 'run'] },
+          good: { command: 'npx', args: ['-y', '-p', '@scope/safe@1.2.3', '-c', 'safe'] },
+        },
+      }),
+      'utf8'
+    );
+
+    // 2. RUN CI=true pnpm install
+    fs.writeFileSync(path.join(dir, 'pnpm-lock.yaml'), 'lockfileVersion: 9.0\n', 'utf8');
+    fs.writeFileSync(
+      path.join(dir, 'Dockerfile'),
+      [
+        'FROM sinfallas/base-node-ionic:26@sha256:4d5e0875682fc64f5063940093a24c422968662fe79a4555fb42fd4ecf1686a4',
+        'RUN CI=true NODE_ENV=production pnpm install',
+      ].join('\n'),
+      'utf8'
+    );
+
+    // 3. Single-line <script> and multi-line <script> with separate onMounted()
+    fs.writeFileSync(
+      path.join(dir, 'package.json'),
+      JSON.stringify({ dependencies: { nuxt: '3.15.0' } }),
+      'utf8'
+    );
+    fs.writeFileSync(
+      path.join(dir, 'pages', 'inline.vue'),
+      '<script setup>window.localStorage.setItem("k", "v")</script>\n<template><div/></template>\n',
+      'utf8'
+    );
+    fs.writeFileSync(
+      path.join(dir, 'pages', 'partial.vue'),
+      [
+        '<script setup>',
+        'const leaked = window.localStorage.getItem("k");',
+        'onMounted(() => { document.title = "ok"; });',
+        '</script>',
+      ].join('\n'),
+      'utf8'
+    );
+
+    // 4. EncryptedSharedPreferences anti-FP + Dart dedup (SEC-MOB-01 only, no duplicate SEC-10)
+    fs.writeFileSync(
+      path.join(dir, 'android', 'SecureStore.kt'),
+      [
+        'val prefs = EncryptedSharedPreferences.create(ctx, "sec", masterKey, keyScheme, valScheme)',
+        'prefs.edit().putString("access_token", jwt).apply()',
+      ].join('\n'),
+      'utf8'
+    );
+    fs.writeFileSync(
+      path.join(dir, 'lib', 'dart_store.dart'),
+      [
+        'final prefs = await SharedPreferences.getInstance();',
+        "await prefs.setString('refresh_token', tok);",
+      ].join('\n'),
+      'utf8'
+    );
+
+    // 5. SEC-RSC-01: cookies() and JSON.parse() must NOT satisfy guards; ArkType/Superstruct must satisfy schema
+    fs.writeFileSync(
+      path.join(dir, 'src', 'actions', 'bypass.ts'),
+      [
+        "'use server';",
+        "import { z } from 'zod';",
+        'export async function badAction(raw: string) {',
+        '  const c = cookies();',
+        '  const parsed = JSON.parse(raw);',
+        '  return { c, parsed };',
+        '}',
+      ].join('\n'),
+      'utf8'
+    );
+    fs.writeFileSync(
+      path.join(dir, 'src', 'actions', 'arktype_ok.ts'),
+      [
+        "'use server';",
+        "import { type } from 'arktype';",
+        'const OrderSchema = type({ id: "string" });',
+        'export async function createOrder(raw: unknown) {',
+        '  const session = await verifySession();',
+        '  const out = OrderSchema(raw);',
+        '  if (out instanceof type.errors) throw new Error("bad");',
+        '  return { session, out };',
+        '}',
+      ].join('\n'),
+      'utf8'
+    );
+
+    // 6. SEC-07 Flask tautological ternary + SEC-10 fake_ placeholder
+    fs.writeFileSync(
+      path.join(dir, 'src', 'flask_app.py'),
+      [
+        'from flask import Flask',
+        'app = Flask(__name__)',
+        'API_KEY = "fake_test_key_123456"',
+        'if __name__ == "__main__":',
+        '    app.run(debug=True if True else False)',
+      ].join('\n'),
+      'utf8'
+    );
+
+    const res = await auditSecurityStigOwasp(dir);
+    expect(
+      res.findings.filter((f) => f.rule_id === 'SEC-17' && f.file === '.mcp.json')
+    ).toHaveLength(2);
+    expect(
+      res.findings.some((f) => f.rule_id === 'QA-DOCKER-LOCK-01' && f.file === 'Dockerfile')
+    ).toBe(true);
+    expect(
+      res.findings.some((f) => f.rule_id === 'QA-SSR-HYDRATION-01' && f.file.endsWith('inline.vue'))
+    ).toBe(true);
+    expect(
+      res.findings.some((f) => f.rule_id === 'QA-SSR-HYDRATION-01' && f.file.endsWith('partial.vue') && f.line === 2)
+    ).toBe(true);
+    expect(
+      res.findings.some((f) => f.rule_id === 'SEC-MOB-01' && f.file.endsWith('SecureStore.kt'))
+    ).toBe(false);
+    expect(
+      res.findings.some((f) => f.rule_id === 'SEC-MOB-01' && f.file.endsWith('dart_store.dart'))
+    ).toBe(true);
+    expect(
+      res.findings.some((f) => f.rule_id === 'SEC-10' && f.file.endsWith('dart_store.dart'))
+    ).toBe(false);
+    expect(
+      res.findings.filter((f) => f.rule_id === 'SEC-RSC-01' && f.file.endsWith('bypass.ts'))
+    ).toHaveLength(2);
+    expect(
+      res.findings.filter((f) => f.rule_id === 'SEC-RSC-01' && f.file.endsWith('arktype_ok.ts'))
+    ).toEqual([]);
+    expect(
+      res.findings.some((f) => f.rule_id === 'SEC-07' && f.file.endsWith('flask_app.py') && f.line === 5)
+    ).toBe(true);
+    expect(
+      res.findings.some((f) => f.rule_id === 'SEC-10' && f.file.endsWith('flask_app.py'))
+    ).toBe(false);
+
+    // 7. Polyglot SEC-08: NestJS main.ts flagged; Vue SPA main.ts NOT flagged
+    const nestDir = makeTempDir('qa11x-r011-nest-');
+    fs.mkdirSync(path.join(nestDir, 'src'), { recursive: true });
+    fs.writeFileSync(
+      path.join(nestDir, 'src', 'main.ts'),
+      "import { NestFactory } from '@nestjs/core';\nexport async function bootstrap() { const app = await NestFactory.create(AppModule); await app.listen(3000); }\n",
+      'utf8'
+    );
+    const nestRes = await auditSecurityStigOwasp(nestDir);
+    expect(nestRes.findings.some((f) => f.rule_id === 'SEC-08')).toBe(true);
+
+    const vueSpaDir = makeTempDir('qa11x-r011-vuespa-');
+    fs.mkdirSync(path.join(vueSpaDir, 'src'), { recursive: true });
+    fs.writeFileSync(
+      path.join(vueSpaDir, 'src', 'main.ts'),
+      "import { createApp } from 'vue';\ncreateApp(App).mount('#app');\n",
+      'utf8'
+    );
+    const vueSpaRes = await auditSecurityStigOwasp(vueSpaDir);
+    expect(vueSpaRes.findings.some((f) => f.rule_id === 'SEC-08')).toBe(false);
+  });
+
+  it('RX-03/B-036: slices destructured/inline-typed Server Actions accurately and isolates inline use server in rscAndMobileRules', async () => {
+    const dir = makeTempDir('qa11x-rx03-');
+    fs.mkdirSync(path.join(dir, 'src', 'actions'), { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, 'src', 'actions', 'destructured.ts'),
+      [
+        "'use server';",
+        "import { z } from 'zod';",
+        'const Schema = z.object({ id: z.string() });',
+        'export async function updateItem({ id }: { id: string }): Promise<{ ok: boolean }> {',
+        '  const session = await verifySession();',
+        '  const parsed = Schema.safeParse({ id });',
+        '  return { ok: Boolean(session && parsed.success) };',
+        '}',
+      ].join('\n'),
+      'utf8'
+    );
+    fs.writeFileSync(
+      path.join(dir, 'src', 'actions', 'inline_component.tsx'),
+      [
+        'export function SafePageComponent() {',
+        '  async function submitInline(raw: unknown) {',
+        "    'use server';",
+        '    return raw;',
+        '  }',
+        '  return submitInline;',
+        '}',
+      ].join('\n'),
+      'utf8'
+    );
+
+    const res = await auditSecurityStigOwasp(dir);
+    expect(
+      res.findings.filter((f) => f.rule_id === 'SEC-RSC-01' && f.file.endsWith('destructured.ts'))
+    ).toEqual([]);
+    const inlineHits = res.findings.filter(
+      (f) => f.rule_id === 'SEC-RSC-01' && f.file.endsWith('inline_component.tsx')
+    );
+    expect(inlineHits.some((f) => f.message.includes('SafePageComponent'))).toBe(false);
+    expect(inlineHits.some((f) => f.message.includes('submitInline'))).toBe(true);
+  });
+
+  it('covers rscAndMobileRules edge branches: block comments, anonymous default/generic/arrow actions, inline comments, and clean mobile manifests', async () => {
+    const dir = makeTempDir('qa11x-rsc-mob-edges-');
+    fs.mkdirSync(path.join(dir, 'src', 'actions'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'android', 'app', 'src', 'main'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'ios', 'App'), { recursive: true });
+
+    // Multi-line block comment + single-line block comment + line comment before 'use server'
+    fs.writeFileSync(
+      path.join(dir, 'src', 'actions', 'complex.ts'),
+      [
+        '/*',
+        ' * license header',
+        ' */',
+        '/* inline banner */',
+        '// leading comment',
+        "'use server'; // trailing comment",
+        "import { z } from 'zod';",
+        'const S = z.object({ label: z.string() });',
+        'export const NOT_AN_ACTION = 42;',
+        'export default async function <T>(opts: { tag: "a\\"b" }): { ok: boolean } {',
+        '  const s = await verifySession();',
+        '  const p = S.safeParse(opts);',
+        '  return { ok: Boolean(s && p.success) };',
+        '}',
+        'export const quickExpr = async (x: string) => runQuick(x);',
+        'export const quickNoSemi = (x: string) => runQuick(x)',
+        'export function badGeneric<T(x: string) { return x; }',
+      ].join('\n'),
+      'utf8'
+    );
+    // File with ONLY comments -> no top-level 'use server', 0 findings
+    fs.writeFileSync(path.join(dir, 'src', 'actions', 'comments_only.ts'), '/* only */\n// comment\n', 'utf8');
+    // Inline 'use server' with leading comment + empty function body {}
+    fs.writeFileSync(
+      path.join(dir, 'src', 'actions', 'inline_edges.tsx'),
+      [
+        'export function Panel() {',
+        '  async function emptyFn() {}',
+        '  async function commentedAction(x: string) {',
+        '    // directive below comment',
+        "    'use server';",
+        '    return x;',
+        '  }',
+        '  return [emptyFn, commentedAction];',
+        '}',
+      ].join('\n'),
+      'utf8'
+    );
+    // Clean AndroidManifest.xml, clean Info.plist, commented mobile code, .example & non-mobile .txt
+    fs.writeFileSync(
+      path.join(dir, 'android', 'app', 'src', 'main', 'AndroidManifest.xml'),
+      '<manifest><application android:usesCleartextTraffic="false"></application></manifest>\n',
+      'utf8'
+    );
+    fs.writeFileSync(
+      path.join(dir, 'ios', 'App', 'Info.plist'),
+      '<dict><key>NSAllowsArbitraryLoads</key>\n<false/></dict>\n',
+      'utf8'
+    );
+    fs.writeFileSync(
+      path.join(dir, 'src', 'notes.ts'),
+      "// AsyncStorage.setItem('access_token', 'x');\n* SharedPreferences.putString('token', 'x');\n",
+      'utf8'
+    );
+    fs.writeFileSync(
+      path.join(dir, 'src', 'ignored.ts.example'),
+      "AsyncStorage.setItem('access_token', 'x');\n",
+      'utf8'
+    );
+    fs.writeFileSync(path.join(dir, 'src', 'readme.txt'), 'plain text\n', 'utf8');
+
+    const res = await auditSecurityStigOwasp(dir);
+    expect(res.findings.filter((f) => f.rule_id === 'SEC-MOB-01')).toEqual([]);
+    const rscHits = res.findings.filter((f) => f.rule_id === 'SEC-RSC-01');
+    expect(rscHits.some((f) => f.message.includes("'default'"))).toBe(false);
+    expect(rscHits.some((f) => f.message.includes("'quickExpr'"))).toBe(true);
+    expect(rscHits.some((f) => f.message.includes("'quickNoSemi'"))).toBe(true);
+    expect(rscHits.some((f) => f.message.includes("'commentedAction'"))).toBe(true);
+    expect(rscHits.some((f) => f.message.includes("'emptyFn'"))).toBe(false);
   });
 });

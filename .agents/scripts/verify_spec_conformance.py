@@ -7,13 +7,19 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import subprocess
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from _common import build_git_command
+_SCRIPTS_DIR = str(Path(__file__).resolve().parent)
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+from _common import build_git_command  # noqa: E402
 
 DEFAULT_SPECS_DIR = "docs/specs/features"
 CHECKPOINT_REL = Path(".agents") / ".cache" / "session_checkpoint.json"
@@ -30,7 +36,9 @@ _UNWANTED_RE = re.compile(
     r"(?:\(`?Unwanted`?\)|\bIF\b.*\bTHEN\b|\bSI\b.*\bENTONCES\b)", re.IGNORECASE
 )
 _VAGUE_ADVERB_RE = re.compile(
-    r"\b(?:fast|scalable|r[aá]pido|escalable|efficient|eficiente)\b",
+    r"\b(?:fast|scalable|r[aá]pido|escalable|efficient|eficiente)\b"
+    r"|\b(?:be|is|remain)\s+secure\b"
+    r"|\b(?:ser|sea)\s+seguro\b",
     re.IGNORECASE,
 )
 _FILE_LINE_RE = re.compile(r"^([^:\s]+)(?::L?(\d+))?$")
@@ -184,10 +192,10 @@ def _extract_porcelain_entry(line: str) -> str:
     return raw.strip('"').replace("\\", "/")
 
 
-def _collect_git_changed_files(workspace: Path) -> list[str]:
+def _run_git_stdout(workspace: Path, *git_args: str) -> str | None:
     try:
         res = subprocess.run(
-            build_git_command(workspace, "status", "--porcelain=v1", "-uall"),
+            build_git_command(workspace, *git_args),
             capture_output=True,
             text=True,
             shell=False,
@@ -195,11 +203,52 @@ def _collect_git_changed_files(workspace: Path) -> list[str]:
             check=False,
         )
     except (OSError, subprocess.TimeoutExpired):
-        return []
-    if res.returncode != 0:
-        return []
-    entries = (_extract_porcelain_entry(line) for line in res.stdout.splitlines())
-    return sorted({item for item in entries if item})
+        return None
+    return res.stdout if res.returncode == 0 else None
+
+
+def _build_base_ref_candidates(base_ref: str | None) -> list[str]:
+    candidates: list[str] = []
+    if base_ref and base_ref.strip():
+        candidates.append(base_ref.strip())
+    gh_base = os.environ.get("GITHUB_BASE_REF", "").strip()
+    if gh_base:
+        candidates.append(f"origin/{gh_base}")
+    candidates.append("HEAD~1")
+    return candidates
+
+
+def _collect_git_diff_files(workspace: Path, base_ref: str | None) -> list[str]:
+    for ref in _build_base_ref_candidates(base_ref):
+        if _run_git_stdout(workspace, "rev-parse", "--verify", ref) is None:
+            continue
+        diff_out = _run_git_stdout(
+            workspace, "diff", "--name-only", "--diff-filter=ACMR", f"{ref}...HEAD"
+        )
+        if diff_out is None:
+            continue
+        items = (
+            line.strip().strip('"').replace("\\", "/")
+            for line in diff_out.splitlines()
+        )
+        return sorted({item for item in items if item})
+    return []
+
+
+def _collect_git_changed_files(
+    workspace: Path, base_ref: str | None = None
+) -> list[str]:
+    status_out = _run_git_stdout(workspace, "status", "--porcelain=v1", "-uall")
+    found: set[str] = set()
+    if status_out is not None:
+        found.update(
+            item
+            for line in status_out.splitlines()
+            if (item := _extract_porcelain_entry(line))
+        )
+    if (base_ref and base_ref.strip()) or not found:
+        found.update(_collect_git_diff_files(workspace, base_ref))
+    return sorted(found)
 
 
 def _is_prod_code_file(rel_path: str) -> bool:
@@ -297,13 +346,21 @@ def _parse_requirements(
     return reqs, errors
 
 
-def _parse_matrix(lines: list[str]) -> dict[str, MatrixRow]:
+def _parse_matrix(
+    lines: list[str], rel_spec: str
+) -> tuple[dict[str, MatrixRow], list[str]]:
     rows: dict[str, MatrixRow] = {}
+    errors: list[str] = []
     for line in lines:
         match = _MATRIX_ROW_RE.match(line.strip())
         if not match:
             continue
         req_id = match.group(1).strip()
+        if req_id in rows:
+            errors.append(
+                f"{rel_spec}: fila duplicada '{req_id}' en la Matriz de Conformidad."
+            )
+            continue
         rows[req_id] = MatrixRow(
             req_id=req_id,
             priority=match.group(2).strip().upper(),
@@ -312,7 +369,7 @@ def _parse_matrix(lines: list[str]) -> dict[str, MatrixRow]:
             test_ref=match.group(5).strip(),
             notes=match.group(6).strip(),
         )
-    return rows
+    return rows, errors
 
 
 def _check_line_and_token(
@@ -471,6 +528,34 @@ def _evaluate_draft_status(
     ]
 
 
+def _evaluate_spec_status_blockers(
+    workspace: Path,
+    rel_spec: str,
+    status: str | None,
+    context: tuple[str, list[str], dict[str, str], bool, bool],
+) -> tuple[list[str], list[str]]:
+    origin, lines, reqs, has_prod_changes, from_checkpoint = context
+    if status == "DRAFT":
+        return _evaluate_draft_status(
+            rel_spec,
+            origin,
+            has_prod_changes=has_prod_changes,
+            from_checkpoint=from_checkpoint,
+        )
+    if status == "SUPERSEDED" and from_checkpoint:
+        return [
+            f"{rel_spec}: spec en estado SUPERSEDED no puede mantenerse activa "
+            "como spec_path en el checkpoint."
+        ], []
+    if status == "APPROVED":
+        matrix_rows, dup_errors = _parse_matrix(lines, rel_spec)
+        return [
+            *dup_errors,
+            *_validate_approved_matrix(workspace, rel_spec, reqs, matrix_rows),
+        ], []
+    return [], []
+
+
 def validate_single_spec(
     workspace: Path,
     rel_spec: str,
@@ -491,20 +576,13 @@ def validate_single_spec(
     status, origin, blockers = _validate_headers_and_deltas(lines, rel_spec)
     reqs, req_errors = _parse_requirements(lines, rel_spec)
     blockers.extend(req_errors)
-
-    if status == "DRAFT":
-        d_blockers, d_warnings = _evaluate_draft_status(
-            rel_spec,
-            origin,
-            has_prod_changes=has_prod_changes,
-            from_checkpoint=from_checkpoint,
-        )
-        return [*blockers, *d_blockers], d_warnings
-    if status == "APPROVED":
-        blockers.extend(
-            _validate_approved_matrix(workspace, rel_spec, reqs, _parse_matrix(lines))
-        )
-    return blockers, []
+    status_blockers, warnings = _evaluate_spec_status_blockers(
+        workspace,
+        rel_spec,
+        status,
+        (origin, lines, reqs, has_prod_changes, from_checkpoint),
+    )
+    return [*blockers, *status_blockers], warnings
 
 
 def _discover_candidate_specs(
@@ -545,11 +623,13 @@ def _handle_missing_specs_report(
 
 
 def audit_workspace_specs(
-    workspace: Path, explicit_spec: str | None = None
+    workspace: Path,
+    explicit_spec: str | None = None,
+    base_ref: str | None = None,
 ) -> ConformanceReport:
     """Evalúa conformidad determinista de specs activas en el workspace."""
     cfg = load_spec_config(workspace)
-    changed = _collect_git_changed_files(workspace)
+    changed = _collect_git_changed_files(workspace, base_ref=base_ref)
     prod_changed = [f for f in changed if _is_prod_code_file(f)]
     specs = _discover_candidate_specs(workspace, cfg.specs_dir, changed, explicit_spec)
     if not specs:
@@ -581,6 +661,11 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument("--workspace", type=Path, default=Path("."))
     parser.add_argument("--spec", default=None, help="Ruta relativa de spec puntual.")
+    parser.add_argument(
+        "--base-ref",
+        default=None,
+        help="Referencia Git base para auditar commits en árboles limpios de CI.",
+    )
     parser.add_argument("--exit-skipped-code", type=int, default=20)
     parser.add_argument("--json", action="store_true", dest="as_json")
     return parser.parse_args(argv)
@@ -608,7 +693,9 @@ def _print_human_report(report: ConformanceReport) -> None:
 def main(argv: list[str] | None = None) -> int:
     """Punto de entrada CLI."""
     args = _parse_args(argv)
-    report = audit_workspace_specs(args.workspace.resolve(), explicit_spec=args.spec)
+    report = audit_workspace_specs(
+        args.workspace.resolve(), explicit_spec=args.spec, base_ref=args.base_ref
+    )
     if args.as_json:
         print(
             json.dumps(

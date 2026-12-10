@@ -34,7 +34,7 @@ Use whenever the user requests a new feature, endpoint, workflow, or non-trivial
 2. **Draft `<specsDir>/<slug>.spec.md` Using [`references/spec-template-and-matrix.md`](references/spec-template-and-matrix.md):**
    - Set metadata headers: `Spec-ID`, `Status: DRAFT`, `Origin: FORWARD`, `Scope` (target directories/files), `Updated`.
    - Express every requirement with a unique immutable `REQ-NNN` ID and `[MUST]` / `[SHOULD]` priority in **EARS syntax** (`Ubiquitous`, `Event-driven`, `State-driven`, `Optional`, and **mandatory `Unwanted: IF ... THEN`** for every mutation, validation, or external I/O boundary).
-   - Replace unmeasurable adverbs (*fast*, *scalable*, *secure*, *rápido*, *escalable*) with concrete numeric thresholds (`p95 <= 250ms`, `<= 12 KB`, `timeout >= 180s`).
+   - Replace unmeasurable adverbs/predicates (*fast*, *scalable*, *efficient*, *be secure*, *rápido*, *escalable*, *eficiente*, *ser seguro*) with concrete numeric thresholds or verifiable security controls (`p95 <= 250ms`, `<= 12 KB`, `timeout >= 180s`, `HttpOnly + SameSite=Strict`).
    - Declare an explicit **`## 2. Out of Scope (Anti-YAGNI)`** section naming excluded behaviors.
    - Pre-populate **`## 4. Conformance Matrix`** with every `REQ-NNN` initially set to `PENDING`.
 3. **Mandatory Human Approval Gate (`DRAFT -> APPROVED`):**

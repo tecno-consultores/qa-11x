@@ -215,6 +215,36 @@ function recordMatchedSuppression(
   }
 }
 
+function isPureCommentLine(rawLine: string): boolean {
+  const trimmed = rawLine.trim();
+  if (trimmed.length === 0) return false;
+  return (
+    trimmed.startsWith('#') ||
+    trimmed.startsWith('//') ||
+    trimmed.startsWith('--') ||
+    trimmed.startsWith('*') ||
+    (trimmed.startsWith('/*') && trimmed.endsWith('*/')) ||
+    (trimmed.startsWith('<!--') && trimmed.endsWith('-->'))
+  );
+}
+
+function resolveInlineSuppressionReason(
+  lines: readonly string[],
+  item: SecurityFinding
+): string | null {
+  if (item.line >= 1 && item.line <= lines.length) {
+    const curReason = matchInlineSuppressionReason(lines[item.line - 1] ?? '', item.rule_id);
+    if (curReason !== null) return curReason;
+  }
+  if (item.line >= 2 && item.line - 2 < lines.length) {
+    const prevLine = lines[item.line - 2] ?? '';
+    if (isPureCommentLine(prevLine)) {
+      return matchInlineSuppressionReason(prevLine, item.rule_id);
+    }
+  }
+  return null;
+}
+
 function partitionInlineSuppressions(
   findings: readonly SecurityFinding[],
   lines: readonly string[],
@@ -227,8 +257,63 @@ function partitionInlineSuppressions(
     withoutTriggerCount: 0,
   };
   for (const item of findings) {
-    const lineText = item.line >= 1 && item.line <= lines.length ? (lines[item.line - 1] ?? '') : '';
-    const justification = matchInlineSuppressionReason(lineText, item.rule_id);
+    const justification = resolveInlineSuppressionReason(lines, item);
+    if (justification !== null) {
+      recordMatchedSuppression(item, justification, options, state);
+    } else {
+      state.active.push(item);
+    }
+  }
+  return state;
+}
+
+export function loadCachedFileLines(
+  projectPath: string,
+  relFile: string,
+  cache: Map<string, readonly string[]>
+): readonly string[] {
+  const norm = relFile.replace(/\\/g, '/');
+  const cached = cache.get(norm);
+  if (cached !== undefined) return cached;
+  const resolvedRoot = path.resolve(projectPath);
+  const absPath = path.resolve(resolvedRoot, norm);
+  const insideRoot =
+    absPath === resolvedRoot || absPath.startsWith(`${resolvedRoot}${path.sep}`);
+  if (!insideRoot) {
+    cache.set(norm, []);
+    return [];
+  }
+  try {
+    const stat = fs.statSync(absPath);
+    if (!stat.isFile()) {
+      cache.set(norm, []);
+      return [];
+    }
+    const lines = fs.readFileSync(absPath, 'utf8').split(/\r?\n/);
+    cache.set(norm, lines);
+    return lines;
+  } catch (err: unknown) {
+    reportDebugCatchError('security-auditor.loadCachedFileLines', err);
+    cache.set(norm, []);
+    return [];
+  }
+}
+
+function partitionProjectLevelSuppressions(
+  projectPath: string,
+  findings: readonly SecurityFinding[],
+  fileLinesCache: Map<string, readonly string[]>,
+  options?: AuditSecurityOptions
+): PartitionedSuppressions {
+  const state: MutablePartitionState = {
+    active: [],
+    suppressed: [],
+    expiredCount: 0,
+    withoutTriggerCount: 0,
+  };
+  for (const item of findings) {
+    const lines = loadCachedFileLines(projectPath, item.file, fileLinesCache);
+    const justification = resolveInlineSuppressionReason(lines, item);
     if (justification !== null) {
       recordMatchedSuppression(item, justification, options, state);
     } else {
@@ -241,7 +326,8 @@ function partitionInlineSuppressions(
 function scanSingleFile(
   absPath: string,
   relPath: string,
-  options?: AuditSecurityOptions
+  options?: AuditSecurityOptions,
+  fileLinesCache?: Map<string, readonly string[]>
 ): PartitionedSuppressions {
   let content: string;
   try {
@@ -253,6 +339,7 @@ function scanSingleFile(
   }
 
   const lines = content.split(/\r?\n/);
+  fileLinesCache?.set(relPath.replace(/\\/g, '/'), lines);
   const effectiveRel = normalizeExampleRelPath(relPath, options);
   const rawFindings = [
     ...checkSec01MassAssignment(effectiveRel, lines),
@@ -381,7 +468,7 @@ function resolveAuditSecurityFlags(
 
 /**
  * Tool 5: audit_security_stig_owasp
- * Audita estáticamente el código fuente frente a los 22 patrones DISA ASD STIG V6R5 y OWASP v4.2.
+ * Audita estáticamente el código fuente frente a los 22 patrones DISA ASD STIG V6R5 y OWASP ASVS 5.0 / MASVS v2.1.
  */
 export async function auditSecurityStigOwasp(
   projectPath: string,
@@ -411,18 +498,29 @@ export async function auditSecurityStigOwasp(
     const allRelFiles = allAbsoluteFiles.map((abs) => path.relative(resolvedPath, abs));
     const rawFindings: SecurityFinding[] = [];
     const suppressedFindings: SuppressedSecurityFinding[] = [];
+    const fileLinesCache = new Map<string, readonly string[]>();
     let withoutTriggerCount = 0;
     let expiredCount = 0;
 
     for (const [i, absPath] of allAbsoluteFiles.entries()) {
-      const scanned = scanSingleFile(absPath, pickAt(allRelFiles, i), auditOptions);
+      const scanned = scanSingleFile(absPath, pickAt(allRelFiles, i), auditOptions, fileLinesCache);
       rawFindings.push(...scanned.active);
       suppressedFindings.push(...scanned.suppressed);
       withoutTriggerCount += scanned.withoutTriggerCount;
       expiredCount += scanned.expiredCount;
     }
 
-    rawFindings.push(...checkProjectLevelRules(resolvedPath, allRelFiles, auditOptions));
+    const projectRawFindings = checkProjectLevelRules(resolvedPath, allRelFiles, auditOptions);
+    const projectPartitioned = partitionProjectLevelSuppressions(
+      resolvedPath,
+      projectRawFindings,
+      fileLinesCache,
+      auditOptions
+    );
+    rawFindings.push(...projectPartitioned.active);
+    suppressedFindings.push(...projectPartitioned.suppressed);
+    withoutTriggerCount += projectPartitioned.withoutTriggerCount;
+    expiredCount += projectPartitioned.expiredCount;
     const sarifSummary = ingestExternalSarif
       ? ingestExternalSarifReports(resolvedPath)
       : { files_ingested: [], skipped_files: [], findings: [] };

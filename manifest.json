@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0.0",
   "blueprint_version": "3.19.0",
-  "generated_at_utc": "2026-12-10T04:44:45Z",
+  "generated_at_utc": "2026-12-10T08:13:11Z",
   "repository": "tecno-consultores/qa-11x",
   "default_branch": "main",
   "raw_base_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main",
@@ -18,8 +18,8 @@
           "path": "ai-evals/Makefile.example",
           "target_name": "Makefile",
           "merge_strategy": "surgical_merge",
-          "sha256": "415d80ef6c2967b9534d3ee740a3f100e04fab24fc10db519bbe8c56c9e249b5",
-          "size_bytes": 6750
+          "sha256": "96fe2a55111c42250c307c2cd7732792cdbe842a5d9f433b7669cda3b9685b74",
+          "size_bytes": 7072
         },
         {
           "path": "ai-evals/_llm_judge.py",
@@ -46,15 +46,15 @@
           "path": "ai-evals/golden_from_traces.py",
           "target_name": "golden_from_traces.py",
           "merge_strategy": "overwrite_executable",
-          "sha256": "9dfb18d9afe239840e6f256cde41970f30fde0d0344dcdf8ed0ce21193bd663f",
-          "size_bytes": 22155
+          "sha256": "0f0847b04e2f8a10f30b4f81031e8428bd09977cbdc79731011456c526b32ad8",
+          "size_bytes": 26414
         },
         {
           "path": "ai-evals/limpieza.sh",
           "target_name": "limpieza.sh",
           "merge_strategy": "overwrite_executable",
-          "sha256": "6c700cbf68f55dc83d5c493700e309266ed7159bbf80fca408b2b1507964c97b",
-          "size_bytes": 6481
+          "sha256": "b97dbe241d1d9f85bb9f78cf64951254ae17525c30315c78e913ac0441479ed1",
+          "size_bytes": 7230
         },
         {
           "path": "ai-evals/multimodal-ocr/test_pdf_table_fidelity.py",
@@ -67,29 +67,29 @@
           "path": "ai-evals/promptfooconfig.yaml",
           "target_name": "promptfooconfig.yaml",
           "merge_strategy": "copy_if_missing",
-          "sha256": "644f424e1ad80dc402a52619db6f722646b771e5717703f9b11a6c279a4ef5bb",
-          "size_bytes": 3687
+          "sha256": "35334331f0d68d76ce753a7ff81998afbe780c6b47dd6a27b5f883cfa189084a",
+          "size_bytes": 4148
         },
         {
           "path": "ai-evals/rag/test_rag_faithfulness.py",
           "target_name": "rag/test_rag_faithfulness.py",
           "merge_strategy": "copy_if_missing",
-          "sha256": "0665421c0e44944f96d139fc3c9c5110984282da53c77a585299db78990edb3f",
-          "size_bytes": 23587
+          "sha256": "047cea2ab3aee1753a8295584cd888eb7e84643a6967ce5f5c4a6fb92050daba",
+          "size_bytes": 27571
         },
         {
           "path": "ai-evals/tests/test_golden_from_traces.py",
           "target_name": "tests/test_golden_from_traces.py",
           "merge_strategy": "copy_if_missing",
-          "sha256": "93c76e0352d1d9429e987eff07cb958d4c7eaa49e66ad240dab8d6171ab763c9",
-          "size_bytes": 15234
+          "sha256": "2a2b58ff8857f437e395096d121fcc82ac0f135f3e87903f670a896ca7d9443d",
+          "size_bytes": 19614
         },
         {
           "path": "ai-evals/voice-realtime/test_voice_websocket_latency.py",
           "target_name": "voice-realtime/test_voice_websocket_latency.py",
           "merge_strategy": "copy_if_missing",
-          "sha256": "493d230946be0ca4f800eba2396fb9ef93e75621f26c79b9b10fbf981f09b014",
-          "size_bytes": 22523
+          "sha256": "68bc598480db45a8100d53a8d9ade850dacfc3a506f31ff92ac5992d51b771b6",
+          "size_bytes": 27534
         }
       ]
     },
@@ -132,8 +132,8 @@
           "path": "bash-scripts/limpieza.sh",
           "target_name": "limpieza.sh",
           "merge_strategy": "overwrite_executable",
-          "sha256": "b3f33d0b391265381b0e72912936dee93fc2f443e7891d9affdd207b782a5af3",
-          "size_bytes": 5896
+          "sha256": "b9a4c707e73cd850a9ae42bcb97ca92c07c54a33c62f8439562031c2f3b8b392",
+          "size_bytes": 6589
         },
         {
           "path": "bash-scripts/test/ejemplo_mock.bats",
@@ -197,8 +197,8 @@
           "path": "dotnet/limpieza.sh",
           "target_name": "limpieza.sh",
           "merge_strategy": "overwrite_executable",
-          "sha256": "8a231ff2a68ceff41e0cdbfff8d28d091ead7bf57c3830d9f538fb4163f81208",
-          "size_bytes": 4023
+          "sha256": "67419c7f98e8d1de6c1e73f4f326b620c6f9539b9fab9c53b9b488a39ad289af",
+          "size_bytes": 4869
         },
         {
           "path": "dotnet/stryker-config.json.example",
@@ -227,8 +227,8 @@
           "path": "fastapi/docker-compose.qa.yml",
           "target_name": "docker-compose.qa.yml",
           "merge_strategy": "copy_if_missing_or_update_qa",
-          "sha256": "8751660b0a3b88e46d0fde201c9e55ec9aa6f2cd8973d29b08571d0ef08c1428",
-          "size_bytes": 12267
+          "sha256": "366da85a26cb556e904ae5a576ae88ddbaab56d08ee0b397f69b51aedef8ba25",
+          "size_bytes": 12332
         },
         {
           "path": "fastapi/gitignore.example",
@@ -248,8 +248,8 @@
           "path": "fastapi/limpieza.sh",
           "target_name": "limpieza.sh",
           "merge_strategy": "overwrite_executable",
-          "sha256": "b74640d972a295e43ba24babffa1e3ec9fc96c68a63e12dbdbb45267a1435811",
-          "size_bytes": 7214
+          "sha256": "132f968826a11d7a8a68c7ecdf8436c81b88dc9000eb2e8b3a732a930dc55631",
+          "size_bytes": 8001
         },
         {
           "path": "fastapi/locustfile.py.example",
@@ -355,8 +355,8 @@
           "path": "flutter/limpieza.sh",
           "target_name": "limpieza.sh",
           "merge_strategy": "overwrite_executable",
-          "sha256": "3e21736ecef60e950942e466c0dec88856f616267ec46874dd1bfb12c48437eb",
-          "size_bytes": 3729
+          "sha256": "a288a1e0973ec39e1d1e3b0b4f4c66050c870587123d6aa16b6c8cc06ef75dcc",
+          "size_bytes": 4509
         },
         {
           "path": "flutter/mutation_test.xml.example",
@@ -413,8 +413,8 @@
           "path": "go/limpieza.sh",
           "target_name": "limpieza.sh",
           "merge_strategy": "overwrite_executable",
-          "sha256": "87da4249657d7b6ec9f6a354feeb73afb85f64a57a5fb6a3c747d1e914b662df",
-          "size_bytes": 3788
+          "sha256": "fd0d4f53d9cb1baf1bd2dd675b93534a5a07a300c1034898193ec99405b75b7c",
+          "size_bytes": 4592
         }
       ]
     },
@@ -464,8 +464,8 @@
           "path": "java/limpieza.sh",
           "target_name": "limpieza.sh",
           "merge_strategy": "overwrite_executable",
-          "sha256": "7d1af392b3ad4bfdacd2d5e1143cb4fa973a856bf8c0566f3b98361ed369fd7b",
-          "size_bytes": 4005
+          "sha256": "822e7f160652c77b2edb6b1a12359991d5be86451923c276a79b9f947d2c6c62",
+          "size_bytes": 5189
         },
         {
           "path": "java/pmd-ruleset.xml.example",
@@ -494,8 +494,8 @@
           "path": "mobile-appium/Makefile.example",
           "target_name": "Makefile",
           "merge_strategy": "surgical_merge",
-          "sha256": "98187fa0ceca918eb6ff803d45a6e518e4beab8bff20149cd912129a3fc3d893",
-          "size_bytes": 6431
+          "sha256": "36f06a47aae867fdef8eb7bbcf6623188466037f0e8c817bdecf7b841bba2fcd",
+          "size_bytes": 6671
         },
         {
           "path": "mobile-appium/docker-compose.qa.yml",
@@ -522,8 +522,8 @@
           "path": "mobile-appium/limpieza.sh",
           "target_name": "limpieza.sh",
           "merge_strategy": "overwrite_executable",
-          "sha256": "6dadf31d0762595221a29729aed5f1992d949688a8dff861c8518de888f40d7d",
-          "size_bytes": 5856
+          "sha256": "b87319a7287595799df0141b093cf723b09ddca00deee2c3f303f109c651ba5a",
+          "size_bytes": 6659
         },
         {
           "path": "mobile-appium/npmrc.example",
@@ -608,8 +608,8 @@
           "path": "node-backend/docker-compose.qa.yml",
           "target_name": "docker-compose.qa.yml",
           "merge_strategy": "copy_if_missing_or_update_qa",
-          "sha256": "f04bebe3a33ebd34004b141ed9b6d123e63f48cf6de89c655bf30e8892cce549",
-          "size_bytes": 7112
+          "sha256": "566b4b33c5fefbdf55eed5d2835dfa516bb33413af308dabbd59e16a6b48a98b",
+          "size_bytes": 7179
         },
         {
           "path": "node-backend/eslint.config.mjs.example",
@@ -629,8 +629,8 @@
           "path": "node-backend/limpieza.sh",
           "target_name": "limpieza.sh",
           "merge_strategy": "overwrite_executable",
-          "sha256": "9b3520298a3be754aae717fb3d0c1925a9ede98c2b9d5d2f0055066af8fd4415",
-          "size_bytes": 6473
+          "sha256": "aa26fdf5ab2c4c6c3e6745a0e43dc22db6fde283d782ce769bbbc381f927d7cc",
+          "size_bytes": 7260
         },
         {
           "path": "node-backend/npmrc.example",
@@ -743,8 +743,8 @@
           "path": "php/docker-compose.qa.yml",
           "target_name": "docker-compose.qa.yml",
           "merge_strategy": "copy_if_missing_or_update_qa",
-          "sha256": "2cbfc05d279b8b7c2a09d4351e034e5f10934e68656abd86cf9b545938381209",
-          "size_bytes": 10189
+          "sha256": "1a6933c48b9e8e761ff78a8a0194124c72afc420625ae1bd20eb7d58f039bbcf",
+          "size_bytes": 10255
         },
         {
           "path": "php/gitignore.example",
@@ -771,8 +771,8 @@
           "path": "php/limpieza.sh",
           "target_name": "limpieza.sh",
           "merge_strategy": "overwrite_executable",
-          "sha256": "1d45188dafaaa61bbbc2c89cd219bb023253318f0e85fd8a5b95f949775ce20c",
-          "size_bytes": 6440
+          "sha256": "4b8bfa59773a90a764fbce65ad3a8d15f661af4ad3569966ce3e4509dcb6b5b7",
+          "size_bytes": 7177
         },
         {
           "path": "php/php.ini.example",
@@ -857,8 +857,8 @@
           "path": "python/limpieza.sh",
           "target_name": "limpieza.sh",
           "merge_strategy": "overwrite_executable",
-          "sha256": "14f108e640d59a7ef9333e57995e080db9aa21369a67b6853728a8a9a0d5d313",
-          "size_bytes": 6925
+          "sha256": "5071f30cfa545efaf1c4c6c8b4df90e5339a4b5300f4d3422201d5985635573a",
+          "size_bytes": 7731
         },
         {
           "path": "python/mutmut_gates.py.example",
@@ -915,8 +915,8 @@
           "path": "react-frontend/Makefile.example",
           "target_name": "Makefile",
           "merge_strategy": "surgical_merge",
-          "sha256": "3c022232319078654bdba838e7ee909a405a7d014ff37a1b0b0516f44f476631",
-          "size_bytes": 7976
+          "sha256": "d5a81a07834502b2a23412bea829321e505b87bd3a88b27a0092a9e50b1ef498",
+          "size_bytes": 8550
         },
         {
           "path": "react-frontend/docker-compose.qa.yml",
@@ -957,8 +957,8 @@
           "path": "react-frontend/limpieza.sh",
           "target_name": "limpieza.sh",
           "merge_strategy": "overwrite_executable",
-          "sha256": "8dd9fb9a5e2b7b990b3508d84e95c6a6eddfc012b7bfc2b0b2b73d1a325a3174",
-          "size_bytes": 6972
+          "sha256": "ac8e6a8446514bebef5c0b98d808b4dea6544a1972d9f7d35d834d0a085d27b9",
+          "size_bytes": 7836
         },
         {
           "path": "react-frontend/nginx/default.conf.example",
@@ -1099,8 +1099,8 @@
           "path": "rust/limpieza.sh",
           "target_name": "limpieza.sh",
           "merge_strategy": "overwrite_executable",
-          "sha256": "7efcb01cf903744c311ec3192518456e72c59254f20da4191892d777259fadc9",
-          "size_bytes": 3905
+          "sha256": "0417ee766640ced789c707d859b505b5282caa69e1d47ce7a5354269688834d7",
+          "size_bytes": 4830
         }
       ]
     },
@@ -1115,29 +1115,36 @@
           "path": "vibe-rescue/Makefile.example",
           "target_name": "Makefile",
           "merge_strategy": "surgical_merge",
-          "sha256": "6b859d80c41751fb92004c48c784bd62c08d41b597f81a875a954672d147f1c3",
-          "size_bytes": 3889
+          "sha256": "dd7de0c970a53d241271fda9707d37276ef2ee320faf52086ef74b25abd0d4f2",
+          "size_bytes": 4215
+        },
+        {
+          "path": "vibe-rescue/_vibe_parsers.py",
+          "target_name": "_vibe_parsers.py",
+          "merge_strategy": "copy_or_overwrite",
+          "sha256": "5de098dfc3b42e8d3185a5824d220f59e4e0f7cdd3345f46551c1f1be789b1b4",
+          "size_bytes": 14583
         },
         {
           "path": "vibe-rescue/_vibe_rules.py",
           "target_name": "_vibe_rules.py",
           "merge_strategy": "copy_or_overwrite",
-          "sha256": "018ff8e0e4d9838d66bc420e2f65927ce7e0a4f530337a9d4297768d3e4e7dcc",
-          "size_bytes": 16650
+          "sha256": "49f0ed832db41c116f4dc13d186bf0d21db59cf0689d0d0779b9d0f46d3610d5",
+          "size_bytes": 18117
         },
         {
           "path": "vibe-rescue/_vibe_v319_rules.py",
           "target_name": "_vibe_v319_rules.py",
           "merge_strategy": "copy_or_overwrite",
-          "sha256": "04ce29f9bb3208d62ff49b6e76ced57779b357b0adc3d57ada94db9be885542b",
-          "size_bytes": 12108
+          "sha256": "408b20690b48aff8ab9003111538b7b38e61fd0650325385cbbfbbfd5a8012c1",
+          "size_bytes": 16010
         },
         {
           "path": "vibe-rescue/audit_vibe_prototype.py",
           "target_name": "audit_vibe_prototype.py",
           "merge_strategy": "overwrite_executable",
-          "sha256": "529b0ac6203de5d5627b895ece0628b851ee056cad4222458e84dc3d0560a6dd",
-          "size_bytes": 15211
+          "sha256": "f96fed2d8f4de0ba971e918e4ac9f933075eafe179853429a4b9e26009821788",
+          "size_bytes": 16153
         },
         {
           "path": "vibe-rescue/docker-compose.qa.yml",
@@ -1157,22 +1164,22 @@
           "path": "vibe-rescue/limpieza.sh",
           "target_name": "limpieza.sh",
           "merge_strategy": "overwrite_executable",
-          "sha256": "539db616424ce03907f7d427c5bd4d88c3a8dac29a3941b9966baff2a5efd1e3",
-          "size_bytes": 6328
+          "sha256": "10dedede62a2e4c1c1789de54fc09fab0a278c517163f05f75f0cfa5fcb29c3d",
+          "size_bytes": 7021
         },
         {
           "path": "vibe-rescue/templates/rls_hardening.sql",
           "target_name": "templates/rls_hardening.sql",
           "merge_strategy": "copy_if_missing",
-          "sha256": "16aa3567464403a7a22a53cb3fe812a361324fcddf19beb934823b693850f7f3",
-          "size_bytes": 12792
+          "sha256": "5d5fb496685244a5bb1732f03d96ab83dbd911201b865a1363261a3c6fdd58dd",
+          "size_bytes": 15180
         },
         {
           "path": "vibe-rescue/tests/test_audit_vibe_prototype.unit.py",
           "target_name": "tests/test_audit_vibe_prototype.unit.py",
           "merge_strategy": "copy_if_missing",
-          "sha256": "23b9125d4258dd3602556bff10b539bff6488f643f69d30fde395e2e9614bac8",
-          "size_bytes": 30852
+          "sha256": "97fb3531cf9cbfa77dda35bfbe4e8c50c0ff8907fcfc0a0e3856dc8119155b7f",
+          "size_bytes": 45207
         }
       ]
     },
@@ -1201,8 +1208,8 @@
           "path": "vue3/Makefile.example",
           "target_name": "Makefile",
           "merge_strategy": "surgical_merge",
-          "sha256": "27e4991b001568189b8277642755e739c62912a018b4350bdf004aa45e9c4a53",
-          "size_bytes": 8184
+          "sha256": "73c4100fc74f8a850acc862bd6ada3e4ae4f48a9d8e9bbc866d4a630c7f22832",
+          "size_bytes": 8758
         },
         {
           "path": "vue3/docker-compose.qa.yml",
@@ -1243,8 +1250,8 @@
           "path": "vue3/limpieza.sh",
           "target_name": "limpieza.sh",
           "merge_strategy": "overwrite_executable",
-          "sha256": "535667dc1f269575e060720c7ae4b083f8764276f6e6d9f21ce3a04c962d159b",
-          "size_bytes": 6983
+          "sha256": "072bf356eb7187ef8c6ecab8cd3406c2dbe4c8be4b4148d49fcf4768e57bb1bc",
+          "size_bytes": 7835
         },
         {
           "path": "vue3/nginx/default.conf.example",
@@ -1352,15 +1359,15 @@
       "path": "instalar-hooks.sh",
       "target_name": "instalar-hooks.sh",
       "merge_strategy": "copy_if_missing",
-      "sha256": "d20052823d549dc7c249684ca6bbb517982cd23b4aad67e0db37915469d54238",
-      "size_bytes": 26500
+      "sha256": "bfec236dea05345909cc8594698e503cde0a8bac7d0a5e80528d943029779fbc",
+      "size_bytes": 29102
     },
     {
       "path": "lefthook.yml",
       "target_name": "lefthook.yml",
       "merge_strategy": "copy_if_missing",
-      "sha256": "06243e7457de5dcb29b0f0f144dc1dec2d96bf8c12f704b4bc557a3d0a09e3cc",
-      "size_bytes": 26203
+      "sha256": "c8df60f415f736d6e0790bb9895143f678d6737f4489a8ba5bb31f660fbe657d",
+      "size_bytes": 29203
     },
     {
       "path": "scripts/actualizar-grafos-graphify.sh",
@@ -1373,22 +1380,22 @@
       "path": "scripts/audit-edge.sh.example",
       "target_name": "scripts/audit-edge.sh",
       "merge_strategy": "copy_if_missing",
-      "sha256": "b70fa714c40aea44f737baa4f687d6ffdd21682fc040ead551ca7f8c823b4de3",
-      "size_bytes": 8589
+      "sha256": "7b764d230a2fbf9f1ab0d6944f9a421b9d65a36445ae5dc29db94462d6eeaa0f",
+      "size_bytes": 9079
     },
     {
       "path": "scripts/auditar-infra.sh",
       "target_name": "scripts/auditar-infra.sh",
       "merge_strategy": "overwrite_executable",
-      "sha256": "f519e96865f2c155cdfdfc3104c5bf11317791c430fad9a83fef929bd693e719",
-      "size_bytes": 12191
+      "sha256": "a6ec88536e327b8d3be4f11f97f36a8ce1099726fc58492a0f3b77cd7c621229",
+      "size_bytes": 12317
     },
     {
       "path": "scripts/auditar-pagespeed.sh",
       "target_name": "scripts/auditar-pagespeed.sh",
       "merge_strategy": "overwrite_executable",
-      "sha256": "ae64fffdec8fc11eb35346b79b6d1a57c5b7a0218a33a18db7558da9153a85c0",
-      "size_bytes": 1345
+      "sha256": "35c142625d55d4a44ed508b7c9931da158983c910057606a12cdebc3131ed8c0",
+      "size_bytes": 1452
     },
     {
       "path": "scripts/generar-sbom-cyclonedx.sh",
@@ -1401,8 +1408,8 @@
       "path": "scripts/limpieza.sh",
       "target_name": "scripts/limpieza.sh",
       "merge_strategy": "overwrite_executable",
-      "sha256": "ec832589df867692a287b3e33f6dd346148c133c70439aa6ffb9e0d36d294498",
-      "size_bytes": 18809
+      "sha256": "39f4a272860dfca1f246355b0cab8e6623a1e95982c76dbc5289cdba24289e67",
+      "size_bytes": 21446
     },
     {
       "path": "scripts/verificar-secretos.sh",
@@ -1494,15 +1501,15 @@
       "path": ".agents/scripts/_api_parity_frameworks.py",
       "target_name": ".agents/scripts/_api_parity_frameworks.py",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "5a3a57873014d4e30ab650c1250114ca887fcac0ebd5fcfc11c7070231920982",
-      "size_bytes": 53227
+      "sha256": "2a8794b23501b451d7146be808a7767a310810898ee766878899685a44a61535",
+      "size_bytes": 55906
     },
     {
       "path": ".agents/scripts/_api_parity_web_frameworks.py",
       "target_name": ".agents/scripts/_api_parity_web_frameworks.py",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "34b0114337b1db397075cd53bb499b8f30b7c97bf66e0ea7e52a3284e3df5d55",
-      "size_bytes": 28011
+      "sha256": "42975f50d65ea26a011c8624c8643b79d49d1607c6ce8d68e646bf6052dcb2d8",
+      "size_bytes": 29962
     },
     {
       "path": ".agents/scripts/_budgets.py",
@@ -1543,8 +1550,8 @@
       "path": ".agents/scripts/_docs_invariants_counts.py",
       "target_name": ".agents/scripts/_docs_invariants_counts.py",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "ed5114ccddb0f349bb18a72dff3caeba8fe6665ca3711533228cc3528d5aacae",
-      "size_bytes": 23559
+      "sha256": "c957506eacf29a1d57cd3a2b6ff9ac4c3a9069a760590b29730fba4cbce03048",
+      "size_bytes": 25410
     },
     {
       "path": ".agents/scripts/audit_pagespeed_insights.py",
@@ -1564,8 +1571,8 @@
       "path": ".agents/scripts/certify_task_completion.sh",
       "target_name": ".agents/scripts/certify_task_completion.sh",
       "merge_strategy": "overwrite_executable",
-      "sha256": "f9a517c83135e21f64cdd65e91303d474e5eb5af3e514f16f6d9bbbb186199ca",
-      "size_bytes": 44604
+      "sha256": "6b1336048ddcfa7806c6bd5c883970b0edc3f63a393d4a7f97d4a972ea36acd0",
+      "size_bytes": 44786
     },
     {
       "path": ".agents/scripts/checkpoint_ctl.py",
@@ -1585,8 +1592,8 @@
       "path": ".agents/scripts/generate_pr_verdict.py",
       "target_name": ".agents/scripts/generate_pr_verdict.py",
       "merge_strategy": "overwrite_executable",
-      "sha256": "8a4ce4bc0cb8dc7dd5f8527f813b1b7285cbea2ffb97b50ede850571cb7182ad",
-      "size_bytes": 33779
+      "sha256": "e4d34d057a0d9ebfaed6f4202c8bc71417baba4de4595895817b6bcbbf65d00c",
+      "size_bytes": 33795
     },
     {
       "path": ".agents/scripts/inspect_blast_radius.py",
@@ -1613,8 +1620,8 @@
       "path": ".agents/scripts/lint_workflows.py",
       "target_name": ".agents/scripts/lint_workflows.py",
       "merge_strategy": "overwrite_executable",
-      "sha256": "7df6ff2d1e3b943a87f6bb1b23e3e6f449efba1886fc868793bce5cd8eb72b3b",
-      "size_bytes": 14350
+      "sha256": "ceffdcacd73cf0d2af614c9ceb22a019c4697e7bc5dfdc5b5e28a738534cb3f6",
+      "size_bytes": 16084
     },
     {
       "path": ".agents/scripts/normalize_kcov_cobertura.py",
@@ -1662,22 +1669,22 @@
       "path": ".agents/scripts/verify_alembic_orm_parity.py",
       "target_name": ".agents/scripts/verify_alembic_orm_parity.py",
       "merge_strategy": "overwrite_executable",
-      "sha256": "d1e0bd790d5512edb8da71e19befda21a11097773e62be92af716d8f0d3a9cc1",
-      "size_bytes": 37846
+      "sha256": "2ac15c54c995cc986ac45939c1eac9db3919d3c97bc7a0e46ead6b4b55915694",
+      "size_bytes": 45322
     },
     {
       "path": ".agents/scripts/verify_diff_coverage.py",
       "target_name": ".agents/scripts/verify_diff_coverage.py",
       "merge_strategy": "overwrite_executable",
-      "sha256": "35f2a4d2c2c093a06ae3f7f62236885e39ac20ee9dd8c6204c8eba5a7783b2ae",
-      "size_bytes": 66291
+      "sha256": "54b5b47d2b98dfb565a57706d5e017572262f123483e1a71e993c36dce5af7fc",
+      "size_bytes": 66926
     },
     {
       "path": ".agents/scripts/verify_docs_invariants.py",
       "target_name": ".agents/scripts/verify_docs_invariants.py",
       "merge_strategy": "overwrite_executable",
-      "sha256": "c6271bea93bfde01214bff1aea13acfe78b51ac9d40eccb86ba2b3ec41d7a98f",
-      "size_bytes": 8343
+      "sha256": "5f35b870995371a3539bf587dfae300ed5792c43c0f7a4a3c5c58e4adeb9bc8e",
+      "size_bytes": 8535
     },
     {
       "path": ".agents/scripts/verify_json_no_duplicate_keys.py",
@@ -1690,8 +1697,8 @@
       "path": ".agents/scripts/verify_no_orphan_api_endpoints.py",
       "target_name": ".agents/scripts/verify_no_orphan_api_endpoints.py",
       "merge_strategy": "overwrite_executable",
-      "sha256": "dc3a7a8938af328791a03533a8ab1f05abd330b9b48e20dfd8053e595296a765",
-      "size_bytes": 58856
+      "sha256": "695035c2da805a3fa238276db540b9061d374ba45c78055f647c869739de161d",
+      "size_bytes": 59829
     },
     {
       "path": ".agents/scripts/verify_roadmap_consistency.py",
@@ -1704,8 +1711,8 @@
       "path": ".agents/scripts/verify_spec_conformance.py",
       "target_name": ".agents/scripts/verify_spec_conformance.py",
       "merge_strategy": "overwrite_executable",
-      "sha256": "496c6f1413b8f30620462f0eb7a9f909ae3924d91f037b4203747ca07cc4a279",
-      "size_bytes": 21351
+      "sha256": "800ba8b722b2fef17260d100443f8feda94dd7fb09c55562b5560b32dae8c48b",
+      "size_bytes": 24167
     },
     {
       "path": ".agents/scripts/verify_topological_health.py",
@@ -1725,8 +1732,8 @@
       "path": ".agents/skills/docker-trivy-keydb-hardening/SKILL.md",
       "target_name": ".agents/skills/docker-trivy-keydb-hardening/SKILL.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "8d17fcd787ce0bcb421aade0b71770d061b80416456ac2ea8213540edfc840aa",
-      "size_bytes": 7281
+      "sha256": "87321a7dd0b1ffe598e31c27bde1eadbc0ef1930e4f71aedfc263d07bcd4d1d3",
+      "size_bytes": 7861
     },
     {
       "path": ".agents/skills/graphify-ast-navigator/SKILL.md",
@@ -1753,22 +1760,22 @@
       "path": ".agents/skills/qa-11x-architect/references/02-security-disa-owasp-22.md",
       "target_name": ".agents/skills/qa-11x-architect/references/02-security-disa-owasp-22.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "4043aaaa367a22fe338174c29a3696237f17306d6dcd8889111d8cd5aee2a7c0",
-      "size_bytes": 19852
+      "sha256": "c00124b71f62ad4c734f333b7cf52b720d997a1e05fb3ef5c087c7068060b845",
+      "size_bytes": 22085
     },
     {
       "path": ".agents/skills/qa-11x-architect/references/03-stack-python-fastapi.md",
       "target_name": ".agents/skills/qa-11x-architect/references/03-stack-python-fastapi.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "bb57f667875c602b9629382348196a2a0c7ee63329cccd1644b975f18ab7c4ab",
-      "size_bytes": 24759
+      "sha256": "d140e0eef93ee78f0b84434ddad6b060bea1365b806e57cecb6d253a0d7a3af6",
+      "size_bytes": 24789
     },
     {
       "path": ".agents/skills/qa-11x-architect/references/04-stack-node-vue-react.md",
       "target_name": ".agents/skills/qa-11x-architect/references/04-stack-node-vue-react.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "8ebaca7c32ba5dccf41900179334a5676377670983b1c497c6d18c2125fcb585",
-      "size_bytes": 24608
+      "sha256": "a8e54ccfe48d87df54197ead6bed9734dbd61714b863359c6bd2a22ca655bcad",
+      "size_bytes": 24867
     },
     {
       "path": ".agents/skills/qa-11x-architect/references/05-stack-bash-devops.md",
@@ -1781,8 +1788,8 @@
       "path": ".agents/skills/qa-11x-architect/references/06-stack-php.md",
       "target_name": ".agents/skills/qa-11x-architect/references/06-stack-php.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "34c42e9bdcb297ecfe8763439579e4bdbf5f967a36e23db9da644703c2188824",
-      "size_bytes": 13489
+      "sha256": "d46ad8317dc6ab2b7f1586e4a0a313b19940ccfb1b0ce5dff252e2f01b8b2dc9",
+      "size_bytes": 13493
     },
     {
       "path": ".agents/skills/qa-11x-architect/references/07-mcp-agentic-security-governance.md",
@@ -1816,8 +1823,8 @@
       "path": ".agents/skills/qa-11x-architect/references/11-stack-dotnet.md",
       "target_name": ".agents/skills/qa-11x-architect/references/11-stack-dotnet.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "f8f0149e04febba8e3dc1fc56916da7a270a72e59f9fe467433228f2842f9541",
-      "size_bytes": 3398
+      "sha256": "9cbe72faee1bc3395771b633a6b28dad153dc3d5a5f89bb60fd7854520a82d29",
+      "size_bytes": 3529
     },
     {
       "path": ".agents/skills/qa-11x-architect/references/12-stack-java.md",
@@ -1851,22 +1858,22 @@
       "path": ".agents/skills/qa-11x-devsecops-hardener/SKILL.md",
       "target_name": ".agents/skills/qa-11x-devsecops-hardener/SKILL.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "0b34d37e9fb07e728a49af0f22086ec6f480908db93563dec030069143a03d29",
-      "size_bytes": 15532
+      "sha256": "6f725363c4263e8adc46939cca43223acd7d5dd6a9a2bf491fea967215c3fb83",
+      "size_bytes": 16342
     },
     {
       "path": ".agents/skills/qa-11x-devsecops-hardener/references/stig_rls_vault.md",
       "target_name": ".agents/skills/qa-11x-devsecops-hardener/references/stig_rls_vault.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "a48679fe1121b71477e76a708a82039bba9fb203a4f255598a73f4442c2593a0",
-      "size_bytes": 15013
+      "sha256": "dab3da842fd109eb87cfc3f6ca845f8f35bcfe8c5ef1679800dfacb42c6c9aa5",
+      "size_bytes": 15500
     },
     {
       "path": ".agents/skills/qa-11x-docker-certifier/SKILL.md",
       "target_name": ".agents/skills/qa-11x-docker-certifier/SKILL.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "7ef57cda4ac31673ac2ca0afd295681c12abed79b0b0f871bf1bb47acd21d50e",
-      "size_bytes": 17695
+      "sha256": "6704edd2e3a4ced61690c66ed6a92be3043f5e6930656e6d769249c7593c40c2",
+      "size_bytes": 17976
     },
     {
       "path": ".agents/skills/qa-11x-llm-evaluator/SKILL.md",
@@ -1900,8 +1907,8 @@
       "path": ".agents/skills/qa-11x-spec-driven/SKILL.md",
       "target_name": ".agents/skills/qa-11x-spec-driven/SKILL.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "985bc1e5f5e1ef256241bd82946b2cb21c7d6216346c9584e169cb5f8a150518",
-      "size_bytes": 8416
+      "sha256": "b8332c08642ce30258ee121439e97c999daa284355dfaabe908318eac25fc45a",
+      "size_bytes": 8532
     },
     {
       "path": ".agents/skills/qa-11x-spec-driven/references/spec-template-and-matrix.md",
@@ -1921,8 +1928,8 @@
       "path": ".agents/skills/qa-11x-vibe-rescue/SKILL.md",
       "target_name": ".agents/skills/qa-11x-vibe-rescue/SKILL.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "a70f66a401d2ff988df034b365cefb74590724c6be02d591beeac10b38e23b4f",
-      "size_bytes": 9844
+      "sha256": "1a5e301264fbe60e4030a0571516f7b657bd81d680229abb03c6f0ede1b8ca50",
+      "size_bytes": 9861
     },
     {
       "path": ".agents/skills/refactoring-ui/SKILL.md",
@@ -1998,14 +2005,14 @@
       "path": ".agents/skills/tactical-patterns-11x/SKILL.md",
       "target_name": ".agents/skills/tactical-patterns-11x/SKILL.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "64cfed573d909320a21fcecd211f39b3fb5152b90e3a7a03509cead9128cdcbc",
-      "size_bytes": 2275
+      "sha256": "7d1dff5efca4232d591780ffdf682e209cda1ca90c553110e8f11ecd44a92e9e",
+      "size_bytes": 2288
     },
     {
       "path": "AGENTS.md",
       "target_name": "AGENTS.md",
       "merge_strategy": "surgical_merge",
-      "sha256": "93ee4ec13dc5901d721b657f1910b254aefbd0ae714ab8d1293214b9c542e433",
+      "sha256": "af7dce5ab2e331e07f872b369157ffb2f87a6577ef66e54662868e15e6bfe280",
       "size_bytes": 8109
     },
     {
@@ -2054,22 +2061,22 @@
       "path": "catalogs/skillsllm-manifest.json",
       "target_name": "catalogs/skillsllm-manifest.json",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "6a3fc7ee12e0763a87b193a81a27f60d2fa4bafe9eb8991b9a0df15918d2382a",
+      "sha256": "41eff39fc1988725ad42da8e1a73bd8544eb2cc25a9ff64cf1ddf36d79a69179",
       "size_bytes": 12976
     },
     {
       "path": "llms.txt",
       "target_name": "llms.txt",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "b8aaa4f1a0151363fb826a0870b6f3fd9a8613ba2c4240d24ba3013e18767cce",
+      "sha256": "df7b1a5669632b3e60f4baddffeb2851efa5f2641a9ef0f1f2828b72c51b89ad",
       "size_bytes": 21758
     },
     {
       "path": "scripts/install-skill.sh",
       "target_name": "scripts/install-skill.sh",
       "merge_strategy": "overwrite_executable",
-      "sha256": "a5c7449c4c5452cc5ecac267d59e98515f36336809f59e3912db32949adaa13f",
-      "size_bytes": 39864
+      "sha256": "cde184333e63fd127ddf88206e9ae0b2066396b80b24192f786f59c8a8cb6fe9",
+      "size_bytes": 39920
     }
   ]
 }

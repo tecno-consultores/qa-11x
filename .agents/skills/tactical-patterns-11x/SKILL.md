@@ -21,9 +21,9 @@ description: >-
 - External APIs/3P/HW -> **Port & Adapter** (`Protocol`/`interface`) *only* at external edges (`respx`, `nock`, `MockHandler`) under `--network none`.
 - **FORBIDDEN:** Fake `Repository`/DB/audit mocks in integration/Anti-Silo (`MockDbSession` & `call_args`-asserted `write_audit_log` `AsyncMock` ONLY in `.unit.*`).
 
-## 3. Consistency, Security & Multi-Tenancy (STIG V6R5 / OWASP v4.2)
+## 3. Consistency, Security & Multi-Tenancy (STIG V6R5 / OWASP ASVS 5.0)
 - DB write + side effect -> **Transactional Outbox** in same PG tx (no dual-write).
-- HTTP mutations (`POST`/`PUT`/`PATCH`/`DELETE`) -> **Atomic Idempotency** locking `(tenant_id, idempotency_key)` + SHA-256 (`409` on mismatch).
+- HTTP mutations (`POST`/`PUT`/`PATCH`/`DELETE`) -> **Atomic Idempotency** locking `(tenant_id, user_id, idempotency_key)` + SHA-256 (`409` on mismatch).
 - PG17 RLS -> **Scoped Unit of Work** (`SET LOCAL app.current_tenant_id` via `after_begin`).
 - WS/PubSub (`SEC-WS-PUBSUB-01`) -> `ws:{tenant_id}:events`, `ws.receive()` watcher, `await pubsub.aclose()` in `finally:`.
 - Synthetic secrets (`QA-SECRET-CONV-01`) -> prefix `fake-*`, `dummy-*`, `mock-*`, `placeholder-*`.

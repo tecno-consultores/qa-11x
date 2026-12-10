@@ -75,6 +75,7 @@ export interface FlightRecorderResult {
 
 export interface FlightRecorderDeps {
   readonly execFileFn?: typeof execFile;
+  readonly forceDockerInvocation?: boolean;
   readonly execFileSyncFn?: typeof execFileSync;
   readonly preferPythonCtl?: boolean;
   readonly expectedScriptSha256?: string;
@@ -876,7 +877,7 @@ function buildPythonInvocation(input: PythonInvocationInput): {
   readonly cwd: string;
 } {
   const { ctx, scriptPath, action, args, deps } = input;
-  if (deps.execFileFn) {
+  if (deps.execFileFn && !deps.forceDockerInvocation) {
     return {
       file: 'python3',
       cliArgs: buildPythonCliArgs(ctx.realRoot, scriptPath, action, args),

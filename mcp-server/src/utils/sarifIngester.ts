@@ -24,7 +24,21 @@ export interface ExternalSarifIngestSummary {
 
 interface SarifRuleInfo {
   readonly securitySeverity?: number;
+  readonly severityLabel?: SecurityFinding['severity'];
+  readonly defaultLevel?: string;
   readonly helpText?: string;
+}
+
+const VALID_SEVERITY_LABELS: Readonly<Record<string, SecurityFinding['severity']>> = {
+  CRITICAL: 'CRITICAL',
+  HIGH: 'HIGH',
+  MEDIUM: 'MEDIUM',
+  LOW: 'LOW',
+};
+
+function parseSeverityLabel(raw: unknown): SecurityFinding['severity'] | undefined {
+  if (typeof raw !== 'string') return undefined;
+  return VALID_SEVERITY_LABELS[raw.trim().toUpperCase()];
 }
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
@@ -50,7 +64,7 @@ function mapCvssSeverity(score: number): SecurityFinding['severity'] {
 }
 
 function mapSarifLevel(level: unknown): SecurityFinding['severity'] {
-  const norm = typeof level === 'string' ? level.toLowerCase() : '';
+  const norm = typeof level === 'string' && level.trim().length > 0 ? level.trim().toLowerCase() : 'warning';
   if (norm === 'error') return 'HIGH';
   if (norm === 'warning') return 'MEDIUM';
   return 'LOW';
@@ -127,8 +141,11 @@ function buildRuleInfoMap(runObj: Record<string, unknown>): Map<string, SarifRul
       continue;
     }
     const props = isPlainRecord(entry.properties) ? entry.properties : null;
+    const defaultCfg = isPlainRecord(entry.defaultConfiguration) ? entry.defaultConfiguration : null;
     map.set(entry.id, {
       securitySeverity: parseFiniteFloat(props?.['security-severity']),
+      severityLabel: parseSeverityLabel(props?.severity),
+      defaultLevel: typeof defaultCfg?.level === 'string' ? defaultCfg.level : undefined,
       helpText: resolveRuleHelpText(entry),
     });
   }
@@ -158,7 +175,27 @@ function resolveResultSeverity(
 ): SecurityFinding['severity'] {
   const props = isPlainRecord(rawItem.properties) ? rawItem.properties : null;
   const cvss = parseFiniteFloat(props?.['security-severity']) ?? meta?.securitySeverity;
-  return cvss !== undefined ? mapCvssSeverity(cvss) : mapSarifLevel(rawItem.level);
+  if (cvss !== undefined) return mapCvssSeverity(cvss);
+  const explicitLabel = parseSeverityLabel(props?.severity) ?? meta?.severityLabel;
+  if (explicitLabel !== undefined) return explicitLabel;
+  const effectiveLevel =
+    typeof rawItem.level === 'string' && rawItem.level.trim().length > 0
+      ? rawItem.level
+      : meta?.defaultLevel;
+  return mapSarifLevel(effectiveLevel);
+}
+
+function isNonFailureSarifKind(rawKind: unknown): boolean {
+  return typeof rawKind === 'string' && rawKind.trim().length > 0 && rawKind.trim().toLowerCase() !== 'fail';
+}
+
+function hasActiveSarifSuppression(rawSuppressions: unknown): boolean {
+  if (!Array.isArray(rawSuppressions) || rawSuppressions.length === 0) return false;
+  return rawSuppressions.some((entry) => {
+    if (!isPlainRecord(entry)) return false;
+    const status = typeof entry.status === 'string' ? entry.status.trim().toLowerCase() : 'accepted';
+    return status !== 'rejected';
+  });
 }
 
 function resolveResultMessage(
@@ -179,7 +216,12 @@ function convertResultItem(
   ruleMap: Map<string, SarifRuleInfo>,
   rawItem: unknown
 ): SecurityFinding | null {
-  if (!isPlainRecord(rawItem) || rawItem.baselineState === 'absent') {
+  if (
+    !isPlainRecord(rawItem) ||
+    rawItem.baselineState === 'absent' ||
+    isNonFailureSarifKind(rawItem.kind) ||
+    hasActiveSarifSuppression(rawItem.suppressions)
+  ) {
     return null;
   }
   const rawRuleId =

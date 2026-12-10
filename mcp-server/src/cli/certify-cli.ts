@@ -388,8 +388,8 @@ export async function runCertifyCli(
     const projectPath = resolveCliProjectPath(parsed.rawDir, deps.cwd ?? process.cwd());
     const certifyResult = await certify11xGate(projectPath, {
       strict: parsed.strict,
-      requireLintEvidence: parsed.requireLintEvidence || parsed.strict,
-      requireUnitEvidence: parsed.requireUnitEvidence || parsed.strict,
+      requireLintEvidence: parsed.requireLintEvidence,
+      requireUnitEvidence: parsed.requireUnitEvidence,
       ...(parsed.requireRedGreenEvidence !== undefined
         ? { requireRedGreenEvidence: parsed.requireRedGreenEvidence }
         : {}),

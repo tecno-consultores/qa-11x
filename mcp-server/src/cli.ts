@@ -37,6 +37,7 @@ import { GitHubFetcher, MCP_SERVER_VERSION, resolveSafeHomeDir } from './service
 import {
   extractValidatedLangFlag,
   isSameResolvedDir,
+  normalizeEnvLangInput,
   normalizeFlagSuggestionToken,
   suggestClosestToken,
   type CliCommandOutput,
@@ -776,7 +777,8 @@ function buildFinalParsedArgs(
   state: MutableParseState,
   cwd: string
 ): ParsedCliArgs {
-  const rawLangInput = state.rawLang ?? process.env.QA_OUTPUT_LANG;
+  const normalizedEnvLang = normalizeEnvLangInput(process.env.QA_OUTPUT_LANG);
+  const rawLangInput = state.rawLang ?? normalizedEnvLang;
   if (
     command === CMD_RECONCILE_AGENTS &&
     state.scanWorkspaces !== undefined &&

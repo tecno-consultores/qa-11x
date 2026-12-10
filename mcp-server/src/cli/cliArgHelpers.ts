@@ -162,6 +162,26 @@ function parseLocaleLang(raw: string | undefined): ResolvedCliLang | undefined {
   return undefined;
 }
 
+/**
+ * Normalizes `QA_OUTPUT_LANG` / POSIX locale env values into `'auto' | 'es' | 'en' | undefined`.
+ * Blank values and POSIX `C` / `POSIX` locales return `undefined` instead of crashing CLI parsers.
+ */
+export function normalizeEnvLangInput(
+  raw: string | undefined
+): CliLangFlagValue | undefined {
+  if (!raw) {
+    return undefined;
+  }
+  const normalized = raw.trim().toLowerCase();
+  if (normalized.length === 0 || normalized === 'undefined') {
+    return undefined;
+  }
+  if (normalized === 'auto') {
+    return 'auto';
+  }
+  return parseLocaleLang(normalized);
+}
+
 function resolveEffectiveLangFromEnv(
   explicitLang: CliLangFlagValue | undefined,
   env: NodeJS.ProcessEnv,
@@ -370,6 +390,8 @@ export function formatUnknownOptionError(
   const hint = suggestion ? ` ¿Quisiste decir '${suggestion}'?` : '';
   return `Opción desconocida en ${subcommand}: '${token}'.${hint} Ejecuta con --help para ver las opciones válidas.`;
 }
+
+export { parseJsonOrJsonc } from '../utils/jsoncParser.js';
 
 export function formatCliJson(payload: unknown): string {
   return redactPiiAndSecrets(JSON.stringify(payload, null, 2));

@@ -8,6 +8,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import re
 import unicodedata
 from collections.abc import Mapping, Sequence
@@ -44,17 +45,24 @@ _REDACTION_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     ),
     (
         re.compile(
-            r"(?:sk-[A-Za-z0-9_-]{12,}|AIza[0-9A-Za-z_-]{16,}|"
-            r"ghp_[A-Za-z0-9]{16,}|glpat-[A-Za-z0-9_-]{16,}|AKIA[0-9A-Z]{16})"
+            r"(?:sk-(?:proj-|ant-|live-|test-)?[A-Za-z0-9_-]{12,}|"
+            r"(?:sk|rk)_live_[A-Za-z0-9_-]{12,}|"
+            r"AIza[0-9A-Za-z_-]{16,}|"
+            r"(?:ghp|gho|ghu|ghs|ghr|npm)_[A-Za-z0-9]{16,}|"
+            r"github_pat_[A-Za-z0-9_]{20,}|"
+            r"glpat-[A-Za-z0-9_-]{16,}|"
+            r"(?:AKIA|ASIA)[0-9A-Z]{16}|"
+            r"xox[baprs]-[A-Za-z0-9-]{10,})"
         ),
         "[REDACTED_SECRET]",
     ),
     (
         re.compile(
-            r"(?i)\b(api_key|apikey|secret|password|passwd|token)\s*([=:])\s*"
-            r"['\"]?[^\s'\",;]+['\"]?"
+            r"(?i)([A-Za-z0-9_]*(?:api_key|apikey|secret|password|passwd|token"
+            r"|authorization|private_key)[\"']?\s*[=:]\s*)"
+            r"(?:\"[^\"\r\n]*\"|'[^'\r\n]*'|[^\s'\",;}\]]+)"
         ),
-        r"\1\2[REDACTED_SECRET]",
+        r"\1[REDACTED_SECRET]",
     ),
     (
         re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"),
@@ -119,6 +127,78 @@ def normalize_input_hash(raw_input: str) -> str:
     return hashlib.sha256(normalized.encode("utf-8")).hexdigest()
 
 
+def _normalize_step_status(raw: Any, *, is_error: bool = False) -> str:
+    if is_error:
+        return "error"
+    if raw is False:
+        return "failed"
+    st_low = str(raw or "passed").strip().lower()
+    if st_low in {"failed", "false"}:
+        return "failed"
+    return "error" if st_low == "error" else "passed"
+
+
+_SENSITIVE_DICT_KEY_RE = re.compile(
+    r"(?i)(?:api_?key|secret|pass(?:word|wd)?|token|authorization|cookie|private_?key)"
+)
+
+
+def _sanitize_scalar(value: Any, *, redact: bool) -> Any:
+    if redact and value is not None and not isinstance(value, bool):
+        return "[REDACTED_SECRET]"
+    return sanitize_trace_text(value) if isinstance(value, str) else value
+
+
+def _sanitize_nested_value(value: Any, *, redact_scalars: bool = False) -> Any:
+    if isinstance(value, Mapping):
+        return {
+            sanitize_trace_text(str(k)): _sanitize_nested_value(
+                v,
+                redact_scalars=redact_scalars
+                or bool(_SENSITIVE_DICT_KEY_RE.search(str(k))),
+            )
+            for k, v in value.items()
+        }
+    if isinstance(value, list | tuple):
+        return [
+            _sanitize_nested_value(item, redact_scalars=redact_scalars)
+            for item in value
+        ]
+    return _sanitize_scalar(value, redact=redact_scalars)
+
+
+def _is_failed_nested_entry(entry: Mapping[str, Any]) -> bool:
+    if entry.get("is_error") is True or entry.get("status") is False:
+        return True
+    st = str(entry.get("status", "")).strip().lower()
+    return st in {"failed", "error"}
+
+
+def _has_failed_nested_step(record: Mapping[str, Any]) -> bool:
+    for key in ("steps", "tasks_output", "messages", "chat_history", "tool_calls"):
+        entries = _as_mapping_list(record.get(key))
+        if any(_is_failed_nested_entry(item) for item in entries):
+            return True
+    return False
+
+
+def _score_is_degraded(record: Mapping[str, Any], default_threshold: float) -> bool:
+    score = record.get("score")
+    if not isinstance(score, int | float) or isinstance(score, bool):
+        return False
+    raw_threshold = record.get("threshold")
+    threshold = (
+        float(raw_threshold)
+        if isinstance(raw_threshold, int | float)
+        and not isinstance(raw_threshold, bool)
+        else default_threshold
+    )
+    score_f = float(score)
+    if math.isnan(score_f) or math.isnan(threshold):
+        return True
+    return score_f < threshold
+
+
 def is_failed_or_degraded_trace(
     record: Mapping[str, Any],
     default_threshold: float = 0.90,
@@ -129,17 +209,9 @@ def is_failed_or_degraded_trace(
     status = str(record.get("status", "")).strip().lower()
     if status in {"failed", "error"}:
         return True
-    score = record.get("score")
-    if isinstance(score, int | float) and not isinstance(score, bool):
-        raw_threshold = record.get("threshold")
-        threshold = (
-            float(raw_threshold)
-            if isinstance(raw_threshold, int | float)
-            and not isinstance(raw_threshold, bool)
-            else default_threshold
-        )
-        return float(score) < threshold
-    return False
+    if _score_is_degraded(record, default_threshold):
+        return True
+    return _has_failed_nested_step(record)
 
 
 def _sanitize_domain(raw_domain: Any) -> str:
@@ -155,18 +227,35 @@ def _first_non_empty(candidates: Sequence[Any], fallback: str = "") -> str:
     return fallback
 
 
+def _extract_context_item_text(item: Any) -> str:
+    if isinstance(item, Mapping):
+        return _first_non_empty(
+            (item.get("page_content"), item.get("text"), item.get("content"))
+        )
+    return str(item).strip()
+
+
+def _extract_raw_context(record: Mapping[str, Any]) -> Any:
+    for key in ("retrieval_context", "retrievalContext", "context", "documents"):
+        val = record.get(key)
+        if val:
+            return val
+    return []
+
+
+def _collect_context_sequence(raw_ctx: Sequence[Any]) -> list[str]:
+    texts = (_extract_context_item_text(entry) for entry in raw_ctx)
+    return [sanitize_trace_text(text) for text in texts if text]
+
+
 def _extract_context_list(record: Mapping[str, Any]) -> tuple[str, ...]:
-    raw_ctx = record.get("retrieval_context") or record.get("context") or []
+    raw_ctx = _extract_raw_context(record)
     items: list[str] = []
     if isinstance(raw_ctx, str):
         if raw_ctx.strip():
             items.append(sanitize_trace_text(raw_ctx))
     elif isinstance(raw_ctx, Sequence):
-        items.extend(
-            sanitize_trace_text(str(item))
-            for item in raw_ctx
-            if str(item).strip()
-        )
+        items.extend(_collect_context_sequence(raw_ctx))
     items.extend(_extract_llamaindex_source_nodes(record))
     return tuple(items)
 
@@ -233,11 +322,30 @@ def _extract_tool_reply_index(
             continue
         raw_out = _first_non_empty((msg.get("content"), msg.get("output")))
         out = sanitize_trace_text(raw_out)
-        raw_st = msg.get("status") or ("error" if msg.get("is_error") else "passed")
-        st_low = str(raw_st).lower()
-        status = st_low if st_low in {"passed", "failed", "error"} else "passed"
+        status = _normalize_step_status(
+            msg.get("status"), is_error=bool(msg.get("is_error"))
+        )
         replies[call_id] = (out, status)
     return replies
+
+
+def _parse_tool_args(raw_args: Any) -> Any:
+    if isinstance(raw_args, str):
+        try:
+            return _sanitize_nested_value(json.loads(raw_args))
+        except ValueError:
+            return sanitize_trace_text(raw_args)
+    return _sanitize_nested_value(raw_args)
+
+
+def _resolve_call_status(
+    call: Mapping[str, Any], matched_status: str
+) -> str:
+    if call.get("is_error") is True or "status" in call:
+        return _normalize_step_status(
+            call.get("status"), is_error=bool(call.get("is_error"))
+        )
+    return matched_status
 
 
 def _parse_single_tool_call(
@@ -254,11 +362,11 @@ def _parse_single_tool_call(
     matched_out, matched_status = replies.get(call_id, ("", "passed"))
     step: dict[str, Any] = {
         "tool": sanitize_trace_text(tool_name),
-        "status": matched_status,
+        "status": _resolve_call_status(call, matched_status),
     }
     raw_args = call.get("args", call.get("arguments", fn_obj.get("arguments")))
     if raw_args is not None:
-        step["args"] = raw_args
+        step["args"] = _parse_tool_args(raw_args)
     out_text = sanitize_trace_text(_first_non_empty((call.get("output"), matched_out)))
     if out_text:
         step["output"] = out_text
@@ -288,7 +396,9 @@ def _extract_crewai_task_steps(task: Mapping[str, Any]) -> list[dict[str, Any]]:
     out = sanitize_trace_text(raw_out)
     step: dict[str, Any] = {
         "tool": f"crewai:{sanitize_trace_text(agent)}",
-        "status": str(task.get("status") or "passed").lower(),
+        "status": _normalize_step_status(
+            task.get("status"), is_error=bool(task.get("is_error"))
+        ),
     }
     if out:
         step["output"] = out
@@ -326,6 +436,18 @@ def _extract_steps_from_llamaindex(
     ]
 
 
+def _sanitize_canonical_step(step: Mapping[str, Any]) -> dict[str, Any]:
+    cleaned: dict[str, Any] = {}
+    for key, val in step.items():
+        if key == "status":
+            cleaned["status"] = _normalize_step_status(
+                val, is_error=bool(step.get("is_error"))
+            )
+        else:
+            cleaned[sanitize_trace_text(str(key))] = _sanitize_nested_value(val)
+    return cleaned
+
+
 def extract_agent_trajectory_steps(record: Mapping[str, Any]) -> list[dict[str, Any]]:
     """Normaliza trazas de agentes IA a pasos AgentTrajectoryStep."""
     fmt = detect_framework_trace_format(record)
@@ -347,7 +469,7 @@ def extract_agent_trajectory_steps(record: Mapping[str, Any]) -> list[dict[str, 
     handler = handlers.get(fmt)
     if handler is not None:
         return handler(record)
-    return [dict(s) for s in _as_mapping_list(record.get("steps"))]
+    return [_sanitize_canonical_step(s) for s in _as_mapping_list(record.get("steps"))]
 
 
 def _extract_messages_io(msgs: Sequence[Mapping[str, Any]]) -> tuple[str, str]:
@@ -532,7 +654,9 @@ def serialize_promptfoo_yaml(dataset: EvaluationDataset) -> str:
                 ),
                 "vars": {
                     "query": g.input,
-                    "context": g.retrieval_context or [],
+                    "context": "\n".join(
+                        str(item) for item in (g.retrieval_context or ())
+                    ),
                     "expected_output": g.expected_output or "",
                 },
                 "assert": [
@@ -544,7 +668,12 @@ def serialize_promptfoo_yaml(dataset: EvaluationDataset) -> str:
                 ],
             }
         )
-    doc = {"description": "QA-11X Golden Regression Tests", "tests": tests}
+    doc = {
+        "description": "QA-11X Golden Regression Tests",
+        "prompts": ["Contexto:\n{{context}}\nConsulta:\n{{query}}"],
+        "providers": ["openai:gpt-4.1-mini"],
+        "tests": tests,
+    }
     return str(yaml.safe_dump(doc, sort_keys=False, allow_unicode=True))
 
 
