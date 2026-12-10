@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0.0",
   "blueprint_version": "3.19.0",
-  "generated_at_utc": "2026-12-10T13:10:13Z",
+  "generated_at_utc": "2026-12-10T14:06:58Z",
   "repository": "tecno-consultores/qa-11x",
   "default_branch": "main",
   "raw_base_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main",
@@ -81,8 +81,8 @@
           "path": "ai-evals/tests/test_golden_from_traces.py",
           "target_name": "tests/test_golden_from_traces.py",
           "merge_strategy": "copy_if_missing",
-          "sha256": "2a2b58ff8857f437e395096d121fcc82ac0f135f3e87903f670a896ca7d9443d",
-          "size_bytes": 19614
+          "sha256": "bbd23164f04b15d9fc100c68e181954158d7d1b9019e875f1a5a8e16166b181f",
+          "size_bytes": 19670
         },
         {
           "path": "ai-evals/voice-realtime/test_voice_websocket_latency.py",

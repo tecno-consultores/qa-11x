@@ -237,7 +237,9 @@ def test_edge_cases_null_threshold_empty_envelope_and_empty_model_env() -> None:
     sanitized_item = golden_from_traces._extract_trace_fields(
         {
             "input": "check domain",
-            "domain": "qa/sk-secret1234567890123456 & ops@corp.local",
+            "domain": (
+                "qa/sk-secret1234567890123456 & ops@corp.local"  # qa-secret-fixture-ok
+            ),
         }
     )
     assert "secret1234" not in sanitized_item.domain

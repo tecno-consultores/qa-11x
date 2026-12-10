@@ -121,7 +121,7 @@ function seedMultiProjectWorkspace(wsRoot: string): void {
       'PORT=8000',
       'CORS_ORIGINS=http://localhost:5173',
       'DATABASE_URL=postgresql://admin:supersecret@db:5432/app',
-      'API_SECRET_KEY=sk-live-very-secret-123456',
+      'API_SECRET_KEY=sk-live-very-secret-123456', // qa-secret-fixture-ok
       'ENABLE_TELEMETRY=true',
       'UNUSED_API_FLAG=false',
       '',
