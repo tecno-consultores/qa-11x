@@ -165,18 +165,18 @@ docker compose -f docker-compose.qa.yml exec -T postgres sh -c 'until pg_isready
 
 ---
 
-## 10. Performance or Memory Warnings in Multi-Threaded KeyDB
+## 10. Performance, Memory, or ACL Auth Errors in Multi-Threaded KeyDB
 
 **Symptom:**
-KeyDB emits warnings such as `WARNING: Memory fragmentation ratio is high` or out-of-memory errors (`OOM command not allowed`).
+KeyDB emits warnings such as `WARNING: Memory fragmentation ratio is high`, out-of-memory errors (`OOM command not allowed`), or `WRONGPASS` / `NOAUTH` errors when connecting with the default user on hardened ACL profiles.
 
 **Why does this happen?**
-KeyDB uses a multi-threaded model (`server-threads 4`) by default. Running extreme stress suites with Locust/Artillery/k6 without setting an eviction policy (`maxmemory-policy`) can let temporary session memory saturate the ephemeral container.
+KeyDB uses a multi-threaded model (`server-threads 4`) by default. Running extreme stress suites with Locust/Artillery/k6 without setting an eviction policy (`maxmemory-policy`) can saturate container memory. Furthermore, hardened QA 11X profiles disable the legacy unauthenticated default account via ACL (`user default off`) and render a scoped service credential with `envsubst` into an ephemeral `tmpfs` ACL file (never baked into Git or container layers).
 
 **The Solution:**
-Verify that the `keydb` service in `docker-compose.qa.yml` declares safe memory limits:
+Verify that the `keydb` service in `docker-compose.qa.yml` declares safe memory limits and, when ACL enforcement is enabled, mounts the rendered `tmpfs` ACL file (`user default off` + explicit `user <svc> on >${KEYDB_PASSWORD} ~* +@all -@dangerous`) and passes `KEYDB_USER`/`KEYDB_PASSWORD` via environment:
 ```yaml
-    command: keydb-server --server-threads 2 --maxmemory 256mb --maxmemory-policy allkeys-lru --appendonly no --save ""
+    command: keydb-server --server-threads 2 --maxmemory 256mb --maxmemory-policy allkeys-lru --appendonly no --save "" --aclfile /run/keydb/users.acl
 ```
 
 ---

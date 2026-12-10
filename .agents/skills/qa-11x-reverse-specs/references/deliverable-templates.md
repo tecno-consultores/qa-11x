@@ -15,7 +15,7 @@ Required sections:
 
 ## 2. `<outputDir>/01-specs-<slug>.md` (One File Per Project)
 Required sections:
-1. **Functional Responsibilities, Stack Profile & API Docs Status:** Manifest files (`package.json`, `pyproject.toml`, `composer.json`, `*.csproj`/`*.sln`), role, stacks (incl. read-only `dotnet`), `api_docs.status` (`static_spec` | `runtime_swagger` | `none`), generated OpenAPI YAML link (if any), and business scope (`[INFERRED]` tagged if deduced).
+1. **Functional Responsibilities, Stack Profile & API Docs Status:** Manifest files (`package.json`, `pyproject.toml`, `composer.json`, `*.csproj`/`*.sln`, `pom.xml`/`build.gradle*`, `go.mod`, `pubspec.yaml`, `Cargo.toml`), role, stacks (incl. `dotnet`/`java`/`go`/`flutter`/`rust`), `api_docs.status` (`static_spec` | `runtime_swagger` | `none`), generated OpenAPI YAML link (if any), and business scope (`[INFERRED]` tagged if deduced).
 2. **Modular Architecture (`GRAPH_REPORT.md`):** AST communities (`communities[]`), top hub nodes (`top_hub_nodes[]`), and module boundaries.
 3. **API Endpoints Contract Table (for providers):** `Method | Path | Handler | Path/Query Params | Request DTO | Response DTO | Status | Functional Auth/Guards | Citation`. Never omit routes (including ASP.NET Core Controllers & Minimal APIs).
 4. **UI Views, Screens & Routes (for web/mobile/MAUI):** `Name | Kind | Consumed Endpoints | Citation` (including MAUI `*.xaml` screens paired with `.xaml.cs` code-behind).

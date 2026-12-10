@@ -24,10 +24,12 @@ This directory implements the portable, open agent-governance layout across Goog
 │   ├── ground_truth_fixtures_and_negative_invariants.md # Trimodal fixtures, 3-phase temporal lifecycle & negative invariants
 │   ├── active_task_and_planning_resilience.md        # Atomic Flight Recorder (.agents/.cache/session_checkpoint.json -> ACTIVE_TASK.md)
 │   └── git_closure_gate.md                           # QA-GIT-GATE-01 (certified local git commit; zero automatic git push)
+├── boundaries.json                                   # Declarative architectural layer & independence boundary contracts
 ├── schemas/                                          # JSON Schema Draft 2020-12 state & telemetry schemas
+│   ├── boundaries.schema.json                        # Formal JSON Schema for .agents/boundaries.json
 │   └── session_checkpoint.schema.json                # Strict 0600 schema for session_checkpoint.json (Flight Recorder)
 ├── skills/                                           # Domain playbooks & progressive-disclosure skills (13 modular skills)
-│   ├── qa-11x-architect/                             # Master orchestrator: 13 layers, 10 laws, 11 UAT Anti-Blindness rules & 10 references/
+│   ├── qa-11x-architect/                             # Master orchestrator: 13 layers, 10 laws, 11 UAT Anti-Blindness rules & 15 references/
 │   ├── qa-11x-docker-certifier/                      # Ephemeral Docker Rule Zero certification (>=95% coverage)
 │   ├── qa-11x-devsecops-hardener/                    # DISA ASD STIG V6R5 & OWASP ASVS 5.0 hardening (22 ref controls / 45 scanner rules)
 │   ├── qa-11x-systematic-debugging/                  # 4-phase deterministic root-cause debugging (Rule Zero + AST Blast Radius)
@@ -40,10 +42,12 @@ This directory implements the portable, open agent-governance layout across Goog
 │   ├── tactical-patterns-11x/                        # Ultra-compact JIT tactical patterns <= 2.5 KB (CC <= 5, max-params: 4, Port/Adapter, Outbox)
 │   ├── qa-11x-reverse-specs/                         # Zero-footprint multi-project reverse specs, HTTP/.env integration contracts & AST findings (no vuln audit)
 │   └── qa-11x-spec-driven/                           # SDD/EARS lifecycle: chat-to-spec authoring (REQ-NNN), spec-vs-code conformance & DRAFT as-built backfill
-└── scripts/                                          # Deterministic automation gates & utilities (33 files: 8 internal _*.py helpers + 25 CLI scripts)
+└── scripts/                                          # Deterministic automation gates & utilities (34 files: 9 internal _*.py helpers + 25 CLI scripts)
     ├── _budgets.py                                   # Single-source cognitive budgets (incl. 36 KB rules cap) & AST blast-radius thresholds
     ├── _common.py                                    # Shared CANONICAL_IGNORED_DIRS, SECRET_PATTERNS, private-leak guards, atomic writes & safe.directory
+    ├── _bash_lexer.py                                # Shared POSIX/Bash script lexer used by kcov normalization & diff coverage
     ├── _api_parity_frameworks.py                     # Framework-specific route extractors (FastAPI/Django/DRF/Next.js/SvelteKit/Laravel/Symfony/Angular)
+    ├── _api_parity_web_frameworks.py                 # Web framework route extractors (Flask/Fastify/NestJS/Koa/Hono/Nuxt 3-4 Nitro)
     ├── _docs_invariants_{config,counts,bilingual,catalogs}.py # Modular Spec 19, catalog, parity & leak-guard submodules for verify_docs_invariants.py
     ├── checkpoint_ctl.py                             # Atomic Flight Recorder controller (0600 JSON -> ACTIVE_TASK.md + live Git check)
     ├── verify_alembic_orm_parity.py                  # Strict ORM model vs. migration parity auditor (revision <= 32 chars)
@@ -111,7 +115,7 @@ This directory implements the portable, open agent-governance layout across Goog
 Versioning `.agents/` in Git is safe and recommended:
 - **Zero Secrets:** Contains only Markdown governance, JSON schemas, and deterministic Python/Bash gates—never tokens, passwords, or `.env` secrets.
 - **Reproducibility:** Ensures every contributor and CI run shares identical 11X quality thresholds (`>= 95%` coverage, `CC <= 5`, `0` Trivy HIGH/CRITICAL findings).
-- **Continuous Auditing:** All 30 Python governance scripts (`.agents/scripts/*.py` + `scripts/generar-manifiesto.py`) maintain 100% `ruff` (`CC <= 5`) and `mypy --strict` compliance, alongside `ShellCheck`/`shfmt` on Bash gates and `./scripts/verificar-secretos.sh`.
+- **Continuous Auditing:** All 33 Python governance scripts (`.agents/scripts/*.py` + `scripts/generar-manifiesto.py`) maintain 100% `ruff` (`CC <= 5`) and `mypy --strict` compliance, alongside `ShellCheck`/`shfmt` on Bash gates and `./scripts/verificar-secretos.sh`.
 
 ---
 

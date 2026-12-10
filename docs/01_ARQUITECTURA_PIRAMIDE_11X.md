@@ -75,5 +75,8 @@ flowchart TD
 
 * [Global English-First Entrypoint (`README.md`)](../README.md) · [Spanish Mirror (`README.es.md`)](../README.es.md)
 * [Master Resource Catalog (`RESOURCES.md`)](../RESOURCES.md)
+* [C4 Architecture Diagrams (`ARCHITECTURE_C4.md`)](ARCHITECTURE_C4.md)
+* [CI/CD Pipelines Blueprint (`ci-cd-pipelines.md`)](ci-cd-pipelines.md)
+* [QA 11X Philosophy (`qa-philosophy.md`)](qa-philosophy.md)
 * [AI Agent Governance (`05_ARQUITECTURA_Y_GOBERNANZA_AGENTES_IA.md`)](05_ARQUITECTURA_Y_GOBERNANZA_AGENTES_IA.md)
 * [Secure Development Guide (`04_GUIA_DESARROLLO_SEGURO_Y_MITIGACION_DE_VULNERABILIDADES.md`)](04_GUIA_DESARROLLO_SEGURO_Y_MITIGACION_DE_VULNERABILIDADES.md)

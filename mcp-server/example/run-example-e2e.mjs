@@ -520,7 +520,7 @@ async function verifyAllTwentyTools(client, ctx) {
   assert.ok(extractedDomain.includes('LoRaWAN Duty-Cycle Regional Budget'));
   logStep('Tool 9/20 reconcile_agents_governance: backup automático, poda global y extracción de regla de dominio');
 
-  // 10 & 11. run_ephemeral_qa + certify_11x_gate (bloqueo sin evidencia lint -> qa-lint + qa-unit -> aprobación 10/10)
+  // 10 & 11. run_ephemeral_qa + certify_11x_gate (bloqueo sin evidencia lint -> qa-lint + qa-unit -> aprobación 12/12 core checks)
   // Primero comprobamos Fast-Path DOCS_ONLY en un repo con cambio exclusivo en README.md
   fs.appendFileSync(path.join(docsOnlyDir, 'README.md'), '\n<!-- cambio documental -->\n', 'utf8');
   const docsFastPath = await callJsonTool(client, 'run_ephemeral_qa', {
@@ -556,7 +556,7 @@ async function verifyAllTwentyTools(client, ctx) {
   assert.equal(unitRun.coverage.detected, true);
   assert.ok(unitRun.coverage.percent >= 95, `Cobertura insuficiente: ${unitRun.coverage.percent}%`);
 
-  // Ahora certify_11x_gate debe aprobar 10/10 checks
+  // Ahora certify_11x_gate debe aprobar los 12/12 core checks (+ 13.º opt-in RED->GREEN)
   const gatePassed = await callJsonTool(client, 'certify_11x_gate', {
     project_path: projectDir,
     require_lint_evidence: true,
@@ -570,7 +570,7 @@ async function verifyAllTwentyTools(client, ctx) {
     assert.equal(checkVal, true, `Check '${checkName}' no pasó en certify_11x_gate`);
   }
   assert.equal(gatePassed.update_available.running_mcp_version, expectedVersion);
-  logStep(`Tools 10 & 11/20 run_ephemeral_qa + certify_11x_gate: DOCS_ONLY SKIPPED, cobertura ${unitRun.coverage.percent}% y Gate 10/10 PASSED`);
+  logStep(`Tools 10 & 11/20 run_ephemeral_qa + certify_11x_gate: DOCS_ONLY SKIPPED, cobertura ${unitRun.coverage.percent}% y Gate 12/12 PASSED`);
 
   // 12. propose_skill_evolution_pr (fallback offline determinista con matriz Dual-Consumer)
   const proposal = await callJsonTool(client, 'propose_skill_evolution_pr', {

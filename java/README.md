@@ -18,6 +18,7 @@ Enterprise QA-11X blueprint for **Java 21 (LTS) & Java 25 (LTS) / Spring Boot** 
 - `checkstyle.xml.example` & `pmd-ruleset.xml.example` — Enforces `CyclomaticComplexity <= 5`, `CognitiveComplexity <= 15`, `ParameterNumber <= 4`, and PMD security rules.
 - `gitignore.example` — Canonical `.gitignore` rules for Maven/Gradle outputs, coverage/SBOM artifacts, and the 13 `thin_repo_governance` `.agents/` entries.
 - `initdb/01-init-rls-role.sql.example` — Idempotent PostgreSQL 17 role provisioning for `app_runtime_user` (`NOBYPASSRLS`, `REVOKE ALL ON SCHEMA public FROM PUBLIC`).
+- `zap.yaml.example`, `test/api_test.feature` & `tests/load/smoke.k6.js` — OWASP ZAP Automation Framework DAST (`reports/zap-report.{html,json}`), Karate Labs BDD contract (`Idempotency-Key` UUIDv4), and declarative k6 SLO profiles (`smoke|load|stress`).
 - `limpieza.sh` — 3-level workspace cleanup preserving human coverage/mutation/BDD reports by default.
 
 ## Quick Start

@@ -228,7 +228,16 @@ fi
 read_json_string_field() {
   local key="$1"
   local file_path="$2"
-  sed -n "s/.*\"${key}\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p" "${file_path}" | head -n 1
+  if command -v jq >/dev/null 2>&1; then
+    jq -r --arg k "${key}" '.[$k] | if type == "string" then . else "" end' "${file_path}" 2>/dev/null || true
+    return 0
+  fi
+  local rel_path="${file_path#"${REPO_ROOT}"/}"
+  docker run --rm --network none --restart=no --cap-drop=ALL --security-opt=no-new-privileges:true \
+    -u "${CURRENT_UID}:${CURRENT_GID}" -e HOME=/tmp -e PYTHONDONTWRITEBYTECODE=1 \
+    -v "${REPO_ROOT}:/repo:ro" -w /repo "${PY_IMAGE_NAME}" \
+    python3 -c 'import json, sys; d = json.load(open(sys.argv[1], encoding="utf-8")); v = d.get(sys.argv[2]); print(v if isinstance(v, str) else "")' \
+    "${rel_path}" "${key}"
 }
 
 resolve_mcp_publisher_asset() {

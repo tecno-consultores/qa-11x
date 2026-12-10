@@ -73,6 +73,8 @@ jobs:
     steps:
       - name: 1️⃣ Checkout del código (fijar SHA inmutable en producción)
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
 
       - name: 2️⃣ Verificación de Secretos y Configuración Efímera Segura
         run: |
@@ -118,12 +120,7 @@ jobs:
           name: qa-reports
           path: |
             coverage/
-            coverage_report/
             reports/
-            stryker.html
-            zap-report.html
-            chaos-report.html
-            chaos-report.json
           retention-days: 7
 
       - name: 1️⃣1️⃣ Limpieza del Entorno

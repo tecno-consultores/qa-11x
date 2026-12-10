@@ -13,17 +13,21 @@ export default defineConfig({
   // Reintentos agresivos en CI para lidiar con la inestabilidad de la red
   retries: process.env.CI ? 2 : 0,
   workers: process.env.CI ? 1 : 2,
-  // Reporte HTML detallado y retención de rastros (Traces) para depurar el DOM si falla
-  reporter: [['html', { open: 'never' }], ['list']],
+  // Reporte HTML, JUnit XML (Release Gate / TMS) y retención de rastros (Traces)
+  reporter: [
+    ['html', { open: 'never' }],
+    ['junit', { outputFile: 'test-results/junit.xml' }],
+    ['list'],
+  ],
   use: {
-    // Apunta al servidor Nginx de producción que levantó docker-compose
-    baseURL: 'http://ui-prod:8080',
+    // Apunta al servidor Nginx de producción (parametrizable por entorno)
+    baseURL: process.env.PLAYWRIGHT_BASE_URL ?? process.env.UI_BASE_URL ?? 'http://ui-prod:8080',
     trace: 'retain-on-failure',
     video: 'retain-on-failure',
     screenshot: 'only-on-failure',
-    // Establecer un timezone estático evita falsos positivos en componentes de fecha/hora
-    timezoneId: 'America/Caracas',
-    locale: 'es-VE',
+    // Timezone y locale deterministas (parametrizables por entorno)
+    timezoneId: process.env.TZ ?? 'UTC',
+    locale: process.env.PLAYWRIGHT_LOCALE ?? 'en-US',
   },
   projects: [
     {

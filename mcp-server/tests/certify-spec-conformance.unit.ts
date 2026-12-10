@@ -350,4 +350,58 @@ describe('certifySpecConformance (REQ-NNN physical traceability & DRAFT guardrai
     expect(gateRes.warnings?.some((w) => w.includes('ROADMAP-GRADUATE-01'))).toBe(true);
     expect(gateRes.warnings?.some((w) => w.includes('SPEC-MISSING-01'))).toBe(true);
   });
+
+  it('RX-06: soporta referencias file:Line separadas por coma y rechaza self-spec o refs vacias en listas', () => {
+    const dir = mkTmp('qa11x-rx06-');
+    fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'tests'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'src', 'first.ts'), 'export const one = 1;\nexport const two = 2;\n');
+    fs.writeFileSync(path.join(dir, 'src', 'second.ts'), 'export const sec = 2;\n');
+    fs.writeFileSync(path.join(dir, 'tests', 'multi.test.ts'), '// REQ-001\nexpect(true).toBe(true);\n');
+
+    const specRel = 'docs/specs/features/multi-ref.spec.md';
+    const specFile = path.join(dir, specRel);
+    fs.mkdirSync(path.dirname(specFile), { recursive: true });
+    const opts = { hasProdChanges: false, fromCheckpoint: false } as const;
+    const makeSpec = (implRef: string, testRef: string): string =>
+      [
+        '# Multi Ref Spec',
+        '- **Status:** APPROVED',
+        '- **Origin:** FORWARD',
+        '',
+        '## Requirements',
+        '- **REQ-001** `[MUST]`: THE SYSTEM SHALL enforce multi-file traceability.',
+        '',
+        '## Conformance Matrix',
+        '| REQ-ID | Priority | Status | Implementation | Verification Test | Notes |',
+        '| :--- | :---: | :---: | :--- | :--- | :--- |',
+        `| REQ-001 | MUST | PASS | ${implRef} | ${testRef} | ok |`,
+      ].join('\n');
+
+    // Valid comma-separated multi-file implementation refs
+    fs.writeFileSync(specFile, makeSpec('`src/first.ts:L1`, `src/second.ts:L1`', '`tests/multi.test.ts:L1`'));
+    expect(validateSingleFeatureSpec(dir, specRel, opts).blockers).toEqual([]);
+
+    // Invalid second reference fails
+    fs.writeFileSync(specFile, makeSpec('`src/first.ts:L1`, `src/missing.ts:L1`', '`tests/multi.test.ts:L1`'));
+    expect(
+      validateSingleFeatureSpec(dir, specRel, opts).blockers.some((b) => b.includes('src/missing.ts'))
+    ).toBe(true);
+
+    // Self-spec citation in second test ref fails
+    fs.writeFileSync(specFile, makeSpec('`src/first.ts:L1`', `\`tests/multi.test.ts:L1\`, \`${specRel}:L1\``));
+    expect(
+      validateSingleFeatureSpec(dir, specRel, opts).blockers.some((b) => b.includes('propia especificación'))
+    ).toBe(true);
+
+    // Empty and comma-only refs fail cleanly without silent bypass
+    for (const emptyRef of ['   ', ' , ', '`` , ``']) {
+      fs.writeFileSync(specFile, makeSpec(emptyRef, '`tests/multi.test.ts:L1`'));
+      expect(
+        validateSingleFeatureSpec(dir, specRel, opts).blockers.some((b) =>
+          b.includes('referencia inválida')
+        )
+      ).toBe(true);
+    }
+  });
 });

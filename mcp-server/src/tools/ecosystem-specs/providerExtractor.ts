@@ -1475,7 +1475,6 @@ interface PhpScanState {
   readonly basePrefix: string;
   readonly groupStack: PhpPrefixGroup[];
   classPrefix: string;
-  pendingAttrPath: string;
   braceDepth: number;
   readonly collector: ProviderCollector;
 }
@@ -1641,7 +1640,6 @@ function scanPhpFile(projectAbs: string, relFile: string, collector: ProviderCol
     basePrefix: defaultPrefix,
     groupStack: [],
     classPrefix: '',
-    pendingAttrPath: '',
     braceDepth: 0,
     collector,
   };

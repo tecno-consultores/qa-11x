@@ -199,7 +199,7 @@ Integrating SPAs (Vue 3, React) with REST/WebSocket APIs (FastAPI, Node.js) crea
   - Guarantee transition to a **Fail-Closed** state upon initialization failure or abort (`APSC-DV-002310`) and run startup security self-tests (`APSC-DV-002770`).
   - Enforce anti-data-mining quotas on paginated queries (`APSC-DV-000450`), validate external API responses with strict schemas and timeouts (`OWASP API10:2023`), maintain threat models as code (`OWASP pytm` / `Threat Dragon`, `APSC-DV-003230`), and generate cryptographically verified **CycloneDX SBOM/CBOM (ECMA-424)** inventories (`APSC-DV-001430, 003140`).
 
-### 4.20. Continuity & Atomic Immunity in Multi-Stage Pre-Auth Flows (`SEC-16` — `APSC-DV-000530`, `APSC-DV-002270`, `APSC-DV-002560` & `OWASP ASVS V2.8`)
+### 4.20. Continuity & Atomic Immunity in Multi-Stage Pre-Auth Flows (`SEC-16` — `APSC-DV-000530`, `APSC-DV-002270`, `APSC-DV-002560` & `OWASP ASVS 5.0 V6.2`)
 - **Risk:** In multi-step unauthenticated ceremonies (`POST /auth/login` returning `mfa_enrollment_required`, `mfa_challenge`, or `password_change_required`, followed by `POST /auth/mfa/enroll`, `POST /auth/mfa/verify`, or WebAuthn), non-atomic reuse of `challenge_id` enables replay races, while mismatch between global middlewares (`CSRF`/`Idempotency`) and the frontend `401 -> /auth/refresh` HTTP interceptor breaks production flows.
 - **Mitigation:**
   - Issue an opaque CSPRNG `challenge_id` of at least **128 bits** (`secrets.token_urlsafe(32)`) exclusively in JSON body or header (never in query string) while validating `Origin` / `Sec-Fetch-Site`.
@@ -339,7 +339,7 @@ flowchart LR
 
 ### 5.2. Automated Daily Base Image Audit (`audit-base-images.yml`)
 - **Cadence & Scope:** The workflow [`.github/workflows/audit-base-images.yml`](.github/workflows/audit-base-images.yml) runs daily (`cron: '0 6 * * *'`), on demand (`workflow_dispatch`), and on `pull_request` changes to container/security manifests, enforcing least privilege (`permissions: contents: read`), explicit `timeout-minutes`, and immutable SHA-pinned Actions (`SEC-CI-ACTION-REF`).
-- **Official Image Scanning (`Trivy HIGH/CRITICAL = 0`):** `fail-fast: false` matrix across the **7 SHA-256 digest-pinned official images** (`sinfallas/base-python-uv:3.15@sha256:...`, `sinfallas/base-node-ionic:26@sha256:...`, `sinfallas/basephpcomposer:8.5@sha256:...`, `sinfallas/karatelabs:2.1.4@sha256:...`, `sinfallas/base-bash-qa@sha256:...`, `sinfallas/remote-graphify@sha256:...`, and `sinfallas/base-mobile-appium:26@sha256:...`) with `--scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1` over a shared daily Trivy DB cache, plus non-root `smoke-mobile-appium` toolchain verification (`java`, `adb`, `appium`).
+- **Official Image Scanning (`Trivy HIGH/CRITICAL = 0`):** `fail-fast: false` matrix across the **13 SHA-256 digest-pinned official images** (`sinfallas/base-python-uv:3.15@sha256:...`, `sinfallas/base-python-poetry:3.15@sha256:...`, `sinfallas/base-node-ionic:26@sha256:...`, `sinfallas/basephpcomposer:8.5@sha256:...`, `sinfallas/karatelabs:2.1.4@sha256:...`, `sinfallas/base-bash-qa@sha256:...`, `sinfallas/remote-graphify@sha256:...`, `sinfallas/base-mobile-appium:26@sha256:...`, `sinfallas/base-dotnet:10@sha256:...`, `sinfallas/base-java:25@sha256:...`, `sinfallas/base-go:1.26@sha256:...`, `sinfallas/base-flutter:3.50@sha256:...`, and `sinfallas/base-rust:stable@sha256:...`) with `--scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1` over a shared daily Trivy DB cache, plus non-root `smoke-mobile-appium` (`java`, `adb`, `appium`) and `smoke-polyglot-base-images` toolchain verification.
 - **Python v2 Package Audit (`pip-audit`) & SAST (`CodeQL`):** Ephemeral non-root execution (`--user 10001:10001 -e HOME=/tmp`) of `pip-audit --strict --desc` on `sinfallas/base-python-uv:3.15`, `CodeQL` analysis across `javascript-typescript`, `python`, and `actions`, and deterministic local workflow validation via `make lint-workflows`.
 
 ---
@@ -348,7 +348,7 @@ flowchart LR
 
 Before every commit, code automatically passes:
 1. **Secret Detection:** `./scripts/verificar-secretos.sh` (0 hardcoded credentials).
-2. **Static SAST:** `Bandit` (Python) and `eslint-plugin-security` (via **ESLint 9 Flat Config (`eslint.config.mjs`)** + `sonarjs` v3 + type-aware rules, or `plugin:security/recommended-legacy` on legacy ESLint 8 repos), with `.npmrc` configured with `ignore-scripts=true` and native exemptions declared via the `allowBuilds` boolean map in `pnpm-workspace.yaml` (`SEC-09`).
+2. **Static SAST:** `Bandit` (Python) and `eslint-plugin-security` (via **ESLint 10 Flat Config (`eslint.config.mjs`)** + `sonarjs` v4 + type-aware rules, or `plugin:security/recommended-legacy` on legacy ESLint 8 repos), with `.npmrc` configured with `ignore-scripts=true` and native exemptions declared via the `allowBuilds` boolean map in `pnpm-workspace.yaml` (`SEC-09`).
 3. **IaC & Container Audit:** `Trivy` (`./scripts/auditar-infra.sh`) requiring `0` `HIGH` or `CRITICAL` vulnerabilities and non-root execution.
 4. **Certification Gate:** `./.agents/scripts/certify_task_completion.sh` returning exit code 0.
 5. **Workflow Validation & Continuous Audit:** `make lint-workflows` locally and `.github/workflows/audit-base-images.yml` (`Trivy`, `pip-audit`, and `CodeQL`) in CI.

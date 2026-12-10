@@ -17,7 +17,7 @@ This modular skill eliminates **silent requirement drift** across any AI coding 
 
 ## 1. Proportional Triage & Canonical Path
 
-- **Default Location:** `docs/specs/features/<slug>.spec.md` (overrideable via `"specsDir"` in `.qa-11x.json`; cleanly isolated from historical ADRs such as `docs/specs/01..20_*.md`).
+- **Default Location:** `docs/specs/features/<slug>.spec.md` (overrideable via `"specsDir"` in `.qa-11x.json`; cleanly isolated from historical ADRs such as `docs/specs/01..18_*.md`).
 - **3-Path Proportionality:**
   - **`DOCS_ONLY`:** No feature spec required.
   - **`MICRO_CHANGE` (`<= 3` files, `0` new routes/models/business-rule changes):** Inline 3-line acceptance criteria only (no `.spec.md` file required).

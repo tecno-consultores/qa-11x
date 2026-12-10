@@ -9,7 +9,11 @@ dist-ssr/
 .nuxt/
 .output/
 .svelte-kit/
-build/
+/build/
+.vite/
+.vite-ssg-temp/
+.parcel-cache/
+storybook-static/
 *.tsbuildinfo
 
 # Environment variables and secrets (CRITICAL)
@@ -19,7 +23,8 @@ build/
 
 # QA 11X artifacts
 coverage/
-reports/
+.nyc_output/
+/reports/
 .stryker-tmp/
 test-results/
 playwright-report/
@@ -31,7 +36,16 @@ psi-report.json
 .lhcache/
 .lighthouseci/
 .eslintcache
-target/
+.stylelintcache/
+.trivycache/
+trivy-results*
+sbom*.cdx.json
+cbom*.cdx.json
+zap-report.*
+allure-*
+release-readiness.*
+qa-11x-last-failure.json
+/target/
 test/target/
 graphify-out/
 prometheus_data/

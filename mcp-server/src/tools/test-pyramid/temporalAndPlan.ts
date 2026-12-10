@@ -406,7 +406,7 @@ const MEDIUM_ACTION_SPECS = [
     layerId: 'L11_DAST_OWASP_ZAP_OSHP',
     layerNumber: 11,
     title: 'Configurar escaneo DAST dinámico con OWASP ZAP',
-    action: `Añadir servicio ghcr.io/zaproxy/zaproxy:stable en ${DOCKER_COMPOSE_QA} y verificar cabeceras OSHP.`,
+    action: `Añadir servicio zaproxy/zap-stable:2.15.0 en ${DOCKER_COMPOSE_QA} y verificar cabeceras OSHP.`,
     targetFiles: [DOCKER_COMPOSE_QA],
     cmd: MAKE_QA_DAST,
   },

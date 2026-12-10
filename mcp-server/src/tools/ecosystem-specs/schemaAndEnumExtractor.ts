@@ -122,7 +122,7 @@ function applyPythonModelLine(trimmed: string, acc: ParsedModelBody): void {
   recordPythonField(trimmed, acc);
 }
 
-export function extractPythonModelBody(
+function extractPythonModelBody(
   lines: readonly string[],
   classLineIdx: number
 ): ParsedModelBody {

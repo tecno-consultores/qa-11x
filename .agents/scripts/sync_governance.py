@@ -173,7 +173,7 @@ STACK_METADATA: dict[str, dict[str, str]] = {
         "description": (
             "Rust Stable Systems & APIs "
             "(Axum, Actix-web, SQLx, Diesel, clippy -D warnings, "
-            "cargo-llvm-cov >= 95%, cargo-mutants, cargo-deny/audit)"
+            "cargo-llvm-cov >= 95%, cargo-mutants, cargo-deny)"
         ),
         "readme": "rust/README.md",
     },

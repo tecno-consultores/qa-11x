@@ -3,6 +3,7 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { CANONICAL_GLOBAL_SKILL_DIRS } from '../services/agents-connector.js';
 import { CONNECTOR_START_MARKER, CONNECTOR_END_MARKER } from './init-agents-md.js';
 import { resolveSafeProjectPath } from '../security/workspacePathValidator.js';
 import {
@@ -56,21 +57,7 @@ export const CANONICAL_GLOBAL_RULE_FILES = new Set([
   'git_closure_gate.md',
 ]);
 
-export const CANONICAL_GLOBAL_SKILL_DIRS = new Set([
-  'qa-11x-architect',
-  'qa-11x-devsecops-hardener',
-  'qa-11x-systematic-debugging',
-  'qa-11x-screenplay-builder',
-  'qa-11x-llm-evaluator',
-  'qa-11x-vibe-rescue',
-  'qa-11x-docker-certifier',
-  'docker-trivy-keydb-hardening',
-  'graphify-ast-navigator',
-  'refactoring-ui',
-  'tactical-patterns-11x',
-  'qa-11x-reverse-specs',
-  'qa-11x-spec-driven',
-]);
+export { CANONICAL_GLOBAL_SKILL_DIRS };
 
 /**
  * Huellas semánticas de las secciones canónicas de los 8 archivos .agents/rules/*.md

@@ -178,7 +178,7 @@ redteam:
 
 ---
 
-## 7. Multi-Framework Trace Adapters & `$0` Offline Mocking (LangChain, LangGraph, LlamaIndex, CrewAI, AutoGen)
+## 5. Multi-Framework Trace Adapters & `$0` Offline Mocking (LangChain, LangGraph, LlamaIndex, CrewAI, AutoGen)
 
 Use the built-in Dual-Consumer JSON adapters (`ai-evals/golden_from_traces.py` + MCP `evaluate_agent_trajectory(rawTrace=..., traceFormat="auto")`) with **zero extra Docker images** and **`$0` deterministic mocks in CI**:
 

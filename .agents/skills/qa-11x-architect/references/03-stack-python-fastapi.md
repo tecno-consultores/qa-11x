@@ -16,7 +16,7 @@ Validation and execution MUST occur inside ephemeral Docker containers without l
 | **Relational Database** | `postgres:17-alpine` | `5432:5432` | Real PostgreSQL schema parity & Alembic migrations |
 | **In-Memory Store & Cache** | `eqalpha/keydb@sha256:6537505c42355ca1f571276bddf83f5b750f760f07b2a185a676481791e388ac` (`v6.3.4`) | `6379:6379` | Multi-threaded KeyDB (`server-threads 4`, `--dir /tmp`) |
 | **Black-Box REST BDD** | `sinfallas/karatelabs:2.1.4` | Target: `http://api:8000` | Automated Gherkin HTTP test suite (`test/api_test.feature`) |
-| **Dynamic Security (DAST)** | `ghcr.io/zaproxy/zaproxy:stable` | Target: `http://api:8000` | OWASP ZAP Baseline vulnerability scan |
+| **Dynamic Security (DAST)** | `zaproxy/zap-stable:2.15.0` | Target: `http://api:8000` | OWASP ZAP Baseline vulnerability scan |
 | **Chaos Injection** | `gaiaadm/pumba:0.10.1` | Docker Socket | Network latency (Jitter), packet drop & netem faults |
 | **RED Observability** | `prom/prometheus:v2.55.1` | `9090:9090` | Real-time monitoring of `/metrics` |
 

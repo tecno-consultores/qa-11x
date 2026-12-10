@@ -181,7 +181,7 @@
       "path": ".agents/skills/qa-11x-llm-evaluator/SKILL.md",
       "upstream_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/.agents/skills/qa-11x-llm-evaluator/SKILL.md",
       "size_bytes": 11580,
-      "sha256": "014023b0a1d104374273d83486d66e4928cb7705bd0cd4648070b3c92e6ac40d",
+      "sha256": "6c0aaef8411e63a22ba9a2c4f78d7e4c42ccc18d045f99b1a4d9e52f2be0dd11",
       "description": "LLM, RAG, multimodal, voice, and agent trajectory evaluation sub-skill for Standard 11X. Use whenever testing prompts, structured outputs, retrieval pipelines, MCP tool-calling agents, or OWASP LLM Top 10 red-teaming suites."
     },
     {
@@ -189,8 +189,8 @@
       "name": "qa-11x-vibe-rescue",
       "path": ".agents/skills/qa-11x-vibe-rescue/SKILL.md",
       "upstream_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/.agents/skills/qa-11x-vibe-rescue/SKILL.md",
-      "size_bytes": 9889,
-      "sha256": "3020bc151aefad323ecdc01518cf6b6dcec978558cac8e997b6069ae3bf35956",
+      "size_bytes": 9916,
+      "sha256": "429d6e5a7627ba7aed6a89b39f3793cd0acf6c8b4b7c1b9c35630c970f580bac",
       "description": "Prototype-to-enterprise hardening sub-skill for Standard 11X. Use whenever rescuing, auditing, or productionizing AI-generated scaffolds (Bolt.new, Lovable, v0, Replit Agent, or rapid vibe-coded prototypes) without breaking their UX."
     },
     {
@@ -216,8 +216,8 @@
       "name": "graphify-ast-navigator",
       "path": ".agents/skills/graphify-ast-navigator/SKILL.md",
       "upstream_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/.agents/skills/graphify-ast-navigator/SKILL.md",
-      "size_bytes": 9938,
-      "sha256": "7a8f893e7c886b31fc802cc9dafca0bf39c47688997c15e0a09f50c9751b6ffe",
+      "size_bytes": 9981,
+      "sha256": "a68ef34e4443c4ab81c22152e1b75de85b9932a3451aec62b3366835db93e2db",
       "description": "AST knowledge graph navigation and topological boundary skill. Use whenever answering questions about project code or architecture (Code Q&A), tracing symbol callers/callees, computing pre-edit blast radius, or checking layer boundaries."
     },
     {
@@ -253,7 +253,7 @@
       "path": ".agents/skills/qa-11x-spec-driven/SKILL.md",
       "upstream_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/.agents/skills/qa-11x-spec-driven/SKILL.md",
       "size_bytes": 8532,
-      "sha256": "b8332c08642ce30258ee121439e97c999daa284355dfaabe908318eac25fc45a",
+      "sha256": "ef8cc224a96a067fe324f6ed18ab2e0e62b7a2575544c3d7168b4a942347adcc",
       "description": "Spec-Driven Development (SDD/EARS) lifecycle skill (@sinfallas/mcp-qa-11x). Use whenever turning chat feature requests into approved REQ-NNN specifications (author), auditing implemented code and tests against active specs for requirement drift or YAGNI over-implementation (verify), or drafting Just-In-Time as-built DRAFT specs for legacy unspecced modules pending human review (backfill)."
     }
   ]

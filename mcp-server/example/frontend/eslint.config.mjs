@@ -7,6 +7,9 @@ import sonarjs from 'eslint-plugin-sonarjs';
 import security from 'eslint-plugin-security';
 
 export default tseslint.config(
+  {
+    ignores: ['dist/**', 'coverage/**', 'playwright-report/**', 'test-results/**'],
+  },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   ...pluginVue.configs['flat/recommended'],
@@ -28,7 +31,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ['src/**/*.{ts,vue}'],
+    files: ['src/**/*.{ts,vue}', 'e2e/**/*.ts'],
     rules: {
       'no-undef': 'off',
       complexity: ['error', 5],

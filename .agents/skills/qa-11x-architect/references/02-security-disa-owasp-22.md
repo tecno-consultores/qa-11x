@@ -306,7 +306,7 @@ function encryptVaultSecret(string $plaintext, string &$rawKey32Bytes, string $a
 }
 ```
 
-### Addendum (`SEC-16` / UAT Rule #8): Multi-Step Pre-Auth & Ephemeral Challenge Continuity (`APSC-DV-000530`, `APSC-DV-002270`, `APSC-DV-002560`, OWASP ASVS V2.8)
+### Addendum (`SEC-16` / UAT Rule #8): Multi-Step Pre-Auth & Ephemeral Challenge Continuity (`APSC-DV-000530`, `APSC-DV-002270`, `APSC-DV-002560`, OWASP ASVS 5.0 V6.2)
 Multi-step unauthenticated flows (`POST /auth/login` returning `mfa_enrollment_required` / `mfa_challenge` / `password_change_required`, followed by `POST /auth/mfa/enroll`, `POST /auth/mfa/verify`, or WebAuthn ceremonies) MUST satisfy 4 compensatory controls and 1 anti-silo continuity invariant:
 1. **Opaque CSPRNG Challenge (`>= 128-bit`) & Origin Guard:** Generate `challenge_id = secrets.token_urlsafe(32)` (`>= 16` raw bytes) sent only in JSON body or custom header (never URL query strings) and validate `Origin` / `Sec-Fetch-Site` on pre-auth `POST` endpoints.
 2. **Atomic Single-Use Consumption (`GETDEL` / Lua) or Scoped Pre-Auth Idempotency:** Consume challenges atomically (`await redis.getdel(f"preauth:challenge:{challenge_id}")` or Lua compare-and-delete) or scope idempotency keys as `idemp:preauth:{challenge_id}:{key}` to prevent double-enrollment race conditions.

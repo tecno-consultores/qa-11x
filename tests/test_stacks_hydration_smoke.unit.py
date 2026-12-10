@@ -8,7 +8,7 @@ Valida determinísticamente que las 15 plantillas corporativas (vue3,
 react-frontend, python, fastapi, php, node-backend, bash-scripts,
 mobile-appium, ai-evals, vibe-rescue, dotnet, java, go, flutter, rust),
 los scripts de automatización y manifest.json cumplan todos los contratos
-estructurales y de seguridad v3.14.
+estructurales y de seguridad v3.19.
 """
 
 from __future__ import annotations

@@ -103,7 +103,7 @@ describe('DX CLI Subcommands: blast-radius, mcp-config & completion (QA-11X)', (
         cwd: projDir,
       });
       expect(badIntEn.exitCode).toBe(1);
-      expect(badIntEn.output).toContain('requires a positive integer');
+      expect(badIntEn.output).toContain('requires an integer between 1 and 200');
 
       const extraPosBlastEn = await runBlastRadiusCli(['computeTax', 'extra', '--lang', 'en'], {
         cwd: projDir,

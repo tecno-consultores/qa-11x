@@ -4,7 +4,7 @@
 
 # 🛡️ Blueprint Vibe-to-Enterprise — Rescate y Endurecimiento QA-11X (`vibe-rescue/`)
 
-Protocolo determinista de **5 etapas** diseñado para convertir prototipos *vibe-coded* generados con **Bolt.new, Lovable, v0 o Replit Agent** en sistemas corporativos alineados con **QA-11X, DISA ASD STIG V6R5 y OWASP v4.2**, **sin destruir la experiencia visual (UX) validada**.
+Protocolo determinista de **5 etapas** diseñado para convertir prototipos *vibe-coded* generados con **Bolt.new, Lovable, v0 o Replit Agent** en sistemas corporativos alineados con **QA-11X, DISA ASD STIG V6R5 y OWASP ASVS 5.0**, **sin destruir la experiencia visual (UX) validada**.
 
 ---
 
@@ -18,29 +18,31 @@ Los prototipos generados por IA entregan interfaces funcionales en minutos, pero
 
 | Regla | Etapa | Severidad | Vector Detectado en Prototipos Vibe | Remediación Estándar 11X |
 | :--- | :--- | :--- | :--- | :--- |
-| `VIBE-SEC-001` | **Etapa 1: Triaje Forense y Cuarentena de Secretos** | `CRITICAL` | Variables cliente (`VITE_*`, `NEXT_PUBLIC_*`, `EXPO_PUBLIC_*`, `REACT_APP_*`, `NG_APP_*`, `PUBLIC_*`) con `SERVICE_ROLE`, `SECRET`, `PRIVATE`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `DATABASE_URL`; literales de API keys; o `.env` sin exclusión en `.gitignore`. | Mover llaves a BFF/API en servidor con Vault AES-256-GCM, rotar credenciales filtradas (`<EXAMPLE_REDACTED>`) y sanear `.env.example`. |
-| `VIBE-RLS-002` | **Etapa 2: PostgreSQL 15–17+ RLS y RBAC de Servicio** | `CRITICAL` | Políticas SQL `USING (true)` / `WITH CHECK (true)`, tablas `CREATE TABLE` multi-tenant sin `ENABLE` + `FORCE ROW LEVEL SECURITY`, `BYPASSRLS`, o uso de `service_role` / `supabaseAdmin` en cliente (`.tsx`/`.jsx`/`.vue`/`.svelte`/`*.component.ts`/`*.svelte.ts`). | Aplicar `vibe-rescue/templates/rls_hardening.sql` (rol `NOBYPASSRLS`, `FORCE ROW LEVEL SECURITY`, función `SECURITY DEFINER` y cadena WORM `seq_num`). |
-| `VIBE-TYPE-003` | **Etapa 3: Tipado Estricto y Fronteras Validadas** | `HIGH` | Abuso de `: any` / `as any`, `@ts-ignore`, `@ts-nocheck`, `# type: ignore`, `"strict": false` en `tsconfig.json` o rutas mutadoras (`POST`/`PUT`/`PATCH`/`DELETE`) sin `Idempotency-Key`. | Activar `strict: true`, validar payloads con Zod `.strict()` / Pydantic `extra="forbid"`, normalización `NFKC` e `Idempotency-Key`. |
+| `VIBE-SEC-001` | **Etapa 1: Triaje Forense y Cuarentena de Secretos** | `CRITICAL` | Variables cliente (`VITE_*`, `NEXT_PUBLIC_*`, `NUXT_PUBLIC_*`, `EXPO_PUBLIC_*`, `REACT_APP_*`, `NG_APP_*`, `PUBLIC_*`) con `SERVICE_ROLE`, `SECRET`, `PRIVATE`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `DATABASE_URL`; literales de API keys; manejadores de webhook (`/webhooks`) sin verificación HMAC (`_vibe_v319_rules.py`); o `.env` sin exclusión en `.gitignore`. | Mover llaves a BFF/API en servidor con Vault AES-256-GCM, verificar firmas HMAC en webhooks (`constructEvent`/`timingSafeEqual`), rotar credenciales filtradas (`<EXAMPLE_REDACTED>`) y sanear `.env.example`. |
+| `VIBE-RLS-002` | **Etapa 2: PostgreSQL 15–17+ RLS y RBAC de Servicio** | `CRITICAL` | Políticas SQL `USING (true)` / `WITH CHECK (true)`, tablas `CREATE TABLE` multi-tenant sin `ENABLE` + `FORCE ROW LEVEL SECURITY`, vistas multi-tenant `CREATE VIEW` sin `WITH (security_invoker = true)` (`_vibe_v319_rules.py`), `BYPASSRLS`, o uso de `service_role` / `supabaseAdmin` en cliente (`.tsx`/`.jsx`/`.vue`/`.svelte`/`*.component.ts`/`*.svelte.ts`). | Aplicar `vibe-rescue/templates/rls_hardening.sql` (rol `NOBYPASSRLS`, `FORCE ROW LEVEL SECURITY`, vistas `security_invoker = true`, función `SECURITY DEFINER` y cadena WORM `seq_num`). |
+| `VIBE-TYPE-003` | **Etapa 3: Tipado Estricto y Fronteras Validadas** | `HIGH` | Abuso de `: any` / `as any`, `@ts-ignore`, `@ts-nocheck`, `# type: ignore`, `"strict": false` en `tsconfig.json`, Server Actions `'use server'` de React/Next.js sin validación de esquema/sesión (`_vibe_v319_rules.py`) o rutas mutadoras (`POST`/`PUT`/`PATCH`/`DELETE`) sin `Idempotency-Key`. | Activar `strict: true`, validar payloads y Server Actions con Zod `.strict()` / Pydantic `extra="forbid"`, exigir verificación de sesión en servidor, normalización `NFKC` e `Idempotency-Key`. |
 | `VIBE-ARCH-004` | **Etapa 3: Descomposición Modular (`CC <= 5`)** | `MEDIUM` | Componentes, páginas o controladores monolíticos que superan el umbral configurable (`> 500` líneas). | Extraer hooks/stores de dominio y widgets presentacionales (`CC <= 5`) conservando layout in-flow y tokens visuales (`refactoring-ui`). |
-| `VIBE-QA-005` | **Etapa 4: Regla Cero y Red de Pruebas (`>= 95%`)** | `HIGH` | Ausencia de pruebas (`.test.*`, `.spec.*`, `.unit.*`, `.int.*`, `.e2e.*`, `Test.php`, `.bats`), esperas fijas (`waitForTimeout`, `time.sleep`), `FROM` sin etiqueta/`:latest` o última etapa `Dockerfile` como `USER root`. | Encapsular en `sinfallas/base-python-uv:3.15` o `sinfallas/base-node-ionic:26` no-root, eliminar sleeps fijos y exigir cobertura `>= 95%` (`tests/test_audit_vibe_prototype.unit.py`). |
+| `VIBE-QA-005` | **Etapa 4: Regla Cero y Red de Pruebas (`>= 95%`)** | `HIGH` | Ausencia de pruebas (`.test.*`, `.spec.*`, `.unit.*`, `.int.*`, `.e2e.*`, `Test.php`, `.bats`), esperas fijas (`waitForTimeout`, `time.sleep`), ausencia de lockfiles JS/Python (`_vibe_v319_rules.py`), `FROM` sin etiqueta/`:latest` o última etapa `Dockerfile` como `USER root`. | Encapsular en `sinfallas/base-python-uv:3.15` o `sinfallas/base-node-ionic:26` no-root, confirmar lockfiles congelados, eliminar sleeps fijos y exigir cobertura `>= 95%` (`tests/test_audit_vibe_prototype.unit.py`). |
 | *(Cierre)* | **Etapa 5: Sellado de Gobernanza (`QA-GIT-GATE-01`)** | `INFO` | Repositorio rescatado sin conector *Thin-Repo* ni cierre certificado. | Ejecutar `make sync-governance` (en el monorepo fuente `qa-11x`), `./.agents/scripts/certify_task_completion.sh` (`10/10`) / `certify_11x_gate` y commit local (sin `git push` automático). |
 
 ---
 
 ## 3. Ejecución Bajo Regla Cero (`vibe-rescue/audit_vibe_prototype.py`)
 
-El auditor CLI está modularizado en `audit_vibe_prototype.py` y `_vibe_rules.py` (`< 500` líneas cada uno, **Python 3 stdlib puro**, `CC <= 5`, `max-args <= 4`, `mypy --strict`, `--dry-run` seguro por defecto, validación SQL RLS por tabla preservando saltos de línea y redacción `[REDACTED_SECRET]`). Ejecútalo siempre dentro de `sinfallas/base-python-uv:3.15` como usuario no-root:
+El auditor CLI está modularizado en `audit_vibe_prototype.py`, `_vibe_rules.py`, `_vibe_v319_rules.py` y `_vibe_parsers.py` (`< 500` líneas cada uno, **Python 3 stdlib puro**, `CC <= 5`, `max-args <= 4`, `mypy --strict`, `--dry-run` seguro por defecto, validación SQL RLS por tabla y vistas PG17 `security_invoker`, controles de Server Actions `'use server'`/HMAC de webhooks/lockfiles/Dockerfile y redacción `[REDACTED_SECRET]`). Ejecútalo siempre dentro de `sinfallas/base-python-uv:3.15` como usuario no-root con banderas de aislamiento Regla Cero:
 
 ```bash
 # Auditoría en modo dry-run (Pass-Quiet si está limpio; Fail-Verbose si requiere rescate)
-docker run --rm -u "$(id -u):$(id -g)" \
+docker run --rm --restart=no --network none --cap-drop=ALL --security-opt=no-new-privileges:true \
+  -u "$(id -u):$(id -g)" \
   -e HOME=/tmp -e COVERAGE_FILE=/tmp/.coverage -e UV_CACHE_DIR=/tmp/uv-cache \
   -v "$(pwd):/app:ro" -w /app \
   sinfallas/base-python-uv:3.15@sha256:74c174a5e7f7eaa76a37f76e299ef0262e072e2c892b15fd4b4273c6f7a6175d \
   python3 vibe-rescue/audit_vibe_prototype.py --target /app --json
 
 # Generar bundle de remediación en un subdirectorio sin sobrescribir código existente
-docker run --rm -u "$(id -u):$(id -g)" \
+docker run --rm --restart=no --network none --cap-drop=ALL --security-opt=no-new-privileges:true \
+  -u "$(id -u):$(id -g)" \
   -e HOME=/tmp -e COVERAGE_FILE=/tmp/.coverage -e UV_CACHE_DIR=/tmp/uv-cache \
   -v "$(pwd):/app" -w /app \
   sinfallas/base-python-uv:3.15@sha256:74c174a5e7f7eaa76a37f76e299ef0262e072e2c892b15fd4b4273c6f7a6175d \

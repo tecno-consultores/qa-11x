@@ -51,10 +51,10 @@ export default tseslint.config(
     },
     rules: {
       'vue/multi-word-component-names': 'off',
-      'security/detect-object-injection': 'warn',
+      'security/detect-object-injection': 'error',
       'security/detect-non-literal-regexp': 'error',
       'sonarjs/cognitive-complexity': ['error', 15],
-      'sonarjs/no-duplicate-string': 'warn',
+      'sonarjs/no-duplicate-string': 'error',
       'sonarjs/no-identical-functions': 'error',
       'complexity': ['error', 5],
       'max-params': ['error', 4],

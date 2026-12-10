@@ -18,6 +18,7 @@ Plantilla corporativa QA-11X para servicios **Java 21 (LTS) y Java 25 (LTS) / Sp
 - `checkstyle.xml.example` y `pmd-ruleset.xml.example` — Exigen `CyclomaticComplexity <= 5`, `CognitiveComplexity <= 15`, `ParameterNumber <= 4` y reglas de seguridad PMD.
 - `gitignore.example` — Reglas canónicas `.gitignore` para salidas Maven/Gradle, cobertura/SBOM y las 13 entradas `.agents/` de `thin_repo_governance`.
 - `initdb/01-init-rls-role.sql.example` — Aprovisionamiento idempotente PostgreSQL 17 del rol `app_runtime_user` (`NOBYPASSRLS`, `REVOKE ALL ON SCHEMA public FROM PUBLIC`).
+- `zap.yaml.example`, `test/api_test.feature` y `tests/load/smoke.k6.js` — DAST OWASP ZAP Automation Framework (`reports/zap-report.{html,json}`), contrato BDD Karate Labs (`Idempotency-Key` UUIDv4) y perfiles SLO declarativos k6 (`smoke|load|stress`).
 - `limpieza.sh` — Limpieza en 3 niveles preservando reportes humanos de cobertura/mutación/BDD por defecto.
 
 ## Inicio Rápido

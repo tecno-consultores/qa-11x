@@ -425,8 +425,7 @@ function cleanSingleClient(
 function buildRelPathsMap(platform: NodeJS.Platform): Map<string, readonly string[]> {
   const map = new Map<string, readonly string[]>();
   for (const spec of getDoctorIdeMcpTargets(platform)) {
-    const id = spec.client === 'claude' ? 'claude-code' : spec.client;
-    map.set(id, spec.relPaths);
+    map.set(spec.client, spec.relPaths);
   }
   return map;
 }

@@ -2413,6 +2413,29 @@ EOF
   assert_success
   assert_output --partial "auth: github"
   rm -f "${reg_ws}/.env"
+
+  # 13. read_json_string_field fallback en Docker cuando jq no existe en PATH (R-062)
+  local nojq_bin="${BATS_TEST_TMPDIR}/mcp_nojq_bin"
+  mkdir -p "${nojq_bin}"
+  for tool in bash sed head id stat chmod grep dirname uname tr cat env awk cut sort; do
+    local resolved
+    resolved="$(command -v "${tool}" || true)"
+    [ -n "${resolved}" ] && ln -sf "${resolved}" "${nojq_bin}/${tool}"
+  done
+  cat >"${nojq_bin}/docker" <<EOF
+#!/usr/bin/env bash
+if [[ "\$*" == *"json.load(open(sys.argv[1]"* ]]; then
+  rel="\${@: -2:1}"
+  key="\${@: -1:1}"
+  /usr/bin/jq -r --arg k "\${key}" '.[\$k] | if type == "string" then . else "" end' "${reg_ws}/\${rel}"
+  exit 0
+fi
+exec "${reg_bin}/docker" "\$@"
+EOF
+  chmod +x "${nojq_bin}/docker"
+  run env QA11X_REPO_ROOT="${reg_ws}" MOCK_REMOTE_MCP_NAME="io.github.tecno-consultores/mcp-qa-11x" PATH="${nojq_bin}" LC_ALL=C "${nojq_bin}/bash" "${REPO_ROOT}/scripts/publicar-mcp.sh" --registry-only --dry-run
+  assert_success
+  assert_output --partial "Simulación completada"
 }
 
 @test "certify_task_completion.sh (Hito 33): tiers starter/enterprise, QA11X_TIER, CALM en Gate 6 y GITHUB_BASE_REF en Gate 10" {

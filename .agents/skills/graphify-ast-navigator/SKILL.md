@@ -36,7 +36,7 @@ Naive text-based exploration (`grep` + reading multiple full files to trace call
 3. **`DOCS_ONLY` Fast-Path Exemption:** Never rebuild the AST graph when a task modifies only human documentation (`*.md`, `docs/**`, excluding `.agents/{skills,rules,schemas}/`).
 
 ### B. Canonical Incremental Script (Recommended)
-Execute the repository's Pass-Quiet wrapper script, which automatically detects stacks (`fastapi`, `python`, `node-backend`, `vue3`, `react-frontend`, `php`, `mcp-server`, `ai-evals`, `mobile-appium`, `vibe-rescue`, `bash-scripts`, `backend`, `frontend`, or root) and only rebuilds stacks with code newer than `graph.json`:
+Execute the repository's Pass-Quiet wrapper script, which automatically detects stacks (`fastapi`, `python`, `node-backend`, `vue3`, `react-frontend`, `php`, `dotnet`, `java`, `go`, `flutter`, `rust`, `mcp-server`, `ai-evals`, `mobile-appium`, `vibe-rescue`, `bash-scripts`, `backend`, `frontend`, or root) and only rebuilds stacks with code newer than `graph.json`:
 ```bash
 # 1. Auto-incremental mode (rebuilds only missing or modified stacks)
 ./scripts/actualizar-grafos-graphify.sh

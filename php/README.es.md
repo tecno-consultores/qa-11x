@@ -4,7 +4,7 @@
 
 # Guía Canónica de Pruebas y Validación para PHP 8.2–8.5 — Laravel y Symfony (QA-11X v3.19)
 
-Este documento contiene las instrucciones corporativas de **Nivel 11X (QA-11X v3.19)** que DEBES seguir innegociablemente para generar, estructurar y ejecutar pruebas automatizadas en APIs y microservicios backend construidos en **PHP (versiones 8.2, 8.3, 8.4 y 8.5)** — incluyendo aplicaciones **Laravel** y **Symfony** reutilizando `sinfallas/basephpcomposer`. El objetivo es garantizar resiliencia bajo estrés extremo, paridad de contratos inter-servicios sin infraestructura externa (*Zero-Infra*), seguridad por diseño (DISA ASD STIG V6R5 + OWASP Developer Guide v4.2) y cero ejecución local en el host.
+Este documento contiene las instrucciones corporativas de **Nivel 11X (QA-11X v3.19)** que DEBES seguir innegociablemente para generar, estructurar y ejecutar pruebas automatizadas en APIs y microservicios backend construidos en **PHP (versiones 8.2, 8.3, 8.4 y 8.5)** — incluyendo aplicaciones **Laravel** y **Symfony** reutilizando `sinfallas/basephpcomposer`. El objetivo es garantizar resiliencia bajo estrés extremo, paridad de contratos inter-servicios sin infraestructura externa (*Zero-Infra*), seguridad por diseño (DISA ASD STIG V6R5 + OWASP ASVS 5.0) y cero ejecución local en el host.
 
 ---
 
@@ -13,7 +13,7 @@ Este documento contiene las instrucciones corporativas de **Nivel 11X (QA-11X v3
 **NUNCA** debes instruir la instalación local de PHP, extensiones PECL o Composer en la máquina host ni ejecutar procesos como `root` dentro del contenedor. Toda validación corre en contenedores Docker efímeros con mapeo explícito de UID/GID del usuario anfitrión y cachés en `/tmp`:
 
 ```bash
-docker run --rm \
+docker run --rm --restart=no --network none --cap-drop=ALL --security-opt=no-new-privileges:true \
   -u "$(id -u):$(id -g)" \
   -e HOME=/tmp \
   -e COMPOSER_CACHE_DIR=/tmp/composer-cache \
@@ -25,10 +25,10 @@ docker run --rm \
 
 * **Para PHP, Linting, PHPStan (`max`), Psalm, PHPUnit/Pest (`PCOV`) y Mutación (`Infection`):** `sinfallas/basephpcomposer:8.5@sha256:bda4ae43b0cf51369a0cb580e37f588eb24a4946bc1a629b3a3b2484809329ec` (fija digests SHA-256 explícitos al usar variantes `8.2`–`8.5`; ejecuta `./scripts/actualizar-grafos-graphify.sh php` y `python3 .agents/scripts/inspect_blast_radius.py "<simbolo>"` antes de editar).
 * **Para Persistencia Real y Aislamiento Multi-Tenant (Anti-Mock Blindness):** `postgres:17-alpine@sha256:d3244e8ce3f165ee3c93d9c4a4b1d0fe48b3a89e2287b717fdcbbde92d405065` con usuario de aplicación `NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS`.
-* **Para Idempotencia, Sesiones Concurrentes y Caché Multi-Hilo:** `eqalpha/keydb:6.3.4`.
+* **Para Idempotencia, Sesiones Concurrentes y Caché Multi-Hilo:** `eqalpha/keydb@sha256:6537505c42355ca1f571276bddf83f5b750f760f07b2a185a676481791e388ac` (`v6.3.4`).
 * **Para Pruebas BDD de Caja Negra API:** `sinfallas/karatelabs:2.1.4@sha256:f6e88a5936594eb2f64528b177f25a34f55ca21e8b3dac1a7c1d015d7c620465` (inyectando `Idempotency-Key` en toda mutación).
 * **Para Pruebas de Carga Declarativas y SLOs:** `grafana/k6:2.4.0@sha256:d41bb79cd8de5a7ad619b53570e3712633e8bff0937010a5c6c57a4747e7a276`.
-* **Para Seguridad Dinámica (DAST) y Caos:** `zaproxy/zap-stable:2.15.0`, `gaiaadm/pumba:0.10.1` y `prom/prometheus:v2.55.1`.
+* **Para Seguridad Dinámica (DAST) y Caos:** `zaproxy/zap-stable:2.15.0@sha256:8dc78e39fafc3281ac2cf54eab05c3ea02721a1ea58f1c135f981a57f4e218b1`, `gaiaadm/pumba:0.10.1@sha256:07f89803f5ce89d2ae0bf0b67d0fc3e094324626afd2e2402bcd9dc62ff409f5` y `prom/prometheus:v2.55.1@sha256:2659f4c2ebb718e7695cb9b25ffa7d6be64db013daba13e05c875451cf51b0d3`.
 
 ---
 
@@ -36,9 +36,9 @@ docker run --rm \
 
 1. **Tipado Estricto y Formato:** `declare(strict_types=1);` obligatorio en todo archivo PHP + `friendsofphp/php-cs-fixer` (`@PER-CS2.0`).
 2. **Análisis Estático y Complejidad Cognitiva:** `phpstan/phpstan` (nivel `max` / 9 + `phpstan-strict-rules`, `phpstan/extension-installer`) y `tomasvotruba/cognitive-complexity` (complejidad `<= 5` en módulos críticos / `<= 9` global).
-3. **Seguridad Estática (SAST) y CVEs:** `vimeo/psalm` (`--taint-analysis` configurado en `psalm.xml`) y `composer audit` (0 CVEs High/Critical).
+3. **Seguridad Estática (SAST) y CVEs:** `vimeo/psalm` (`--taint-analysis` cuando el proyecto consumidor inicializa `psalm.xml`) y `composer audit` (0 CVEs High/Critical).
 4. **Pruebas Unitarias Aisladas:** `pestphp/pest` o `phpunit/phpunit` 11.5+–13.x con `defaultTestSuite="Unit"` en `phpunit.xml` y motor ligero `pcov` para cobertura de líneas (cobertura de líneas innegociable `>= 95.0%`; habilita Xdebug para auditar cobertura de ramas y pasa `-d allow_url_fopen=1` al invocar Composer con `php.ini` endurecido).
-5. **Pruebas de Mutación:** `infection/infection` (`minMsi: 80`, `minCoveredMsi: 80`, 0 mutantes vivos críticos).
+5. **Pruebas de Mutación:** `infection/infection` (`minMsi: 80`, `minCoveredMsi: 80`, 0 mutantes vivos críticos; logs persistidos en `reports/infection.log` y `reports/infection-summary.log`).
 6. **Paridad de Base de Datos y PostgreSQL 17 `FORCE RLS`:** Hidrata `initdb/01-init-rls-role.sql.example` en `initdb/01-init-rls-role.sql` para aprovisionar el rol de aplicación `app_runtime_user` (`NOBYPASSRLS`) usado por `DATABASE_URL`, y verifica migraciones Doctrine / Laravel bajo `MIGRATION_DATABASE_URL` contra `postgres:17-alpine@sha256:d3244e8ce3f165ee3c93d9c4a4b1d0fe48b3a89e2287b717fdcbbde92d405065` real ejecutando `ALTER TABLE ... ENABLE ROW LEVEL SECURITY; ALTER TABLE ... FORCE ROW LEVEL SECURITY;` validado en `pg_class.relforcerowsecurity` bajo rol `NOBYPASSRLS` y re-aplicación por transacción de `SET LOCAL app.current_tenant_id` (`make qa-parity` emite `[SKIPPED]` solo en la consola de migración si falta Doctrine/Laravel).
 7. **OpenAPI 3.1, Contratos Zero-Infra (`Pact` V3/V4) y Paridad de Rutas Laravel / Symfony:**
    * **Paridad de Rutas API Laravel y Symfony (Compuerta 5):** `.agents/scripts/verify_no_orphan_api_endpoints.py` + `_api_parity_frameworks.py` (y MCP `certify_11x_gate`) auditan **Laravel** (`routes/api.php` con prefijo `/api`, grupos anidados `Route::prefix`/`Route::group`, `Route::apiResource`/`Route::resource` con `only`/`except`, ignorando `routes/web.php`) y **Symfony** (atributos PHP 8 `#[Route]` en clase + método, controladores `__invoke` y `config/routes.yaml`) contra los clientes frontend para evitar endpoints huérfanos o llamadas `404`/`405`.
@@ -48,7 +48,7 @@ docker run --rm \
 8. **Pruebas BDD de Caja Negra:** `Karate Labs` ejecutando `test/api_test.feature` contra la API viva en contenedor efímero.
 9. **Pruebas de Carga Declarativas y SLOs (`k6`):** Perfiles parametrizables por entorno (`K6_PROFILE=smoke|load|stress`, referencia en `php/tests/load/smoke.k6.js`) persistiendo `reports/k6-summary.json` con umbrales bloqueantes alineados a `evaluateReleaseGate` (`http_req_failed < 1%`, `p(95) < 250ms`, `p(99) < 500ms`, `checks == 100%`) e inspección por ítem de respuestas batch sin asumir éxito por `status === 200`.
 10. **Seguridad Dinámica DAST y OSHP:** OWASP ZAP Automation Framework (`zap.yaml` desde `zap.yaml.example`, o fallback Baseline) persistiendo `reports/zap-report.html` y `reports/zap-report.json`, verificando `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Cache-Control: no-store` y supresión de `X-Powered-By`.
-11. **Seguridad por Diseño, Canonicalización e Idempotencia ([Guía de Seguridad](../docs/04_GUIA_DESARROLLO_SEGURO_Y_MITIGACION_DE_VULNERABILIDADES.es.md)):** Aplica controles DISA ASD STIG V6R5 + OWASP v4.2: Unicode `\Normalizer::FORM_KC` antes de validar (`APSC-DV-002520`), Argon2id, AES-256-GCM con `sodium_memzero()` y cabecera obligatoria `Idempotency-Key` (formato UUIDv4) en todo `POST`/`PUT`/`PATCH`/`DELETE` respaldada en KeyDB con hash SHA-256 del payload para bloquear mutaciones con `409 Conflict`.
+11. **Seguridad por Diseño, Canonicalización e Idempotencia ([Guía de Seguridad](../docs/04_GUIA_DESARROLLO_SEGURO_Y_MITIGACION_DE_VULNERABILIDADES.es.md)):** Aplica controles DISA ASD STIG V6R5 + OWASP ASVS 5.0: Unicode `\Normalizer::FORM_KC` antes de validar (`APSC-DV-002520`), Argon2id, AES-256-GCM con `sodium_memzero()`, ACL KeyDB `user default off` y cabecera obligatoria `Idempotency-Key` (formato UUIDv4) en todo `POST`/`PUT`/`PATCH`/`DELETE` respaldada en KeyDB con hash SHA-256 del payload para bloquear mutaciones con `409 Conflict`.
 12. **Ingeniería del Caos y Observabilidad:** Inyección de latencia/fallos con Pumba (`netem`) y métricas Prometheus (`/metrics`, `--profile observability`).
 13. **SBOM Criptográfico:** `cyclonedx/cyclonedx-php-composer` generando `reports/sbom-php.cdx.json` (CycloneDX 1.6).
 
@@ -65,7 +65,7 @@ python3 .agents/scripts/inspect_blast_radius.py "<simbolo_o_archivo>"
 make qa-lint        # PHP-CS-Fixer (@PER-CS2.0) + PHPStan (max) + Psalm Taint + Composer Audit
 make qa-unit        # Pest/PHPUnit con cobertura de líneas PCOV >= 95%
 make qa-parity      # Migraciones + verificación PostgreSQL 17 relforcerowsecurity
-make qa-contracts   # Solo exportación OpenAPI 3.1 (emite [SKIPPED] sin vendor/bin/openapi ni suite Pact)
+make qa-contracts   # Exportación de esquema OpenAPI 3.1 (emite [SKIPPED] si falta vendor/bin/openapi; Pact requiere cablear una suite Pact del proyecto)
 make qa-bdd         # Karate Labs API contra php-api (con Idempotency-Key UUIDv4)
 make qa-dast           # Seguridad Dinámica (OWASP ZAP vía zap.yaml -> reports/zap-report.{html,json})
 make qa-load           # Pruebas de carga declarativas k6 (smoke | load | stress -> reports/k6-summary.json)

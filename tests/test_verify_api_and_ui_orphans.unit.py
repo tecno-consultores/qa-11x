@@ -1647,9 +1647,3 @@ def test_fastify_parity_register_auto_prefix_inline_and_multiline_route(
     )
     assert api_mod.main(proj, exit_skipped_code=20) == 1
     assert "/api/v1/orphan-fastify" in capsys.readouterr().out
-
-
-
-
-
-

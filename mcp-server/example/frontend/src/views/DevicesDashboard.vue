@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: MIT -->
 <script lang="ts">
 type EventCategory = 'outage' | 'maintenance' | 'backup' | 'security' | 'operation';
 
@@ -23,19 +24,48 @@ import { createDevice, fetchDevices, type TelemetryDeviceDto } from '../api/devi
 
 const devices = ref<TelemetryDeviceDto[]>([]);
 const errorBanner = ref<string | null>(null);
+const isSubmitting = ref(false);
 let pollTimer: ReturnType<typeof setInterval> | null = null;
+let activeFetchController: AbortController | null = null;
 
-async function loadDevices(manualRefresh = false): Promise<void> {
+function isAbortError(err: unknown): boolean {
+  return err instanceof DOMException && err.name === 'AbortError';
+}
+
+function formatErrorMessage(err: unknown, fallback: string): string {
+  return err instanceof Error ? err.message : fallback;
+}
+
+function replaceFetchController(): AbortController {
+  activeFetchController?.abort();
+  const controller = new AbortController();
+  activeFetchController = controller;
+  return controller;
+}
+
+function releaseFetchController(controller: AbortController): void {
+  if (activeFetchController === controller) {
+    activeFetchController = null;
+  }
+}
+
+async function loadDevices(manualRefresh: boolean): Promise<void> {
+  const controller = replaceFetchController();
   try {
-    devices.value = await fetchDevices(manualRefresh);
+    devices.value = await fetchDevices(manualRefresh, 'tenant-demo', controller.signal);
     errorBanner.value = null;
   } catch (err) {
+    if (isAbortError(err)) return;
     // Anti-destructive catch: preserva el último estado conocido válido en devices.value
-    errorBanner.value = err instanceof Error ? err.message : 'Error de red';
+    errorBanner.value = formatErrorMessage(err, 'Error de red');
+  } finally {
+    releaseFetchController(controller);
   }
 }
 
 async function handleQuickRegister(): Promise<void> {
+  if (isSubmitting.value) return;
+  isSubmitting.value = true;
   try {
     const idempotencyKey = crypto.randomUUID();
     const deviceId = `dev-${crypto.randomUUID().slice(0, 8)}`;
@@ -45,7 +75,9 @@ async function handleQuickRegister(): Promise<void> {
     );
     await loadDevices(true);
   } catch (err) {
-    errorBanner.value = err instanceof Error ? err.message : 'Error registrando dispositivo';
+    errorBanner.value = formatErrorMessage(err, 'Error registrando dispositivo');
+  } finally {
+    isSubmitting.value = false;
   }
 }
 
@@ -57,6 +89,8 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+  activeFetchController?.abort();
+  activeFetchController = null;
   if (pollTimer !== null) {
     clearInterval(pollTimer);
     pollTimer = null;
@@ -74,7 +108,7 @@ onUnmounted(() => {
         </span>
         <div class="dashboard-actions">
           <button type="button" @click="loadDevices(true)">🔄 Refrescar</button>
-          <button type="button" @click="handleQuickRegister">+ Registrar Nodo</button>
+          <button type="button" :disabled="isSubmitting" @click="handleQuickRegister">+ Registrar Nodo</button>
         </div>
       </header>
 

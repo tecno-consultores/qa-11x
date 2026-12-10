@@ -393,6 +393,78 @@ class TestVerifySpecConformance(unittest.TestCase):
             ):
                 self.assertEqual(vsc._collect_git_changed_files(root), [])
 
+    def test_comma_separated_multi_file_refs_rx06(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "src").mkdir()
+            (root / "tests").mkdir()
+            (root / "src" / "a.py").write_text("x = 1\n", encoding="utf-8")
+            (root / "src" / "b.py").write_text("y = 2\n", encoding="utf-8")
+            (root / "tests" / "test_ab.py").write_text(
+                "# REQ-001\nassert True\n", encoding="utf-8"
+            )
+            spec_rel = "docs/specs/features/rx06.spec.md"
+            spec_path = root / spec_rel
+            spec_path.parent.mkdir(parents=True, exist_ok=True)
+            tpl = (
+                "# Feature Spec: RX06\n\n"
+                "- **Spec-ID:** SPEC-RX06\n"
+                "- **Status:** APPROVED\n"
+                "- **Origin:** FORWARD\n"
+                "- **Scope:** `src/a.py`, `src/b.py`\n\n"
+                "## 1. Requirements (EARS)\n"
+                "- **REQ-001** `[MUST]` (`Ubiquitous`): "
+                "THE SYSTEM SHALL check refs.\n\n"
+                "## 2. Conformance Matrix\n"
+                "| REQ-ID | Priority | Status | Implementation | Verification Test "
+                "| Notes |\n"
+                "| :--- | :---: | :---: | :--- | :--- | :--- |\n"
+                "| REQ-001 | MUST | PASS | {impl} | {test} | ok |\n"
+            )
+            spec_path.write_text(
+                tpl.format(
+                    impl="`src/a.py:L1`, `src/b.py:L1`",
+                    test="`tests/test_ab.py:L1`",
+                ),
+                encoding="utf-8",
+            )
+            errs, _ = vsc.validate_single_spec(
+                root, spec_rel, has_prod_changes=False, from_checkpoint=False
+            )
+            self.assertEqual(errs, [])
+
+            spec_path.write_text(
+                tpl.format(
+                    impl="`src/a.py:L1`, `src/missing.py:L1`",
+                    test="`tests/test_ab.py:L1`",
+                ),
+                encoding="utf-8",
+            )
+            errs_miss, _ = vsc.validate_single_spec(
+                root, spec_rel, has_prod_changes=False, from_checkpoint=False
+            )
+            self.assertTrue(any("src/missing.py" in e for e in errs_miss))
+
+            spec_path.write_text(
+                tpl.format(
+                    impl="`src/a.py:L1`",
+                    test=f"`tests/test_ab.py:L1`, `{spec_rel}:L1`",
+                ),
+                encoding="utf-8",
+            )
+            errs_self, _ = vsc.validate_single_spec(
+                root, spec_rel, has_prod_changes=False, from_checkpoint=False
+            )
+            self.assertTrue(any("propia especificación" in e for e in errs_self))
+
+            self.assertEqual(vsc._split_file_line_refs(" , "), [""])
+            self.assertTrue(
+                any(
+                    "referencia inválida" in e
+                    for e in vsc._verify_file_line_ref(root, "", "x")
+                )
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

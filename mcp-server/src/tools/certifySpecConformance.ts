@@ -340,13 +340,20 @@ function parseFileLineSpec(cleaned: string): { readonly relFile: string; readonl
   return { relFile, lineStr: lineMatch[1] };
 }
 
-function verifyFileLineRef(
+function splitFileLineRefs(rawRef: string): string[] {
+  const nonEmpty = rawRef
+    .split(',')
+    .map((part) => part.trim().replace(/^`|`$/g, ''))
+    .filter((part) => part.length > 0);
+  return nonEmpty.length > 0 ? nonEmpty : [''];
+}
+
+function verifySingleFileLineRef(
   projectPath: string,
-  rawRef: string,
+  cleaned: string,
   label: string,
   requiredToken?: string
 ): string[] {
-  const cleaned = rawRef.trim().replace(/^`|`$/g, '');
   const parsed = parseFileLineSpec(cleaned);
   if (!parsed) {
     return [`${label}: referencia inválida '${cleaned}' (use archivo:Línea).`];
@@ -357,6 +364,20 @@ function verifyFileLineRef(
   if (!stat?.isFile()) return [`${label}: archivo no encontrado en disco '${parsed.relFile}'.`];
   const text = fs.readFileSync(resolved.fullPath, UTF8);
   return checkLineAndToken({ text, relFile: parsed.relFile, lineStr: parsed.lineStr, label, requiredToken });
+}
+
+function verifyFileLineRef(
+  projectPath: string,
+  rawRef: string,
+  label: string,
+  requiredToken?: string
+): string[] {
+  const parts = splitFileLineRefs(rawRef);
+  const errors: string[] = [];
+  for (const part of parts) {
+    errors.push(...verifySingleFileLineRef(projectPath, part, label, requiredToken));
+  }
+  return errors;
 }
 
 function checkRowStatusRule(relSpec: string, row: MatrixRow, effectivePriority: string): string | null {
@@ -373,10 +394,12 @@ function checkRowStatusRule(relSpec: string, row: MatrixRow, effectivePriority: 
 }
 
 function isSelfSpecCitation(relSpec: string, rawRef: string): boolean {
-  const cleaned = rawRef.trim().replace(/^`|`$/g, '').replace(/\\/g, '/').replace(/^\.\//, '');
-  const parsed = parseFileLineSpec(cleaned);
   const normSpec = relSpec.replace(/\\/g, '/').replace(/^\.\//, '');
-  return parsed !== null && parsed.relFile === normSpec;
+  return splitFileLineRefs(rawRef).some((part) => {
+    const cleaned = part.replace(/\\/g, '/').replace(/^\.\//, '');
+    const parsed = parseFileLineSpec(cleaned);
+    return parsed !== null && parsed.relFile === normSpec;
+  });
 }
 
 function validateMatrixRow(projectPath: string, relSpec: string, row: MatrixRow, reqBody: string): string[] {

@@ -24,7 +24,7 @@ AI-generated prototypes frequently deliver strong visual layouts alongside sever
 1. **Map Before Touching (`Graphify AST-First`, `Rule Zero`):**
    - Generate the initial AST graph via `./scripts/actualizar-grafos-graphify.sh` and inspect high-fan-in hubs plus longitudinal Git history inside Docker (`docker run --rm --restart=no --network none --cap-drop=ALL --security-opt=no-new-privileges:true -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$(pwd):/app:ro" -w /app sinfallas/base-python-uv:3.15 python3 .agents/scripts/inspect_blast_radius.py "<symbol>" --git-signals` or MCP `inspect_ast_blast_radius` with `include_git_signals: true`) to surface fix-weighted hotspots and cross-module temporal coupling.
 2. **Quarantine Client-Exposed Secrets:**
-   - Run `./scripts/verificar-secretos.sh` and scan client bundles (`VITE_*`, `NEXT_PUBLIC_*`, `EXPO_PUBLIC_*`, `REACT_APP_*`, `NG_APP_*`, `PUBLIC_*`, committed `.env` files, hardcoded Supabase `service_role` keys, or raw bearer tokens).
+   - Run `./scripts/verificar-secretos.sh` and scan client bundles (`VITE_*`, `NEXT_PUBLIC_*`, `NUXT_PUBLIC_*`, `EXPO_PUBLIC_*`, `REACT_APP_*`, `NG_APP_*`, `PUBLIC_*`, committed `.env` files, hardcoded Supabase `service_role` keys, or raw bearer tokens).
    - Remove `.env` from Git index (`git rm --cached .env`), rotate leaked keys immediately, inject `.env.example` placeholders, and route privileged third-party calls exclusively through a server-side BFF/API protected by Vault AES-256-GCM and Pre-DNS Anti-SSRF (`qa-11x-devsecops-hardener`).
 3. **Pin Deterministic Lockfiles & Eliminate Unsafe Primitives:**
    - Generate strict lockfiles (`uv.lock`, `pnpm-lock.yaml`, `composer.lock`), remove unused scaffold packages, and purge `eval()`, `v-html`, `dangerouslySetInnerHTML`, `pickle`, `yaml.load`, and `shell=True`.
@@ -61,7 +61,7 @@ AI-generated prototypes frequently deliver strong visual layouts alongside sever
 ## 5. Stage 4 — Ephemeral Dockerization (`Rule Zero`) & 11X Safety Net (`>= 95%`)
 
 1. **Encapsulate in Hardened Non-Root `sinfallas/*` Containers:**
-   - Replace host `npm run dev` / local venvs with `docker-compose.qa.yml` + `Makefile` using non-root `sinfallas/base-python-uv:3.15`, `sinfallas/base-node-ionic:26`, `sinfallas/karatelabs`, or `sinfallas/basephpcomposer` (`cap_drop: [ALL]`, `no-new-privileges:true`, `read_only: true`, `COVERAGE_FILE=/tmp/.coverage`, `HOME=/tmp`, `pnpm-store-init`).
+   - Replace host `npm run dev` / local venvs with `docker-compose.qa.yml` + `Makefile` using non-root `sinfallas/base-python-uv:3.15`, `sinfallas/base-node-ionic:26`, `sinfallas/karatelabs:2.1.4`, or `sinfallas/basephpcomposer:8.5` (`cap_drop: [ALL]`, `no-new-privileges:true`, `read_only: true`, `COVERAGE_FILE=/tmp/.coverage`, `HOME=/tmp`, `pnpm-store-init`).
    - Resolve all `trivy config` and `trivy fs` findings via `./scripts/auditar-infra.sh` (`HIGH/CRITICAL = 0`).
 2. **Eliminate Dead Scaffolds & Wire Live Parity:**
    - Purge orphan endpoints and untested UI screens (`verify_no_orphan_api_endpoints.py`, `verify_zero_orphan_vue_components.py`, `verify_json_no_duplicate_keys.py`).

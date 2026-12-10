@@ -969,7 +969,9 @@ async function buildDoctorReport(
     mcp_tools_catalog: mcpToolsCatalog,
     blockers: buildDoctorBlockers(dockerDaemonOk, mcpToolsCatalog, parsed.lang),
     graphify_graph_present:
-      !inHomeMode && fs.existsSync(path.join(projectPath, 'graphify-out', 'graph.json')),
+      !inHomeMode &&
+      (Boolean(projectInspection.standard_11x_readiness?.ast_graph_present) ||
+        fs.existsSync(path.join(projectPath, 'graphify-out', 'graph.json'))),
     project_inspection: projectInspection,
   };
 }

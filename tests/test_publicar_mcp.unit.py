@@ -592,7 +592,16 @@ class TestPublicarMcp(unittest.TestCase):
         """Valida pre-requisitos de server.json y dry-run sin requerir NPM_TOKEN."""
         docker_reg_stub = (
             "#!/usr/bin/env bash\n"
-            'if [[ "$*" == *"mcpName"* ]]; then echo ""; exit 0; fi\n'
+            'if [[ "$*" == *"python3 -c"* ]]; then\n'
+            '  for ((i=1; i<=$#; i++)); do\n'
+            '    if [ "${!i}" = "python3" ]; then\n'
+            '      shift $((i - 1)); exec "$@"\n'
+            "    fi\n"
+            "  done\n"
+            "fi\n"
+            'if [[ "$*" == *"npm view"* && "$*" == *"mcpName"* ]]; then\n'
+            '  echo ""; exit 0\n'
+            "fi\n"
             "exit 0\n"
         )
         with tempfile.TemporaryDirectory() as tmpdir:

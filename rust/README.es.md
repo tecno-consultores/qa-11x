@@ -15,9 +15,10 @@ Plantilla corporativa QA-11X para sistemas y APIs **Rust Stable** (`Axum`, `Acti
 
 - `docker-compose.qa.yml` — Compose endurecido no-root (`cap_drop: [ALL]`, `read_only: true`, cachés `CARGO_HOME` y `SCCACHE_DIR` aisladas por proyecto, `TZ=${TZ:-UTC}`).
 - `Makefile.example` — Exige `--locked`, `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo llvm-cov --cobertura --fail-under-lines 95`, `cargo mutants`, `cargo deny check advisories bans licenses sources`, `cargo cyclonedx`, Karate BDD, `clean` (Nivel 1 depura compilación en `target/` preservando `target/karate-reports`), `down-caches` y `QA_OFFLINE=1`.
-- `deny.toml.example` — Exige licencias permitidas, bloquea comodines y crates criptográficos rotos (`md-5`, `sha-1`, `des`).
+- `deny.toml.example` — Exige licencias permitidas, `yanked = "deny"`, bloquea comodines y crates criptográficos rotos (`md-5`, `sha-1`, `des`, `ecb`).
 - `gitignore.example` — Reglas canónicas `.gitignore` para salidas Cargo/mutación, cobertura/SBOM y las 13 entradas `.agents/` de `thin_repo_governance`.
 - `initdb/01-init-rls-role.sql.example` — Aprovisionamiento idempotente PostgreSQL 17 del rol `app_runtime_user` (`NOBYPASSRLS`, `REVOKE ALL ON SCHEMA public FROM PUBLIC`).
+- `zap.yaml.example`, `test/api_test.feature` y `tests/load/smoke.k6.js` — DAST OWASP ZAP Automation Framework (`reports/zap-report.{html,json}`), contrato BDD Karate Labs (`Idempotency-Key` UUIDv4) y perfiles SLO declarativos k6 (`smoke|load|stress`).
 - `limpieza.sh` — Limpieza en 3 niveles con recuperación de UID mediante Alpine efímero.
 
 ## Inicio Rápido

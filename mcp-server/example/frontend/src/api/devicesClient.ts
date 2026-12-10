@@ -16,18 +16,27 @@ export interface CreateTelemetryDeviceDto {
   cpu_load_pct: number;
 }
 
-export async function fetchDevices(
-  forceRefresh = false,
-  tenantId = 'tenant-demo'
-): Promise<TelemetryDeviceDto[]> {
-  const query = forceRefresh ? '?refresh=true' : '';
-  const response = await fetch(`/api/v1/devices${query}`, {
+function buildGetRequestInit(tenantId: string, signal?: AbortSignal): RequestInit {
+  const init: RequestInit = {
     method: 'GET',
     headers: {
       'X-Tenant-Id': tenantId,
       'X-Auth-Tenant': tenantId,
     },
-  });
+  };
+  if (signal !== undefined) {
+    init.signal = signal;
+  }
+  return init;
+}
+
+export async function fetchDevices(
+  forceRefresh = false,
+  tenantId = 'tenant-demo',
+  signal?: AbortSignal
+): Promise<TelemetryDeviceDto[]> {
+  const query = forceRefresh ? '?refresh=true' : '';
+  const response = await fetch(`/api/v1/devices${query}`, buildGetRequestInit(tenantId, signal));
   if (!response.ok) {
     throw new Error(`HTTP ${response.status} loading devices`);
   }

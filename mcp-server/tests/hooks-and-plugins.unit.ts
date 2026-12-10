@@ -8,6 +8,7 @@ import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
+  buildGlobalConnectorBlock,
   CONNECTOR_END_MARKER,
   CONNECTOR_START_MARKER,
   GLOBAL_CONNECTOR_MAX_BYTES,
@@ -156,6 +157,7 @@ describe('SubagentStart hook & native extension manifests (Wave 2)', () => {
     expect(geminiContext).toContain(CONNECTOR_START_MARKER);
     expect(geminiContext).toContain(CONNECTOR_END_MARKER);
     expect(geminiContext).toContain('inspect_project_config');
+    expect(geminiContext.trim()).toBe(`# SPDX-License-Identifier: MIT\n${buildGlobalConnectorBlock('auto').trim()}`);
   });
 
   it('covers in-process matcher, fail-open, timeout, error stream, and EPIPE paths on qa-11x-subagent-guard.cjs', async () => {

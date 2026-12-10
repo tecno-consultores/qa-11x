@@ -13,36 +13,57 @@ test('DevicesDashboard fulfills WCAG 2.1 AA, OSHP headers, buttons, alerts & 30s
   let lastIdempotencyKey = '';
   let failNextGet = false;
 
-  await page.route('**/api/v1/devices**', async (route) => {
-    const req = route.request();
-    if (req.method() === 'GET') {
-      getCalls += 1;
-      if (req.url().includes('refresh=true')) {
-        forceRefreshSeen = true;
-      }
-      if (failNextGet) {
-        failNextGet = false;
-        await route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ detail: 'upstream down' }) });
-        return;
-      }
-      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(storedDevices) });
+  const handleGet = async (route: Parameters<Parameters<typeof page.route>[1]>[0]): Promise<void> => {
+    getCalls += 1;
+    if (route.request().url().includes('refresh=true')) {
+      forceRefreshSeen = true;
+    }
+    if (failNextGet) {
+      failNextGet = false;
+      await route.fulfill({
+        status: 503,
+        contentType: 'application/json',
+        body: JSON.stringify({ detail: 'upstream down' }),
+      });
       return;
     }
-    if (req.method() === 'POST') {
-      lastIdempotencyKey = req.headers()['idempotency-key'] ?? '';
-      const payload = req.postDataJSON() as { id: string; hostname: string; cpu_load_pct: number };
-      const created = {
-        id: payload.id,
-        hostname: payload.hostname,
-        cpu_load_pct: String(payload.cpu_load_pct),
-        audit_actor: 'operador.noc',
-      };
-      storedDevices.push({
-        id: created.id,
-        hostname: created.hostname,
-        cpu_load_pct: created.cpu_load_pct,
-      });
-      await route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify(created) });
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(storedDevices),
+    });
+  };
+
+  const handlePost = async (route: Parameters<Parameters<typeof page.route>[1]>[0]): Promise<void> => {
+    const req = route.request();
+    lastIdempotencyKey = req.headers()['idempotency-key'] ?? '';
+    const payload = req.postDataJSON() as { id: string; hostname: string; cpu_load_pct: number };
+    const created = {
+      id: payload.id,
+      hostname: payload.hostname,
+      cpu_load_pct: String(payload.cpu_load_pct),
+      audit_actor: 'operador.noc',
+    };
+    storedDevices.push({
+      id: created.id,
+      hostname: created.hostname,
+      cpu_load_pct: created.cpu_load_pct,
+    });
+    await route.fulfill({
+      status: 201,
+      contentType: 'application/json',
+      body: JSON.stringify(created),
+    });
+  };
+
+  await page.route('**/api/v1/devices**', async (route) => {
+    const method = route.request().method();
+    if (method === 'GET') {
+      await handleGet(route);
+      return;
+    }
+    if (method === 'POST') {
+      await handlePost(route);
       return;
     }
     await route.continue();

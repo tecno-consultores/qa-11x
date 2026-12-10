@@ -129,7 +129,7 @@ services:
       - cargo-cache:/cargo
       - sccache-cache:/sccache
     working_dir: /workspace
-    command: bash -c "echo 'Contenedor QA Rust Stable listo para clippy, llvm-cov, cargo-mutants, cargo-deny y cargo-audit'; sleep infinity"
+    command: bash -c "echo 'Contenedor QA Rust Stable listo para clippy, llvm-cov, cargo-mutants y cargo-deny'; sleep infinity"
 
   api:
     image: sinfallas/base-rust:stable@sha256:f7ff83096f4243743a3844ec387122d73e5a1e60e155d0aa36df0780c2e3d68b

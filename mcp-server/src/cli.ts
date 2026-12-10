@@ -1072,10 +1072,14 @@ function dispatchStdioNotice(
 
 async function dispatchTmsSyncCommand(
   parsed: ParsedCliArgs,
+  deps: CliDeps,
   log: (message: string) => void,
   errorLog: (message: string) => void
 ): Promise<CliRunResult> {
-  const tmsRes = await runTmsSyncCli([...parsed.rawForwardArgs]);
+  const tmsRes = await runTmsSyncCli(
+    [...parsed.rawForwardArgs],
+    deps.cwd ? { workspaceRoot: deps.cwd } : undefined
+  );
   const stream = tmsRes.exitCode === 0 ? log : errorLog;
   stream(tmsRes.output);
   return { exitCode: tmsRes.exitCode, command: CMD_TMS_SYNC, parsed };
@@ -1094,7 +1098,7 @@ const STANDARD_SUBCOMMAND_DISPATCHERS: Readonly<
 > = {
   [CMD_VERSION]: (parsed, deps, log) => handleVersionCommandDispatch(parsed, deps, log),
   [CMD_STDIO]: (parsed, deps, log) => dispatchStdioNotice(parsed, deps, log),
-  [CMD_TMS_SYNC]: (parsed, _deps, log, errorLog) => dispatchTmsSyncCommand(parsed, log, errorLog),
+  [CMD_TMS_SYNC]: (parsed, deps, log, errorLog) => dispatchTmsSyncCommand(parsed, deps, log, errorLog),
   [CMD_INIT_AGENTS]: (parsed, deps, log) => handleInitAgentsCommand(parsed, deps, log),
   [CMD_INSTALL_SKILL]: (parsed, deps, log) => handleInstallSkillCommand(parsed, deps, log),
 };

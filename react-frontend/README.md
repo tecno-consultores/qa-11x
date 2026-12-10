@@ -9,12 +9,12 @@
 ## 1. Strict Execution Rules (Containers & Cache)
 **NEVER** instruct the user to install Node dependencies locally, use `docker build`, or run long manual `docker compose` commands. All execution runs in ephemeral containers using the isolated QA orchestrator and leveraging persistent cache volumes (`pnpm-store`).
 
-*   **Package Manager and Zero-Trust:** We use `pnpm` v12 instead of `npm`. Silent execution of malicious *scripts* during installation is blocked by `.npmrc`, while trusted native packages are declared explicitly in `pnpm-workspace.yaml#allowBuilds`.
-*   **Mandatory:** Use the predefined targets in the `Makefile` (e.g., `make qa-unit`) to isolate infrastructure and reuse the dependency cache.
+*   **Package Manager and Zero-Trust:** We use `pnpm` v12 instead of `npm`. Silent execution of malicious *scripts* during installation is blocked by `.npmrc` (`ignore-scripts=true`), while trusted native packages and 24-hour supply-chain quarantine (`minimumReleaseAge: 1440`) are declared explicitly in `pnpm-workspace.yaml` (`allowBuilds`).
+*   **Mandatory:** Use the predefined targets in the `Makefile` (e.g., `make qa-unit`, `make qa-ci`, `make qa-all`) to isolate infrastructure and reuse the dependency cache.
 *   **For logic tests (Vitest/RTL) and Mutation:** We use the lightweight container `qa-frontend` (`sinfallas/base-node-ionic:26@sha256:4d5e0875682fc64f5063940093a24c422968662fe79a4555fb42fd4ecf1686a4`).
-*   **For Lighthouse and UI E2E (Playwright):** We use the heavyweight container `ui-e2e`.
+*   **For Lighthouse and UI E2E (Playwright):** We use the heavyweight container `ui-e2e` (`mcr.microsoft.com/playwright:v1.65.2-noble@sha256:d25b33f3d4d72b7cdc149823ebe8ced8df5d9cd2ceb543cfc92e1bfac071d2e5`) attacking `ui-prod` (`nginxinc/nginx-unprivileged:1.27-alpine@sha256:65e3e85dbaed8ba248841d9d58a899b6197106c23cb0ff1a132b7bfe0547e4c0`).
 *   **For BDD tests (HTTP/OSHP Black-Box):** We use the official image `sinfallas/karatelabs:2.1.4@sha256:f6e88a5936594eb2f64528b177f25a34f55ca21e8b3dac1a7c1d015d7c620465`.
-*   **For Observability (Server Metrics):** We use the containers `nginx/nginx-prometheus-exporter:1.3.0` and `prom/prometheus:v2.55.1`.
+*   **For Observability (Server Metrics):** We use the containers `nginx/nginx-prometheus-exporter:1.3.0@sha256:6477cf3bddc4e042d3496856fb2e8e382301bac47fb18cb83924389717261cb1` and `prom/prometheus:v2.55.1@sha256:2659f4c2ebb718e7695cb9b25ffa7d6be64db013daba13e05c875451cf51b0d3`.
 *   **For Ephemeral AST Graph Extraction (Graphify CLI):** We use the image `sinfallas/remote-graphify@sha256:25519c837d7a772de97928565ea9765ad3b87230a7c2d5160dc3f87e6065692c`.
 
 ## 2. Tech Stack & Separation of Responsibilities
@@ -49,11 +49,11 @@
 ### G. Smart Ingestion (Step 0 - Graphify AST CLI-First)
 *   **Rule (Exclusive to you, AI):** You are strictly forbidden from generating code or tests blindly. Extract or refresh the stack AST graph via the ephemeral CLI extractor (`./scripts/actualizar-grafos-graphify.sh react-frontend`) and query callers/callees via `python3 .agents/scripts/inspect_blast_radius.py "<ComponentOrRoute>"` (or the `inspect_ast_blast_radius` MCP tool), without spinning up daemons on port 8080. Additionally, you MUST silently read linter configurations, dependencies, and allowed *scripts* defined in `package.json`, `pnpm-workspace.yaml#allowBuilds`, `eslint.config.mjs`, `tsconfig.json`, and `vite.config.ts`.
 
-### H. Mandatory Frontend Security (DISA ASD STIG V6R5 & OWASP Developer Guide v4.2)
-*   When building or testing React components (`.tsx`) and stores (Zustand/Redux), you MUST apply and verify with unit/BDD tests the controls from **[`docs/04_GUIA_DESARROLLO_SEGURO_Y_MITIGACION_DE_VULNERABILIDADES.md`](../docs/04_GUIA_DESARROLLO_SEGURO_Y_MITIGACION_DE_VULNERABILIDADES.md)**:
-    *   **Full Purge on Logout & Explicit Confirmation (`DISA V-222388, V-222392, V-222578` & `OWASP 4.3.7`):** Upon logout or reaching the *idle timeout* (**10 min** privileged role / **15 min** standard role, `V-222389/000080`), clear `sessionStorage.clear()`, `localStorage.clear()`, `CacheStorage`, and in-memory state, displaying an explicit logout message.
-    *   **Last Login Notification & Zero Secrets in Hidden Fields (`DISA V-222437, V-222601` & `OWASP 4.3.6 FV-2`):** Display the user's last login date/time after login and prohibit the use of `<input type="hidden">` or `localStorage` for sensitive data or session tokens.
-    *   **Anti-XSS Defense, Anti-Prototype Pollution & OSHP Headers (`DISA V-222602, V-222609` & `OWASP 4.3.5, 5.4.4`):** Prohibit `dangerouslySetInnerHTML` without strict sanitization (`DOMPurify.sanitize` or `escapeHtml`), filter `__proto__`/`constructor`/`prototype` (`Object.create(null)`), attach `X-CSRF-Token` and `Idempotency-Key` to mutating requests, and preserve the known valid state on transient network errors.
+### H. Mandatory Frontend Security (DISA ASD STIG V6R5 & OWASP ASVS 5.0)
+*   When building or testing React/Next.js/Angular/SvelteKit components (`.tsx`, `.svelte`, `*.component.ts`) and stores (Zustand/Redux), you MUST apply and verify with unit/BDD tests the controls from **[`docs/04_GUIA_DESARROLLO_SEGURO_Y_MITIGACION_DE_VULNERABILIDADES.md`](../docs/04_GUIA_DESARROLLO_SEGURO_Y_MITIGACION_DE_VULNERABILIDADES.md)**:
+    *   **Full Purge on Logout & Explicit Confirmation (`DISA V-222388, V-222392, V-222578` & `OWASP ASVS 5.0 V7`):** Upon logout or reaching the *idle timeout* (**10 min** privileged role / **15 min** standard role, `V-222389/000080`), clear `sessionStorage.clear()`, `localStorage.clear()`, `CacheStorage`, and in-memory state, displaying an explicit logout message.
+    *   **Last Login Notification & Zero Secrets in Hidden Fields (`DISA V-222437, V-222601` & `OWASP ASVS 5.0 V6/V14`):** Display the user's last login date/time after login and prohibit the use of `<input type="hidden">` or `localStorage` for sensitive data or session tokens.
+    *   **Anti-XSS, Anti-Prototype Pollution, RSC/SSR, Supply Chain & Edge Security (`DISA V-222602, V-222609`, `OWASP ASVS 5.0 V1/V3/OSHP`, `SEC-RSC-01`, `QA-SSR-HYDRATION-01`, `UI-11X-03`):** Prohibit `dangerouslySetInnerHTML` without strict sanitization (`DOMPurify.sanitize` or `escapeHtml`), filter `__proto__`/`constructor`/`prototype` (`Object.create(null)`), attach `X-CSRF-Token` and `Idempotency-Key` to mutating requests, validate schema (`zod`/`valibot`/`arktype`) and server-side session/auth inside every React/Next.js `'use server'` Server Action (`SEC-RSC-01`), patch Next.js against `CVE-2025-29927` (`x-middleware-subrequest` auth bypass), avoid module-level SSR state singletons (`QA-SSR-HYDRATION-01`), enforce `/assets/*` 404 exclusions and `Cache-Control: max-age=0` on HTML entrypoints (`UI-11X-03`), and preserve the known valid state on transient network errors.
 
 ## 3. Local Execution Commands for the Developer (and AI)
 
@@ -111,8 +111,12 @@ make qa-e2e
 make qa-bdd
 ```
 
-**Step 3: Live Observability Certification (Level 11X)**
-Start Prometheus and the Nginx sidecar to monitor E2E and BDD test interactions in real time.
+**Step 3: Live Observability, Consolidated Pipeline, Certification & Cleanup (Level 11X)**
+Start Prometheus and the Nginx sidecar to monitor E2E/BDD interactions, or run the consolidated CI/full gates and Level-1 cleanup:
 ```bash
-make qa-obs
+make qa-obs     # Prometheus + Nginx exporter live RED metrics
+make qa-ci      # 1:1 pre-push CI parity (lint + unit + orphans)
+make certify    # Full 10-stage local certification gate
+make qa-all     # Consolidated pipeline (lint + unit + orphans + mutation + e2e + bdd)
+make clean      # Level-1 technical cache cleanup (preserves human reports & Docker images)
 ```

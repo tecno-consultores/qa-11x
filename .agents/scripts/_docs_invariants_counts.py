@@ -60,7 +60,7 @@ _CALM_PREFIX_CTRL_RE = re.compile(
     r"\bCALM\s+(\d+)\s+(?:Controls?|Controles?)\b", re.IGNORECASE
 )
 _SKILLS_COUNT_RE = re.compile(
-    r"(?<![.\w-])(\d+)\s+(?:modular\s+(?:AI\s+agent\s+)?|modulares\s+)?"
+    r"(?<![.\w-])`?(\d+)`?\s+(?:modular\s+(?:AI\s+agent\s+)?|modulares\s+)?"
     r"(?:skills|Skills)(?:\s+modulares)?\b(?!-)"
 )
 _SKILLS_BADGE_RE = re.compile(r"AI%20Skills-(\d+)%20Modular(?:es)?")
@@ -101,11 +101,28 @@ _STALE_V1_MCP_COUNT_RE = re.compile(
 )
 _ACTIVE_SECURITY_STANDARD_TARGETS: tuple[str, ...] = (
     ".claude-plugin/plugin.json",
+    "CONTRIBUTING.md",
+    "CONTRIBUTING.es.md",
+    "RESOURCES.md",
+    "RESOURCES.es.md",
+    "SECURITY.md",
+    "SECURITY.es.md",
+    "TESTING.md",
+    "TESTING.es.md",
+    "docs/02_BUENAS_PRACTICAS_PROGRAMACION_11X.md",
+    "docs/02_BUENAS_PRACTICAS_PROGRAMACION_11X.es.md",
+    "docs/04_GUIA_DESARROLLO_SEGURO_Y_MITIGACION_DE_VULNERABILIDADES.md",
+    "docs/04_GUIA_DESARROLLO_SEGURO_Y_MITIGACION_DE_VULNERABILIDADES.es.md",
+    "docs/qa-philosophy.md",
+    "docs/qa-philosophy.es.md",
+    "mcp-server/example/SECURITY.md",
+    "mcp-server/example/SECURITY.es.md",
     "mcp-server/src/services/governanceTemplates.ts",
     "mcp-server/src/resources/blueprint-resources.ts",
     "mcp-server/src/resources/tacticalPatternsSkill.ts",
     "mcp-server/src/a2a/agentCard.ts",
     "mcp-server/src/tools/security-auditor.ts",
+    "mcp-server/src/tools/test-pyramid/temporalAndPlan.ts",
 )
 _ACTIVE_SECURITY_REGRESSION_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (
@@ -113,12 +130,19 @@ _ACTIVE_SECURITY_REGRESSION_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = 
         "referencia obsoleta a OWASP v4.2 (usar OWASP ASVS 5.0 / MASVS v2.1)",
     ),
     (
-        re.compile(r"\bSEC-01\.\.16\b"),
+        re.compile(r"\bSEC-01\.\.(?:SEC-)?16\b"),
         "rango obsoleto SEC-01..16 (debe ser SEC-01..17)",
     ),
     (
         re.compile(r"\b39\s+native\s+11X\s+invariants\b"),
         "conteo obsoleto '39 native 11X invariants' (debe ser 45)",
+    ),
+    (
+        re.compile(r"ghcr\.io/zaproxy/zaproxy:stable"),
+        (
+            "imagen DAST flotante ghcr.io/zaproxy/zaproxy:stable "
+            "(usar zaproxy/zap-stable:2.15.0)"
+        ),
     ),
 )
 
@@ -712,6 +736,8 @@ def _iter_active_security_standard_paths(root: Path) -> list[tuple[str, Path]]:
     for pattern in (
         ".agents/skills/*/SKILL.md",
         ".agents/skills/*/references/*.md",
+        "*/README.md",
+        "*/README.es.md",
     ):
         for found in sorted(root.glob(pattern)):
             if found.is_file():

@@ -90,6 +90,7 @@ export interface UpgradeReport {
   readonly cache_only: boolean;
   readonly offline: boolean;
   readonly dry_run: boolean;
+  readonly reconcile: boolean;
   readonly include_scripts: boolean;
   readonly init_agents: boolean;
   readonly project_path?: string;
@@ -361,6 +362,7 @@ async function executeUpgradeWorkflow(
     cache_only: validatedParsed.cacheOnly,
     offline: validatedParsed.offline,
     dry_run: validatedParsed.dryRun,
+    reconcile: validatedParsed.reconcile,
     include_scripts: validatedParsed.includeScripts,
     init_agents: validatedParsed.initAgents,
     ...(validatedParsed.projectPath ? { project_path: validatedParsed.projectPath } : {}),

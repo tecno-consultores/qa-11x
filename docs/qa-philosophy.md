@@ -26,7 +26,7 @@ To guarantee ephemeral isolation, pure unit tests (`.unit.py`, `.unit.ts`) must 
 Low-quality or insecure code has no right to exist in the repository. We implement `Lefthook` and the certification gate `./.agents/scripts/certify_task_completion.sh` as border guards. At `pre-commit`, we reject unformatted code or hardcoded secrets. At `pre-push`, we execute Trivy to block vulnerable IaC deployments (e.g., exposed ports in Docker Compose). We educate developers and AI agents through immediate failure, while enforcing human confirmation (`QA-GIT-GATE-01`) before any remote `git push`.
 
 ## 8. Total Security (SAST + DAST + IaC)
-We assume infrastructure and code are vulnerable by default. Traditional tests do not catch injections. Static auditing (Trivy for infrastructure, Bandit / Psalm for code) prevents fatal mistakes, while dynamic auditing with OWASP ZAP (`zaproxy/zap-stable`) attacks the live application to certify the web server exposes no sensitive data.
+We assume infrastructure and code are vulnerable by default. Traditional tests do not catch injections. Static auditing (Trivy for infrastructure, Bandit / Psalm for code) prevents fatal mistakes, while dynamic auditing with OWASP ZAP (`zaproxy/zap-stable:2.15.0`) attacks the live application to certify the web server exposes no sensitive data.
 
 ## 9. Extreme Resilience (Chaos Engineering)
 Testing whether the API works under perfect laboratory conditions is no longer sufficient. Level 11X introduces Chaos Engineering (Pumba). We intentionally degrade the internal network by injecting *jitter* and *packet loss* while the application sustains stress spikes. We certify that the architecture has Auto-Recovery mechanisms rather than entering a permanent *deadlock*.

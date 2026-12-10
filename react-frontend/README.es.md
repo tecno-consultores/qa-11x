@@ -9,12 +9,12 @@
 ## 1. Reglas Estrictas de Ejecución (Contenedores y Caché)
 **NUNCA** instruyas al usuario a instalar dependencias de Node localmente, ni a usar `docker build`, ni a ejecutar comandos manuales largos de `docker compose`. Toda la ejecución ocurre en contenedores efímeros usando el orquestador aislado de QA y aprovechando los volúmenes de caché persistente (`pnpm-store`).
 
-*   **Gestor de Paquetes y Zero-Trust:** Usamos `pnpm` v12 en lugar de `npm`. La ejecución silenciosa de *scripts* maliciosos durante la instalación está bloqueada por el `.npmrc`, declarando paquetes nativos de confianza en `pnpm-workspace.yaml#allowBuilds`.
-*   **Obligatorio:** Utiliza las metas predefinidas en el `Makefile` (ej. `make qa-unit`) para aislar la infraestructura y re-utilizar la caché de dependencias.
+*   **Gestor de Paquetes y Zero-Trust:** Usamos `pnpm` v12 en lugar de `npm`. La ejecución silenciosa de *scripts* maliciosos durante la instalación está bloqueada por `.npmrc` (`ignore-scripts=true`), mientras los paquetes nativos de confianza y la cuarentena de cadena de suministro de 24 horas (`minimumReleaseAge: 1440`) se declaran explícitamente en `pnpm-workspace.yaml` (`allowBuilds`).
+*   **Obligatorio:** Utiliza las metas predefinidas en el `Makefile` (ej. `make qa-unit`, `make qa-ci`, `make qa-all`) para aislar la infraestructura y re-utilizar la caché de dependencias.
 *   **Para pruebas lógicas (Vitest/RTL) y Mutación:** Usamos el contenedor ligero `qa-frontend` (`sinfallas/base-node-ionic:26@sha256:4d5e0875682fc64f5063940093a24c422968662fe79a4555fb42fd4ecf1686a4`).
-*   **Para Lighthouse y UI E2E (Playwright):** Usamos el contenedor pesado `ui-e2e`.
+*   **Para Lighthouse y UI E2E (Playwright):** Usamos el contenedor pesado `ui-e2e` (`mcr.microsoft.com/playwright:v1.65.2-noble@sha256:d25b33f3d4d72b7cdc149823ebe8ced8df5d9cd2ceb543cfc92e1bfac071d2e5`) atacando a `ui-prod` (`nginxinc/nginx-unprivileged:1.27-alpine@sha256:65e3e85dbaed8ba248841d9d58a899b6197106c23cb0ff1a132b7bfe0547e4c0`).
 *   **Para pruebas BDD (Caja Negra HTTP/OSHP):** Usamos la imagen oficial `sinfallas/karatelabs:2.1.4@sha256:f6e88a5936594eb2f64528b177f25a34f55ca21e8b3dac1a7c1d015d7c620465`.
-*   **Para Observabilidad (Métricas de Servidor):** Usamos los contenedores `nginx/nginx-prometheus-exporter:1.3.0` y `prom/prometheus:v2.55.1`.
+*   **Para Observabilidad (Métricas de Servidor):** Usamos los contenedores `nginx/nginx-prometheus-exporter:1.3.0@sha256:6477cf3bddc4e042d3496856fb2e8e382301bac47fb18cb83924389717261cb1` y `prom/prometheus:v2.55.1@sha256:2659f4c2ebb718e7695cb9b25ffa7d6be64db013daba13e05c875451cf51b0d3`.
 *   **Para Extracción Efímera de Grafo AST (Graphify CLI):** Usamos la imagen `sinfallas/remote-graphify@sha256:25519c837d7a772de97928565ea9765ad3b87230a7c2d5160dc3f87e6065692c`.
 
 ## 2. Pila Tecnológica y Separación de Responsabilidades
@@ -49,11 +49,11 @@
 ### G. Ingestión Inteligente (Paso 0 - Graphify AST CLI-First)
 *   **Regla (Exclusiva para ti, IA):** Tienes estrictamente prohibido generar código o pruebas a ciegas. Extrae o refresca el grafo AST mediante el extractor CLI efímero (`./scripts/actualizar-grafos-graphify.sh react-frontend`) y consulta invocadores/invocados vía `python3 .agents/scripts/inspect_blast_radius.py "<ComponenteORuta>"` (o la tool MCP `inspect_ast_blast_radius`), sin levantar demonios en el puerto 8080. Además, DEBES leer silenciosamente las configuraciones de linters, dependencias y scripts permitidos en `package.json`, `pnpm-workspace.yaml#allowBuilds`, `eslint.config.mjs`, `tsconfig.json` y `vite.config.ts`.
 
-### H. Seguridad Frontend Obligatoria (DISA ASD STIG V6R5 & OWASP Developer Guide v4.2)
-*   Al construir o probar componentes en React (`.tsx`) y stores (Zustand/Redux), DEBES aplicar y verificar con pruebas unitarias/BDD los controles de **[`docs/04_GUIA_DESARROLLO_SEGURO_Y_MITIGACION_DE_VULNERABILIDADES.es.md`](../docs/04_GUIA_DESARROLLO_SEGURO_Y_MITIGACION_DE_VULNERABILIDADES.es.md)**:
-    *   **Purga Total en Logout y Confirmación Explícita (`DISA V-222388, V-222392, V-222578` & `OWASP 4.3.7`):** Al cerrar sesión o alcanzar el *idle timeout* (**10 min** rol privilegiado / **15 min** rol estándar, `V-222389/000080`), limpiar `sessionStorage.clear()`, `localStorage.clear()`, `CacheStorage` y el estado en memoria, mostrando un mensaje explícito de cierre de sesión.
-    *   **Notificación de Último Acceso y Cero Secretos en Campos Ocultos (`DISA V-222437, V-222601` & `OWASP 4.3.6 FV-2`):** Mostrar al usuario la fecha/hora de su último inicio de sesión tras el login y prohibir el uso de `<input type="hidden">` o `localStorage` para datos sensibles o tokens de sesión.
-    *   **Defensa Anti-XSS, Anti-Prototype Pollution y Cabeceras OSHP (`DISA V-222602, V-222609` & `OWASP 4.3.5, 5.4.4`):** Prohibir `dangerouslySetInnerHTML` sin sanitización estricta (`DOMPurify.sanitize` o `escapeHtml`), filtrar `__proto__`/`constructor`/`prototype` (`Object.create(null)`), adjuntar `X-CSRF-Token` e `Idempotency-Key` en peticiones mutantes y preservar el estado válido conocido ante errores transitorios de red.
+### H. Seguridad Frontend Obligatoria (DISA ASD STIG V6R5 y OWASP ASVS 5.0)
+*   Al construir o probar componentes React/Next.js/Angular/SvelteKit (`.tsx`, `.svelte`, `*.component.ts`) y stores (Zustand/Redux), DEBES aplicar y verificar con pruebas unitarias/BDD los controles de **[`docs/04_GUIA_DESARROLLO_SEGURO_Y_MITIGACION_DE_VULNERABILIDADES.es.md`](../docs/04_GUIA_DESARROLLO_SEGURO_Y_MITIGACION_DE_VULNERABILIDADES.es.md)**:
+    *   **Purga Total en Logout y Confirmación Explícita (`DISA V-222388, V-222392, V-222578` y `OWASP ASVS 5.0 V7`):** Al cerrar sesión o alcanzar el *idle timeout* (**10 min** rol privilegiado / **15 min** rol estándar, `V-222389/000080`), limpiar `sessionStorage.clear()`, `localStorage.clear()`, `CacheStorage` y el estado en memoria, mostrando un mensaje explícito de cierre de sesión.
+    *   **Notificación de Último Acceso y Cero Secretos en Campos Ocultos (`DISA V-222437, V-222601` y `OWASP ASVS 5.0 V6/V14`):** Mostrar al usuario la fecha/hora de su último inicio de sesión tras el login y prohibir el uso de `<input type="hidden">` o `localStorage` para datos sensibles o tokens de sesión.
+    *   **Defensa Anti-XSS, Anti-Prototype Pollution, RSC/SSR, Cadena de Suministro y Edge (`DISA V-222602, V-222609`, `OWASP ASVS 5.0 V1/V3/OSHP`, `SEC-RSC-01`, `QA-SSR-HYDRATION-01`, `UI-11X-03`):** Prohibir `dangerouslySetInnerHTML` sin sanitización estricta (`DOMPurify.sanitize` o `escapeHtml`), filtrar `__proto__`/`constructor`/`prototype` (`Object.create(null)`), adjuntar `X-CSRF-Token` e `Idempotency-Key` en peticiones mutantes, validar esquema (`zod`/`valibot`/`arktype`) y sesión/autorización en servidor dentro de cada Server Action `'use server'` de React/Next.js (`SEC-RSC-01`), parchar Next.js frente a `CVE-2025-29927` (bypass `x-middleware-subrequest`), evitar singletons SSR a nivel de módulo (`QA-SSR-HYDRATION-01`), exigir exclusiones `/assets/*` 404 y `Cache-Control: max-age=0` en entrypoints HTML (`UI-11X-03`) y preservar el estado válido conocido ante errores transitorios de red.
 
 ## 3. Comandos de Ejecución Local para el Desarrollador (y para la IA)
 
@@ -111,8 +111,12 @@ make qa-e2e
 make qa-bdd
 ```
 
-**Paso 3: Certificación de Observabilidad en Vivo (Nivel 11X)**
-Levanta Prometheus y el sidecar de Nginx para monitorear las interacciones de los tests E2E y BDD en tiempo real.
+**Paso 3: Observabilidad en Vivo, Pipeline Consolidado, Certificación y Limpieza (Nivel 11X)**
+Levanta Prometheus y el sidecar de Nginx para monitorear interacciones E2E/BDD, o ejecuta las compuertas consolidadas CI/completas y la limpieza Nivel 1:
 ```bash
-make qa-obs
+make qa-obs     # Métricas RED en vivo con Prometheus + exportador Nginx
+make qa-ci      # Paridad CI pre-push 1:1 (lint + unit + orphans)
+make certify    # Compuerta local de certificación de 10 etapas
+make qa-all     # Pipeline consolidado (lint + unit + orphans + mutation + e2e + bdd)
+make clean      # Limpieza Nivel 1 de cachés técnicas (preserva reportes humanos e imágenes Docker)
 ```

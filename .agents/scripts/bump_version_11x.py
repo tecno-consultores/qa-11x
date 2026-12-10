@@ -660,6 +660,16 @@ def _rule_expected(rule: VersionRule, expected: str) -> str:
     return ".".join(expected.split(".")[:2])
 
 
+def _persist_if_changed(
+    target: Path, original: str, rewritten: str, persist: bool
+) -> int:
+    if rewritten == original:
+        return 0
+    if persist:
+        _atomic_write_text(target, rewritten)
+    return 1
+
+
 def process_rule(
     root: Path,
     rule: VersionRule,
@@ -679,10 +689,7 @@ def process_rule(
     rewritten, matched_pats = apply_rule(original, rule, rule_expected)
     if matched_pats != len(rule.patterns):
         return [f"{rule.rel_path}: missing one or more version/edition anchors"], 0
-    if rewritten != original and persist:
-        _atomic_write_text(target, rewritten)
-        return [], 1
-    return [], 0
+    return [], _persist_if_changed(target, original, rewritten, persist)
 
 
 def run_rules(

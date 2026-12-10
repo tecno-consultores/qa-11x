@@ -10,7 +10,7 @@ Este ejemplo de referencia sigue la versión activa de `@sinfallas/mcp-qa-11x` b
 
 ## Línea Base de Seguridad
 - **Regla Cero (Rule Zero):** Todas las pruebas, linters y escáneres se ejecutan en contenedores Docker efímeros sin root (`--rm --restart=no --network none`).
-- **Controles Estáticos y Dinámicos:** Cero hallazgos `CRITICAL`/`HIGH` en controles DISA ASD STIG V6R5 / OWASP v4.2 (`SEC-01..SEC-16`, `UI-11X-01..03`, `QA-DOCKER-LOOP-01`), cabeceras OSHP estrictas, RBAC en capa de servicio y aislamiento multi-tenant.
+- **Controles Estáticos y Dinámicos:** Cero hallazgos `CRITICAL`/`HIGH` en controles DISA ASD STIG V6R5 / OWASP ASVS 5.0 (`SEC-01..SEC-17`, `UI-11X-01..03`, `QA-DOCKER-LOOP-01`), cabeceras OSHP estrictas, RBAC en capa de servicio y aislamiento multi-tenant.
 - **Higiene de Secretos:** Cero credenciales en texto plano, claves privadas ni archivos `.env` sin ignorar en el repositorio.
 
 ## Reporte de Vulnerabilidades

@@ -10,10 +10,10 @@ Este documento contiene las instrucciones corporativas de Nivel 11X que DEBES se
 **NUNCA** debes instruir la construcción de imágenes locales (`docker build`) ni construir comandos manuales de `docker compose run`. Todo se ejecuta de forma efímera y segura a través del `Makefile` proporcionado, utilizando los cachés de volumen persistentes:
 *   Para la API, pruebas lógicas, contratos, profiling y estrés: `sinfallas/base-python-uv:3.15@sha256:74c174a5e7f7eaa76a37f76e299ef0262e072e2c892b15fd4b4273c6f7a6175d` (tags disponibles: `3.11`, `3.12`, `3.13`, `3.14`, `3.15` y `latest`).
 *   Para pruebas BDD de caja negra: `sinfallas/karatelabs:2.1.4@sha256:f6e88a5936594eb2f64528b177f25a34f55ca21e8b3dac1a7c1d015d7c620465`.
-*   Para Seguridad Dinámica (DAST): `zaproxy/zap-stable:2.15.0`.
+*   Para Seguridad Dinámica (DAST): `zaproxy/zap-stable:2.15.0@sha256:8dc78e39fafc3281ac2cf54eab05c3ea02721a1ea58f1c135f981a57f4e218b1`.
 *   Para Persistencia Real y Validación de Esquemas (Anti-Mock Blindness): `postgres:17-alpine@sha256:d3244e8ce3f165ee3c93d9c4a4b1d0fe48b3a89e2287b717fdcbbde92d405065`.
-*   Para Caché de Alto Rendimiento y Sesiones: `eqalpha/keydb:6.3.4`.
-*   Para Ingeniería del Caos y Observabilidad: `gaiaadm/pumba:0.10.1` y `prom/prometheus:v2.55.1`.
+*   Para Caché de Alto Rendimiento y Sesiones: `eqalpha/keydb@sha256:6537505c42355ca1f571276bddf83f5b750f760f07b2a185a676481791e388ac` (`v6.3.4`).
+*   Para Pruebas de Carga, Ingeniería del Caos y Observabilidad: `grafana/k6:2.4.0@sha256:d41bb79cd8de5a7ad619b53570e3712633e8bff0937010a5c6c57a4747e7a276`, `gaiaadm/pumba:0.10.1@sha256:07f89803f5ce89d2ae0bf0b67d0fc3e094324626afd2e2402bcd9dc62ff409f5` y `prom/prometheus:v2.55.1@sha256:2659f4c2ebb718e7695cb9b25ffa7d6be64db013daba13e05c875451cf51b0d3`.
 *   Para Extracción Efímera de Grafo AST (Graphify CLI): `sinfallas/remote-graphify@sha256:25519c837d7a772de97928565ea9765ad3b87230a7c2d5160dc3f87e6065692c`.
 
 **Obligatorio:** Utiliza metas de ejecución limpias (ej. `make qa-unit`) para aprovechar la configuración de `uv-cache`, evitando re-descargar dependencias masivamente.
@@ -23,13 +23,13 @@ La estrategia de validación de FastAPI abarca 13 capas transversales (Estándar
 
 1.  **Calidad y Tipado Estricto:** `ruff` y `mypy` (`strict = true`).
 2.  **Seguridad Estática (SAST):** `pip-audit` (CVEs) y `bandit`.
-3.  **Seguridad Dinámica (DAST):** `OWASP ZAP` (`zaproxy/zap-stable`) mediante **Automation Framework** (`zap.yaml` desde `zap.yaml.example`, política `API-minimal` con `exitStatus` fail-closed, o fallback de escaneo rápido).
+3.  **Seguridad Dinámica (DAST):** `OWASP ZAP` (`zaproxy/zap-stable:2.15.0`) mediante **Automation Framework** (`zap.yaml` desde `zap.yaml.example`, política `API-minimal` con `exitStatus` fail-closed, o fallback de escaneo rápido).
 4.  **Deuda Técnica:** `radon` (Complejidad ciclomática Grado A, `CC <= 5`; mantenibilidad Grado A).
 5.  **Profiling:** `py-spy` (Análisis de CPU/RAM mediante *Flamegraphs* sin bloquear Event Loop).
 6.  **Lógica Unitaria e Intercepción:** `pytest`, `pytest-cov` (>= 95%), y `pytest-mock` (aislamiento puro de I/O externo).
 7.  **Paridad de Esquema Real (Anti-Mock Blindness):** `Alembic` + `PostgreSQL 17` efímero auditado con `.agents/scripts/verify_alembic_orm_parity.py` *(para proyectos **Django / DRF** que reutilizan `sinfallas/base-python-uv`, la autodetección mapea al blueprint [`python/`](../python/README.es.md) compartiendo la Compuerta 5 de paridad de rutas API vía `_api_parity_frameworks.py` y la Compuerta 7 de paridad ORM Django en `verify_alembic_orm_parity.py`)*.
 8.  **Caché en Memoria Multi-Hilo:** `KeyDB` (`server-threads 2`) para operaciones atómicas, rate limiting y sesiones.
-9.  **Fuzzing y Contratos:** `schemathesis` (Ataque basado en el estándar OpenAPI).
+9.  **Fuzzing y Contratos:** Contratos de consumidor Pact V4 Zero-Infra (`make qa-contracts`) más fuzzing OpenAPI bajo demanda con `schemathesis` dentro del contenedor efímero `qa-backend`.
 10. **Comportamiento (BDD):** `Karate Labs` (Escenarios funcionales Gherkin en `test/api_test.feature`).
 11. **Pruebas de Mutación:** `mutmut` (Inserción de mutantes lógicos para auditar los *asserts*).
 12. **Ingeniería del Caos:** `Pumba` orquestado con `Locust` (Inyección de latencia y auto-recovery).
@@ -60,8 +60,8 @@ La estrategia de validación de FastAPI abarca 13 capas transversales (Estándar
 ### D. Comportamiento y Caja Negra (`Karate Labs`)
 *   Escribe archivos `.feature` en la carpeta `test/` (ej. `test/api_test.feature`). La API se considerará una caja negra opaca y será atacada a través de su puerto HTTP expuesto (8000).
 
-### E. Contratos y Seguridad Dinámica (`Schemathesis` + `OWASP ZAP`)
-*   `schemathesis` bombardeará el `openapi.json` con miles de combinaciones malformadas buscando provocar errores HTTP 500 no controlados por Pydantic.
+### E. Contratos y Seguridad Dinámica (`Pact V4` / `Schemathesis` + `OWASP ZAP`)
+*   `make qa-contracts` ejecuta contratos de consumidor Pact V4 Zero-Infra (`tests/contracts/test_pact_consumer.py`); opcionalmente puede invocarse fuzzing OpenAPI con `schemathesis` dentro del contenedor efímero `qa-backend` sobre `openapi.json` para detectar errores HTTP 500 no controlados por Pydantic.
 *   `OWASP ZAP` se ejecuta mediante el **Automation Framework** (`zap.yaml` con política activa `API-minimal` y `exitStatus` fail-closed, o fallback de escaneo rápido si `zap.yaml` no existe) interceptando cabeceras OSHP faltantes (CORS, HSTS, X-Frame-Options) y hallazgos API de alto riesgo sin asfixiar el pipeline.
 
 ### F. Resiliencia Extrema (Ingeniería del Caos con Pumba)
@@ -70,11 +70,11 @@ La estrategia de validación de FastAPI abarca 13 capas transversales (Estándar
 ### G. Ingestión Inteligente (Paso 0 - Graphify AST CLI-First)
 *   **Regla (Exclusiva para ti, IA):** Tienes estrictamente prohibido generar código o pruebas a ciegas. Extrae o refresca el grafo AST mediante el extractor CLI efímero (`./scripts/actualizar-grafos-graphify.sh fastapi`) y consulta invocadores/invocados vía `python3 .agents/scripts/inspect_blast_radius.py "<simbolo>"` (o la herramienta MCP `inspect_ast_blast_radius`), sin levantar demonios en el puerto 8080. Además, DEBES leer silenciosamente los lineamientos de linters y dependencias definidos en `pyproject.toml` para adaptar tu código a las reglas del repositorio y pasar las métricas en tu primer intento.
 
-### H. Seguridad por Diseño Obligatoria (DISA ASD STIG V6R5 & OWASP Developer Guide v4.2)
+### H. Seguridad por Diseño Obligatoria (DISA ASD STIG V6R5 y OWASP ASVS 5.0)
 *   Al programar o auditar endpoints en FastAPI, DEBES implementar y cubrir con pruebas unitarias/BDD los **22 patrones de [`docs/04_GUIA_DESARROLLO_SEGURO_Y_MITIGACION_DE_VULNERABILIDADES.es.md`](../docs/04_GUIA_DESARROLLO_SEGURO_Y_MITIGACION_DE_VULNERABILIDADES.es.md)**:
-    *   **Sesiones e Identidad (`APSC-DV-000010, 000070, 000080, 000300, 000320, 000530` & `OWASP 4.3.7`):** Límites de sesiones concurrentes en KeyDB, *idle timeouts* por rol (**10 min** admin / **15 min** operador), rotación de ID de sesión con CSPRNG validado, bloqueo de cuenta tras **3 intentos fallidos en 15 min** con verificación Argon2id en tiempo constante (`DUMMY_ARGON2_HASH`), política STIG de 15 caracteres/5 generaciones y expiración de cuentas temporales (72h) e inactivas (35d).
-    *   **Validación, Canonicalización y Archivos (`APSC-DV-002390, 002485, 002510, 002520, 002960` & `OWASP 4.3.5, 4.3.6`):** `ConfigDict(extra="forbid")`, normalización Unicode `NFKC` antes de validar, prohibición absoluta de `shell=True`/`pickle`/`yaml.load`, XML sin DTD ni entidades externas (`resolve_entities=False`, `no_network=True`), y validación de archivos por *Magic Bytes* y mapas de índices en lista blanca.
-    *   **Auditoría Inmutable, Fail-Secure, OSHP y API Top 10 (`APSC-DV-000450, 000650, 001090, 001350, 002310, 002590, 002770, 003310` & `OWASP 4.3.9, 4.3.10, 5.3.4, 5.4.4, 7.8`):** Logs UTC encadenados con HMAC-SHA256 libres de inyección CR/LF y con 0 secretos/tokens, alerta al **75% de almacenamiento de auditoría**, zeroización de búferes de secretos en memoria, purga de credenciales en exportaciones de BD, cabeceras **OWASP OSHP**, arranque *Fail-Secure* con auto-verificación criptográfica, cuotas anti-data-mining, mitigación de BOLA/BOPLA/BFLA, modelo de amenazas como código (`pytm`) y generación de **CycloneDX SBOM/CBOM**.
+    *   **Sesiones e Identidad (`APSC-DV-000010, 000070, 000080, 000300, 000320, 000530` y `OWASP ASVS 5.0 V6/V7`):** Límites de sesiones concurrentes en KeyDB (con ACL endurecida `user default off`), *idle timeouts* por rol (**10 min** admin / **15 min** operador), rotación de ID de sesión con CSPRNG validado, bloqueo de cuenta tras **3 intentos fallidos en 15 min** con verificación Argon2id en tiempo constante (`DUMMY_ARGON2_HASH`), política STIG de 15 caracteres/5 generaciones y expiración de cuentas temporales (72h) e inactivas (35d).
+    *   **Validación, Canonicalización y Archivos (`APSC-DV-002390, 002485, 002510, 002520, 002960` y `OWASP ASVS 5.0 V1/V2/V5`):** `ConfigDict(extra="forbid")`, normalización Unicode `NFKC` antes de validar, prohibición absoluta de `shell=True`/`pickle`/`yaml.load`, XML sin DTD ni entidades externas (`resolve_entities=False`, `no_network=True`), y validación de archivos por *Magic Bytes* y mapas de índices en lista blanca.
+    *   **Auditoría Inmutable, Fail-Secure, OSHP y API Top 10 (`APSC-DV-000450, 000650, 001090, 001350, 002310, 002590, 002770, 003310` y `OWASP ASVS 5.0 V4/V11/V15/V16/OSHP`):** Logs UTC encadenados con HMAC-SHA256 libres de inyección CR/LF y con 0 secretos/tokens, alerta al **75% de almacenamiento de auditoría**, zeroización de búferes de secretos en memoria, purga de credenciales en exportaciones de BD, cabeceras **OWASP OSHP**, arranque *Fail-Secure* con auto-verificación criptográfica, cuotas anti-data-mining, mitigación de BOLA/BOPLA/BFLA, modelo de amenazas como código (`pytm`) y generación de **CycloneDX SBOM/CBOM**.
 
 ## 4. Comandos de Ejecución Local para Desarrolladores (y para la IA)
 

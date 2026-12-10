@@ -51,13 +51,23 @@ describe('11X Comprehensive Branch and Edge-Case Coverage Suite', () => {
       const targetFile = path.join(subDir, 'karate.jar');
       fs.writeFileSync(targetFile, 'dummy-jar-content');
 
+      const isolatedGuardrails = {
+        lockDir: path.join(tempDir, '.docker-slot-locks'),
+        platform: 'darwin' as const,
+        execFileSyncFn: (() => Buffer.from('')) as unknown as typeof execFileSync,
+      };
       const result = await cleanWorkspace11x(tempDir, false, true, {
         dockerContainerCleaner: () => ({ found: [], removed: [] }),
         fallbackExecutor: (baseDir, targets) =>
-          executeAlpineFallback(baseDir, targets, ((() => {
-            if (fs.existsSync(targetFile)) fs.unlinkSync(targetFile);
-            return Buffer.from('');
-          }) as unknown as typeof execFileSync)),
+          executeAlpineFallback(
+            baseDir,
+            targets,
+            ((() => {
+              if (fs.existsSync(targetFile)) fs.unlinkSync(targetFile);
+              return Buffer.from('');
+            }) as unknown as typeof execFileSync),
+            isolatedGuardrails
+          ),
         targetRemover: (baseDir) => removeTarget(baseDir, 'non-existent-to-trigger-catch'),
       });
 
@@ -74,12 +84,18 @@ describe('11X Comprehensive Branch and Edge-Case Coverage Suite', () => {
         recordedCalls.push({ cmd, args });
         return Buffer.from('');
       }) as unknown as typeof execFileSync;
+      const isolatedGuardrails = {
+        lockDir: path.join(tempDir, '.docker-slot-locks'),
+        platform: 'darwin' as const,
+        execFileSyncFn: (() => Buffer.from('')) as unknown as typeof execFileSync,
+      };
 
       const maliciousBase = '/tmp/proj"; $(touch /tmp/pwned); #';
       const ok = executeAlpineFallback(
         maliciousBase,
         ['coverage', '../outside', '/etc/passwd', 'bad\0file'],
-        mockExecFile
+        mockExecFile,
+        isolatedGuardrails
       );
 
       expect(ok).toBe(true);

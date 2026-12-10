@@ -25,9 +25,9 @@ export const VIBE_RULE_TYPE = 'VIBE-TYPE-003' as const;
 export const VIBE_RULE_ARCH = 'VIBE-ARCH-004' as const;
 export const VIBE_RULE_QA = 'VIBE-QA-005' as const;
 
-export const VIBE_SEVERITY_CRITICAL = 'CRITICAL' as const;
-export const VIBE_SEVERITY_HIGH = 'HIGH' as const;
-export const VIBE_SEVERITY_MEDIUM = 'MEDIUM' as const;
+const VIBE_SEVERITY_CRITICAL = 'CRITICAL' as const;
+const VIBE_SEVERITY_HIGH = 'HIGH' as const;
+const VIBE_SEVERITY_MEDIUM = 'MEDIUM' as const;
 
 export const VIBE_VERDICT_READY = 'ENTERPRISE_READY' as const;
 export const VIBE_VERDICT_RESCUE = 'RESCUE_REQUIRED' as const;

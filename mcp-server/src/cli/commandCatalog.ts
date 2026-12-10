@@ -457,8 +457,8 @@ export const CLI_COMMAND_CATALOG: readonly CliSubcommandSpec[] = [
         long: '--timeout-ms',
         argLabel: '<ms>',
         desc: {
-          en: 'HTTP request timeout in milliseconds (<= 180000)',
-          es: 'Timeout de solicitud HTTP en milisegundos (<= 180000)',
+          en: 'HTTP request timeout in milliseconds (<= 600000)',
+          es: 'Timeout de solicitud HTTP en milisegundos (<= 600000)',
         },
       },
       COMMON_DRY_RUN_FLAG,
@@ -569,8 +569,8 @@ export const CLI_COMMAND_CATALOG: readonly CliSubcommandSpec[] = [
     aliases: [],
     usageArgs: USAGE_DIR_OPTIONS,
     summary: {
-      en: 'Headless 11-check 11X gate & release readiness verdict (--strict, --release-gate)',
-      es: 'Compuerta headless 11X de 11 controles y veredicto Release Readiness (--strict, --release-gate)',
+      en: 'Headless 12-check 11X gate (+ 13th opt-in RED->GREEN) & release readiness verdict (--strict, --release-gate)',
+      es: 'Compuerta headless 11X de 12 controles (+ 13.º opt-in RED->GREEN) y veredicto Release Readiness (--strict, --release-gate)',
     },
     flags: [
       COMMON_PROJECT_FLAG,

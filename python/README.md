@@ -8,9 +8,9 @@ This document contains the non-negotiable Level-11X corporate instructions you M
 
 ## 1. Strict Execution Rules (Non-Root Ephemeral Containers & Cache)
 **NEVER** instruct local image builds (`docker build`), global host installations, or running as `root`. Every execution runs in ephemeral containers with mapped UID/GID (`-u "$(id -u):$(id -g)"`), `HOME=/tmp`, `COVERAGE_FILE=/tmp/.coverage`, and `UV_CACHE_DIR=/tmp/uv-cache`:
-*   For logic tests, Pact contracts, linting, strict typing, and profiling: `sinfallas/base-python-uv:3.15@sha256:74c174a5e7f7eaa76a37f76e299ef0262e072e2c892b15fd4b4273c6f7a6175d` (available tags: `3.11`, `3.12`, `3.13`, `3.14`, `3.15`, and `latest`).
+*   For logic tests, Pact contracts, linting, strict typing, and profiling: `sinfallas/base-python-uv:3.15@sha256:74c174a5e7f7eaa76a37f76e299ef0262e072e2c892b15fd4b4273c6f7a6175d` (or `sinfallas/base-python-poetry:3.15` for Poetry projects; available tags: `3.11`, `3.12`, `3.13`, `3.14`, `3.15`, and `latest`).
 *   For declarative load tests (`smoke|load|stress`) and SLOs: `grafana/k6:2.4.0@sha256:d41bb79cd8de5a7ad619b53570e3712633e8bff0937010a5c6c57a4747e7a276`.
-*   For Metrics Collection: `prom/prometheus:v2.55.1` (and Pushgateway if applicable).
+*   For Metrics Collection: `prom/prometheus:v2.55.1@sha256:2659f4c2ebb718e7695cb9b25ffa7d6be64db013daba13e05c875451cf51b0d3` and `prom/pushgateway:v1.10.0@sha256:7a4d0696a24ef4e8bad62bee5656855a0aff2f26416d8cb32009dc28d6263604`.
 *   For Graphify Semantic AST: `sinfallas/remote-graphify@sha256:25519c837d7a772de97928565ea9765ad3b87230a7c2d5160dc3f87e6065692c` (via `./scripts/actualizar-grafos-graphify.sh`).
 
 **Package Manager:** Dependency synchronization uses `uv` backed by `/tmp/uv-cache` and preinstalled libraries in the v2 image (`pact` 4.2.0, `ruff`, `mypy`, `pytest`, `pip-audit`).
@@ -30,7 +30,7 @@ When generating code, configuring the environment, or proposing solutions, you m
 *   **Coverage:** `pytest-cov` (minimum 95% required with `COVERAGE_FILE=/tmp/.coverage`).
 *   **Mutation Testing:** `mutmut` (to verify whether tests fail when logic code changes).
 *   **Compatibility Profile:** `tox` with `tox-uv` (`py315` single-environment gate in `tox.ini.example`; for database-backed services requiring PostgreSQL 17 `FORCE RLS`, adopt the `fastapi/` stack blueprint).
-*   **Django & DRF Zero-New-Image Support (`manage.py` / `django`):** Automatically mapped to the `python` stack on `sinfallas/base-python-uv:3.15` using `pytest-django`, `django-stubs[compatible-mypy]` / `djangorestframework-stubs` (`mypy --strict --cache-dir=/tmp/mypy`), Gate 5 API route parity (`verify_no_orphan_api_endpoints.py` + `_api_parity_frameworks.py` auditing `urls.py`, DRF `DefaultRouter`/`SimpleRouter`, `@action`, `@api_view`, `APIView`), and Gate 7 ORM migration parity (`verify_alembic_orm_parity.py` auditing `models.Model` tables against `<app>/migrations/*.py` + `manage.py makemigrations --check --dry-run`).
+*   **Django / DRF & Flask Zero-New-Image Support (`manage.py` / `django` / `flask`):** Automatically mapped to the `python` stack on `sinfallas/base-python-uv:3.15` using `pytest-django`, `django-stubs[compatible-mypy]` / `djangorestframework-stubs` (`mypy --strict --cache-dir=/tmp/mypy`), Gate 5 API route parity (`verify_no_orphan_api_endpoints.py` + `_api_parity_frameworks.py` auditing Django `urls.py`, DRF routers/`@action`/`@api_view`/`APIView`, and Flask `@app.route`/`Blueprint`), and Gate 7 ORM migration parity (`verify_alembic_orm_parity.py` auditing `models.Model` tables against `<app>/migrations/*.py` + `manage.py makemigrations --check --dry-run`).
 *   **Observability:** `prometheus_client`.
 
 ## 3. Architecture of Tests to Generate
@@ -82,11 +82,11 @@ Depending on the script's nature, you must instrument it in one of these two way
 ### F. Smart Ingestion (Step 0 - AST Graphify)
 *   **Rule (Exclusive to you, AI):** You are strictly forbidden from generating code or tests blindly. Before modifying code, query the AST graph with `python3 .agents/scripts/inspect_blast_radius.py "<symbol>"` (or update it with `./scripts/actualizar-grafos-graphify.sh`). Additionally, you MUST read linter configurations and dependencies defined in `pyproject.toml` to adapt your code to strict repository conventions and avoid CI/CD rejections.
 
-### G. Mandatory Security by Design (DISA ASD STIG V6R5 & OWASP Developer Guide v4.2)
+### G. Mandatory Security by Design (DISA ASD STIG V6R5 & OWASP ASVS 5.0)
 *   Every Python script or library MUST comply with and test the applicable controls from **[`docs/04_GUIA_DESARROLLO_SEGURO_Y_MITIGACION_DE_VULNERABILIDADES.md`](../docs/04_GUIA_DESARROLLO_SEGURO_Y_MITIGACION_DE_VULNERABILIDADES.md)**:
     *   **Canonicalization and Safe Execution (`APSC-DV-002510, 002520`):** Normalize text inputs with `unicodedata.normalize("NFKC", ...)` before validation and use `subprocess.run([...], shell=False)` with absolute paths and allowlists (`shell=True`, `os.system`, `eval`, `pickle.loads`, `yaml.load` prohibited).
     *   **XML/XXE and Files (`APSC-DV-002390, 002485, 002550`):** Disable DTDs and external entities in XML parsers (`resolve_entities=False`, `no_network=True`), validate files via *Magic Bytes*, and map paths using allowlisted index lookups.
-    *   **FIPS 140-3 Cryptography, Memory Zeroization, Logs & SBOM (`APSC-DV-000650, 001090, 001350, 002310, 002590, 003310` & `OWASP 4.3.9, 4.3.10, 5.3.4`):** Overwrite secret memory buffers (`bytearray`) with zeros (`zeroize`) on function exit, sanitize CR/LF in logs with 0 logged credentials, fail closed (*Fail-Closed*), and generate **CycloneDX SBOM** (`cyclonedx-py`).
+    *   **FIPS 140-3 Cryptography, Memory Zeroization, Logs & SBOM (`APSC-DV-000650, 001090, 001350, 002310, 002590, 003310` & `OWASP ASVS 5.0 V11/V15/V16`):** Overwrite secret memory buffers (`bytearray`) with zeros (`zeroize`) on function exit, sanitize CR/LF in logs with 0 logged credentials, fail closed (*Fail-Closed*), and generate **CycloneDX SBOM** (`cyclonedx-py`).
 
 ## 4. Local Execution Commands for Developers (and AI)
 
@@ -127,9 +127,7 @@ make qa-sbom
 Use `qa-backend` below for Pushgateway batch scripts (`push_to_gateway('pushgateway:9091', ...)`), whereas HTTP daemons scraped on `:8000` run via `PYTHON_HTTP_CMD` on `python-api` (exposing `/health` + `/metrics`); `make qa-load` (or `make qa-perf`) works out of the box against the default `python-api` stub or custom `PYTHON_HTTP_CMD` / `API_BASE_URL`, persisting `reports/k6-summary.json`.
 ```bash
 make qa-observability
-docker compose -f docker-compose.qa.yml run --rm -T -u "$(id -u):$(id -g)" qa-backend bash -c "uv sync --all-extras -q && uv run python src/main.py"
 make qa-load
-# Tear down ephemeral stack & volumes when done (or run `make clean-cache`):
-docker compose -f docker-compose.qa.yml --profile "*" down -v
+make clean-cache   # Tear down ephemeral stack cleanly (use make down-caches to also drop named cache volumes)
 ```
 *(Open `http://localhost:9090` during execution to inspect metric scraping or push behavior).*

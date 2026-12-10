@@ -133,7 +133,7 @@ Even if `mcp_config.json` specifies `"@sinfallas/mcp-qa-11x@latest"`, the IDE ke
      npx -y @sinfallas/mcp-qa-11x --version --verbose
      ```
    * Optionally inspect cached files directly: `grep -rn '"version"' ~/.npm/_npx/*/node_modules/@sinfallas/mcp-qa-11x/package.json` and `grep -E '"blueprint_version"|"generated_at_utc"' ~/.cache/qa-11x-blueprints/manifest.json`.
-   * During skill synchronization, verify console output displays `✔ [Skills 11X] <N> archivos verificados con SHA-256 (DISA STIG V-222513).`. If any downloaded file mismatches the official manifest SHA-256 hash, the installer aborts automatically due to a cryptographic integrity violation.
+   * During skill synchronization, verify the installer output confirms SHA-256 verification for all synced files (e.g. `✔ [Skills 11X] <N> files verified with SHA-256 (DISA STIG V-222513)` — localized to the shell/CLI language). If any downloaded file mismatches the official manifest SHA-256 hash, the installer aborts automatically due to a cryptographic integrity violation.
 
 ### What is "Anti-Mock Blindness", and why is verification against real PostgreSQL and Alembic migrations mandatory?
 In unit tests, mocking database calls creates a false sense of security. An ORM model can contain incompatible data types or missing columns that pass mocked tests with 100% coverage yet break production databases. Under Standard 11X, every model change requires a versioned migration and verification via `verify_alembic_orm_parity.py` running against a real PostgreSQL instance in ephemeral Docker.

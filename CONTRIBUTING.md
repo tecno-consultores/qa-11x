@@ -13,14 +13,15 @@ This ecosystem is designed to be developed, maintained, and extended by both **h
 To preserve consistency and effectiveness across these blueprints, every contribution (human or automated) must obey these principles:
 
 1. **Immutable Base Images:** In consumer repositories and individual blueprints, never propose changes requiring a local `Dockerfile` or a `build:` directive inside `docker-compose.qa.yml` orchestrators. Everything must run exclusively using our official container fleet (and for new corporate stacks such as `mobile-appium`, formally plan and certify the dedicated image per [`docs/specs/20_SPEC_PLAN_IMAGEN_BASE_DOCKER_MOBILE_APPIUM_26.md`](docs/specs/20_SPEC_PLAN_IMAGEN_BASE_DOCKER_MOBILE_APPIUM_26.md)):
-   * `sinfallas/base-python-uv` (`3.11`, `3.12`, `3.13`, `3.14`, `3.15`, and `latest`) for Python/FastAPI, `ai-evals`, and `vibe-rescue`.
-   * `sinfallas/base-node-ionic` (`22`, `24`, `26`, and `latest`) for Node.js/Vue 3/React, Promptfoo, `@finos/calm-cli`, and the MCP Server.
+   * `sinfallas/base-python-uv` (`3.11`, `3.12`, `3.13`, `3.14`, `3.15`, and `latest`) for Python (Pytest, Django/DRF, Flask), FastAPI, `ai-evals`, and `vibe-rescue`, plus `sinfallas/base-python-poetry` (`3.15`, `latest`) for Poetry-managed Python repositories.
+   * `sinfallas/base-node-ionic` (`22`, `24`, `26`, and `latest`) for Node.js (Express.js, Fastify, NestJS, Koa, Hono), Vue 3/Nuxt 3–4/React/Next.js/Angular/SvelteKit, Promptfoo, `@finos/calm-cli`, and the MCP Server.
    * `sinfallas/base-mobile-appium` (`26` and `latest`) for Native & Hybrid Mobile W3C Bridge (`mobile-appium/`: Node.js 26, `pnpm`, OpenJDK 21, Android SDK/ADB, Appium 3, `uiautomator2`, `xcuitest`, WebdriverIO v9).
-   * `sinfallas/basephpcomposer` (`8.2`, `8.3`, `8.4`, `8.5`, and `latest`) for PHP.
+   * `sinfallas/basephpcomposer` (`8.2`, `8.3`, `8.4`, `8.5`, and `latest`) for PHP (Laravel/Symfony).
+   * `sinfallas/base-dotnet` (`10`, `11`), `sinfallas/base-java` (`21`, `25`), `sinfallas/base-go` (`1.26`, `1.27`), `sinfallas/base-flutter` (`3.50`), and `sinfallas/base-rust` (`stable`) for Wave 3 polyglot ecosystems.
    * `sinfallas/base-bash-qa` (digest-pinned `@sha256:a8f15e0f...`) for Bash/DevOps.
    * `sinfallas/karatelabs:2.1.4` for BDD/Black-Box contracts.
    * `sinfallas/remote-graphify` (digest-pinned `@sha256:25519c83...`) for AI Context Optimization (CLI-first AST analysis).
-   * *Note: Official third-party images are permitted strictly for peripheral sidecars (e.g. `prom/prometheus:v2.55.1`, `ghcr.io/zaproxy/zaproxy:stable`, `postgres:17-alpine`, `eqalpha/keydb@sha256:6537505c42355ca1f571276bddf83f5b750f760f07b2a185a676481791e388ac` (`v6.3.4` multi-arch), `mcr.microsoft.com/playwright:v1.65.2-noble`).*
+   * *Note: Official third-party images are permitted strictly for peripheral sidecars (e.g. `prom/prometheus:v2.55.1`, `zaproxy/zap-stable:2.15.0`, `postgres:17-alpine`, `eqalpha/keydb@sha256:6537505c42355ca1f571276bddf83f5b750f760f07b2a185a676481791e388ac` (`v6.3.4` multi-arch), `mcr.microsoft.com/playwright:v1.65.2-noble`).*
    * **NON-ROOT UID & CACHE RULE:** When adding an image depending on a package manager (`uv`, `pnpm`, `composer`), you MUST declare named volumes compatible with any non-root host/CI UID (`-u "$(id -u):$(id -g)"`): e.g. `/tmp/uv-cache` with `UV_CACHE_DIR=/tmp/uv-cache` and `COVERAGE_FILE=/tmp/.coverage` in Python, or `pnpm-store:/pnpm` initialized by `pnpm-store-init` (`chmod -R a+rwX /pnpm`) alongside `HOME=/tmp` and `pnpm_config_store_dir=/pnpm/store` in `sinfallas/base-node-ionic:26` / `sinfallas/base-mobile-appium:26` (`uid=10001`).
 
 2. **Absolute Ephemerality & `Rule Zero`:** All test suites, linters, and validation scripts must execute inside ephemeral containers (`--rm`). Never execute tests directly on the host machine. Unit tests must never access the internet; mocking (`nock`, `pytest-mock`) is mandatory. For persistence and database schemas, **Anti-Mock Blindness** applies (mandatory verification against a real ephemeral database).
@@ -31,7 +32,7 @@ To preserve consistency and effectiveness across these blueprints, every contrib
    * Unit code coverage **>= 95%** across lines and branches.
    * Cyclomatic Complexity Grade **A** (`CC <= 5`, `MI >= A`).
    * Web accessibility WCAG 2.1 AA (0 `@axe-core` violations) and Lighthouse performance score **>= 90**.
-   * Strict compliance with **DISA ASD STIG V6R5** and **OWASP Developer Guide v4.2** documented in [`SECURITY.md`](SECURITY.md) and [`docs/04_GUIA_DESARROLLO_SEGURO_Y_MITIGACION_DE_VULNERABILIDADES.md`](docs/04_GUIA_DESARROLLO_SEGURO_Y_MITIGACION_DE_VULNERABILIDADES.md).
+   * Strict compliance with **DISA ASD STIG V6R5** and **OWASP ASVS 5.0** documented in [`SECURITY.md`](SECURITY.md) and [`docs/04_GUIA_DESARROLLO_SEGURO_Y_MITIGACION_DE_VULNERABILIDADES.md`](docs/04_GUIA_DESARROLLO_SEGURO_Y_MITIGACION_DE_VULNERABILIDADES.md).
 5. **Strict IPv4:** All network configurations in `docker-compose.qa.yml` must use the standard IPv4 `bridge` driver exclusively. Enabling `enable_ipv6: true` is prohibited to avoid routing and NAT conflicts.
 
 ---
@@ -69,7 +70,7 @@ All files inside the 15 stack directories follow a strict 3-category convention 
 
 ### When improving Documentation, MCP, or Skills
 1. When updating the MCP server (`mcp-server/`), verify everything inside ephemeral Docker (`Rule Zero`): run `make lint`, `make test-mcp`, and `make -C mcp-server qa-all` (`>= 95%` coverage, `0` ESLint/SonarJS warnings, strict TS).
-2. When updating any of the 13 modular skills in `.agents/skills/`, keep within cognitive budgets (`qa-11x-architect/SKILL.md <= 12 KB`, `tactical-patterns-11x/SKILL.md <= 2.5 KB`, others `< 20 KB`), update `catalogs/skillsllm-manifest.json`, and synchronize `CHANGELOG.{md,es.md}`, `ROADMAP.{md,es.md}`, and `docs/05_ARQUITECTURA_Y_GOBERNANZA_AGENTES_IA.{md,es.md}` (post-`v3.0` evolutionary additions do not require new `docs/specs/` ADRs per `docs/specs/README.md`).
+2. When updating any of the 13 modular skills in `.agents/skills/`, keep within cognitive budgets (`qa-11x-architect/SKILL.md <= 12 KB`, `tactical-patterns-11x/SKILL.md <= 2.5 KB`, others `< 20 KB`), run `make sync-governance` (synchronizing `manifest.json` SHA-256 digests), update all distribution catalogs (`catalogs/skillsllm-manifest.json`, `catalogs/qaskills-pack.json`, `catalogs/agenticskills-submission.md`, `.claude-plugin/{plugin,marketplace}.json`, `llms.txt`), and synchronize `CHANGELOG.{md,es.md}`, `ROADMAP.{md,es.md}`, and `docs/05_ARQUITECTURA_Y_GOBERNANZA_AGENTES_IA.{md,es.md}` (post-`v3.0` evolutionary additions do not require new `docs/specs/` ADRs per `docs/specs/README.md`).
 3. Maintain the "zero complacency" philosophy and keep bilingual pairs (`*.md` + `*.es.md`) in exact 1:1 structural parity.
 
 ### Commit Message Convention (Single Source of Truth)

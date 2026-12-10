@@ -8,9 +8,9 @@ Este documento contiene las instrucciones corporativas de Nivel 11X que DEBES se
 
 ## 1. Reglas Estrictas de Ejecución (Contenedores Efímeros No-Root y Caché)
 **NUNCA** debes instruir la construcción de imágenes locales (`docker build`), instalaciones globales en el host ni ejecuciones como `root`. Toda ejecución corre en contenedores efímeros con UID/GID mapeado (`-u "$(id -u):$(id -g)"`), `HOME=/tmp`, `COVERAGE_FILE=/tmp/.coverage` y `UV_CACHE_DIR=/tmp/uv-cache`:
-*   Para pruebas lógicas, contratos Pact, linting, tipado estricto y profiling: `sinfallas/base-python-uv:3.15@sha256:74c174a5e7f7eaa76a37f76e299ef0262e072e2c892b15fd4b4273c6f7a6175d` (tags disponibles: `3.11`, `3.12`, `3.13`, `3.14`, `3.15` y `latest`).
+*   Para pruebas lógicas, contratos Pact, linting, tipado estricto y profiling: `sinfallas/base-python-uv:3.15@sha256:74c174a5e7f7eaa76a37f76e299ef0262e072e2c892b15fd4b4273c6f7a6175d` (o `sinfallas/base-python-poetry:3.15` para repos Poetry; tags disponibles: `3.11`, `3.12`, `3.13`, `3.14`, `3.15` y `latest`).
 *   Para pruebas de carga declarativas (`smoke|load|stress`) y SLOs: `grafana/k6:2.4.0@sha256:d41bb79cd8de5a7ad619b53570e3712633e8bff0937010a5c6c57a4747e7a276`.
-*   Para Recolección de Métricas: `prom/prometheus:v2.55.1` (y Pushgateway si aplica).
+*   Para Recolección de Métricas: `prom/prometheus:v2.55.1@sha256:2659f4c2ebb718e7695cb9b25ffa7d6be64db013daba13e05c875451cf51b0d3` y `prom/pushgateway:v1.10.0@sha256:7a4d0696a24ef4e8bad62bee5656855a0aff2f26416d8cb32009dc28d6263604`.
 *   Para AST Semántico Graphify: `sinfallas/remote-graphify@sha256:25519c837d7a772de97928565ea9765ad3b87230a7c2d5160dc3f87e6065692c` (vía `./scripts/actualizar-grafos-graphify.sh`).
 
 **Gestor de Paquetes:** La sincronización de dependencias usa `uv` respaldado por `/tmp/uv-cache` y librerías preinstaladas en la imagen v2 (`pact` 4.2.0, `ruff`, `mypy`, `pytest`, `pip-audit`).
@@ -30,7 +30,7 @@ Al generar código, configurar el entorno o plantear soluciones, debes asegurar 
 *   **Cobertura (Coverage):** `pytest-cov` (se exige un mínimo del 95% con `COVERAGE_FILE=/tmp/.coverage`).
 *   **Pruebas de Mutación:** `mutmut` (para validar si las pruebas fallan cuando el código lógico cambia).
 *   **Perfil de Compatibilidad:** `tox` con `tox-uv` (compuerta de entorno único `py315` en `tox.ini.example`; para servicios con base de datos que requieran PostgreSQL 17 `FORCE RLS`, adopta el blueprint `fastapi/`).
-*   **Soporte Zero-New-Image para Django y DRF (`manage.py` / `django`):** Mapeado automáticamente al stack `python` sobre `sinfallas/base-python-uv:3.15` usando `pytest-django`, `django-stubs[compatible-mypy]` / `djangorestframework-stubs` (`mypy --strict --cache-dir=/tmp/mypy`), Compuerta 5 de paridad de rutas API (`verify_no_orphan_api_endpoints.py` + `_api_parity_frameworks.py` auditando `urls.py`, routers DRF `DefaultRouter`/`SimpleRouter`, `@action`, `@api_view`, `APIView`) y Compuerta 7 de paridad ORM/migraciones (`verify_alembic_orm_parity.py` auditando tablas `models.Model` contra `<app>/migrations/*.py` + `manage.py makemigrations --check --dry-run`).
+*   **Soporte Zero-New-Image para Django / DRF y Flask (`manage.py` / `django` / `flask`):** Mapeado automáticamente al stack `python` sobre `sinfallas/base-python-uv:3.15` usando `pytest-django`, `django-stubs[compatible-mypy]` / `djangorestframework-stubs` (`mypy --strict --cache-dir=/tmp/mypy`), Compuerta 5 de paridad de rutas API (`verify_no_orphan_api_endpoints.py` + `_api_parity_frameworks.py` auditando `urls.py` Django, routers DRF/`@action`/`@api_view`/`APIView` y rutas Flask `@app.route`/`Blueprint`) y Compuerta 7 de paridad ORM/migraciones (`verify_alembic_orm_parity.py` auditando tablas `models.Model` contra `<app>/migrations/*.py` + `manage.py makemigrations --check --dry-run`).
 *   **Observabilidad:** `prometheus_client`.
 
 ## 3. Arquitectura de las Pruebas a Generar
@@ -82,11 +82,11 @@ Dependiendo de la naturaleza del script, debes instrumentarlo de una de estas do
 ### F. Ingestión Inteligente (Paso 0 - AST Graphify)
 *   **Regla (Exclusiva para ti, IA):** Tienes estrictamente prohibido generar código o pruebas a ciegas. Antes de modificar código, consulta el grafo AST con `python3 .agents/scripts/inspect_blast_radius.py "<simbolo>"` (o actualiza con `./scripts/actualizar-grafos-graphify.sh`). Además, DEBES leer las configuraciones de linters y dependencias definidos en `pyproject.toml` para adaptar tu código a las convenciones estrictas del repositorio y evitar rechazos en el CI/CD.
 
-### G. Seguridad por Diseño Obligatoria (DISA ASD STIG V6R5 & OWASP Developer Guide v4.2)
+### G. Seguridad por Diseño Obligatoria (DISA ASD STIG V6R5 y OWASP ASVS 5.0)
 *   Todo script o librería en Python DEBE cumplir y probar los controles aplicables de **[`docs/04_GUIA_DESARROLLO_SEGURO_Y_MITIGACION_DE_VULNERABILIDADES.es.md`](../docs/04_GUIA_DESARROLLO_SEGURO_Y_MITIGACION_DE_VULNERABILIDADES.es.md)**:
     *   **Canonicalización y Ejecución Segura (`APSC-DV-002510, 002520`):** Normalizar entradas de texto con `unicodedata.normalize("NFKC", ...)` antes de validar y usar `subprocess.run([...], shell=False)` con rutas absolutas y listas blancas (prohibido `shell=True`, `os.system`, `eval`, `pickle.loads`, `yaml.load`).
     *   **XML/XXE y Archivos (`APSC-DV-002390, 002485, 002550`):** Deshabilitar DTDs y entidades externas en analizadores XML (`resolve_entities=False`, `no_network=True`), validar archivos por *Magic Bytes* y mapear rutas mediante índices en lista blanca.
-    *   **Criptografía FIPS 140-3, Zeroización de Memoria, Logs y SBOM (`APSC-DV-000650, 001090, 001350, 002310, 002590, 003310` & `OWASP 4.3.9, 4.3.10, 5.3.4`):** Sobrescribir con ceros (`zeroize`) los búferes de memoria (`bytearray`) con secretos al salir de cada función, sanitizar CR/LF en logs con 0 credenciales registradas, fallar en estado seguro (*Fail-Closed*) y generar **CycloneDX SBOM** (`cyclonedx-py`).
+    *   **Criptografía FIPS 140-3, Zeroización de Memoria, Logs y SBOM (`APSC-DV-000650, 001090, 001350, 002310, 002590, 003310` y `OWASP ASVS 5.0 V11/V15/V16`):** Sobrescribir con ceros (`zeroize`) los búferes de memoria (`bytearray`) con secretos al salir de cada función, sanitizar CR/LF en logs con 0 credenciales registradas, fallar en estado seguro (*Fail-Closed*) y generar **CycloneDX SBOM** (`cyclonedx-py`).
 
 ## 4. Comandos de Ejecución Local para Desarrolladores (y para la IA)
 
@@ -127,9 +127,7 @@ make qa-sbom
 Usa `qa-backend` abajo para scripts batch con Pushgateway (`push_to_gateway('pushgateway:9091', ...)`), mientras los daemons HTTP raspados en `:8000` se ejecutan con `PYTHON_HTTP_CMD` en `python-api` (exponiendo `/health` + `/metrics`); `make qa-load` (o su alias `make qa-perf`) funciona listo para usar contra el stub `python-api` por defecto o con `PYTHON_HTTP_CMD` / `API_BASE_URL` propios, persistiendo `reports/k6-summary.json`.
 ```bash
 make qa-observability
-docker compose -f docker-compose.qa.yml run --rm -T -u "$(id -u):$(id -g)" qa-backend bash -c "uv sync --all-extras -q && uv run python src/main.py"
 make qa-load
-# Apagar el stack efímero y sus volúmenes al terminar (o ejecutar `make clean-cache`):
-docker compose -f docker-compose.qa.yml --profile "*" down -v
+make clean-cache   # Detener el stack efímero limpiamente (usa make down-caches para purgar volúmenes de caché)
 ```
 *(Accede a `http://localhost:9090` durante la ejecución para evaluar el comportamiento de raspeo o push de métricas).*

@@ -195,7 +195,7 @@ def test_main_modes_and_entrypoint(
         )
         == 0
     )
-    assert "Dry-run checked version=3.2.0 edition=QA-11X v3.2 (writes=0)" in (
+    assert "Dry-run checked version=3.2.0 edition=QA-11X v3.2 (writes=2)" in (
         capsys.readouterr().out
     )
     assert v_file.read_text(encoding="utf-8") == 'v="3.0.0"\n'

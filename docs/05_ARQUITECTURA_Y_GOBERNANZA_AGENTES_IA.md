@@ -117,7 +117,7 @@ To prevent agents from cloning gigabytes of repositories or saturating their con
    - `clean_workspace_11x`: 3-level safe purge without `sudo` (Level-1 technical caches by default; preserves human logs/reports unless `include_reports`/`deep_prune`; never removes Docker images).
    - `audit_security_stig_owasp`: Static audit of 45 static scanner rules covering DISA/OWASP rules (`SEC-01` through `SEC-17`, `SEC-CI-ACTION-REF`, `SEC-CI-INJECT-01`, `SEC-CI-PR-TARGET-01`, `SEC-CI-ARTIPACKED-01`, `SEC-RSC-01`, `SEC-MOB-01`, `SEC-WS-PUBSUB-01`), quality invariants (`QA-KARATE-IDEMP`, `QA-COV-01`, `QA-MYPY-01`, `QA-PG17-RLS`, `QA-SMOKE-01`, `QA-HEALTH-01`, `QA-CLI-TTY-01`, `QA-DOCKER-TTY-01`, `QA-DOCKER-LOOP-01`, `QA-CI-ESCAPE-01`, `QA-MAKE-CURDIR-01`, `QA-CONTRACT-SDK-01`, `QA-DOCKER-LOCK-01`, `QA-PLAYWRIGHT-PIN-01`, `QA-SSR-HYDRATION-01`, `QA-STRYKER-CFG-01`, `QA-IGNORE-EXPIRED`, `QA-IGNORE-NO-TRIGGER`), and visual ergonomics, PWA favicons, and Edge headers (`UI-11X-01`, `UI-11X-02`, `UI-11X-03`) with compact per-rule grouping.
    - `run_ephemeral_qa`: Launches tests in ephemeral Docker under Rule Zero returning structured JSON, supporting `skip_if_docs_only`, `expect_red`, and automatic Level-1 technical cache cleanup on `PASSED` (`auto_clean_caches: true`, keeping human reports and Docker images intact).
-   - `certify_11x_gate`: Runs the universal pre-delivery certification gate (11 core checks + 12th opt-in cryptographic `RED -> GREEN` transition check via `require_red_green_evidence`, fresh `lint`+`unit` evidence verification, Angular/Next.js/SvelteKit/Django/DRF/Laravel/Symfony framework parity, and `update_available` notification).
+   - `certify_11x_gate`: Runs the universal pre-delivery certification gate (12 core checks incl. `zero_ignored_tests` + 13th opt-in cryptographic `RED -> GREEN` transition check via `require_red_green_evidence`, fresh `lint`+`unit` evidence verification, Angular/Next.js/SvelteKit/Django/DRF/Flask/Laravel/Symfony/Express/Fastify/NestJS/Koa/Hono/Nuxt framework parity, active SDD spec conformance, and `update_available` notification).
    - `audit_test_pyramid_gaps`: Audits all 13 layers of the 11X pyramid, orphan files, and prioritized rescue plan with bounded output budget (`max_items`).
    - `init_or_append_agents_md`: Additive, non-destructive injector of the QA 11X connector block in `AGENTS.md`.
    - `propose_skill_evolution_pr`: Zero-Trust Dual-Consumer continuous evolution proposal toward `qa-11x`.
@@ -159,15 +159,15 @@ To eradicate the habit of agents marking tasks done with half-finished tests or 
    - JSON dictionary key collision prevention.
    - Zero orphan UI components without unit tests.
    - Zero orphan API endpoints between frontend and backend.
-   - Topological health and AST architectural boundaries.
-   - ORM parity between SQLAlchemy models and Alembic migrations.
-   - Cryptographic SHA-256 manifest synchronization (`manifest.json`).
-   - Strict consistency of `ROADMAP.{md,es.md}` and `ACTIVE_TASK.md`.
-   - Unconditional synchronization of bilingual documentation and mandatory tests.
+   - Topological health, AST architectural boundaries, and FINOS CALM validation (`validate_calm_architecture.sh`).
+   - ORM parity between SQLAlchemy models and Alembic migrations (and Django `models.Model` migrations).
+   - Cryptographic SHA-256 manifest synchronization (`manifest.json`) and version parity.
+   - Strict consistency of `ROADMAP.{md,es.md}`, `ACTIVE_TASK.md`, SDD/EARS specs (`verify_spec_conformance.py`), and zero ignored test suites (`QA-GITIGNORE-TEST-01`).
+   - Unconditional synchronization of bilingual documentation, differential coverage (`verify_diff_coverage.py`), and mandatory tests.
 
 If any step fails, the agent is forbidden from closing the turn.
 
-### 📈 Implemented Incremental Evolution (Milestones 21–23)
+### 📈 Implemented Incremental Evolution (Milestones 21–28)
 
 To strengthen the standard on top of the stabilized public surface (**20 tools** and **13 resources** in MCP alongside **8 canonical rules** in `.agents/rules/` and **13 modular skills**, including the unified Flight Recorder `checkpoint_ctl.py` + `session_flight_recorder` with `spec_path`, JIT `tactical-patterns-11x`, `qa-11x-reverse-specs` + `analyze_ecosystem_specs`, and `qa-11x-spec-driven` + `verify_spec_conformance.py`), incremental evolution advances along [`ROADMAP.md`](../ROADMAP.md):
 1. **Differential Coverage (`Milestone 21` — Implemented):** [`16_SPEC_COBERTURA_DIFERENCIAL_MULTISTACK_Y_ANTI_EVASION.md`](specs/16_SPEC_COBERTURA_DIFERENCIAL_MULTISTACK_Y_ANTI_EVASION.md) (`100%` on delta lines, `>= 90%` on delta branches, and blocking unauthorized exclusions).

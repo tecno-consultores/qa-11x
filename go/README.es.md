@@ -18,6 +18,7 @@ Plantilla corporativa QA-11X para servicios **Go 1.26 / 1.27** (`net/http`, `Gin
 - `.golangci.yml.example` — Activa `gosec`, `cyclop <= 5`, `gocognit <= 15`, `funlen`, `errcheck`, `bodyclose` y `noctx`.
 - `gitignore.example` — Reglas canónicas `.gitignore` para cachés Go, cobertura/SBOM y las 13 entradas `.agents/` de `thin_repo_governance`.
 - `initdb/01-init-rls-role.sql.example` — Aprovisionamiento idempotente PostgreSQL 17 del rol `app_runtime_user` (`NOBYPASSRLS`, `REVOKE ALL ON SCHEMA public FROM PUBLIC`).
+- `zap.yaml.example`, `test/api_test.feature` y `tests/load/smoke.k6.js` — DAST OWASP ZAP Automation Framework (`reports/zap-report.{html,json}`), contrato BDD Karate Labs (`Idempotency-Key` UUIDv4) y perfiles SLO declarativos k6 (`smoke|load|stress`).
 - `limpieza.sh` — Limpieza en 3 niveles con recuperación de UID mediante Alpine efímero.
 
 ## Inicio Rápido

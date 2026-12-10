@@ -454,7 +454,7 @@ describe('certify-gate', () => {
     expect(noJsonRes.gate_passed).toBe(true);
   });
 
-  it('F1.6/F1.7: en modo strict=true convierte checks SKIPPED en blockers y pasa cuando todos los 11 core checks tienen targets', async () => {
+  it('F1.6/F1.7: en modo strict=true convierte checks SKIPPED en blockers y pasa cuando todos los 12 core checks tienen targets', async () => {
     expect(CertifyGateInputSchema.parse({ project_path: tempDir }).strict).toBe(false);
     expect(CertifyGateInputSchema.parse({ project_path: tempDir, strict: true }).strict).toBe(true);
 

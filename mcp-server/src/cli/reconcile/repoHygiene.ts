@@ -48,7 +48,7 @@ const MONOREPO_ONLY_SCRIPTS = [
   '.agents/scripts/bump_version_11x.py',
   '.agents/scripts/sync_governance.py',
 ] as const;
-const LOOSE_BACKUP_SKIP_DIRS = new Set([...CANONICAL_IGNORED_DIRS, 'graphify-out', 'backups']);
+const LOOSE_BACKUP_SKIP_DIRS = new Set([...CANONICAL_IGNORED_DIRS, 'graphify-out']);
 
 export function assertNoSymlinkSegmentsFromRoot(
   rootDir: string,
@@ -394,7 +394,7 @@ function shouldSkipBackupRecurseDir(relDir: string, entryName: string): boolean 
   if (entryName === 'backups' && relDir === '.agents') {
     return true;
   }
-  return LOOSE_BACKUP_SKIP_DIRS.has(entryName) && entryName !== 'backups';
+  return LOOSE_BACKUP_SKIP_DIRS.has(entryName);
 }
 
 function resolveBackupDirStat(projectPath: string, relDir: string): fs.Stats | undefined {

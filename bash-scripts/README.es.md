@@ -8,7 +8,7 @@
 
 ## 1. Reglas Estrictas de Ejecución
 **NUNCA** ejecutes pruebas ni scripts destructivos en el host local. Toda validación debe ocurrir de forma efímera en nuestra imagen oficial: `sinfallas/base-bash-qa@sha256:a8f15e0f0dd31ed0184f6ba9e7d7a096c27b6e1c5a19cac35c277a50145dab8e`.
-*   Esta imagen contiene `bats`, `kcov`, `shellcheck`, `shfmt` y las librerías `bats-mock`/`bats-assert` preinstaladas en `/opt/bats-libs/`.
+*   Esta imagen contiene `bats`, `kcov`, `shellcheck`, `shfmt` y las librerías `bats-mock`/`bats-assert` preinstaladas en `/opt/bats-libs/`. La observabilidad corre sobre `prom/prometheus:v2.55.1@sha256:2659f4c2ebb718e7695cb9b25ffa7d6be64db013daba13e05c875451cf51b0d3` y `prom/pushgateway:v1.10.0@sha256:7a4d0696a24ef4e8bad62bee5656855a0aff2f26416d8cb32009dc28d6263604`.
 *   **Obligatorio:** Toda ejecución debe invocarse utilizando los comandos del `Makefile` proporcionado (ej. `make qa-unit`, `make qa-lint`) para garantizar la destrucción de la instancia post-validación y mantener el aislamiento.
 
 ## 2. Aislamiento y Mocking (Regla de Oro)
@@ -19,15 +19,17 @@ Tienes estrictamente prohibido permitir que las pruebas interactúen con el hard
 
 ## 3. Observabilidad mediante Pushgateway y Seguridad DevSecOps (DISA STIG & OWASP)
 *   **Regla de Observabilidad:** Los scripts de Bash son procesos efímeros (tareas *batch*). Para monitorear su estado, éxito o tiempos de ejecución, **DEBES** inyectar comandos `curl` no bloqueantes que envíen métricas al servicio `pushgateway` habilitado en la red efímera.
-*   **Seguridad por Diseño en Shell (`DISA V-222483, V-222513, V-222604, V-222645, V-222666` & `OWASP 4.3.3, 4.3.10`):**
+*   **Seguridad por Diseño en Shell (`DISA V-222483, V-222513, V-222604, V-222645, V-222666` y `OWASP ASVS 5.0 V15/V16`):**
     *   Usar modo estricto (`set -euo pipefail` o equivalente POSIX seguro), entrecomillar todas las expansiones de variables para impedir *Command Injection* y prohibir `eval`.
     *   Nunca escribir secretos, contraseñas ni tokens en logs o en la línea de comandos visible en `ps` (`V-222444`).
     *   Verificar hashes criptográficos SHA-256 / firmas antes de instalar o desplegar artefactos (`V-222513, V-222645`), alertar si la partición de auditoría supera el **75% de uso** (`V-222483`) y purgar credenciales/PII en scripts de respaldo o exportación de bases de datos (`V-222666`).
 *   **Ejemplo de Inyección:**
 
 ```bash
-# Al finalizar una tarea exitosa dentro del script (con timeout acotado y no bloqueante):
-echo "script_success_total 1" | curl -fsS --connect-timeout 2 --max-time 4 -X POST --data-binary @- http://pushgateway:9091/metrics/job/bash_scripts >/dev/null 2>&1 || true
+# Al finalizar una tarea exitosa dentro del script (timeout acotado y aviso explícito ante fallo de envío):
+if ! printf 'script_success_total 1\n' | curl -fsS --connect-timeout 2 --max-time 4 -X POST --data-binary @- http://pushgateway:9091/metrics/job/bash_scripts >/dev/null 2>&1; then
+  printf 'WARN: fallo al enviar métrica a pushgateway (no fatal)\n' >&2
+fi
 ```
 
 ## 4. Comandos de Ejecución Local para el Desarrollador (y para la IA)
@@ -60,9 +62,7 @@ make qa-unit
 Levanta Prometheus y Pushgateway y evalúa la emisión de métricas del script efímero:
 ```bash
 make qa-observability
-docker compose -f docker-compose.qa.yml run --rm -T -u "$(id -u):$(id -g)" qa-bash bash ./clean_artifacts.sh --dry-run
-# O envía métrica tras limpieza real dentro de la red Compose efímera:
-docker compose -f docker-compose.qa.yml run --rm -T -u "$(id -u):$(id -g)" qa-bash bash ./clean_artifacts.sh --pushgateway-url http://pushgateway:9091
 # Política de seguridad: las URLs externas exigen HTTPS (`--proto '=https' --tlsv1.2`); HTTP plano se restringe a loopback/contenedores locales (`localhost`, `127.0.0.1`, `[::1]`, `pushgateway`, `bash_pushgateway`) salvo `--allow-insecure-local`, y un fallo con `--pushgateway-url` explícito aborta con código distinto de cero.
-# Verifica la métrica en http://localhost:9090 y apaga con `make clean-cache` (o `--profile "*" down -v`).
+# Verifica la métrica en http://localhost:9090 y apaga limpiamente con:
+make clean-cache
 ```

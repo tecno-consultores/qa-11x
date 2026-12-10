@@ -8,7 +8,7 @@
 
 ## 1. Strict Execution Rules
 **NEVER** execute destructive tests or scripts on the local host. All validation must run ephemerally inside our official image: `sinfallas/base-bash-qa@sha256:a8f15e0f0dd31ed0184f6ba9e7d7a096c27b6e1c5a19cac35c277a50145dab8e`.
-*   This image includes `bats`, `kcov`, `shellcheck`, `shfmt`, and the `bats-mock`/`bats-assert` libraries preinstalled in `/opt/bats-libs/`.
+*   This image includes `bats`, `kcov`, `shellcheck`, `shfmt`, and the `bats-mock`/`bats-assert` libraries preinstalled in `/opt/bats-libs/`. Observability runs on `prom/prometheus:v2.55.1@sha256:2659f4c2ebb718e7695cb9b25ffa7d6be64db013daba13e05c875451cf51b0d3` and `prom/pushgateway:v1.10.0@sha256:7a4d0696a24ef4e8bad62bee5656855a0aff2f26416d8cb32009dc28d6263604`.
 *   **Mandatory:** All executions must be invoked using the provided `Makefile` commands (e.g., `make qa-unit`, `make qa-lint`) to guarantee container destruction post-validation and preserve isolation.
 
 ## 2. Isolation and Mocking (Golden Rule)
@@ -19,15 +19,17 @@ You are strictly prohibited from allowing tests to interact with the container's
 
 ## 3. Observability via Pushgateway and DevSecOps Security (DISA STIG & OWASP)
 *   **Observability rule:** Bash scripts are ephemeral processes (*batch* tasks). To monitor their status, success, or execution times, you **MUST** inject non-blocking `curl` commands that push metrics to the `pushgateway` service enabled in the ephemeral network.
-*   **Security by Design in Shell (`DISA V-222483, V-222513, V-222604, V-222645, V-222666` & `OWASP 4.3.3, 4.3.10`):**
+*   **Security by Design in Shell (`DISA V-222483, V-222513, V-222604, V-222645, V-222666` & `OWASP ASVS 5.0 V15/V16`):**
     *   Use strict mode (`set -euo pipefail` or safe POSIX equivalent), double-quote all variable expansions to prevent *Command Injection*, and forbid `eval`.
     *   Never write secrets, passwords, or tokens into logs or onto the command line visible via `ps` (`V-222444`).
     *   Verify SHA-256 cryptographic hashes / signatures before installing or deploying artifacts (`V-222513, V-222645`), alert if the audit partition exceeds **75% usage** (`V-222483`), and scrub credentials/PII in database backup or export scripts (`V-222666`).
 *   **Injection example:**
 
 ```bash
-# Upon completing a successful task inside the script (timeout-bounded & non-blocking):
-echo "script_success_total 1" | curl -fsS --connect-timeout 2 --max-time 4 -X POST --data-binary @- http://pushgateway:9091/metrics/job/bash_scripts >/dev/null 2>&1 || true
+# Upon completing a successful task inside the script (timeout-bounded & explicit diagnostic on push failure):
+if ! printf 'script_success_total 1\n' | curl -fsS --connect-timeout 2 --max-time 4 -X POST --data-binary @- http://pushgateway:9091/metrics/job/bash_scripts >/dev/null 2>&1; then
+  printf 'WARN: pushgateway metric push failed (non-fatal)\n' >&2
+fi
 ```
 
 ## 4. Local Execution Commands for the Developer (and AI Agents)
@@ -60,9 +62,7 @@ make qa-unit
 Start Prometheus and Pushgateway and verify metric emission from the ephemeral script:
 ```bash
 make qa-observability
-docker compose -f docker-compose.qa.yml run --rm -T -u "$(id -u):$(id -g)" qa-bash bash ./clean_artifacts.sh --dry-run
-# Or push a metric upon real artifact cleanup inside the ephemeral Compose network:
-docker compose -f docker-compose.qa.yml run --rm -T -u "$(id -u):$(id -g)" qa-bash bash ./clean_artifacts.sh --pushgateway-url http://pushgateway:9091
 # Security policy: external URLs require HTTPS (`--proto '=https' --tlsv1.2`); plain HTTP is restricted to local loopbacks/containers (`localhost`, `127.0.0.1`, `[::1]`, `pushgateway`, `bash_pushgateway`) unless `--allow-insecure-local` is passed, and an explicit `--pushgateway-url` failure exits non-zero.
-# Verify the pushed metric at http://localhost:9090, then tear down with `make clean-cache` (or `--profile "*" down -v`).
+# Verify the pushed metric at http://localhost:9090, then tear down cleanly with:
+make clean-cache
 ```

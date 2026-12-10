@@ -180,7 +180,7 @@ export function getDoctorIdeMcpTargets(
       client: 'antigravity',
       relPaths: [ANTIGRAVITY_CANONICAL_MCP_REL_PATH, ANTIGRAVITY_FALLBACK_MCP_REL_PATH],
     },
-    { client: 'claude', relPaths: [CLAUDE_CODE_MCP_REL_PATH] },
+    { client: 'claude-code', relPaths: [CLAUDE_CODE_MCP_REL_PATH] },
     { client: 'claude-desktop', relPaths: [resolveClaudeDesktopMcpRelPath(platform)] },
     { client: 'cursor', relPaths: [CURSOR_MCP_REL_PATH] },
     { client: 'vscode', relPaths: [resolveVsCodeMcpRelPath(platform)] },
@@ -226,7 +226,7 @@ export function getBrowserMcpCandidatePaths(
 }
 
 const CLIENT_ROOT_DIR_OVERRIDES: Readonly<Record<string, string>> = {
-  claude: '.claude',
+  'claude-code': '.claude',
   'jetbrains-ai': '.junie',
   continue: '.continue',
 };
@@ -252,7 +252,7 @@ function isIdeTargetPresentInHome(homeDir: string, target: IdeMcpTargetSpec): bo
     if (isExistingFile(path.join(homeDir, relPath))) {
       return true;
     }
-    if (target.client === 'gemini-cli' || target.client === 'claude') {
+    if (target.client === 'gemini-cli' || target.client === 'claude-code') {
       continue;
     }
     const parentRel = path.dirname(relPath);
@@ -276,7 +276,7 @@ export function detectInstalledMcpClients(
     if (!isIdeTargetPresentInHome(homeDir, target)) {
       continue;
     }
-    const clientId = target.client === 'claude' ? 'claude-code' : target.client;
+    const clientId = target.client;
     if (!detected.includes(clientId)) {
       detected.push(clientId);
     }

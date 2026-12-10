@@ -121,7 +121,11 @@ try {
   for (let i = 0; i < 12; i += 1) await page.click('#zoom-in');
   assert.equal(await readSvgScale(), 2.5, 'Zoom-in must clamp at 2.5');
   await page.click('#zoom-fit');
-  assert.equal(await readSvgScale(), 1, '#zoom-fit must restore scale=1');
+  const fitScale = await readSvgScale();
+  assert.ok(
+    fitScale >= 0.35 && fitScale <= 1.25 && fitScale < 2.5,
+    `#zoom-fit must compute a real viewport-fitted scale in [0.35, 1.25], got ${fitScale}`
+  );
   for (let i = 0; i < 15; i += 1) await page.click('#zoom-out');
   assert.equal(await readSvgScale(), 0.35, 'Zoom-out must clamp at 0.35');
   await page.click('#zoom-reset');

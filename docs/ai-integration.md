@@ -72,11 +72,11 @@ In enterprise-grade projects, the AI must follow a strict dual-language governan
    - JSON File Integrity without duplicate keys (`verify_json_no_duplicate_keys.py`).
    - Zero Orphan UI Components (`verify_zero_orphan_vue_components.py`).
    - Zero Orphan API Endpoints (`verify_no_orphan_api_endpoints.py`).
-   - Topological Health & Layer Isolation (`verify_topological_health.py`).
+   - Topological Health, Layer Isolation & FINOS CALM (`verify_topological_health.py` + `validate_calm_architecture.sh`).
    - ORM & Relational Schema Parity (`verify_alembic_orm_parity.py`).
-   - Cryptographic Remote Manifest Synchronization (`manifest.json`).
-   - Internal Consistency of `ROADMAP.{md,es.md}` and `ACTIVE_TASK.md` (`verify_roadmap_consistency.py`).
-   - Unconditional synchronization of bilingual documentation and mandatory tests (`CHANGELOG.{md,es.md}`, `TESTING.{md,es.md}`, `README.{md,es.md}`).
+   - Cryptographic Remote Manifest & Version Synchronization (`manifest.json` + `bump_version_11x.py --check`).
+   - Internal Consistency of `ROADMAP.{md,es.md}`, `ACTIVE_TASK.md`, active SDD/EARS specs (`verify_spec_conformance.py`), and zero ignored test suites (`QA-GITIGNORE-TEST-01`).
+   - Unconditional synchronization of bilingual documentation, differential coverage (`verify_diff_coverage.py`), and mandatory tests (`CHANGELOG.{md,es.md}`, `TESTING.{md,es.md}`, `README.{md,es.md}`).
 
 ---
 
@@ -97,7 +97,7 @@ npx -y @sinfallas/mcp-qa-11x@latest install-skill --init-agents --include-script
 npx -y @sinfallas/mcp-qa-11x@latest install-skill --target [auto|workspace|antigravity|gemini-cli|claude|cursor|windsurf|codex|hermes|opencode|copilot|agents|all] --init-agents --include-scripts
 
 # Or inject/update only QA 11X connectors in AGENTS.md and configured IDEs:
-npx -y @sinfallas/mcp-qa-11x@latest init-agents [--project-path <path>] [--lang auto|en|es] [--agents auto|all|<csv>] [--dry-run]
+npx -y @sinfallas/mcp-qa-11x@latest init-agents [--project-path <path>] [--lang auto|en|es] [--agents auto|all|<csv>] [--tier lite|standard|enterprise] [--governance-docs <csv|all|core>] [--decline-governance-docs <csv|all>] [--bilingual-mirrors] [--dry-run]
 
 # Synchronize BDD inventory or push JUnit XML results to enterprise TMS providers:
 npx -y @sinfallas/mcp-qa-11x@latest tms-sync --mode <inventory|push-results|pull-stories> --provider jira|zephyr|xray|github-issues [--junit-xml <path>] [--json] [--dry-run]
@@ -108,9 +108,9 @@ npx -y @sinfallas/mcp-qa-11x@latest upgrade [--cache-only] [--dry-run]  # alias:
 npx -y @sinfallas/mcp-qa-11x@latest mcp-config --client <id> [--print|--install] [--pin-version]
 npx -y @sinfallas/mcp-qa-11x@latest completion <fish|bash|zsh>
 
-# Headless CI/CD gates (11 core checks + opt-in cryptographic RED->GREEN, SARIF v2.1.0 audit & AST differential PR routing):
-npx -y @sinfallas/mcp-qa-11x@latest certify [dir] [--strict] [--require-red-green-evidence] [--release-gate] [--junit-xml <path>] [--json]
-npx -y @sinfallas/mcp-qa-11x@latest audit [dir] --mode <security|pyramid|vibe|calm|all> [--sarif|--json] [--fail-on high]
+# Headless CI/CD gates (12 core checks + 13th opt-in cryptographic RED->GREEN, SARIF v2.1.0 audit & AST differential PR routing):
+npx -y @sinfallas/mcp-qa-11x@latest certify [dir] [--strict] [--require-red-green-evidence] [--release-gate] [--junit-xml <path>] [--share] [--badge] [--json]
+npx -y @sinfallas/mcp-qa-11x@latest audit [dir] --mode <security|pyramid|vibe|calm|all> [--sarif|--json] [--fail-on high] [--strict-ignore-triggers] [--include-examples] [--share] [--badge]
 npx -y @sinfallas/mcp-qa-11x@latest blast-radius [symbol] [--changed-since origin/main] [--git-signals] [--auto-build] [--json]
 
 # Clean removal of QA-11X connectors/caches (13th CLI subcommand; supports --scope project|global|all):
@@ -184,7 +184,7 @@ mcp_servers:
 | `blueprint://manifest` | `application/json` | Complete cryptographic manifest with SHA-256 hashes of all stacks and files. |
 | `blueprint://core/philosophy` | `text/markdown` | Master prompt and Level-11X philosophy (`AI_MASTER_PROMPT.md`). |
 | `blueprint://security/disa-owasp-22` | `text/markdown` | Technical synthesis of the 22 DISA ASD STIG V6R5 and OWASP ASVS 5.0 reference controls (backed by 45 static scanner rules). |
-| `blueprint://{stack}/readme` | `text/markdown` | *(Resource Template — `resources/templates/list`)* Operational guide and canonical file list for the requested hydratable stack (`python`, `fastapi`, `node-backend`, `vue3`, `react-frontend`, `bash-scripts`, `php`, `mobile-appium`, `ai-evals`, `vibe-rescue`). |
+| `blueprint://{stack}/readme` | `text/markdown` | *(Resource Template — `resources/templates/list`)* Operational guide and canonical file list for the requested hydratable stack (`python`, `fastapi`, `node-backend`, `vue3`, `react-frontend`, `bash-scripts`, `php`, `mobile-appium`, `ai-evals`, `vibe-rescue`, `dotnet`, `java`, `go`, `flutter`, `rust`). |
 | `blueprint://ui/refactoring-ui/{topic}` | `text/markdown` | *(Resource Template — `resources/templates/list`)* Tactical design guidelines and WCAG 2.1 AA contrast (`skill`, `hierarchy`, `layout`, `type`, `color`, `depth`, `images`, `polish`, `dark-mode`, `tailwind`). |
 | `blueprint://core/active-task-template`| `text/markdown` | Canonical resilient logbook template for AI agents (`ACTIVE_TASK.md.example`). |
 | `blueprint://core/cleanup-script` | `text/x-shellscript` | Universal safe cleanup and purge script without sudo (`scripts/limpieza.sh`). |
@@ -199,7 +199,7 @@ mcp_servers:
 
 | Tool | Primary Arguments | Operational Purpose |
 | :--- | :--- | :--- |
-| **`inspect_project_config`** | `project_path` | Audits present stacks (`python`, `fastapi`, `node-backend`, `vue3`, `react-frontend`, `bash-scripts`, `php`, `ai-evals`, `mobile-appium`, `vibe-rescue`), linters, E2E readiness (`BrowserTestingReadiness`), and `update_available` status (`.qa-11x-version` + 2 h fail-open TTL cache). |
+| **`inspect_project_config`** | `project_path` | Audits present stacks across all 15 ecosystems (`python` incl. Django/DRF & Flask, `fastapi`, `node-backend`, `vue3`, `react-frontend`, `bash-scripts`, `php`, `ai-evals`, `mobile-appium`, `vibe-rescue`, `dotnet`, `java`, `go`, `flutter`, `rust`), linters, E2E readiness (`BrowserTestingReadiness`), and `update_available` status (`.qa-11x-version` + 2 h fail-open TTL cache). |
 | **`fetch_blueprint_bundle`** | `stack`, `include_common_and_agents`, `include_content` | Fetches stack files on demand with SHA-256 cryptographic verification (supports lightweight index mode `include_content: false` saving ~50,000 tokens — see [`13_SPEC`](specs/13_SPEC_OPTIMIZACION_EXTREMA_TOKENS_MCP_3_VIAS_Y_PROGRESSIVE_DISCLOSURE.md)). |
 | **`bootstrap_or_merge_11x`** | `project_path`, `stack`, `dry_run`, `create_backup` | Applies a non-destructive surgical merge injecting QA configs without altering dependencies (creates `.11x-backup` snapshots by default). |
 | **`inspect_ast_blast_radius`** | `project_path`, `target_symbol`, `changed_since_ref`, `include_git_signals`, `max_tokens_budget`, `max_items`, `auto_build_if_missing`, `refresh_graph` | Queries the AST graph (`graphify-out/graph.json` and `GRAPH_REPORT.md`) bidirectionally, differentially (`git diff` + AST + 4-level semantic pruning), or longitudinally (`-M --numstat` hotspots, cross-module temporal coupling, bus-factor) for both Code Q&A and pre-refactor impact analysis (`LOW` with `< 5` callers for `MICRO_CHANGE`). |
@@ -213,11 +213,11 @@ mcp_servers:
 | **`reconcile_agents_governance`** | `project_path`, `dry_run`, `prune_bridges` | Reconciles and deduplicates `.agents/` rules for adopting projects, pruning global directives already promoted to `qa-11x` (and optional legacy bridges via `prune_bridges`), isolating domain rules in `domain_<project>_rules.md`, and backing up in `.agents/backups/<timestamp>/`. |
 | **`validate_calm_architecture`** | `workspaceRoot`, `architecturePath`, `profile` | Validates **FINOS CALM** (*Architecture-as-Code*) schemas (`profile: auto|generic|qa-11x-self`), 6 core nodes, 5 typed relationships, and 7 mandatory 11X controls. |
 | **`evaluate_release_gate`** | `workspaceRoot`, `scope`, `dryRun`, `enforce`, `timestamp`, `junitXmlPath`, `junitXmlContent`, `telemetryJsonPath`, `telemetry`, `defectsJsonPath`, `defects`, `thresholds` | Computes quantitative `GO`/`NO_GO` verdicts from JUnit pass rate/failures/skip rate plus optional telemetry (`latency`/`5xx`/MSI/coverage) and defects SLAs; returns fail-closed `SKIPPED` on `smoke`. |
-| **`evaluate_agent_trajectory`** | `mode`, `workspaceRoot`, `testPath`, `steps`, `requiredSequence`, `actualOutput`, `retrievalContext`, `enforceAstBeforeEdit`, `timeoutMs` | Evaluates multi-step AI agent trajectories in deterministic offline mode (`AST-First`, hallucination rates, `QA-GIT-GATE-01`) or DeepEval in Docker. |
+| **`evaluate_agent_trajectory`** | `mode`, `workspaceRoot`, `testPath`, `steps`, `rawTrace`, `traceFormat`, `requiredSequence`, `actualOutput`, `retrievalContext`, `enforceAstBeforeEdit`, `timeoutMs` | Evaluates multi-step AI agent trajectories in deterministic offline mode (`AST-First`, hallucination rates, `QA-GIT-GATE-01`, native adapters for `LangChain`/`LangGraph`/`LlamaIndex`/`CrewAI`/`AutoGen`) or DeepEval in Docker. |
 | **`run_llm_red_team`** | `mode`, `workspaceRoot`, `configPath`, `timeoutMs` | Audits Promptfoo **OWASP LLM Top 10** configs, `promptGuard` probes, and conditional Docker red-teaming (`SKIPPED_MISSING_CREDENTIALS` without keys). |
 | **`audit_vibe_prototype`** | `targetDir`, `workspaceRoot`, `dryRun`, `remediationSubdir`, `maxLines`, `enforce` | Inspects AI-generated scaffolds (`Bolt.new`, `Lovable`, `v0`, `Replit`) for `VIBE-SEC-001..QA-005` risks, secret leaks, and missing RLS/WORM. |
 | **`sync_enterprise_tms`** | `mode`, `provider`, `targetDir`, `junitXmlPath`, `junitXmlContent`, `baseUrl`, `projectKey`, `issueKey`, `testExecutionKey`, `repo`, `requiredKeys`, `dryRun`, `timeoutMs`, `workspaceRoot` | Validates `@JIRA`/`@TC` traceability inventories and pushes JUnit XML results to **Jira**, **Zephyr Scale**, **Xray**, or **GitHub Issues** guarded by `TaskStateGuard` and anti-SSRF. |
-| **`session_flight_recorder`** | `project_path`, `action`, `task_id`, `active_step`, `intent_140chars`, `completed_steps`, `planned_steps`, `allowed_globs`, `forbidden_globs`, `reason` | *(v3.1)* Atomic Flight Recorder (`save` \| `recover` \| `clear`) managing `.agents/.cache/session_checkpoint.json` (`0600`) -> deterministic `<= 40`-line `.agents/ACTIVE_TASK.md` projection + live Git cross-check. |
+| **`session_flight_recorder`** | `project_path`, `action`, `task_id`, `active_step`, `intent_140chars`, `spec_path`, `completed_steps`, `planned_steps`, `allowed_globs`, `forbidden_globs`, `reason` | *(v3.1 / v3.18)* Atomic Flight Recorder (`save` \| `recover` \| `clear`) managing `.agents/.cache/session_checkpoint.json` (`0600`) + SDD `spec_path` binding -> deterministic `<= 40`-line `.agents/ACTIVE_TASK.md` projection + live Git cross-check. |
 | **`analyze_ecosystem_specs`** | `workspaceRoot`, `outputDir`, `projects`, `buildGraphs`, `refreshGraphs`, `detailLevel`, `generateSkeletons`, `generateOpenApi`, `generateImpactExplorer`, `maxFindingsPerCategory` | *(v3.11 / v3.12 Deep)* Zero-footprint multi-project reverse engineering across sibling repositories (API, Web, Mobile): builds ephemeral Graphify ASTs (`:ro`), maps HTTP/`.env`/DTO/enum/realtime/async/E2E flow contracts, detects 8 functional/AST inconsistency categories (no vulnerability audit), and emits deterministic `00..05-*.skeleton.md`, OpenAPI 3.1 YAML, and offline `impact-explorer.html`. |
 
 ### 6.5. Global Auto-Sync on Startup, `update_available` Detection, and Cryptographic Validation

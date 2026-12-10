@@ -79,9 +79,6 @@ type CoreDispatchResult =
   | { readonly handled: false };
 
 function dispatchSingleCoreArg(arg1: string, args: readonly string[]): CoreDispatchResult {
-  if (arg1 === '--stdio') {
-    return { handled: true, outcome: STDIO_FORCED_MODE };
-  }
   if (isRootHelpToken(arg1)) {
     console.log(getCliHelpText(DEFAULT_SURFACE_COUNTS, resolveCliHelpLang(args)));
     return { handled: true, outcome: 0 };

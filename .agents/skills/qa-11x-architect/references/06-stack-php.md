@@ -16,7 +16,7 @@ All execution MUST occur inside ephemeral Docker containers (`Rule Zero`) using 
 | **Relational Database** | `postgres:17-alpine` | `5432:5432` | Real PostgreSQL schema parity, `FORCE RLS`, Doctrine/Laravel migrations |
 | **In-Memory Store & Cache** | `eqalpha/keydb@sha256:6537505c42355ca1f571276bddf83f5b750f760f07b2a185a676481791e388ac` (`v6.3.4`) | `6379:6379` | Multi-threaded KeyDB (`--server-threads 2`, `--dir /tmp`) via C `ext-redis` |
 | **Black-Box REST / HTTP BDD** | `sinfallas/karatelabs:2.1.4` | Target: `http://php-api:8000` | Gherkin HTTP, OpenAPI & OWASP OSHP checks (`test/api_test.feature`) |
-| **Dynamic Security (DAST)** | `ghcr.io/zaproxy/zaproxy:stable` | Target: `http://php-api:8000` | OWASP ZAP Baseline & OSHP header verification |
+| **Dynamic Security (DAST)** | `zaproxy/zap-stable:2.15.0` | Target: `http://php-api:8000` | OWASP ZAP Baseline & OSHP header verification |
 | **Chaos Injection** | `gaiaadm/pumba:0.10.1` | Docker Socket | Network latency (`netem`), jitter, and packet loss |
 
 ---

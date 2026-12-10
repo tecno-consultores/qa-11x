@@ -772,7 +772,6 @@ function sanitizeArrayNode(
 
 const TRAJECTORY_EVAL_EXEMPT_KEYS = new Set<string>([
   'steps',
-  'rag',
   'actualOutput',
   'retrievalContext',
   'rawTrace',

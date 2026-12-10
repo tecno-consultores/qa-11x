@@ -17,7 +17,7 @@ All shell testing and linting MUST execute strictly inside `sinfallas/base-bash-
 ## 2. Innegotiable Shell Standards & Hardening
 
 1. **Strict Shell Modes:**
-   - For Bash: `set -euo pipefail`.
+   - For Bash: `set -Eeuo pipefail` + `shopt -s inherit_errexit`.
    - For POSIX `sh`: `set -eu`.
 2. **Quoting & Injection Defense:**
    - Always quote variable expansions: `"${VAR}"` instead of `$VAR` to prevent globbing, word splitting, and command injection (`APSC-DV-002510`).

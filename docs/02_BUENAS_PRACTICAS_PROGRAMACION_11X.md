@@ -154,8 +154,8 @@ Any modern system must embed these directives as architectural invariants:
 - For highly destructive operations (storage formatting, bulk tenant deletion, firmware upgrades, or mutating MCP tools), the API/dispatcher must enqueue the request in `ApprovalRequest` (`AWAITING_APPROVAL`, `HTTP 202 Accepted`) until a second authorized operator approves the change.
 - **`Depends()` Anti-Bypass Defense (`SEC-12`):** In FastAPI, `Depends(require_roles(...))` only runs when calls enter through the HTTP router. When internal services are invoked by JSON-RPC/MCP dispatchers, WebSockets, or workers, `claims["role"]` / `claims["rol"]` MUST be explicitly validated at the top of the service function.
 
-### 3.6. DISA ASD STIG V6R5 and OWASP Developer Guide Compliance (Sessions, WORM Chain `SEC-14`, Fail-Secure & SBOM)
-- **Session and Account Governance (`DISA APSC-DV-000010, 000070, 000080, 000300, 000320, 000530` & `OWASP 4.3.7`):**
+### 3.6. DISA ASD STIG V6R5 and OWASP ASVS 5.0 / MASVS v2.1 Compliance (Sessions, WORM Chain `SEC-14`, KeyDB ACL, Fail-Secure & SBOM)
+- **Session and Account Governance (`DISA APSC-DV-000010, 000070, 000080, 000300, 000320, 000530` & `OWASP ASVS 5.0 V6/V7`):**
   - Limit concurrent sessions per operator and enforce role-tiered idle timeouts (**10 minutes** for privileged accounts and **15 minutes** for standard accounts).
   - Lock accounts after **3 consecutive failed attempts within 15 minutes**, applying constant-time verification (*Dummy Argon2id Hash*) to prevent user enumeration.
   - Automatically expire temporary accounts after **72 hours** and disable inactive accounts after **35 days**.
@@ -165,7 +165,7 @@ Any modern system must embed these directives as architectural invariants:
 - **Immutable Deterministic Forensic Auditing and Log Injection Prevention (`SEC-10`, `SEC-14` — `DISA APSC-DV-000650, 001090, 001350` & `OWASP 4.3.10`):**
   - Record security events in UTC with millisecond granularity, sanitizing line breaks (`\r`, `\n`) to prevent *Log Injection*, chaining records with **HMAC-SHA256** over a monotonic `seq_num BIGINT` sequence serialized with `SELECT pg_advisory_xact_lock(hashtext(tenant_key))` + `await session.flush()` (never ordering solely by `created_at DESC`, `SEC-14`), banning secrets/tokens in code or logs (`SEC-10`), and emitting operational alerts when audit storage exceeds **75% capacity**.
 - **Fail-Secure State, OSHP Headers, Supply Chain, and Container Health (`SEC-07`, `SEC-08`, `SEC-09`, `QA-HEALTH-01` — `DISA APSC-DV-002310, 002590, 002770, 003230, 003310`):**
-  - Always initialize and fail in a secure state (*Fail-Closed / Deny-by-Default*), hide Swagger/OpenAPI in production (`SEC-07`), inject OWASP OSHP headers (`SEC-08`), set `ignore-scripts=true` in `.npmrc` (`SEC-09`), zeroize secret buffers in memory, scrub credentials from DB exports, verify real container `healthcheck` contracts (`QA-HEALTH-01`), perform threat modeling as code (`OWASP pytm`), and generate cryptographically signed **CycloneDX SBOM/CBOM (ECMA-424)**.
+  - Always initialize and fail in a secure state (*Fail-Closed / Deny-by-Default*), hide Swagger/OpenAPI in production (`SEC-07`), inject OWASP OSHP headers (`SEC-08`), set `ignore-scripts=true` in `.npmrc` (`SEC-09`), enforce KeyDB ACL least privilege (`user default off` + scoped service account rendered via `envsubst` to tmpfs), zeroize secret buffers in memory, scrub credentials from DB exports, verify real container `healthcheck` contracts (`QA-HEALTH-01`), perform threat modeling as code (`OWASP pytm`), and generate cryptographically signed **CycloneDX SBOM/CBOM + OpenVEX (ECMA-424)**.
 
 ### 3.7. Mitigation Catalog for 22 Attack Vectors on Hybrid Platforms (DISA STIG V6R5 + OWASP)
 For deep code implementations (Mass Assignment prevention with `extra="forbid"`, WebSocket anti-CSWSH protection, production 422 sanitization, frontend XSS and Prototype Pollution prevention, session timeouts and concurrency, constant-time account lockout, anti-XXE, immutable HMAC auditing, OWASP OSHP headers, OWASP API Security Top 10 2023 mitigation, and Threat Modeling with `pytm`), consult the specialized technical guide:
@@ -346,7 +346,7 @@ Preserving prior state ensures operational continuity in monitoring centers and 
 
 ---
 
-## 7. Toolchain Alignment: Node 26, pnpm 12, ESLint 9, and Karate 2.1.4 (Vue 3 / React / Angular / Next.js / SvelteKit / SSG)
+## 7. Toolchain Alignment: Node 26, pnpm 12, ESLint 10, and Karate 2.1.4 (Vue 3 / React / Angular / Next.js / SvelteKit / SSG)
 
 When certifying frontend and Node.js projects inside the official `sinfallas/base-node-ionic:26` (`Node v26.13+`, `pnpm 12.18+`) and `sinfallas/karatelabs:2.1.4` images, nine environment contracts must be honored to avoid false pipeline failures and maintain Zero-Trust security (`SEC-09`):
 
@@ -361,9 +361,9 @@ When certifying frontend and Node.js projects inside the official `sinfallas/bas
        vue-demi: false
      ```
 2. **TypeScript & Vite Compatibility in Vue 3 (`vue-tsc ^2.2.12`, Vite 6):**
-   - Pin `"vue-tsc": "^2.2.12"` alongside `typescript ^5.7.2` and Vite `6` in Vue 3 projects to avoid type-resolution errors from outdated `1.x`/`2.2.8` versions.
-3. **ESLint 9 Flat Config (`eslint.config.mjs`) + Type-Aware Security & SonarJS (and Legacy `SEC-09` Note):**
-   - Standardize on **ESLint 9 Flat Config (`eslint.config.mjs`)** combining `eslint-plugin-security@^3.0.0` (`security.configs.recommended`), `eslint-plugin-sonarjs@^3.0.7` (`sonarjs.configs.recommended`), and `typescript-eslint@^8.x` type-aware checks (`@typescript-eslint/no-floating-promises`, `@typescript-eslint/no-misused-promises` via `projectService` / `tsconfig.typecheck.json`), ignoring `["dist/", "dist-ssr/", "coverage/", "playwright-report/", "lhci-reports/", "target/", "graphify-out/"]`. For legacy consumer repositories still on ESLint `8.57.x` `.eslintrc.json`, `SEC-09` in `audit_security_stig_owasp` requires extending `"plugin:security/recommended-legacy"` (since v3 `recommended` exports Flat Config) and preserving `"ignorePatterns"`.
+   - Pin `"vue-tsc": "^2.2.12"` alongside `typescript ^5.8` and Vite `6` in Vue 3 projects to avoid type-resolution errors from outdated `1.x`/`2.2.8` versions.
+3. **ESLint 10 Flat Config (`eslint.config.mjs`) + Type-Aware Security & SonarJS (and Legacy `SEC-09` Note):**
+   - Standardize on **ESLint 10 Flat Config (`eslint.config.mjs`)** (`react-frontend` retains ESLint 9 where `eslint-plugin-react-hooks` peer dependencies require it) combining `eslint-plugin-security@^3.0.0` (`security.configs.recommended`), `eslint-plugin-sonarjs@^4.0.0` (`sonarjs.configs.recommended`), and `typescript-eslint@^8.x` type-aware checks (`@typescript-eslint/no-floating-promises`, `@typescript-eslint/no-misused-promises` via `projectService` / `tsconfig.typecheck.json`), ignoring `["dist/", "dist-ssr/", "coverage/", "playwright-report/", "lhci-reports/", "target/", "graphify-out/"]`. For legacy consumer repositories still on ESLint `8.57.x` `.eslintrc.json`, `SEC-09` in `audit_security_stig_owasp` requires extending `"plugin:security/recommended-legacy"` (since v3 `recommended` exports Flat Config) and preserving `"ignorePatterns"`.
 4. **In-Memory `localStorage` Polyfill for Vitest + `jsdom` on Node v26:**
    - Node v26 exposes an experimental `globalThis.localStorage` descriptor that without `--localstorage-file` lacks the `.clear()` method inside `jsdom` sessions. Register an in-memory `Storage` inside `vitest.setup.ts` (wired via `test.setupFiles` in `vitest.config.ts`) whenever `typeof globalThis.localStorage?.clear !== 'function'`.
 5. **Real Boundary of `sinfallas/karatelabs:2.1.4` (HTTP/OSHP/SSG/XML) vs Playwright (`ui-e2e`):**
@@ -412,18 +412,18 @@ To eliminate gratuitous complexity refactoring without polluting normal prompt c
 
 ---
 
-## 11. SDD/EARS Traceability, Spec-Driven Conformance (`qa-11x-spec-driven`), `Delta Specs`, and Living Roadmap
+## 11. Unified Compliance Readiness, Auto-Built AST Graphs, Email Evolution Templates & Edge Audits (`v3.9+`)
+
+- **Zero-Blindspot Compliance Auditing (`standard_11x_readiness` + `meta_gates_audit` + MCP `instructions`):** `inspect_project_config` reports all planned Standard 11X pillars classified by `.qa-11x.json` tier (`Graphify AST`, `Rule Zero`, `Thin-Repo Governance`, `CI/Hooks`, `FINOS CALM`, `Docs`, `13-Layer Pyramid`, `STIG/OWASP`, and specialized stacks) with a dynamic `recommended_audit_sequence`; `audit_test_pyramid_gaps` (now included in `--toolset core`) adds `meta_gates_audit`; and `certify_11x_gate` + `certify_task_completion.sh` automatically build missing AST graphs in ephemeral Docker (`sinfallas/remote-graphify`) when source code exists, hard-failing (`[RULE-ZERO][AST-GRAPH]`) if Docker is unavailable.
+- **Zero-Trust Email Evolution Template (`soporte@tecnoconsultores.net`):** `propose_skill_evolution_pr` never sends email automatically from the MCP server; it assembles a sanitized ready-to-send `email_template` + `prefilled_mailto_url` + `.agents/proposals/<slug>.md` directed to `soporte@tecnoconsultores.net` as the primary channel, preserving GitHub (`prefilled_github_url` / `gh`) as an optional secondary channel.
+- **Post-Deploy Edge Cache & SPA MIME Audit (`UI-11X-03` + `scripts/audit-edge.sh.example`):** Enforce `/assets/*` exclusions before `/* /index.html 200` in `_redirects`, forbid positive `max-age` caching on HTML entrypoints in `_headers`, certify `404` on missing `/assets/*` in Karate BDD, and execute `scripts/audit-edge.sh` inside Docker after CDN deploys.
+
+---
+
+## 12. SDD/EARS Traceability, Spec-Driven Conformance (`qa-11x-spec-driven`), `Delta Specs`, and Living Roadmap (`v3.18+`)
 
 To eliminate silent requirement drift between chat requests, specifications, modular boundaries, and test suites (`qa-11x-spec-driven` + `qa-11x-architect/references/10-sdd-ears-traceability.md`):
 - **Executable 3-Mode Spec Lifecycle (`author` / `verify` / `backfill`):** On `FULL_11X` tasks, author `<specsDir>/<slug>.spec.md` (default `docs/specs/features/`, overrideable via `.qa-11x.json` `specsDir`) using the 5 EARS clauses (`Ubiquitous`, `Event-driven`, `State-driven`, `Optional`, and mandatory `Unwanted: IF...THEN`) with explicit `Out of Scope`, obtain human `Status: APPROVED` before writing production code, and anchor `spec_path` in `session_flight_recorder`. Legacy unspecced modules use Just-In-Time `backfill` generating `Origin: BACKFILL_AS_BUILT` + `Status: DRAFT` drafts that require human review before certifying code.
 - **Deterministic Spec Conformance & Traceability (`verify_spec_conformance.py` + `certify_11x_gate`):** Every `PASS` row in the Conformance Matrix is mechanically verified for real on-disk `file:line` pointers (code + test) and the literal `REQ-NNN` token inside the cited test file across all 15 stacks. Omitting `spec_path` on a `FULL_11X` diff emits `SPEC-MISSING-01` (warning by default; blocking when `.qa-11x.json` sets `"requireFeatureSpecs": true`), and `audit_test_pyramid_gaps` reports informational `spec_coverage` without penalizing `pyramid_score_pct`.
 - **Living Roadmap (Pattern A — `ROADMAP.md` -> `CHANGELOG.md`):** Keep `ROADMAP.md` strictly active/planned (`🚧` / `⏳`). Once a milestone hits `100%`, summarize user-facing changes under `## [Unreleased]` in `CHANGELOG.md` and graduate it via `verify_roadmap_consistency.py --graduate <N> --apply` (`roadmapPolicy: "living"` blocks ungraduated `100%` milestones while honoring `legacy_preserved`).
 - **Modular Monolith & `.agents/boundaries.json` (`independence`):** Enforce declarative `layers`, `independence` (horizontal bounded-context isolation with `shared` allowlists), and `forbidden` dependency contracts in `verify_topological_health.py` (with fail-closed `0`-node guards and Martin Instability `--metrics`: $I = C_e / (C_a + C_e)$).
-
----
-
-## 12. Unified Compliance Readiness, Auto-Built AST Graphs, Email Evolution Templates & Edge Audits (`v3.9`)
-
-- **Zero-Blindspot Compliance Auditing (`standard_11x_readiness` + `meta_gates_audit` + MCP `instructions`):** `inspect_project_config` reports all planned Standard 11X pillars classified by `.qa-11x.json` tier (`Graphify AST`, `Rule Zero`, `Thin-Repo Governance`, `CI/Hooks`, `FINOS CALM`, `Docs`, `13-Layer Pyramid`, `STIG/OWASP`, and specialized stacks) with a dynamic `recommended_audit_sequence`; `audit_test_pyramid_gaps` (now included in `--toolset core`) adds `meta_gates_audit`; and `certify_11x_gate` + `certify_task_completion.sh` automatically build missing AST graphs in ephemeral Docker (`sinfallas/remote-graphify`) when source code exists, hard-failing (`[RULE-ZERO][AST-GRAPH]`) if Docker is unavailable.
-- **Zero-Trust Email Evolution Template (`soporte@tecnoconsultores.net`):** `propose_skill_evolution_pr` never sends email automatically from the MCP server; it assembles a sanitized ready-to-send `email_template` + `prefilled_mailto_url` + `.agents/proposals/<slug>.md` directed to `soporte@tecnoconsultores.net` as the primary channel, preserving GitHub (`prefilled_github_url` / `gh`) as an optional secondary channel.
-- **Post-Deploy Edge Cache & SPA MIME Audit (`UI-11X-03` + `scripts/audit-edge.sh.example`):** Enforce `/assets/*` exclusions before `/* /index.html 200` in `_redirects`, forbid positive `max-age` caching on HTML entrypoints in `_headers`, certify `404` on missing `/assets/*` in Karate BDD, and execute `scripts/audit-edge.sh` inside Docker after CDN deploys.

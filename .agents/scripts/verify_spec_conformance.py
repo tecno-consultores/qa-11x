@@ -396,10 +396,15 @@ def _check_line_and_token(
     return errs
 
 
-def _verify_file_line_ref(
-    workspace: Path, raw_ref: str, label: str, required_token: str | None = None
+def _split_file_line_refs(raw_ref: str) -> list[str]:
+    parts = [part.strip().strip("`") for part in raw_ref.split(",")]
+    non_empty = [part for part in parts if part]
+    return non_empty if non_empty else [""]
+
+
+def _verify_single_file_line_ref(
+    workspace: Path, cleaned: str, label: str, required_token: str | None = None
 ) -> list[str]:
-    cleaned = raw_ref.strip().strip("`")
     match = _FILE_LINE_RE.match(cleaned)
     if not match or cleaned.upper() == "TBD":
         return [f"{label}: referencia inválida '{cleaned}' (use archivo:Línea)."]
@@ -411,6 +416,17 @@ def _verify_file_line_ref(
         return [f"{label}: archivo no encontrado en disco '{rel_file}'."]
     text = resolved.read_text(encoding="utf-8", errors="replace")
     return _check_line_and_token(text, rel_file, line_str, label, required_token)
+
+
+def _verify_file_line_ref(
+    workspace: Path, raw_ref: str, label: str, required_token: str | None = None
+) -> list[str]:
+    errors: list[str] = []
+    for part in _split_file_line_refs(raw_ref):
+        errors.extend(
+            _verify_single_file_line_ref(workspace, part, label, required_token)
+        )
+    return errors
 
 
 def _check_row_status_rule(
@@ -437,10 +453,13 @@ def _check_row_status_rule(
     return None
 
 
-def _extract_ref_rel_path(raw_ref: str) -> str:
-    cleaned = raw_ref.strip().strip("`").replace("\\", "/").removeprefix("./")
-    match = _FILE_LINE_RE.match(cleaned)
-    return match.group(1) if match else cleaned
+def _extract_ref_rel_paths(raw_ref: str) -> list[str]:
+    paths: list[str] = []
+    for part in _split_file_line_refs(raw_ref):
+        cleaned = part.replace("\\", "/").removeprefix("./")
+        match = _FILE_LINE_RE.match(cleaned)
+        paths.append(match.group(1) if match else cleaned)
+    return paths
 
 
 def _validate_matrix_row(
@@ -456,7 +475,7 @@ def _validate_matrix_row(
         workspace, row.impl_ref, f"{rel_spec} [{row.req_id} impl]"
     )
     norm_spec = rel_spec.replace("\\", "/").removeprefix("./")
-    if _extract_ref_rel_path(row.test_ref) == norm_spec:
+    if norm_spec in _extract_ref_rel_paths(row.test_ref):
         test_errs = [
             f"{rel_spec} [{row.req_id} test]: archivo de prueba no puede ser "
             "la propia especificación."

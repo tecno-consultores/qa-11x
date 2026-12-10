@@ -601,6 +601,15 @@ def test_compact_context_tiers_anthropic_and_hardening(
     _, masked_zero = cc.apply_tier1_masking(already_cleared, keep_recent_tools=0)
     assert masked_zero == 0
 
+    short_tools: list[dict[str, Any]] = [
+        {"role": "tool", "content": "ok"},
+        {"role": "user", "content": [{"type": "tool_result", "content": "{}"}]},
+    ]
+    short_out, short_masked = cc.apply_tier1_masking(short_tools, keep_recent_tools=0)
+    assert short_masked == 0
+    assert short_out[0]["content"] == "ok"
+    assert short_out[1]["content"][0]["content"] == "{}"
+
     anth_msgs: list[dict[str, Any]] = [
         {"role": "system", "content": [{"type": "text", "text": "sys"}]},
         {"role": "assistant", "content": None},

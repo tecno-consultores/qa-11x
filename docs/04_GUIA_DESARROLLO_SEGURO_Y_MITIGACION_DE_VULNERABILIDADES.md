@@ -31,6 +31,7 @@
 20. [Pattern 20: HTTP Security Headers (OWASP OSHP), Fail-Secure State, and Security Self-Tests](#pattern-20-http-security-headers-owasp-oshp-fail-secure-state-and-security-self-tests)
 21. [Pattern 21: OWASP API Security Top 10 (2023) Mitigation, Anti-Data-Mining, and Unsafe API Consumption Defense](#pattern-21-owasp-api-security-top-10-2023-mitigation-anti-data-mining-and-unsafe-api-consumption-defense)
 22. [Pattern 22: Supply Chain (CycloneDX SBOM/CBOM), Artifact Signing, and Threat Modeling as Code](#pattern-22-supply-chain-cyclonedx-sbomcbom-artifact-signing-and-threat-modeling-as-code)
+* [PHP 8.2–8.5 Annex (`sinfallas/basephpcomposer`): DISA ASD STIG V6R5 + OWASP ASVS 5.0 Security Cookbook](#php-8285-annex-sinfallasbasephpcomposer-disa-asd-stig-v6r5--owasp-asvs-50-security-cookbook)
 * [Operational Appendix: Edge Cache Poisoning & SPA Asset MIME Collision Prevention (`UI-11X-03`)](#operational-appendix-edge-cache-poisoning--spa-asset-mime-collision-prevention-ui-11x-03)
 
 ### 🧭 Traceability Map with the Static Auditor (`audit_security_stig_owasp` — 45 Rules: `SEC-01`..`SEC-17`, `SEC-CI-*`, `SEC-RSC-01`, `SEC-MOB-01`, `QA-*`, `UI-11X-*`)
@@ -77,7 +78,7 @@
 | `QA-DOCKER-LOCK-01` | `Dockerfile` installing a manual package list (`pip install ...`, `npm install <pkg>`) or `uv sync` without `--frozen` instead of installing from the lockfile, plus missing post-build image smoke test (`import`, `id -u != 0`, `401`) | `docs/02` §1.1 (Rule #11) and `SECURITY.md` §4.28 |
 | `QA-PLAYWRIGHT-PIN-01` | Mismatch or SemVer range (`^`/`~`) between `@playwright/test`/`playwright` in `package.json` and `mcr.microsoft.com/playwright:vX.Y.Z` (or `:latest`) in Compose, plus DNS/IP Anti-SSRF (Pattern 4) and API key redaction (`SEC-10`) in `audit_pagespeed_insights.py` | `docs/02` §7, §9 and `SECURITY.md` §4.29 |
 | `QA-SSR-HYDRATION-01` | Pre-hydration DOM branching (`v-if` or conditional JSX/TSX outside `useEffect` on `localStorage`/`dataset.theme`), module-level SSR `ref()`/`reactive()` cross-request state leaks, or missing dual `'light'`/`'dark'` Playwright sweep | `docs/02` §7 and `SECURITY.md` §4.30 |
-| `QA-STRYKER-CFG-01` | Missing `"ignoreStatic": true`, missing `!src/**/*.{unit,spec,test}.*` exclusions in `mutate`, or excessive `"concurrency" > 4` in `stryker.conf.json(.example)` causing container OOMs (`Makefile.example` wires `/tmp/qa-bin/ps` shim) | `docs/02` §7.8 and `SECURITY.md` §4.31 |
+| `QA-STRYKER-CFG-01` | Missing `"ignoreStatic": true`, missing `!src/**/*.{unit,spec,test}.*` exclusions in `mutate`, or excessive `"concurrency" > 4` in `stryker.conf.json(.example)` causing container OOMs (`Makefile.example` wires `/tmp/qa-bin/ps` shim) | `docs/02` §7 (item 8) and `SECURITY.md` §4.31 |
 | `SEC-WS-PUBSUB-01` | Unscoped Redis/KeyDB WebSocket PubSub channels without `tenant_id` or missing guaranteed `pubsub.aclose()`/`close()` inside `finally:` causing pool leaks under sequential E2E runs | Pattern 2 and `SECURITY.md` §4.32 |
 | `QA-DOCKER-LOOP-01` | Unbounded `restart: always|unless-stopped|on-failure` in QA/test/deploy Compose, `docker run` without `--rm`, `up --wait` without `--wait-timeout`, parallel multi-service `compose build` without `COMPOSE_PARALLEL_LIMIT=1`, or `deploy*.sh` omitting `docker-compose.qa.yml` teardown | `docs/02` §5.1 and `SECURITY.md` §4.33 |
 | `QA-IGNORE-EXPIRED` | Inline `qa-11x-ignore` suppression carrying an invalid or expired `expires=YYYY-MM-DD` date (`MEDIUM`, `HIGH` confidence) | Pattern 18 and `SECURITY.md` §4.35 |
@@ -523,7 +524,7 @@ Discovering critical CVEs in production dependencies only when the GitHub Action
 
 ### Normative References
 - **DISA ASD STIG V6R5:** `V-222387` (`APSC-DV-000010`), `V-222388` (`APSC-DV-000060`), `V-222389` (`APSC-DV-000070`), `V-222390` (`APSC-DV-000080`), `V-222392` (`APSC-DV-000100`), `V-222549` (`APSC-DV-001800`), `V-222578`..`V-222583` (`APSC-DV-002240`..`002290`), `V-222672` (`APSC-DV-003360`).
-- **OWASP Developer Guide v4.2:** Section `4.3.7 Session Management (SM 1-21)`.
+- **OWASP ASVS 5.0:** Chapter `V7 Session Management` (legacy Developer Guide `4.3.7 SM 1-21`).
 
 ### The Risk
 Allowing unlimited concurrent sessions or uniform inactivity timeouts exposes administrative accounts to *Session Hijacking*, *Session Fixation*, and persistence of sensitive data in browser storage after logout.
@@ -694,7 +695,7 @@ export async function executeSecureLogoff(apiLogoutUrl: string): Promise<string>
 
 ### Normative References
 - **DISA ASD STIG V6R5:** `V-222408`..`V-222411` (`APSC-DV-000290`..`000320`), `V-222432`..`V-222437` (`APSC-DV-000530`..`000580`), `V-222520` (`APSC-DV-001470`), `V-222536`..`V-222547` (`APSC-DV-001680`..`001790`).
-- **OWASP Developer Guide v4.2:** Section `4.3.7 Authentication (A 1-20) & Password Policy (P 1-12)`.
+- **OWASP ASVS 5.0:** Chapter `V6 Authentication` (legacy Developer Guide `4.3.7 A 1-20 & P 1-12`).
 
 ### The Risk
 If the API responds faster when a username does not exist than when a password fails (because it skips Argon2id computation), an attacker can enumerate valid accounts via *Timing Side-Channel* analysis and launch brute-force attacks against orphaned or un-expired temporary accounts.
@@ -778,7 +779,7 @@ async def verify_credentials_constant_time(
 
 ### Normative References
 - **DISA ASD STIG V6R5:** `V-222604` (`APSC-DV-002510`), `V-222605` (`APSC-DV-002520`), `V-222606` (`APSC-DV-002530`).
-- **OWASP Developer Guide v4.2:** Sections `4.3.3 SFL-9`, `4.3.5 Canonicalization (CEC 1-5)`, and `4.3.6 Server-Side Validation (SSV 1-7) & Language/Framework (LF-6)`.
+- **OWASP ASVS 5.0:** Chapter `V1 Encoding and Sanitization` & `V2 Validation and Business Logic` (legacy `SFL-9`, `CEC 1-5`, `SSV 1-7`, `LF-6`).
 
 ### The Risk
 Attackers supply homoglyph or decomposed Unicode forms (such as full-width `＜script＞` `U+FF1C`) that bypass validation filters before a downstream component normalizes them to `<script>`. Likewise, invoking subprocesses with `shell=True` enables arbitrary OS command chaining.
@@ -824,7 +825,7 @@ def run_allowlisted_diagnostic_tool(target_ip: str) -> str:
 
 ### Normative References
 - **DISA ASD STIG V6R5:** `V-222398`..`V-222406` (`APSC-DV-000160`..`000270`), `V-222593` (`APSC-DV-002390`), `V-222601` (`APSC-DV-002485`), `V-222608` (`APSC-DV-002550`), `V-222626` (`APSC-DV-002960`).
-- **OWASP Developer Guide v4.2:** Sections `4.3.2 File Management (FM 1-5)`, `4.3.6 Verify Safe Deserialization (VSD 1-6)`, and `File Validation (FV 1-9)`.
+- **OWASP ASVS 5.0:** Chapter `V5 File Handling` & `V1.5 Safe Deserialization` (legacy `FM 1-5`, `VSD 1-6`, `FV 1-9`).
 
 ### The Risk
 1. **XXE (XML External Entity):** XML parsers with entity resolution or DTDs enabled allow reading `/etc/passwd` or performing internal SSRF.
@@ -889,7 +890,7 @@ def resolve_indexed_file(file_key: str) -> str:
 
 ### Normative References
 - **DISA ASD STIG V6R5:** `V-222444` (`APSC-DV-000650`), `V-222446`..`V-222509` (`APSC-DV-000670`..`001370`).
-- **OWASP Developer Guide v4.2:** Section `4.3.10 Security Logging (SL 1-13) & Security Log Design (SLD 1-11)`.
+- **OWASP ASVS 5.0:** Chapter `V16 Security Logging and Error Handling` (legacy `SL 1-13 & SLD 1-11`).
 
 ### The Risk
 1. **Log Injection / Forgery:** If a user injects line breaks (`\r\n`) or HTML tags into a logged field, they can forge entire audit entries or trigger XSS in log viewer dashboards.
@@ -984,7 +985,7 @@ def check_audit_storage_capacity(audit_mount_path: str = "/var/log") -> dict:
 
 ### Normative References
 - **DISA ASD STIG V6R5:** `V-222393`..`V-222395` (`APSC-DV-000110`..`000130`), `V-222570`..`V-222577` (`APSC-DV-002010`..`002230`), `V-222612` (`APSC-DV-002590`), `V-222643` (`APSC-DV-003120`), `V-222666` (`APSC-DV-003310`).
-- **OWASP Developer Guide v4.2:** Section `4.3.9 Data Protection, Memory Management (MM 1-9) & Cryptographic Practices (CP 1-7)`.
+- **OWASP ASVS 5.0:** Chapter `V11 Cryptography` & `V14 Data Protection` (legacy `MM 1-9 & CP 1-7`).
 
 ### The Risk
 Retaining cryptographic keys or passwords in memory buffers after use exposes them to *Core Dumps* / *Heartbleed-style* leaks. Likewise, exporting database backups or dumps without scrubbing administrative credentials or attaching sensitivity classification labels exposes critical secrets in pre-production environments.
@@ -1021,7 +1022,7 @@ def sanitize_database_export_rows(rows: list[dict], security_classification: str
 
 ### Normative References
 - **DISA ASD STIG V6R5:** `V-222585` (`APSC-DV-002310`), `V-222586` (`APSC-DV-002320`), `V-222615` (`APSC-DV-002760`), `V-222616` (`APSC-DV-002770`), `V-222668` (`APSC-DV-003330`).
-- **OWASP Developer Guide v4.2:** Sections `4.3.2 System Configuration (SC 8-11)`, `4.3.8 AC-10/AC-11`, `4.3.9 DP 5-7 / PDT 9-10`, and `5.4.4 OWASP Secure Headers Project (OSHP)`.
+- **OWASP ASVS 5.0:** Chapter `V3 Web Frontend Security` & `V13 Configuration` + `OWASP Secure Headers Project (OSHP)` (legacy `SC 8-11`, `AC-10/11`, `DP 5-7`).
 - **OWASP Top 10:2025:** `A10:2025` (*Mishandling of Exceptional Conditions* — Fail-Closed startup, bounded error handlers, and zero silent fallbacks).
 
 ### The Risk
@@ -1078,7 +1079,7 @@ class OWASPSecureHeadersMiddleware(BaseHTTPMiddleware):
 
 ### Normative References
 - **DISA ASD STIG V6R5:** `V-222424` (`APSC-DV-000450`), `V-222425` (`APSC-DV-000460`).
-- **OWASP Developer Guide v4.2:** Section `7.8 OWASP API Security Top 10` (`API1:2023 BOLA`, `API3:2023 BOPLA`, `API4:2023 Unrestricted Resource Consumption`, `API5:2023 BFLA`, `API6:2023 Sensitive Business Flows`, `API10:2023 Unsafe Consumption of APIs`).
+- **OWASP ASVS 5.0 & API Security Top 10 (2023):** Chapter `V4 API and Web Service` (`API1:2023 BOLA`, `API3:2023 BOPLA`, `API4:2023 Unrestricted Resource Consumption`, `API5:2023 BFLA`, `API6:2023 Sensitive Business Flows`, `API10:2023 Unsafe Consumption of APIs`).
 
 ### The Risk
 1. **BOLA (`API1:2023`) and BOPLA (`API3:2023`):** Allowing object access by ID without verifying both `tenant_id` and owner membership, or returning sensitive internal attributes by omitting an explicit output schema.
@@ -1155,7 +1156,7 @@ async def fetch_external_partner_safely(url: str) -> ExternalPartnerPayload:
 
 ### Normative References
 - **DISA ASD STIG V6R5:** `V-222513` (`APSC-DV-001430`), `V-222613` (`APSC-DV-002600`), `V-222645` (`APSC-DV-003140`), `V-222655` (`APSC-DV-003230`), `V-222658` (`APSC-DV-003245`).
-- **OWASP Developer Guide v4.2:** Sections `4.2 Threat Modeling (pytm / Threat Dragon)`, `4.3.3 Software Libraries (SFL 1-15)`, and `5.3.4 OWASP CycloneDX (ECMA-424 SBOM / CBOM / VEX)`.
+- **OWASP ASVS 5.0:** Chapter `V15 Secure Coding and Architecture` (Threat Modeling `pytm / Threat Dragon`, `OWASP CycloneDX ECMA-424 SBOM / CBOM / OpenVEX`, legacy `SFL 1-15`).
 - **OWASP Top 10:2025 & OWASP Agentic AI 2026:** `A03:2025` (*Software Supply Chain Failures* — lockfiles, `.npmrc` `ignore-scripts=true` / `pnpm-workspace.yaml#allowBuilds`, SHA-40 pinned GitHub Actions, signed CycloneDX SBOM/CBOM) and **OWASP Agentic AI 2026** (tool-use confinement via `SEC-PATH-01`, `NFKC`/prompt-injection interception via `promptGuard`, and human-in-the-loop approval via `QA-GIT-GATE-01`).
 
 ### The Risk

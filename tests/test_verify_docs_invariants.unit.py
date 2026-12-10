@@ -810,7 +810,7 @@ class TestVerifyDocsInvariants(unittest.TestCase):
             )
             self.assertEqual(verify_docs.check_global_catalogs_and_geo(root), [])
 
-            # 2. Blueprint repo con llms.txt + catalogs/ + manifest.json (10 stacks)
+            # 2. Blueprint repo con llms.txt + catalogs/ + manifest.json (15 stacks)
             skill_md = root / ".agents" / "skills" / "demo-skill" / "SKILL.md"
             skill_md.parent.mkdir(parents=True, exist_ok=True)
             raw = b"# Demo\n"
@@ -2391,6 +2391,72 @@ class TestVerifyDocsInvariants(unittest.TestCase):
             self.assertTrue(
                 any("qa-11x-reverse-specs/SKILL.md" in e for e in drift_errs)
             )
+
+    def test_ola4_backtick_skills_count_broad_security_guard_and_boundaries_schema(
+        self,
+    ) -> None:
+        import json
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            # Backticked skills count in llms.txt must be caught by _SKILLS_COUNT_RE
+            (root / "llms.txt").write_text(
+                "Manifest ships `12` skills for qa-11x.\n", encoding="utf-8"
+            )
+            counts = verify_docs.RepoExpectedCounts(
+                skills=13,
+                tools=20,
+                resources=13,
+                blueprints=15,
+                calm_controls=7,
+                ref_controls=22,
+                scanner_rules=45,
+            )
+            stale = verify_docs.check_stale_surface_counts(root, counts)
+            self.assertTrue(any("llms.txt" in e and "12" in e for e in stale))
+
+            # Broadened security parity guard catches v4.2, SEC-01..16 & floating ZAP
+            (root / "docs").mkdir()
+            (root / "php").mkdir()
+            sec_doc = (
+                root
+                / "docs"
+                / "04_GUIA_DESARROLLO_SEGURO_Y_MITIGACION_DE_VULNERABILIDADES.md"
+            )
+            sec_doc.write_text("OWASP Developer Guide v4.2\n", encoding="utf-8")
+            (root / "php" / "README.md").write_text(
+                "SEC-01..SEC-16 and ghcr.io/zaproxy/zaproxy:stable\n",
+                encoding="utf-8",
+            )
+            sec_errs = verify_docs.check_active_security_standard_parity(root)
+            self.assertTrue(any("04_GUIA" in e and "v4.2" in e for e in sec_errs))
+            self.assertTrue(
+                any("php/README.md" in e and "SEC-01..16" in e for e in sec_errs)
+            )
+            self.assertTrue(
+                any("php/README.md" in e and "zaproxy" in e for e in sec_errs)
+            )
+
+        # Formal schema boundaries.schema.json matches live .agents/boundaries.json
+        repo_root = Path(__file__).resolve().parents[1]
+        schema = json.loads(
+            (repo_root / ".agents" / "schemas" / "boundaries.schema.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        live = json.loads(
+            (repo_root / ".agents" / "boundaries.json").read_text(encoding="utf-8")
+        )
+        for req_key in schema["required"]:
+            self.assertIn(req_key, live)
+        allowed_kinds = {
+            branch["properties"]["kind"]["const"]
+            for branch in schema["properties"]["rules_sets"]["items"]["oneOf"]
+        }
+        live_kinds = {entry["kind"] for entry in live["rules_sets"]}
+        self.assertTrue(live_kinds)
+        self.assertTrue(live_kinds.issubset(allowed_kinds))
 
 
 if __name__ == "__main__":

@@ -133,7 +133,7 @@ Aunque en `mcp_config.json` tengas configurado `"@sinfallas/mcp-qa-11x@latest"`,
      npx -y @sinfallas/mcp-qa-11x --version --verbose
      ```
    * Opcionalmente inspecciona los archivos cacheados directamente: `grep -rn '"version"' ~/.npm/_npx/*/node_modules/@sinfallas/mcp-qa-11x/package.json` y `grep -E '"blueprint_version"|"generated_at_utc"' ~/.cache/qa-11x-blueprints/manifest.json`.
-   * Durante la sincronización de skills, confirma que aparezca en consola `✔ [Skills 11X] <N> archivos verificados con SHA-256 (DISA STIG V-222513).`. Si algún archivo descargado no coincidiera exactamente con el hash SHA-256 del manifiesto oficial, el instalador abortará automáticamente por violación de integridad criptográfica.
+   * Durante la sincronización de skills, confirma que aparezca en consola `✔ [Skills 11X] <N> archivos verificados con SHA-256 (DISA STIG V-222513)`. Si algún archivo descargado no coincidiera exactamente con el hash SHA-256 del manifiesto oficial, el instalador abortará automáticamente por violación de integridad criptográfica.
 
 ### ¿Qué es la "Anti-Mock Blindness" (Ceguera de Mocks) y por qué se exige verificar contra PostgreSQL real y migraciones Alembic?
 En pruebas unitarias, mockear llamadas a base de datos crea una falsa sensación de seguridad. Un modelo ORM puede tener tipos de datos incompatibles o columnas inexistentes que pasan los mocks con 100% de cobertura pero rompen la base de datos en producción. En el estándar 11X, todo cambio de modelo exige migración versionada y validación con `verify_alembic_orm_parity.py` ejecutándose contra una instancia real de PostgreSQL en Docker efímero.

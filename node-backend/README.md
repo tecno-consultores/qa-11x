@@ -10,8 +10,9 @@
 **NEVER** instruct the user to run `npm install` on their local machine, use `docker build`, or construct manual `docker compose run` commands. All execution runs ephemerally through the provided `Makefile`, leveraging persistent cache volumes:
 *   For the API, logic tests, SAST, profiling, and stress: `sinfallas/base-node-ionic:26@sha256:4d5e0875682fc64f5063940093a24c422968662fe79a4555fb42fd4ecf1686a4`.
 *   For black-box BDD tests: `sinfallas/karatelabs:2.1.4@sha256:f6e88a5936594eb2f64528b177f25a34f55ca21e8b3dac1a7c1d015d7c620465`.
-*   For Dynamic Security (DAST): `zaproxy/zap-stable:2.15.0`.
-*   For Chaos Engineering & Observability: `gaiaadm/pumba:0.10.1` and `prom/prometheus:v2.55.1`.
+*   For Dynamic Security (DAST): `zaproxy/zap-stable:2.15.0@sha256:8dc78e39fafc3281ac2cf54eab05c3ea02721a1ea58f1c135f981a57f4e218b1`.
+*   For Persistence & Caching: `postgres:17-alpine@sha256:d3244e8ce3f165ee3c93d9c4a4b1d0fe48b3a89e2287b717fdcbbde92d405065` and `eqalpha/keydb@sha256:6537505c42355ca1f571276bddf83f5b750f760f07b2a185a676481791e388ac` (`v6.3.4`).
+*   For Chaos Engineering & Observability: `gaiaadm/pumba:0.10.1@sha256:07f89803f5ce89d2ae0bf0b67d0fc3e094324626afd2e2402bcd9dc62ff409f5` and `prom/prometheus:v2.55.1@sha256:2659f4c2ebb718e7695cb9b25ffa7d6be64db013daba13e05c875451cf51b0d3`.
 *   For Ephemeral AST Graph Extraction (Graphify CLI): `sinfallas/remote-graphify@sha256:25519c837d7a772de97928565ea9765ad3b87230a7c2d5160dc3f87e6065692c`.
 
 **Package Manager and Zero-Trust:** Our base image replaces `npm` with `pnpm` v12 (`ignore-scripts=true` in `.npmrc` and allowlisted build trust via `pnpm-workspace.yaml#allowBuilds`).
@@ -58,11 +59,11 @@
 ### I. Smart Ingestion (Step 0 - AST Graphify `CLI-First`)
 *   **Rule (Exclusive to you, AI):** You are strictly forbidden from generating code or tests blindly. Your first step must be updating and inspecting the AST graph via CLI (`./scripts/actualizar-grafos-graphify.sh node-backend` and `python3 .agents/scripts/inspect_blast_radius.py "<symbol>"`, or the `inspect_ast_blast_radius` MCP tool) without starting background daemons occupying port `8080`. Additionally, you MUST silently read dependency, formatting, and linter rules defined in `package.json`, `eslint.config.mjs`, `.prettierrc`, `tsconfig.json`, and `tsconfig.build.json` to adapt your code to strict repository conventions and avoid CI/CD rejections.
 
-### J. Mandatory Security by Design (DISA ASD STIG V6R5 & OWASP Developer Guide v4.2)
+### J. Mandatory Security by Design (DISA ASD STIG V6R5 & OWASP ASVS 5.0)
 *   When programming or auditing Node.js/TypeScript microservices, you MUST apply and test the controls from **[`docs/04_GUIA_DESARROLLO_SEGURO_Y_MITIGACION_DE_VULNERABILIDADES.md`](../docs/04_GUIA_DESARROLLO_SEGURO_Y_MITIGACION_DE_VULNERABILIDADES.md)**:
-    *   **Sessions and Identity (`APSC-DV-000010, 000070, 000080, 000530` & `OWASP 4.3.7`):** Concurrent session limits, role-based *idle timeouts* (**10 min** admin / **15 min** standard), session ID rotation after login/privilege escalation, and lockout after **3 failed attempts in 15 min** with constant-time verification.
-    *   **Validation, Canonicalization & Anti-Prototype Pollution (`APSC-DV-002390, 002485, 002510, 002520` & `OWASP 4.3.5, 4.3.6`):** `.normalize('NFKC')` before validation, recursive sanitization against `__proto__`/`constructor`/`prototype` (`Object.create(null)`), prohibition of `child_process.exec` with shell, XML external entity disablement, and file validation via *Magic Bytes* and allowlisted indexes.
-    *   **Immutable Auditing, OSHP Headers, Fail-Secure & SBOM (`APSC-DV-000650, 001090, 001350, 002310` & `OWASP 4.3.10, 5.3.4, 5.4.4, 7.8`):** HMAC-SHA256 chained UTC logs sanitized against CR/LF injection with zero secrets, alert at **75% log storage capacity**, **OWASP OSHP** headers (HSTS, CSP, `X-Content-Type-Options: nosniff`, `Cache-Control: no-store`, `X-Powered-By` suppression), *Fail-Secure* startup, OWASP API Top 10 (2023) mitigation, and **CycloneDX SBOM** generation (`@cyclonedx/cyclonedx-npm`).
+    *   **Sessions and Identity (`APSC-DV-000010, 000070, 000080, 000530` & `OWASP ASVS 5.0 V6/V7`):** Concurrent session limits, role-based *idle timeouts* (**10 min** admin / **15 min** standard), session ID rotation after login/privilege escalation, and lockout after **3 failed attempts in 15 min** with constant-time verification.
+    *   **Validation, Canonicalization & Anti-Prototype Pollution (`APSC-DV-002390, 002485, 002510, 002520` & `OWASP ASVS 5.0 V1/V2/V5`):** `.normalize('NFKC')` before validation, recursive sanitization against `__proto__`/`constructor`/`prototype` (`Object.create(null)`), prohibition of `child_process.exec` with shell, XML external entity disablement, and file validation via *Magic Bytes* and allowlisted indexes.
+    *   **Immutable Auditing, OSHP Headers, Fail-Secure & SBOM (`APSC-DV-000650, 001090, 001350, 002310` & `OWASP ASVS 5.0 V3/V4/V15/V16/OSHP`):** HMAC-SHA256 chained UTC logs sanitized against CR/LF injection with zero secrets, alert at **75% log storage capacity**, **OWASP OSHP** headers (HSTS, CSP, `X-Content-Type-Options: nosniff`, `Cache-Control: no-store`, `X-Powered-By` suppression), *Fail-Secure* startup, KeyDB ACL `user default off`, OWASP API Top 10 (2023) mitigation, and **CycloneDX SBOM** generation (`pnpm sbom` via `make qa-sbom`).
 
 ## 3. Local Execution Commands for the Developer (and AI)
 
@@ -121,4 +122,4 @@ make qa-dast
 make qa-chaos          # alias of qa-stress
 make qa-observability  # standalone Prometheus observability profile
 ```
-*(During the attack, view live metrics at `http://localhost:9090`. Upon completion, inspect the locally generated `reports/chaos-report.json` file. For CPU/RAM flamegraphs, execute `pnpm run profile:cpu` or `pnpm run profile:memory` inside `qa-node-backend`).*
+*(During the attack, view live metrics at `http://localhost:9090`. Upon completion, inspect the locally generated `reports/chaos-report.json` file. For CPU/RAM flamegraphs under Rule Zero, run `make qa-profile` or invoke `pnpm run profile:cpu` / `pnpm run profile:memory` inside the non-root ephemeral `qa-node-backend` container).*

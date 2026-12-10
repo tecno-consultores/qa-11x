@@ -45,13 +45,18 @@ interface BlastCliParseState {
 
 type BlastValueHandler = (val: string, state: BlastCliParseState, flag: string) => void;
 
-function parsePositiveInt(raw: string, flagName: string, lang: ResolvedCliLang): number {
+function parseBoundedInt(
+  raw: string,
+  flagName: string,
+  bounds: { readonly min: number; readonly max: number },
+  lang: ResolvedCliLang
+): number {
   const parsed = Number(raw);
-  if (!Number.isInteger(parsed) || parsed <= 0) {
+  if (!Number.isInteger(parsed) || parsed < bounds.min || parsed > bounds.max) {
     throw new Error(
       lang === 'en'
-        ? `Flag ${flagName} requires a positive integer.`
-        : `El flag ${flagName} requiere un entero positivo.`
+        ? `Flag ${flagName} requires an integer between ${bounds.min} and ${bounds.max}.`
+        : `El flag ${flagName} requiere un entero entre ${bounds.min} y ${bounds.max}.`
     );
   }
   return parsed;
@@ -80,10 +85,10 @@ const VALUE_FLAG_HANDLERS: Readonly<Record<string, BlastValueHandler>> = Object.
     state.changedSinceRef = val;
   },
   '--max-tokens': (val, state, flag) => {
-    state.maxTokensBudget = parsePositiveInt(val, flag, state.lang);
+    state.maxTokensBudget = parseBoundedInt(val, flag, { min: 100, max: 100000 }, state.lang);
   },
   '--max-items': (val, state, flag) => {
-    state.maxItems = parsePositiveInt(val, flag, state.lang);
+    state.maxItems = parseBoundedInt(val, flag, { min: 1, max: 200 }, state.lang);
   },
 });
 

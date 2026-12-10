@@ -1,5 +1,6 @@
 # Standard 11X Rust supply-chain policy (cargo-deny)
 [advisories]
+yanked = "deny"
 ignore = []
 
 [licenses]

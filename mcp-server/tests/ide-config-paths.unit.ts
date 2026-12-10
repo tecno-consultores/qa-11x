@@ -77,7 +77,7 @@ describe('ideConfigPaths & CLI help loaders', () => {
     const targets = getDoctorIdeMcpTargets('linux');
     expect(targets.map((t) => t.client)).toEqual([
       'antigravity',
-      'claude',
+      'claude-code',
       'claude-desktop',
       'cursor',
       'vscode',

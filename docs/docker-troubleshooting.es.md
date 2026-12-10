@@ -165,18 +165,18 @@ docker compose -f docker-compose.qa.yml exec -T postgres sh -c 'until pg_isready
 
 ---
 
-## 10. Advertencias de Rendimiento o Memoria en KeyDB Multi-Hilo
+## 10. Advertencias de Rendimiento, Memoria o ACL en KeyDB Multi-Hilo
 
 **Síntoma:**
-KeyDB emite advertencias como `WARNING: Memory fragmentation ratio is high` o fallos por memoria agotada (`OOM command not allowed`).
+KeyDB emite advertencias como `WARNING: Memory fragmentation ratio is high`, fallos por memoria agotada (`OOM command not allowed`) o errores `WRONGPASS` / `NOAUTH` al conectar con el usuario por defecto bajo perfiles ACL endurecidos.
 
 **¿Por qué sucede?**
-KeyDB utiliza por defecto un modelo multi-hilo (`server-threads 4`). Si se ejecutan suites de estrés extremas con Locust/Artillery/k6 sin configurar una política de evicción (`maxmemory-policy`), la memoria temporal de sesiones puede saturar el contenedor efímero.
+KeyDB utiliza por defecto un modelo multi-hilo (`server-threads 4`). Ejecutar suites de estrés extremas con Locust/Artillery/k6 sin política de evicción (`maxmemory-policy`) puede saturar la memoria del contenedor. Además, los perfiles endurecidos QA 11X deshabilitan la cuenta legada sin autenticar vía ACL (`user default off`) y renderizan una credencial acotada con `envsubst` hacia un archivo ACL efímero en `tmpfs` (nunca embebido en Git ni en capas de imagen).
 
 **La Solución:**
-Verifica que el servicio `keydb` en `docker-compose.qa.yml` declare límites de memoria seguros:
+Verifica que el servicio `keydb` en `docker-compose.qa.yml` declare límites de memoria seguros y, cuando se active ACL, monte el archivo `tmpfs` renderizado (`user default off` + `user <svc> on >${KEYDB_PASSWORD} ~* +@all -@dangerous`) pasando `KEYDB_USER`/`KEYDB_PASSWORD` por entorno:
 ```yaml
-    command: keydb-server --server-threads 2 --maxmemory 256mb --maxmemory-policy allkeys-lru --appendonly no --save ""
+    command: keydb-server --server-threads 2 --maxmemory 256mb --maxmemory-policy allkeys-lru --appendonly no --save "" --aclfile /run/keydb/users.acl
 ```
 
 ---

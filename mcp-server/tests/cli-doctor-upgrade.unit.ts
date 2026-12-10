@@ -380,7 +380,7 @@ describe('CLI Arg Helpers, Doctor & Upgrade Subcommands (QA-11X)', () => {
         exists: true,
         has_qa_11x: false,
       });
-      expect(parsed.ide_mcp_configs.find((c) => c.client === 'claude')).toMatchObject({
+      expect(parsed.ide_mcp_configs.find((c) => c.client === 'claude-code')).toMatchObject({
         exists: true,
         has_qa_11x: false,
       });

@@ -30,7 +30,7 @@ Docker Engine is a **mandatory prerequisite** (`mcp-qa-11x doctor` fails if abse
 
 ## 3. Skills Catalog in `.agents/skills/` (13 Modular Skills)
 
-1. `qa-11x-architect` (`<=12 KB` + 10 refs): 13-layer pyramid, 10 laws, 11 UAT rules, 22 STIG/ASVS 5.0 controls, 45 scanner rules, Token Economy.
+1. `qa-11x-architect` (`<=12 KB` + 15 refs): 13-layer pyramid, 10 laws, 11 UAT rules, 22 STIG/ASVS 5.0 controls, 45 scanner rules, Token Economy.
 2. `qa-11x-docker-certifier`: Ephemeral Docker QA (`>=95%` cov, SonarJS, Karate, Stryker/Mutmut).
 3. `docker-trivy-keydb-hardening`: Container hardening (Trivy HIGH/CRITICAL=0), KeyDB, non-root runtime.
 4. `graphify-ast-navigator`: Bidirectional AST Knowledge Graph & `.agents/boundaries.json`.

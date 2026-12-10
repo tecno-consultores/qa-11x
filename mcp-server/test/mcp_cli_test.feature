@@ -913,7 +913,7 @@ Feature: Validación BDD Estática de Contratos Fuente del MCP Server y CLI (@si
     * def cliIndexSource = readModule(mcpRoot + '/src/index.ts')
     * assert cliIndexSource.contains('shouldExitInteractiveTty')
     * assert cliIndexSource.contains('INTERACTIVE_TTY_NOTICE')
-    * assert cliIndexSource.contains("arg1 === '--stdio'")
+    * assert cliIndexSource.contains("arg === '--stdio'")
     * assert cliIndexSource.contains('runCli(args')
     * def cliRouterSource = readModule(mcpRoot + '/src/cli.ts')
     * assert cliRouterSource.contains("name: 'install-skill'")

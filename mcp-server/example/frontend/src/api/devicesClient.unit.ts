@@ -37,13 +37,15 @@ describe('devicesClient API adapter', () => {
       },
     });
 
-    expect(await fetchDevices(true)).toEqual(sample);
+    const controller = new AbortController();
+    expect(await fetchDevices(true, 'tenant-demo', controller.signal)).toEqual(sample);
     expect(fetchMock).toHaveBeenNthCalledWith(2, '/api/v1/devices?refresh=true', {
       method: 'GET',
       headers: {
         'X-Tenant-Id': 'tenant-demo',
         'X-Auth-Tenant': 'tenant-demo',
       },
+      signal: controller.signal,
     });
 
     await expect(fetchDevices()).rejects.toThrow('HTTP 503 loading devices');

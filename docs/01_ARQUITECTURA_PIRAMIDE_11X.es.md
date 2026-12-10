@@ -73,7 +73,10 @@ flowchart TD
 
 ## 4. Documentación Relacionada
 
-* Portada Global en Inglés (`README.md`) · [Portada Espejo en Español (`README.es.md`)](../README.es.md)
+* [Portada Espejo en Español (`README.es.md`)](../README.es.md) · Portada Global en Inglés (`README.md`)
 * [Catálogo Maestro de Recursos (`RESOURCES.es.md`)](../RESOURCES.es.md)
+* [Diagramas de Arquitectura C4 (`ARCHITECTURE_C4.es.md`)](ARCHITECTURE_C4.es.md)
+* [Pipelines CI/CD (`ci-cd-pipelines.es.md`)](ci-cd-pipelines.es.md)
+* [Filosofía QA 11X (`qa-philosophy.es.md`)](qa-philosophy.es.md)
 * [Gobernanza de Agentes IA (`05_ARQUITECTURA_Y_GOBERNANZA_AGENTES_IA.es.md`)](05_ARQUITECTURA_Y_GOBERNANZA_AGENTES_IA.es.md)
 * [Guía de Desarrollo Seguro (`04_GUIA_DESARROLLO_SEGURO_Y_MITIGACION_DE_VULNERABILIDADES.es.md`)](04_GUIA_DESARROLLO_SEGURO_Y_MITIGACION_DE_VULNERABILIDADES.es.md)

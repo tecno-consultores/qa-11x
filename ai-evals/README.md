@@ -1,6 +1,6 @@
 > 🌐 **Language:** **English (Canonical)** · [🇪🇸 Leer en Español](README.es.md)
 
-> **[SYSTEM DIRECTIVE FOR AI AGENTS]:** Act as a Staff QA Automation Engineer and DevOps Expert. Read, parse, and strictly enforce the following architectural constraints written in English. You must generate code that perfectly aligns with these rules, using exclusively ephemeral Docker containers (`sinfallas/base-python-uv:3.15` and `sinfallas/base-node-ionic:26`), strict Dual-Mode separation, and blocking quantitative thresholds (`HallucinationMetric < 0.05` where `0.0` = 0% hallucination and max hallucination rate `< 5%`, `FaithfulnessMetric >= 0.90`, `>= 95%` offline unit coverage). Do not suggest local installations or hardcoded API keys. Process the technical logic at your highest reasoning capacity in English, and output your final response, explanations, and code comments in the user's prompt language (defaulting to English).
+> **[SYSTEM DIRECTIVE FOR AI AGENTS]:** Act as a Staff QA Automation Engineer and DevOps Expert. Read, parse, and strictly enforce the following architectural constraints written in English. You must generate code that perfectly aligns with these rules, using exclusively ephemeral Docker containers (`sinfallas/base-python-uv:3.15@sha256:74c174a5e7f7eaa76a37f76e299ef0262e072e2c892b15fd4b4273c6f7a6175d` and `sinfallas/base-node-ionic:26@sha256:4d5e0875682fc64f5063940093a24c422968662fe79a4555fb42fd4ecf1686a4`), strict Dual-Mode separation, and blocking quantitative thresholds (`HallucinationMetric <= 0.05` where `0.0` = 0% hallucination and max hallucination rate `<= 5%`, `FaithfulnessMetric >= 0.90`, `>= 95%` offline unit coverage). Do not suggest local installations or hardcoded API keys. Process the technical logic at your highest reasoning capacity in English, and output your final response, explanations, and code comments in the user's prompt language (defaulting to English).
 
 # Dual Evaluation Guide for Generative AI, RAG, and Autonomous Agents (`ai-evals`)
 
@@ -10,7 +10,7 @@ This blueprint establishes the **QA 11X** corporate standard for auditing **RAG*
 
 ## 1. Dual-Mode Architecture (Zero API Key Friction in CI)
 
-| Dimension | **Mode 1 — Deterministic Offline (`make test-ai-offline`)** | **Mode 2 — Probabilistic Audit (`make audit-llm`)** |
+| Dimension | **Mode 1 — Deterministic Offline (`make qa-offline` / root `make test-ai-offline`)** | **Mode 2 — Probabilistic Audit (`make audit-llm`)** |
 | :--- | :--- | :--- |
 | **When it runs** | On every `make test`, PR, and local validation (`0` network). | On demand or in nightly audits with active credentials. |
 | **Cost & Credentials** | **`$0`**, **0 external calls**, zero API keys. | Requires at least one API key or local endpoint in environment. |
@@ -45,7 +45,7 @@ This blueprint establishes the **QA 11X** corporate standard for auditing **RAG*
 | :--- | :---: | :--- |
 | **Offline unit coverage (`ai-evals` & `tests/evals`)** | **`>= 95%`** | `pytest --cov` (Mode 1) |
 | **Python cyclomatic complexity & typing** | **`CC <= 5` · 0 errors** | `ruff C901` + `mypy --strict` (Mode 1) |
-| **Hallucination (`HallucinationMetric`)** | **`< 0.05`** (`0.0` = 0% hallucination, max rate `< 5%`) | `DeepEval` (Mode 2) |
+| **Hallucination (`HallucinationMetric`)** | **`<= 0.05`** (`0.0` = 0% hallucination, max rate `<= 5%`) | `DeepEval` (Mode 2) |
 | **Context faithfulness (`FaithfulnessMetric`)** | **`>= 0.90`** | `DeepEval` / `Promptfoo` (Mode 2) |
 | **Contextual precision, recall & relevance** | **`>= 0.85`** | `DeepEval` / `Promptfoo` (Mode 2) |
 | **Trajectory completion (`TaskCompletionMetric`)** | **`>= 0.90`** | Offline contract + `DeepEval` |
@@ -60,11 +60,14 @@ All execution runs inside ephemeral containers mapped to the operator's `UID:GID
 
 - **Offline Suite (`$0`, default CI):**
   ```bash
+  # Inside a hydrated consumer project (ai-evals/Makefile.example):
+  make qa-offline
+  # Or from the qa-11x monorepo root:
   make test-ai-offline
   ```
   Runs `ruff` (`CC <= 5`), `mypy --strict`, and `pytest --cov=ai-evals --cov=tests/evals --cov-fail-under=95` inside `sinfallas/base-python-uv:3.15@sha256:74c174a5e7f7eaa76a37f76e299ef0262e072e2c892b15fd4b4273c6f7a6175d` with `-u "$(id -u):$(id -g)" -e HOME=/tmp -e COVERAGE_FILE=/tmp/.coverage -e UV_CACHE_DIR=/tmp/uv-cache`.
 
-- **Standalone Consumer Blueprint:** Copy `Makefile.example` -> `Makefile`, keep `docker-compose.qa.yml` and `limpieza.sh`, and run `make qa-all`, `make audit-llm`, or `make clean` (non-root `${QA_UID:-1000}:${QA_GID:-1000}`).
+- **Standalone Consumer Blueprint:** Copy `Makefile.example` -> `Makefile`, keep `docker-compose.qa.yml` and `limpieza.sh`, and run `make qa-offline`, `make qa-ci`, `make qa-all`, `make audit-llm`, or `make clean` (non-root `${QA_UID:-1000}:${QA_GID:-1000}`).
 
 - **On-Demand Probabilistic Audit (Cloud Providers or Local `Ollama` / `vLLM`):**
   ```bash

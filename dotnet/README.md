@@ -20,6 +20,7 @@ Enterprise QA-11X blueprint for **C# / .NET 10 (LTS) & .NET 11 (STS)** backends 
 - `stryker-config.json.example` — Serialized container-safe mutation testing (`concurrency: 1`, `break: 80`).
 - `gitignore.example` — Canonical `.gitignore` rules for .NET build outputs, coverage/SBOM artifacts, and the 13 `thin_repo_governance` `.agents/` entries.
 - `initdb/01-init-rls-role.sql.example` — Idempotent PostgreSQL 17 role provisioning for `app_runtime_user` (`NOBYPASSRLS`, `REVOKE ALL ON SCHEMA public FROM PUBLIC`).
+- `zap.yaml.example`, `test/api_test.feature` & `tests/load/smoke.k6.js` — OWASP ZAP Automation Framework DAST (`reports/zap-report.{html,json}`), Karate Labs BDD contract (`Idempotency-Key` UUIDv4), and declarative k6 SLO profiles (`smoke|load|stress`).
 - `limpieza.sh` — 3-level workspace cleanup with Alpine non-root UID recovery.
 
 ## Quick Start

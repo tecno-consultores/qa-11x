@@ -675,7 +675,24 @@ const EXPLORER_JS = `
   document.getElementById('zoom-reset').addEventListener('click', () => { state.scale = 1; state.tx = 24; state.ty = 24; applyViewportTransform(); });
   const zoomFitBtn = document.getElementById('zoom-fit');
   if (zoomFitBtn) {
-    zoomFitBtn.addEventListener('click', () => { state.scale = 1; state.tx = 24; state.ty = 24; applyViewportTransform(); });
+    zoomFitBtn.addEventListener('click', () => {
+      const vp = document.getElementById('svg-viewport');
+      const wrapW = Math.max(1, canvasWrap.clientWidth || 1200);
+      const wrapH = Math.max(1, canvasWrap.clientHeight || 720);
+      if (vp && typeof vp.getBBox === 'function') {
+        const bbox = vp.getBBox();
+        if (bbox.width > 0 && bbox.height > 0) {
+          const pad = 24;
+          const fitScale = Math.min((wrapW - pad * 2) / bbox.width, (wrapH - pad * 2) / bbox.height);
+          state.scale = Math.max(0.35, Math.min(2.5, fitScale));
+          state.tx = Math.round(pad - bbox.x * state.scale);
+          state.ty = Math.round(pad - bbox.y * state.scale);
+          applyViewportTransform();
+          return;
+        }
+      }
+      state.scale = 1; state.tx = 24; state.ty = 24; applyViewportTransform();
+    });
   }
 
   canvasWrap.addEventListener('wheel', (ev) => {
@@ -691,12 +708,13 @@ const EXPLORER_JS = `
   }
   canvasWrap.addEventListener('mousedown', (ev) => {
     if (ev.button !== undefined && ev.button !== 0) return;
-    ev.preventDefault();
+    const onNodeCard = isInsideNodeCard(ev.target);
+    if (!onNodeCard) ev.preventDefault();
     clearSuppressClickTimer();
     state.suppressClick = false;
     state.dragging = true;
     state.dragMoved = false;
-    state.dragStartedOnNode = isInsideNodeCard(ev.target);
+    state.dragStartedOnNode = onNodeCard;
     state.dragDownX = ev.clientX;
     state.dragDownY = ev.clientY;
     state.dragStartX = ev.clientX - state.tx;

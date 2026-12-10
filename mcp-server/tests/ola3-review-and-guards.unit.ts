@@ -6,7 +6,11 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { runCli } from '../src/cli.js';
+import { runBlastRadiusCli } from '../src/cli/blast-radius-cli.js';
+import { runDoctorCli } from '../src/cli/doctor.js';
 import { executeAlpineFallback, removeTarget } from '../src/tools/clean-workspace.js';
+import { renderImpactExplorerHtml } from '../src/tools/ecosystem-specs/impactExplorerRenderer.js';
 import {
   expandMakefileVariables,
   resolveMakefileDockerRecipes,
@@ -15,6 +19,7 @@ import { inspectProjectConfig } from '../src/tools/inspect-project.js';
 import { buildPrefilledEmailTemplate } from '../src/tools/propose-evolution-pr.js';
 import { runLlmRedTeam } from '../src/tools/runLlmRedTeam.js';
 import { auditSecurityStigOwasp } from '../src/tools/security-auditor.js';
+import { auditTestPyramidGaps } from '../src/tools/test-pyramid-auditor.js';
 import { isRunningAsRoot, resolveGitBinary, skipIfRoot } from './helpers/testEnvGuards.js';
 
 const createdDirs: string[] = [];
@@ -399,5 +404,89 @@ describe('Ola 3 review fixes, SSR hydration & security guards', () => {
     expect(typeof isRunningAsRoot()).toBe('boolean');
     expect(typeof skipIfRoot()).toBe('boolean');
     expect(resolveGitBinary().length).toBeGreaterThan(0);
+  });
+
+  it('Ola 4 hygiene: bounded blast-radius ints, tms-sync cwd forwarding, doctor monorepo AST, Impact Explorer fit/focus & ZAP pin', async () => {
+    const proj = mkTmp('qa-ola4-hygiene-');
+    writeText(
+      path.join(proj, 'backend', 'pyproject.toml'),
+      '[project]\nname = "api"\ndependencies = ["fastapi>=0.115"]\n'
+    );
+    writeText(
+      path.join(proj, 'backend', 'graphify-out', 'graph.json'),
+      JSON.stringify({ directed: true, nodes: [{ id: 'a', label: 'a' }], links: [] })
+    );
+
+    // blast-radius-cli bounded integer validation (R-040)
+    const tokLowEn = await runBlastRadiusCli(['--lang', 'en', '--max-tokens', '99', '-p', proj], { cwd: proj });
+    expect(tokLowEn.exitCode).toBe(1);
+    expect(tokLowEn.output).toContain('between 100 and 100000');
+
+    const tokHighEs = await runBlastRadiusCli(['--lang', 'es', '--max-tokens', '100001', '-p', proj], { cwd: proj });
+    expect(tokHighEs.exitCode).toBe(1);
+    expect(tokHighEs.output).toContain('entre 100 y 100000');
+
+    const itemsHigh = await runBlastRadiusCli(['--lang', 'en', '--max-items', '201', '-p', proj], { cwd: proj });
+    expect(itemsHigh.exitCode).toBe(1);
+    expect(itemsHigh.output).toContain('between 1 and 200');
+
+    // dispatchTmsSyncCommand forwards deps.cwd (R-060)
+    const logs: string[] = [];
+    const errs: string[] = [];
+    const tmsRes = await runCli(
+      ['tms-sync', '--mode', 'inventory', '--provider', 'jira', '--dry-run', '--json'],
+      { cwd: proj, log: (m) => logs.push(m), errorLog: (m) => errs.push(m) }
+    );
+    expect(tmsRes.command).toBe('tms-sync');
+    expect(logs.length + errs.length).toBeGreaterThan(0);
+    const tmsNoCwd = await runCli(
+      ['tms-sync', '--mode', 'inventory', '--provider', 'jira', '--dry-run', '--json'],
+      { log: (m) => logs.push(m), errorLog: (m) => errs.push(m) }
+    );
+    expect(tmsNoCwd.command).toBe('tms-sync');
+
+    // doctor derives graphify_graph_present from ast_graph_present in nested monorepos (R-040)
+    const docRes = await runDoctorCli([proj, '--offline', '--json'], {
+      cwd: proj,
+      homeDir: mkTmp('qa-ola4-home-'),
+      dockerProbeFn: () => '28.0.0',
+      dockerHealthProbeFn: () => ({
+        restarting_containers: [],
+        orphan_bridge_networks: 0,
+        network_manager_unmanaged_ok: true,
+        max_temp_c: 55,
+        available_mem_pct: 60,
+        warnings: [],
+      }),
+    });
+    const docJson = JSON.parse(docRes.output) as {
+      graphify_graph_present: boolean;
+      project_inspection: { standard_11x_readiness?: { ast_graph_present: boolean } };
+    };
+    expect(docJson.project_inspection.standard_11x_readiness?.ast_graph_present).toBe(true);
+    expect(docJson.graphify_graph_present).toBe(true);
+
+    // impactExplorerRenderer uses getBBox() in #zoom-fit and avoids blocking node-card focus (R-061)
+    const html = renderImpactExplorerHtml({
+      schema_version: '2.1.0',
+      generated_at_utc: '2026-01-01T00:00:00Z',
+      workspace_root_name: 'demo',
+      nodes: [],
+      edges: [],
+      stats: {
+        nodes_count: 0,
+        edges_count: 0,
+        cross_repo_edges_count: 0,
+        projects_count: 0,
+      },
+    });
+    expect(html).toContain('vp.getBBox()');
+    expect(html).toContain('if (!onNodeCard) ev.preventDefault();');
+
+    // L11 DAST action pins zaproxy/zap-stable:2.15.0 (R-037)
+    const pyramid = await auditTestPyramidGaps(proj, 'fastapi');
+    const l11Plan = pyramid.prioritized_action_plan.find((p) => p.layer_number === 11);
+    expect(l11Plan?.action).toContain('zaproxy/zap-stable:2.15.0');
+    expect(l11Plan?.action).not.toContain('ghcr.io/zaproxy/zaproxy:stable');
   });
 });

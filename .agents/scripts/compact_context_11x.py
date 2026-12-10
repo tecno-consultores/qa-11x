@@ -128,16 +128,22 @@ def _collect_tool_result_slots(
     return slots
 
 
+def _should_skip_masking(content: Any) -> bool:
+    if content == CLEARED_TOOL_MARKER:
+        return True
+    return isinstance(content, str) and len(content) <= len(CLEARED_TOOL_MARKER)
+
+
 def _mask_single_slot(
     messages: list[dict[str, Any]], msg_idx: int, block_idx: int | None
 ) -> int:
     if block_idx is None:
-        if messages[msg_idx].get("content") == CLEARED_TOOL_MARKER:
+        if _should_skip_masking(messages[msg_idx].get("content")):
             return 0
         messages[msg_idx]["content"] = CLEARED_TOOL_MARKER
         return 1
     block = messages[msg_idx]["content"][block_idx]
-    if block.get("content") == CLEARED_TOOL_MARKER:
+    if _should_skip_masking(block.get("content")):
         return 0
     block["content"] = CLEARED_TOOL_MARKER
     return 1
