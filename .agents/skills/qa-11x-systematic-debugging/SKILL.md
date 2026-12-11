@@ -26,6 +26,16 @@ Modifying production code, tests, or configuration before reproducing the failur
 4. **Weakening Contracts:** Adding `# type: ignore`, `@ts-expect-error`, `as any`, lowering `--cov-fail-under=95`, relaxing assertions, or switching failing checks to hardcoded `'PASSED'`/`true`.
 5. **Masking Persistence or Cross-Module Faults with Mocks:** Replacing failing SQL queries, migrations, `AsyncSession` transactions, or cross-module HTTP/store flows with mocks instead of fixing the underlying contract.
 
+### Rationalization Prevention (Debugging Discipline)
+
+| Excuse | Reality |
+| :--- | :--- |
+| "Obvious bug, I will patch first and test after" | Unreproduced patches mask root causes; reproduce in Docker + trace AST first. |
+| "Just add a short `sleep()` to stabilize the flaky test" | Timing bandaids hide races; use deterministic condition-based waiting. |
+| "One more tweak after Strike 3 will fix it" | Strike 3 (`BREAKER-42`) signals an architectural mismatch; STOP and escalate diagnosis. |
+| "Mocking the DB/store makes the failing test pass" | Mocks hide persistence/RLS/silo bugs; fix the real contract and lock RED->GREEN. |
+| "Another test is polluting state, I will skip it" | Isolate the exact polluter deterministically in Docker and eliminate shared state. |
+
 ---
 
 ## 2. Phase 1 — Root Cause Investigation & Reproduction (Docker Rule Zero + AST)

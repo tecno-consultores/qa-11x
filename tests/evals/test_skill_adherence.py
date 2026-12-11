@@ -1147,3 +1147,72 @@ def test_cso_trigger_only_frontmatters_and_pressure_matrix(tmp_path: Path) -> No
     matrix_text = matrix_path.read_text(encoding="utf-8")
     assert "Anti-Racionalización" in matrix_text
     assert "expect_red" in matrix_text
+
+
+_DISCIPLINE_SKILLS_WITH_TABLES: tuple[str, ...] = (
+    "qa-11x-docker-certifier",
+    "qa-11x-systematic-debugging",
+    "qa-11x-spec-driven",
+)
+
+
+def verify_discipline_rationalization_tables(repo_root: Path) -> list[str]:
+    """Verifica tablas | Excuse | Reality | en skills core de disciplina (REQ-004)."""
+    errors: list[str] = []
+    for name in _DISCIPLINE_SKILLS_WITH_TABLES:
+        skill_md = repo_root / ".agents" / "skills" / name / "SKILL.md"
+        if not skill_md.is_file():
+            errors.append(f"{name}: falta SKILL.md")
+            continue
+        text = skill_md.read_text(encoding="utf-8")
+        if "| Excuse | Reality |" not in text:
+            errors.append(f"{name}: falta tabla '| Excuse | Reality |'")
+    return errors
+
+
+def verify_no_orphan_skill_references(repo_root: Path) -> list[str]:
+    """Verifica que todo archivo en skills/*/references/ esté enlazado en SKILL.md."""
+    skills_dir = repo_root / ".agents" / "skills"
+    if not skills_dir.is_dir():
+        return []
+    errors: list[str] = []
+    for ref_file in sorted(skills_dir.glob("*/references/*.md")):
+        skill_dir = ref_file.parent.parent
+        skill_md = skill_dir / "SKILL.md"
+        skill_text = skill_md.read_text(encoding="utf-8") if skill_md.is_file() else ""
+        if ref_file.name not in skill_text:
+            errors.append(
+                f"{skill_dir.name}: referencia huérfana 'references/{ref_file.name}'"
+            )
+    return errors
+
+
+def test_pressure_scenarios_rationalization_tables_and_no_orphan_refs_req_004_005(
+    tmp_path: Path,
+) -> None:
+    """REQ-004 & REQ-005: tablas Excuse/Reality, >=6 presión y 0 refs huérfanas."""
+    assert verify_discipline_rationalization_tables(REPO_ROOT) == []
+    assert verify_no_orphan_skill_references(REPO_ROOT) == []
+
+    loaded = yaml.safe_load(MATRIX_YAML_PATH.read_text(encoding="utf-8"))
+    pressure_cases = [
+        item
+        for item in loaded.get("tests", [])
+        if isinstance(item, dict)
+        and "Anti-Racionalización" in str(item.get("description", ""))
+    ]
+    assert len(pressure_cases) >= 6
+
+    bad_repo = tmp_path / "bad_behavioral"
+    for name in _DISCIPLINE_SKILLS_WITH_TABLES:
+        sdir = bad_repo / ".agents" / "skills" / name
+        sdir.mkdir(parents=True)
+        (sdir / "SKILL.md").write_text(f"# {name}\n", encoding="utf-8")
+    missing_tables = verify_discipline_rationalization_tables(bad_repo)
+    assert len(missing_tables) == 3
+
+    orphan_ref = bad_repo / ".agents" / "skills" / "qa-11x-spec-driven" / "references"
+    orphan_ref.mkdir(parents=True)
+    (orphan_ref / "unlinked.md").write_text("# Orphan\n", encoding="utf-8")
+    orphans = verify_no_orphan_skill_references(bad_repo)
+    assert any("unlinked.md" in err for err in orphans)

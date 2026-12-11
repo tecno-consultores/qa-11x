@@ -144,8 +144,8 @@
       "name": "qa-11x-architect",
       "path": ".agents/skills/qa-11x-architect/SKILL.md",
       "upstream_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/.agents/skills/qa-11x-architect/SKILL.md",
-      "size_bytes": 11186,
-      "sha256": "8a56381c252ff638559757e551c4ebf4935c4c8350950e35d71a26d9633f3978",
+      "size_bytes": 11259,
+      "sha256": "046d103637216870c660c0d3444bebf68f119e2e5bdafe34a69875028b0a5d5c",
       "description": "Master QA 11X & DevSecOps orchestrator (@sinfallas/mcp-qa-11x). Use whenever initializing or auditing QA in a repository, merging .example blueprints, writing or updating unit/BDD/mutation/E2E tests, enforcing STIG/OWASP controls, running ephemeral Docker QA, or certifying tasks before local commit."
     },
     {
@@ -162,8 +162,8 @@
       "name": "qa-11x-systematic-debugging",
       "path": ".agents/skills/qa-11x-systematic-debugging/SKILL.md",
       "upstream_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/.agents/skills/qa-11x-systematic-debugging/SKILL.md",
-      "size_bytes": 11915,
-      "sha256": "41d8e8faf03f021e48674205713d8705ba66959c7992c8edc8f1fbf34af1d44c",
+      "size_bytes": 12690,
+      "sha256": "705b32383e39bb255126b1e71881ab46a995b176fdfc2c178aa228da5928e312",
       "description": "Root-cause debugging and regression isolation sub-skill for Standard 11X. Use before applying any bug fix, test repair, flaky-test patch, Docker CrashLoop recovery, or BREAKER-42 circuit-breaker remediation."
     },
     {
@@ -198,8 +198,8 @@
       "name": "qa-11x-docker-certifier",
       "path": ".agents/skills/qa-11x-docker-certifier/SKILL.md",
       "upstream_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/.agents/skills/qa-11x-docker-certifier/SKILL.md",
-      "size_bytes": 17989,
-      "sha256": "2a8c8612d593c11d9587971e6cead03c55f2d808e1eb1339054acee8647c3e7a",
+      "size_bytes": 19068,
+      "sha256": "76dc4e0f897cff54e1fcd7c7e6fe9ebc5a76572a8b1acaef99b688327fb62775",
       "description": "Ephemeral Docker QA execution and certification sub-skill for Standard 11X. Use whenever running linters, typecheckers, unit/integration/mutation/E2E suites, accessibility checks, external SARIF scanners, or workspace cleanups under mandatory non-root Docker Rule Zero."
     },
     {
@@ -252,8 +252,8 @@
       "name": "qa-11x-spec-driven",
       "path": ".agents/skills/qa-11x-spec-driven/SKILL.md",
       "upstream_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/.agents/skills/qa-11x-spec-driven/SKILL.md",
-      "size_bytes": 8532,
-      "sha256": "ef8cc224a96a067fe324f6ed18ab2e0e62b7a2575544c3d7168b4a942347adcc",
+      "size_bytes": 9217,
+      "sha256": "f0fb1ac9778a14e7c3906e696e639d7a2b90c951449e6c0b35bb5d4addde52e1",
       "description": "Spec-Driven Development (SDD/EARS) lifecycle skill (@sinfallas/mcp-qa-11x). Use whenever turning chat feature requests into approved REQ-NNN specifications (author), auditing implemented code and tests against active specs for requirement drift or YAGNI over-implementation (verify), or drafting Just-In-Time as-built DRAFT specs for legacy unspecced modules pending human review (backfill)."
     }
   ]

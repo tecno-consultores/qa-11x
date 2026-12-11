@@ -93,3 +93,17 @@ To prevent host RAM exhaustion (OOM/swap thrashing), `veth*` storms on Linux `Ne
 3. **CrashLoop & Orphan Scope Hygiene:**
    - Never run a blind global `docker rm -f $(docker ps -aq)` autonomously. Auto-stop only workspace-scoped `restarting` containers (`docker update --restart=no <id> && docker rm -fv <id>`); if foreign-project CrashLoops are detected, fail fast and report exact IDs to the operator.
    - On Linux hosts running `NetworkManager` + `tailscaled`, verify `qa-11x doctor` reports `network_manager_unmanaged_ok: true` (`/etc/NetworkManager/conf.d/99-unmanaged-docker.conf`).
+
+---
+
+## 5. Fresh Evidence Before Completion (Positive Recipe & Anti-Rationalization)
+
+Before reporting any task, fix, or stage as passing, produce your verification report using this 4-step recipe: (1) identify the exact Docker command proving the claim, (2) run it fresh after your last edit, (3) read its full exit code and pass/fail counts, and (4) state the verdict with observed evidence.
+
+| Excuse | Reality |
+| :--- | :--- |
+| "It should pass after this 1-line edit" | Confidence is not evidence; re-run the Docker stage and cite exit code + counts. |
+| "Linter passed so build and tests are fine" | Linter != typechecker, compiler, or unit suite; execute every required stage. |
+| "Subagent reported 100% green" | Verify `git diff --stat` and run the certifying gate yourself before claiming PASS. |
+| "Host pytest/npm is faster just this once" | Rule Zero has zero exceptions; host runs pollute workstations and mask UID/lockfile faults. |
+| "Minor refactor, skip test sync" | Small edits break downstream contracts; enforce `QA-TEST-SYNC-01` and `certify_11x_gate`. |

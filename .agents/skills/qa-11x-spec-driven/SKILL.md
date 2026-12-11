@@ -98,3 +98,14 @@ Use **only Just-In-Time** when modifying an unspecced legacy module or when `aud
 - [ ] `Status: APPROVED` obtained from human before coding (`FORWARD`) or before certifying code (`BACKFILL_AS_BUILT`).
 - [ ] Every `PASS` row cites an existing `Implementation` `file:line` and an existing `Verification Test` `file:line` containing the literal `REQ-NNN` identifier.
 - [ ] Zero unresolved `DELTA_PENDING` markers prior to `certify_11x_gate` and local commit (`QA-GIT-GATE-01`).
+
+---
+
+## 6. Rationalization Prevention (SDD Discipline)
+
+| Excuse | Reality |
+| :--- | :--- |
+| "I already know what SDD means, let's code directly" | Knowing the concept != following the contract; author & get approval on `REQ-NNN` first. |
+| "This `FULL_11X` feature is clear enough without `Out of Scope`" | Omitted boundaries invite silent YAGNI drift; always declare `Out of Scope`. |
+| "Backfill spec matches current code so I can mark `APPROVED`" | As-built code can contain bugs; `BACKFILL_AS_BUILT` stays `DRAFT` until human review. |
+| "Tests pass, so every matrix row is `PASS`" | Each `PASS` row requires real `file:line` pointers and a literal `REQ-NNN` token in tests. |
