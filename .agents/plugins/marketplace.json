@@ -1,0 +1,21 @@
+{
+  "name": "tecno-consultores-qa-11x",
+  "interface": {
+    "displayName": "Tecno Consultores QA-11X"
+  },
+  "plugins": [
+    {
+      "name": "qa-11x",
+      "version": "3.19.0",
+      "source": {
+        "source": "local",
+        "path": "./"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Developer Tools"
+    }
+  ]
+}

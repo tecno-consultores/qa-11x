@@ -1121,6 +1121,23 @@ def _validate_subagent_hooks_structure(
     return []
 
 
+def _validate_session_start_hooks(
+    root: Path, hooks_rel: str, hooks_data: dict[str, Any]
+) -> list[str]:
+    hooks_obj = hooks_data.get("hooks")
+    if not isinstance(hooks_obj, dict) or "SessionStart" not in hooks_obj:
+        return []
+    entries = hooks_obj.get("SessionStart")
+    if not isinstance(entries, list) or not entries:
+        return [f"{hooks_rel}: 'hooks.SessionStart' debe ser una lista no vacía."]
+    script_ok = (root / "hooks" / "qa-11x-session-start.cjs").is_file()
+    return (
+        []
+        if script_ok
+        else [f"{hooks_rel}: falta script 'hooks/qa-11x-session-start.cjs'."]
+    )
+
+
 def _validate_hooks_json_file(root: Path, hooks_rel: str) -> list[str]:
     hooks_path = (root / hooks_rel).resolve()
     if not hooks_path.is_file():
@@ -1135,7 +1152,7 @@ def _validate_hooks_json_file(root: Path, hooks_rel: str) -> list[str]:
         return errs
     if not (root / "hooks" / "qa-11x-subagent-guard.cjs").is_file():
         return [f"{hooks_rel}: falta script 'hooks/qa-11x-subagent-guard.cjs'."]
-    return []
+    return _validate_session_start_hooks(root, hooks_rel, hooks_data)
 
 
 def _validate_plugin_hooks_field(
@@ -1264,9 +1281,193 @@ def _validate_gemini_extension_json(
     return errors
 
 
+_ANTIGRAVITY_ALLOWED_KEYS: frozenset[str] = frozenset(
+    {
+        "name",
+        "displayName",
+        "version",
+        "description",
+        "logo",
+        "suggestedPrompts",
+        "author",
+        "homepage",
+        "repository",
+        "disabled",
+    }
+)
+
+
+def _load_optional_manifest_json(
+    root: Path, rel: str
+) -> tuple[dict[str, Any] | None, list[str]]:
+    path = root / rel
+    if not path.is_file():
+        return None, []
+    data, err = _load_json_strict(path)
+    if err or data is None:
+        return None, [f"{rel}: JSON inválido ({err})."]
+    return data, []
+
+
+def _collect_failed_checks(checks: tuple[tuple[bool, str], ...]) -> list[str]:
+    return [msg for failed, msg in checks if failed]
+
+
+def _validate_antigravity_plugin_json(
+    root: Path, expected_ver: str | None
+) -> list[str]:
+    rel = ".antigravity-plugin/plugin.json"
+    data, errs = _load_optional_manifest_json(root, rel)
+    if data is None:
+        return errs
+    extra = sorted(set(data.keys()) - _ANTIGRAVITY_ALLOWED_KEYS)
+    logo = str(data.get("logo") or "").strip()
+    logo_ok = bool(logo) and ".." not in logo and (root / logo).is_file()
+    return _collect_failed_checks(
+        (
+            (
+                bool(expected_ver) and data.get("version") != expected_ver,
+                f"{rel}: version '{data.get('version')}' != '{expected_ver}'.",
+            ),
+            (
+                bool(extra),
+                f"{rel}: campos no soportados por Antigravity loader: "
+                f"{', '.join(extra)}.",
+            ),
+            (
+                not logo_ok,
+                f"{rel}: 'logo' debe apuntar a un asset local existente ('{logo}').",
+            ),
+        )
+    )
+
+
+def _validate_cursor_hooks_file(root: Path, rel: str, hooks_rel: str) -> list[str]:
+    if not hooks_rel or not (root / hooks_rel).is_file():
+        return [f"{rel}: archivo de hooks inexistente '{hooks_rel}'."]
+    hooks_data, errs = _load_optional_manifest_json(root, hooks_rel)
+    if hooks_data is None:
+        return errs
+    hooks_obj = hooks_data.get("hooks")
+    entries = hooks_obj.get("sessionStart") if isinstance(hooks_obj, dict) else None
+    valid_entries = isinstance(entries, list) and bool(entries)
+    return _collect_failed_checks(
+        (
+            (
+                not valid_entries,
+                f"{hooks_rel}: 'hooks.sessionStart' debe ser una lista no vacía.",
+            ),
+            (
+                not (root / "hooks" / "qa-11x-session-start.cjs").is_file(),
+                f"{hooks_rel}: falta script 'hooks/qa-11x-session-start.cjs'.",
+            ),
+        )
+    )
+
+
+def _validate_simple_skills_plugin(
+    root: Path,
+    rel: str,
+    expected_ver: str | None,
+    *,
+    require_cursor_hooks: bool = False,
+) -> list[str]:
+    data, errs = _load_optional_manifest_json(root, rel)
+    if data is None:
+        return errs
+    skills_rel = str(data.get("skills") or "").rstrip("/")
+    skills_dir_ok = (root / ".agents" / "skills").is_dir()
+    skills_ok = skills_rel == "./.agents/skills" and skills_dir_ok
+    found = _collect_failed_checks(
+        (
+            (
+                bool(expected_ver) and data.get("version") != expected_ver,
+                f"{rel}: version '{data.get('version')}' != '{expected_ver}'.",
+            ),
+            (not skills_ok, f"{rel}: 'skills' debe apuntar a './.agents/skills/'."),
+        )
+    )
+    if require_cursor_hooks:
+        hooks_rel = str(data.get("hooks") or "").strip()
+        found.extend(_validate_cursor_hooks_file(root, rel, hooks_rel))
+    return found
+
+
+def _validate_codex_marketplace_json(
+    root: Path, expected_ver: str | None
+) -> list[str]:
+    rel = ".agents/plugins/marketplace.json"
+    data, errs = _load_optional_manifest_json(root, rel)
+    if data is None:
+        return errs
+    plugins = data.get("plugins")
+    if not isinstance(plugins, list) or not plugins:
+        return [f"{rel}: 'plugins' debe contener una entrada válida."]
+    first = plugins[0]
+    if not isinstance(first, dict):
+        return [f"{rel}: 'plugins' debe contener una entrada válida."]
+    return _collect_failed_checks(
+        (
+            (
+                bool(expected_ver) and first.get("version") != expected_ver,
+                f"{rel}: version '{first.get('version')}' != '{expected_ver}'.",
+            ),
+        )
+    )
+
+
+def _validate_hermes_plugin_yaml(
+    root: Path, expected_ver: str | None
+) -> list[str]:
+    rel = ".hermes-plugin/plugin.yaml"
+    path = root / rel
+    if not path.is_file():
+        return []
+    text = path.read_text(encoding="utf-8")
+    ver_match = re.search(r"^version\s*:\s*([^\s#]+)", text, re.MULTILINE)
+    ver_val = ver_match.group(1).strip("\"'") if ver_match else ""
+    return _collect_failed_checks(
+        (
+            (
+                bool(expected_ver) and ver_val != expected_ver,
+                f"{rel}: version '{ver_val}' != '{expected_ver}'.",
+            ),
+            (
+                ".agents/skills" not in text,
+                f"{rel}: debe referenciar '.agents/skills'.",
+            ),
+        )
+    )
+
+
+def _validate_multi_harness_plugin_manifests(
+    root: Path, expected_ver: str | None
+) -> list[str]:
+    return [
+        *_validate_antigravity_plugin_json(root, expected_ver),
+        *_validate_simple_skills_plugin(
+            root,
+            ".cursor-plugin/plugin.json",
+            expected_ver,
+            require_cursor_hooks=True,
+        ),
+        *_validate_simple_skills_plugin(
+            root, ".codex-plugin/plugin.json", expected_ver
+        ),
+        *_validate_codex_marketplace_json(root, expected_ver),
+        *_validate_simple_skills_plugin(
+            root, ".devin-plugin/plugin.json", expected_ver
+        ),
+        *_validate_hermes_plugin_yaml(root, expected_ver),
+    ]
+
+
 def _check_claude_plugin_manifests(root: Path) -> list[str]:
     expected_ver = _expected_pkg_version(root)
-    errors = _validate_gemini_extension_json(root, expected_ver)
+    errors = [
+        *_validate_gemini_extension_json(root, expected_ver),
+        *_validate_multi_harness_plugin_manifests(root, expected_ver),
+    ]
     if not (root / ".claude-plugin").is_dir():
         return errors
     return [

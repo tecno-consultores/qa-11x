@@ -1,0 +1,46 @@
+{
+  "name": "qa-11x",
+  "version": "3.19.0",
+  "description": "Enterprise QA & DevSecOps Standard (QA-11X v3.19): 13 Modular Skills & @sinfallas/mcp-qa-11x MCP Server.",
+  "author": {
+    "name": "Jesus Palencia (Tecno Consultores)",
+    "email": "sinfallas@gmail.com",
+    "url": "https://www.tecnoconsultores.net/qa-11x/"
+  },
+  "homepage": "https://www.tecnoconsultores.net/qa-11x/",
+  "repository": "https://github.com/tecno-consultores/qa-11x",
+  "license": "MIT",
+  "keywords": [
+    "qa",
+    "devsecops",
+    "docker",
+    "mcp",
+    "skills",
+    "ast",
+    "sdd",
+    "stig",
+    "owasp"
+  ],
+  "skills": "./.agents/skills/",
+  "hooks": {},
+  "interface": {
+    "displayName": "QA-11X Enterprise Standard",
+    "shortDescription": "Ephemeral Docker QA, Graphify AST blast-radius, SDD/EARS & DevSecOps governance",
+    "longDescription": "Turns coding agents into deterministic Staff-level QA & DevSecOps operators with non-root ephemeral Docker (Rule Zero), >=95% coverage, SDD/EARS conformance, and DISA STIG V6R5 / OWASP ASVS 5.0 enforcement.",
+    "developerName": "Jesus Palencia (Tecno Consultores)",
+    "category": "Developer Tools",
+    "capabilities": [
+      "Interactive",
+      "Read",
+      "Write"
+    ],
+    "defaultPrompt": [
+      "Audit this repository's QA pyramid, security posture, and AST blast radius.",
+      "Bootstrap QA-11X governance and ephemeral Docker QA for this project."
+    ],
+    "websiteURL": "https://www.tecnoconsultores.net/qa-11x/",
+    "brandColor": "#0DB7ED",
+    "logo": "./assets/qa-logo.jpeg",
+    "screenshots": []
+  }
+}

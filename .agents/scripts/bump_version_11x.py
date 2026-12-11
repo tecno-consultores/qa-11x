@@ -295,6 +295,44 @@ VERSION_RULES: tuple[VersionRule, ...] = (
         optional=True,
     ),
     VersionRule(
+        ".antigravity-plugin/plugin.json",
+        (re.compile(r'^(\s*"version"\s*:\s*")([^"]+)(")', re.MULTILINE),),
+        max_replacements=1,
+        optional=True,
+    ),
+    VersionRule(
+        ".cursor-plugin/plugin.json",
+        (re.compile(r'^(\s*"version"\s*:\s*")([^"]+)(")', re.MULTILINE),),
+        max_replacements=1,
+        optional=True,
+    ),
+    VersionRule(
+        ".codex-plugin/plugin.json",
+        (re.compile(r'^(\s*"version"\s*:\s*")([^"]+)(")', re.MULTILINE),),
+        max_replacements=1,
+        optional=True,
+    ),
+    VersionRule(
+        ".agents/plugins/marketplace.json",
+        (re.compile(r'^(\s*"version"\s*:\s*")([^"]+)(")', re.MULTILINE),),
+        max_replacements=1,
+        optional=True,
+    ),
+    VersionRule(
+        ".devin-plugin/plugin.json",
+        (re.compile(r'^(\s*"version"\s*:\s*")([^"]+)(")', re.MULTILINE),),
+        max_replacements=1,
+        optional=True,
+    ),
+    VersionRule(
+        ".hermes-plugin/plugin.yaml",
+        (
+            re.compile(r"^(version\s*:\s*)([^\s#]+)(\s*)$", re.MULTILINE),
+            re.compile(rf"(@sinfallas/mcp-qa-11x@)({_VER_CORE})([\"'])"),
+        ),
+        optional=True,
+    ),
+    VersionRule(
         "gemini-extension.json",
         (
             re.compile(r'^(\s*"version"\s*:\s*")([^"]+)(")', re.MULTILINE),
@@ -522,6 +560,50 @@ EDITION_RULES: tuple[VersionRule, ...] = (
         (
             re.compile(
                 r'("description"\s*:\s*"Enterprise QA & DevSecOps Standard \()'
+                r'(QA-11X v\d+\.\d+)(\):)'
+            ),
+        ),
+        optional=True,
+    ),
+    VersionRule(
+        ".cursor-plugin/plugin.json",
+        (
+            re.compile(
+                r'("displayName"\s*:\s*"qa-11x \()'
+                r'(QA-11X v\d+\.\d+)(\)")'
+            ),
+            re.compile(
+                r'("description"\s*:\s*"Enterprise QA & DevSecOps Standard \()'
+                r'(QA-11X v\d+\.\d+)(\):)'
+            ),
+        ),
+        optional=True,
+    ),
+    VersionRule(
+        ".codex-plugin/plugin.json",
+        (
+            re.compile(
+                r'("description"\s*:\s*"Enterprise QA & DevSecOps Standard \()'
+                r'(QA-11X v\d+\.\d+)(\):)'
+            ),
+        ),
+        optional=True,
+    ),
+    VersionRule(
+        ".devin-plugin/plugin.json",
+        (
+            re.compile(
+                r'("description"\s*:\s*"Enterprise QA & DevSecOps Standard \()'
+                r'(QA-11X v\d+\.\d+)(\):)'
+            ),
+        ),
+        optional=True,
+    ),
+    VersionRule(
+        ".hermes-plugin/plugin.yaml",
+        (
+            re.compile(
+                r'(description:\s*"Enterprise QA & DevSecOps Standard \()'
                 r'(QA-11X v\d+\.\d+)(\):)'
             ),
         ),

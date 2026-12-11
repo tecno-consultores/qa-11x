@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0.0",
   "blueprint_version": "3.19.0",
-  "generated_at_utc": "2026-12-10T14:06:58Z",
+  "generated_at_utc": "2026-12-11T20:35:29Z",
   "repository": "tecno-consultores/qa-11x",
   "default_branch": "main",
   "raw_base_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main",
@@ -1704,8 +1704,8 @@
       "path": ".agents/scripts/_docs_invariants_catalogs.py",
       "target_name": ".agents/scripts/_docs_invariants_catalogs.py",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "8dc99d743e3ddcb315205e03e664d123cf0e546822b94b7cc3e20c956209169d",
-      "size_bytes": 55309
+      "sha256": "c1a15601b3eaf88f745cff7cbd8754ae76626d8e85eedaf499887bf9286fa3fa",
+      "size_bytes": 61901
     },
     {
       "path": ".agents/scripts/_docs_invariants_config.py",
@@ -1732,8 +1732,8 @@
       "path": ".agents/scripts/bump_version_11x.py",
       "target_name": ".agents/scripts/bump_version_11x.py",
       "merge_strategy": "overwrite_executable",
-      "sha256": "e913c9b706595377b42b60767480ac1eb6583a4032514a4632ea45f725816c34",
-      "size_bytes": 24181
+      "sha256": "efb28668ee3553cac3205644884cf3582cfb490c3f0d8a63dc0eded2e08b96fe",
+      "size_bytes": 26584
     },
     {
       "path": ".agents/scripts/certify_task_completion.sh",
@@ -2180,7 +2180,7 @@
       "path": "AGENTS.md",
       "target_name": "AGENTS.md",
       "merge_strategy": "surgical_merge",
-      "sha256": "b23aa64a013acdf64d3d51934eb70623414210307cf435027feff789d24b3ed5",
+      "sha256": "a3c76890d5717924116abd1ec6922d7351b59b3f40d937b6b53e8534bcbfcc52",
       "size_bytes": 7164
     },
     {
@@ -2236,7 +2236,7 @@
       "path": "llms.txt",
       "target_name": "llms.txt",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "826e4fa0bf6ceafcfda9e315a30ffa6731ee740cc491bd82491b35e44dda142d",
+      "sha256": "4eda7f6ac3f8ad9e2c06ae9b9a60a139d183f3d2cf663db2552f5652ce8eb102",
       "size_bytes": 22665
     },
     {

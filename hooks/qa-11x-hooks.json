@@ -1,5 +1,18 @@
 {
   "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|clear|compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/qa-11x-session-start.cjs\"",
+            "timeout": 5,
+            "statusMessage": "Restoring QA-11X session guardrails..."
+          }
+        ]
+      }
+    ],
     "SubagentStart": [
       {
         "hooks": [

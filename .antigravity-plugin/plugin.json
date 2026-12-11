@@ -1,0 +1,18 @@
+{
+  "name": "qa-11x",
+  "displayName": "QA-11X Enterprise Standard",
+  "version": "3.19.0",
+  "description": "Ephemeral Docker QA (Rule Zero), Graphify AST blast-radius, SDD/EARS conformance, and DISA STIG / OWASP ASVS 5.0 governance for 15 stacks.",
+  "logo": "assets/qa-logo.jpeg",
+  "suggestedPrompts": [
+    "Audit this repository's test pyramid, security posture, and AST blast radius (read-only)",
+    "Bootstrap QA-11X governance and ephemeral Docker QA for my stack",
+    "Author an approved EARS feature spec (REQ-NNN) before implementing my next change"
+  ],
+  "author": {
+    "name": "Jesus Palencia (Tecno Consultores)",
+    "url": "https://www.tecnoconsultores.net/qa-11x/"
+  },
+  "homepage": "https://www.tecnoconsultores.net/qa-11x/",
+  "repository": "https://github.com/tecno-consultores/qa-11x"
+}

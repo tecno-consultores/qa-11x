@@ -1,0 +1,26 @@
+{
+  "name": "qa-11x",
+  "displayName": "qa-11x (QA-11X v3.19)",
+  "version": "3.19.0",
+  "description": "Enterprise QA & DevSecOps Standard (QA-11X v3.19): 13 Modular Skills & @sinfallas/mcp-qa-11x MCP Server (Rule Zero Docker, AST Blast-Radius, SDD/EARS & DISA STIG/ASVS 5.0).",
+  "author": {
+    "name": "Jesus Palencia (Tecno Consultores)",
+    "email": "sinfallas@gmail.com"
+  },
+  "homepage": "https://www.tecnoconsultores.net/qa-11x/",
+  "repository": "https://github.com/tecno-consultores/qa-11x",
+  "license": "MIT",
+  "keywords": [
+    "qa",
+    "devsecops",
+    "docker",
+    "mcp",
+    "skills",
+    "ast",
+    "sdd",
+    "stig",
+    "owasp"
+  ],
+  "skills": "./.agents/skills/",
+  "hooks": "./hooks/hooks-cursor.json"
+}

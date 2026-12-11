@@ -17,5 +17,14 @@
 
 | Milestone | Milestone Name | Associated Specification | Status | Progress |
 | :--- | :--- | :--- | :---: | :---: |
+| **Milestone 42** | Multi-Marketplace Plugins, SessionStart Hook, Behavioral Pressure Evals & Forensic CLI | [`v320-superpowers-behavioral-and-plugin-parity.spec.md`](docs/specs/features/v320-superpowers-behavioral-and-plugin-parity.spec.md) | 🚧 In Progress | `20%` |
 
-> ✅ *No active or planned milestones right now. For delivered history, see [`CHANGELOG.md`](CHANGELOG.md).*
+---
+
+## 🚧 Milestone 42: Multi-Marketplace Plugins, SessionStart Hook, Behavioral Pressure Evals & Forensic CLI
+
+- [x] **42.1 (Wave 1):** Native multi-marketplace plugin manifests (Antigravity, Cursor, Codex, Devin, Hermes), `scripts/package-antigravity-plugin.sh`, cross-platform Node `hooks/qa-11x-session-start.cjs` (`startup|clear|compact`), `bump_version_11x.py` & `_docs_invariants_catalogs.py` validation, and `>= 95%` hook coverage in `make test-mcp`.
+- [ ] **42.2 (Wave 2):** Positive-Instruction audit + compact `| Excuse | Reality |` tables across `qa-11x-docker-certifier`, `qa-11x-systematic-debugging`, `qa-11x-spec-driven`, and `qa-11x-architect`, plus 6 adversarial pressure scenarios in `tests/evals/promptfoo_skills_matrix.yaml` and offline `$0` checks in `tests/evals/test_skill_adherence.py`.
+- [ ] **42.3 (Wave 3):** Scoped multi-subagent review & code-review reception playbook (`subagent-execution-and-review.md`), cross-harness tool map & worktree guard (`16-harness-tools-and-worktrees.md`), and Docker-encapsulated `O(log N)` `.agents/scripts/find_test_polluter.py` + `test-pollution-and-waiting.md`.
+- [ ] **42.4 (Wave 4):** Deterministic offline CLI `qa-11x diagnose-session` (`5` dimensions with `path:line` citations, `3`-level `0600` redacted bundle export reusing `promptGuard`/`diagnosticFormatter`), CLI catalog/completions, `>= 95%` Vitest suite, and `session-forensics-playbook.md`.
+- [ ] **42.5 (Wave 5):** Spec 19 bilingual EN/ES sync (`README`, `docs/agent-setup`, `TESTING`, `CHANGELOG`, `ROADMAP`), `manifest.json` sync, Graphify AST refresh, `../qa-11x-lab/harness/run-lab.sh all`, `make certify` (`10/10`), and local `QA-GIT-GATE-01` closure.

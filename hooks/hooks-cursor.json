@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "hooks": {
+    "sessionStart": [
+      {
+        "command": "node ./hooks/qa-11x-session-start.cjs --harness cursor"
+      }
+    ]
+  }
+}

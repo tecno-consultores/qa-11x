@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)
+name: qa-11x
+version: 3.19.0
+description: "Enterprise QA & DevSecOps Standard (QA-11X v3.19): 13 Modular Skills & @sinfallas/mcp-qa-11x MCP Server."
+author: "Jesus Palencia (Tecno Consultores)"
+license: MIT
+repository: "https://github.com/tecno-consultores/qa-11x"
+skills_path: ".agents/skills"
+mcp_server:
+  name: qa-11x
+  command: npx
+  args:
+    - "-y"
+    - "@sinfallas/mcp-qa-11x@3.19.0"
+    - "--stdio"

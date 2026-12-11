@@ -717,3 +717,70 @@ def test_example_manifests_and_mcp_readme_edition_headers_sync(tmp_path: Path) -
     assert len(e_errs) == 6
     assert mod.run_rules(tmp_path, ed_rules, "QA-11X v3.9", True) == ([], 2)
     assert mod.run_rules(tmp_path, ed_rules, "QA-11X v3.9", False) == ([], 0)
+
+
+def test_bump_version_syncs_multi_marketplace_plugins_req_001(tmp_path: Path) -> None:
+    """REQ-001: sincroniza versiones y ediciones en manifiestos multi-marketplace."""
+    mod = _load_mod()
+    fixtures: dict[str, str] = {
+        ".antigravity-plugin/plugin.json": json.dumps(
+            {"name": "qa-11x", "version": "3.19.0"}, indent=2
+        )
+        + "\n",
+        ".cursor-plugin/plugin.json": json.dumps(
+            {
+                "name": "qa-11x",
+                "displayName": "qa-11x (QA-11X v3.19)",
+                "version": "3.19.0",
+                "description": "Enterprise QA & DevSecOps Standard (QA-11X v3.19): 13",
+            },
+            indent=2,
+        )
+        + "\n",
+        ".codex-plugin/plugin.json": json.dumps(
+            {
+                "name": "qa-11x",
+                "version": "3.19.0",
+                "description": "Enterprise QA & DevSecOps Standard (QA-11X v3.19): 13",
+            },
+            indent=2,
+        )
+        + "\n",
+        ".agents/plugins/marketplace.json": json.dumps(
+            {"plugins": [{"name": "qa-11x", "version": "3.19.0"}]}, indent=2
+        )
+        + "\n",
+        ".devin-plugin/plugin.json": json.dumps(
+            {
+                "name": "qa-11x",
+                "version": "3.19.0",
+                "description": "Enterprise QA & DevSecOps Standard (QA-11X v3.19): 13",
+            },
+            indent=2,
+        )
+        + "\n",
+        ".hermes-plugin/plugin.yaml": (
+            'name: qa-11x\nversion: 3.19.0\n'
+            'description: "Enterprise QA & DevSecOps Standard (QA-11X v3.19): 13"\n'
+            'args:\n  - "@sinfallas/mcp-qa-11x@3.19.0"\n'
+        ),
+    }
+    for rel, content in fixtures.items():
+        target = tmp_path / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content, encoding="utf-8")
+
+    plugin_targets = set(fixtures.keys())
+    v_rules = tuple(r for r in mod.VERSION_RULES if r.rel_path in plugin_targets)
+    assert len(v_rules) == 6
+    errs, _ = mod.run_rules(tmp_path, v_rules, "3.20.0", False)
+    assert len(errs) == 7
+    assert mod.run_rules(tmp_path, v_rules, "3.20.0", True) == ([], 6)
+    assert mod.run_rules(tmp_path, v_rules, "3.20.0", False) == ([], 0)
+
+    e_rules = tuple(r for r in mod.EDITION_RULES if r.rel_path in plugin_targets)
+    assert len(e_rules) == 4
+    e_errs, _ = mod.run_rules(tmp_path, e_rules, "QA-11X v3.20", False)
+    assert len(e_errs) == 5
+    assert mod.run_rules(tmp_path, e_rules, "QA-11X v3.20", True) == ([], 4)
+    assert mod.run_rules(tmp_path, e_rules, "QA-11X v3.20", False) == ([], 0)

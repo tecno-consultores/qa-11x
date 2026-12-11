@@ -1818,6 +1818,151 @@ class TestVerifyDocsInvariants(unittest.TestCase):
             )
             self.assertEqual(verify_docs._check_claude_plugin_manifests(root), [])
 
+            # REQ-001 & REQ-002: SessionStart hook validation & multi-marketplace parity
+            (root / "hooks" / "h.json").write_text(
+                json.dumps(
+                    {
+                        "hooks": {
+                            "SubagentStart": [{"hooks": []}],
+                            "SessionStart": [],
+                        }
+                    }
+                ),
+                encoding="utf-8",
+            )
+            self.assertTrue(verify_docs._check_claude_plugin_manifests(root))
+
+            (root / "hooks" / "h.json").write_text(
+                json.dumps(
+                    {
+                        "hooks": {
+                            "SubagentStart": [{"hooks": []}],
+                            "SessionStart": [{"matcher": "startup|clear|compact"}],
+                        }
+                    }
+                ),
+                encoding="utf-8",
+            )
+            self.assertTrue(verify_docs._check_claude_plugin_manifests(root))
+            (root / "hooks" / "qa-11x-session-start.cjs").write_text(
+                "// ok\n", encoding="utf-8"
+            )
+            self.assertEqual(verify_docs._check_claude_plugin_manifests(root), [])
+
+            # Antigravity, Cursor, Codex, Devin, Hermes manifests (invalid -> valid)
+            (root / "assets").mkdir(exist_ok=True)
+            (root / "assets" / "qa-logo.jpeg").write_bytes(b"img")
+            bad_cursor = json.dumps(
+                {
+                    "version": "1.0.0",
+                    "skills": "./bad",
+                    "hooks": "./hooks/missing.json",
+                }
+            )
+            bad_codex = json.dumps({"version": "1.0.0", "skills": "./bad"})
+            for rel, payload in (
+                (".antigravity-plugin/plugin.json", "{bad"),
+                (".cursor-plugin/plugin.json", bad_cursor),
+                (".codex-plugin/plugin.json", bad_codex),
+                (".agents/plugins/marketplace.json", json.dumps({"plugins": []})),
+                (".devin-plugin/plugin.json", "{bad"),
+                (".hermes-plugin/plugin.yaml", "version: 1.0.0\n"),
+            ):
+                p = root / rel
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_text(payload, encoding="utf-8")
+            multi_errs = verify_docs._check_claude_plugin_manifests(root)
+            self.assertGreaterEqual(len(multi_errs), 7)
+
+            (root / ".antigravity-plugin" / "plugin.json").write_text(
+                json.dumps(
+                    {
+                        "name": "qa-11x",
+                        "version": "3.5.0",
+                        "logo": "assets/qa-logo.jpeg",
+                        "unknownField": True,
+                    }
+                ),
+                encoding="utf-8",
+            )
+            self.assertTrue(
+                any(
+                    "campos no soportados" in e
+                    for e in verify_docs._check_claude_plugin_manifests(root)
+                )
+            )
+            (root / "hooks" / "hooks-cursor.json").write_text("{bad", encoding="utf-8")
+            (root / ".cursor-plugin" / "plugin.json").write_text(
+                json.dumps(
+                    {
+                        "version": "3.5.0",
+                        "skills": "./.agents/skills/",
+                        "hooks": "./hooks/hooks-cursor.json",
+                    }
+                ),
+                encoding="utf-8",
+            )
+            self.assertTrue(
+                any(
+                    "hooks-cursor.json" in e
+                    for e in verify_docs._check_claude_plugin_manifests(root)
+                )
+            )
+            (root / "hooks" / "hooks-cursor.json").write_text(
+                json.dumps({"version": 1, "hooks": {"sessionStart": []}}),
+                encoding="utf-8",
+            )
+            self.assertTrue(
+                any(
+                    "hooks.sessionStart" in e
+                    for e in verify_docs._check_claude_plugin_manifests(root)
+                )
+            )
+
+            # All valid multi-marketplace manifests -> 0 errors
+            (root / ".antigravity-plugin" / "plugin.json").write_text(
+                json.dumps(
+                    {
+                        "name": "qa-11x",
+                        "version": "3.5.0",
+                        "logo": "assets/qa-logo.jpeg",
+                    }
+                ),
+                encoding="utf-8",
+            )
+            cursor_ok = {"version": 1, "hooks": {"sessionStart": [{"command": "node"}]}}
+            (root / "hooks" / "hooks-cursor.json").write_text(
+                json.dumps(cursor_ok),
+                encoding="utf-8",
+            )
+            (root / ".codex-plugin" / "plugin.json").write_text(
+                json.dumps({"version": "3.5.0", "skills": "./.agents/skills/"}),
+                encoding="utf-8",
+            )
+            (root / ".agents" / "plugins" / "marketplace.json").write_text(
+                json.dumps({"plugins": ["not-a-dict"]}),
+                encoding="utf-8",
+            )
+            self.assertTrue(
+                any(
+                    "marketplace.json" in e
+                    for e in verify_docs._check_claude_plugin_manifests(root)
+                )
+            )
+            (root / ".agents" / "plugins" / "marketplace.json").write_text(
+                json.dumps({"plugins": [{"name": "qa-11x", "version": "3.5.0"}]}),
+                encoding="utf-8",
+            )
+            (root / ".devin-plugin" / "plugin.json").write_text(
+                json.dumps({"version": "3.5.0", "skills": "./.agents/skills/"}),
+                encoding="utf-8",
+            )
+            (root / ".hermes-plugin" / "plugin.yaml").write_text(
+                "name: qa-11x\nversion: 3.5.0\nskills_path: .agents/skills\n",
+                encoding="utf-8",
+            )
+            self.assertEqual(verify_docs._check_claude_plugin_manifests(root), [])
+
     def test_markdown_fence_balance_detects_unclosed_fences(self) -> None:
         """Verifica detección de bloques cercados Markdown desbalanceados (anti-H29)."""
         import tempfile
