@@ -30,7 +30,7 @@ Docker Engine is a **mandatory prerequisite** (`mcp-qa-11x doctor` fails if abse
 
 ## 3. Skills Catalog in `.agents/skills/` (13 Modular Skills)
 
-1. `qa-11x-architect` (`<=12 KB` + 15 refs): 13-layer pyramid, 10 laws, 11 UAT rules, 22 STIG/ASVS 5.0 controls, 45 scanner rules, Token Economy.
+1. `qa-11x-architect` (`<=12 KB` + 16 refs): 13-layer pyramid, 10 laws, 11 UAT rules, 22 STIG/ASVS 5.0 controls, 45 scanner rules, Token Economy.
 2. `qa-11x-docker-certifier`: Ephemeral Docker QA (`>=95%` cov, SonarJS, Karate, Stryker/Mutmut).
 3. `docker-trivy-keydb-hardening`: Container hardening (Trivy HIGH/CRITICAL=0), KeyDB, non-root runtime.
 4. `graphify-ast-navigator`: Bidirectional AST Knowledge Graph & `.agents/boundaries.json`.
@@ -46,11 +46,11 @@ Docker Engine is a **mandatory prerequisite** (`mcp-qa-11x doctor` fails if abse
 
 ---
 
-## 4. Automation Scripts in `.agents/scripts/` (34 Gates & Utilities)
+## 4. Automation Scripts in `.agents/scripts/` (35 Gates & Utilities)
 
-> **Surface Inventory:** `12` scripts in `scripts/`, `34` files in `.agents/scripts/` (`33` Python total incl. `scripts/generar-manifiesto.py`), `43` files in `tests/`.
+> **Surface Inventory:** `12` scripts in `scripts/`, `35` files in `.agents/scripts/` (`34` Python total incl. `scripts/generar-manifiesto.py`), `44` files in `tests/`.
 
-`_budgets.py`, `_common.py`, `_bash_lexer.py`, `_api_parity_frameworks.py`, `_api_parity_web_frameworks.py`, `checkpoint_ctl.py`, `certify_task_completion.sh`, `bump_version_11x.py`, `sync_governance.py`, `verify_roadmap_consistency.py`, `verify_spec_conformance.py`, `verify_docs_invariants.py` (+ `_docs_invariants_{config,counts,bilingual,catalogs}.py`), `verify_alembic_orm_parity.py`, `verify_zero_orphan_vue_components.py`, `verify_no_orphan_api_endpoints.py`, `verify_json_no_duplicate_keys.py`, `inspect_blast_radius.py`, `select_tests_by_blast_radius.py`, `verify_topological_health.py`, `verify_diff_coverage.py`, `track_findings_state.py`, `generate_pr_verdict.py`, `lint_test_antipatterns.py`, `lint_workflows.py`, `lint_docs_gate.py`, `normalize_kcov_cobertura.py`, `compact_context_11x.py`, `release_readiness_gate.py`, `audit_pagespeed_insights.py`, `validate_calm_architecture.sh`.
+`_budgets.py`, `_common.py`, `_bash_lexer.py`, `_api_parity_frameworks.py`, `_api_parity_web_frameworks.py`, `checkpoint_ctl.py`, `certify_task_completion.sh`, `bump_version_11x.py`, `sync_governance.py`, `verify_roadmap_consistency.py`, `verify_spec_conformance.py`, `verify_docs_invariants.py` (+ `_docs_invariants_{config,counts,bilingual,catalogs}.py`), `verify_alembic_orm_parity.py`, `verify_zero_orphan_vue_components.py`, `verify_no_orphan_api_endpoints.py`, `verify_json_no_duplicate_keys.py`, `inspect_blast_radius.py`, `select_tests_by_blast_radius.py`, `verify_topological_health.py`, `verify_diff_coverage.py`, `track_findings_state.py`, `generate_pr_verdict.py`, `lint_test_antipatterns.py`, `lint_workflows.py`, `lint_docs_gate.py`, `normalize_kcov_cobertura.py`, `compact_context_11x.py`, `release_readiness_gate.py`, `audit_pagespeed_insights.py`, `find_test_polluter.py`, `validate_calm_architecture.sh`.
 
 ---
 

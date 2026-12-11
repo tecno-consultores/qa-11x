@@ -59,7 +59,7 @@ Use whenever the user requests a new feature, endpoint, workflow, or non-trivial
 Use **before** running `certify_11x_gate` / `certify_task_completion.sh` on any task with an active `spec_path` (or on demand to audit an existing `APPROVED` spec against its codebase).
 
 1. **Clean-Context Anti-Bias Check (`0` Docker):**
-   - When the host IDE supports read-only subagents, delegate Stage A (`Spec Compliance`) to a fresh read-only subagent (`research`, strictly **`0` `docker run` calls**).
+   - When the host IDE supports read-only subagents, delegate Stage A (`Spec Compliance`) to a fresh read-only subagent (`research`, strictly **`0` `docker run` calls**). For multi-task subagent execution, scoped re-review (`<= 2` rounds), *"Rulings, not stalls"*, and external Code Review reception, load [`references/subagent-execution-and-review.md`](references/subagent-execution-and-review.md).
    - On single-agent IDEs without subagents, execute a dedicated post-implementation read-only pass comparing each `REQ-NNN` literally against `git diff` and the cited target files.
 2. **Bidirectional Drift Detection:**
    - **Under-implementation (Omissions):** Flag missing `REQ-NNN` clauses, omitted `IF...THEN` error paths, relaxed validations, or altered defaults (`MISSING` / `PARTIAL`).

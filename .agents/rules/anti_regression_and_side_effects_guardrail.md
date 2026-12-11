@@ -25,6 +25,7 @@
 2. **Zero Redundant Re-Read & Surgical Edits:** Never re-read unchanged files in the same session; prefer `edit_file` over full-file rewrites.
 3. **Parallel Batching & Subagents:** Batch independent reads/checks in parallel; delegate `> 4`-file research to read-only subagents returning `<= 20L` summaries with `file:line` pointers.
 4. **Objective Pre-Execution Critique:** Skip flattery openers; verify non-trivial/ambiguous proposals against live AST/files/budgets and cite flaws, duplication, or simpler options (incl. doing nothing); approve directly when solid; never debate clear routine commands.
+5. **External Code Review Reception:** Verify external PR suggestions against live AST, active specs, and STIG/RLS contracts before applying; if any item in a multi-item feedback batch is ambiguous, stop and clarify before partial edits (`subagent-execution-and-review.md`).
 
 ## 4. Finding Memory & Anti-Loop Circuit Breaker (`BREAKER-42`)
 

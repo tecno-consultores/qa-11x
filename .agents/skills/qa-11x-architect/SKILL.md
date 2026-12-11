@@ -29,7 +29,7 @@ Read `.qa-11x.json` v3 (`tier: starter|standard|enterprise`; default `standard` 
 - **Security, Architecture & Certification:** `audit_security_stig_owasp` (static rules + SARIF), `certify_11x_gate` (11+1 gate + `RED->GREEN`), `validate_calm_architecture` (FINOS CALM), `evaluate_release_gate` (`GO`/`NO_GO`).
 - **Specialized:** `evaluate_agent_trajectory`, `run_llm_red_team` (Promptfoo/DeepEval), `audit_vibe_prototype` (Vibe rescue), `sync_enterprise_tms` (Jira/Zephyr/Xray/GitHub).
 
-*Fallback (No MCP):* Load `references/01..15.md`, run `make sync-governance`. Always relay `[QA-11X UPDATE]` notices verbatim.
+*Fallback (No MCP):* Load `references/01..16.md`, run `make sync-governance`. Always relay `[QA-11X UPDATE]` notices verbatim.
 
 ---
 
@@ -67,8 +67,8 @@ Read `.qa-11x.json` v3 (`tier: starter|standard|enterprise`; default `standard` 
 
 ---
 
-## 3. On-Demand Sub-Skills & References (`references/01..15.md`)
+## 3. On-Demand Sub-Skills & References (`references/01..16.md`)
 
 - **Sub-Skills (lazy-load only):** `qa-11x-devsecops-hardener` (STIG/RLS/crypto), `qa-11x-systematic-debugging` (4-phase root cause), `qa-11x-screenplay-builder` (RBAC E2E/Playwright/SSR), `qa-11x-llm-evaluator` (DeepEval/Promptfoo), `qa-11x-vibe-rescue` (prototype hardening), `tactical-patterns-11x` (CC/Outbox/idempotency), `qa-11x-reverse-specs` (zero-footprint multi-repo specs), `qa-11x-spec-driven` (forward EARS `REQ-NNN` authoring, spec-vs-code conformance & `DRAFT` backfill), `qa-11x-docker-certifier`, `docker-trivy-keydb-hardening`, `graphify-ast-navigator`, `refactoring-ui`.
-- **Core References:** [`01-core-13-layers.md`](references/01-core-13-layers.md) | [`02-security-disa-owasp-22.md`](references/02-security-disa-owasp-22.md) | [`07-mcp-agentic-security-governance.md`](references/07-mcp-agentic-security-governance.md) | [`08-postgres-rls-zero-downtime-migrations.md`](references/08-postgres-rls-zero-downtime-migrations.md) | [`09-sre-observability-chaos-triage.md`](references/09-sre-observability-chaos-triage.md) | [`10-sdd-ears-traceability.md`](references/10-sdd-ears-traceability.md).
+- **Core References:** [`01-core-13-layers.md`](references/01-core-13-layers.md) | [`02-security-disa-owasp-22.md`](references/02-security-disa-owasp-22.md) | [`07-mcp-agentic-security-governance.md`](references/07-mcp-agentic-security-governance.md) | [`08-postgres-rls-zero-downtime-migrations.md`](references/08-postgres-rls-zero-downtime-migrations.md) | [`09-sre-observability-chaos-triage.md`](references/09-sre-observability-chaos-triage.md) | [`10-sdd-ears-traceability.md`](references/10-sdd-ears-traceability.md) | [`16-harness-tools-and-worktrees.md`](references/16-harness-tools-and-worktrees.md).
 - **Stack References:** [`03-stack-python-fastapi.md`](references/03-stack-python-fastapi.md) (Python/FastAPI/Django) | [`04-stack-node-vue-react.md`](references/04-stack-node-vue-react.md) (Node/Vue/React/Next/Angular/Svelte) | [`05-stack-bash-devops.md`](references/05-stack-bash-devops.md) (Bash/BATS/kcov) | [`06-stack-php.md`](references/06-stack-php.md) (PHP/Laravel/Symfony) | [`11-stack-dotnet.md`](references/11-stack-dotnet.md) (.NET 10/11, ASP.NET/EF Core, Roslyn, Stryker.NET) | [`12-stack-java.md`](references/12-stack-java.md) (Java 21/25, Spring Boot, Maven/Gradle, JaCoCo, PITest, FindSecBugs) | [`13-stack-go.md`](references/13-stack-go.md) (Go 1.26/1.27, Gin/Echo/Chi/Fiber, `golangci-lint`, `gremlins`, `goose`/`migrate`/`sqlc`) | [`14-stack-flutter.md`](references/14-stack-flutter.md) (Flutter 3.50/Dart, Dio/GoRouter, `mutation_test`, Appium bridge) | [`15-stack-rust.md`](references/15-stack-rust.md) (Rust stable, Axum/Actix, SQLx/Diesel, `clippy`, `llvm-cov`, `cargo-mutants`).

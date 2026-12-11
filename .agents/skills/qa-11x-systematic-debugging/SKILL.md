@@ -73,6 +73,7 @@ Before writing a hypothesis, compare the broken path against working invariants 
    - `verify_topological_health.py` — detects circular dependencies and cross-layer AST violations.
    - `verify_zero_orphan_vue_components.py` — verifies every UI view/component owns an active unit test.
    - `verify_json_no_duplicate_keys.py` — catches silent shadowed i18n or config keys.
+   - For cross-test file/state pollution, load [`references/test-pollution-and-waiting.md`](references/test-pollution-and-waiting.md) and bisect inside Docker via `.agents/scripts/find_test_polluter.py` (`O(log N)` binary search, plus Condition-Based Waiting and 4-layer Defense-in-Depth).
 
 ---
 

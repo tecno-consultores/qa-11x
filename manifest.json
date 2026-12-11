@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0.0",
   "blueprint_version": "3.19.0",
-  "generated_at_utc": "2026-12-11T20:43:33Z",
+  "generated_at_utc": "2026-12-11T20:48:05Z",
   "repository": "tecno-consultores/qa-11x",
   "default_branch": "main",
   "raw_base_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main",
@@ -1599,8 +1599,8 @@
       "path": ".agents/rules/anti_regression_and_side_effects_guardrail.md",
       "target_name": ".agents/rules/anti_regression_and_side_effects_guardrail.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "09dc2b09226ea9eb6fdd9aebbb756448b5a42f7988aa21b07ea4fe427db45105",
-      "size_bytes": 3642
+      "sha256": "bbc27d68de30e4e6d60684ac573e46f04ee6c314cccffb437ebc69d065bdc3af",
+      "size_bytes": 3917
     },
     {
       "path": ".agents/rules/continuous_agent_evolution.md",
@@ -1755,6 +1755,13 @@
       "merge_strategy": "overwrite_executable",
       "sha256": "1e3999808ae6cfa3bc1631ac087c943d35e84dc250e4f8348f8abdcf2afe5876",
       "size_bytes": 16519
+    },
+    {
+      "path": ".agents/scripts/find_test_polluter.py",
+      "target_name": ".agents/scripts/find_test_polluter.py",
+      "merge_strategy": "overwrite_executable",
+      "sha256": "de1a07253a8b6ffac3b17f199ac0c4c889a4ce73ece886b1437bef0d5eed4591",
+      "size_bytes": 9121
     },
     {
       "path": ".agents/scripts/generate_pr_verdict.py",
@@ -1914,8 +1921,8 @@
       "path": ".agents/skills/qa-11x-architect/SKILL.md",
       "target_name": ".agents/skills/qa-11x-architect/SKILL.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "046d103637216870c660c0d3444bebf68f119e2e5bdafe34a69875028b0a5d5c",
-      "size_bytes": 11259
+      "sha256": "6d6b452afcabba229cdeed1dd0bc7a57f19975e5f287b8f6fc8c0dfb1f10d109",
+      "size_bytes": 11345
     },
     {
       "path": ".agents/skills/qa-11x-architect/references/01-core-13-layers.md",
@@ -2023,6 +2030,13 @@
       "size_bytes": 3264
     },
     {
+      "path": ".agents/skills/qa-11x-architect/references/16-harness-tools-and-worktrees.md",
+      "target_name": ".agents/skills/qa-11x-architect/references/16-harness-tools-and-worktrees.md",
+      "merge_strategy": "copy_or_overwrite",
+      "sha256": "7f95c3bbd2636440e151531a94ced5891125ff83a568e53e1e4102b7e264b4e4",
+      "size_bytes": 3642
+    },
+    {
       "path": ".agents/skills/qa-11x-devsecops-hardener/SKILL.md",
       "target_name": ".agents/skills/qa-11x-devsecops-hardener/SKILL.md",
       "merge_strategy": "copy_or_overwrite",
@@ -2075,8 +2089,8 @@
       "path": ".agents/skills/qa-11x-spec-driven/SKILL.md",
       "target_name": ".agents/skills/qa-11x-spec-driven/SKILL.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "f0fb1ac9778a14e7c3906e696e639d7a2b90c951449e6c0b35bb5d4addde52e1",
-      "size_bytes": 9217
+      "sha256": "8ccc0ecc1e0b4f21ad1586807425c57fed59e38cd28d2cb5ce866ff639a5021e",
+      "size_bytes": 9446
     },
     {
       "path": ".agents/skills/qa-11x-spec-driven/references/spec-template-and-matrix.md",
@@ -2086,11 +2100,25 @@
       "size_bytes": 4497
     },
     {
+      "path": ".agents/skills/qa-11x-spec-driven/references/subagent-execution-and-review.md",
+      "target_name": ".agents/skills/qa-11x-spec-driven/references/subagent-execution-and-review.md",
+      "merge_strategy": "copy_or_overwrite",
+      "sha256": "b67bcd92edcb9ef3804739fe0abbc39507f8dfa35b6c3bd74c6f30b3795d8c84",
+      "size_bytes": 4321
+    },
+    {
       "path": ".agents/skills/qa-11x-systematic-debugging/SKILL.md",
       "target_name": ".agents/skills/qa-11x-systematic-debugging/SKILL.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "705b32383e39bb255126b1e71881ab46a995b176fdfc2c178aa228da5928e312",
-      "size_bytes": 12690
+      "sha256": "d7526f8bab39d59f1b036e8f541580ddf9f6f21f3482c42c6caa20484d35b5b1",
+      "size_bytes": 12980
+    },
+    {
+      "path": ".agents/skills/qa-11x-systematic-debugging/references/test-pollution-and-waiting.md",
+      "target_name": ".agents/skills/qa-11x-systematic-debugging/references/test-pollution-and-waiting.md",
+      "merge_strategy": "copy_or_overwrite",
+      "sha256": "03db7dda26aace7ac350bc9cbfc99b4adb1f51d0c60e5f6bdd1c534db779d5c4",
+      "size_bytes": 3205
     },
     {
       "path": ".agents/skills/qa-11x-vibe-rescue/SKILL.md",
@@ -2180,8 +2208,8 @@
       "path": "AGENTS.md",
       "target_name": "AGENTS.md",
       "merge_strategy": "surgical_merge",
-      "sha256": "a3c76890d5717924116abd1ec6922d7351b59b3f40d937b6b53e8534bcbfcc52",
-      "size_bytes": 7164
+      "sha256": "4e5c75c3f993fb01cfdc39909749c45f12dbd0ec5d805560e66d4fdd01c113d9",
+      "size_bytes": 7189
     },
     {
       "path": "AI_MASTER_PROMPT.es.md",
@@ -2229,14 +2257,14 @@
       "path": "catalogs/skillsllm-manifest.json",
       "target_name": "catalogs/skillsllm-manifest.json",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "c585f1cc837e6c26ab763544d602dd27c4b353626b5f4b17261263e0e0f55f4e",
+      "sha256": "235352859b64374eaea2e0966d665ca1cc24d272dd4f15ff71ee36ee185be320",
       "size_bytes": 12976
     },
     {
       "path": "llms.txt",
       "target_name": "llms.txt",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "4eda7f6ac3f8ad9e2c06ae9b9a60a139d183f3d2cf663db2552f5652ce8eb102",
+      "sha256": "16e390c70b09bac868d09eb82421bb7a3c86ec1212ccc38788354e95894daf9e",
       "size_bytes": 22665
     },
     {

@@ -1194,6 +1194,22 @@ def test_pressure_scenarios_rationalization_tables_and_no_orphan_refs_req_004_00
     assert verify_discipline_rationalization_tables(REPO_ROOT) == []
     assert verify_no_orphan_skill_references(REPO_ROOT) == []
 
+    # REQ-006 & REQ-007: playbooks multi-subagente, mapa de harnesses y worktree guard
+    subagent_ref = (
+        REPO_ROOT
+        / ".agents/skills/qa-11x-spec-driven/references/"
+        "subagent-execution-and-review.md"
+    ).read_text(encoding="utf-8")
+    assert "Rulings, Not Stalls" in subagent_ref
+    assert "Cheapen Mechanics, Never Judgment" in subagent_ref
+    harness_ref = (
+        REPO_ROOT
+        / ".agents/skills/qa-11x-architect/references/"
+        "16-harness-tools-and-worktrees.md"
+    ).read_text(encoding="utf-8")
+    assert "manage_task" in harness_ref
+    assert "show-superproject-working-tree" in harness_ref
+
     loaded = yaml.safe_load(MATRIX_YAML_PATH.read_text(encoding="utf-8"))
     pressure_cases = [
         item
