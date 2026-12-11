@@ -21,7 +21,7 @@ spec.loader.exec_module(verify_docs)
 
 class TestVerifyDocsInvariants(unittest.TestCase):
     def test_live_repository_passes_all_invariants(self) -> None:
-        """REQ-011: Valida 45 reglas estáticas, ASVS 5.0 y presupuestos."""
+        """REQ-011 & REQ-012: Valida 45 reglas, 13 skills, 20 tools y presupuestos."""
         errors = verify_docs.validate_repository_docs(REPO_ROOT)
         self.assertEqual(errors, [])
         self.assertEqual(verify_docs.main([str(REPO_ROOT)]), 0)

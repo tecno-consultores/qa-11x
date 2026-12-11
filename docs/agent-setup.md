@@ -38,13 +38,13 @@ npx -y @sinfallas/mcp-qa-11x@latest install-skill --init-agents --lang en --agen
 
 | Agent ID (`--agents`) | Assistant / Environment | Category | Generated Bridge File | Verified Integration Scope | Auto-Detection Markers (`--agents auto`) |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `antigravity` | Google Antigravity IDE | IDE | `AGENTS.md` | Full (Bridge + Global Skills + `$HOME` Connector + `mcp-config`/`doctor`) | `.gemini`, `.idx` |
-| `claude-code` | Claude Code CLI | CLI | `CLAUDE.md` | Full (Bridge + Global Skills + `$HOME` Connector + `mcp-config`/`doctor` + Plugin + `hooks/qa-11x-hooks.json` `SubagentStart`) | `CLAUDE.md`, `.claude` |
+| `antigravity` | Google Antigravity IDE | IDE | `AGENTS.md` | Full (Bridge + Global Skills + `$HOME` Connector + `mcp-config`/`doctor` + `.antigravity-plugin/` + `package-antigravity-plugin.sh`) | `.gemini`, `.idx` |
+| `claude-code` | Claude Code CLI | CLI | `CLAUDE.md` | Full (Bridge + Global Skills + `$HOME` Connector + `mcp-config`/`doctor` + Plugin + `hooks/qa-11x-hooks.json` `SessionStart`/`SubagentStart`) | `CLAUDE.md`, `.claude` |
 | `claude-desktop` | Claude Desktop | Desktop | `AGENTS.md` | Bridge + `mcp-config`/`doctor` (multi-OS JSON) | `.mcp.json` |
-| `cursor` | Cursor IDE | IDE | `.cursor/rules/qa-11x.mdc` (`.mdc` frontmatter) | Full (Bridge + Global Skills + `mcp-config`/`doctor`) | `.cursor`, `.cursorrules` |
+| `cursor` | Cursor IDE | IDE | `.cursor/rules/qa-11x.mdc` (`.mdc` frontmatter) | Full (Bridge + Global Skills + `mcp-config`/`doctor` + `.cursor-plugin/` + `hooks/hooks-cursor.json` `sessionStart`) | `.cursor`, `.cursorrules` |
 | `windsurf` | Windsurf (Codeium) | IDE | `.windsurfrules` *(legacy; `.windsurf/rules/` also compatible)* | Full (Bridge + Global Skills + `$HOME` `global_rules.md` + `mcp-config`/`doctor`) | `.windsurfrules`, `.windsurf`, `.codeium` |
 | `copilot` | GitHub Copilot (VS Code) | IDE | `.github/copilot-instructions.md` | Bridge + Global Skills (`~/.copilot/skills`) + `mcp-config --client vscode` / `doctor` | `.github`, `.vscode` |
-| `codex` | OpenAI Codex CLI | CLI | `AGENTS.md` | Full (Bridge + Global Skills + `$HOME` Connector + TOML `mcp-config`/`doctor`) | `.codex` |
+| `codex` | OpenAI Codex CLI | CLI | `AGENTS.md` | Full (Bridge + Global Skills + `$HOME` Connector + TOML `mcp-config`/`doctor` + `.codex-plugin/` + `.agents/plugins/marketplace.json`) | `.codex` |
 | `gemini-cli` | Google Gemini CLI | CLI | `GEMINI.md` | Full (Bridge + Global Skills `~/.gemini/skills` + `$HOME` Connector + `gemini-extension.json`/`GEMINI_EXTENSION.md` + `mcp-config`/`doctor`) | `GEMINI.md`, `.gemini` |
 | `gemini-code-assist` | Gemini Code Assist | IDE | `.gemini/styleguide.md` | Bridge + shared `.gemini/` skills & IDE MCP | `.gemini` |
 | `cline` | Cline (VS Code / CLI) | IDE | `.clinerules` | Bridge + `mcp-config --client cline` / `doctor` (`cline_mcp_settings.json`) | `.clinerules`, `.cline` |
@@ -52,13 +52,13 @@ npx -y @sinfallas/mcp-qa-11x@latest install-skill --init-agents --lang en --agen
 | `aider` | Aider CLI | CLI | `.aider.conf.yml` (`read: AGENTS.md`) | Declarative YAML Bridge *(no native stdio MCP registry)* | `.aider.conf.yml`, `.aiderignore` |
 | `continue` | Continue.dev | IDE | `.continue/rules/qa-11x.md` | Bridge + YAML `mcp-config --client continue` / `doctor` (`.continue/mcpServers/qa-11x.yaml`) | `.continue`, `.continuerules` |
 | `zed` | Zed Editor AI | IDE | `.rules` | Full (Bridge + `$HOME` `~/.config/zed/AGENTS.md` + `context_servers` `mcp-config`/`doctor`) | `.zed`, `.rules` |
-| `devin` | Devin Autonomous Agent | Autonomous | `AGENTS.md` | Bridge + `mcp-config --client devin` / `doctor` (`mcp_config.json`) | `.devin` |
+| `devin` | Devin Autonomous Agent | Autonomous | `AGENTS.md` | Bridge + `.devin-plugin/` + `mcp-config --client devin` / `doctor` (`mcp_config.json`) | `.devin` |
 | `cody` | Sourcegraph Cody | IDE | `.sourcegraph/qa-11x.rule.md` | Declarative Bridge *(enterprise/IDE settings)* | `.sourcegraph` |
 | `amazon-q` | Amazon Q Developer | IDE | `.amazonq/rules/qa-11x.md` | Bridge + `mcp-config --client amazon-q` / `doctor` (`~/.aws/amazonq/mcp.json`) | `.amazonq` |
 | `jetbrains-ai` | JetBrains AI / Junie | IDE | `.junie/guidelines.md` | Bridge + `mcp-config --client jetbrains-ai` / `doctor` (`~/.junie/mcp/mcp.json` + GUI) | `.junie`, `.idea` |
 | `augment` | Augment Code | IDE | `.augment/rules/qa-11x.md` | Bridge + `mcp-config --client augment` / `doctor` (`~/.augment/settings.json`) | `.augment` |
 | `trae` | Trae IDE | IDE | `.trae/rules/qa-11x.md` | Bridge + `mcp-config --client trae` / `doctor` (`.trae/mcp.json`) | `.trae` |
-| `hermes` | Hermes Agent | Autonomous | `AGENTS.md` | Bridge + Global Skills (`~/.hermes/skills`) + `mcp-config`/`doctor` (`mcp.json` & `config.yaml`) | `.hermes` |
+| `hermes` | Hermes Agent | Autonomous | `AGENTS.md` | Bridge + Global Skills (`~/.hermes/skills`) + `.hermes-plugin/plugin.yaml` + `mcp-config`/`doctor` (`mcp.json` & `config.yaml`) | `.hermes` |
 | `opencode` | OpenCode CLI | CLI | `AGENTS.md` | Full (Bridge + Global Skills + `$HOME` Connector + official `mcp.qa-11x` `mcp-config`/`doctor`) | `opencode.json`, `.opencode` |
 | `goose` | Block Goose | CLI | `.goosehints` | Bridge + YAML `mcp-config --client goose` / `doctor` (`config.yaml` `extensions:`) | `.goosehints`, `.goose` |
 | `kilo-code` | Kilo Code | IDE | `.kilocode/rules/qa-11x.md` | Bridge + `mcp-config --client kilo-code` / `doctor` (`kilocode.kilo-code` & `kilo.jsonc`) | `.kilocode` |
