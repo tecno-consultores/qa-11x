@@ -19,7 +19,8 @@ export type CanonicalSubcommandName =
   | 'blast-radius'
   | 'mcp-config'
   | 'completion'
-  | 'uninstall';
+  | 'uninstall'
+  | 'diagnose-session';
 
 export type MetaCommandName = 'help' | 'version' | 'stdio';
 export type CatalogCommandName = CanonicalSubcommandName | MetaCommandName;
@@ -999,6 +1000,63 @@ export const CLI_COMMAND_CATALOG: readonly CliSubcommandSpec[] = [
       COMMON_JSON_FLAG,
       LANG_FLAG,
       COMMON_HELP_FLAG,
+    ],
+  },
+  {
+    name: 'diagnose-session',
+    aliases: [],
+    usageArgs: USAGE_OPTIONS,
+    summary: {
+      en: 'Audit AI session transcripts across 5 forensic dimensions with 3-tier secret/PII redaction',
+      es: 'Audita transcripciones de sesiones IA en 5 dimensiones forenses con redacción en 3 niveles',
+    },
+    flags: [
+      {
+        long: '--transcript',
+        argLabel: '<path>',
+        desc: {
+          en: 'Path to a local JSONL/JSON session transcript file to analyze',
+          es: 'Ruta a una transcripción local JSONL/JSON de sesión a analizar',
+        },
+      },
+      {
+        long: '--discover',
+        desc: {
+          en: 'Read-only discovery of local Antigravity, Claude Code, and Codex transcripts',
+          es: 'Descubrimiento solo-lectura de transcripciones locales de Antigravity, Claude Code y Codex',
+        },
+      },
+      {
+        long: '--redact',
+        argLabel: '<skeleton|evidence|full>',
+        values: ['skeleton', 'evidence', 'full'],
+        zshMeta: 'redact',
+        desc: {
+          en: 'Redaction level for exported bundles (default: skeleton)',
+          es: 'Nivel de redacción para bundles exportados (por defecto: skeleton)',
+        },
+      },
+      {
+        long: '--export-dir',
+        argLabel: '<dir>',
+        desc: {
+          en: 'Write 0600 forensic bundle (report.md, case.json, transcript.redacted.jsonl)',
+          es: 'Exporta bundle forense 0600 (report.md, case.json, transcript.redacted.jsonl)',
+        },
+      },
+      COMMON_JSON_FLAG,
+      LANG_FLAG,
+      COMMON_HELP_FLAG,
+    ],
+    examples: [
+      {
+        en: `${BIN_INVOCATION} diagnose-session --discover --json`,
+        es: `${BIN_INVOCATION} diagnose-session --discover --json`,
+      },
+      {
+        en: `${BIN_INVOCATION} diagnose-session --transcript transcript.jsonl --redact evidence --export-dir .agents/.cache/forensics`,
+        es: `${BIN_INVOCATION} diagnose-session --transcript transcript.jsonl --redact evidence --export-dir .agents/.cache/forensics`,
+      },
     ],
   },
 ];

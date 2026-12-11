@@ -190,3 +190,9 @@ Use the built-in Dual-Consumer JSON adapters (`ai-evals/golden_from_traces.py` +
 | **CrewAI** | `tasks_output[]` (`agent`, `raw`, `tool_calls`) | Stubbed `LLM`/tool functions returning deterministic `TaskOutput` JSON | Ban `allow_code_execution=True` outside isolated sandbox (`SEC-03`) |
 | **AutoGen** | `chat_history[]` (`role`, `name`, `content`, `tool_calls`) | Scripted `ConversableAgent` / mock model client with fixed turn replies | Ban `use_docker=False` in `code_execution_config` (`SEC-03`) |
 
+---
+
+## 6. Forensic Session Diagnosis (`qa-11x diagnose-session`)
+
+When diagnosing a misbehaving or costly agent session (skipped skills, Rule Zero bypasses, repeated reads, unverified claims), load [`references/session-forensics-playbook.md`](references/session-forensics-playbook.md) and run `npx -y @sinfallas/mcp-qa-11x@latest diagnose-session` (`5` deterministic `path:line` dimensions + `3`-tier `0600` redacted bundles connectable to `propose_skill_evolution_pr`).
+

@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0.0",
   "blueprint_version": "3.19.0",
-  "generated_at_utc": "2026-12-11T20:48:05Z",
+  "generated_at_utc": "2026-12-11T21:06:14Z",
   "repository": "tecno-consultores/qa-11x",
   "default_branch": "main",
   "raw_base_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main",
@@ -2061,8 +2061,15 @@
       "path": ".agents/skills/qa-11x-llm-evaluator/SKILL.md",
       "target_name": ".agents/skills/qa-11x-llm-evaluator/SKILL.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "6c0aaef8411e63a22ba9a2c4f78d7e4c42ccc18d045f99b1a4d9e52f2be0dd11",
-      "size_bytes": 11580
+      "sha256": "ba9a5efb12e079497b803e0f22026ebdc82be61290d365df4d19fdf6e4df3433",
+      "size_bytes": 12053
+    },
+    {
+      "path": ".agents/skills/qa-11x-llm-evaluator/references/session-forensics-playbook.md",
+      "target_name": ".agents/skills/qa-11x-llm-evaluator/references/session-forensics-playbook.md",
+      "merge_strategy": "copy_or_overwrite",
+      "sha256": "e895dbcaf85e04fc6dda62af8f4f839d439a60b3856da18a80b59e4368c1fa45",
+      "size_bytes": 2439
     },
     {
       "path": ".agents/skills/qa-11x-reverse-specs/SKILL.md",
@@ -2257,7 +2264,7 @@
       "path": "catalogs/skillsllm-manifest.json",
       "target_name": "catalogs/skillsllm-manifest.json",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "235352859b64374eaea2e0966d665ca1cc24d272dd4f15ff71ee36ee185be320",
+      "sha256": "679bed1be26c28794bf4bd451588b5495f8248f5c37fed2e5fb937219d3ac3c4",
       "size_bytes": 12976
     },
     {

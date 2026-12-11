@@ -106,7 +106,7 @@ describe('Wave C Audit Remediation Contracts (CLI Catalog, Hints, StructuredCont
   });
 
   it('renders bilingual root & subcommand help from CLI_COMMAND_CATALOG and blocks prototype keys', () => {
-    expect(CLI_COMMAND_CATALOG).toHaveLength(13);
+    expect(CLI_COMMAND_CATALOG).toHaveLength(14);
     expect(resolveCatalogCommand('status')).toBe('doctor');
     expect(resolveCatalogCommand('cache-clean')).toBe('upgrade');
     expect(resolveCatalogCommand('install')).toBe('install-skill');

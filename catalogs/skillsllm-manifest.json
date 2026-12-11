@@ -180,8 +180,8 @@
       "name": "qa-11x-llm-evaluator",
       "path": ".agents/skills/qa-11x-llm-evaluator/SKILL.md",
       "upstream_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/.agents/skills/qa-11x-llm-evaluator/SKILL.md",
-      "size_bytes": 11580,
-      "sha256": "6c0aaef8411e63a22ba9a2c4f78d7e4c42ccc18d045f99b1a4d9e52f2be0dd11",
+      "size_bytes": 12053,
+      "sha256": "ba9a5efb12e079497b803e0f22026ebdc82be61290d365df4d19fdf6e4df3433",
       "description": "LLM, RAG, multimodal, voice, and agent trajectory evaluation sub-skill for Standard 11X. Use whenever testing prompts, structured outputs, retrieval pipelines, MCP tool-calling agents, or OWASP LLM Top 10 red-teaming suites."
     },
     {

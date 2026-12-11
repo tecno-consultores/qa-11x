@@ -121,7 +121,7 @@ describe('ideConfigPaths & CLI help loaders', () => {
     expect(winCandidates.some((candidate) => candidate.includes('AppData'))).toBe(true);
   });
 
-  it('loads help text for all 15 CLI help-loader keys and returns null for unknown tokens', async () => {
+  it('loads help text for all 16 CLI help-loader keys and returns null for unknown tokens', async () => {
     const tokens = [
       'quickstart',
       'install-skill',
@@ -136,6 +136,7 @@ describe('ideConfigPaths & CLI help loaders', () => {
       'mcp-config',
       'completion',
       'uninstall',
+      'diagnose-session',
       'help',
       'version',
     ];

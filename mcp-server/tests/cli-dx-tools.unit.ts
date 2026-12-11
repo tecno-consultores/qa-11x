@@ -741,6 +741,7 @@ describe('DX CLI Subcommands: blast-radius, mcp-config & completion (QA-11X)', (
         'mcp-config',
         'completion',
         'uninstall',
+        'diagnose-session',
         'init-agents-md',
         'version',
         'help',
