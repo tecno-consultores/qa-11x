@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+### Added
+* **Ecosystem Wave Coordination Control Tower (`docs/ecosystem-waves.md`, `docs/ecosystem-waves.es.md`, `ROADMAP.{md,es.md}`):** Added a single bilingual coordination tracker indexing the acyclic 12-step execution queue (`Wave 1 → Wave 2 → Wave 3`), cross-repo dependencies, wave exit gates, and shared contract freeze registry (`R1–R6`) across all `9` QA-11X repositories while keeping individual repository roadmaps autonomous and honoring `QA-GIT-GATE-01`.
+
 ## [3.20.1] - 2026-12-13
 
 ### Fixed

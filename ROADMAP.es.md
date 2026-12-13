@@ -4,7 +4,8 @@
 
 **Proyecto:** qa-11x (`tecno-consultores/qa-11x`)  
 **Arquitectura Objetivo:** Distribución Zero-Clone en Node.js (`npx -y @sinfallas/mcp-qa-11x@latest`) + Skills Cognitivas Modulares (`13` skills) + Hidratación Bajo Demanda desde GitHub con Verificación SHA-256 (`manifest.json`)  
-**Modelo Ejecutor Objetivo:** Modelo de Razonamiento Actual (Gemini / Claude / Antigravity)
+**Modelo Ejecutor Objetivo:** Modelo de Razonamiento Actual (Gemini / Claude / Antigravity)  
+**Torre de Control del Ecosistema:** [docs/ecosystem-waves.es.md](docs/ecosystem-waves.es.md) (orden de 12 pasos por olas y estado de congelación de contratos en los `9` repos)
 
 > **POLÍTICA DE HOJA DE RUTA VIVA (Patrón A):**
 > 1. Este archivo registra **únicamente hitos activos (`🚧 En Progreso`) y planificados (`⏳ Pendiente`)** para que agentes IA y mantenedores vean siempre las prioridades vigentes sin ruido histórico de tokens.

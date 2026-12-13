@@ -4,7 +4,8 @@
 
 **Project:** qa-11x (`tecno-consultores/qa-11x`)  
 **Target Architecture:** Zero-Clone Distribution in Node.js (`npx -y @sinfallas/mcp-qa-11x@latest`) + Modular Cognitive Skills (`13` skills) + On-Demand Hydration from GitHub with SHA-256 Verification (`manifest.json`)  
-**Target Executor Model:** Frontier Coding Model (Gemini / Claude / Antigravity)
+**Target Executor Model:** Frontier Coding Model (Gemini / Claude / Antigravity)  
+**Ecosystem Control Tower:** [docs/ecosystem-waves.md](docs/ecosystem-waves.md) (12-step wave order & contract freeze tracker across all `9` repos)
 
 > **LIVING ROADMAP POLICY (Pattern A):**
 > 1. This file tracks **only active (`🚧 In Progress`) and planned (`⏳ Pending`) milestones** so AI agents and maintainers always see current priorities without historical token bloat.

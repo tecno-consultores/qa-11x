@@ -8,6 +8,9 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 
 ## [Unreleased]
 
+### Añadido
+* **Torre de Control de Coordinación por Olas del Ecosistema (`docs/ecosystem-waves.md`, `docs/ecosystem-waves.es.md`, `ROADMAP.{md,es.md}`):** Añadido un tablero bilingüe ligero que centraliza la cola acíclica de 12 pasos (`Ola 1 → Ola 2 → Ola 3`), dependencias cross-repo, compuertas de salida por ola y el registro de congelación de contratos compartidos (`R1–R6`) para los `9` repositorios QA-11X, manteniendo los roadmaps individuales autónomos y respetando `QA-GIT-GATE-01`.
+
 ## [3.20.1] - 2026-12-13
 
 ### Corregido
