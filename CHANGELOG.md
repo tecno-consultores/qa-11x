@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+## [3.20.1] - 2026-12-13
+
 ### Fixed
 * **Docker Hub Multi-Arch Digest Rotation & Hardened `pnpm`-Only Node Image Parity (`sinfallas/*`, `Makefile`, `.agents/scripts/`, `scripts/{probar-mcp-example,publicar-mcp}.sh`, `mcp-server/example/verify-v2.sh`, `.github/{workflows,actions}/`, `*/docker-compose.qa.yml`, `mcp-server/src/utils/stackRegistry.ts`, `instalar-hooks.sh`, `lefthook.yml`, bilingual docs & tests):**
   * Rotated all `13` retired/stale multi-arch `sinfallas/*` OCI digests (`base-node-ionic:26@sha256:3349056a...`, `base-python-uv:3.15@sha256:af07117b...`, `base-mobile-appium:26@sha256:f1ec0210...`, `base-bash-qa@sha256:9aa9aff3...`, `basephpcomposer:8.5@sha256:c883571a...`, `karatelabs:2.1.4@sha256:8b224c40...`, `base-dotnet:{10,11}`, `base-java:{21,25}`, `base-go:{1.26,1.27}`, `base-rust:stable`) to their live published Docker Hub `linux/amd64` + `linux/arm64` digests, resolving the `404 not found` CI failure in `make validate-calm` (`sinfallas/base-node-ionic:26`) and preventing cold-runner pull failures across all 15 stacks while keeping `sinfallas/base-bash-qa:latest` in operational scripts/hooks/`Makefile`.

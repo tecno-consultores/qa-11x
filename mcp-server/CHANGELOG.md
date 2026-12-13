@@ -8,8 +8,11 @@ All notable changes to the `@sinfallas/mcp-qa-11x` npm package and MCP server ar
 
 ## [Unreleased]
 
+## [3.20.1] - 2026-12-13
+
 ### Fixed
 - **Pinned Base Docker Image Digest Refresh (`src/utils/stackRegistry.ts`, `docker-compose.qa.yml`, `example/docker-compose.qa.yml`, `tests/`):** Updated all `13` retired/stale multi-arch `sinfallas/*` OCI digests (`base-node-ionic:26`, `base-python-uv:3.15`, `base-mobile-appium:26`, `base-bash-qa`, `basephpcomposer:8.5`, `karatelabs:2.1.4`, `base-dotnet:{10,11}`, `base-java:{21,25}`, `base-go:{1.26,1.27}`, `base-rust:stable`) to their live Docker Hub `linux/amd64` + `linux/arm64` digests so cold CI runners and clean consumer machines never hit `404 not found`.
+- **Hardened `pnpm`-Only Clean-Room & Dynamic OpenTelemetry ABI Parity (`example/verify-v2.sh`, `example/{Makefile,docker-compose.qa.yml,backend/pyproject.toml}`):** Migrated `verify-v2.sh` tarball verification to `pnpm pack` with `pnpm_config_manage_package_manager_versions=false` for the hardened `sinfallas/base-node-ionic:26` image (`pnpm 12.28.0`) and replaced the hardcoded `opentelemetry-api<1.46` cap with dynamic ABI locking (`opentelemetry-api==<system-version>`) for `sinfallas/base-python-uv:3.15` (`1.46.1+`).
 
 ## [3.20.0] - 2026-12-13
 

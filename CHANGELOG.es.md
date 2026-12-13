@@ -8,6 +8,8 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 
 ## [Unreleased]
 
+## [3.20.1] - 2026-12-13
+
 ### Corregido
 * **Rotación de Digests Multi-Arch en Docker Hub y Paridad `pnpm`-Only en Imagen Node Endurecida (`sinfallas/*`, `Makefile`, `.agents/scripts/`, `scripts/{probar-mcp-example,publicar-mcp}.sh`, `mcp-server/example/verify-v2.sh`, `.github/{workflows,actions}/`, `*/docker-compose.qa.yml`, `mcp-server/src/utils/stackRegistry.ts`, `instalar-hooks.sh`, `lefthook.yml`, documentación bilingüe y pruebas):**
   * Rotados los `13` digests OCI multi-arch retirados/desactualizados de `sinfallas/*` (`base-node-ionic:26@sha256:3349056a...`, `base-python-uv:3.15@sha256:af07117b...`, `base-mobile-appium:26@sha256:f1ec0210...`, `base-bash-qa@sha256:9aa9aff3...`, `basephpcomposer:8.5@sha256:c883571a...`, `karatelabs:2.1.4@sha256:8b224c40...`, `base-dotnet:{10,11}`, `base-java:{21,25}`, `base-go:{1.26,1.27}`, `base-rust:stable`) hacia los digests `linux/amd64` + `linux/arm64` publicados actualmente en Docker Hub, resolviendo el error `404 not found` en CI durante `make validate-calm` (`sinfallas/base-node-ionic:26`) y previniendo fallos de descarga en runners fríos en los 15 stacks, manteniendo `sinfallas/base-bash-qa:latest` en scripts operativos/hooks/`Makefile`.
