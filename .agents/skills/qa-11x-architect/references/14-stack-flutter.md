@@ -2,7 +2,7 @@
 
 > **OUTPUT LANGUAGE & DYNAMIC MIRRORING:** Respond in **user's prompt language** (unless `AGENTS.md` fixes it); docs/commits match `README.md`/`CHANGELOG.md` (Spec 19; `.agents/**` English).
 > **Pinned Base Image:** `sinfallas/base-flutter:3.50@sha256:5372025650d3328ecc34e8fe6390244411fe30c63e5db8a681513ebff90e7785`
-> **Mobile E2E Bridge:** `sinfallas/base-mobile-appium:26@sha256:0b2e17d0cd62ffcbc778172562469ef033726c2706ac43d27a8bf461f061b444`
+> **Mobile E2E Bridge:** `sinfallas/base-mobile-appium:26@sha256:f1ec0210c73ce52feac9c9f86efdcf24f1ff148ebdd5e0dd9e7867ad87469adc`
 
 ## 1. Rule Zero Toolchain & Lockfile Policy
 - Run non-root (`-u "$(id -u):$(id -g)"`, `HOME=/tmp`, `PUB_CACHE=/pub-cache`, `--cap-drop=ALL`, `--read-only`, `--tmpfs /tmp:rw,exec,nosuid,nodev`).

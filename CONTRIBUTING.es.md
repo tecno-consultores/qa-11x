@@ -18,7 +18,7 @@ Para mantener la consistencia y la eficacia de estos blueprints, toda contribuci
    * `sinfallas/base-mobile-appium` (`26` y `latest`) para Móvil Nativo e Híbrido W3C Bridge (`mobile-appium/`: Node.js 26, `pnpm`, OpenJDK 21, Android SDK/ADB, Appium 3, `uiautomator2`, `xcuitest`, WebdriverIO v9).
    * `sinfallas/basephpcomposer` (`8.2`, `8.3`, `8.4`, `8.5` y `latest`) para PHP (Laravel/Symfony).
    * `sinfallas/base-dotnet` (`10`, `11`), `sinfallas/base-java` (`21`, `25`), `sinfallas/base-go` (`1.26`, `1.27`), `sinfallas/base-flutter` (`3.50`) y `sinfallas/base-rust` (`stable`) para ecosistemas políglotas Ola 3.
-   * `sinfallas/base-bash-qa` (fijada por digest `@sha256:a8f15e0f...`) para Bash/DevOps.
+   * `sinfallas/base-bash-qa` (fijada por digest `@sha256:9aa9aff3...`) para Bash/DevOps.
    * `sinfallas/karatelabs:2.1.4` para contratos BDD/Caja Negra.
    * `sinfallas/remote-graphify` (fijada por digest `@sha256:25519c83...`) para Optimización de Contexto IA (análisis AST CLI-first).
    * *Nota: Se permite el uso de imágenes oficiales consolidadas exclusivamente para Sidecars periféricos (ej. `prom/prometheus:v2.55.1`, `zaproxy/zap-stable:2.15.0`, `postgres:17-alpine`, `eqalpha/keydb@sha256:6537505c42355ca1f571276bddf83f5b750f760f07b2a185a676481791e388ac` (`v6.3.4` multi-arch), `mcr.microsoft.com/playwright:v1.65.2-noble`).*

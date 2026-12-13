@@ -26,11 +26,14 @@ HOME_DIR="${WORK_DIR}/home"
 mkdir -p "${PKG_APP_DIR}" "${PROJ_DIR}" "${HOME_DIR}"
 
 export HOME="${HOME_DIR}"
-export npm_config_cache="${WORK_DIR}/npm-cache"
+export PNPM_HOME="${WORK_DIR}/pnpm"
+export pnpm_config_store_dir="${WORK_DIR}/pnpm-store"
+export pnpm_config_manage_package_manager_versions=false
 export QA11X_WORKSPACE_ROOTS="${WORK_DIR}"
 
-TARBALL_NAME="$(npm pack --silent --pack-destination "${WORK_DIR}" | tail -n 1)"
-TARBALL_PATH="${WORK_DIR}/${TARBALL_NAME}"
+pnpm pack --silent --pack-destination "${WORK_DIR}" >/dev/null
+TARBALL_PATH="$(find "${WORK_DIR}" -maxdepth 1 -type f -name '*.tgz' | head -n 1)"
+TARBALL_NAME="$(basename "${TARBALL_PATH}")"
 
 TAR_CONTENTS="$(tar -tzf "${TARBALL_PATH}")"
 for expected_entry in \

@@ -144,7 +144,7 @@ Scope: **15 hydratable stacks** (`python`, `fastapi`, `node-backend`, `vue3`, `r
   ```
 
 ### 🐧 Bash / DevOps Scripts
-* **Base Image:** `sinfallas/base-bash-qa` (digest-pinned `@sha256:a8f15e0f...`)
+* **Base Image:** `sinfallas/base-bash-qa` (digest-pinned `@sha256:9aa9aff3...`)
 * **Validation Commands:**
   ```bash
   cd bash-scripts

@@ -9,7 +9,7 @@ Enterprise QA-11X blueprint for **Flutter 3.50 / Dart** multi-platform apps (`Di
 ## Pinned Official Docker Images
 
 - **Flutter/Dart QA Runner:** `sinfallas/base-flutter:3.50@sha256:5372025650d3328ecc34e8fe6390244411fe30c63e5db8a681513ebff90e7785`
-- **Mobile E2E Bridge (`e2e` profile, pre-baked Appium 3 `uiautomator2` / `xcuitest`):** `sinfallas/base-mobile-appium:26@sha256:0b2e17d0cd62ffcbc778172562469ef033726c2706ac43d27a8bf461f061b444`
+- **Mobile E2E Bridge (`e2e` profile, pre-baked Appium 3 `uiautomator2` / `xcuitest`):** `sinfallas/base-mobile-appium:26@sha256:f1ec0210c73ce52feac9c9f86efdcf24f1ff148ebdd5e0dd9e7867ad87469adc`
 - **AST Graph Extraction:** `sinfallas/remote-graphify@sha256:25519c837d7a772de97928565ea9765ad3b87230a7c2d5160dc3f87e6065692c`
 
 ## Included Templates

@@ -3,7 +3,7 @@
 
 services:
   nuget-cache-init:
-    image: sinfallas/base-dotnet:11@sha256:d0dfabee0436166f59b17a5027135cc5be388ca75e925c9e7c0d80a16a9a5043
+    image: sinfallas/base-dotnet:11@sha256:bd71d80f1e62c81a0044a17d8749a69438b06341fd63ed8c6cea5f2e5f18f26a
     pull_policy: if_not_present
     mem_limit: 256m
     restart: "no"
@@ -94,7 +94,7 @@ services:
       retries: 10
 
   qa-dotnet:
-    image: sinfallas/base-dotnet:11@sha256:d0dfabee0436166f59b17a5027135cc5be388ca75e925c9e7c0d80a16a9a5043
+    image: sinfallas/base-dotnet:11@sha256:bd71d80f1e62c81a0044a17d8749a69438b06341fd63ed8c6cea5f2e5f18f26a
     hostname: dotnet_qa
     pull_policy: if_not_present
     mem_limit: 3g
@@ -129,7 +129,7 @@ services:
     command: bash -c "echo 'Contenedor QA .NET 11 listo para Roslyn, xUnit, Coverlet, EF Core y Stryker.NET'; sleep infinity"
 
   api:
-    image: sinfallas/base-dotnet:11@sha256:d0dfabee0436166f59b17a5027135cc5be388ca75e925c9e7c0d80a16a9a5043
+    image: sinfallas/base-dotnet:11@sha256:bd71d80f1e62c81a0044a17d8749a69438b06341fd63ed8c6cea5f2e5f18f26a
     hostname: dotnet_api
     pull_policy: if_not_present
     mem_limit: 2g
@@ -176,7 +176,7 @@ services:
     command: bash -c 'if [ "$${QA_OFFLINE:-0}" = "1" ] || [ "$${QA_OFFLINE:-0}" = "true" ]; then exec dotnet run --no-restore --no-launch-profile --urls http://0.0.0.0:8080; else exec dotnet run --no-launch-profile --urls http://0.0.0.0:8080; fi'
 
   karatelabs:
-    image: sinfallas/karatelabs:2.1.4@sha256:f6e88a5936594eb2f64528b177f25a34f55ca21e8b3dac1a7c1d015d7c620465
+    image: sinfallas/karatelabs:2.1.4@sha256:8b224c40e73342ace55800c91f50a5d325342911997ea99dbf8587bbc2d4bf9a
     hostname: dotnet_karate
     pull_policy: if_not_present
     mem_limit: 2g

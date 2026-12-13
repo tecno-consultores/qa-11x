@@ -1,7 +1,7 @@
 # Stack Reference 11 — C# / .NET 10–11 (ASP.NET Core & EF Core)
 
 > **OUTPUT LANGUAGE & DYNAMIC MIRRORING:** Respond in **user's prompt language** (unless `AGENTS.md` fixes it); docs/commits match `README.md`/`CHANGELOG.md` (Spec 19; `.agents/**` English).
-> **Pinned Base Image:** `sinfallas/base-dotnet:11@sha256:d0dfabee0436166f59b17a5027135cc5be388ca75e925c9e7c0d80a16a9a5043` (`.NET 10 LTS`: `sinfallas/base-dotnet:10@sha256:eeff2e67547e1788d406dcbf0d71014f487a37e3c2485ae0d664567ef4c91901`)
+> **Pinned Base Image:** `sinfallas/base-dotnet:11@sha256:bd71d80f1e62c81a0044a17d8749a69438b06341fd63ed8c6cea5f2e5f18f26a` (`.NET 10 LTS`: `sinfallas/base-dotnet:10@sha256:8710b22e66e5e903ae16c02edcd143fa9c530fe4b3af2b31fb69fd4f7ee50a22`)
 
 ## 1. Rule Zero Toolchain & Offline Lockfile Policy
 - Always run non-root (`-u "$(id -u):$(id -g)"`, `HOME=/tmp`, `DOTNET_CLI_HOME=/tmp`, `NUGET_PACKAGES=/nuget/packages`, `--cap-drop=ALL`, `--read-only`, `--tmpfs /tmp:rw,exec,nosuid,nodev`).

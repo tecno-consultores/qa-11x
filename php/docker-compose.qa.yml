@@ -4,7 +4,7 @@
 
 services:
   composer-cache-init:
-    image: ${PHP_IMAGE:-sinfallas/basephpcomposer:8.5@sha256:bda4ae43b0cf51369a0cb580e37f588eb24a4946bc1a629b3a3b2484809329ec}
+    image: ${PHP_IMAGE:-sinfallas/basephpcomposer:8.5@sha256:c883571ab1ce22a28a63af9f024a39c7d20939df7eb2db8bdb8b71d2965fbe57}
     pull_policy: if_not_present
     mem_limit: 256m
     restart: "no"
@@ -102,7 +102,7 @@ services:
       retries: 10
 
   qa-php:
-    image: ${PHP_IMAGE:-sinfallas/basephpcomposer:8.5@sha256:bda4ae43b0cf51369a0cb580e37f588eb24a4946bc1a629b3a3b2484809329ec}
+    image: ${PHP_IMAGE:-sinfallas/basephpcomposer:8.5@sha256:c883571ab1ce22a28a63af9f024a39c7d20939df7eb2db8bdb8b71d2965fbe57}
     pull_policy: if_not_present
     mem_limit: 2g
     restart: "no"
@@ -134,7 +134,7 @@ services:
     command: sh -c "echo 'Contenedor QA PHP listo (Rule Zero, aislado sin DB/KeyDB). Usa docker compose run --rm -T qa-php [comando]'; sleep infinity"
 
   php-api:
-    image: ${PHP_IMAGE:-sinfallas/basephpcomposer:8.5@sha256:bda4ae43b0cf51369a0cb580e37f588eb24a4946bc1a629b3a3b2484809329ec}
+    image: ${PHP_IMAGE:-sinfallas/basephpcomposer:8.5@sha256:c883571ab1ce22a28a63af9f024a39c7d20939df7eb2db8bdb8b71d2965fbe57}
     hostname: php_qa_api
     pull_policy: if_not_present
     mem_limit: 2g
@@ -182,7 +182,7 @@ services:
     command: sh -c 'if [ ! -f vendor/autoload.php ]; then if [ "$${QA_OFFLINE:-0}" = "1" ] || [ "$${QA_OFFLINE:-0}" = "true" ]; then echo "❌ [QA_OFFLINE] Falta vendor/autoload.php en modo offline." >&2; exit 1; fi; php -d allow_url_fopen=1 "$$(command -v composer)" install --no-interaction --prefer-dist --no-progress -q; fi && if [ -d public ]; then exec php -d expose_php=0 -d pcov.enabled=0 -S 0.0.0.0:8000 -t public; else exec php -d expose_php=0 -d pcov.enabled=0 -S 0.0.0.0:8000; fi'
 
   karatelabs:
-    image: sinfallas/karatelabs:2.1.4@sha256:f6e88a5936594eb2f64528b177f25a34f55ca21e8b3dac1a7c1d015d7c620465
+    image: sinfallas/karatelabs:2.1.4@sha256:8b224c40e73342ace55800c91f50a5d325342911997ea99dbf8587bbc2d4bf9a
     pull_policy: if_not_present
     mem_limit: 2g
     restart: "no"

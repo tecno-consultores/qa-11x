@@ -31,37 +31,37 @@ export type CoverageReportFormat = 'cobertura' | 'lcov' | 'jacoco' | 'go-coverpr
 
 export const PINNED_BASE_IMAGES = {
   pythonUv:
-    'sinfallas/base-python-uv:3.15@sha256:74c174a5e7f7eaa76a37f76e299ef0262e072e2c892b15fd4b4273c6f7a6175d',
+    'sinfallas/base-python-uv:3.15@sha256:af07117bff4fe45e86f38e474ad16b45c8fd7e20b07952d1ec6d9d8a85b78653',
   pythonPoetry:
     'sinfallas/base-python-poetry:3.15@sha256:322b2cfad64ac8ce3f71cd8287f83f8fdc5f531b9bc7d2593e7e7a62181dd504',
   nodeIonic:
-    'sinfallas/base-node-ionic:26@sha256:4d5e0875682fc64f5063940093a24c422968662fe79a4555fb42fd4ecf1686a4',
+    'sinfallas/base-node-ionic:26@sha256:3349056a95914ff0d8ea2373ef21f9519d2350c5fbf14cbc99b5b87b1904ccf9',
   phpComposer:
-    'sinfallas/basephpcomposer:8.5@sha256:bda4ae43b0cf51369a0cb580e37f588eb24a4946bc1a629b3a3b2484809329ec',
+    'sinfallas/basephpcomposer:8.5@sha256:c883571ab1ce22a28a63af9f024a39c7d20939df7eb2db8bdb8b71d2965fbe57',
   bashQa:
-    'sinfallas/base-bash-qa@sha256:a8f15e0f0dd31ed0184f6ba9e7d7a096c27b6e1c5a19cac35c277a50145dab8e',
+    'sinfallas/base-bash-qa@sha256:9aa9aff39303b33268917378585f1706cfec079a02aaabc6bf29c8df2cd5059d',
   karateLabs:
-    'sinfallas/karatelabs:2.1.4@sha256:f6e88a5936594eb2f64528b177f25a34f55ca21e8b3dac1a7c1d015d7c620465',
+    'sinfallas/karatelabs:2.1.4@sha256:8b224c40e73342ace55800c91f50a5d325342911997ea99dbf8587bbc2d4bf9a',
   remoteGraphify:
     'sinfallas/remote-graphify@sha256:25519c837d7a772de97928565ea9765ad3b87230a7c2d5160dc3f87e6065692c',
   mobileAppium:
-    'sinfallas/base-mobile-appium:26@sha256:0b2e17d0cd62ffcbc778172562469ef033726c2706ac43d27a8bf461f061b444',
+    'sinfallas/base-mobile-appium:26@sha256:f1ec0210c73ce52feac9c9f86efdcf24f1ff148ebdd5e0dd9e7867ad87469adc',
   dotnet:
-    'sinfallas/base-dotnet:11@sha256:d0dfabee0436166f59b17a5027135cc5be388ca75e925c9e7c0d80a16a9a5043',
+    'sinfallas/base-dotnet:11@sha256:bd71d80f1e62c81a0044a17d8749a69438b06341fd63ed8c6cea5f2e5f18f26a',
   dotnetLts:
-    'sinfallas/base-dotnet:10@sha256:eeff2e67547e1788d406dcbf0d71014f487a37e3c2485ae0d664567ef4c91901',
+    'sinfallas/base-dotnet:10@sha256:8710b22e66e5e903ae16c02edcd143fa9c530fe4b3af2b31fb69fd4f7ee50a22',
   java:
-    'sinfallas/base-java:25@sha256:f142ea1f89f41b8d2cdae9d1d42bea4b57234a6929d8d8a6d86b47ea3de10edd',
+    'sinfallas/base-java:25@sha256:c61892c772a97cfd2bcb9e3ff4ab627167ae870f76bf1d0db0122fa21a16b25a',
   javaLts:
-    'sinfallas/base-java:21@sha256:0c7d648dab97c5fc9feaf53a472dca33e5f626dc6e53fd05d55d0422b525d1ed',
+    'sinfallas/base-java:21@sha256:c706b94e2ea4737aa6b355c223dcfc92b49209ca18b851f18058402645d7a033',
   go:
-    'sinfallas/base-go:1.27@sha256:73927141b6bcf25b6cc6c40de9c91e036a9870dd578af42951f229446664b84b',
+    'sinfallas/base-go:1.27@sha256:4cbfd914470942150c9d56413f95aab474273f674e97421da8be39f97e21ca94',
   goPrev:
-    'sinfallas/base-go:1.26@sha256:69ce8c8ef11deaf60c7690171920781fe24cb2527d286d8574e75415eb966fbd',
+    'sinfallas/base-go:1.26@sha256:5ab38763ff17a7b2377f67b081c05d89d0eee8372146d2de62bf0c2d77d805c8',
   flutter:
     'sinfallas/base-flutter:3.50@sha256:5372025650d3328ecc34e8fe6390244411fe30c63e5db8a681513ebff90e7785',
   rust:
-    'sinfallas/base-rust:stable@sha256:f7ff83096f4243743a3844ec387122d73e5a1e60e155d0aa36df0780c2e3d68b',
+    'sinfallas/base-rust:stable@sha256:fae4cb147fb81f50b771a59489153ca40ed5fd9c389ab44a51c70e100a1389a9',
 } as const;
 
 export interface StackRegistryEntry {

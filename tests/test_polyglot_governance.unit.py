@@ -567,7 +567,8 @@ class TestPolyglotDiffCoverage(unittest.TestCase):
             doc_txt = (repo_root / doc_name).read_text(encoding="utf-8")
             self.assertNotIn("ddc1e977", doc_txt)
             self.assertNotIn("4723361a", doc_txt)
-            self.assertIn("@sha256:a8f15e0f...", doc_txt)
+            self.assertNotIn("a8f15e0f", doc_txt)
+            self.assertIn("@sha256:9aa9aff3...", doc_txt)
 
     def test_rust_cfg_test_scanner_fail_closed_and_hardening_edge_cases(self) -> None:
         # Unclosed #[cfg(test)] fails closed (never hides following production code)

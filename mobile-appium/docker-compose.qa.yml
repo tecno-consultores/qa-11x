@@ -4,7 +4,7 @@
 
 services:
   pnpm-store-init:
-    image: sinfallas/base-mobile-appium:26@sha256:0b2e17d0cd62ffcbc778172562469ef033726c2706ac43d27a8bf461f061b444
+    image: sinfallas/base-mobile-appium:26@sha256:f1ec0210c73ce52feac9c9f86efdcf24f1ff148ebdd5e0dd9e7867ad87469adc
     pull_policy: if_not_present
     mem_limit: 256m
     restart: "no"
@@ -25,7 +25,7 @@ services:
     command: ["sh", "-c", "chmod -R a+rwX /pnpm && mkdir -p /pnpm/store && chmod -R a+rwX /pnpm"]
 
   qa-mobile:
-    image: sinfallas/base-mobile-appium:26@sha256:0b2e17d0cd62ffcbc778172562469ef033726c2706ac43d27a8bf461f061b444
+    image: sinfallas/base-mobile-appium:26@sha256:f1ec0210c73ce52feac9c9f86efdcf24f1ff148ebdd5e0dd9e7867ad87469adc
     hostname: mobile_qa_runner
     pull_policy: if_not_present
     mem_limit: 4g
@@ -64,7 +64,7 @@ services:
     command: bash -c "echo 'Contenedor QA Mobile Appium 26 listo (Rule Zero, UID no-root). Usa docker compose -f docker-compose.qa.yml run --rm -T qa-mobile [comando]'; sleep infinity"
 
   appium-bridge:
-    image: sinfallas/base-mobile-appium:26@sha256:0b2e17d0cd62ffcbc778172562469ef033726c2706ac43d27a8bf461f061b444
+    image: sinfallas/base-mobile-appium:26@sha256:f1ec0210c73ce52feac9c9f86efdcf24f1ff148ebdd5e0dd9e7867ad87469adc
     hostname: mobile_appium_bridge
     pull_policy: if_not_present
     mem_limit: 4g

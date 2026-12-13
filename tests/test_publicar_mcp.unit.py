@@ -175,7 +175,7 @@ class TestPublicarMcp(unittest.TestCase):
         self.assertIn("VERIFY_DELAY=5", content)
         self.assertIn("Verificando propagación en el CDN", content)
         self.assertIn("Esperando propagación asíncrona del CDN", content)
-        self.assertIn("npm publish concluyó con éxito", content)
+        self.assertIn("pnpm publish concluyó con éxito", content)
         self.assertIn("ensure_fresh_dist_before_pack", content)
         self.assertIn("./example/verify-v2.sh", content)
         self.assertIn("-e NPM_TOKEN", content)
@@ -207,19 +207,20 @@ class TestPublicarMcp(unittest.TestCase):
             )
             self.assertEqual(res.returncode, 1)
             self.assertIn("dist/index.js ausente o desactualizado", res.stderr)
-            self.assertNotIn("npm pack --dry-run", log_file.read_text(encoding="utf-8"))
+            self.assertNotIn(
+                "pnpm pack --dry-run", log_file.read_text(encoding="utf-8")
+            )
 
     def test_prepack_rebuilds_stale_dist_and_completes_dry_run(self) -> None:
         """Detecta dist/index.js obsoleto, recompila en Docker y completa dry-run."""
         docker_rebuild_stub = (
             "#!/usr/bin/env bash\n"
             'printf "%s\\n" "$*" >> "${DOCKER_LOG_FILE}"\n'
-            'if [[ "$*" == *"npm pack --dry-run"* ]]; then\n'
-            '  echo "npm notice package size: 42.0 kB"\n'
-            '  echo "npm notice total files: 12"\n'
+            'if [[ "$*" == *"pnpm pack --dry-run"* ]]; then\n'
+            '  echo "sinfallas-mcp-qa-11x-3.1.0.tgz"\n'
             "  exit 0\n"
             "fi\n"
-            'if [[ "$*" == *"npm view"* ]]; then\n'
+            'if [[ "$*" == *"pnpm view"* ]]; then\n'
             "  exit 1\n"
             "fi\n"
             'if [[ "$*" == *"pnpm --silent run build"* ]]; then\n'
@@ -265,29 +266,34 @@ class TestPublicarMcp(unittest.TestCase):
             self.assertEqual(build_count_file.read_text(encoding="utf-8"), "2")
             docker_log = log_file.read_text(encoding="utf-8")
             self.assertIn("pnpm --silent run build", docker_log)
-            self.assertIn("npm pack --dry-run", docker_log)
+            self.assertIn("pnpm pack --dry-run", docker_log)
             self.assertIn("bash ./example/verify-v2.sh", docker_log)
             self.assertIn("--registry=https://registry.npmjs.org/", docker_log)
 
     def test_live_publish_passes_token_by_env_not_argv_and_custom_registry(
         self,
     ) -> None:
-        """Verifica -e NPM_TOKEN sin secreto en argv, npm args y .npmrc aislado."""
+        """Verifica -e NPM_TOKEN sin secreto en argv, pnpm args y .npmrc aislado."""
         docker_live_stub = (
             "#!/usr/bin/env bash\n"
             'printf "%s\\n" "$*" >> "${DOCKER_LOG_FILE}"\n'
-            'if [[ "$*" == *"npm publish"* ]]; then\n'
+            'if [[ "$*" == *"pnpm publish"* ]]; then\n'
             '  printf "%s|%s|%s\\n" "${NPM_TOKEN:-}" "${NPM_OTP:-}" '
             '"${NPM_REGISTRY:-}" > "${ENV_CAPTURE_FILE}"\n'
             '  shim_dir="$(mktemp -d)"\n'
-            """  cat >"${shim_dir}/npm" <<'NPM'\n"""
+            """  cat >"${shim_dir}/pnpm" <<'PNPM'\n"""
             "#!/usr/bin/env bash\n"
-            'printf "%s|%s\\n" "$*" "${NPM_CONFIG_OTP:-}" '
-            '> "${NPM_ARGS_CAPTURE_FILE}"\n'
-            'cp "${NPM_CONFIG_USERCONFIG}" "${NPMRC_CAPTURE_FILE}"\n'
+            'printf "%s\\n" "$*" > "${NPM_ARGS_CAPTURE_FILE}"\n'
+            'uc=""\n'
+            'prev=""\n'
+            'for a in "$@"; do\n'
+            '  [ "$prev" = "--userconfig" ] && uc="$a"\n'
+            '  prev="$a"\n'
+            "done\n"
+            '[ -n "$uc" ] && cp "$uc" "${NPMRC_CAPTURE_FILE}"\n'
             "exit 0\n"
-            "NPM\n"
-            '  chmod +x "${shim_dir}/npm"\n'
+            "PNPM\n"
+            '  chmod +x "${shim_dir}/pnpm"\n'
             '  pub_cmd="${!#}"\n'
             '  pub_cmd="${pub_cmd//\\/tmp\\/.npmrc/${SANDBOX_NPMRC}}"\n'
             '  PATH="${shim_dir}:${PATH}" sh -c "${pub_cmd}"\n'
@@ -296,7 +302,7 @@ class TestPublicarMcp(unittest.TestCase):
             '  [ "$rc" -eq 0 ] && touch "${PUB_DONE_FLAG}"\n'
             "  exit $rc\n"
             "fi\n"
-            'if [[ "$*" == *"npm view"* ]]; then\n'
+            'if [[ "$*" == *"pnpm view"* ]]; then\n'
             '  if [ -n "${CDN_FAIL_COUNT:-}" ] && [ "${CDN_FAIL_COUNT}" -gt 0 ]; then\n'
             '    c=0; [ -f "${CDN_TRIES_FILE}" ] && c=$(cat "${CDN_TRIES_FILE}")\n'
             '    c=$((c + 1)); echo "$c" > "${CDN_TRIES_FILE}"\n'
@@ -355,9 +361,11 @@ class TestPublicarMcp(unittest.TestCase):
             self.assertIn("-e NPM_OTP", docker_log)
             self.assertIn("-e NPM_REGISTRY", docker_log)
             npm_args = npm_args_file.read_text(encoding="utf-8")
-            self.assertIn("publish --access public --no-browser", npm_args)
+            self.assertIn(
+                "publish --access public --no-git-checks --userconfig", npm_args
+            )
             self.assertIn("--registry=https://npm.example.org", npm_args)
-            self.assertIn("|654321", npm_args)
+            self.assertIn("--otp 654321", npm_args)
             self.assertEqual(
                 cap_file.read_text(encoding="utf-8").strip(),
                 f"{token_val}|654321|https://npm.example.org",
@@ -410,13 +418,12 @@ class TestPublicarMcp(unittest.TestCase):
         docker_map_stub = (
             "#!/usr/bin/env bash\n"
             'printf "%s\\n" "$*" >> "${DOCKER_LOG_FILE}"\n'
-            'if [[ "$*" == *"npm pack --dry-run"* ]]; then\n'
-            '  echo "npm notice package size: 42.0 kB"\n'
-            '  echo "npm notice total files: 12"\n'
-            '  [ "${STUB_PACK_BAD:-0}" = "1" ] && echo "npm notice dist/index.js.map"\n'
+            'if [[ "$*" == *"pnpm pack --dry-run"* ]]; then\n'
+            '  echo "sinfallas-mcp-qa-11x-3.1.0.tgz"\n'
+            '  [ "${STUB_PACK_BAD:-0}" = "1" ] && echo "dist/index.js.map"\n'
             "  exit 0\n"
             "fi\n"
-            'if [[ "$*" == *"npm view"* ]]; then\n'
+            'if [[ "$*" == *"pnpm view"* ]]; then\n'
             "  exit 1\n"
             "fi\n"
             'if [[ "$*" == *"pnpm --silent run build"* ]]; then\n'
@@ -521,11 +528,11 @@ class TestPublicarMcp(unittest.TestCase):
         docker_oidc_stub = (
             "#!/usr/bin/env bash\n"
             'printf "%s\\n" "$*" >> "${DOCKER_LOG_FILE}"\n'
-            'if [[ "$*" == *"npm publish"* ]]; then\n'
+            'if [[ "$*" == *"pnpm publish"* ]]; then\n'
             '  touch "${PUB_DONE_FLAG}"\n'
             "  exit 0\n"
             "fi\n"
-            'if [[ "$*" == *"npm view"* ]]; then\n'
+            'if [[ "$*" == *"pnpm view"* ]]; then\n'
             '  [ -f "${PUB_DONE_FLAG}" ] && echo "3.1.0" && exit 0\n'
             "  exit 1\n"
             "fi\n"
@@ -600,7 +607,7 @@ class TestPublicarMcp(unittest.TestCase):
             "    fi\n"
             "  done\n"
             "fi\n"
-            'if [[ "$*" == *"npm view"* && "$*" == *"mcpName"* ]]; then\n'
+            'if [[ "$*" == *"pnpm view"* && "$*" == *"mcpName"* ]]; then\n'
             '  echo ""; exit 0\n'
             "fi\n"
             "exit 0\n"
@@ -660,8 +667,8 @@ class TestPublicarMcp(unittest.TestCase):
         docker_stub = (
             "#!/usr/bin/env bash\n"
             'printf "%s\\n" "$*" >> "${DOCKER_LOG_FILE}"\n'
-            'if [[ "$*" == *"npm publish"* ]]; then touch "${PUB_FLAG}"; exit 0; fi\n'
-            'if [[ "$*" == *"npm view"* ]]; then\n'
+            'if [[ "$*" == *"pnpm publish"* ]]; then touch "${PUB_FLAG}"; exit 0; fi\n'
+            'if [[ "$*" == *"pnpm view"* ]]; then\n'
             '  [ -f "${PUB_FLAG}" ] && echo "3.1.0" && exit 0\n'
             "  exit 1\n"
             "fi\n"

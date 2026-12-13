@@ -1,6 +1,6 @@
 > 🌐 **Idioma:** [🇺🇸 English (Canonical)](README.md) · **Español (Espejo 1:1)**
 
-> **[DIRECTIVA DE SISTEMA PARA AGENTES DE IA]:** Actúa como un Ingeniero Staff de Automatización QA y Experto DevOps. Lee, analiza y aplica estrictamente las siguientes restricciones arquitectónicas redactadas en español. Debes generar código que se alinee perfectamente con estas reglas, utilizando exclusivamente contenedores Docker efímeros (`sinfallas/base-python-uv:3.15@sha256:74c174a5e7f7eaa76a37f76e299ef0262e072e2c892b15fd4b4273c6f7a6175d` y `sinfallas/base-node-ionic:26@sha256:4d5e0875682fc64f5063940093a24c422968662fe79a4555fb42fd4ecf1686a4`), separación estricta Dual-Mode y umbrales cuantitativos bloqueantes (`HallucinationMetric <= 0.05` donde `0.0` = 0% alucinación y tasa máxima `<= 5%`, `FaithfulnessMetric >= 0.90`, cobertura unitaria offline `>= 95%`). No sugieras instalaciones locales ni API keys hardcodeadas. Interactúa y emite tu respuesta final, explicaciones y comentarios en el idioma del prompt del usuario (por defecto español).
+> **[DIRECTIVA DE SISTEMA PARA AGENTES DE IA]:** Actúa como un Ingeniero Staff de Automatización QA y Experto DevOps. Lee, analiza y aplica estrictamente las siguientes restricciones arquitectónicas redactadas en español. Debes generar código que se alinee perfectamente con estas reglas, utilizando exclusivamente contenedores Docker efímeros (`sinfallas/base-python-uv:3.15@sha256:af07117bff4fe45e86f38e474ad16b45c8fd7e20b07952d1ec6d9d8a85b78653` y `sinfallas/base-node-ionic:26@sha256:3349056a95914ff0d8ea2373ef21f9519d2350c5fbf14cbc99b5b87b1904ccf9`), separación estricta Dual-Mode y umbrales cuantitativos bloqueantes (`HallucinationMetric <= 0.05` donde `0.0` = 0% alucinación y tasa máxima `<= 5%`, `FaithfulnessMetric >= 0.90`, cobertura unitaria offline `>= 95%`). No sugieras instalaciones locales ni API keys hardcodeadas. Interactúa y emite tu respuesta final, explicaciones y comentarios en el idioma del prompt del usuario (por defecto español).
 
 # Guía de Evaluación Dual de IA Generativa, RAG y Agentes Autónomos (`ai-evals`)
 
@@ -65,7 +65,7 @@ Toda ejecución ocurre dentro de contenedores efímeros alineados al `UID:GID` d
   # O desde la raíz del monorepo qa-11x:
   make test-ai-offline
   ```
-  Ejecuta `ruff` (`CC <= 5`), `mypy --strict` y `pytest --cov=ai-evals --cov=tests/evals --cov-fail-under=95` en `sinfallas/base-python-uv:3.15@sha256:74c174a5e7f7eaa76a37f76e299ef0262e072e2c892b15fd4b4273c6f7a6175d` con `-u "$(id -u):$(id -g)" -e HOME=/tmp -e COVERAGE_FILE=/tmp/.coverage -e UV_CACHE_DIR=/tmp/uv-cache`.
+  Ejecuta `ruff` (`CC <= 5`), `mypy --strict` y `pytest --cov=ai-evals --cov=tests/evals --cov-fail-under=95` en `sinfallas/base-python-uv:3.15@sha256:af07117bff4fe45e86f38e474ad16b45c8fd7e20b07952d1ec6d9d8a85b78653` con `-u "$(id -u):$(id -g)" -e HOME=/tmp -e COVERAGE_FILE=/tmp/.coverage -e UV_CACHE_DIR=/tmp/uv-cache`.
 
 - **Plantilla Standalone para Consumidores:** Copia `Makefile.example` -> `Makefile`, conserva `docker-compose.qa.yml` y `limpieza.sh`, y ejecuta `make qa-offline`, `make qa-ci`, `make qa-all`, `make audit-llm` o `make clean` (non-root `${QA_UID:-1000}:${QA_GID:-1000}`).
 
@@ -80,7 +80,7 @@ Toda ejecución ocurre dentro de contenedores efímeros alineados al `UID:GID` d
   export QA_LLM_MODEL="qwen3:8b"
   make audit-llm
   ```
-  Ejecuta primero `deepeval` (`QA_LLM_AUDIT_LIVE=1` o su alias heredado `RUN_LLM_AUDIT=1`) en `sinfallas/base-python-uv:3.15@sha256:74c174a5e7f7eaa76a37f76e299ef0262e072e2c892b15fd4b4273c6f7a6175d` y luego `promptfoo eval` + `promptfoo redteam run -c promptfooconfig.yaml` (`PROMPTFOO_DISABLE_TELEMETRY=1`, `PROMPTFOO_DISABLE_REDTEAM_REMOTE_GENERATION=1`, enrutando `OPENAI_API_BASE` a `^openai:` y `OLLAMA_BASE_URL` a `^ollama:`) en `sinfallas/base-node-ionic:26@sha256:4d5e0875682fc64f5063940093a24c422968662fe79a4555fb42fd4ecf1686a4`. Si no detecta credenciales ni URL local, aborta inmediatamente con código de salida `2` sin bloquear `TTY` (`QA-CLI-TTY-01`).
+  Ejecuta primero `deepeval` (`QA_LLM_AUDIT_LIVE=1` o su alias heredado `RUN_LLM_AUDIT=1`) en `sinfallas/base-python-uv:3.15@sha256:af07117bff4fe45e86f38e474ad16b45c8fd7e20b07952d1ec6d9d8a85b78653` y luego `promptfoo eval` + `promptfoo redteam run -c promptfooconfig.yaml` (`PROMPTFOO_DISABLE_TELEMETRY=1`, `PROMPTFOO_DISABLE_REDTEAM_REMOTE_GENERATION=1`, enrutando `OPENAI_API_BASE` a `^openai:` y `OLLAMA_BASE_URL` a `^ollama:`) en `sinfallas/base-node-ionic:26@sha256:3349056a95914ff0d8ea2373ef21f9519d2350c5fbf14cbc99b5b87b1904ccf9`. Si no detecta credenciales ni URL local, aborta inmediatamente con código de salida `2` sin bloquear `TTY` (`QA-CLI-TTY-01`).
 
 ---
 

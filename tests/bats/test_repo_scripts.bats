@@ -586,10 +586,9 @@ _setup_probar_mcp_example_env() {
 
   cat >"${FAKE_BIN}/pnpm" <<'EOF'
 #!/usr/bin/env bash
-exit 0
-EOF
-  cat >"${FAKE_BIN}/npm" <<'EOF'
-#!/usr/bin/env bash
+if [ "${1:-}" != "pack" ]; then
+  exit 0
+fi
 dest=""
 for arg in "$@"; do
   case "${arg}" in
@@ -623,7 +622,11 @@ if [ "${TEST_TARBALL_MODE:-ok}" = "leak_map" ]; then
 fi
 tar -czf "${dest}/sinfallas-mcp-qa-11x-3.1.0.tgz" -C "${stage}" package
 rm -rf "${stage}"
-printf 'sinfallas-mcp-qa-11x-3.1.0.tgz\n'
+EOF
+  cat >"${FAKE_BIN}/npm" <<'EOF'
+#!/usr/bin/env bash
+echo "[BLOQUEO ARQUITECTÓNICO] npm eliminado; usa pnpm." >&2
+exit 1
 EOF
   cat >"${FAKE_BIN}/node" <<'EOF'
 #!/usr/bin/env bash
@@ -809,19 +812,23 @@ EOF
 
   cat >"${FAKE_BIN}/docker" <<EOF
 #!/usr/bin/env bash
-if printf '%s\n' "\$*" | grep -q "npm view"; then
+if printf '%s\n' "\$*" | grep -q "pnpm view"; then
   if [ -f "${PUB_FLAG}" ]; then
     printf '3.1.0\n'
     exit 0
   fi
   exit 1
 fi
-if printf '%s\n' "\$*" | grep -q "npm publish"; then
+if printf '%s\n' "\$*" | grep -q "pnpm publish"; then
   touch "${PUB_FLAG}"
   printf '+ @sinfallas/mcp-qa-11x@3.1.0\n'
   exit 0
 fi
-if printf '%s\n' "\$*" | grep -q "npm pack --dry-run"; then
+if printf '%s\n' "\$*" | grep -q "pnpm pack --dry-run"; then
+  if [ "\${QA_STUB_PACK_BAD:-0}" = "1" ]; then
+    printf 'dist/index.js.map\n'
+    exit 0
+  fi
   printf 'package size: 10 kB\ntotal files: 5\n'
   exit 0
 fi
@@ -1004,14 +1011,14 @@ EOF
   cat >"${FAKE_BIN}/docker" <<EOF
 #!/usr/bin/env bash
 printf '%s\n' "\$*" >>"${DOCKER_LOG}"
-if printf '%s\n' "\$*" | grep -q "npm view"; then
+if printf '%s\n' "\$*" | grep -q "pnpm view"; then
   if [ -n "\${QA_STUB_PUBLISHED_FILE:-}" ] && [ -f "\${QA_STUB_PUBLISHED_FILE}" ]; then
     printf '%s\n' "3.1.0"
     exit 0
   fi
   exit 1
 fi
-if printf '%s\n' "\$*" | grep -q "npm publish"; then
+if printf '%s\n' "\$*" | grep -q "pnpm publish"; then
   if [ "\${QA_STUB_FAIL_PUBLISH:-0}" = "1" ]; then
     exit 1
   fi
@@ -1020,7 +1027,11 @@ if printf '%s\n' "\$*" | grep -q "npm publish"; then
   fi
   exit 0
 fi
-if printf '%s\n' "\$*" | grep -q "npm pack --dry-run"; then
+if printf '%s\n' "\$*" | grep -q "pnpm pack --dry-run"; then
+  if [ "\${QA_STUB_PACK_BAD:-0}" = "1" ]; then
+    printf 'dist/index.js.map\n'
+    exit 0
+  fi
   printf 'package size: 10 kB\ntotal files: 5\n'
   exit 0
 fi
@@ -1079,7 +1090,9 @@ EOF
   assert_success
   run grep -F " -e GITHUB_ACTIONS -e ACTIONS_ID_TOKEN_REQUEST_URL " "${DOCKER_LOG}"
   assert_success
-  run grep -F "npm publish --access public" "${DOCKER_LOG}"
+  run grep -F -- "--access public --no-git-checks" "${DOCKER_LOG}"
+  assert_success
+  run grep -F "pnpm publish" "${DOCKER_LOG}"
   assert_success
   run grep -F -- "--provenance" "${DOCKER_LOG}"
   assert_success
@@ -1087,6 +1100,10 @@ EOF
   run env QA11X_REPO_ROOT="${WORK}" QA_STUB_FAIL_PUBLISH=1 PATH="${FAKE_BIN}:/usr/bin:/bin" LC_ALL=C bash "${REPO_ROOT}/scripts/publicar-mcp.sh" --skip-tests --otp 654321
   assert_failure 1
   assert_output --partial "No se completó la publicación"
+
+  run env QA11X_REPO_ROOT="${WORK}" QA_STUB_PACK_BAD=1 PATH="${FAKE_BIN}:/usr/bin:/bin" LC_ALL=C bash "${REPO_ROOT}/scripts/publicar-mcp.sh" --dry-run --skip-tests
+  assert_failure 1
+  assert_output --partial "expuestos en pnpm pack"
 }
 
 @test "verificar-secretos.sh: cubre autodeteccion git (limpio ls-files, sucio/untracked) y archivos excluidos" {
@@ -1456,7 +1473,7 @@ EOF
   run env QA11X_DOCKERENV_PATH="/nonexistent" QA11X_REPO_ROOT="${WORK}" HOME="${FAKE_HOME}" PATH="${FAKE_BIN}:/usr/bin:/bin" LC_ALL=C "${REPO_ROOT}/scripts/probar-mcp-example.sh" --verify-tarball
   assert_success
 
-  # publicar-mcp.sh npm pack --dry-run exponiendo *.map en Docker stub (L260-261)
+  # publicar-mcp.sh pnpm pack --dry-run exponiendo *.map en Docker stub
   local pub_cov_ws="${BATS_TEST_TMPDIR}/pub_cov_ws"
   local pub_cov_bin="${BATS_TEST_TMPDIR}/pub_cov_bin"
   mkdir -p "${pub_cov_ws}/mcp-server/src" "${pub_cov_ws}/mcp-server/dist" "${pub_cov_ws}/mcp-server/node_modules/.bin" "${pub_cov_ws}/scripts" "${pub_cov_bin}"
@@ -1469,16 +1486,16 @@ EOF
   chmod +x "${pub_cov_ws}/scripts/limpieza.sh"
   cat >"${pub_cov_bin}/docker" <<'EOF'
 #!/usr/bin/env bash
-if printf '%s\n' "$*" | grep -q "npm pack --dry-run"; then
-  printf 'npm notice dist/index.js.map\n'
+if printf '%s\n' "$*" | grep -q "pnpm pack --dry-run"; then
+  printf 'dist/index.js.map\n'
   exit 0
 fi
 exit 0
 EOF
   chmod +x "${pub_cov_bin}/docker"
-  run env QA11X_REPO_ROOT="${pub_cov_ws}" PATH="${pub_cov_bin}:/usr/bin:/bin" LC_ALL=C "${REPO_ROOT}/scripts/publicar-mcp.sh" --dry-run --skip-tests
+  run env QA11X_REPO_ROOT="${pub_cov_ws}" PATH="${pub_cov_bin}:/usr/bin:/bin" LC_ALL=C bash "${REPO_ROOT}/scripts/publicar-mcp.sh" --dry-run --skip-tests
   assert_failure 1
-  assert_output --partial "expuestos en npm pack"
+  assert_output --partial "expuestos en pnpm pack"
 }
 
 @test "verificar-secretos.sh y generar-sbom-cyclonedx.sh: bloquean UTF-8/.env en Git, arg vacío y escape symlink" {
@@ -1721,7 +1738,7 @@ _setup_pub_cli_ws() {
 if [[ -n "${MOCK_DOCKER_LINT_LOG:-}" ]] && [[ "$*" == *"run lint"* ]]; then
   printf '%s\n' "$*" >"${MOCK_DOCKER_LINT_LOG}"
 fi
-if [[ "$*" == *"npm view"* ]]; then
+if [[ "$*" == *"pnpm view"* ]]; then
   if [[ "${MOCK_REMOTE:-none}" == "exists" ]]; then
     echo "3.2.0"
     exit 0
@@ -2303,14 +2320,14 @@ if [[ "$*" == *"mcpName"* ]]; then
   printf '%s\n' "${MOCK_REMOTE_MCP_NAME:-}"
   exit 0
 fi
-if [[ "$*" == *"npm view"* ]]; then
+if [[ "$*" == *"pnpm view"* ]]; then
   if [ "${MOCK_NPM_PUBLISHED:-0}" = "1" ] || { [ -n "${MOCK_NPM_STAMP:-}" ] && [ -f "${MOCK_NPM_STAMP}" ]; }; then
     echo "3.9.0"
     exit 0
   fi
   exit 1
 fi
-if [[ "$*" == *"npm publish"* ]]; then
+if [[ "$*" == *"pnpm publish"* ]]; then
   [ -n "${MOCK_NPM_STAMP:-}" ] && touch "${MOCK_NPM_STAMP}"
   exit 0
 fi

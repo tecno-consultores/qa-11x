@@ -54,7 +54,7 @@ services:
     command: bash -c "echo 'Contenedor QA Flutter 3.50 listo para dart format, dart analyze, flutter test --coverage, lcov y mutation_test'; sleep infinity"
 
   appium-bridge:
-    image: sinfallas/base-mobile-appium:26@sha256:0b2e17d0cd62ffcbc778172562469ef033726c2706ac43d27a8bf461f061b444
+    image: sinfallas/base-mobile-appium:26@sha256:f1ec0210c73ce52feac9c9f86efdcf24f1ff148ebdd5e0dd9e7867ad87469adc
     hostname: flutter_appium_bridge
     pull_policy: if_not_present
     mem_limit: 2g
@@ -93,7 +93,7 @@ services:
     command: ["appium", "--address", "0.0.0.0", "--port", "4723", "--base-path", "/", "--allow-insecure=uiautomator2:get_server_logs"]
 
   mobile-appium:
-    image: sinfallas/base-mobile-appium:26@sha256:0b2e17d0cd62ffcbc778172562469ef033726c2706ac43d27a8bf461f061b444
+    image: sinfallas/base-mobile-appium:26@sha256:f1ec0210c73ce52feac9c9f86efdcf24f1ff148ebdd5e0dd9e7867ad87469adc
     hostname: flutter_mobile_appium
     pull_policy: if_not_present
     mem_limit: 2g

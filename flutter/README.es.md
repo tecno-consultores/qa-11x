@@ -9,7 +9,7 @@ Plantilla corporativa QA-11X para aplicaciones **Flutter 3.50 / Dart** (`Dio`, `
 ## Imágenes Oficiales Pinneadas
 
 - **Runner QA Flutter/Dart:** `sinfallas/base-flutter:3.50@sha256:5372025650d3328ecc34e8fe6390244411fe30c63e5db8a681513ebff90e7785`
-- **Puente Móvil E2E (perfil `e2e`, drivers Appium 3 `uiautomator2` / `xcuitest` prehorneados):** `sinfallas/base-mobile-appium:26@sha256:0b2e17d0cd62ffcbc778172562469ef033726c2706ac43d27a8bf461f061b444`
+- **Puente Móvil E2E (perfil `e2e`, drivers Appium 3 `uiautomator2` / `xcuitest` prehorneados):** `sinfallas/base-mobile-appium:26@sha256:f1ec0210c73ce52feac9c9f86efdcf24f1ff148ebdd5e0dd9e7867ad87469adc`
 - **Extracción AST:** `sinfallas/remote-graphify@sha256:25519c837d7a772de97928565ea9765ad3b87230a7c2d5160dc3f87e6065692c`
 
 ## Plantillas Incluidas

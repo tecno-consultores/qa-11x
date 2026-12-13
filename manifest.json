@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0.0",
   "blueprint_version": "3.20.0",
-  "generated_at_utc": "2026-12-13T15:29:35Z",
+  "generated_at_utc": "2026-12-13T16:35:12Z",
   "repository": "tecno-consultores/qa-11x",
   "default_branch": "main",
   "raw_base_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main",
@@ -10,15 +10,15 @@
     "ai-evals": {
       "description": "Dual-Mode AI & Multimodal Evals (DeepEval, Promptfoo OWASP LLM Top 10, WebRTC voice latency, PDF/OCR Decimal)",
       "readme": "ai-evals/README.md",
-      "readme_sha256": "99b0a0fa2b74622874c9df8d2464d55c5f60543d98ab650fe54ba04c5cefd05b",
+      "readme_sha256": "bc504b950b398aaed04fac9d995edec8caae8fa95384374ab389ba014f1ce465",
       "readme_es": "ai-evals/README.es.md",
-      "readme_es_sha256": "62ad17c3f213a3498415c8abd53c5ab9d993fc0e80f5998e30160debdd88bd8b",
+      "readme_es_sha256": "262795efa66dee9acbc8dcce2e103b57837f75a5b7886e97b72c8b400fde0f08",
       "files": [
         {
           "path": "ai-evals/Makefile.example",
           "target_name": "Makefile",
           "merge_strategy": "surgical_merge",
-          "sha256": "d528aefa1f843f72bcd204285c18e53cf29138b909911e7e96cb130b448d0281",
+          "sha256": "5760973ec754f4f4e26cadf601b53088f8b2b4891aa06a78ac519049fffa4d69",
           "size_bytes": 7406
         },
         {
@@ -32,7 +32,7 @@
           "path": "ai-evals/docker-compose.qa.yml",
           "target_name": "docker-compose.qa.yml",
           "merge_strategy": "copy_if_missing_or_update_qa",
-          "sha256": "57cb5ffa27d0196f61795da00327d0a7865314ac7b1a48c728d79ee39138b7f5",
+          "sha256": "e1ece3f686f517067661c0592371dadd902ceb3724e7ab6ebef2f113fd6f4306",
           "size_bytes": 3322
         },
         {
@@ -96,9 +96,9 @@
     "bash-scripts": {
       "description": "POSIX / Bash DevOps Automation Scripts (ShellCheck, shfmt, BATS-core, kcov >= 95%)",
       "readme": "bash-scripts/README.md",
-      "readme_sha256": "b9017e5c810fa2841b7d7b6f839a5233e95d50b44afed9228a0b5b64cd089efa",
+      "readme_sha256": "1b12a03bad8d3f061231f91fa00e10fca6eb3bdf4b3151d222c84c81bd5c15ab",
       "readme_es": "bash-scripts/README.es.md",
-      "readme_es_sha256": "3b2a5b540e32782a0dabe11802b580d3df27850913f77e15286e69ff847adf31",
+      "readme_es_sha256": "8fe52b3a1bc985b8916f9b74362878813ae132d6eddff9f9e3bc4133e3673273",
       "files": [
         {
           "path": "bash-scripts/Makefile.example",
@@ -118,7 +118,7 @@
           "path": "bash-scripts/docker-compose.qa.yml",
           "target_name": "docker-compose.qa.yml",
           "merge_strategy": "copy_if_missing_or_update_qa",
-          "sha256": "a80a6a6309225092531bbb444718f0595f7be42bf752c0416b9e192e40f6183a",
+          "sha256": "91d83d0bcbc5cfd7c463ac9bfb86d4e1aad891e7a3b6a445e496cc9de9d0eb84",
           "size_bytes": 2708
         },
         {
@@ -147,9 +147,9 @@
     "dotnet": {
       "description": "C# / .NET 10-11 Backend APIs (ASP.NET Core, EF Core, Roslyn latest-all, xUnit >= 95%, Stryker.NET, PostgreSQL 17 RLS)",
       "readme": "dotnet/README.md",
-      "readme_sha256": "b85577c6ebc453e9cdd4be948795cb852884737ca0ca3ce4a5fc7730c6426294",
+      "readme_sha256": "8e5264f48275a453a81c481c3610945fd56bb72e23573cfc6482556939920e7f",
       "readme_es": "dotnet/README.es.md",
-      "readme_es_sha256": "65883bf9541fdf7c836a5ea5989c5e4e9bcbfeff80c762eafcb384426d3c57e3",
+      "readme_es_sha256": "06dea5559e6c5581064b955f74ef38089ee5b9af80128b4771af09c583a6bd11",
       "files": [
         {
           "path": "dotnet/.editorconfig.example",
@@ -190,14 +190,14 @@
           "path": "dotnet/Makefile.example",
           "target_name": "Makefile",
           "merge_strategy": "surgical_merge",
-          "sha256": "196d8315dfe650e85e35b4047d2b48a14a2d3583b2c4a6cb23b4dd085d808fbb",
+          "sha256": "ca57677a5c725c064846a64ee5ea3f16f57f4e4fdb39d85ec725b00be6f8f2b9",
           "size_bytes": 9991
         },
         {
           "path": "dotnet/docker-compose.qa.yml",
           "target_name": "docker-compose.qa.yml",
           "merge_strategy": "copy_if_missing_or_update_qa",
-          "sha256": "8c127f30542cc09923204cfd516b7659e47e3d1ecbcd3087681b0968e8428a72",
+          "sha256": "a51f3fdd56476d87b152f38cec07e3acff503101f4ca2fa26b81605a61be09eb",
           "size_bytes": 8269
         },
         {
@@ -254,9 +254,9 @@
     "fastapi": {
       "description": "Async Python REST APIs (FastAPI + PostgreSQL 17 RLS + KeyDB + Alembic + Pact/k6)",
       "readme": "fastapi/README.md",
-      "readme_sha256": "7a194da9b2f6b432bd9eb355bd3630cd3c9a5b06fc6048de1f671834a8320608",
+      "readme_sha256": "11d203fd359d23aa9aaad4f9bdd8454e2eb77a15a3c3d996578517862daf85c3",
       "readme_es": "fastapi/README.es.md",
-      "readme_es_sha256": "01a8915d2f31ee63f4d004d9fb0584fba3e7d941211622baa846fe05c24667c3",
+      "readme_es_sha256": "f6ea8ff20f681bd696f9cfa8ab83f6d4c32812607fe80796a522a5e28e9c101b",
       "files": [
         {
           "path": "fastapi/Makefile.example",
@@ -269,7 +269,7 @@
           "path": "fastapi/docker-compose.qa.yml",
           "target_name": "docker-compose.qa.yml",
           "merge_strategy": "copy_if_missing_or_update_qa",
-          "sha256": "2cdbbc5e091776ce5b2e71878bea6948c02a698fecf105545216da63a964a3e4",
+          "sha256": "e09b4ffab23878acbb31c577c1da91b01d6b1b5dceb77b59229a4ee04c5b5255",
           "size_bytes": 13420
         },
         {
@@ -361,9 +361,9 @@
     "flutter": {
       "description": "Flutter 3.50 / Dart Multiplatform Apps (Dio, GoRouter, dart analyze, flutter test lcov >= 95%, mutation_test, Appium 3 W3C Bridge uiautomator2/xcuitest)",
       "readme": "flutter/README.md",
-      "readme_sha256": "5c698490854822357097dbd42f5f43f4e16da6a75158740a3a497c49786c2f8a",
+      "readme_sha256": "f6e8e391c877b41b0c026f981ea89e6d0f7d8635b403f7c728605d2a07c2d5d8",
       "readme_es": "flutter/README.es.md",
-      "readme_es_sha256": "2bc5841adc95616c5f9162992d404ccc211a67b3427caf24dc2112b7509aa9ad",
+      "readme_es_sha256": "884a34c5750a4634f987f8697ad44e0bb59c5be5ad60965a7b202447d6e86817",
       "files": [
         {
           "path": "flutter/Makefile.example",
@@ -383,7 +383,7 @@
           "path": "flutter/docker-compose.qa.yml",
           "target_name": "docker-compose.qa.yml",
           "merge_strategy": "copy_if_missing_or_update_qa",
-          "sha256": "20cadf7b1d21b7495f4d0a00e73dab2a43bb9e3c94288626f85c7e09dcdb85ff",
+          "sha256": "5dee4f57f3cb0081ec7d87651969cb084e2dd3a231c2bc0d9444f70c40587239",
           "size_bytes": 4008
         },
         {
@@ -426,9 +426,9 @@
     "go": {
       "description": "Go 1.26/1.27 Cloud-Native Services (net/http, Gin, Echo, Chi, Fiber, golangci-lint/gosec, govulncheck, go test -race >= 95%, gremlins, goose/migrate/sqlc)",
       "readme": "go/README.md",
-      "readme_sha256": "5e61b08d99a6f94e6207636967cc4c83dd6d98045468c4445827f14e6b649c55",
+      "readme_sha256": "be4069fa19f9aa756fee5ff41d5883b035a971e3bf3dac990ba14019605b842f",
       "readme_es": "go/README.es.md",
-      "readme_es_sha256": "128ea067e77e7457b6dcf02f0821a66e94947b3b447b54672f70f1931560cfb3",
+      "readme_es_sha256": "eb5d75c39ef2146eafc8fda73bdcc30c181d1adca1ee3dbf0036330ae67ef9ce",
       "files": [
         {
           "path": "go/.golangci.yml.example",
@@ -441,14 +441,14 @@
           "path": "go/Makefile.example",
           "target_name": "Makefile",
           "merge_strategy": "surgical_merge",
-          "sha256": "482cf76a477b6d6de867af6c93ce1c9a34d46f44a159092064a0266082ef56da",
+          "sha256": "23e8ec75eab30d333198465231d556283d3fabd1cbb5287a0b9e96cafd9d9e94",
           "size_bytes": 9538
         },
         {
           "path": "go/docker-compose.qa.yml",
           "target_name": "docker-compose.qa.yml",
           "merge_strategy": "copy_if_missing_or_update_qa",
-          "sha256": "4de0a8207e003bd30cf94ff9f40098fb369da8b8d9180bdcd5ef24996b00973e",
+          "sha256": "3146a88a4551b938111ad2f91132eb5d251711d5196aa2094a086882b0883c95",
           "size_bytes": 8010
         },
         {
@@ -498,15 +498,15 @@
     "java": {
       "description": "Java 21/25 Spring Boot APIs — Maven & Gradle (Checkstyle/PMD CC <= 5, SpotBugs+FindSecBugs, JUnit 5, JaCoCo >= 95%, PITest, Flyway/Liquibase)",
       "readme": "java/README.md",
-      "readme_sha256": "c5a77a827bcbb9fd8062d1c81c13048a2e9a34c18cc86c627507c62d41072d6b",
+      "readme_sha256": "bf66483fb041f1d3771d99740e988a41f9d3e7c54f87e44aa900363b65636d77",
       "readme_es": "java/README.es.md",
-      "readme_es_sha256": "67608bac1c3922f74705e32c3e3f0a09b0237cfe8196ac9d73ac6db6c44d13d2",
+      "readme_es_sha256": "75e31235b64ca9bc54b96116ac4827a3dac2a39cd273a48584a0d5692dec001f",
       "files": [
         {
           "path": "java/Makefile.example",
           "target_name": "Makefile",
           "merge_strategy": "surgical_merge",
-          "sha256": "7ac0506262e0765fa72491b374930dc890795d47eaf3322a9aa849da83fde021",
+          "sha256": "e00eed533fea39462f4be51bec0f2480548d68e833815671e3acf667d5cf6920",
           "size_bytes": 11623
         },
         {
@@ -520,7 +520,7 @@
           "path": "java/docker-compose.qa.yml",
           "target_name": "docker-compose.qa.yml",
           "merge_strategy": "copy_if_missing_or_update_qa",
-          "sha256": "c47fbc8f3e1967dd512e6bb8f0aa5c51f9b44ca83c72f67cec8d9f9e47cdbb49",
+          "sha256": "069dac80a2c6fa65fd8a4aa0ad6da978c85e9c078887d4f6bf7ab03c62f5faa9",
           "size_bytes": 8815
         },
         {
@@ -577,9 +577,9 @@
     "mobile-appium": {
       "description": "Native & Hybrid Mobile QA (Appium 3 / WebdriverIO v9, MobileActor Screenplay for Android, iOS, Ionic, React Native)",
       "readme": "mobile-appium/README.md",
-      "readme_sha256": "55a2cdc06ebbcfef08ee1a435eb819df109fe7606d1abbe51068ed702451ce29",
+      "readme_sha256": "3b0768ed6ca39c11448d6729cfaaf1ff167b4c2344d1dd20b1956149d9017d20",
       "readme_es": "mobile-appium/README.es.md",
-      "readme_es_sha256": "c5f54c792a2f5a36f590085f90dc0572ac0937081c93cf5f256d2e2eeffb421a",
+      "readme_es_sha256": "40645b551527cdcd3b6de819783427636268a2845a28442ff448eeb85db150c1",
       "files": [
         {
           "path": "mobile-appium/.prettierrc.example",
@@ -592,14 +592,14 @@
           "path": "mobile-appium/Makefile.example",
           "target_name": "Makefile",
           "merge_strategy": "surgical_merge",
-          "sha256": "36b8d5a4ce63f7cf104b6cb562e7480a39775228e588add6972cd93d788a5be7",
+          "sha256": "818e5bae13f0599fe8d820879efadb5fe673c49dc24656aa9121b70ac186a19f",
           "size_bytes": 7214
         },
         {
           "path": "mobile-appium/docker-compose.qa.yml",
           "target_name": "docker-compose.qa.yml",
           "merge_strategy": "copy_if_missing_or_update_qa",
-          "sha256": "b70248a3dfb33777ed62c3d0be80e368d069ee275a8de049f5adb50214ecb49f",
+          "sha256": "1ed97a45dcc7d7f82a70a3ee35cbec7ce228a05f921acb726367e748e64fb037",
           "size_bytes": 3383
         },
         {
@@ -684,9 +684,9 @@
     "node-backend": {
       "description": "Node.js / TypeScript Backend Microservices (Express / Fastify + Vitest >= 95% + Pact/Artillery)",
       "readme": "node-backend/README.md",
-      "readme_sha256": "407ce1d697b4e58d14b94537a16af46266ffb3824c45416f897a2681da186104",
+      "readme_sha256": "c95905a22b74825592a99d23d646e7f7640ccae9a9907926b3275d6fdc139a67",
       "readme_es": "node-backend/README.es.md",
-      "readme_es_sha256": "15f3a21f77f764c58de884753a812db62ae7eae112760b30d2d8792ed1432c16",
+      "readme_es_sha256": "b7a2d994281370ba2c4e1a55025566005edd239c0aa7fb3d2dcbb40b789bf1c5",
       "files": [
         {
           "path": "node-backend/.prettierrc.example",
@@ -713,7 +713,7 @@
           "path": "node-backend/docker-compose.qa.yml",
           "target_name": "docker-compose.qa.yml",
           "merge_strategy": "copy_if_missing_or_update_qa",
-          "sha256": "48970a264d93cff1d285df86031927ba73708d8f1d82fba58d9ad7fa592653ad",
+          "sha256": "c24160a1bb45d8a371f4269fb3a7e58f1bf25a1b694062a1b4ad60d3842fe890",
           "size_bytes": 9775
         },
         {
@@ -826,9 +826,9 @@
     "php": {
       "description": "PHP 8.2-8.5 Backend APIs and Services (PHP-CS-Fixer, PHPStan Level Max, Psalm, PCOV >= 95%, Infection, Karate BDD)",
       "readme": "php/README.md",
-      "readme_sha256": "f4f2f3f3d743da40b3f196a12d875c3c86ff64be3e8c367a43d23e0acdf18eeb",
+      "readme_sha256": "735b92e889a15320e3b0b11bba7424a06f2aa4829c65d54d8178efafd6fc5a89",
       "readme_es": "php/README.es.md",
-      "readme_es_sha256": "4e7b7b2c4690b0a8d598e90f04d079e028e7033891b62e1975252beb34ef5d3f",
+      "readme_es_sha256": "e6a1aa599c72019d1ee0bdc15f0428f28868c1d19f588ad473a8946273360882",
       "files": [
         {
           "path": "php/.php-cs-fixer.dist.php.example",
@@ -855,7 +855,7 @@
           "path": "php/docker-compose.qa.yml",
           "target_name": "docker-compose.qa.yml",
           "merge_strategy": "copy_if_missing_or_update_qa",
-          "sha256": "52980d4c4f08405c0110d740965453250a7b71f5117b84334b8511cfda8fa22e",
+          "sha256": "297767230a824f549e292a577b83597572da570dc642517bdf378bdb9bcb84ea",
           "size_bytes": 10951
         },
         {
@@ -940,9 +940,9 @@
     "python": {
       "description": "Standalone Python Libraries and CLIs (uv, Ruff CC <= 5, Mypy strict, Pytest >= 95%, Mutmut)",
       "readme": "python/README.md",
-      "readme_sha256": "104435693c2bcdc3e24826b555fe494c4a379f977a193902e57327db5d64207f",
+      "readme_sha256": "05c2663e0bedce5e596f2bb0b131b85315648d2dc6d5f03e53604234e1536d6b",
       "readme_es": "python/README.es.md",
-      "readme_es_sha256": "2139ca0bd574ffd9d0cc2e289a208ce90f337895d106257ffab0ccffc6b43989",
+      "readme_es_sha256": "5dada06aaeaf910d2994e0c279d37f0e8851f8d137aee8d1adb94dd78a6dad6e",
       "files": [
         {
           "path": "python/Makefile.example",
@@ -955,7 +955,7 @@
           "path": "python/docker-compose.qa.yml",
           "target_name": "docker-compose.qa.yml",
           "merge_strategy": "copy_if_missing_or_update_qa",
-          "sha256": "54465ea984fadaa2d01483c9a08b3ca9371ad8b5364ff26d2d35f4d76eeab9a2",
+          "sha256": "80c3616c88963e0f8685793b47899b2e99ab1ab9ed21e4eac1237000698ee5e7",
           "size_bytes": 10382
         },
         {
@@ -1026,9 +1026,9 @@
     "react-frontend": {
       "description": "React + TypeScript + Vite Frontend (Screenplay, RTL, Playwright, Axe-core, Lighthouse)",
       "readme": "react-frontend/README.md",
-      "readme_sha256": "3261d3a7668cfb81a0b0cce9265999192c96520e06ad40287db691bc23fadb69",
+      "readme_sha256": "7fbedd6e073529096b85a39309fbc2050ef6091fb31258893cee8e0870e46c73",
       "readme_es": "react-frontend/README.es.md",
-      "readme_es_sha256": "709d48052d7dd91a28be53c9ca34afbdb62ed5f0f24f2495bac402f4666429e1",
+      "readme_es_sha256": "79304c5724e7274e19d900c9c80241bb5c2736bd4d186a7b38c5e4ecacbad6dc",
       "files": [
         {
           "path": "react-frontend/.browserslistrc.example",
@@ -1048,14 +1048,14 @@
           "path": "react-frontend/Makefile.example",
           "target_name": "Makefile",
           "merge_strategy": "surgical_merge",
-          "sha256": "e6c54a3fdb596f2f96d058007a923daec7b09fd416f8b5d1e84d3f0ad153a1a6",
+          "sha256": "aa63e433e67d1e4f80c030ea4f3727b907e80afbd31af64e77e5086ce7accbff",
           "size_bytes": 9895
         },
         {
           "path": "react-frontend/docker-compose.qa.yml",
           "target_name": "docker-compose.qa.yml",
           "merge_strategy": "copy_if_missing_or_update_qa",
-          "sha256": "2c5ae7162af4f28b74fd7bdce2bc4e09f06d918ec8e405caec5602e3c9d37d6b",
+          "sha256": "43a71716c4fe7177e7c6f14fdc2eace4119ce121f21f393b648782fe641feb0f",
           "size_bytes": 6553
         },
         {
@@ -1189,15 +1189,15 @@
     "rust": {
       "description": "Rust Stable Systems & APIs (Axum, Actix-web, SQLx, Diesel, clippy -D warnings, cargo-llvm-cov >= 95%, cargo-mutants, cargo-deny)",
       "readme": "rust/README.md",
-      "readme_sha256": "e9101d96750de27729455aa93a661ba198ca9e92b37d571401e9431d3d1a2d53",
+      "readme_sha256": "5f031af16c853049aa5cd6594ad7e746550f00446db04a0712a287e93702a14a",
       "readme_es": "rust/README.es.md",
-      "readme_es_sha256": "62154e295005630f4458579a35f98565f16cb632c84d671e4ed31075ed8e9ed1",
+      "readme_es_sha256": "49528dd9f4837d778220cfa86b35b01a63d0de1f823d754c2de48b67b9e68a9a",
       "files": [
         {
           "path": "rust/Makefile.example",
           "target_name": "Makefile",
           "merge_strategy": "surgical_merge",
-          "sha256": "5a55c938765d653c71be325c9b55f734f48bcd70da0e88a431495b8e7905c308",
+          "sha256": "e4b4b3d315215dd2f14bcc1e718ea144112b4b6b766a1f146a45ffd91adf12d5",
           "size_bytes": 11189
         },
         {
@@ -1211,7 +1211,7 @@
           "path": "rust/docker-compose.qa.yml",
           "target_name": "docker-compose.qa.yml",
           "merge_strategy": "copy_if_missing_or_update_qa",
-          "sha256": "0f162c8e7ab48a109885b06a2677428dea7203665db0921506555979c42281fb",
+          "sha256": "1093866d31bb679475e4803017a38b7d85e86a02a1ace421855ba8f83e282ca2",
           "size_bytes": 8184
         },
         {
@@ -1261,9 +1261,9 @@
     "vibe-rescue": {
       "description": "Vibe-to-Enterprise Hardening (audit_vibe_prototype.py, VIBE-SEC-001..QA-005, PostgreSQL 17 RLS/WORM template)",
       "readme": "vibe-rescue/README.md",
-      "readme_sha256": "931c1ca442a728db9d360a5247b48072b198247ec95df4b44f119c3b30b9f4a4",
+      "readme_sha256": "0b72ac4b652490ae309f481c5e0fce91e236003d90c49fd520184d2e361b91ef",
       "readme_es": "vibe-rescue/README.es.md",
-      "readme_es_sha256": "1d3e0c63e8996cf37b59f5d1ab94f049c4230c988d2343057b574b24da03f44f",
+      "readme_es_sha256": "476791b5e8c8d48cf5f014f11a3ee840b0ccca6bc25c447ca6ef2ffc78ef4560",
       "files": [
         {
           "path": "vibe-rescue/Makefile.example",
@@ -1304,7 +1304,7 @@
           "path": "vibe-rescue/docker-compose.qa.yml",
           "target_name": "docker-compose.qa.yml",
           "merge_strategy": "copy_if_missing_or_update_qa",
-          "sha256": "8c79137ef4c7df5e5861c06c1818b59b576231005e356271b756dabb9e69415c",
+          "sha256": "43743b7595cc886448dbe43bc946e7c2d4f7175fc1894a7290685d7513a462ef",
           "size_bytes": 1132
         },
         {
@@ -1340,9 +1340,9 @@
     "vue3": {
       "description": "Vue 3 + TypeScript + Vite Frontend (Screenplay, Vitest >= 95%, Playwright, Axe-core, Lighthouse)",
       "readme": "vue3/README.md",
-      "readme_sha256": "6e12d63642ca961d2f5c095a4359fac0d95869254c3e4d653cdcd7a82c912c3c",
+      "readme_sha256": "d1b295d3b6803cb9d41135914fb8ea96f7f62237f93712eea76eb48631341cdf",
       "readme_es": "vue3/README.es.md",
-      "readme_es_sha256": "4c5b443c493972d9a03c12246760cfab0e48e7cc216a41e27f411819169b7e07",
+      "readme_es_sha256": "69ac687ea25b6a9f968d56c6d98867e8fa4c2b931848b7e71154b1c7ce42ee91",
       "files": [
         {
           "path": "vue3/.browserslistrc.example",
@@ -1362,14 +1362,14 @@
           "path": "vue3/Makefile.example",
           "target_name": "Makefile",
           "merge_strategy": "surgical_merge",
-          "sha256": "5f697a4699ecd77eda0b9e2ea206742cce72fef61d24c1e3250f16e5331cef02",
+          "sha256": "c079c6aa86eca950838fbd91d7cba6b53479f07a242e828bbaa96358ef3a8648",
           "size_bytes": 10097
         },
         {
           "path": "vue3/docker-compose.qa.yml",
           "target_name": "docker-compose.qa.yml",
           "merge_strategy": "copy_if_missing_or_update_qa",
-          "sha256": "369908372e4422ee3971c54c3fa3498e65bf7a3d0740afb505d1009ca486f7d6",
+          "sha256": "c60c1c1463bcb37cb7176af0300d71e8e500be46abb981e2914d532fd2aef7d4",
           "size_bytes": 6529
         },
         {
@@ -1513,15 +1513,15 @@
       "path": "instalar-hooks.sh",
       "target_name": "instalar-hooks.sh",
       "merge_strategy": "copy_if_missing",
-      "sha256": "98954a1d46daf4056ee0a2847b3dccc45ac06e7891e5afae48ccac9feeda4b4c",
-      "size_bytes": 29012
+      "sha256": "031e7acca318317a0f715d234d594168112232b1a607017b3365ac83cb3f413c",
+      "size_bytes": 29054
     },
     {
       "path": "lefthook.yml",
       "target_name": "lefthook.yml",
       "merge_strategy": "copy_if_missing",
-      "sha256": "622d6468dabb8c8c5c65793ce08a5c356a73d56aa14ebd2d99f542c689e38f26",
-      "size_bytes": 29113
+      "sha256": "68f3389a480e8c1a0b364d37ac4b34c7641e690e61b2e9e78b5f1e6d4833e8cd",
+      "size_bytes": 29155
     },
     {
       "path": "scripts/actualizar-grafos-graphify.sh",
@@ -1548,14 +1548,14 @@
       "path": "scripts/auditar-pagespeed.sh",
       "target_name": "scripts/auditar-pagespeed.sh",
       "merge_strategy": "overwrite_executable",
-      "sha256": "17294118e1f51e35d6873307282f8f604364abd583bd49025af43402b1b8b325",
+      "sha256": "0fded53e3d719452e01d2ef19ef817716dd1bd10960e3c20cf068319c4736c1b",
       "size_bytes": 2057
     },
     {
       "path": "scripts/generar-sbom-cyclonedx.sh",
       "target_name": "scripts/generar-sbom-cyclonedx.sh",
       "merge_strategy": "overwrite_executable",
-      "sha256": "f8a0363aabe307897ddbec83c58730d270003e587b3482b5741f4756e4adddc0",
+      "sha256": "888fe0f103bf7fe2846cfc39dc8cfff3ea5040e3eb89fe898eaad2c35188c3f7",
       "size_bytes": 4671
     },
     {
@@ -1739,7 +1739,7 @@
       "path": ".agents/scripts/certify_task_completion.sh",
       "target_name": ".agents/scripts/certify_task_completion.sh",
       "merge_strategy": "overwrite_executable",
-      "sha256": "6d003e6f55c3aa17f6a53281ca40566ced001e52cacb7cb38ba8c7ea40ca68e0",
+      "sha256": "c27775bc21bca78445610b2fd3e1e7b4f1145dbd482e0026ac642bef85186a74",
       "size_bytes": 49545
     },
     {
@@ -1837,7 +1837,7 @@
       "path": ".agents/scripts/validate_calm_architecture.sh",
       "target_name": ".agents/scripts/validate_calm_architecture.sh",
       "merge_strategy": "overwrite_executable",
-      "sha256": "88810ad6117be408788d9d41a215ca02b11a756044de24de69fe7ada569e4b9d",
+      "sha256": "4a67c09f80f6ce7c3927fccf90ca2e9342fb0f88af765d010f9a0b187e529a4d",
       "size_bytes": 17235
     },
     {
@@ -1949,14 +1949,14 @@
       "path": ".agents/skills/qa-11x-architect/references/04-stack-node-vue-react.md",
       "target_name": ".agents/skills/qa-11x-architect/references/04-stack-node-vue-react.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "cf90b872d02b2a228f86fe6f48aaf18a30a63e92acff53c4346c995066c25f66",
+      "sha256": "7f19b36add3f743264eaa769c4f305a08edd78991bbde2fb70b0cd711ce11c25",
       "size_bytes": 24868
     },
     {
       "path": ".agents/skills/qa-11x-architect/references/05-stack-bash-devops.md",
       "target_name": ".agents/skills/qa-11x-architect/references/05-stack-bash-devops.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "bda0338ef5b4301a8c716c46d9a3f27247e8800c5b1f679cada3805a442751a7",
+      "sha256": "5de8798464c70ef76a5fd157aac5f5ef21d3acc9b189a4ee87060d0506cdf7b6",
       "size_bytes": 13130
     },
     {
@@ -1998,35 +1998,35 @@
       "path": ".agents/skills/qa-11x-architect/references/11-stack-dotnet.md",
       "target_name": ".agents/skills/qa-11x-architect/references/11-stack-dotnet.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "121b2d5e1188b38706fa0c7f5cf62e87aff8ed6b95e34dfaa515e73e40a82099",
+      "sha256": "cbcc1cb4945445ae633b39125498e0aa56fb655d7546dca9ee330b760d33a86a",
       "size_bytes": 3791
     },
     {
       "path": ".agents/skills/qa-11x-architect/references/12-stack-java.md",
       "target_name": ".agents/skills/qa-11x-architect/references/12-stack-java.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "b5666c6c0c213d2c2c7010ed664636ea0e9d09b7b9b89abf78af83635eb5f71a",
+      "sha256": "644a1795f1596b4617bb2156008ad68eeae355e0f05f2c5db8e5e78940c4c3fc",
       "size_bytes": 3449
     },
     {
       "path": ".agents/skills/qa-11x-architect/references/13-stack-go.md",
       "target_name": ".agents/skills/qa-11x-architect/references/13-stack-go.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "324e9ae66f060b1d2155511c5514771aa1140ceb249041277f89c1f249da2001",
+      "sha256": "0e767545f47be170260a79739688eefed0b071ee6d294da0f47cc3badcf54b74",
       "size_bytes": 3099
     },
     {
       "path": ".agents/skills/qa-11x-architect/references/14-stack-flutter.md",
       "target_name": ".agents/skills/qa-11x-architect/references/14-stack-flutter.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "c9a614f1c99e595e7c0539e01eae6b6443eba975e1aa303d55b2715aef5ac128",
+      "sha256": "59c494a5ce75f196b9db91b31e13e661eb02407318e38f54828cb1fa64ae4a39",
       "size_bytes": 3172
     },
     {
       "path": ".agents/skills/qa-11x-architect/references/15-stack-rust.md",
       "target_name": ".agents/skills/qa-11x-architect/references/15-stack-rust.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "089457fddc7201e0871e39c37351a96ced9bebd01dcbb2ee24fda86517d62b50",
+      "sha256": "d324da725f933b0343c54a99b41614ed0f89b86c76af71cbf34f6b1740b21ccf",
       "size_bytes": 3264
     },
     {
@@ -2278,7 +2278,7 @@
       "path": "scripts/install-skill.sh",
       "target_name": "scripts/install-skill.sh",
       "merge_strategy": "overwrite_executable",
-      "sha256": "cde184333e63fd127ddf88206e9ae0b2066396b80b24192f786f59c8a8cb6fe9",
+      "sha256": "8fe93bb9392f59d9eb53c878c8550fd0ad2b3a1b410826224b96e11c2513f14c",
       "size_bytes": 39920
     }
   ]

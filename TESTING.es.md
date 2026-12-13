@@ -144,7 +144,7 @@ Alcance: **15 stacks hidratables** (`python`, `fastapi`, `node-backend`, `vue3`,
   ```
 
 ### 🐧 Bash / DevOps Scripts
-* **Imagen Base:** `sinfallas/base-bash-qa` (fijada por digest `@sha256:a8f15e0f...`)
+* **Imagen Base:** `sinfallas/base-bash-qa` (fijada por digest `@sha256:9aa9aff3...`)
 * **Comandos de Validación:**
   ```bash
   cd bash-scripts

@@ -28,7 +28,7 @@ services:
       retries: 10
 
   pnpm-store-init:
-    image: sinfallas/base-node-ionic:26@sha256:4d5e0875682fc64f5063940093a24c422968662fe79a4555fb42fd4ecf1686a4
+    image: sinfallas/base-node-ionic:26@sha256:3349056a95914ff0d8ea2373ef21f9519d2350c5fbf14cbc99b5b87b1904ccf9
     pull_policy: if_not_present
     mem_limit: 256m
     restart: "no"
@@ -49,7 +49,7 @@ services:
     command: ["sh", "-c", "chmod -R a+rwX /pnpm && mkdir -p /pnpm/store /pnpm/.corepack && chmod -R a+rwX /pnpm"]
 
   qa-frontend:
-    image: sinfallas/base-node-ionic:26@sha256:4d5e0875682fc64f5063940093a24c422968662fe79a4555fb42fd4ecf1686a4
+    image: sinfallas/base-node-ionic:26@sha256:3349056a95914ff0d8ea2373ef21f9519d2350c5fbf14cbc99b5b87b1904ccf9
     hostname: vue_qa_frontend
     pull_policy: if_not_present
     mem_limit: 4g
@@ -114,7 +114,7 @@ services:
     command: bash -c "echo 'Contenedor E2E listo. Usa docker compose run --rm -T ui-e2e [comando]'; sleep infinity"
 
   karatelabs:
-    image: sinfallas/karatelabs:2.1.4@sha256:f6e88a5936594eb2f64528b177f25a34f55ca21e8b3dac1a7c1d015d7c620465
+    image: sinfallas/karatelabs:2.1.4@sha256:8b224c40e73342ace55800c91f50a5d325342911997ea99dbf8587bbc2d4bf9a
     hostname: vue_ui_karate
     pull_policy: if_not_present
     mem_limit: 2g

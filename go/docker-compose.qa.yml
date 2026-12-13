@@ -3,7 +3,7 @@
 
 services:
   go-cache-init:
-    image: sinfallas/base-go:1.27@sha256:73927141b6bcf25b6cc6c40de9c91e036a9870dd578af42951f229446664b84b
+    image: sinfallas/base-go:1.27@sha256:4cbfd914470942150c9d56413f95aab474273f674e97421da8be39f97e21ca94
     pull_policy: if_not_present
     mem_limit: 256m
     restart: "no"
@@ -94,7 +94,7 @@ services:
       retries: 10
 
   qa-go:
-    image: sinfallas/base-go:1.27@sha256:73927141b6bcf25b6cc6c40de9c91e036a9870dd578af42951f229446664b84b
+    image: sinfallas/base-go:1.27@sha256:4cbfd914470942150c9d56413f95aab474273f674e97421da8be39f97e21ca94
     hostname: go_qa
     pull_policy: if_not_present
     mem_limit: 2g
@@ -130,7 +130,7 @@ services:
     command: bash -c "echo 'Contenedor QA Go 1.27 listo para golangci-lint, go test -race, gocov-xml, gremlins y govulncheck'; sleep infinity"
 
   api:
-    image: sinfallas/base-go:1.27@sha256:73927141b6bcf25b6cc6c40de9c91e036a9870dd578af42951f229446664b84b
+    image: sinfallas/base-go:1.27@sha256:4cbfd914470942150c9d56413f95aab474273f674e97421da8be39f97e21ca94
     hostname: go_api
     pull_policy: if_not_present
     mem_limit: 1g
@@ -177,7 +177,7 @@ services:
     command: bash -c 'if [ "$${QA_OFFLINE:-0}" = "1" ] || [ "$${QA_OFFLINE:-0}" = "true" ]; then export GOPROXY=off; fi; exec go run -mod=readonly ./cmd/server'
 
   karatelabs:
-    image: sinfallas/karatelabs:2.1.4@sha256:f6e88a5936594eb2f64528b177f25a34f55ca21e8b3dac1a7c1d015d7c620465
+    image: sinfallas/karatelabs:2.1.4@sha256:8b224c40e73342ace55800c91f50a5d325342911997ea99dbf8587bbc2d4bf9a
     hostname: go_karate
     pull_policy: if_not_present
     mem_limit: 2g

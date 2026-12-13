@@ -1,7 +1,7 @@
 # Stack Reference 15 — Rust Stable Systems & APIs (Axum / Actix-web)
 
 > **OUTPUT LANGUAGE & DYNAMIC MIRRORING:** Respond in **user's prompt language** (unless `AGENTS.md` fixes it); docs/commits match `README.md`/`CHANGELOG.md` (Spec 19; `.agents/**` English).
-> **Pinned Base Image:** `sinfallas/base-rust:stable@sha256:f7ff83096f4243743a3844ec387122d73e5a1e60e155d0aa36df0780c2e3d68b`
+> **Pinned Base Image:** `sinfallas/base-rust:stable@sha256:fae4cb147fb81f50b771a59489153ca40ed5fd9c389ab44a51c70e100a1389a9`
 
 ## 1. Rule Zero Toolchain, Lockfile & `sccache`
 - Run non-root (`-u "$(id -u):$(id -g)"`, `HOME=/tmp`, `CARGO_HOME=/cargo`, `RUSTC_WRAPPER=sccache`, `SCCACHE_DIR=/sccache`, `--cap-drop=ALL`, `--read-only`, `--tmpfs /tmp:rw,exec,nosuid,nodev`).

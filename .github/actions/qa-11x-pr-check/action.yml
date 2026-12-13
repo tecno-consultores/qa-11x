@@ -36,11 +36,11 @@ inputs:
   python-image:
     description: 'Ephemeral non-root Python container image for Rule Zero checks'
     required: false
-    default: 'sinfallas/base-python-uv:3.15@sha256:74c174a5e7f7eaa76a37f76e299ef0262e072e2c892b15fd4b4273c6f7a6175d'
+    default: 'sinfallas/base-python-uv:3.15@sha256:af07117bff4fe45e86f38e474ad16b45c8fd7e20b07952d1ec6d9d8a85b78653'
   node-image:
     description: 'Ephemeral non-root Node container image for Rule Zero checks'
     required: false
-    default: 'sinfallas/base-node-ionic:26@sha256:4d5e0875682fc64f5063940093a24c422968662fe79a4555fb42fd4ecf1686a4'
+    default: 'sinfallas/base-node-ionic:26@sha256:3349056a95914ff0d8ea2373ef21f9519d2350c5fbf14cbc99b5b87b1904ccf9'
   comment-on-pr:
     description: 'Create or update a sticky PR comment with the QA-11X gate summary (requires pull-requests: write). Defaults to false to preserve contents: read.'
     required: false
@@ -549,10 +549,10 @@ runs:
               if [ "${AUDIT_RC}" -ne 0 ]; then
                 exit "${AUDIT_RC}"
               fi
-            elif command -v docker >/dev/null 2>&1 && docker run --rm --restart=no --cap-drop=ALL --security-opt=no-new-privileges:true -u "$(id -u):$(id -g)" -e HOME=/tmp -e npm_config_cache=/tmp/.npm -v "${NPM_CACHE_DIR}:/tmp/.npm" -v "$(pwd):/app:ro" -w /app "${INPUT_NODE_IMAGE}" npx -y @sinfallas/mcp-qa-11x@3.20.0 audit --help >/dev/null 2>&1; then
+            elif command -v docker >/dev/null 2>&1 && docker run --rm --restart=no --cap-drop=ALL --security-opt=no-new-privileges:true -u "$(id -u):$(id -g)" -e HOME=/tmp -e PNPM_HOME=/tmp/pnpm -e pnpm_config_store_dir=/tmp/.pnpm-store -e pnpm_config_manage_package_manager_versions=false -v "${NPM_CACHE_DIR}:/tmp/.pnpm-store" -v "$(pwd):/app:ro" -w /app "${INPUT_NODE_IMAGE}" pnpm dlx @sinfallas/mcp-qa-11x@3.20.0 audit --help >/dev/null 2>&1; then
               mkdir -p .agents/artifacts
               AUDIT_RC=0
-              docker run --rm --restart=no --cap-drop=ALL --security-opt=no-new-privileges:true -u "$(id -u):$(id -g)" -e HOME=/tmp -e npm_config_cache=/tmp/.npm -e QA_OUTPUT_LANG="${INPUT_LANG}" -v "${NPM_CACHE_DIR}:/tmp/.npm" -v "$(pwd):/app:ro" -w /app "${INPUT_NODE_IMAGE}" npx -y @sinfallas/mcp-qa-11x@3.20.0 audit --mode security --sarif > .agents/artifacts/qa-11x-audit.sarif || AUDIT_RC=$?
+              docker run --rm --restart=no --cap-drop=ALL --security-opt=no-new-privileges:true -u "$(id -u):$(id -g)" -e HOME=/tmp -e PNPM_HOME=/tmp/pnpm -e pnpm_config_store_dir=/tmp/.pnpm-store -e pnpm_config_manage_package_manager_versions=false -e QA_OUTPUT_LANG="${INPUT_LANG}" -v "${NPM_CACHE_DIR}:/tmp/.pnpm-store" -v "$(pwd):/app:ro" -w /app "${INPUT_NODE_IMAGE}" pnpm dlx @sinfallas/mcp-qa-11x@3.20.0 audit --mode security --sarif > .agents/artifacts/qa-11x-audit.sarif || AUDIT_RC=$?
               if [ -s ".agents/artifacts/qa-11x-audit.sarif" ]; then
                 SARIF_PATH=".agents/artifacts/qa-11x-audit.sarif"
               fi
@@ -560,7 +560,7 @@ runs:
                 exit "${AUDIT_RC}"
               fi
             else
-              echo "⚠️ [SKIPPED] Security SARIF audit omitted (no local mcp-server/dist/index.js and npx probe unavailable)."
+              echo "⚠️ [SKIPPED] Security SARIF audit omitted (no local mcp-server/dist/index.js and pnpm dlx probe unavailable)."
               SKIPPED_GATES=$((SKIPPED_GATES + 1))
             fi
             if command -v make >/dev/null 2>&1 && [ -f "Makefile" ] && grep -q '^qa-lint:' Makefile; then
@@ -573,10 +573,11 @@ runs:
                 --security-opt=no-new-privileges:true \
                 -u "$(id -u):$(id -g)" \
                 -e HOME=/tmp \
+                -e pnpm_config_manage_package_manager_versions=false \
                 -v "$(pwd):/app" \
                 -w /app \
                 "${INPUT_NODE_IMAGE}" \
-                sh -c 'if [ -d node_modules/.bin ]; then npm run lint || exit 1; else echo "⚠️ [SKIPPED] npm lint omitted (no node_modules)"; exit 20; fi' || LINT_RC=$?
+                sh -c 'if [ -d node_modules/.bin ]; then pnpm run lint || exit 1; else echo "⚠️ [SKIPPED] pnpm lint omitted (no node_modules)"; exit 20; fi' || LINT_RC=$?
               if [ "${LINT_RC}" -eq 20 ]; then
                 SKIPPED_GATES=$((SKIPPED_GATES + 1))
               elif [ "${LINT_RC}" -ne 0 ]; then
@@ -637,8 +638,8 @@ runs:
               -w /app \
               "${INPUT_NODE_IMAGE}" \
               node mcp-server/dist/index.js certify --offline 2>&1 | tee "${CERTIFY_LOG}"
-          elif command -v docker >/dev/null 2>&1 && docker run --rm --restart=no --cap-drop=ALL --security-opt=no-new-privileges:true -u "$(id -u):$(id -g)" -e HOME=/tmp -e npm_config_cache=/tmp/.npm -v "${NPM_CACHE_DIR}:/tmp/.npm" -v "$(pwd):/app:ro" -w /app "${INPUT_NODE_IMAGE}" npx -y @sinfallas/mcp-qa-11x@3.20.0 certify --help >/dev/null 2>&1; then
-            docker run --rm --restart=no --cap-drop=ALL --security-opt=no-new-privileges:true -u "$(id -u):$(id -g)" -e HOME=/tmp -e npm_config_cache=/tmp/.npm -e QA_OUTPUT_LANG="${INPUT_LANG}" -v "${NPM_CACHE_DIR}:/tmp/.npm" -v "$(pwd):/app:ro" -w /app "${INPUT_NODE_IMAGE}" npx -y @sinfallas/mcp-qa-11x@3.20.0 certify --offline 2>&1 | tee "${CERTIFY_LOG}"
+          elif command -v docker >/dev/null 2>&1 && docker run --rm --restart=no --cap-drop=ALL --security-opt=no-new-privileges:true -u "$(id -u):$(id -g)" -e HOME=/tmp -e PNPM_HOME=/tmp/pnpm -e pnpm_config_store_dir=/tmp/.pnpm-store -e pnpm_config_manage_package_manager_versions=false -v "${NPM_CACHE_DIR}:/tmp/.pnpm-store" -v "$(pwd):/app:ro" -w /app "${INPUT_NODE_IMAGE}" pnpm dlx @sinfallas/mcp-qa-11x@3.20.0 certify --help >/dev/null 2>&1; then
+            docker run --rm --restart=no --cap-drop=ALL --security-opt=no-new-privileges:true -u "$(id -u):$(id -g)" -e HOME=/tmp -e PNPM_HOME=/tmp/pnpm -e pnpm_config_store_dir=/tmp/.pnpm-store -e pnpm_config_manage_package_manager_versions=false -e QA_OUTPUT_LANG="${INPUT_LANG}" -v "${NPM_CACHE_DIR}:/tmp/.pnpm-store" -v "$(pwd):/app:ro" -w /app "${INPUT_NODE_IMAGE}" pnpm dlx @sinfallas/mcp-qa-11x@3.20.0 certify --offline 2>&1 | tee "${CERTIFY_LOG}"
           else
             CERTIFY_UNAVAILABLE=1
             echo "⚠️ [SKIPPED] certify_11x_gate unavailable in workspace" | tee "${CERTIFY_LOG}"

@@ -11,9 +11,9 @@
 
 *   **Package Manager and Zero-Trust:** We use `pnpm` v12 instead of `npm`. Silent execution of malicious *scripts* during installation is blocked by `.npmrc` (`ignore-scripts=true`), while trusted native packages and 24-hour supply-chain quarantine (`minimumReleaseAge: 1440`) are declared explicitly in `pnpm-workspace.yaml` (`allowBuilds`).
 *   **Mandatory:** Use the predefined targets in the `Makefile` (e.g., `make qa-unit`, `make qa-ci`, `make qa-all`) to isolate infrastructure and reuse the dependency cache.
-*   **For logic tests (Vitest) and Mutation:** We use the lightweight container `qa-frontend` (`sinfallas/base-node-ionic:26@sha256:4d5e0875682fc64f5063940093a24c422968662fe79a4555fb42fd4ecf1686a4`).
+*   **For logic tests (Vitest) and Mutation:** We use the lightweight container `qa-frontend` (`sinfallas/base-node-ionic:26@sha256:3349056a95914ff0d8ea2373ef21f9519d2350c5fbf14cbc99b5b87b1904ccf9`).
 *   **For Lighthouse and UI E2E (Playwright):** We use the heavyweight container `ui-e2e` (`mcr.microsoft.com/playwright:v1.65.2-noble@sha256:d25b33f3d4d72b7cdc149823ebe8ced8df5d9cd2ceb543cfc92e1bfac071d2e5`) attacking `ui-prod` (`nginxinc/nginx-unprivileged:1.27-alpine@sha256:65e3e85dbaed8ba248841d9d58a899b6197106c23cb0ff1a132b7bfe0547e4c0`).
-*   **For BDD tests (HTTP/OSHP Black-Box):** We use the official image `sinfallas/karatelabs:2.1.4@sha256:f6e88a5936594eb2f64528b177f25a34f55ca21e8b3dac1a7c1d015d7c620465`.
+*   **For BDD tests (HTTP/OSHP Black-Box):** We use the official image `sinfallas/karatelabs:2.1.4@sha256:8b224c40e73342ace55800c91f50a5d325342911997ea99dbf8587bbc2d4bf9a`.
 *   **For Observability (Server Metrics):** We use the containers `nginx/nginx-prometheus-exporter:1.3.0@sha256:6477cf3bddc4e042d3496856fb2e8e382301bac47fb18cb83924389717261cb1` and `prom/prometheus:v2.55.1@sha256:2659f4c2ebb718e7695cb9b25ffa7d6be64db013daba13e05c875451cf51b0d3`.
 *   **For Ephemeral AST Graph Extraction (Graphify CLI):** We use the image `sinfallas/remote-graphify@sha256:25519c837d7a772de97928565ea9765ad3b87230a7c2d5160dc3f87e6065692c`.
 
@@ -40,7 +40,7 @@
 *   **Lighthouse CI:** Attacks the production build to audit strict performance (Core Web Vitals), Accessibility, Best Practices, and SEO. If the *Performance Score* drops below 90, the pipeline fails.
 
 ### E. BDD Business Flows -> `Karate Labs` + `Playwright`
-*   **Rule:** `sinfallas/karatelabs:2.1.4@sha256:f6e88a5936594eb2f64528b177f25a34f55ca21e8b3dac1a7c1d015d7c620465` does not include a Chrome/Chromium binary; use `test/ui_business_flow.feature` exclusively for HTTP/Nginx/SSG contracts, OWASP OSHP headers, and XML/SEO (`* string xmlText = response`), delegating real DOM interaction, `[ 🔄 Refrescar ]`, and WCAG 2.1 AA to Playwright (`ui-e2e`).
+*   **Rule:** `sinfallas/karatelabs:2.1.4@sha256:8b224c40e73342ace55800c91f50a5d325342911997ea99dbf8587bbc2d4bf9a` does not include a Chrome/Chromium binary; use `test/ui_business_flow.feature` exclusively for HTTP/Nginx/SSG contracts, OWASP OSHP headers, and XML/SEO (`* string xmlText = response`), delegating real DOM interaction, `[ 🔄 Refrescar ]`, and WCAG 2.1 AA to Playwright (`ui-e2e`).
 
 ### F. Observability -> `Nginx Prometheus Exporter`
 *   **Rule:** Frontend monitoring is performed externally via Nginx's internal `/stub_status` metrics endpoint without adding dependencies to application code. This runs via the `--profile observability` profile.

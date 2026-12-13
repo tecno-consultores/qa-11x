@@ -277,7 +277,7 @@ EOF
   refute_output --partial "✅ [test-frontend-blueprints]"
 }
 
-@test "qa-11x-pr-check action.yml (F1.2/F1.3): declara trap verdict=FAIL, SKIPPED y rama if/else en npm lint" {
+@test "qa-11x-pr-check action.yml (F1.2/F1.3): declara trap verdict=FAIL, SKIPPED y rama if/else en pnpm lint" {
   local action_yml="${REPO_ROOT}/.github/actions/qa-11x-pr-check/action.yml"
   [ -f "${action_yml}" ]
 
@@ -289,8 +289,8 @@ EOF
   assert_output --partial "Allowed: auto | en | es."
   assert_output --partial "trap write_gate_verdict EXIT"
   assert_output --partial 'verdict="FAIL"'
-  assert_output --partial "if [ -d node_modules/.bin ]; then npm run lint || exit 1;"
-  refute_output --partial "npm run lint || echo"
+  assert_output --partial "if [ -d node_modules/.bin ]; then pnpm run lint || exit 1;"
+  refute_output --partial "pnpm run lint || echo"
 }
 
 @test "qa-11x-pr-check action.yml (F1.2/F1.3 comportamiento): propaga FAIL, reporta SKIPPED y PASS en outputs" {
@@ -344,12 +344,12 @@ exit 0
 EOF
   chmod +x "${FAKE_BIN}/docker"
 
-  cat >"${FAKE_BIN}/npm" <<'EOF'
+  cat >"${FAKE_BIN}/pnpm" <<'EOF'
 #!/usr/bin/env bash
 echo "ESLint violation" >&2
 exit 1
 EOF
-  chmod +x "${FAKE_BIN}/npm"
+  chmod +x "${FAKE_BIN}/pnpm"
 
   local out_fail="${BATS_TEST_TMPDIR}/out_fail.txt"
   local sum_fail="${BATS_TEST_TMPDIR}/sum_fail.md"
@@ -375,7 +375,7 @@ EOF
     GITHUB_OUTPUT="${out_skip}" GITHUB_STEP_SUMMARY="${sum_skip}" \
     bash "${gate_script}"
   assert_success
-  assert_output --partial "⚠️ [SKIPPED] npm lint omitted (no node_modules)"
+  assert_output --partial "⚠️ [SKIPPED] pnpm lint omitted (no node_modules)"
   run cat "${out_skip}"
   assert_output --partial "verdict=SKIPPED"
   run cat "${sum_skip}"

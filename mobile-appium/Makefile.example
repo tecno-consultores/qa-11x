@@ -7,7 +7,7 @@
 COMPOSE_FILE ?= docker-compose.qa.yml
 SERVICE_NAME ?= qa-mobile
 BRIDGE_SERVICE ?= appium-bridge
-MOBILE_IMAGE ?= sinfallas/base-mobile-appium:26@sha256:0b2e17d0cd62ffcbc778172562469ef033726c2706ac43d27a8bf461f061b444
+MOBILE_IMAGE ?= sinfallas/base-mobile-appium:26@sha256:f1ec0210c73ce52feac9c9f86efdcf24f1ff148ebdd5e0dd9e7867ad87469adc
 PROJECT_DIR ?= $(CURDIR)
 QA_UID ?= $(shell id -u)
 QA_GID ?= $(shell id -g)

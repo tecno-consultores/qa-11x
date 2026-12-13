@@ -845,7 +845,7 @@ describe('Wave 3 Polyglot Ecosystems (dotnet, java, go, flutter, rust)', () => {
         tmpDir,
         'Dockerfile',
         [
-          'FROM sinfallas/base-rust:stable@sha256:f7ff83096f4243743a3844ec387122d73e5a1e60e155d0aa36df0780c2e3d68b',
+          'FROM sinfallas/base-rust:stable@sha256:fae4cb147fb81f50b771a59489153ca40ed5fd9c389ab44a51c70e100a1389a9',
           'RUN cargo build --release',
           'RUN dotnet restore',
           'RUN go build ./...',

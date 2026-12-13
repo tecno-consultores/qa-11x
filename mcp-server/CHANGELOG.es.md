@@ -8,6 +8,9 @@ Todos los cambios notables en el paquete npm y servidor MCP `@sinfallas/mcp-qa-1
 
 ## [Unreleased]
 
+### Corregido
+- **Rotación de Digests Fijados de Imágenes Base Docker (`src/utils/stackRegistry.ts`, `docker-compose.qa.yml`, `example/docker-compose.qa.yml`, `tests/`):** Actualizados los `13` digests OCI multi-arch retirados/desactualizados de `sinfallas/*` (`base-node-ionic:26`, `base-python-uv:3.15`, `base-mobile-appium:26`, `base-bash-qa`, `basephpcomposer:8.5`, `karatelabs:2.1.4`, `base-dotnet:{10,11}`, `base-java:{21,25}`, `base-go:{1.26,1.27}`, `base-rust:stable`) a los digests `linux/amd64` + `linux/arm64` vigentes en Docker Hub para evitar errores `404 not found` en runners fríos de CI y entornos limpios.
+
 ## [3.20.0] - 2026-12-13
 
 ### Añadido

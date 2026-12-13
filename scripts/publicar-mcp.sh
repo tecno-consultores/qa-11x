@@ -19,8 +19,8 @@ SKIP_TESTS=false
 PUBLISH_REGISTRY=false
 REGISTRY_ONLY=false
 CLI_OTP=""
-IMAGE_NAME="${QA_NODE_IMAGE:-sinfallas/base-node-ionic:26@sha256:4d5e0875682fc64f5063940093a24c422968662fe79a4555fb42fd4ecf1686a4}"
-PY_IMAGE_NAME="${QA_PYTHON_IMAGE:-sinfallas/base-python-uv:3.15@sha256:74c174a5e7f7eaa76a37f76e299ef0262e072e2c892b15fd4b4273c6f7a6175d}"
+IMAGE_NAME="${QA_NODE_IMAGE:-sinfallas/base-node-ionic:26@sha256:3349056a95914ff0d8ea2373ef21f9519d2350c5fbf14cbc99b5b87b1904ccf9}"
+PY_IMAGE_NAME="${QA_PYTHON_IMAGE:-sinfallas/base-python-uv:3.15@sha256:af07117bff4fe45e86f38e474ad16b45c8fd7e20b07952d1ec6d9d8a85b78653}"
 MCP_REGISTRY_URL="${MCP_REGISTRY_URL:-https://registry.modelcontextprotocol.io}"
 MCP_PUBLISHER_VERSION="v1.8.16"
 MCP_PUBLISHER_SHA256_AMD64="6e2f799550cf843c6fd3350498d56cc49be3dc0af1e6237eb0e6435c7a9d5c05"
@@ -282,8 +282,8 @@ publish_mcp_registry() {
   resolve_mcp_publisher_asset
   echo -e "\n🌐 [MCP Registry] Validando ${SERVER_NAME}@${SERVER_VERSION} contra ${MCP_REGISTRY_URL}..."
   REMOTE_MCP_NAME="$(
-    docker run --rm --restart=no --security-opt=no-new-privileges:true -u "${CURRENT_UID}:${CURRENT_GID}" -e HOME=/tmp "${IMAGE_NAME}" \
-      npm view "${PKG_NAME}@${PKG_VERSION}" mcpName --registry="${NPM_REGISTRY}" --silent 2>/dev/null | head -n 1 | tr -d '[:space:]' || true
+    docker run --rm --restart=no --security-opt=no-new-privileges:true -u "${CURRENT_UID}:${CURRENT_GID}" -e HOME=/tmp -e pnpm_config_manage_package_manager_versions=false "${IMAGE_NAME}" \
+      pnpm view "${PKG_NAME}@${PKG_VERSION}" mcpName --registry="${NPM_REGISTRY}" --loglevel=silent 2>/dev/null | head -n 1 | tr -d '[:space:]' || true
   )"
   if [ "${REMOTE_MCP_NAME}" != "${SERVER_NAME}" ]; then
     if [ "${DRY_RUN}" = true ]; then
@@ -416,12 +416,12 @@ fi
 echo "🎯 [4/6] Certificando 20 tools + 13 resources + quickstart + Clean-Room tarball..."
 docker run --rm --network none --restart=no --security-opt=no-new-privileges:true -u "${CURRENT_UID}:${CURRENT_GID}" -e HOME=/tmp -e QA_BLUEPRINTS_LOCAL_PATH=/repo -e pnpm_config_manage_package_manager_versions=false -v "${REPO_ROOT}:/repo:ro" -v "${MCP_DIR}:/app" -w /app "${IMAGE_NAME}" sh -c 'pnpm --silent run test:example && bash ./example/verify-v2.sh'
 
-# 8. Paso 5: Verificación explícita de compilación pre-pack y Auditoría de empaquetado (Dry-Run de npm pack)
+# 8. Paso 5: Verificación explícita de compilación pre-pack y Auditoría de empaquetado (Dry-Run de pnpm pack)
 ensure_fresh_dist_before_pack
-echo "📦 [5/6] Validando empaquetado (npm pack --dry-run)..."
-PACK_OUTPUT=$(docker run --rm --network none --restart=no --security-opt=no-new-privileges:true -u "${CURRENT_UID}:${CURRENT_GID}" -e HOME=/tmp -v "${MCP_DIR}:/app" -w /app "${IMAGE_NAME}" npm pack --dry-run 2>&1)
+echo "📦 [5/6] Validando empaquetado (pnpm pack --dry-run)..."
+PACK_OUTPUT=$(docker run --rm --network none --restart=no --security-opt=no-new-privileges:true -u "${CURRENT_UID}:${CURRENT_GID}" -e HOME=/tmp -e pnpm_config_manage_package_manager_versions=false -v "${MCP_DIR}:/app" -w /app "${IMAGE_NAME}" pnpm pack --dry-run 2>&1)
 if printf '%s\n' "${PACK_OUTPUT}" | grep -qE '(^|[[:space:]])(src/|.*\.map$)'; then
-  echo -e "\e[31m❌ ERROR [Pre-Pack]: Archivos src/ o *.map expuestos en npm pack --dry-run.\e[0m" >&2
+  echo -e "\e[31m❌ ERROR [Pre-Pack]: Archivos src/ o *.map expuestos en pnpm pack --dry-run.\e[0m" >&2
   exit 1
 fi
 PACK_SUMMARY=$(printf '%s\n' "${PACK_OUTPUT}" | grep -E "package size:|unpacked size:|total files:|\.tgz" || true)
@@ -433,7 +433,7 @@ echo -e "\n🌐 [Paso 6/6] Verificando estado del paquete en ${NPM_REGISTRY}..."
 
 ESCAPED_PKG_VERSION="${PKG_VERSION//./\\.}"
 REMOTE_EXISTS=false
-if docker run --rm --restart=no --security-opt=no-new-privileges:true -u "${CURRENT_UID}:${CURRENT_GID}" -e HOME=/tmp "${IMAGE_NAME}" npm view "${PKG_NAME}@${PKG_VERSION}" version --registry="${NPM_REGISTRY}" 2>/dev/null | grep -q "^${ESCAPED_PKG_VERSION}$"; then
+if docker run --rm --restart=no --security-opt=no-new-privileges:true -u "${CURRENT_UID}:${CURRENT_GID}" -e HOME=/tmp -e pnpm_config_manage_package_manager_versions=false "${IMAGE_NAME}" pnpm view "${PKG_NAME}@${PKG_VERSION}" version --registry="${NPM_REGISTRY}" --loglevel=silent 2>/dev/null | grep -q "^${ESCAPED_PKG_VERSION}$"; then
   REMOTE_EXISTS=true
 fi
 
@@ -504,6 +504,7 @@ fi
 if ! docker run --rm --restart=no --security-opt=no-new-privileges:true ${DOCKER_TTY_ARGS[@]+"${DOCKER_TTY_ARGS[@]}"} \
   -u "${CURRENT_UID}:${CURRENT_GID}" \
   -e HOME=/tmp \
+  -e pnpm_config_manage_package_manager_versions=false \
   -v "${MCP_DIR}:/app" \
   -w /app \
   -e NPM_TOKEN \
@@ -511,7 +512,7 @@ if ! docker run --rm --restart=no --security-opt=no-new-privileges:true ${DOCKER
   -e NPM_REGISTRY \
   ${DOCKER_PROVENANCE_ENV_ARGS[@]+"${DOCKER_PROVENANCE_ENV_ARGS[@]}"} \
   "${IMAGE_NAME}" \
-  sh -c 'umask 077; reg_norm="${NPM_REGISTRY%/}/"; reg_host="${reg_norm#http://}"; reg_host="${reg_host#https://}"; reg_host="${reg_host#//}"; trap "rm -f /tmp/.npmrc" EXIT; printf "//%s:_authToken=%s\nregistry=%s\n" "${reg_host}" "${NPM_TOKEN}" "${NPM_REGISTRY}" > /tmp/.npmrc && chmod 600 /tmp/.npmrc && export NPM_CONFIG_USERCONFIG=/tmp/.npmrc && if [ -n "${NPM_OTP:-}" ]; then export NPM_CONFIG_OTP="${NPM_OTP}"; fi && npm publish --access public --no-browser'"${PROVENANCE_ARG}"' --registry="${NPM_REGISTRY}"'; then
+  sh -c 'umask 077; reg_norm="${NPM_REGISTRY%/}/"; reg_host="${reg_norm#http://}"; reg_host="${reg_host#https://}"; reg_host="${reg_host#//}"; trap "rm -f /tmp/.npmrc" EXIT; printf "//%s:_authToken=%s\nregistry=%s\n" "${reg_host}" "${NPM_TOKEN}" "${NPM_REGISTRY}" > /tmp/.npmrc && chmod 600 /tmp/.npmrc && set -- --access public --no-git-checks --userconfig /tmp/.npmrc --registry="${NPM_REGISTRY}" && if [ -n "${NPM_OTP:-}" ]; then set -- "$@" --otp "${NPM_OTP}"; fi && pnpm publish "$@"'"${PROVENANCE_ARG}"''; then
   echo -e "\n\e[31m❌ ERROR: No se completó la publicación en npmjs.org (posible requerimiento 2FA / EOTP).\e[0m" >&2
   echo "💡 Soluciones:" >&2
   echo "   1. Ejecute desde su terminal interactiva y abra en el navegador el enlace https://www.npmjs.com/auth/cli/... cuando aparezca." >&2
@@ -527,8 +528,8 @@ VERIFIED_REMOTE_VERSION=""
 
 for attempt in $(seq 1 "${VERIFY_ATTEMPTS}"); do
   VERIFIED_REMOTE_VERSION="$(
-    docker run --rm --restart=no --security-opt=no-new-privileges:true -u "${CURRENT_UID}:${CURRENT_GID}" -e HOME=/tmp "${IMAGE_NAME}" \
-      npm view "${PKG_NAME}@${PKG_VERSION}" version --registry "${NPM_REGISTRY}" --silent 2>/dev/null |
+    docker run --rm --restart=no --security-opt=no-new-privileges:true -u "${CURRENT_UID}:${CURRENT_GID}" -e HOME=/tmp -e pnpm_config_manage_package_manager_versions=false "${IMAGE_NAME}" \
+      pnpm view "${PKG_NAME}@${PKG_VERSION}" version --registry="${NPM_REGISTRY}" --loglevel=silent 2>/dev/null |
       grep -E '^[0-9]+\.[0-9]+\.[0-9]+' |
       head -n 1 |
       tr -d '[:space:]' || true
@@ -544,8 +545,8 @@ for attempt in $(seq 1 "${VERIFY_ATTEMPTS}"); do
 done
 
 if [ "${VERIFIED_REMOTE_VERSION}" != "${PKG_VERSION}" ]; then
-  echo -e "\e[33m⚠️ Aviso: npm publish concluyó con éxito (+ ${PKG_NAME}@${PKG_VERSION}), pero el CDN de npmjs aún está procesando la propagación inicial.\e[0m"
-  echo "   Estará visible en unos instantes ejecutando: npm view ${PKG_NAME} version"
+  echo -e "\e[33m⚠️ Aviso: pnpm publish concluyó con éxito (+ ${PKG_NAME}@${PKG_VERSION}), pero el CDN de npmjs aún está procesando la propagación inicial.\e[0m"
+  echo "   Estará visible en unos instantes ejecutando: pnpm view ${PKG_NAME} version"
 fi
 
 if [ "${PUBLISH_REGISTRY}" = true ]; then

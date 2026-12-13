@@ -50,7 +50,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="${QA11X_REPO_ROOT:-$(cd "${SCRIPT_DIR}/.." && pwd)}"
 CURRENT_UID="$(id -u)"
 CURRENT_GID="$(id -g)"
-PY_QA_IMAGE="${QA_PYTHON_IMAGE:-${QA_PY_IMAGE:-sinfallas/base-python-uv:3.15@sha256:74c174a5e7f7eaa76a37f76e299ef0262e072e2c892b15fd4b4273c6f7a6175d}}"
+PY_QA_IMAGE="${QA_PYTHON_IMAGE:-${QA_PY_IMAGE:-sinfallas/base-python-uv:3.15@sha256:af07117bff4fe45e86f38e474ad16b45c8fd7e20b07952d1ec6d9d8a85b78653}}"
 
 run_example_backend_python_qa() {
   local example_root="$1"
@@ -79,7 +79,7 @@ run_example_backend_python_qa() {
     -v "${example_root}:/app:ro" \
     -w /app/backend \
     "${PY_QA_IMAGE}" \
-    sh -c 'QA_VENV_DIR="${QA_VENV_DIR:-/tmp/qa-venv}"; ruff check --select E,F,W,I,UP,B,C901,PLR0913 src/ tests/ && ruff format --check src/ tests/ && mypy --strict --cache-dir=/tmp/mypy src/ tests/*.unit.py && if python3 -c "import fastapi, httpx" >/dev/null 2>&1; then PY_BIN=python3; else uv venv -q --system-site-packages "$QA_VENV_DIR" && if [ "${QA_UV_OFFLINE:-}" = "--offline" ]; then uv pip install -q --offline --python "$QA_VENV_DIR/bin/python" fastapi httpx "opentelemetry-api<1.46" || { echo "❌ Modo --offline sin fastapi/httpx preinstalados ni cache UV (UV_CACHE_DIR)." >&2; exit 1; }; else uv pip install -q --python "$QA_VENV_DIR/bin/python" fastapi httpx "opentelemetry-api<1.46"; fi && PY_BIN="$QA_VENV_DIR/bin/python"; fi && "$PY_BIN" -m pytest --import-mode=importlib --cov=src --cov-fail-under=95 --cov-report=term-missing -rs -v tests/*.unit.py'
+    sh -c 'QA_VENV_DIR="${QA_VENV_DIR:-/tmp/qa-venv}"; ruff check --select E,F,W,I,UP,B,C901,PLR0913 src/ tests/ && ruff format --check src/ tests/ && mypy --strict --cache-dir=/tmp/mypy src/ tests/*.unit.py && if python3 -c "import fastapi, httpx" >/dev/null 2>&1; then PY_BIN=python3; else OTEL_PIN="$(python3 -c "import importlib.metadata as m; print(\"opentelemetry-api==\" + m.version(\"opentelemetry-api\"))" 2>/dev/null || true)" && uv venv -q --system-site-packages "$QA_VENV_DIR" && if [ "${QA_UV_OFFLINE:-}" = "--offline" ]; then uv pip install -q --offline --python "$QA_VENV_DIR/bin/python" fastapi httpx ${OTEL_PIN:+"$OTEL_PIN"} || { echo "❌ Modo --offline sin fastapi/httpx preinstalados ni cache UV (UV_CACHE_DIR)." >&2; exit 1; }; else uv pip install -q --python "$QA_VENV_DIR/bin/python" fastapi httpx ${OTEL_PIN:+"$OTEL_PIN"}; fi && PY_BIN="$QA_VENV_DIR/bin/python"; fi && "$PY_BIN" -m pytest --import-mode=importlib --cov=src --cov-fail-under=95 --cov-report=term-missing -rs -v tests/*.unit.py'
 }
 
 PNPM_INSTALL_FLAGS="--frozen-lockfile --prefer-offline --trust-lockfile --silent"
@@ -88,14 +88,16 @@ if [ "${OFFLINE}" = true ]; then
 fi
 
 verify_tarball_cli() {
-  local pack_tmp tarball_file tar_list bin_entry req_entry mcp_dir
+  local pack_tmp tarball_path tarball_file tar_list bin_entry req_entry mcp_dir
   mcp_dir="$(pwd -P)"
   if [ ! -f "${mcp_dir}/package.json" ] && [ -f "${mcp_dir}/mcp-server/package.json" ]; then
     mcp_dir="${mcp_dir}/mcp-server"
   fi
   pack_tmp="$(mktemp -d /tmp/qa11x-tarball-cli-XXXXXX)"
-  tarball_file="$(cd "${mcp_dir}" && npm pack --silent --pack-destination "${pack_tmp}" | tail -n 1)"
-  tar_list="$(tar -tzf "${pack_tmp}/${tarball_file}")"
+  (cd "${mcp_dir}" && pnpm_config_manage_package_manager_versions=false pnpm pack --silent --pack-destination "${pack_tmp}" >/dev/null)
+  tarball_path="$(find "${pack_tmp}" -maxdepth 1 -type f -name '*.tgz' | head -n 1)"
+  tarball_file="$(basename "${tarball_path}")"
+  tar_list="$(tar -tzf "${tarball_path}")"
   for req_entry in "package/package.json" "package/LICENSE" "package/README.md" "package/README.es.md" "package/CHANGELOG.md" "package/CHANGELOG.es.md" "package/tools-catalog.json" "package/dist/index.js"; do
     if ! printf "%s\n" "${tar_list}" | grep -qx "${req_entry}"; then
       echo "FAIL [Tarball CLI] Falta ${req_entry} en ${tarball_file}" >&2
@@ -133,10 +135,11 @@ if [ "${VERIFY_TARBALL_ONLY}" = true ]; then
     verify_tarball_cli
     exit $?
   fi
-  NODE_QA_IMAGE="${QA_NODE_IMAGE:-sinfallas/base-node-ionic:26@sha256:4d5e0875682fc64f5063940093a24c422968662fe79a4555fb42fd4ecf1686a4}"
+  NODE_QA_IMAGE="${QA_NODE_IMAGE:-sinfallas/base-node-ionic:26@sha256:3349056a95914ff0d8ea2373ef21f9519d2350c5fbf14cbc99b5b87b1904ccf9}"
   exec docker run --rm --network none --restart=no --cap-drop=ALL --security-opt=no-new-privileges:true \
     -u "${CURRENT_UID}:${CURRENT_GID}" \
     -e HOME=/tmp \
+    -e pnpm_config_manage_package_manager_versions=false \
     -e QA11X_INSIDE_DOCKER=1 \
     -v "${REPO_ROOT}/mcp-server:/app" \
     -w /app \

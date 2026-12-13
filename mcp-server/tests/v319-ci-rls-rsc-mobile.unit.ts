@@ -739,7 +739,7 @@ describe('Ola 1B (R-009..R-011): unified suppressions, CI/WS parity, and SAST an
     fs.writeFileSync(
       path.join(dir, 'Dockerfile'),
       [
-        'FROM sinfallas/base-node-ionic:26@sha256:4d5e0875682fc64f5063940093a24c422968662fe79a4555fb42fd4ecf1686a4',
+        'FROM sinfallas/base-node-ionic:26@sha256:3349056a95914ff0d8ea2373ef21f9519d2350c5fbf14cbc99b5b87b1904ccf9',
         'RUN CI=true NODE_ENV=production pnpm install',
       ].join('\n'),
       'utf8'

@@ -236,7 +236,7 @@ fi
 
 run_manifest_py() {
   _py_code="$1"
-  _py_image="${QA_PYTHON_IMAGE:-sinfallas/base-python-uv:3.15@sha256:74c174a5e7f7eaa76a37f76e299ef0262e072e2c892b15fd4b4273c6f7a6175d}"
+  _py_image="${QA_PYTHON_IMAGE:-sinfallas/base-python-uv:3.15@sha256:af07117bff4fe45e86f38e474ad16b45c8fd7e20b07952d1ec6d9d8a85b78653}"
   if command -v python3 >/dev/null 2>&1; then
     python3 -c "${_py_code}" "${MANIFEST_FILE}"
   elif command -v docker >/dev/null 2>&1; then

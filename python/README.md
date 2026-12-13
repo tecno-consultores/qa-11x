@@ -8,7 +8,7 @@ This document contains the non-negotiable Level-11X corporate instructions you M
 
 ## 1. Strict Execution Rules (Non-Root Ephemeral Containers & Cache)
 **NEVER** instruct local image builds (`docker build`), global host installations, or running as `root`. Every execution runs in ephemeral containers with mapped UID/GID (`-u "$(id -u):$(id -g)"`), `HOME=/tmp`, `COVERAGE_FILE=/tmp/.coverage`, and `UV_CACHE_DIR=/tmp/uv-cache`:
-*   For logic tests, Pact contracts, linting, strict typing, and profiling: `sinfallas/base-python-uv:3.15@sha256:74c174a5e7f7eaa76a37f76e299ef0262e072e2c892b15fd4b4273c6f7a6175d` (or `sinfallas/base-python-poetry:3.15` for Poetry projects; available tags: `3.11`, `3.12`, `3.13`, `3.14`, `3.15`, and `latest`).
+*   For logic tests, Pact contracts, linting, strict typing, and profiling: `sinfallas/base-python-uv:3.15@sha256:af07117bff4fe45e86f38e474ad16b45c8fd7e20b07952d1ec6d9d8a85b78653` (or `sinfallas/base-python-poetry:3.15` for Poetry projects; available tags: `3.11`, `3.12`, `3.13`, `3.14`, `3.15`, and `latest`).
 *   For declarative load tests (`smoke|load|stress`) and SLOs: `grafana/k6:2.4.0@sha256:d41bb79cd8de5a7ad619b53570e3712633e8bff0937010a5c6c57a4747e7a276`.
 *   For Metrics Collection: `prom/prometheus:v2.55.1@sha256:2659f4c2ebb718e7695cb9b25ffa7d6be64db013daba13e05c875451cf51b0d3` and `prom/pushgateway:v1.10.0@sha256:7a4d0696a24ef4e8bad62bee5656855a0aff2f26416d8cb32009dc28d6263604`.
 *   For Graphify Semantic AST: `sinfallas/remote-graphify@sha256:25519c837d7a772de97928565ea9765ad3b87230a7c2d5160dc3f87e6065692c` (via `./scripts/actualizar-grafos-graphify.sh`).
