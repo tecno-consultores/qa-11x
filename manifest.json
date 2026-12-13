@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0.0",
   "blueprint_version": "3.20.0",
-  "generated_at_utc": "2026-12-13T16:35:12Z",
+  "generated_at_utc": "2026-12-13T17:23:14Z",
   "repository": "tecno-consultores/qa-11x",
   "default_branch": "main",
   "raw_base_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main",
@@ -790,8 +790,8 @@
           "path": "node-backend/tests/contracts/provider.pact.test.ts",
           "target_name": "tests/contracts/provider.pact.test.ts",
           "merge_strategy": "copy_if_missing",
-          "sha256": "0fe49d6e663fcc82b261c5bbd4d2fd13a207f1d46743774fcdb686c37c2c78e7",
-          "size_bytes": 31172
+          "sha256": "d67286171bbd75c4f8c907ec3616c9d6c186dadfd38b79595446e9af64eafae3",
+          "size_bytes": 30391
         },
         {
           "path": "node-backend/tsconfig.build.json.example",

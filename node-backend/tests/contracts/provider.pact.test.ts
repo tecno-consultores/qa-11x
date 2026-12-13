@@ -16,10 +16,7 @@ type JsonValue = JsonPrimitive | JsonValue[] | { [key: string]: JsonValue };
 type JsonObject = { [key: string]: JsonValue };
 
 type FaultMode =
-  | 'none'
-  | 'float_unit_price'
-  | 'missing_reservation_id'
-  | 'missing_idempotency_echo';
+  'none' | 'float_unit_price' | 'missing_reservation_id' | 'missing_idempotency_echo';
 
 interface PactMatcher {
   match: string;
@@ -90,8 +87,7 @@ interface RequestContext {
   res: http.ServerResponse;
 }
 
-const UUID_V4_RE =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const UUID_V4_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const TENANT_RE = /^tenant-[a-z0-9-]+$/;
 const DECIMAL_RE = /^\d+\.\d{2}$/;
 const CONFLICT_KEY = '550e8400-e29b-41d4-a716-446655440099';
@@ -131,10 +127,7 @@ function createInitialSnapshot(): ProviderStateSnapshot {
   };
 }
 
-function applyProviderState(
-  state: ProviderStateSnapshot,
-  name: string,
-): boolean {
+function applyProviderState(state: ProviderStateSnapshot, name: string): boolean {
   state.stock.clear();
   state.idempotencyCache.clear();
   state.reservations.clear();
@@ -148,22 +141,19 @@ function applyProviderState(
   if (name === 'degraded_conflict') {
     state.stock.set('ROUTER-CCR2004', 10);
     state.stock.set('SFP-25G-LR-OOS', 0);
-    state.idempotencyCache.set(
-      `tenant-alpha::POST:/api/v1/reservations:${CONFLICT_KEY}`,
-      {
-        payloadHash: sha256Canonical({
-          sku: 'ROUTER-CCR2004',
-          quantity: 2,
-          unitPrice: '149.95',
-        }),
-        status: 201,
-        body: {
-          reservationId: CONFLICT_KEY,
-          status: 'CONFIRMED',
-          unitPrice: '149.95',
-        },
+    state.idempotencyCache.set(`tenant-alpha::POST:/api/v1/reservations:${CONFLICT_KEY}`, {
+      payloadHash: sha256Canonical({
+        sku: 'ROUTER-CCR2004',
+        quantity: 2,
+        unitPrice: '149.95',
+      }),
+      status: 201,
+      body: {
+        reservationId: CONFLICT_KEY,
+        status: 'CONFIRMED',
+        unitPrice: '149.95',
       },
-    );
+    });
     return true;
   }
   return false;
@@ -181,11 +171,7 @@ function sendJson(
   res.end(JSON.stringify(body));
 }
 
-function sendProblem(
-  res: http.ServerResponse,
-  status: number,
-  problem: ProblemSpec,
-): void {
+function sendProblem(res: http.ServerResponse, status: number, problem: ProblemSpec): void {
   sendJson(
     res,
     status,
@@ -266,18 +252,14 @@ function buildCreateResponsePayload(
   unitPrice: string,
   faultMode: FaultMode,
 ): JsonObject {
-  const priceField: JsonValue =
-    faultMode === 'float_unit_price' ? Number(unitPrice) : unitPrice;
+  const priceField: JsonValue = faultMode === 'float_unit_price' ? Number(unitPrice) : unitPrice;
   if (faultMode === 'missing_reservation_id') {
     return { status: 'CONFIRMED', unitPrice: priceField };
   }
   return { reservationId, status: 'CONFIRMED', unitPrice: priceField };
 }
 
-function validateCreateBody(
-  res: http.ServerResponse,
-  body: JsonValue,
-): string | null {
+function validateCreateBody(res: http.ServerResponse, body: JsonValue): string | null {
   if (!isJsonObject(body)) {
     sendProblem(res, 400, {
       typeUri: 'https://qa-11x.internal/problems/invalid-body',
@@ -298,13 +280,8 @@ function validateCreateBody(
   return unitPrice;
 }
 
-function buildEchoHeaders(
-  faultMode: FaultMode,
-  idempotencyKey: string,
-): Record<string, string> {
-  return faultMode === 'missing_idempotency_echo'
-    ? {}
-    : { 'Idempotency-Key': idempotencyKey };
+function buildEchoHeaders(faultMode: FaultMode, idempotencyKey: string): Record<string, string> {
+  return faultMode === 'missing_idempotency_echo' ? {} : { 'Idempotency-Key': idempotencyKey };
 }
 
 function buildIdempotencyCompositeKey(
@@ -358,11 +335,7 @@ function handleCreateReservation(ctx: RequestContext, body: JsonValue): void {
     return;
   }
   const reservationId = crypto.randomUUID();
-  const payload = buildCreateResponsePayload(
-    reservationId,
-    unitPrice,
-    ctx.faultMode,
-  );
+  const payload = buildCreateResponsePayload(reservationId, unitPrice, ctx.faultMode);
   ctx.state.reservations.set(`${auth.tenantId}:${reservationId}`, payload);
   ctx.state.idempotencyCache.set(idemp.compositeKey, {
     payloadHash: idemp.payloadHash,
@@ -372,9 +345,7 @@ function handleCreateReservation(ctx: RequestContext, body: JsonValue): void {
   sendJson(ctx.res, 201, payload, { extraHeaders: echoHeaders });
 }
 
-function parseValidBatchItem(
-  item: JsonValue,
-): { sku: string; quantity: number } | null {
+function parseValidBatchItem(item: JsonValue): { sku: string; quantity: number } | null {
   if (!isJsonObject(item)) {
     return null;
   }
@@ -385,10 +356,7 @@ function parseValidBatchItem(
   return { sku, quantity };
 }
 
-function evaluateBatchItem(
-  state: ProviderStateSnapshot,
-  item: JsonValue,
-): JsonObject {
+function evaluateBatchItem(state: ProviderStateSnapshot, item: JsonValue): JsonObject {
   const parsed = parseValidBatchItem(item);
   if (!parsed) {
     return { sku: '', status: 'REJECTED_OUT_OF_STOCK' };
@@ -401,10 +369,7 @@ function evaluateBatchItem(
   return { sku: parsed.sku, status: 'SUCCEEDED' };
 }
 
-function validateBatchBody(
-  res: http.ServerResponse,
-  body: JsonValue,
-): JsonValue[] | null {
+function validateBatchBody(res: http.ServerResponse, body: JsonValue): JsonValue[] | null {
   if (!isJsonObject(body) || !Array.isArray(body.items)) {
     sendProblem(res, 400, {
       typeUri: 'https://qa-11x.internal/problems/invalid-batch',
@@ -462,8 +427,7 @@ function handleGetReservation(
 
 async function handleProviderStateRoute(ctx: RequestContext): Promise<void> {
   const body = await readJsonBody(ctx.req);
-  const stateName =
-    isJsonObject(body) && typeof body.state === 'string' ? body.state : '';
+  const stateName = isJsonObject(body) && typeof body.state === 'string' ? body.state : '';
   if (!applyProviderState(ctx.state, stateName)) {
     sendProblem(ctx.res, 400, {
       typeUri: 'https://qa-11x.internal/problems/unknown-state',
@@ -525,21 +489,18 @@ async function startEphemeralProvider(
 ): Promise<{ baseUrl: string; close: () => Promise<void> }> {
   const state = createInitialSnapshot();
   const server = http.createServer((req, res) => {
-    routeProviderRequest({ state, faultMode, req, res }).catch(
-      (err: unknown) => {
-        if (!res.headersSent) {
-          const detail =
-            err instanceof Error ? err.message : 'Unhandled provider error';
-          sendProblem(res, 500, {
-            typeUri: 'https://qa-11x.internal/problems/provider-error',
-            title: 'Internal Server Error',
-            detail,
-          });
-        } else {
-          res.end();
-        }
-      },
-    );
+    routeProviderRequest({ state, faultMode, req, res }).catch((err: unknown) => {
+      if (!res.headersSent) {
+        const detail = err instanceof Error ? err.message : 'Unhandled provider error';
+        sendProblem(res, 500, {
+          typeUri: 'https://qa-11x.internal/problems/provider-error',
+          title: 'Internal Server Error',
+          detail,
+        });
+      } else {
+        res.end();
+      }
+    });
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const address = server.address();
@@ -558,9 +519,7 @@ interface ExtractedBody {
   value: JsonValue;
 }
 
-function extractBodyContent(
-  body: { content?: JsonValue } | JsonValue | undefined,
-): ExtractedBody {
+function extractBodyContent(body: { content?: JsonValue } | JsonValue | undefined): ExtractedBody {
   const raw = isJsonObject(body) && 'content' in body ? body.content : body;
   if (raw === undefined) {
     return { present: false, value: null };
@@ -587,28 +546,16 @@ function compilePactRegex(pattern: string, location: string): RegExp {
   return new RegExp(pattern);
 }
 
-function checkRegexMatcher(
-  matcher: PactMatcher,
-  actual: JsonValue,
-  location: string,
-): void {
+function checkRegexMatcher(matcher: PactMatcher, actual: JsonValue, location: string): void {
   if (typeof actual !== 'string') {
     assert.fail(`${location}: se esperaba string para regex.`);
   }
   assert.ok(matcher.regex, `${location}: matcher regex sin expresión.`);
   const compiled = compilePactRegex(matcher.regex, location);
-  assert.match(
-    actual,
-    compiled,
-    `${location}: valor '${actual}' no cumple regex.`,
-  );
+  assert.match(actual, compiled, `${location}: valor '${actual}' no cumple regex.`);
 }
 
-function checkNumericMatcher(
-  matchType: string,
-  actual: JsonValue,
-  location: string,
-): void {
+function checkNumericMatcher(matchType: string, actual: JsonValue, location: string): void {
   if (matchType === 'integer') {
     const isInt = typeof actual === 'number' && Number.isInteger(actual);
     assert.equal(isInt, true, `${location}: se esperaba entero.`);
@@ -633,11 +580,7 @@ function checkMatcherRule(
       Array.isArray(expected),
       `${location}: discrepancia Array.`,
     );
-    assert.equal(
-      typeof actual,
-      typeof expected,
-      `${location}: discrepancia de tipo.`,
-    );
+    assert.equal(typeof actual, typeof expected, `${location}: discrepancia de tipo.`);
     return;
   }
   if (NUMERIC_MATCHERS.has(matcher.match)) {
@@ -669,11 +612,7 @@ function verifyArrayNode(
   if (!Array.isArray(actual)) {
     assert.fail(`${currentPath}: se esperaba arreglo.`);
   }
-  assert.equal(
-    actual.length,
-    expected.length,
-    `${currentPath}: longitud distinta.`,
-  );
+  assert.equal(actual.length, expected.length, `${currentPath}: longitud distinta.`);
   for (let i = 0; i < expected.length; i += 1) {
     verifyBodyNode(expected[i], actual[i], `${currentPath}[${i}]`, rules);
   }
@@ -728,11 +667,7 @@ function verifyResponseHeaders(
   const normalized = normalizeHeaderRecord(expectedHeaders);
   for (const [name, expectedVal] of Object.entries(normalized)) {
     const actualVal = actualHeaders.get(name);
-    assert.notEqual(
-      actualVal,
-      null,
-      `Falta cabecera de respuesta obligatoria: ${name}`,
-    );
+    assert.notEqual(actualVal, null, `Falta cabecera de respuesta obligatoria: ${name}`);
     const rule = headerRules[name] ?? headerRules[name.toLowerCase()];
     if (rule) {
       evaluateRuleEntry(rule, actualVal, expectedVal, `header.${name}`);
@@ -759,11 +694,7 @@ async function setupInteractionStates(
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ state: stateName }),
     });
-    assert.equal(
-      res.status,
-      200,
-      `Estado de proveedor inválido o fallido: ${stateName}`,
-    );
+    assert.equal(res.status, 200, `Estado de proveedor inválido o fallido: ${stateName}`);
   }
 }
 
@@ -779,15 +710,11 @@ async function verifyExpectedBody(
   verifyBodyNode(expectedBody.value, actualBody, '$', rules);
 }
 
-function readHeaderRules(
-  interaction: PactInteraction,
-): Record<string, PactRuleEntry> {
+function readHeaderRules(interaction: PactInteraction): Record<string, PactRuleEntry> {
   return interaction.response.matchingRules?.header ?? {};
 }
 
-function readBodyRules(
-  interaction: PactInteraction,
-): Record<string, PactRuleEntry> {
+function readBodyRules(interaction: PactInteraction): Record<string, PactRuleEntry> {
   return interaction.response.matchingRules?.body ?? {};
 }
 
@@ -821,16 +748,8 @@ async function verifySingleInteraction(
 }
 
 function assertValidPactDocument(pact: PactDocument): void {
-  assert.equal(
-    pact.consumer?.name,
-    'fastapi-billing-consumer',
-    'Consumidor inesperado en Pact.',
-  );
-  assert.equal(
-    pact.provider?.name,
-    'node-inventory-provider',
-    'Proveedor inesperado en Pact.',
-  );
+  assert.equal(pact.consumer?.name, 'fastapi-billing-consumer', 'Consumidor inesperado en Pact.');
+  assert.equal(pact.provider?.name, 'node-inventory-provider', 'Proveedor inesperado en Pact.');
   assert.ok(
     Array.isArray(pact.interactions) && pact.interactions.length > 0,
     'Contrato Pact vacío.',
@@ -842,10 +761,7 @@ export async function verifyProviderAgainstPactFile(
   baseUrl: string,
 ): Promise<number> {
   const resolved = path.resolve(pactFilePath);
-  assert.ok(
-    resolved.endsWith('.json') && !resolved.includes('\0'),
-    'Ruta Pact inválida.',
-  );
+  assert.ok(resolved.endsWith('.json') && !resolved.includes('\0'), 'Ruta Pact inválida.');
   // eslint-disable-next-line security/detect-non-literal-fs-filename
   const raw = await fs.readFile(resolved, 'utf-8');
   const pact = JSON.parse(raw) as PactDocument;
@@ -883,21 +799,8 @@ function resolveExternalPactPath(env: NodeJS.ProcessEnv): string | null {
 
 function resolveBundledPactPath(): string | null {
   const candidates = [
-    path.resolve(
-      process.cwd(),
-      'tests',
-      'contracts',
-      'fixtures',
-      PACT_FILENAME,
-    ),
-    path.resolve(
-      process.cwd(),
-      'node-backend',
-      'tests',
-      'contracts',
-      'fixtures',
-      PACT_FILENAME,
-    ),
+    path.resolve(process.cwd(), 'tests', 'contracts', 'fixtures', PACT_FILENAME),
+    path.resolve(process.cwd(), 'node-backend', 'tests', 'contracts', 'fixtures', PACT_FILENAME),
   ];
   for (const candidate of candidates) {
     // eslint-disable-next-line security/detect-non-literal-fs-filename
@@ -908,16 +811,12 @@ function resolveBundledPactPath(): string | null {
   return null;
 }
 
-export function resolvePactArtifactPath(
-  env: NodeJS.ProcessEnv = process.env,
-): string {
+export function resolvePactArtifactPath(env: NodeJS.ProcessEnv = process.env): string {
   const external = resolveExternalPactPath(env);
   if (external) {
     return external;
   }
-  return (
-    resolveBundledPactPath() ?? path.join(os.tmpdir(), 'pacts', PACT_FILENAME)
-  );
+  return resolveBundledPactPath() ?? path.join(os.tmpdir(), 'pacts', PACT_FILENAME);
 }
 
 void describe('Node Inventory Provider — Pact V4 Contract Verification (Zero-Infra)', () => {
@@ -925,19 +824,14 @@ void describe('Node Inventory Provider — Pact V4 Contract Verification (Zero-I
     const pactPath = resolvePactArtifactPath();
     const provider = await startEphemeralProvider('none');
     try {
-      const verified = await verifyProviderAgainstPactFile(
-        pactPath,
-        provider.baseUrl,
-      );
+      const verified = await verifyProviderAgainstPactFile(pactPath, provider.baseUrl);
       assert.equal(verified, 4);
     } finally {
       await provider.close();
     }
   });
 
-  void it(
-    'rechaza ruptura deliberada cuando el proveedor serializa unitPrice como float',
-    async () => {
+  void it('rechaza ruptura deliberada cuando el proveedor serializa unitPrice como float', async () => {
     const pactPath = resolvePactArtifactPath();
     const provider = await startEphemeralProvider('float_unit_price');
     try {
@@ -950,28 +844,17 @@ void describe('Node Inventory Provider — Pact V4 Contract Verification (Zero-I
     }
   });
 
-  void it(
-    'rechaza ruptura por campo obligatorio ausente y pérdida de eco Idempotency-Key',
-    async () => {
+  void it('rechaza ruptura por campo obligatorio ausente y pérdida de eco Idempotency-Key', async () => {
     const pactPath = resolvePactArtifactPath();
-    const missingFieldProvider = await startEphemeralProvider(
-      'missing_reservation_id',
-    );
-    const missingHeaderProvider = await startEphemeralProvider(
-      'missing_idempotency_echo',
-    );
+    const missingFieldProvider = await startEphemeralProvider('missing_reservation_id');
+    const missingHeaderProvider = await startEphemeralProvider('missing_idempotency_echo');
     try {
       await assert.rejects(
-        () =>
-          verifyProviderAgainstPactFile(pactPath, missingFieldProvider.baseUrl),
+        () => verifyProviderAgainstPactFile(pactPath, missingFieldProvider.baseUrl),
         /reservationId: falta campo obligatorio/,
       );
       await assert.rejects(
-        () =>
-          verifyProviderAgainstPactFile(
-            pactPath,
-            missingHeaderProvider.baseUrl,
-          ),
+        () => verifyProviderAgainstPactFile(pactPath, missingHeaderProvider.baseUrl),
         /Falta cabecera de respuesta obligatoria: Idempotency-Key/,
       );
     } finally {
@@ -992,28 +875,22 @@ void describe('Node Inventory Provider — Pact V4 Contract Verification (Zero-I
         () => verifyProviderAgainstPactFile(missingPact, provider.baseUrl),
         /ENOENT/,
       );
-      const stateRes = await fetch(
-        `${provider.baseUrl}/_pact/provider-states`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ state: 'unregistered_state' }),
-        },
-      );
+      const stateRes = await fetch(`${provider.baseUrl}/_pact/provider-states`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ state: 'unregistered_state' }),
+      });
       assert.equal(stateRes.status, 400);
 
-      const badBatchRes = await fetch(
-        `${provider.baseUrl}/api/v1/reservations/batch`,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-Tenant-ID': 'tenant-acme',
-            'Idempotency-Key': '550e8400-e29b-41d4-a716-446655440012',
-          },
-          body: JSON.stringify({ invalidField: true }),
+      const badBatchRes = await fetch(`${provider.baseUrl}/api/v1/reservations/batch`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Tenant-ID': 'tenant-acme',
+          'Idempotency-Key': '550e8400-e29b-41d4-a716-446655440012',
         },
-      );
+        body: JSON.stringify({ invalidField: true }),
+      });
       assert.equal(badBatchRes.status, 400);
 
       const batchHeaders = {
@@ -1021,27 +898,21 @@ void describe('Node Inventory Provider — Pact V4 Contract Verification (Zero-I
         'X-Tenant-ID': 'tenant-acme',
         'Idempotency-Key': '550e8400-e29b-41d4-a716-446655440013',
       };
-      const batchOk = await fetch(
-        `${provider.baseUrl}/api/v1/reservations/batch`,
-        {
-          method: 'POST',
-          headers: batchHeaders,
-          body: JSON.stringify({
-            items: [{ sku: 'ROUTER-CCR2004', quantity: 1 }],
-          }),
-        },
-      );
+      const batchOk = await fetch(`${provider.baseUrl}/api/v1/reservations/batch`, {
+        method: 'POST',
+        headers: batchHeaders,
+        body: JSON.stringify({
+          items: [{ sku: 'ROUTER-CCR2004', quantity: 1 }],
+        }),
+      });
       assert.equal(batchOk.status, 200);
-      const batchConflict = await fetch(
-        `${provider.baseUrl}/api/v1/reservations/batch`,
-        {
-          method: 'POST',
-          headers: batchHeaders,
-          body: JSON.stringify({
-            items: [{ sku: 'ROUTER-CCR2004', quantity: 2 }],
-          }),
-        },
-      );
+      const batchConflict = await fetch(`${provider.baseUrl}/api/v1/reservations/batch`, {
+        method: 'POST',
+        headers: batchHeaders,
+        body: JSON.stringify({
+          items: [{ sku: 'ROUTER-CCR2004', quantity: 2 }],
+        }),
+      });
       assert.equal(batchConflict.status, 409);
 
       const idemKey = '550e8400-e29b-41d4-a716-446655440011';
@@ -1061,18 +932,15 @@ void describe('Node Inventory Provider — Pact V4 Contract Verification (Zero-I
       });
       assert.equal(resA.status, 201);
       const bodyA = (await resA.json()) as { reservationId: string };
-      const resReordered = await fetch(
-        `${provider.baseUrl}/api/v1/reservations`,
-        {
-          method: 'POST',
-          headers,
-          body: JSON.stringify({
-            metadata: { alpha: 1, zeta: 2 },
-            unitPrice: '149.95',
-            sku: 'ROUTER-CCR2004',
-          }),
-        },
-      );
+      const resReordered = await fetch(`${provider.baseUrl}/api/v1/reservations`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          metadata: { alpha: 1, zeta: 2 },
+          unitPrice: '149.95',
+          sku: 'ROUTER-CCR2004',
+        }),
+      });
       assert.equal(resReordered.status, 201);
       const bodyReordered = (await resReordered.json()) as {
         reservationId: string;
