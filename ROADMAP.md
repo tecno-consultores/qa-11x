@@ -5,7 +5,7 @@
 **Project:** qa-11x (`tecno-consultores/qa-11x`)  
 **Target Architecture:** Zero-Clone Distribution in Node.js (`npx -y @sinfallas/mcp-qa-11x@latest`) + Modular Cognitive Skills (`13` skills) + On-Demand Hydration from GitHub with SHA-256 Verification (`manifest.json`)  
 **Target Executor Model:** Frontier Coding Model (Gemini / Claude / Antigravity)  
-**Ecosystem Control Tower:** [docs/ecosystem-waves.md](docs/ecosystem-waves.md) (12-step wave order & contract freeze tracker across all `9` repos)
+**Ecosystem Control Tower:** [`tecno-consultores/qa-11x-ecosystem`](https://github.com/tecno-consultores/qa-11x-ecosystem) (global 12-step wave order, contracts registry & suite changelog across all `10` repos)
 
 > **LIVING ROADMAP POLICY (Pattern A):**
 > 1. This file tracks **only active (`🚧 In Progress`) and planned (`⏳ Pending`) milestones** so AI agents and maintainers always see current priorities without historical token bloat.
@@ -28,6 +28,7 @@
 **Priority:** P0 | **Wave:** 1 (Core & Base Contracts) | **Dependencies:** None (unblocks Wave 2 across `qa-11x-hub`, `qa-11x-ui`, `qa-11x-ci-adapters`, `qa-11x-compliance-bundle`, and Wave 3 `qa-11x-lab` / `qa-11x-website`).  
 **Verifiable Exit Criteria:** `make build`, `make sync-governance`, `make lint-docs`, `make test-mcp` (`>= 95%` coverage, `20/20` canonical tools unchanged, `_budgets.py` intact), `make test-py`, `make test-bats`, `../qa-11x-lab/harness/run-lab.sh all`, and `./.agents/scripts/certify_task_completion.sh` all exit `0` inside non-root ephemeral Docker (Rule Zero), with [TESTING.md](TESTING.md) and `TESTING.es.md` scoreboards synced (`QA-TEST-SYNC-01`).
 
+- [ ] Author and approve EARS feature specification (`docs/specs/features/m43-cross-repo-contracts.spec.md`, `REQ-NNN`) via `qa-11x-spec-driven` before implementation, and synchronize the unified `10`-repo Ecosystem section (`tecno-consultores/*`, positioning `qa-11x-website` as the official suite portal and `qa-11x-ecosystem` as Control Plane) across `README.{md,es.md}`.
 - [ ] Publish versioned JSON Schemas in `.agents/schemas/` (`qa-11x-config.v3.schema.json`, `qa-evidence.v1.schema.json`, `pr-verdict-attestation.v1.schema.json` codifying `manifest_sha256: string | null`, `session-diagnosis.v1.schema.json`, and `sarif-profile.v1.schema.json`) and verify automatic SHA-256 tracking via `make sync-governance` (`manifest.json`).
 - [ ] Add additive `schema_version: "1.0.0"` to `qa-11x diagnose-session` outputs (`case.json` `{schema_version, redact, report}` under `.agents/.cache/forensics/` and `--json` `{schema_version, mode, redact, report, exported_files}`) without altering existing keys or adding MCP tools.
 - [ ] Emit deterministic SARIF 2.1.0 `partialFingerprints` (SHA-256 of `ruleId|uri|startLine`) in `mcp-server/src/utils/sarifFormatter.ts`, preserving zero source snippets and `SEC-06` redaction via `redactPiiAndSecrets`.
@@ -41,6 +42,7 @@
 **Priority:** P1 | **Wave:** 3 (Ecosystem Integration) | **Dependencies:** Milestone 43 + `qa-11x-fleet-sync` `v0.2.0` (`dist/fleet.lock.json` `schema_version: "1.0"`) + Wave 2 satellite parity (`R1–R6`) + `qa-11x-lab` `scenarios/23-ecosystem-e2e-golden`.  
 **Verifiable Exit Criteria:** `qa-11x doctor --fleet-lock <path>` verified in Vitest + Karate BDD + `qa-11x-lab` (`cli`, `E2E-01`, `E2E-02`), `mcp-server/README.{md,es.md}` CLI catalog parity passes `_check_cli_catalog_in_readmes`, `20/20` MCP tools and `_budgets.py` remain untouched, and `certify_11x_gate` passes offline.
 
+- [ ] Author and approve EARS feature specification (`docs/specs/features/m44-fleet-lock-doctor.spec.md`, `REQ-NNN`) before implementation.
 - [ ] Add opt-in `--fleet-lock <path>` flag to existing CLI subcommand `qa-11x doctor` (0 new MCP tools, 0 new CLI subcommands) validating pinned `@sha256:` image digests against `qa-11x-fleet-sync` `fleet.lock.json` (`schema_version: "1.0"`) offline with fail-closed digest drift reporting.
 - [ ] Document the `--fleet-lock` flag in `mcp-server/README.md` and `mcp-server/README.es.md` so `_check_cli_catalog_in_readmes` and `make lint-docs` pass with zero drift.
 - [ ] Co-evolve unit, BATS, and Karate BDD regression tests covering valid, drifted, and uncertified `fleet.lock.json` inputs plus `SEC-06` / path containment guards (`QA-TEST-SYNC-01`).

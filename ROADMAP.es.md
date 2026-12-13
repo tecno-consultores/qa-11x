@@ -5,7 +5,7 @@
 **Proyecto:** qa-11x (`tecno-consultores/qa-11x`)  
 **Arquitectura Objetivo:** Distribución Zero-Clone en Node.js (`npx -y @sinfallas/mcp-qa-11x@latest`) + Skills Cognitivas Modulares (`13` skills) + Hidratación Bajo Demanda desde GitHub con Verificación SHA-256 (`manifest.json`)  
 **Modelo Ejecutor Objetivo:** Modelo de Razonamiento Actual (Gemini / Claude / Antigravity)  
-**Torre de Control del Ecosistema:** [docs/ecosystem-waves.es.md](docs/ecosystem-waves.es.md) (orden de 12 pasos por olas y estado de congelación de contratos en los `9` repos)
+**Torre de Control del Ecosistema:** [`tecno-consultores/qa-11x-ecosystem`](https://github.com/tecno-consultores/qa-11x-ecosystem) (orden global de 12 pasos por olas, registro de contratos y changelog de suite en los `10` repos)
 
 > **POLÍTICA DE HOJA DE RUTA VIVA (Patrón A):**
 > 1. Este archivo registra **únicamente hitos activos (`🚧 En Progreso`) y planificados (`⏳ Pendiente`)** para que agentes IA y mantenedores vean siempre las prioridades vigentes sin ruido histórico de tokens.
@@ -28,6 +28,7 @@
 **Prioridad:** P0 | **Ola:** 1 (Núcleo y Contratos Base) | **Dependencias:** Ninguna (desbloquea Ola 2 en `qa-11x-hub`, `qa-11x-ui`, `qa-11x-ci-adapters`, `qa-11x-compliance-bundle`, y Ola 3 en `qa-11x-lab` / `qa-11x-website`).  
 **Criterios de Salida Verificables:** `make build`, `make sync-governance`, `make lint-docs`, `make test-mcp` (`>= 95%` cobertura, `20/20` tools canónicas intactas, `_budgets.py` intacto), `make test-py`, `make test-bats`, `../qa-11x-lab/harness/run-lab.sh all` y `./.agents/scripts/certify_task_completion.sh` terminan en `0` dentro de Docker efímero no-root (Regla Cero), con marcadores en [TESTING.es.md](TESTING.es.md) y `TESTING.md` sincronizados (`QA-TEST-SYNC-01`).
 
+- [ ] Redactar y aprobar la especificación EARS (`docs/specs/features/m43-cross-repo-contracts.spec.md`, `REQ-NNN`) mediante `qa-11x-spec-driven` antes de implementar, y sincronizar el bloque unificado de `10` repositorios del ecosistema (`tecno-consultores/*`, posicionando `qa-11x-website` como portal oficial de la suite y `qa-11x-ecosystem` como Plano de Control) en `README.{md,es.md}`.
 - [ ] Publicar JSON Schemas versionados en `.agents/schemas/` (`qa-11x-config.v3.schema.json`, `qa-evidence.v1.schema.json`, `pr-verdict-attestation.v1.schema.json` consagrando `manifest_sha256: string | null`, `session-diagnosis.v1.schema.json` y `sarif-profile.v1.schema.json`) y verificar su registro automático SHA-256 mediante `make sync-governance` (`manifest.json`).
 - [ ] Añadir `schema_version: "1.0.0"` aditivo a las salidas de `qa-11x diagnose-session` (`case.json` `{schema_version, redact, report}` bajo `.agents/.cache/forensics/` y `--json` `{schema_version, mode, redact, report, exported_files}`) sin alterar claves existentes ni sumar tools MCP.
 - [ ] Emitir `partialFingerprints` deterministas SARIF 2.1.0 (SHA-256 de `ruleId|uri|startLine`) en `mcp-server/src/utils/sarifFormatter.ts`, preservando cero snippets de código fuente y redacción `SEC-06` vía `redactPiiAndSecrets`.
@@ -41,6 +42,7 @@
 **Prioridad:** P1 | **Ola:** 3 (Integración Ecosistémica) | **Dependencias:** Hito 43 + `qa-11x-fleet-sync` `v0.2.0` (`dist/fleet.lock.json` `schema_version: "1.0"`) + paridad de satélites Ola 2 (`R1–R6`) + `qa-11x-lab` `scenarios/23-ecosystem-e2e-golden`.  
 **Criterios de Salida Verificables:** `qa-11x doctor --fleet-lock <path>` verificado en Vitest + Karate BDD + `qa-11x-lab` (`cli`, `E2E-01`, `E2E-02`), paridad del catálogo CLI en `mcp-server/README.{md,es.md}` superando `_check_cli_catalog_in_readmes`, `20/20` tools MCP y `_budgets.py` intactos, y `certify_11x_gate` en verde offline.
 
+- [ ] Redactar y aprobar la especificación EARS (`docs/specs/features/m44-fleet-lock-doctor.spec.md`, `REQ-NNN`) antes de implementar.
 - [ ] Añadir flag opt-in `--fleet-lock <path>` al subcomando CLI existente `qa-11x doctor` (0 tools MCP nuevas, 0 subcomandos CLI nuevos) validando digests `@sha256:` fijados contra `fleet.lock.json` (`schema_version: "1.0"`) de `qa-11x-fleet-sync` en modo offline con reporte fail-closed ante deriva.
 - [ ] Documentar el flag `--fleet-lock` en `mcp-server/README.md` y `mcp-server/README.es.md` para pasar `_check_cli_catalog_in_readmes` y `make lint-docs` con cero deriva.
 - [ ] Co-evolucionar pruebas unitarias, BATS y Karate BDD cubriendo archivos `fleet.lock.json` válidos, con deriva y no certificados junto a guardias `SEC-06` y contención de rutas (`QA-TEST-SYNC-01`).
