@@ -8,6 +8,13 @@ All notable changes to the `@sinfallas/mcp-qa-11x` npm package and MCP server ar
 
 ## [Unreleased]
 
+## [3.20.0] - 2026-12-13
+
+### Added
+- **Deterministic Forensic Session Diagnostics CLI (`qa-11x diagnose-session`, `src/cli/{diagnose-session,diagnose-session-analyzer}.ts`, `src/cli/commandCatalog.ts`, `src/cli.ts`):** Added offline `diagnose-session` (`--transcript`, read-only `--discover` for Antigravity/Claude Code/Codex, `--redact skeleton|evidence|full`, `--export-dir`, `--json`, `--lang`) analyzing `5` forensic dimensions (`skill_timeline`, `rule_zero_violations`, `repeated_work`, `token_and_turn_stats`, `plan_and_evidence_gaps`) with mandatory `path:line` citations and `0600` redacted bundle exports while preserving the canonical `20` MCP tools surface.
+- **Executable Script Git Mode Integrity Gate (`QA-GIT-MODE-01`, `src/tools/{certifyExecModeParity,certify-gate}.ts`, `src/types.ts`):** Added `executable_scripts_mode_ok` inside `certify_11x_gate` and `qa-11x certify`, inspecting tracked operational scripts (`*.sh` with `#!` shebang, `*docker-entrypoint*`, and non-`_` shebang `scripts/*.py` / `.agents/scripts/*.py`, excluding sourced `.sh` libraries without `#!`, `*/_*.py`, `*.example`, and test/fixture dirs) for both Git index mode `100755` (`git ls-files -z --stage`) and disk `+x` permissions.
+- **Milestone 42 Governance, Multi-Marketplace Plugins & Atomic `3.20.0` Rotation (`QA-11X v3.20`):** Aligned package version, edition label, `SessionStart` hook / multi-marketplace manifests, `QA-MOCK-PARITY-01` Layer 13 docs, `scripts/audit-edge.sh` consumer diff/kcov exclusions, and clean-room E2E fixtures atomically to `3.20.0`.
+
 ## [3.19.0] - 2026-12-09
 
 ### Security

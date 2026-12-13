@@ -8,6 +8,8 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 
 ## [Unreleased]
 
+## [3.20.0] - 2026-12-13
+
 ### Añadido
 * **Hito 42 — Plugins Nativos Multi-Marketplace y Hook `SessionStart` Cross-Platform (`.antigravity-plugin/plugin.json`, `.cursor-plugin/plugin.json`, `.codex-plugin/plugin.json`, `.agents/plugins/marketplace.json`, `.devin-plugin/plugin.json`, `.hermes-plugin/plugin.yaml`, `scripts/package-antigravity-plugin.sh`, `hooks/{qa-11x-hooks.json,hooks-cursor.json,qa-11x-session-start.cjs,qa-11x-session-start.test.cjs}`, `.agents/scripts/{bump_version_11x.py,_docs_invariants_catalogs.py}`, `Makefile`):**
   * Publicados manifiestos nativos de marketplace para Google Antigravity, Cursor, OpenAI Codex, Devin y Hermes Agent junto al empaquetador determinista `scripts/package-antigravity-plugin.sh` (con cobertura BATS) sin duplicar `.agents/skills/` en raíz, integrados en `bump_version_11x.py` y `_docs_invariants_catalogs.py`.

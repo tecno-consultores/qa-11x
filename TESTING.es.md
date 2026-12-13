@@ -1,8 +1,8 @@
-# 🛡️ Cuadro de Mando de Aseguramiento de Calidad (TESTING.es.md) — Estándar Corporativo `QA-11X v3.19` (`v3.19.0`)
+# 🛡️ Cuadro de Mando de Aseguramiento de Calidad (TESTING.es.md) — Estándar Corporativo `QA-11X v3.20` (`v3.20.0`)
 
 > 🌐 **Idioma:** [🇺🇸 English (Canonical)](TESTING.md) · **Español (Espejo 1:1)**
 
-Este documento constituye la bitácora viva y certificación del estándar de calidad Nivel 11X (`v3.19.0`) para los blueprints del repositorio `qa-11x` (**15 stacks hidratables** `python`, `fastapi`, `node-backend`, `vue3`, `react-frontend`, `bash-scripts`, `php`, `mobile-appium`, `ai-evals`, `vibe-rescue`, `dotnet`, `java`, `go`, `flutter`, `rust` + `architecture/` + `mcp-server/` = **17 entornos de matriz**). Todos los ecosistemas incluidos son evaluados bajo la **Regla Cero** (Rule Zero): ejecución estricta y 100% aislada en contenedores Docker efímeros con salida **Pass-Quiet / Fail-Verbose** (telemetría de 1 línea con métricas en éxito y traza completa en fallo para optimizar la ventana de contexto de los agentes IA).
+Este documento constituye la bitácora viva y certificación del estándar de calidad Nivel 11X (`v3.20.0`) para los blueprints del repositorio `qa-11x` (**15 stacks hidratables** `python`, `fastapi`, `node-backend`, `vue3`, `react-frontend`, `bash-scripts`, `php`, `mobile-appium`, `ai-evals`, `vibe-rescue`, `dotnet`, `java`, `go`, `flutter`, `rust` + `architecture/` + `mcp-server/` = **17 entornos de matriz**). Todos los ecosistemas incluidos son evaluados bajo la **Regla Cero** (Rule Zero): ejecución estricta y 100% aislada en contenedores Docker efímeros con salida **Pass-Quiet / Fail-Verbose** (telemetría de 1 línea con métricas en éxito y traza completa en fallo para optimizar la ventana de contexto de los agentes IA).
 
 ---
 
@@ -185,9 +185,9 @@ Alcance: **15 stacks hidratables** (`python`, `fastapi`, `node-backend`, `vue3`,
   # Rust (`rust/`): rustfmt/clippy/cargo-deny/cargo-llvm-cov (>= 95%), cargo-mutants, Karate BDD, ZAP DAST, k6
   ```
 
-### 🧠 MCP Server (`mcp-server/` — `@sinfallas/mcp-qa-11x` `v3.19.0`)
+### 🧠 MCP Server (`mcp-server/` — `@sinfallas/mcp-qa-11x` `v3.20.0`)
 * **Imagen Base:** `sinfallas/base-node-ionic:26` (Tags disponibles: `22`, `24`, `26` y `latest`)
-* **Métricas 11X Certificadas (`v3.19.0` / `QA-11X v3.19`):**
+* **Métricas 11X Certificadas (`v3.20.0` / `QA-11X v3.20`):**
   * **Sentencias (Statements):** `99.02%` (`>= 95.0%`)
   * **Ramas (Branches):** `95.03%` global (`>= 95.0%`)
   * **Funciones (Functions):** `99.45%` (`>= 95.0%`)

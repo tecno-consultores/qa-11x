@@ -8,6 +8,13 @@ Todos los cambios notables en el paquete npm y servidor MCP `@sinfallas/mcp-qa-1
 
 ## [Unreleased]
 
+## [3.20.0] - 2026-12-13
+
+### Añadido
+- **CLI Determinista de Diagnóstico Forense de Sesiones (`qa-11x diagnose-session`, `src/cli/{diagnose-session,diagnose-session-analyzer}.ts`, `src/cli/commandCatalog.ts`, `src/cli.ts`):** Añadido el subcomando offline `diagnose-session` (`--transcript`, `--discover` solo-lectura para Antigravity/Claude Code/Codex, `--redact skeleton|evidence|full`, `--export-dir`, `--json`, `--lang`) analizando `5` dimensiones forenses (`skill_timeline`, `rule_zero_violations`, `repeated_work`, `token_and_turn_stats`, `plan_and_evidence_gaps`) con citas `path:line` obligatorias y exportación redactada `0600`, manteniendo intacta la superficie canónica de `20` herramientas MCP.
+- **Compuerta de Integridad del Bit Ejecutable `100755` (`QA-GIT-MODE-01`, `src/tools/{certifyExecModeParity,certify-gate}.ts`, `src/types.ts`):** Añadida la verificación `executable_scripts_mode_ok` en `certify_11x_gate` y `qa-11x certify` sobre scripts operativos rastreados (`*.sh` con shebang `#!`, `*docker-entrypoint*` y scripts `scripts/*.py` / `.agents/scripts/*.py` con shebang sin prefijo `_`, excluyendo librerías `.sh` sin `#!`, `*/_*.py`, `*.example` y directorios de pruebas/fixtures) exigiendo modo `100755` en el índice Git (`git ls-files -z --stage`) y permiso `+x` en disco.
+- **Hito 42, Plugins Multi-Marketplace y Rotación Atómica `3.20.0` (`QA-11X v3.20`):** Sincronizados versión del paquete, etiqueta de edición, hook `SessionStart` / manifiestos multi-marketplace, disciplina `QA-MOCK-PARITY-01` de Capa 13, exclusión de `scripts/audit-edge.sh` en cobertura diferencial/`kcov` y fixtures E2E *clean-room* atómicamente a `3.20.0`.
+
 ## [3.19.0] - 2026-12-09
 
 ### Seguridad
