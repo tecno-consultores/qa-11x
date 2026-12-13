@@ -151,6 +151,7 @@ EOF
   printf 'print("⚠️ SKIPPED [UI Orphans] sin directorio frontend")\n' >"${WORK}/.agents/scripts/verify_zero_orphan_vue_components.py"
 
   printf '#!/usr/bin/env bash\necho base\n' >"${WORK}/scripts/app.sh"
+  chmod +x "${WORK}/scripts/app.sh"
   printf '@test "t" { true; }\n' >"${WORK}/tests/bats/app.bats"
   printf '# Demo\n' >"${WORK}/README.md"
   git -C "${WORK}" init -q
@@ -1184,6 +1185,7 @@ print("✔ [Diff Coverage] stub OK")
 EOF
 
   printf '#!/usr/bin/env bash\necho base\n' >"${WORK}/scripts/app.sh"
+  chmod +x "${WORK}/scripts/app.sh"
   printf '@test "t" { true; }\n' >"${WORK}/tests/bats/app.bats"
   printf '# Demo\n' >"${WORK}/README.md"
   printf '<coverage/>\n' >"${WORK}/.agents/.cache/coverage/bash.xml"
@@ -1811,6 +1813,7 @@ EOF
     git config user.email "qa@example.com"
     git config user.name "QA"
     printf '#!/usr/bin/env bash\necho ok\n' >"scripts/café.sh"
+    chmod +x "scripts/café.sh"
     git add .
     git commit -qm init
     printf '#!/usr/bin/env bash\necho changed\n' >"scripts/café.sh"
@@ -2918,4 +2921,83 @@ EOF
   run bash -c "cd '${work}' && QA11X_DOCKERENV_PATH='${HERMETIC_DOCKERENV}' bash .agents/scripts/certify_task_completion.sh --strict"
   assert_success
   assert_output --partial "✔ [Gate 9]"
+}
+
+@test "certify_task_completion.sh (QA-GIT-MODE-01): bloquea scripts ejecutables en 100644 o sin +x en disco e ignora _*.py, fixtures y librerías sin shebang" {
+  local work="${BATS_TEST_TMPDIR}/exec_mode_ws"
+  mkdir -p "${work}/.agents/scripts" "${work}/.agents/skills/demo" "${work}/scripts" "${work}/backend" "${work}/tests/fixtures" "${work}/graphify-out"
+  printf '{"nodes":[],"links":[]}\n' >"${work}/graphify-out/graph.json"
+  cp "${REPO_ROOT}/.agents/scripts/certify_task_completion.sh" "${work}/.agents/scripts/certify_task_completion.sh"
+  chmod +x "${work}/.agents/scripts/certify_task_completion.sh"
+
+  printf '#!/usr/bin/env bash\nexit 0\n' >"${work}/scripts/verificar-secretos.sh"
+  printf '#!/usr/bin/env bash\nexit 0\n' >"${work}/scripts/auditar-infra.sh"
+  chmod +x "${work}/scripts/verificar-secretos.sh" "${work}/scripts/auditar-infra.sh"
+  printf 'print("ok")\n' >"${work}/scripts/generar-manifiesto.py"
+  for stub in verify_json_no_duplicate_keys.py verify_zero_orphan_vue_components.py verify_no_orphan_api_endpoints.py verify_topological_health.py verify_alembic_orm_parity.py verify_roadmap_consistency.py; do
+    printf 'print("ok")\n' >"${work}/.agents/scripts/${stub}"
+  done
+
+  # Non-executable files that MUST NOT trigger QA-GIT-MODE-01
+  printf 'LIB_ONLY=1\n' >"${work}/scripts/sourced_lib.sh"
+  printf '#!/usr/bin/env python3\nX = 1\n' >"${work}/.agents/scripts/_helper.py"
+  printf '#!/usr/bin/env bash\necho tpl\n' >"${work}/scripts/audit-edge.sh.example"
+  printf '#!/usr/bin/env bash\necho skill\n' >"${work}/.agents/skills/demo/example.sh"
+  printf '#!/usr/bin/env bash\necho fixture\n' >"${work}/tests/fixtures/sample.sh"
+  printf '# Docs\n' >"${work}/README.md"
+  ln -s "verificar-secretos.sh" "${work}/scripts/link.sh"
+
+  # Valid executable python script
+  printf '#!/usr/bin/env python3\nprint("ok")\n' >"${work}/.agents/scripts/tool_ok.py"
+  chmod +x "${work}/.agents/scripts/tool_ok.py"
+
+  # 3 defect modes: (1) both git=100644 & disk=-x with spaces, (2) git=100644 & disk=+x, (3) git=100755 & disk=-x
+  printf '#!/usr/bin/env bash\necho both\n' >"${work}/scripts/deploy app.sh"
+  chmod 0644 "${work}/scripts/deploy app.sh"
+  printf '#!/usr/bin/env sh\nexec "$@"\n' >"${work}/backend/docker-entrypoint.sh"
+  chmod 0644 "${work}/backend/docker-entrypoint.sh"
+  printf '#!/usr/bin/env python3\nprint("runner")\n' >"${work}/scripts/runner.py"
+  chmod 0755 "${work}/scripts/runner.py"
+  printf '#!/usr/bin/env bash\necho del\n' >"${work}/scripts/deleted.sh"
+  chmod 0644 "${work}/scripts/deleted.sh"
+
+  (
+    cd "${work}"
+    git init -q
+    git config user.email qa@example.com
+    git config user.name "QA Bot"
+    git add .
+    git commit -qm init
+  )
+
+  # Create the exact 3 failure combinations + deleted tracked script
+  chmod 0755 "${work}/backend/docker-entrypoint.sh"
+  chmod 0644 "${work}/scripts/runner.py"
+  rm -f "${work}/scripts/deleted.sh"
+
+  run bash -c "cd '${work}' && QA11X_DOCKERENV_PATH='${HERMETIC_DOCKERENV}' LC_ALL=C bash .agents/scripts/certify_task_completion.sh"
+  assert_failure 1
+  assert_output --partial "QA-GIT-MODE-01"
+  assert_output --partial "scripts/deploy app.sh (git=100644, sin +x en disco)"
+  assert_output --partial "backend/docker-entrypoint.sh (git=100644 != 100755)"
+  assert_output --partial "scripts/runner.py (sin +x en disco)"
+  refute_output --partial "sourced_lib.sh"
+  refute_output --partial "_helper.py"
+  refute_output --partial "audit-edge.sh.example"
+  refute_output --partial "sample.sh"
+  refute_output --partial "deleted.sh"
+
+  # Remediate all 3 scripts and restore deleted.sh as executable -> PASS
+  chmod 0755 "${work}/scripts/deploy app.sh" "${work}/scripts/runner.py"
+  printf '#!/usr/bin/env bash\necho del\n' >"${work}/scripts/deleted.sh"
+  chmod 0755 "${work}/scripts/deleted.sh"
+  (
+    cd "${work}"
+    git update-index --chmod=+x "scripts/deploy app.sh" "backend/docker-entrypoint.sh" "scripts/deleted.sh"
+    git commit -qam "fix: restore exec modes"
+  )
+
+  run bash -c "cd '${work}' && QA11X_DOCKERENV_PATH='${HERMETIC_DOCKERENV}' LC_ALL=C bash .agents/scripts/certify_task_completion.sh"
+  assert_success
+  refute_output --partial "QA-GIT-MODE-01"
 }

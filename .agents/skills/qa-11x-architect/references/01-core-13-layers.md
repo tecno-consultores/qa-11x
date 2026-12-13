@@ -145,6 +145,15 @@ def test_degraded_device_graceful_fallback():
     assert state.error_code == "FIRMWARE_UNSUPPORTED"
 ```
 
+### External API & Hardware Mock-vs-Reality Parity (`QA-MOCK-PARITY-01`)
+
+Exceeding `>= 95%` unit coverage and `>= 80%` mutation score (Stryker/Mutmut MSI) with hand-crafted mocks does not guarantee protocol compatibility against real third-party APIs or hardware devices (e.g., RouterOS REST, NetConf, SNMP, Cloud SDKs, or payment gateways). Whenever a project wraps an external vendor protocol or device controller, apply these four parity controls:
+
+1. **Fixtures Anchored to Sanitized Real Captures:** Validate every mock server or fixture set against at least one real captured response (with secrets redacted) per major firmware or API version, preserving real-world quirks such as compound/sub-millisecond units (`"1ms316us"`, `"512us"`), `dynamic="true"` rows, read-only runtime attributes (e.g., `creation-time` during rollback reconstruction), and API-vs-CLI serialization divergences (e.g., REST `"true"`/`"false"` vs. CLI `yes`/`no`).
+2. **Full Protocol Boundary Testing (Double-Redaction & Serialization):** Integration tests MUST assert the complete outward protocol boundary (such as MCP `structuredContent` after global secret redaction and final serializer hooks), not just internal helper returns, guaranteeing allowlisted non-secret metadata (e.g., `minimum-password-length`) survives without accidental double-redaction.
+3. **Volatile-Field Filtering & Zero-Drift Consecutive Snapshots:** Any declarative snapshot or config-diff tool MUST explicitly strip dynamic rows (`dynamic="true"`) and volatile runtime counters (`rx-byte`, `tx-byte`, `bytes`, `packets`, `cache-used`, `freq-drift`, timestamps) and prove zero drift between two consecutive live or simulated captures with no configuration changes.
+4. **Repeatable Secret-Free Live Lab Suite:** Ship an opt-in live verification script (`scripts/live-*-suite.*`) that reads dedicated lab targets from a local `0600` inventory directory (`.local-lab/`, ignored by Git, Docker, and Trivy — zero embedded credentials), and immediately convert every real-world defect discovered in live lab runs into a deterministic offline unit/mock regression test before the next certification cycle.
+
 ---
 
 ## 5. Atomic Flight Recorder & Planning Tool Protocol (`.agents/ACTIVE_TASK.md`)

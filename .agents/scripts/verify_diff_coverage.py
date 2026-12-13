@@ -146,6 +146,7 @@ VENDORED_QA11X_PATHS = frozenset(
     {
         "instalar-hooks.sh",
         "scripts/actualizar-grafos-graphify.sh",
+        "scripts/audit-edge.sh",
         "scripts/auditar-infra.sh",
         "scripts/auditar-pagespeed.sh",
         "scripts/generar-sbom-cyclonedx.sh",

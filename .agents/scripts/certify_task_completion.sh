@@ -844,8 +844,97 @@ check_gitignored_tests_parity() {
   return 0
 }
 
+check_executable_scripts_mode_parity() {
+  if ! command -v git >/dev/null 2>&1 || ! git -c "safe.directory=${REPO_ROOT}" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    return 0
+  fi
+
+  local excluded_dir_re='(^|/)(node_modules|\.git|dist|build|coverage|\.nyc_output|\.turbo|\.cache|\.pnpm-store|\.venv|venv|\.tox|\.nox|\.hypothesis|\.schemathesis|mutants|\.mutmut-cache|vendor|target|__pycache__|\.pytest_cache|\.mypy_cache|\.ruff_cache|htmlcov|graphify-out|\.stryker-tmp|\.trivycache|test-results|\.next|\.output|\.svelte-kit|\.angular|\.dart_tool|\.pub-cache|\.gradle|obj|TestResults|StrykerOutput|mutants\.out|tests|test|__tests__|e2e|fixtures|fixture|example|examples|propuestas|reports|playwright-report|coverage_report|\.bats-battery|cypress)(/|$)'
+  local non_op_re='(\.(example|bak|orig|rej|swp|swo|swn|tmp|log|11x-backup|11x-incoming)|~)$'
+  local -a violations=()
+  local record=""
+  local meta=""
+  local rel_path=""
+  local git_mode=""
+  local base_name=""
+  local abs_path=""
+  local first_bytes=""
+  local is_entrypoint=0
+  local bad_git=0
+  local bad_disk=0
+  local stage_tmp="${GATE_TMP_DIR}/ls_stage.z"
+  git -c "safe.directory=${REPO_ROOT}" -c core.quotepath=false ls-files -z --stage >"${stage_tmp}" 2>/dev/null || true
+  local -a stage_records=()
+  mapfile -d '' -t stage_records <"${stage_tmp}"
+
+  for record in "${stage_records[@]}"; do
+    meta="${record%%$'\t'*}"
+    rel_path="${record#*$'\t'}"
+    git_mode="${meta%% *}"
+    if [ "${git_mode}" != "100644" ] && [ "${git_mode}" != "100755" ]; then
+      continue
+    fi
+    if printf '%s\n' "${rel_path}" | grep -qE "${excluded_dir_re}" ||
+      printf '%s\n' "${rel_path}" | grep -qE "${non_op_re}"; then
+      continue
+    fi
+    if [[ "${rel_path}" == .agents/* ]] && [[ "${rel_path}" != .agents/scripts/* ]]; then
+      continue
+    fi
+
+    base_name="${rel_path##*/}"
+    is_entrypoint=0
+    if [[ "${base_name}" == *docker-entrypoint* ]]; then
+      is_entrypoint=1
+    elif [[ "${rel_path}" == *.sh ]]; then
+      :
+    elif [[ "${rel_path}" == .agents/scripts/*.py || "${rel_path}" == scripts/*.py ]] && [[ "${base_name}" != _* ]]; then
+      :
+    else
+      continue
+    fi
+
+    abs_path="${REPO_ROOT}/${rel_path}"
+    if [ ! -f "${abs_path}" ] || [ -L "${abs_path}" ]; then
+      continue
+    fi
+
+    if [ "${is_entrypoint}" -eq 0 ]; then
+      IFS= read -r -n 2 first_bytes <"${abs_path}" || true
+      if [ "${first_bytes}" != "#!" ]; then
+        continue
+      fi
+    fi
+
+    bad_git=0
+    bad_disk=0
+    [ "${git_mode}" != "100755" ] && bad_git=1
+    [ ! -x "${abs_path}" ] && bad_disk=1
+
+    if [ "${bad_git}" -eq 1 ] && [ "${bad_disk}" -eq 1 ]; then
+      violations+=("${rel_path} (git=${git_mode}, sin +x en disco)")
+    elif [ "${bad_git}" -eq 1 ]; then
+      violations+=("${rel_path} (git=${git_mode} != 100755)")
+    elif [ "${bad_disk}" -eq 1 ]; then
+      violations+=("${rel_path} (sin +x en disco)")
+    fi
+  done
+
+  if [ "${#violations[@]}" -gt 0 ]; then
+    printf '❌ [QA-GIT-MODE-01] Scripts ejecutables sin modo 100755 en Git o sin permiso +x en disco (%s):\n' "${#violations[@]}"
+    local v=""
+    for v in "${violations[@]}"; do
+      printf '  - %s\n' "${v}"
+    done
+    printf '  💡 Remediación: chmod +x <ruta> && git update-index --chmod=+x <ruta>\n'
+    return 1
+  fi
+  return 0
+}
+
 gate_10_doc_and_test_sync() {
   check_gitignored_tests_parity || return 1
+  check_executable_scripts_mode_parity || return 1
 
   local all_changed
   local raw_code_candidates

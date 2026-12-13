@@ -946,10 +946,7 @@ class TestStacksHydrationSmoke(unittest.TestCase):
         )
         required_parity_tokens = (
             "sinfallas/karatelabs:2.1.4",
-            (
-                "sinfallas/base-bash-qa@sha256:"
-                "a8f15e0f0dd31ed0184f6ba9e7d7a096c27b6e1c5a19cac35c277a50145dab8e"
-            ),
+            "sinfallas/base-bash-qa:latest",
             "tests/*.unit.py",
             "tests/meta_qa/test_*.py",
             "validate_calm_architecture.sh",
@@ -1391,7 +1388,9 @@ class TestStacksHydrationSmoke(unittest.TestCase):
         sys.modules[spec.name] = vdc
         spec.loader.exec_module(vdc)
         self.assertIn("scripts/auditar-pagespeed.sh", vdc.VENDORED_QA11X_PATHS)
+        self.assertIn("scripts/audit-edge.sh", vdc.VENDORED_QA11X_PATHS)
         self.assertIn("scripts/install-skill.sh", vdc.VENDORED_QA11X_PATHS)
+        self.assertIn("scripts/audit-edge.sh", mk_text)
 
         with tempfile.TemporaryDirectory(prefix="qa11x_bash_cov_") as tmp:
             ws = Path(tmp)

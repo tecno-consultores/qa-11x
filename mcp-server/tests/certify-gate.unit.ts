@@ -13,6 +13,11 @@ import {
   isCandidateTestOrScriptPath,
 } from '../src/tools/certifyGitignoreParity.js';
 import {
+  checkExecutableScriptsModeParity,
+  isCandidateOperationalScriptPath,
+  parseLsFilesStageOutput,
+} from '../src/tools/certifyExecModeParity.js';
+import {
   evaluateDjangoOrmParity,
   extractDjangoRoutesFromProject,
   extractFullstackJsFileRoutes,
@@ -604,7 +609,7 @@ describe('certify-gate', () => {
     expect(missingDirRes.gate_passed).toBe(false);
     expect(missingDirRes.blockers.length).toBeGreaterThan(0);
     expect(Object.values(missingDirRes.check_statuses ?? {})).toEqual(
-      Array.from({ length: 12 }, () => 'SKIPPED')
+      Array.from({ length: 13 }, () => 'SKIPPED')
     );
   });
 
@@ -1752,5 +1757,177 @@ describe('certify-gate', () => {
     expect(parsedOut.blockers).toHaveLength(2);
     expect(parsedOut.blockers[0]).toContain('sub/.gitignore:3:sbom*');
     expect(parsedOut.blockers[1]).toContain('sub/.gitignore:4:sbom*');
+  });
+
+  it('QA-GIT-MODE-01: bloquea scripts ejecutables en 100644 o sin +x en disco e ignora librerías sin shebang, _*.py y fixtures', async () => {
+    const repo = path.join(tempDir, 'exec-mode-repo');
+    fs.mkdirSync(path.join(repo, 'scripts'), { recursive: true });
+    fs.mkdirSync(path.join(repo, '.agents', 'scripts'), { recursive: true });
+    fs.mkdirSync(path.join(repo, '.agents', 'skills', 'demo'), { recursive: true });
+    fs.mkdirSync(path.join(repo, 'backend'), { recursive: true });
+    fs.mkdirSync(path.join(repo, 'tests', 'fixtures'), { recursive: true });
+
+    const gitBin = fs.existsSync('/usr/bin/git') ? '/usr/bin/git' : '/bin/git';
+    execFileSync(gitBin, ['init', '-q'], { cwd: repo });
+    execFileSync(gitBin, ['config', 'user.email', 'qa@example.com'], { cwd: repo });
+    execFileSync(gitBin, ['config', 'user.name', 'QA Bot'], { cwd: repo });
+
+    // Valid executable scripts (100755 + +x)
+    const okSh = path.join(repo, 'scripts', 'ok.sh');
+    fs.writeFileSync(okSh, '#!/usr/bin/env bash\necho ok\n', 'utf8');
+    fs.chmodSync(okSh, 0o700);
+
+    const okPy = path.join(repo, '.agents', 'scripts', 'tool.py');
+    fs.writeFileSync(okPy, '#!/usr/bin/env python3\nprint("ok")\n', 'utf8');
+    fs.chmodSync(okPy, 0o700);
+
+    // Non-executable by design (must NOT trigger false positives)
+    fs.writeFileSync(path.join(repo, 'scripts', 'sourced_lib.sh'), 'LIB_VAR=1\n', 'utf8');
+    fs.chmodSync(path.join(repo, 'scripts', 'sourced_lib.sh'), 0o600);
+    fs.writeFileSync(path.join(repo, '.agents', 'scripts', '_helper.py'), '#!/usr/bin/env python3\nX = 1\n', 'utf8');
+    fs.chmodSync(path.join(repo, '.agents', 'scripts', '_helper.py'), 0o600);
+    fs.writeFileSync(path.join(repo, '.agents', 'skills', 'demo', 'example.sh'), '#!/usr/bin/env bash\necho skill\n', 'utf8');
+    fs.writeFileSync(path.join(repo, 'scripts', 'template.sh.example'), '#!/usr/bin/env bash\necho tpl\n', 'utf8');
+    fs.writeFileSync(path.join(repo, 'tests', 'fixtures', 'sample.sh'), '#!/usr/bin/env bash\necho fix\n', 'utf8');
+    fs.writeFileSync(path.join(repo, 'README.md'), '# Repo\n', 'utf8');
+    fs.symlinkSync('ok.sh', path.join(repo, 'scripts', 'link.sh'));
+
+    // 1. Both bad: 100644 in Git index AND missing +x on disk (with space in filename)
+    const badBoth = path.join(repo, 'scripts', 'deploy app.sh');
+    fs.writeFileSync(badBoth, '#!/usr/bin/env bash\necho bad both\n', 'utf8');
+    fs.chmodSync(badBoth, 0o600);
+
+    // 2. Bad Git mode only: 100644 in Git index, +x on disk (the HostGrid/CI escape)
+    const badGitOnly = path.join(repo, 'backend', 'docker-entrypoint.sh');
+    fs.writeFileSync(badGitOnly, '#!/usr/bin/env sh\nexec "$@"\n', 'utf8');
+    fs.chmodSync(badGitOnly, 0o600);
+
+    // 3. Bad disk mode only: 100755 in Git index, missing +x on disk (the Dropbox degradation)
+    const badDiskOnly = path.join(repo, 'scripts', 'runner.py');
+    fs.writeFileSync(badDiskOnly, '#!/usr/bin/env python3\nprint("run")\n', 'utf8');
+    fs.chmodSync(badDiskOnly, 0o700);
+
+    // 4. Tracked script deleted on working tree (must not crash or false-fail)
+    const deletedSh = path.join(repo, 'scripts', 'deleted.sh');
+    fs.writeFileSync(deletedSh, '#!/usr/bin/env bash\necho gone\n', 'utf8');
+    fs.chmodSync(deletedSh, 0o600);
+
+    execFileSync(gitBin, ['add', '.'], { cwd: repo });
+    execFileSync(gitBin, ['commit', '-q', '-m', 'init'], { cwd: repo });
+
+    // Restore +x on disk only for badGitOnly -> leaves git=100644, disk=+x
+    fs.chmodSync(badGitOnly, 0o700);
+    // Strip +x on disk for badDiskOnly -> leaves git=100755, disk=0600
+    fs.chmodSync(badDiskOnly, 0o600);
+    // Delete deleted.sh from working tree while still tracked
+    fs.unlinkSync(deletedSh);
+
+    const failGate = await certify11xGate(repo, {
+      requireLintEvidence: false,
+      requireUnitEvidence: false,
+    });
+    expect(failGate.gate_passed).toBe(false);
+    expect(failGate.checks.executable_scripts_mode_ok).toBe(false);
+    expect(failGate.check_statuses?.executable_scripts_mode_ok).toBe('FAILED');
+    expect(
+      failGate.blockers.some(
+        (b) => b.includes('QA-GIT-MODE-01') && b.includes('scripts/deploy app.sh') && b.includes('missing +x on disk')
+      )
+    ).toBe(true);
+    expect(
+      failGate.blockers.some(
+        (b) => b.includes('QA-GIT-MODE-01') && b.includes('backend/docker-entrypoint.sh') && b.includes('100644')
+      )
+    ).toBe(true);
+    expect(
+      failGate.blockers.some(
+        (b) => b.includes('QA-GIT-MODE-01') && b.includes('scripts/runner.py') && b.includes('missing +x permission on disk')
+      )
+    ).toBe(true);
+    expect(failGate.blockers.some((b) => b.includes('sourced_lib.sh'))).toBe(false);
+    expect(failGate.blockers.some((b) => b.includes('_helper.py'))).toBe(false);
+    expect(failGate.blockers.some((b) => b.includes('template.sh.example'))).toBe(false);
+    expect(failGate.blockers.some((b) => b.includes('sample.sh'))).toBe(false);
+    expect(failGate.blockers.some((b) => b.includes('deleted.sh'))).toBe(false);
+
+    // Subdirectory scoping checks only backend/
+    const subOutcome = checkExecutableScriptsModeParity(path.join(repo, 'backend'));
+    expect(subOutcome.status).toBe('FAILED');
+    expect(subOutcome.blockers).toHaveLength(1);
+    expect(subOutcome.blockers[0]).toContain('backend/docker-entrypoint.sh');
+
+    // On Windows platform, disk +x check is skipped while Git index 100755 is still enforced
+    const winOutcome = checkExecutableScriptsModeParity(repo, execFileSync, 'win32');
+    expect(winOutcome.status).toBe('FAILED');
+    expect(winOutcome.blockers.some((b) => b.includes('scripts/runner.py'))).toBe(false);
+    expect(winOutcome.blockers.some((b) => b.includes('scripts/deploy app.sh'))).toBe(true);
+
+    // Remediate all 3 scripts -> PASSED
+    fs.chmodSync(badBoth, 0o700);
+    fs.chmodSync(badDiskOnly, 0o700);
+    execFileSync(gitBin, ['update-index', '--chmod=+x', 'scripts/deploy app.sh', 'backend/docker-entrypoint.sh'], {
+      cwd: repo,
+    });
+    const passOutcome = checkExecutableScriptsModeParity(repo);
+    expect(passOutcome.status).toBe('PASSED');
+    expect(passOutcome.passed).toBe(true);
+    expect(passOutcome.blockers).toEqual([]);
+  });
+
+  it('QA-GIT-MODE-01 (unit edge cases): cubre rutas no-Git, fallos de git, parseo ls-files, unreadable shebang y no-file', () => {
+    expect(isCandidateOperationalScriptPath('')).toBe(false);
+    expect(isCandidateOperationalScriptPath('scripts/')).toBe(false);
+    expect(isCandidateOperationalScriptPath('scripts/foo.sh~')).toBe(false);
+    expect(isCandidateOperationalScriptPath('scripts/foo.sh.example')).toBe(false);
+    expect(isCandidateOperationalScriptPath('.agents/rules/foo.sh')).toBe(false);
+    expect(isCandidateOperationalScriptPath('tests/foo.sh')).toBe(false);
+    expect(isCandidateOperationalScriptPath('scripts/foo.sh')).toBe(true);
+    expect(isCandidateOperationalScriptPath('deploy/docker-entrypoint')).toBe(true);
+    expect(isCandidateOperationalScriptPath('.agents/scripts/_common.py')).toBe(false);
+    expect(isCandidateOperationalScriptPath('.agents/scripts/bump.py')).toBe(true);
+    expect(isCandidateOperationalScriptPath('src/app.py')).toBe(false);
+
+    const parsed = parseLsFilesStageOutput(
+      [
+        'invalid-no-tab',
+        'nospace\tscripts/a.sh',
+        '120000 deadbeef 0\tscripts/symlink.sh',
+        '100644 deadbeef 0\t',
+        '100644 deadbeef 0\tscripts/b.sh',
+        '100755 deadbeef 0\tscripts/a.sh',
+      ].join('\0')
+    );
+    expect(parsed).toEqual([
+      { mode: '100755', relPath: 'scripts/a.sh' },
+      { mode: '100644', relPath: 'scripts/b.sh' },
+    ]);
+
+    // Non-git workspace -> SKIPPED
+    const noGitDir = path.join(tempDir, 'no-git-exec-mode');
+    fs.mkdirSync(noGitDir, { recursive: true });
+    expect(checkExecutableScriptsModeParity(noGitDir).status).toBe('SKIPPED');
+
+    // Fake git workspace with failing ls-files -> SKIPPED
+    const fakeGit = path.join(tempDir, 'fake-git-exec-mode');
+    fs.mkdirSync(path.join(fakeGit, '.git'), { recursive: true });
+    fs.mkdirSync(path.join(fakeGit, 'scripts', 'dir.sh'), { recursive: true });
+    const lockedSh = path.join(fakeGit, 'scripts', 'locked.sh');
+    fs.writeFileSync(lockedSh, '#!/usr/bin/env bash\necho x\n', 'utf8');
+    fs.chmodSync(lockedSh, 0o000);
+    try {
+      const failingGit = (() => {
+        throw new Error('git unavailable');
+      }) as unknown as typeof execFileSync;
+      expect(checkExecutableScriptsModeParity(fakeGit, failingGit).status).toBe('SKIPPED');
+
+      // Directory masquerading as .sh + unreadable file -> ignored safely (no crash)
+      const mockedLs = (() =>
+        ['100644 deadbeef 0\tscripts/dir.sh', '100644 deadbeef 0\tscripts/locked.sh', ''].join(
+          '\0'
+        )) as unknown as typeof execFileSync;
+      expect(checkExecutableScriptsModeParity(fakeGit, mockedLs).status).toBe('PASSED');
+    } finally {
+      fs.chmodSync(lockedSh, 0o600);
+    }
   });
 });

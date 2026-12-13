@@ -23,3 +23,10 @@
 | **Phase 1 (`t < starts_at`)** | Future window/timer. | `Programada` / Pending; consumers keep nominal state. |
 | **Phase 2 (`starts_at <= t <= ends_at`)** | Active window/countdown. | `En Curso` / Active; scheduler stays alive and Consumer Modules B reflect active state live. |
 | **Phase 3 (`t > ends_at` or Cancelled)** | Expired/reverted/cancelled. | `Cancelada` / `Expirada`; nominal state restored and audit log written. |
+
+## 3. External API & Hardware Mock-vs-Reality Parity (`QA-MOCK-PARITY-01`)
+
+When wrapping vendor APIs, network OSes, hardware controllers, or payment/cloud gateways:
+- **Sanitized Real Captures:** Anchor mock fixtures to at least one redacted live capture per major API/firmware version (preserving compound units, `dynamic="true"` rows, read-only runtime fields, and REST-vs-CLI serialization quirks).
+- **Full-Boundary Assertions:** Assert final serialized protocol output (e.g., MCP `structuredContent` after global redaction) so allowlisted non-secret metadata survives intact.
+- **Zero-Drift Snapshots & Live Lab:** Filter dynamic rows and volatile counters (`rx-byte`, `tx-byte`, `packets`, `cache-used`, timestamps) to prove zero drift across consecutive captures; keep repeatable live suites secret-free using `0600` Git/Docker-ignored `.local-lab/` inventories and lock every real finding into a deterministic unit test.

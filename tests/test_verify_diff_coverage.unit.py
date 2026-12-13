@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
@@ -1351,4 +1352,78 @@ def test_sh_scanner_edge_cases_and_missing_cov_report(tmp_path: Path) -> None:
     )
     assert dead_close_rep.exit_code == vdc.EXIT_COVERAGE_FAIL
     assert dead_close_rep.file_metrics[0].uncovered_lines == (4,)
+
+
+def test_vendored_qa11x_paths_match_manifest_and_exclude_audit_edge_in_consumers(
+    tmp_path: Path,
+) -> None:
+    repo_root = Path(__file__).resolve().parents[1]
+    manifest = json.loads((repo_root / "manifest.json").read_text(encoding="utf-8"))
+    common_sh_targets = {
+        str(entry.get("target_name") or entry["path"])
+        for entry in manifest.get("common_files", [])
+        if str(entry.get("target_name") or entry["path"]).endswith(".sh")
+    }
+    assert "scripts/audit-edge.sh" in common_sh_targets
+    missing_from_vendored = sorted(common_sh_targets - set(vdc.VENDORED_QA11X_PATHS))
+    assert not missing_from_vendored, (
+        f"manifest.json common_files .sh targets missing from VENDORED_QA11X_PATHS: "
+        f"{missing_from_vendored}"
+    )
+
+    bash_makefile = (repo_root / "bash-scripts" / "Makefile.example").read_text(
+        encoding="utf-8"
+    )
+    for rel_sh in sorted(common_sh_targets):
+        assert rel_sh in bash_makefile, (
+            f"bash-scripts/Makefile.example kcov exclusions missing {rel_sh}"
+        )
+
+    # Consumer repo: audit-edge.sh is ignored while project scripts still require 100%
+    consumer = _init_repo(tmp_path / "consumer_audit_edge")
+    _write(
+        consumer,
+        "scripts/audit-edge.sh",
+        "#!/usr/bin/env bash\necho 'vendored edge audit'\n",
+    )
+    _write(
+        consumer,
+        "scripts/app_task.sh",
+        "#!/usr/bin/env bash\necho 'project script'\n",
+    )
+    _write(
+        consumer,
+        "cov/bash.xml",
+        "<coverage><packages><package><classes>"
+        '<class filename="scripts/app_task.sh"><lines>'
+        '<line number="2" hits="1"/>'
+        "</lines></class>"
+        "</classes></package></packages></coverage>",
+    )
+    consumer_rep = vdc.evaluate_diff_coverage(
+        vdc.DiffCoverageConfig(workspace=consumer, base_ref="HEAD", reports_dir="cov")
+    )
+    assert consumer_rep.exit_code == vdc.EXIT_OK
+    assert [m.file_path for m in consumer_rep.file_metrics] == ["scripts/app_task.sh"]
+
+    # Blueprint repo: _is_blueprint_repo() == True keeps audit-edge.sh covered
+    blueprint = _init_repo(tmp_path / "blueprint_audit_edge")
+    _write(blueprint, "scripts/generar-manifiesto.py", "#!/usr/bin/env python3\n")
+    _write(blueprint, "mcp-server/package.json", '{"name": "blueprint"}\n')
+    _git(blueprint, "add", "scripts/generar-manifiesto.py", "mcp-server/package.json")
+    _git(blueprint, "commit", "-q", "-m", "mark blueprint")
+    _write(
+        blueprint,
+        "scripts/audit-edge.sh",
+        "#!/usr/bin/env bash\necho 'blueprint edge audit'\n",
+    )
+    _write(blueprint, "cov/bash.xml", "<coverage><packages/></coverage>")
+    blueprint_rep = vdc.evaluate_diff_coverage(
+        vdc.DiffCoverageConfig(workspace=blueprint, base_ref="HEAD", reports_dir="cov")
+    )
+    assert blueprint_rep.exit_code == vdc.EXIT_SECURITY_OR_MISSING_REPORT
+    assert [m.file_path for m in blueprint_rep.file_metrics] == [
+        "scripts/audit-edge.sh"
+    ]
+
 

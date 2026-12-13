@@ -51,6 +51,7 @@ import {
 } from './certifyHelpers.js';
 import { checkActiveSpecConformance } from './certifySpecConformance.js';
 import { checkIgnoredTestsParity } from './certifyGitignoreParity.js';
+import { checkExecutableScriptsModeParity } from './certifyExecModeParity.js';
 import {
   type CertifyBackendRoute,
   evaluateDjangoOrmParity,
@@ -2008,6 +2009,7 @@ function mapCheckStatusesToBooleans(
     security_stig_owasp_clean: checkStatuses.security_stig_owasp_clean === GATE_STATUS_PASSED,
     documentation_synced: checkStatuses.documentation_synced === GATE_STATUS_PASSED,
     zero_ignored_tests: checkStatuses.zero_ignored_tests === GATE_STATUS_PASSED,
+    executable_scripts_mode_ok: checkStatuses.executable_scripts_mode_ok === GATE_STATUS_PASSED,
   };
   if (checkStatuses.red_green_evidence_verified !== undefined) {
     mapped.red_green_evidence_verified =
@@ -2034,6 +2036,7 @@ const ALL_GATE_CHECK_KEYS = [
   'security_stig_owasp_clean',
   'documentation_synced',
   'zero_ignored_tests',
+  'executable_scripts_mode_ok',
 ] as const;
 
 async function buildMissingDirCertifyResult(
@@ -2115,6 +2118,8 @@ const SKIPPED_CHECK_REMEDIATIONS: Readonly<Record<string, string>> = Object.free
   zero_unmerged_examples: 'Omitido en repositorio fuente de blueprints (`allow_unmerged_examples=true`).',
   zero_ignored_tests:
     'Workspace sin repositorio Git detectado o Git no disponible; inicializa Git y valida que `.gitignore` no oculte pruebas ni scripts (`QA-GITIGNORE-TEST-01`).',
+  executable_scripts_mode_ok:
+    'Workspace sin repositorio Git detectado o Git no disponible; inicializa Git y valida que los scripts ejecutables conserven modo `100755` y `+x` (`QA-GIT-MODE-01`).',
 });
 
 const EVOLUTION_REMINDER_TEXT =
@@ -2194,6 +2199,7 @@ export async function certify11xGate(
   );
   const docCheck = checkDocumentationSync(resolvedPath, tierCtx);
   const ignoredTestsCheck = checkIgnoredTestsParity(resolvedPath, options?.execFileSyncFn);
+  const execModeCheck = checkExecutableScriptsModeParity(resolvedPath, options?.execFileSyncFn);
 
   throwIfCertifyAborted(signal);
   const securityAudit = await auditSecurityStigOwasp(resolvedPath);
@@ -2215,6 +2221,7 @@ export async function certify11xGate(
     security_stig_owasp_clean: securityBlockers.length === 0 ? GATE_STATUS_PASSED : GATE_STATUS_FAILED,
     documentation_synced: docCheck.status,
     zero_ignored_tests: ignoredTestsCheck.status,
+    executable_scripts_mode_ok: execModeCheck.status,
   };
   const redGreenBlockers = appendOptionalRedGreenStatus(checkStatuses, redGreenEvidence);
 
@@ -2239,6 +2246,7 @@ export async function certify11xGate(
     ...securityBlockers,
     ...docCheck.blockers,
     ...ignoredTestsCheck.blockers,
+    ...execModeCheck.blockers,
     ...strictBlockers,
   ];
 

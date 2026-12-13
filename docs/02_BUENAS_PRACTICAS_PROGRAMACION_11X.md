@@ -22,6 +22,9 @@ Isolation via mocks (`pytest-mock`, `unittest.mock`, `nock`) delivers 100% cover
    - Automatically validate parity between models and migrations using `.agents/scripts/verify_alembic_orm_parity.py`.
 2. **Verification Against Real Database Engines:**
    - Integration suites and contracts must execute against a real PostgreSQL container launched in `docker-compose.qa.yml`. Never consider a SQL query validated until PostgreSQL has executed it without mocks.
+3. **External API & Hardware Mock-vs-Reality Parity (`QA-MOCK-PARITY-01`):**
+   - Achieving `>= 95%` coverage and `>= 80%` MSI with hand-crafted mocks still lets vendor protocol defects escape (compound units like `"1ms316us"`, divergent REST endpoints, `dynamic="true"` rows, read-only rollback attributes, REST-vs-CLI boolean syntax, double-redaction at the outer protocol boundary, volatile snapshot drift counters, or RFC 6066 literal-IP TLS SNI restrictions).
+   - Follow the 4-step parity loop for external API/hardware adapters: (1) run a repeatable secret-free live suite against dedicated lab targets using a `0600` `.local-lab/` inventory (ignored by Git/Docker/Trivy); (2) align mock fixtures to real sanitized vendor captures per major API/firmware version; (3) assert the complete outer boundary after global redaction/serialization and prove zero drift between consecutive snapshots by filtering dynamic rows and volatile counters (`rx-byte`, `tx-byte`, `packets`, `cache-used`, `freq-drift`); and (4) lock every live finding into a deterministic offline regression test before the next certification cycle.
 
 ### 1.1. Anti-Silo & UAT Anti-Blindness Invariant (The 11 Mandatory Test Design Rules)
 Unit coverage (`>= 95%`) measures the percentage of executed lines, yet remains blind to cross-module disconnects, short timeouts masked by instant mocks, asymmetries in pre-authentication flows, containers turning `unhealthy` after passing isolated suites, dual `CLI + MCP stdio` binaries hanging human terminals, or SDK signature changes hidden by mocks (*Silo & Pipe Mock Blindness*). Every suite under the QA 11X Standard must enforce these **11 mandatory test design rules** (in 1:1 parity with `qa-11x-architect` §2.1):
@@ -102,6 +105,7 @@ To prevent silent test dilution in repositories with high historical coverage or
 - **Strict Delta Threshold and Zero Tolerance for Evasions:** `.agents/scripts/verify_diff_coverage.py` (`make diff-cov`) enforces `100%` coverage on new or modified production lines and `>= 90%` on their branches (`BRDA`/`condition-coverage`). Introducing evasion markers (`# pragma: no cover`, `// v8 ignore`, `/* c8 ignore */`, `@codeCoverageIgnore`) without explicit `QA11X-APPROVED-EXCLUSION(<reason>)` justification on the same or immediately preceding line blocks with exit code `11`.
 - **Anti-XXE and Unreported New Files:** Any external XML attempt (`<!DOCTYPE`/`<!ENTITY`), path escaping the workspace, or new production file absent from emitted reports halts certification with exit code `12` (`DOCS_ONLY` Fast-Path skips cleanly with `0`).
 - **Bash/POSIX `kcov` (`PS4`) Non-Traceable Literals & Dual Invocation:** For `.sh` scripts traced with `kcov --bash-method=PS4`, `verify_diff_coverage.py` and `normalize_kcov_cobertura.py` filter non-traceable interior lines of multiline `'...'`/`$'...'` literals (`awk '...'`, `sed '...'`, `python3 -c '...'`) and quoted heredocs (`<<'EOF'`), and conditionally reconcile `var=$(cat <<'EOF' ...)` / `out=$(... awk '...')` opening lines strictly when executed within the same block (failing closed on dead branches, unclosed quotes, and chained closing commands). When testing POSIX `#!/bin/sh` scripts, invoke them with `sh` (conformance) and `bash` (`kcov` `BASH_ENV` tracing, as `bash --posix` disables `BASH_ENV`), sanitizing only benign `<!DOCTYPE coverage ...>` headers while rejecting `<!ENTITY`/internal DTD subsets.
+- **Vendored QA-11X Utility Exclusions in Consumer Repositories:** In consumer repositories updated via `install-skill --include-scripts`, `verify_diff_coverage.py` (`VENDORED_QA11X_PATHS`) and the `bash-scripts` `kcov --exclude-pattern` list exclude every vendored QA-11X script distributed from `manifest.json` (`common_files` `*.sh` targets, including `scripts/audit-edge.sh`, plus `.agents/scripts/*` and `instalar-hooks.sh`) so consumer projects only enforce `100%` differential coverage on their own production code while the upstream blueprint repository (`_is_blueprint_repo() == True`) continues auditing those scripts strictly.
 
 ---
 
@@ -316,6 +320,19 @@ Unanchored broad artifact patterns in `.gitignore` (such as `sbom*`, `coverage*`
    # Deterministic local diagnostic (full repository + exact .gitignore line)
    git -c core.quotepath=false status --ignored --porcelain
    git -c core.quotepath=false check-ignore -v --no-index test/sbom_and_infra.bats
+   ```
+
+### 5.5. Executable Script Git Mode Integrity Gate (`QA-GIT-MODE-01`)
+
+In repositories stored inside synced folders (Dropbox, OneDrive, NTFS mounts) or mixed-OS workstations, a silent permission drop can degrade executable scripts from `100755` to `100644` (`mode change 100755 => 100644`). Local tests often miss this escape because BATS invocations using `bash script.sh` bypass the `+x` bit, or because the local disk still has `+x` while the Git index records `100644` — causing GitHub Actions Linux runners to fail immediately with `Permission denied (exit code 126)`.
+
+1. **Deterministic Dual Verification (Git Index + Disk):** Both `certify_11x_gate` (`executable_scripts_mode_ok`) and Gate 10 of `.agents/scripts/certify_task_completion.sh` inspect tracked operational scripts (`*.sh` starting with `#!`, `*docker-entrypoint*`, and shebang `scripts/*.py` / `.agents/scripts/*.py` excluding internal `*/_*.py` libraries, sourced `.sh` libraries without `#!`, `*.example` templates, and `test/`/`tests/`/`fixtures/`) via `git ls-files -z --stage`, verifying both mode `100755` in the Git index and `+x` on disk (skipping the disk bit only on `win32`).
+2. **Pre-Commit Hygiene & BATS Regression Guard:** Inspect `git diff --summary` before committing to catch accidental `100755 => 100644` drops, remediate with `chmod +x <path> && git update-index --chmod=+x <path>`, and keep the `QA-GIT-MODE-01` assertion from `bash-scripts/test/ejemplo_mock.bats` (using `set -eo pipefail` without `-u` inside `bash -c` under `kcov` so `kcov`'s `PS4` does not trigger `BASH_SOURCE: unbound variable`).
+   ```bash
+   # Deterministic pre-commit inspection & remediation
+   git diff --summary
+   git ls-files --stage -- '*.sh' '*docker-entrypoint*' | awk '$1 != "100755" {print}'
+   chmod +x scripts/verificar-secretos.sh && git update-index --chmod=+x scripts/verificar-secretos.sh
    ```
 
 ---

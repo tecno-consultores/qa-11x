@@ -238,3 +238,37 @@ setup() {
   assert_failure 1
   assert_output --partial "Error al enviar metrica a Pushgateway"
 }
+
+@test "QA-GIT-MODE-01: los scripts ejecutables conservan +x en disco y modo 100755 en Git" {
+  run bash -c '
+    set -eo pipefail
+    cd "'"${BASH_STACK_DIR}"'"
+    shopt -s nullglob
+    candidates=(*.sh scripts/*.sh .agents/scripts/*.sh)
+    [ "${#candidates[@]}" -gt 0 ]
+    in_git=0
+    if command -v git >/dev/null 2>&1 && git -c "safe.directory=*" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+      in_git=1
+    fi
+    bad=0
+    for rel in "${candidates[@]}"; do
+      [ -f "${rel}" ] && [ ! -L "${rel}" ] || continue
+      IFS= read -r -n 2 shebang <"${rel}" || true
+      [ "${shebang}" = "#!" ] || continue
+      if [ ! -x "${rel}" ]; then
+        echo "NO EJECUTABLE EN DISCO: ${rel}"
+        bad=1
+      fi
+      if [ "${in_git}" -eq 1 ]; then
+        stage_line="$(git -c "safe.directory=*" ls-files --stage -- "${rel}")"
+        mode="${stage_line%% *}"
+        if [ -n "${mode}" ] && [ "${mode}" != "100755" ]; then
+          echo "MODO GIT NO EJECUTABLE (${mode} != 100755): ${rel}"
+          bad=1
+        fi
+      fi
+    done
+    exit "${bad}"
+  '
+  assert_success
+}
