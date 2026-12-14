@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)
 
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -10,7 +11,11 @@ import { AUDIT_HELP_TEXT, runAuditCli } from '../src/cli/audit-cli.js';
 import { CERTIFY_HELP_TEXT, runCertifyCli } from '../src/cli/certify-cli.js';
 import { runCli } from '../src/cli.js';
 import { GitHubFetcher, MCP_SERVER_VERSION } from '../src/services/github-fetcher.js';
-import { buildSarifLog, severityToSarifLevel } from '../src/utils/sarifFormatter.js';
+import {
+  buildSarifLog,
+  computeSarifPrimaryLocationLineHash,
+  severityToSarifLevel,
+} from '../src/utils/sarifFormatter.js';
 
 function writeFile(targetPath: string, content: string): void {
   fs.mkdirSync(path.dirname(targetPath), { recursive: true });
@@ -174,6 +179,70 @@ describe('SARIF Formatter, Certify & Audit CLI Subcommands (QA-11X)', () => {
       expect(customDriver?.name).toBe('custom-tool');
       expect(customDriver?.version).toBe('1.2.3');
       expect(customDriver?.informationUri).toBe('https://example.org');
+    });
+
+    it('REQ-004 & REQ-005: emits deterministic partialFingerprints.primaryLocationLineHash, zero source snippets, and SEC-06 redaction', () => {
+      // Virgin: empty findings list
+      const virgin = buildSarifLog([]);
+      const virginRuns = virgin.runs as Array<{ results: unknown[] }>;
+      expect(virgin.version).toBe('2.1.0');
+      expect(virginRuns[0]?.results).toEqual([]);
+
+      // Nominal: deterministic 64-hex SHA-256 of "${ruleId}|${uri}|${startLine}"
+      const fakeSecret = ['sk', 'proj', 'dummy9876543210fedcba9876543210'].join('-');
+      const nominal = buildSarifLog([
+        {
+          ruleId: 'SEC-10',
+          severity: 'CRITICAL',
+          message: `Hardcoded secret ${fakeSecret}`,
+          file: './src\\auth\\vault.ts',
+          line: 42,
+        },
+        {
+          ruleId: 'SEC-06',
+          severity: 'HIGH',
+          message: 'Unsafe template sink',
+          file: 'dir with space/view#1.vue',
+          line: 7,
+        },
+      ]);
+      const nominalRepeat = buildSarifLog([
+        {
+          ruleId: 'SEC-10',
+          severity: 'CRITICAL',
+          message: `Hardcoded secret ${fakeSecret}`,
+          file: 'src/auth/vault.ts',
+          line: 42,
+        },
+      ]);
+
+      const runs = nominal.runs as Array<{
+        results: Array<{
+          partialFingerprints?: { primaryLocationLineHash?: string };
+          locations: Array<{ physicalLocation: { artifactLocation: { uri: string }; region: { startLine: number } } }>;
+        }>;
+      }>;
+      const repeatRuns = nominalRepeat.runs as typeof runs;
+
+      const expectedHash0 = createHash('sha256').update('SEC-10|src/auth/vault.ts|42', 'utf8').digest('hex');
+      const expectedHash1 = computeSarifPrimaryLocationLineHash('SEC-06', 'dir%20with%20space/view%231.vue', 7);
+      const actualHash0 = runs[0]?.results[0]?.partialFingerprints?.primaryLocationLineHash;
+      const actualHash1 = runs[0]?.results[1]?.partialFingerprints?.primaryLocationLineHash;
+
+      expect(actualHash0).toBe(expectedHash0);
+      expect(actualHash0).toMatch(/^[0-9a-f]{64}$/);
+      expect(repeatRuns[0]?.results[0]?.partialFingerprints?.primaryLocationLineHash).toBe(expectedHash0);
+      expect(actualHash1).toBe(expectedHash1);
+      expect(actualHash1).not.toBe(actualHash0);
+
+      // Degraded / SEC-06 guard: zero source-code region fields & secret redaction
+      const serialized = JSON.stringify(nominal);
+      expect(serialized).not.toContain('"snippet"');
+      expect(serialized).not.toContain('"contextRegion"');
+      expect(serialized).not.toContain('"contents"');
+      expect(serialized).not.toContain('"rendered"');
+      expect(serialized).not.toContain('dummy9876543210fedcba9876543210');
+      expect(serialized).toContain('[REDACTED_SECRET]');
     });
   });
 

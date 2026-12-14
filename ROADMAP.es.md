@@ -10,7 +10,7 @@
 > **POLÍTICA DE HOJA DE RUTA VIVA (Patrón A):**
 > 1. Este archivo registra **únicamente hitos activos (`🚧 En Progreso`) y planificados (`⏳ Pendiente`)** para que agentes IA y mantenedores vean siempre las prioridades vigentes sin ruido histórico de tokens.
 > 2. Al alcanzar el `100%` en un hito, resume los entregables orientados al usuario bajo `## [Unreleased]` en [CHANGELOG.es.md](CHANGELOG.es.md) (y su par canónico `CHANGELOG.md`), y gradúalo fuera de `ROADMAP.{md,es.md}` mediante `.agents/scripts/verify_roadmap_consistency.py --graduate <N> --apply`.
-> 3. **Historial Entregado (`Hitos 1–42`, `v1.0.0–v3.20.1`):** Preservado permanentemente en [CHANGELOG.es.md](CHANGELOG.es.md), [docs/specs/README.es.md](docs/specs/README.es.md) y `git log -p ROADMAP.es.md`.
+> 3. **Historial Entregado (`Hitos 1–43`, `v1.0.0–v3.20.1` + `Unreleased`):** Preservado permanentemente en [CHANGELOG.es.md](CHANGELOG.es.md), [docs/specs/README.es.md](docs/specs/README.es.md) y `git log -p ROADMAP.es.md`.
 
 ---
 
@@ -18,22 +18,7 @@
 
 | Hito | Nombre del Hito | Ola, Prioridad y Dependencias | Estado | Progreso |
 | :--- | :--- | :--- | :---: | :---: |
-| **Hito 43** | Esquemas de Contratos Cross-Repo, Versionado Forense y Fingerprints SARIF | Ola 1 · P0 · Sin bloqueadores upstream | ⏳ Pendiente | 0% |
-| **Hito 44** | Verificación Opt-In de Fleet Lock y Certificación Ecosistémica v1.0 | Ola 3 · P1 · Depende de Hito 43 + `qa-11x-fleet-sync` v0.2.0 + satélites Ola 2 | ⏳ Pendiente | 0% |
-
----
-
-## ⏳ Hito 43: Esquemas de Contratos Cross-Repo, Versionado Forense y Fingerprints SARIF (Ola 1)
-
-**Prioridad:** P0 | **Ola:** 1 (Núcleo y Contratos Base) | **Dependencias:** Ninguna (desbloquea Ola 2 en `qa-11x-hub`, `qa-11x-ui`, `qa-11x-ci-adapters`, `qa-11x-compliance-bundle`, y Ola 3 en `qa-11x-lab` / `qa-11x-website`).  
-**Criterios de Salida Verificables:** `make build`, `make sync-governance`, `make lint-docs`, `make test-mcp` (`>= 95%` cobertura, `20/20` tools canónicas intactas, `_budgets.py` intacto), `make test-py`, `make test-bats`, `../qa-11x-lab/harness/run-lab.sh all` y `./.agents/scripts/certify_task_completion.sh` terminan en `0` dentro de Docker efímero no-root (Regla Cero), con marcadores en [TESTING.es.md](TESTING.es.md) y `TESTING.md` sincronizados (`QA-TEST-SYNC-01`).
-
-- [ ] Redactar y aprobar la especificación EARS (`docs/specs/features/m43-cross-repo-contracts.spec.md`, `REQ-NNN`) mediante `qa-11x-spec-driven` antes de implementar, y sincronizar el bloque unificado de `10` repositorios del ecosistema (`tecno-consultores/*`, posicionando `qa-11x-website` como portal oficial de la suite y `qa-11x-ecosystem` como Plano de Control) en `README.{md,es.md}`.
-- [ ] Publicar JSON Schemas versionados en `.agents/schemas/` (`qa-11x-config.v3.schema.json`, `qa-evidence.v1.schema.json`, `pr-verdict-attestation.v1.schema.json` consagrando `manifest_sha256: string | null`, `session-diagnosis.v1.schema.json` y `sarif-profile.v1.schema.json`) y verificar su registro automático SHA-256 mediante `make sync-governance` (`manifest.json`).
-- [ ] Añadir `schema_version: "1.0.0"` aditivo a las salidas de `qa-11x diagnose-session` (`case.json` `{schema_version, redact, report}` bajo `.agents/.cache/forensics/` y `--json` `{schema_version, mode, redact, report, exported_files}`) sin alterar claves existentes ni sumar tools MCP.
-- [ ] Emitir `partialFingerprints` deterministas SARIF 2.1.0 (SHA-256 de `ruleId|uri|startLine`) en `mcp-server/src/utils/sarifFormatter.ts`, preservando cero snippets de código fuente y redacción `SEC-06` vía `redactPiiAndSecrets`.
-- [ ] Documentar el perfil SARIF canónico de 4 niveles (`CRITICAL|HIGH|MEDIUM|LOW`, precedencia `result.properties.severity > security-severity > rule.properties > level`, ignorando supresiones `status: "rejected"`) en `sarif-profile.v1.schema.json` y co-evolucionar pruebas unitarias Vitest + Python (`QA-TEST-SYNC-01`).
-- [ ] Sincronizar conteos exactos de pruebas/suites en [TESTING.es.md](TESTING.es.md) y `TESTING.md`, verificar estabilidad de `mcp_tools_catalog_sha256` (`20/20` tools, `0` deriva en `_budgets.py`) y pasar `make lint-docs` + `certify_11x_gate`.
+| **Hito 44** | Verificación Opt-In de Fleet Lock y Certificación Ecosistémica v1.0 | Ola 3 · P1 · Depende de Hito 43 (entregado) + `qa-11x-fleet-sync` v0.2.0 + satélites Ola 2 | ⏳ Pendiente | 0% |
 
 ---
 

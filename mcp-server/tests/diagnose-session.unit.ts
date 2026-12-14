@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { runCli } from '../src/cli.js';
 import {
   DIAGNOSE_SESSION_HELP_TEXT,
+  SESSION_DIAGNOSIS_SCHEMA_VERSION,
   discoverLocalSessionTranscripts,
   parseDiagnoseSessionArgs,
   runDiagnoseSessionCli,
@@ -319,5 +320,90 @@ describe('REQ-009 & REQ-010: diagnose-session forensic CLI and 3-tier redaction'
     );
     expect(travExport.exitCode).toBe(1);
     expect(travExport.output).toContain('SEC-PATH-01');
+  });
+
+  it('REQ-003 & REQ-005: emits additive schema_version "1.0.0" in case.json (0600) and --json analyze stdout preserving existing keys (R3)', () => {
+    // Virgin: empty transcript still emits versioned envelopes
+    const emptyTx = path.join(tmpRoot, 'virgin.jsonl');
+    fs.writeFileSync(emptyTx, '\n', 'utf8');
+    const virginOut = runDiagnoseSessionCli(
+      ['--transcript', 'virgin.jsonl', '--export-dir', '.agents/.cache/forensics-virgin', '--json'],
+      { cwd: tmpRoot }
+    );
+    expect(virginOut.exitCode).toBe(0);
+    const virginStdout = JSON.parse(virginOut.output) as {
+      schema_version: string;
+      mode: string;
+      redact: string;
+      report: { findings: unknown[] };
+      exported_files: string[];
+    };
+    expect(virginStdout.schema_version).toBe(SESSION_DIAGNOSIS_SCHEMA_VERSION);
+    expect(virginStdout.schema_version).toBe('1.0.0');
+    expect(virginStdout.mode).toBe('analyze');
+    expect(virginStdout.redact).toBe('skeleton');
+    expect(virginStdout.exported_files).toHaveLength(3);
+
+    // Nominal: canonical .agents/.cache/forensics/case.json (0600) + --json analyze stdout
+    const nominalTx = path.join(tmpRoot, 'nominal-r3.jsonl');
+    fs.writeFileSync(
+      nominalTx,
+      `${JSON.stringify({ type: 'tool', tool: 'run_command', args: { CommandLine: 'pytest tests/' }, exitCode: 1 })}\n`,
+      'utf8'
+    );
+    const nominalOut = runDiagnoseSessionCli(
+      [
+        '--transcript',
+        'nominal-r3.jsonl',
+        '--redact',
+        'evidence',
+        '--export-dir',
+        '.agents/.cache/forensics',
+        '--json',
+      ],
+      { cwd: tmpRoot }
+    );
+    expect(nominalOut.exitCode).toBe(0);
+    const stdoutPayload = JSON.parse(nominalOut.output) as {
+      schema_version: string;
+      mode: string;
+      redact: string;
+      report: { findings: unknown[]; dimensions_summary: { rule_zero_violations: number } };
+      exported_files: string[];
+    };
+    expect(stdoutPayload.schema_version).toBe('1.0.0');
+    expect(stdoutPayload.mode).toBe('analyze');
+    expect(stdoutPayload.redact).toBe('evidence');
+    expect(stdoutPayload.report.dimensions_summary.rule_zero_violations).toBe(1);
+
+    const caseFile = path.join(tmpRoot, '.agents', '.cache', 'forensics', 'case.json');
+    expect(fs.statSync(caseFile).mode & 0o777).toBe(0o600);
+    expect(fs.statSync(path.dirname(caseFile)).mode & 0o777).toBe(0o700);
+    const casePayload = JSON.parse(fs.readFileSync(caseFile, 'utf8')) as {
+      schema_version: string;
+      redact: string;
+      report: {
+        findings: unknown[];
+        dimensions_summary: { rule_zero_violations: number; token_and_turn_stats: number };
+      };
+    };
+    expect(Object.keys(casePayload).sort((a, b) => a.localeCompare(b))).toEqual([
+      'redact',
+      'report',
+      'schema_version',
+    ]);
+    expect(casePayload.schema_version).toBe('1.0.0');
+    expect(casePayload.redact).toBe('evidence');
+    expect(casePayload.report.findings).toHaveLength(2);
+    expect(casePayload.report.dimensions_summary.rule_zero_violations).toBe(1);
+    expect(casePayload.report.dimensions_summary.token_and_turn_stats).toBe(1);
+
+    // Degraded: path traversal fails closed with [SEC-PATH-01] without creating case.json
+    const badRes = runDiagnoseSessionCli(
+      ['--transcript', 'nominal-r3.jsonl', '--export-dir', '../outside-forensics', '--json'],
+      { cwd: tmpRoot }
+    );
+    expect(badRes.exitCode).toBe(1);
+    expect(badRes.output).toContain('[SEC-PATH-01]');
   });
 });

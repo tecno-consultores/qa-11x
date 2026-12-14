@@ -236,6 +236,25 @@ npx -y @sinfallas/mcp-qa-11x@latest install-skill --init-agents --include-script
 
 ---
 
+## 🌐 Ecosistema Oficial QA-11X (10 Repositorios)
+
+Para documentación unificada de usuario final, guías de arquitectura y portales de adopción de toda la suite, visita el portal oficial en **[`qa-11x.tecnoconsultores.net`](https://qa-11x.tecnoconsultores.net/)** ([`tecno-consultores/qa-11x-website`](https://github.com/tecno-consultores/qa-11x-website)). El orden global por olas, el registro de contratos JSON compartidos y el historial de la suite se gobiernan desde el Plano de Control Global ([`tecno-consultores/qa-11x-ecosystem`](https://github.com/tecno-consultores/qa-11x-ecosystem)):
+
+| Rol | Repositorio | Propósito |
+| :--- | :--- | :--- |
+| **Plano de Control** | [`tecno-consultores/qa-11x-ecosystem`](https://github.com/tecno-consultores/qa-11x-ecosystem) | Hoja de ruta global por olas, registro de contratos compartidos, specs EARS cross-repo y changelog de suite |
+| **Motor Central** | [`tecno-consultores/qa-11x`](https://github.com/tecno-consultores/qa-11x) | Motor estándar QA-11X (`15` stacks, `13` skills modulares, `20` herramientas canónicas, `14` comandos CLI, `.agents/schemas/`) |
+| **Portal Oficial** | [`tecno-consultores/qa-11x-website`](https://github.com/tecno-consultores/qa-11x-website) | Portal oficial unificado para usuarios finales (`https://qa-11x.tecnoconsultores.net/`, SSG bilingüe EN/ES, `llms.txt`) |
+| **Laboratorio Ground-Truth** | [`tecno-consultores/qa-11x-lab`](https://github.com/tecno-consultores/qa-11x-lab) | Banco de pruebas polirrepositorio, corredor A/B opt-in `$0` y certificación E2E encadenada del ecosistema |
+| **Operaciones de Flota** | [`tecno-consultores/qa-11x-fleet-sync`](https://github.com/tecno-consultores/qa-11x-fleet-sync) | Verificador local de digests OCI, certificador no-root en tiempo de ejecución y rotador atómico `@sha256:` |
+| **Adaptadores CI** | [`tecno-consultores/qa-11x-ci-adapters`](https://github.com/tecno-consultores/qa-11x-ci-adapters) | Plantillas CI estrictamente de verificación para GitLab CI Components, Azure DevOps, Bitbucket y Forgejo/Gitea (`QA-GIT-GATE-01`) |
+| **Cumplimiento** | [`tecno-consultores/qa-11x-compliance-bundle`](https://github.com/tecno-consultores/qa-11x-compliance-bundle) | Empaquetador determinista sin código fuente de NIST OSCAL 1.1.3, matriz de trazabilidad y evidencia in-toto/SLSA |
+| **Hub de Gobernanza** | [`tecno-consultores/qa-11x-hub`](https://github.com/tecno-consultores/qa-11x-hub) | Hub multi-tenant autohospedado FastAPI + PostgreSQL 17 RLS + WORM + KeyDB + Vue 3 (cero subida de código fuente) |
+| **Visual Studio** | [`tecno-consultores/qa-11x-ui`](https://github.com/tecno-consultores/qa-11x-ui) | App MCP `SEP-1865` de solo lectura en archivo único (`< 2 MiB`, entrada única visible al modelo `open_qa11x_studio`) |
+| **Benchmarks** | [`tecno-consultores/qa-11x-bench`](https://github.com/tecno-consultores/qa-11x-bench) | Validador estadístico offline `$0` (`pass^k`, IC bootstrap 95%) y constructor determinista de `dist/leaderboard.json` |
+
+---
+
 ## 📄 Autoría, Copyright y Licencia
 
 * **Autor:** Jesus Palencia (`<sinfallas@gmail.com>`)

@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0.0",
   "blueprint_version": "3.20.1",
-  "generated_at_utc": "2026-12-13T17:40:17Z",
+  "generated_at_utc": "2026-12-14T00:27:11Z",
   "repository": "tecno-consultores/qa-11x",
   "default_branch": "main",
   "raw_base_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main",
@@ -1652,6 +1652,41 @@
       "size_bytes": 2268
     },
     {
+      "path": ".agents/schemas/pr-verdict-attestation.v1.schema.json",
+      "target_name": ".agents/schemas/pr-verdict-attestation.v1.schema.json",
+      "merge_strategy": "copy_or_overwrite",
+      "sha256": "361c015784eb81ffb5849a3da012674ffd4c13a484420507dd94fc355c740253",
+      "size_bytes": 4257
+    },
+    {
+      "path": ".agents/schemas/qa-11x-config.v3.schema.json",
+      "target_name": ".agents/schemas/qa-11x-config.v3.schema.json",
+      "merge_strategy": "copy_or_overwrite",
+      "sha256": "efa77d589aff6e2a685a9fa6a90101595e6ccad2e6f495304fe4cdc047323270",
+      "size_bytes": 2988
+    },
+    {
+      "path": ".agents/schemas/qa-evidence.v1.schema.json",
+      "target_name": ".agents/schemas/qa-evidence.v1.schema.json",
+      "merge_strategy": "copy_or_overwrite",
+      "sha256": "13f6bc05db8b71dac318f733e545dd0637b410d57a0e9c2cd869cda35f1b4fa6",
+      "size_bytes": 2425
+    },
+    {
+      "path": ".agents/schemas/sarif-profile.v1.schema.json",
+      "target_name": ".agents/schemas/sarif-profile.v1.schema.json",
+      "merge_strategy": "copy_or_overwrite",
+      "sha256": "d047ef9fc95ad8a7830a871630f8b994bcbbdb24c7bed2dd47d778006486fdb1",
+      "size_bytes": 7793
+    },
+    {
+      "path": ".agents/schemas/session-diagnosis.v1.schema.json",
+      "target_name": ".agents/schemas/session-diagnosis.v1.schema.json",
+      "merge_strategy": "copy_or_overwrite",
+      "sha256": "54f164a5495fe9492652fe369882fb5dde413adcaa67aaa32026c484e9074612",
+      "size_bytes": 5575
+    },
+    {
       "path": ".agents/schemas/session_checkpoint.schema.json",
       "target_name": ".agents/schemas/session_checkpoint.schema.json",
       "merge_strategy": "copy_or_overwrite",
@@ -2215,7 +2250,7 @@
       "path": "AGENTS.md",
       "target_name": "AGENTS.md",
       "merge_strategy": "surgical_merge",
-      "sha256": "4e5c75c3f993fb01cfdc39909749c45f12dbd0ec5d805560e66d4fdd01c113d9",
+      "sha256": "54f5d91b73d074da82730562d914662f0a3e28ba88c2540526a346c2085821a6",
       "size_bytes": 7189
     },
     {
@@ -2271,7 +2306,7 @@
       "path": "llms.txt",
       "target_name": "llms.txt",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "ac3070020f649c0bf2192a05e0a39707b4d376020050f8cdce84d44d283ee447",
+      "sha256": "c0784e6ce6df431fba2aef950f2a0e88eb807a0653a7d6b38ec1a55e48ab69f4",
       "size_bytes": 22665
     },
     {

@@ -27,6 +27,7 @@ const SEC_PATH_PREFIX = '[SEC-PATH-01]';
 const VALID_REDACTION_LEVELS = new Set<string>(['skeleton', 'evidence', 'full']);
 const SECURE_FILE_MODE = 0o600;
 const SECURE_DIR_MODE = 0o700;
+export const SESSION_DIAGNOSIS_SCHEMA_VERSION = '1.0.0' as const;
 
 export const DIAGNOSE_SESSION_HELP_TEXT = renderSubcommandHelpText(SUBCMD_DIAGNOSE, 'en');
 
@@ -272,7 +273,10 @@ function exportForensicBundle(
   const caseFile = path.join(exportDir, 'case.json');
   const transcriptFile = path.join(exportDir, 'transcript.redacted.jsonl');
   writeSecureFile(reportFile, renderMarkdownReport(report, redactLevel));
-  writeSecureFile(caseFile, `${JSON.stringify({ redact: redactLevel, report }, null, 2)}\n`);
+  writeSecureFile(
+    caseFile,
+    `${JSON.stringify({ schema_version: SESSION_DIAGNOSIS_SCHEMA_VERSION, redact: redactLevel, report }, null, 2)}\n`
+  );
   writeSecureFile(transcriptFile, redactedTranscript);
   return [reportFile, caseFile, transcriptFile];
 }
@@ -328,6 +332,7 @@ function executeAnalyzeMode(parsed: ParsedDiagnoseArgs, cwd: string): CliCommand
     : [];
   const output = parsed.json
     ? formatCliJson({
+        schema_version: SESSION_DIAGNOSIS_SCHEMA_VERSION,
         mode: 'analyze',
         redact: parsed.redact,
         report,

@@ -236,6 +236,25 @@ npx -y @sinfallas/mcp-qa-11x@latest install-skill --init-agents --include-script
 
 ---
 
+## 🌐 Official 10-Repository QA-11X Ecosystem
+
+For unified end-user documentation, architecture guides, and adoption portals across the full suite, visit the official portal at **[`qa-11x.tecnoconsultores.net`](https://qa-11x.tecnoconsultores.net/)** ([`tecno-consultores/qa-11x-website`](https://github.com/tecno-consultores/qa-11x-website)). Cross-repository wave ordering, shared JSON contracts, and suite changelogs are governed by the Global Control Plane ([`tecno-consultores/qa-11x-ecosystem`](https://github.com/tecno-consultores/qa-11x-ecosystem)):
+
+| Role | Repository | Purpose |
+| :--- | :--- | :--- |
+| **Control Plane** | [`tecno-consultores/qa-11x-ecosystem`](https://github.com/tecno-consultores/qa-11x-ecosystem) | Global wave roadmap, shared contract registry, cross-repo EARS specs, and suite changelog |
+| **Core Engine** | [`tecno-consultores/qa-11x`](https://github.com/tecno-consultores/qa-11x) | Standard QA-11X engine (`15` stacks, `13` modular skills, `20` canonical tools, `14` CLI commands, `.agents/schemas/`) |
+| **Official Portal** | [`tecno-consultores/qa-11x-website`](https://github.com/tecno-consultores/qa-11x-website) | Official unified end-user portal (`https://qa-11x.tecnoconsultores.net/`, bilingual EN/ES SSG, `llms.txt`) |
+| **Ground-Truth Lab** | [`tecno-consultores/qa-11x-lab`](https://github.com/tecno-consultores/qa-11x-lab) | Multi-stack polyrepo testbed, opt-in `$0` A/B benchmark runner, and chained ecosystem E2E certification |
+| **Fleet Ops** | [`tecno-consultores/qa-11x-fleet-sync`](https://github.com/tecno-consultores/qa-11x-fleet-sync) | Local OCI digest verifier, non-root runtime contract certifier, and atomic `@sha256:` rotator |
+| **CI Adapters** | [`tecno-consultores/qa-11x-ci-adapters`](https://github.com/tecno-consultores/qa-11x-ci-adapters) | Verification-only CI adapters for GitLab CI Components, Azure DevOps, Bitbucket, and Forgejo/Gitea (`QA-GIT-GATE-01`) |
+| **Compliance** | [`tecno-consultores/qa-11x-compliance-bundle`](https://github.com/tecno-consultores/qa-11x-compliance-bundle) | Deterministic zero-source NIST OSCAL 1.1.3, traceability matrix, and in-toto/SLSA Release Evidence Bundler |
+| **Governance Hub** | [`tecno-consultores/qa-11x-hub`](https://github.com/tecno-consultores/qa-11x-hub) | Self-hosted multi-tenant FastAPI + PostgreSQL 17 RLS + WORM + KeyDB + Vue 3 governance hub (zero source upload) |
+| **Visual Studio** | [`tecno-consultores/qa-11x-ui`](https://github.com/tecno-consultores/qa-11x-ui) | Strictly read-only `SEP-1865` single-file MCP App (`< 2 MiB`, single model-visible entry `open_qa11x_studio`) |
+| **Benchmarks** | [`tecno-consultores/qa-11x-bench`](https://github.com/tecno-consultores/qa-11x-bench) | Offline `$0` statistical validator (`pass^k`, 95% bootstrap CI) and deterministic `dist/leaderboard.json` builder |
+
+---
+
 ## 📄 Author, Copyright & License
 
 * **Author:** Jesus Palencia (`<sinfallas@gmail.com>`)

@@ -10,7 +10,7 @@
 > **LIVING ROADMAP POLICY (Pattern A):**
 > 1. This file tracks **only active (`🚧 In Progress`) and planned (`⏳ Pending`) milestones** so AI agents and maintainers always see current priorities without historical token bloat.
 > 2. Once a milestone reaches `100%`, summarize user-facing deliverables under `## [Unreleased]` in [CHANGELOG.md](CHANGELOG.md) (and its Spanish mirror `CHANGELOG.es.md`) and graduate it out of `ROADMAP.{md,es.md}` via `.agents/scripts/verify_roadmap_consistency.py --graduate <N> --apply`.
-> 3. **Delivered History (`Milestones 1–42`, `v1.0.0–v3.20.1`):** Permanently preserved in [CHANGELOG.md](CHANGELOG.md), [docs/specs/README.md](docs/specs/README.md), and `git log -p ROADMAP.md`.
+> 3. **Delivered History (`Milestones 1–43`, `v1.0.0–v3.20.1` + `Unreleased`):** Permanently preserved in [CHANGELOG.md](CHANGELOG.md), [docs/specs/README.md](docs/specs/README.md), and `git log -p ROADMAP.md`.
 
 ---
 
@@ -18,22 +18,7 @@
 
 | Milestone | Milestone Name | Wave, Priority & Dependencies | Status | Progress |
 | :--- | :--- | :--- | :---: | :---: |
-| **Milestone 43** | Cross-Repo Contract Schemas, Forensic Versioning & SARIF Fingerprints | Wave 1 · P0 · No upstream blockers | ⏳ Pending | 0% |
-| **Milestone 44** | Opt-In Fleet Lock Verification & Ecosystem v1.0 Certification | Wave 3 · P1 · Depends on Milestone 43 + `qa-11x-fleet-sync` v0.2.0 + Wave 2 satellites | ⏳ Pending | 0% |
-
----
-
-## ⏳ Milestone 43: Cross-Repo Contract Schemas, Forensic Versioning & SARIF Fingerprints (Wave 1)
-
-**Priority:** P0 | **Wave:** 1 (Core & Base Contracts) | **Dependencies:** None (unblocks Wave 2 across `qa-11x-hub`, `qa-11x-ui`, `qa-11x-ci-adapters`, `qa-11x-compliance-bundle`, and Wave 3 `qa-11x-lab` / `qa-11x-website`).  
-**Verifiable Exit Criteria:** `make build`, `make sync-governance`, `make lint-docs`, `make test-mcp` (`>= 95%` coverage, `20/20` canonical tools unchanged, `_budgets.py` intact), `make test-py`, `make test-bats`, `../qa-11x-lab/harness/run-lab.sh all`, and `./.agents/scripts/certify_task_completion.sh` all exit `0` inside non-root ephemeral Docker (Rule Zero), with [TESTING.md](TESTING.md) and `TESTING.es.md` scoreboards synced (`QA-TEST-SYNC-01`).
-
-- [ ] Author and approve EARS feature specification (`docs/specs/features/m43-cross-repo-contracts.spec.md`, `REQ-NNN`) via `qa-11x-spec-driven` before implementation, and synchronize the unified `10`-repo Ecosystem section (`tecno-consultores/*`, positioning `qa-11x-website` as the official suite portal and `qa-11x-ecosystem` as Control Plane) across `README.{md,es.md}`.
-- [ ] Publish versioned JSON Schemas in `.agents/schemas/` (`qa-11x-config.v3.schema.json`, `qa-evidence.v1.schema.json`, `pr-verdict-attestation.v1.schema.json` codifying `manifest_sha256: string | null`, `session-diagnosis.v1.schema.json`, and `sarif-profile.v1.schema.json`) and verify automatic SHA-256 tracking via `make sync-governance` (`manifest.json`).
-- [ ] Add additive `schema_version: "1.0.0"` to `qa-11x diagnose-session` outputs (`case.json` `{schema_version, redact, report}` under `.agents/.cache/forensics/` and `--json` `{schema_version, mode, redact, report, exported_files}`) without altering existing keys or adding MCP tools.
-- [ ] Emit deterministic SARIF 2.1.0 `partialFingerprints` (SHA-256 of `ruleId|uri|startLine`) in `mcp-server/src/utils/sarifFormatter.ts`, preserving zero source snippets and `SEC-06` redaction via `redactPiiAndSecrets`.
-- [ ] Document the canonical 4-level SARIF profile (`CRITICAL|HIGH|MEDIUM|LOW`, precedence `result.properties.severity > security-severity > rule.properties > level`, ignoring `status: "rejected"` suppressions) in `sarif-profile.v1.schema.json` and co-evolve Vitest + Python unit tests (`QA-TEST-SYNC-01`).
-- [ ] Synchronize exact test/suite counts in [TESTING.md](TESTING.md) and `TESTING.es.md`, verify `mcp_tools_catalog_sha256` stability (`20/20` tools, `0` `_budgets.py` drift), and pass `make lint-docs` + `certify_11x_gate`.
+| **Milestone 44** | Opt-In Fleet Lock Verification & Ecosystem v1.0 Certification | Wave 3 · P1 · Depends on Milestone 43 (delivered) + `qa-11x-fleet-sync` v0.2.0 + Wave 2 satellites | ⏳ Pending | 0% |
 
 ---
 

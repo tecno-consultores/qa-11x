@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)
 
+import { createHash } from 'node:crypto';
 import { redactPiiAndSecrets } from '../security/promptGuard.js';
 import { MCP_SERVER_VERSION } from '../services/github-fetcher.js';
 
@@ -118,11 +119,22 @@ function buildSarifRules(
   return Array.from(seen.values(), (entry) => entry.rule);
 }
 
+export function computeSarifPrimaryLocationLineHash(
+  ruleId: string,
+  normalizedUri: string,
+  startLine: number
+): string {
+  return createHash('sha256')
+    .update(`${ruleId}|${normalizedUri}|${startLine}`, 'utf8')
+    .digest('hex');
+}
+
 function buildSarifResultEntry(item: SarifFindingInput): Record<string, unknown> {
   const safeLine =
     typeof item.line === 'number' && Number.isFinite(item.line) && item.line >= 1
       ? Math.trunc(item.line)
       : 1;
+  const normalizedUri = normalizeArtifactUri(item.file);
   return {
     ruleId: item.ruleId,
     level: severityToSarifLevel(item.severity),
@@ -130,11 +142,18 @@ function buildSarifResultEntry(item: SarifFindingInput): Record<string, unknown>
     locations: [
       {
         physicalLocation: {
-          artifactLocation: { uri: normalizeArtifactUri(item.file) },
+          artifactLocation: { uri: normalizedUri },
           region: { startLine: safeLine },
         },
       },
     ],
+    partialFingerprints: {
+      primaryLocationLineHash: computeSarifPrimaryLocationLineHash(
+        item.ruleId,
+        normalizedUri,
+        safeLine
+      ),
+    },
     properties: {
       severity: item.severity,
       'security-severity': SEVERITY_TO_SECURITY_SCORE[item.severity],

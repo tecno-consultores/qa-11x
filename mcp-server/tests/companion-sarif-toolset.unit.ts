@@ -925,4 +925,62 @@ describe('Companion MCPs, Federated SARIF, Rule Zero Blocker, expect_red & --too
     expect(summary.findings.some((f) => f.rule_id.includes('rule.suppressed-accepted'))).toBe(false);
     expect(summary.findings.some((f) => f.rule_id.includes('rule.suppressed-rejected'))).toBe(true);
   });
+
+  it('REQ-001, REQ-004 & REQ-005: round-trips SARIF partialFingerprints, ignores rejected suppressions (R6), and preserves 20 canonical MCP tools', () => {
+    const sarifDir = path.join(projDir, DEFAULT_SARIF_CACHE_REL_DIR);
+    fs.mkdirSync(sarifDir, { recursive: true });
+
+    const generated = buildSarifLog([
+      {
+        ruleId: 'SEC-03',
+        severity: 'CRITICAL',
+        message: 'Command injection finding',
+        file: 'src/runner.ts',
+        line: 25,
+      },
+    ]);
+    const generatedRuns = generated.runs as Array<{
+      results: Array<{ partialFingerprints?: { primaryLocationLineHash?: string } }>;
+    }>;
+    expect(generatedRuns[0]?.results[0]?.partialFingerprints?.primaryLocationLineHash).toMatch(
+      /^[0-9a-f]{64}$/
+    );
+    const rawGenerated = JSON.stringify(generated);
+    expect(rawGenerated).not.toContain('"snippet"');
+    expect(rawGenerated).not.toContain('"contextRegion"');
+
+    writeText(path.join(sarifDir, 'm43-roundtrip.sarif'), rawGenerated);
+    writeText(
+      path.join(sarifDir, 'm43-r6-degraded.sarif'),
+      JSON.stringify({
+        version: '2.1.0',
+        runs: [
+          {
+            tool: { driver: { name: 'semgrep' } },
+            results: [
+              {
+                ruleId: 'rule.nan-score',
+                level: 'warning',
+                properties: { 'security-severity': 'not-a-number' },
+                suppressions: [{ kind: 'inSource', status: 'rejected' }],
+                message: { text: 'Guarded float fallback with rejected suppression' },
+                locations: [{ physicalLocation: { artifactLocation: { uri: 'src/a.ts' }, region: { startLine: 10 } } }],
+              },
+            ],
+          },
+        ],
+      })
+    );
+
+    const summary = ingestExternalSarifReports(projDir);
+    expect(summary.findings.some((f) => f.rule_id.endsWith(':SEC-03') && f.severity === 'CRITICAL')).toBe(true);
+    expect(
+      summary.findings.some((f) => f.rule_id === 'SARIF:semgrep:rule.nan-score' && f.severity === 'MEDIUM')
+    ).toBe(true);
+
+    // REQ-001 surface invariant: exactly 20 canonical MCP tools & 13 resources
+    const fullServer = createConfiguredMcpServer({ toolset: 'full', projectPath: projDir });
+    expect(fullServer.counts.tools).toBe(20);
+    expect(fullServer.counts.resources).toBe(13);
+  });
 });
