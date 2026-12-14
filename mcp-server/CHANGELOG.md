@@ -8,6 +8,14 @@ All notable changes to the `@sinfallas/mcp-qa-11x` npm package and MCP server ar
 
 ## [Unreleased]
 
+## [3.21.0] - 2026-12-14
+
+### Added
+- **Milestone 43 Cross-Repo Contracts, Forensic Schema Version & SARIF Fingerprints (`src/cli/diagnose-session.ts`, `src/utils/sarifFormatter.ts`, `.agents/schemas/*.schema.json`):** Added additive `schema_version: "1.0.0"` to `qa-11x diagnose-session` JSON outputs (`case.json` + `--json`), deterministic SARIF `2.1.0` `partialFingerprints.primaryLocationLineHash` (`sha256("${ruleId}|${uri}|${startLine}")`) preserving zero source snippets (`SEC-06`), and `5` Draft 2020-12 cross-repo JSON Schemas tracked in `manifest.json` while keeping `20` canonical MCP tools.
+
+### Changed
+- **Canonical Portal URL Cutover (`package.json`, `server.json`, `.*-plugin/plugin.json`):** Updated `homepage` and `websiteUrl` metadata to `https://qa-11x.tecnoconsultores.net/` and aligned package metadata atomically to `3.21.0` (`QA-11X v3.21`).
+
 ## [3.20.1] - 2026-12-13
 
 ### Fixed

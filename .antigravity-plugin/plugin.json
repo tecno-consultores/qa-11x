@@ -1,7 +1,7 @@
 {
   "name": "qa-11x",
   "displayName": "QA-11X Enterprise Standard",
-  "version": "3.20.1",
+  "version": "3.21.0",
   "description": "Ephemeral Docker QA (Rule Zero), Graphify AST blast-radius, SDD/EARS conformance, and DISA STIG / OWASP ASVS 5.0 governance for 15 stacks.",
   "logo": "assets/qa-logo.jpeg",
   "suggestedPrompts": [
@@ -11,8 +11,8 @@
   ],
   "author": {
     "name": "Jesus Palencia (Tecno Consultores)",
-    "url": "https://www.tecnoconsultores.net/qa-11x/"
+    "url": "https://qa-11x.tecnoconsultores.net/"
   },
-  "homepage": "https://www.tecnoconsultores.net/qa-11x/",
+  "homepage": "https://qa-11x.tecnoconsultores.net/",
   "repository": "https://github.com/tecno-consultores/qa-11x"
 }

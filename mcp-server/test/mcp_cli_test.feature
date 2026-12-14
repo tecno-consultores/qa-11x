@@ -87,7 +87,7 @@ Feature: Validación BDD Estática de Contratos Fuente del MCP Server y CLI (@si
   Scenario: 1. El paquete npm expone nombre, versión, metadatos de npmjs y binario ejecutable canónico
     * match pkg.name == '@sinfallas/mcp-qa-11x'
     * match pkg.version == '#regex ^[0-9]+\\.[0-9]+\\.[0-9]+$'
-    * match pkg.homepage == 'https://www.tecnoconsultores.net/qa-11x/'
+    * match pkg.homepage == 'https://qa-11x.tecnoconsultores.net/'
     * match pkg.repository.type == 'git'
     * match pkg.repository.url == 'git+https://github.com/tecno-consultores/qa-11x.git'
     * match pkg.repository.directory == 'mcp-server'

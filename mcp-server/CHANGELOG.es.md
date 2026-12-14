@@ -8,6 +8,14 @@ Todos los cambios notables en el paquete npm y servidor MCP `@sinfallas/mcp-qa-1
 
 ## [Unreleased]
 
+## [3.21.0] - 2026-12-14
+
+### Añadido
+- **Hito 43 — Contratos Cross-Repo, Versión Forense y Fingerprints SARIF (`src/cli/diagnose-session.ts`, `src/utils/sarifFormatter.ts`, `.agents/schemas/*.schema.json`):** Añadido `schema_version: "1.0.0"` aditivo a las salidas JSON de `qa-11x diagnose-session` (`case.json` + `--json`), `partialFingerprints.primaryLocationLineHash` determinista en SARIF `2.1.0` (`sha256("${ruleId}|${uri}|${startLine}")`) preservando cero snippets de código (`SEC-06`) y `5` JSON Schemas Draft 2020-12 rastreados en `manifest.json` manteniendo exactamente `20` herramientas MCP canónicas.
+
+### Cambiado
+- **Corte de URL Canónica del Portal (`package.json`, `server.json`, `.*-plugin/plugin.json`):** Actualizados `homepage` y `websiteUrl` hacia `https://qa-11x.tecnoconsultores.net/` y alineada la versión del paquete atómicamente a `3.21.0` (`QA-11X v3.21`).
+
 ## [3.20.1] - 2026-12-13
 
 ### Corregido

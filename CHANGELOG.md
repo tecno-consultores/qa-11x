@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+## [3.21.0] - 2026-12-14
+
 ### Added
 * **Milestone 43 — Cross-Repo Contract Schemas, Forensic Versioning & SARIF Fingerprints (`.agents/schemas/*.schema.json`, `mcp-server/src/utils/sarifFormatter.ts`, `mcp-server/src/cli/diagnose-session.ts`, `docs/specs/features/m43-cross-repo-contracts.spec.md`, `tests/test_cross_repo_schemas.unit.py`, `mcp-server/tests/`, `README.{md,es.md}`, `TESTING.{md,es.md}`, `ROADMAP.{md,es.md}`):**
   * Published `5` JSON Schema Draft 2020-12 cross-repo contracts under `.agents/schemas/` (`qa-11x-config.v3.schema.json`, `qa-evidence.v1.schema.json`, `pr-verdict-attestation.v1.schema.json` codifying `manifest_sha256: string | null` for regression guard `R1`, `session-diagnosis.v1.schema.json` for `R3`, and `sarif-profile.v1.schema.json` codifying canonical 4-level severity precedence, ignoring `status: "rejected"` suppressions, and zero source-code regions for `R6` / `SEC-06`), auto-tracked in `manifest.json` via `make sync-governance` while preserving `20` canonical MCP tools (`mcp_tools_catalog_sha256`) and `_budgets.py` caps.
@@ -15,6 +17,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   * Emitted deterministic SARIF `2.1.0` `partialFingerprints.primaryLocationLineHash` (`sha256("${ruleId}|${uri}|${startLine}")`) in `mcp-server/src/utils/sarifFormatter.ts`, preserving zero source snippets (`SEC-06`) and `redactPiiAndSecrets`.
   * Approved SDD/EARS specification `docs/specs/features/m43-cross-repo-contracts.spec.md` (`REQ-001..REQ-006`), co-evolved Vitest + Python trimodal contract suites (`QA-TEST-SYNC-01`, `QA-GIT-MODE-01`), and added the unified `10`-repository `tecno-consultores/*` Ecosystem section across `README.{md,es.md}` honoring `QA-GIT-GATE-01`.
 * **Ecosystem Control Plane Alignment (`ROADMAP.{md,es.md}`):** Linked core `Milestone 43` and `Milestone 44` (including Just-In-Time EARS specs and unified `10`-repo ecosystem cross-links) to the dedicated global Control Plane repository `tecno-consultores/qa-11x-ecosystem`, avoiding commit noise in the core engine repository while preserving `QA-GIT-GATE-01`.
+
+### Changed
+* **Canonical Portal URL Cutover & Atomic `3.21.0` Rotation (`server.json`, `mcp-server/package.json`, `.*-plugin/plugin.json`, `mcp-server/test/mcp_cli_test.feature`):** Updated `websiteUrl`/`homepage`/`author.url` metadata from legacy `https://www.tecnoconsultores.net/qa-11x/` to canonical `https://qa-11x.tecnoconsultores.net/` and bumped the monorepo and MCP server atomically to `3.21.0` (`QA-11X v3.21`).
 
 ## [3.20.1] - 2026-12-13
 
