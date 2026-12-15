@@ -59,6 +59,13 @@ import {
 } from './cliArgHelpers.js';
 import { renderSubcommandHelpText, resolveCliHelpLang } from './commandCatalog.js';
 import { type DockerHostHealth, probeDockerHostHealth } from './dockerHealthProbe.js';
+import {
+  FLAG_FLEET_LOCK,
+  type FleetLockVerificationResult,
+  appendFleetLockTextLines,
+  formatFleetLockBlocker,
+  verifyProjectAgainstFleetLock,
+} from './fleetLockCheck.js';
 
 const PREFIX_ERROR = '❌ [doctor]';
 const UTF8_ENCODING = 'utf-8';
@@ -78,6 +85,7 @@ const DOCTOR_KNOWN_FLAGS: readonly string[] = [
   FLAG_PROJECT_PATH,
   FLAG_PROJECT_PATH_SHORT,
   FLAG_DIR,
+  FLAG_FLEET_LOCK,
   FLAG_OFFLINE,
   FLAG_VERBOSE,
   FLAG_JSON,
@@ -148,6 +156,7 @@ export interface DoctorReport {
   readonly docker_version: string | null;
   readonly docker_daemon_ok: boolean;
   readonly docker_health?: DockerHostHealth;
+  readonly fleet_lock?: FleetLockVerificationResult;
   readonly companion_mcps: CompanionMcpDiscoverySummary;
   readonly mcp_tools_catalog: McpToolsCatalogVerificationResult;
   readonly blockers: readonly string[];
@@ -157,6 +166,7 @@ export interface DoctorReport {
 
 interface ParsedDoctorArgs {
   rawDir: string | undefined;
+  rawFleetLock: string | undefined;
   offline: boolean;
   verbose: boolean;
   json: boolean;
@@ -164,6 +174,7 @@ interface ParsedDoctorArgs {
 }
 
 const DOCTOR_VALUE_FLAGS = new Set([FLAG_PROJECT_PATH, FLAG_PROJECT_PATH_SHORT, FLAG_DIR]);
+const DOCTOR_FLEET_LOCK_FLAGS = new Set([FLAG_FLEET_LOCK]);
 const DOCTOR_BOOL_FLAGS: Readonly<Record<string, (state: ParsedDoctorArgs) => void>> = {
   [FLAG_OFFLINE]: (state) => {
     state.offline = true;
@@ -186,6 +197,16 @@ function applyDoctorToken(
   if (boolAction) {
     boolAction(state);
     return 0;
+  }
+  const matchedFleet = matchFlagValue(
+    args,
+    index,
+    DOCTOR_FLEET_LOCK_FLAGS,
+    createMissingFlagErrorFormatter(state.lang)
+  );
+  if (matchedFleet) {
+    state.rawFleetLock = matchedFleet.value;
+    return matchedFleet.consumed;
   }
   const matched = matchFlagValue(
     args,
@@ -215,6 +236,7 @@ function parseDoctorArgs(args: readonly string[]): ParsedDoctorArgs {
   const { cleanArgs, resolvedLang } = extractValidatedLangFlag(args, { defaultLang: 'es' });
   const state: ParsedDoctorArgs = {
     rawDir: undefined,
+    rawFleetLock: undefined,
     offline: false,
     verbose: false,
     json: false,
@@ -767,6 +789,9 @@ function formatDoctorText(
 ): string {
   const { lang } = options;
   const lines = formatDoctorHeaderLines(report, lang);
+  if (report.fleet_lock) {
+    appendFleetLockTextLines(lines, report.fleet_lock, lang);
+  }
   for (const blocker of report.blockers) {
     lines.push(`  ❌ ${blocker}`);
   }
@@ -873,7 +898,8 @@ function resolveDoctorTierSummary(
 function buildDoctorBlockers(
   dockerDaemonOk: boolean,
   mcpCatalog: McpToolsCatalogVerificationResult,
-  lang: ResolvedCliLang
+  lang: ResolvedCliLang,
+  fleetLock?: FleetLockVerificationResult
 ): string[] {
   const blockers: string[] = [];
   if (!dockerDaemonOk) {
@@ -891,7 +917,24 @@ function buildDoctorBlockers(
         : `[MCP-ANTI-RUG-PULL] Desfase mcp_tools_catalog_sha256 contra ${manifestLabel} (esperado=${String(mcpCatalog.expected_sha256)}, vivo=${mcpCatalog.live_sha256}).`
     );
   }
+  if (fleetLock) {
+    const fleetBlocker = formatFleetLockBlocker(fleetLock, lang);
+    if (fleetBlocker !== null) {
+      blockers.push(fleetBlocker);
+    }
+  }
   return blockers;
+}
+
+function resolveOptionalFleetLock(
+  rawFleetLock: string | undefined,
+  projectPath: string,
+  rawCwd: string
+): { readonly fleet_lock?: FleetLockVerificationResult } {
+  if (rawFleetLock === undefined) {
+    return {};
+  }
+  return { fleet_lock: verifyProjectAgainstFleetLock(projectPath, rawFleetLock, rawCwd) };
 }
 
 async function buildDoctorReport(
@@ -937,6 +980,7 @@ async function buildDoctorReport(
     buildLiveCanonicalToolsCatalog()
   );
   const tierSummary = resolveDoctorTierSummary(inHomeMode, projectPath, projectInspection);
+  const fleetLockField = resolveOptionalFleetLock(parsed.rawFleetLock, projectPath, rawCwd);
 
   return {
     mcp_version: MCP_SERVER_VERSION,
@@ -965,9 +1009,15 @@ async function buildDoctorReport(
     docker_version: dockerVersion,
     docker_daemon_ok: dockerDaemonOk,
     ...(dockerHealth ? { docker_health: dockerHealth } : {}),
+    ...fleetLockField,
     companion_mcps: companionMcps,
     mcp_tools_catalog: mcpToolsCatalog,
-    blockers: buildDoctorBlockers(dockerDaemonOk, mcpToolsCatalog, parsed.lang),
+    blockers: buildDoctorBlockers(
+      dockerDaemonOk,
+      mcpToolsCatalog,
+      parsed.lang,
+      fleetLockField.fleet_lock
+    ),
     graphify_graph_present:
       !inHomeMode &&
       (Boolean(projectInspection.standard_11x_readiness?.ast_graph_present) ||

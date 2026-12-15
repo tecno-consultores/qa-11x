@@ -10,28 +10,13 @@
 > **POLÍTICA DE HOJA DE RUTA VIVA (Patrón A):**
 > 1. Este archivo registra **únicamente hitos activos (`🚧 En Progreso`) y planificados (`⏳ Pendiente`)** para que agentes IA y mantenedores vean siempre las prioridades vigentes sin ruido histórico de tokens.
 > 2. Al alcanzar el `100%` en un hito, resume los entregables orientados al usuario bajo `## [Unreleased]` en [CHANGELOG.es.md](CHANGELOG.es.md) (y su par canónico `CHANGELOG.md`), y gradúalo fuera de `ROADMAP.{md,es.md}` mediante `.agents/scripts/verify_roadmap_consistency.py --graduate <N> --apply`.
-> 3. **Historial Entregado (`Hitos 1–43`, `v1.0.0–v3.20.1` + `Unreleased`):** Preservado permanentemente en [CHANGELOG.es.md](CHANGELOG.es.md), [docs/specs/README.es.md](docs/specs/README.es.md) y `git log -p ROADMAP.es.md`.
+> 3. **Historial Entregado (`Hitos 1–44`, `v1.0.0–v3.21.0` + `Unreleased`):** Preservado permanentemente en [CHANGELOG.es.md](CHANGELOG.es.md), [docs/specs/README.es.md](docs/specs/README.es.md) y `git log -p ROADMAP.es.md`.
 
 ---
 
 ## 📊 Hitos Activos y Planificados
 
-| Hito | Nombre del Hito | Ola, Prioridad y Dependencias | Estado | Progreso |
-| :--- | :--- | :--- | :---: | :---: |
-| **Hito 44** | Verificación Opt-In de Fleet Lock y Certificación Ecosistémica v1.0 | Ola 3 · P1 · Depende de Hito 43 (entregado) + `qa-11x-fleet-sync` v0.2.0 + satélites Ola 2 | ⏳ Pendiente | 0% |
-
----
-
-## ⏳ Hito 44: Verificación Opt-In de Fleet Lock y Certificación Ecosistémica v1.0 (Ola 3)
-
-**Prioridad:** P1 | **Ola:** 3 (Integración Ecosistémica) | **Dependencias:** Hito 43 + `qa-11x-fleet-sync` `v0.2.0` (`dist/fleet.lock.json` `schema_version: "1.0"`) + paridad de satélites Ola 2 (`R1–R6`) + `qa-11x-lab` `scenarios/23-ecosystem-e2e-golden`.  
-**Criterios de Salida Verificables:** `qa-11x doctor --fleet-lock <path>` verificado en Vitest + Karate BDD + `qa-11x-lab` (`cli`, `E2E-01`, `E2E-02`), paridad del catálogo CLI en `mcp-server/README.{md,es.md}` superando `_check_cli_catalog_in_readmes`, `20/20` tools MCP y `_budgets.py` intactos, y `certify_11x_gate` en verde offline.
-
-- [ ] Redactar y aprobar la especificación EARS (`docs/specs/features/m44-fleet-lock-doctor.spec.md`, `REQ-NNN`) antes de implementar.
-- [ ] Añadir flag opt-in `--fleet-lock <path>` al subcomando CLI existente `qa-11x doctor` (0 tools MCP nuevas, 0 subcomandos CLI nuevos) validando digests `@sha256:` fijados contra `fleet.lock.json` (`schema_version: "1.0"`) de `qa-11x-fleet-sync` en modo offline con reporte fail-closed ante deriva.
-- [ ] Documentar el flag `--fleet-lock` en `mcp-server/README.md` y `mcp-server/README.es.md` para pasar `_check_cli_catalog_in_readmes` y `make lint-docs` con cero deriva.
-- [ ] Co-evolucionar pruebas unitarias, BATS y Karate BDD cubriendo archivos `fleet.lock.json` válidos, con deriva y no certificados junto a guardias `SEC-06` y contención de rutas (`QA-TEST-SYNC-01`).
-- [ ] Certificar compatibilidad end-to-end en los `9` repositorios del ecosistema mediante `../qa-11x-lab/harness/run-lab.sh ecosystem` (`E2E-01` cadena dorada + `E2E-02` adversarial fail-closed, `0` `docker.sock`, Huella Cero).
+> _No hay hitos activos ni planificados en cola actualmente (`Hitos 1–44` entregados; consulta [CHANGELOG.es.md](CHANGELOG.es.md) y [`tecno-consultores/qa-11x-ecosystem`](https://github.com/tecno-consultores/qa-11x-ecosystem) para el estado de las olas del ecosistema)._
 
 ---
 

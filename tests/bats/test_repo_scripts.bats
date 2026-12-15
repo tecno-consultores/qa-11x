@@ -3018,3 +3018,19 @@ EOF
   assert_success
   refute_output --partial "QA-GIT-MODE-01"
 }
+
+@test "M44 (REQ-001, REQ-002, REQ-003, REQ-004): --fleet-lock registrado en commandCatalog, doctor y READMEs bilingües sin ampliar 20 tools MCP" {
+  run grep -n -- "--fleet-lock" "${REPO_ROOT}/mcp-server/src/cli/commandCatalog.ts" \
+    "${REPO_ROOT}/mcp-server/src/cli/fleetLockCheck.ts" \
+    "${REPO_ROOT}/mcp-server/README.md" \
+    "${REPO_ROOT}/mcp-server/README.es.md"
+  assert_success
+  assert_output --partial "commandCatalog.ts"
+  assert_output --partial "fleetLockCheck.ts"
+  assert_output --partial "README.md"
+  assert_output --partial "README.es.md"
+
+  run python3 -c "import json; print(len(json.load(open('${REPO_ROOT}/mcp-server/tools-catalog.json'))))"
+  assert_success
+  assert_output "20"
+}

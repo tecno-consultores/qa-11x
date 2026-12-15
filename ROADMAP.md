@@ -10,28 +10,13 @@
 > **LIVING ROADMAP POLICY (Pattern A):**
 > 1. This file tracks **only active (`🚧 In Progress`) and planned (`⏳ Pending`) milestones** so AI agents and maintainers always see current priorities without historical token bloat.
 > 2. Once a milestone reaches `100%`, summarize user-facing deliverables under `## [Unreleased]` in [CHANGELOG.md](CHANGELOG.md) (and its Spanish mirror `CHANGELOG.es.md`) and graduate it out of `ROADMAP.{md,es.md}` via `.agents/scripts/verify_roadmap_consistency.py --graduate <N> --apply`.
-> 3. **Delivered History (`Milestones 1–43`, `v1.0.0–v3.20.1` + `Unreleased`):** Permanently preserved in [CHANGELOG.md](CHANGELOG.md), [docs/specs/README.md](docs/specs/README.md), and `git log -p ROADMAP.md`.
+> 3. **Delivered History (`Milestones 1–44`, `v1.0.0–v3.21.0` + `Unreleased`):** Permanently preserved in [CHANGELOG.md](CHANGELOG.md), [docs/specs/README.md](docs/specs/README.md), and `git log -p ROADMAP.md`.
 
 ---
 
 ## 📊 Active & Planned Milestones
 
-| Milestone | Milestone Name | Wave, Priority & Dependencies | Status | Progress |
-| :--- | :--- | :--- | :---: | :---: |
-| **Milestone 44** | Opt-In Fleet Lock Verification & Ecosystem v1.0 Certification | Wave 3 · P1 · Depends on Milestone 43 (delivered) + `qa-11x-fleet-sync` v0.2.0 + Wave 2 satellites | ⏳ Pending | 0% |
-
----
-
-## ⏳ Milestone 44: Opt-In Fleet Lock Verification & Ecosystem v1.0 Certification (Wave 3)
-
-**Priority:** P1 | **Wave:** 3 (Ecosystem Integration) | **Dependencies:** Milestone 43 + `qa-11x-fleet-sync` `v0.2.0` (`dist/fleet.lock.json` `schema_version: "1.0"`) + Wave 2 satellite parity (`R1–R6`) + `qa-11x-lab` `scenarios/23-ecosystem-e2e-golden`.  
-**Verifiable Exit Criteria:** `qa-11x doctor --fleet-lock <path>` verified in Vitest + Karate BDD + `qa-11x-lab` (`cli`, `E2E-01`, `E2E-02`), `mcp-server/README.{md,es.md}` CLI catalog parity passes `_check_cli_catalog_in_readmes`, `20/20` MCP tools and `_budgets.py` remain untouched, and `certify_11x_gate` passes offline.
-
-- [ ] Author and approve EARS feature specification (`docs/specs/features/m44-fleet-lock-doctor.spec.md`, `REQ-NNN`) before implementation.
-- [ ] Add opt-in `--fleet-lock <path>` flag to existing CLI subcommand `qa-11x doctor` (0 new MCP tools, 0 new CLI subcommands) validating pinned `@sha256:` image digests against `qa-11x-fleet-sync` `fleet.lock.json` (`schema_version: "1.0"`) offline with fail-closed digest drift reporting.
-- [ ] Document the `--fleet-lock` flag in `mcp-server/README.md` and `mcp-server/README.es.md` so `_check_cli_catalog_in_readmes` and `make lint-docs` pass with zero drift.
-- [ ] Co-evolve unit, BATS, and Karate BDD regression tests covering valid, drifted, and uncertified `fleet.lock.json` inputs plus `SEC-06` / path containment guards (`QA-TEST-SYNC-01`).
-- [ ] Certify end-to-end compatibility across all `9` ecosystem repositories via `../qa-11x-lab/harness/run-lab.sh ecosystem` (`E2E-01` golden chain + `E2E-02` adversarial fail-closed, `0` `docker.sock`, Zero-Footprint).
+> _No active or planned milestones are currently queued (`Milestones 1–44` delivered; see [CHANGELOG.md](CHANGELOG.md) and [`tecno-consultores/qa-11x-ecosystem`](https://github.com/tecno-consultores/qa-11x-ecosystem) for ecosystem wave status)._
 
 ---
 

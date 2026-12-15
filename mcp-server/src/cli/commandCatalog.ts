@@ -484,6 +484,15 @@ export const CLI_COMMAND_CATALOG: readonly CliSubcommandSpec[] = [
     },
     flags: [
       COMMON_PROJECT_FLAG,
+      {
+        long: '--fleet-lock',
+        argLabel: '<path>',
+        zshMeta: 'path',
+        desc: {
+          en: 'Verify pinned @sha256: digests in project infra files offline against qa-11x-fleet-sync fleet.lock.json ("1.0")',
+          es: 'Verifica digests @sha256: fijados en archivos infra del proyecto offline contra fleet.lock.json ("1.0") de qa-11x-fleet-sync',
+        },
+      },
       COMMON_OFFLINE_FLAG,
       {
         long: '--verbose',

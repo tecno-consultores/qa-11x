@@ -2400,6 +2400,30 @@ Feature: Validación BDD Estática de Contratos Fuente del MCP Server y CLI (@si
     * def invCfg70 = karate.readAsString(repoRoot + '/.agents/scripts/_docs_invariants_config.py')
     * assert invCfg70.contains('EXPECTED_SCANNER_RULES = 45')
 
+  Scenario: 71. Hito 44 (Wave 3 Step 12) — Verificación Offline qa-11x doctor --fleet-lock y Bloqueo de 20 Tools MCP
+    * match manifest.mcp_tools_catalog_sha256 == '#regex ^[0-9a-f]{64}$'
+    * def toolsCat71 = read(mcpRoot + '/tools-catalog.json')
+    * match toolsCat71 == '#[20]'
+    * def fleetCheckTs71 = karate.readAsString(mcpRoot + '/src/cli/fleetLockCheck.ts')
+    * assert fleetCheckTs71.contains('--fleet-lock')
+    * assert fleetCheckTs71.contains('findDuplicateJsonKey')
+    * assert fleetCheckTs71.contains('SEC-PATH-01')
+    * assert fleetCheckTs71.contains('verifyProjectAgainstFleetLock')
+    * def doctorTs71 = karate.readAsString(mcpRoot + '/src/cli/doctor.ts')
+    * assert doctorTs71.contains('FLAG_FLEET_LOCK')
+    * assert doctorTs71.contains('verifyProjectAgainstFleetLock')
+    * def catTs71 = karate.readAsString(mcpRoot + '/src/cli/commandCatalog.ts')
+    * assert catTs71.contains('--fleet-lock')
+    * def readmeEn71 = karate.readAsString(mcpRoot + '/README.md')
+    * assert readmeEn71.contains('--fleet-lock')
+    * def readmeEs71 = karate.readAsString(mcpRoot + '/README.es.md')
+    * assert readmeEs71.contains('--fleet-lock')
+    * def spec71 = karate.readAsString(repoRoot + '/docs/specs/features/m44-fleet-lock-doctor.spec.md')
+    * assert spec71.contains('REQ-001')
+    * assert spec71.contains('REQ-004')
+    * assert spec71.contains('REQ-005')
+
+
 
 
 

@@ -8,6 +8,12 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 
 ## [Unreleased]
 
+### Añadido
+* **Hito 44 — Verificación Offline Opt-In de Fleet Lock (`qa-11x doctor --fleet-lock <path>`, `mcp-server/src/cli/fleetLockCheck.ts`, `mcp-server/src/cli/doctor.ts`, `mcp-server/src/cli/commandCatalog.ts`, `docs/specs/features/m44-fleet-lock-doctor.spec.md`, `mcp-server/tests/fleet-lock-doctor.unit.ts`, `mcp-server/test/mcp_cli_test.feature`, `tests/bats/test_repo_scripts.bats`, `mcp-server/README.{md,es.md}`, `TESTING.{md,es.md}`, `ROADMAP.{md,es.md}`):**
+  * Añadido el flag opt-in `--fleet-lock <path>` al subcomando CLI existente `qa-11x doctor` (`0` tools MCP nuevas -> `20/20` fijadas en `mcp_tools_catalog_sha256`, `0` subcomandos CLI nuevos -> `14/14` fijados) validando digests `@sha256:` fijados en archivos de infraestructura (`docker-compose*.yml`, `Makefile`, `Dockerfile*`, `.agents/docker-compose.qa.yml`) estrictamente offline contra `dist/fleet.lock.json` (`schema_version: "1.0"`) de `qa-11x-fleet-sync`.
+  * Aplicado rechazo fail-closed de enlaces simbólicos `O_NOFOLLOW`, bloqueo de traversal relativo `[SEC-PATH-01]`, rechazo estricto de claves JSON duplicadas (`findDuplicateJsonKey`), redacción de secretos `SEC-06` y diagnósticos deterministas de deriva/sin-pin/no-certificados en salida humana EN/ES y campo aditivo `fleet_lock` en `--json`.
+  * Aprobada la especificación SDD/EARS `docs/specs/features/m44-fleet-lock-doctor.spec.md` (`REQ-001`..`REQ-005`), documentado `--fleet-lock` en `mcp-server/README.{md,es.md}` y co-evolucionadas pruebas Vitest (`76` suites / `1052` pruebas), Karate BDD (Escenario 71) y BATS (`QA-TEST-SYNC-01`).
+
 ## [3.21.0] - 2026-12-14
 
 ### Añadido
