@@ -2675,3 +2675,126 @@ def test_inspect_blast_radius_git_signals_renames_fixes_and_coupling(
     assert insp._build_bus_factor_alert("m", insp.Counter({"a": 5, "b": 5})) is None
     insp._print_symbol_cochange_hints(set(), {"detected": True})
 
+
+def test_select_tests_by_blast_radius_emit_mutation_targets_m46(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """REQ-001/REQ-002/REQ-005 (M46): incremental 1-hop and fail-closed --full."""
+    mod = _load_script("select_tests_by_blast_radius.py", "meta_qa_m46_mut")
+    gdir = tmp_path / "graphify-out"
+    gdir.mkdir(parents=True)
+    gfile = gdir / "graph.json"
+    gfile.write_text(
+        json.dumps(
+            {
+                "nodes": [
+                    {"id": "n1", "source_file": "src/calc.py"},
+                    {"id": "n2", "source_file": "src/service.py"},
+                    {"id": "n3", "source_file": "src/router.py"},
+                    {"id": "n4", "source_file": "tests/test_calc.py"},
+                ],
+                "links": [
+                    {"source": "n2", "target": "n1", "relation": "calls"},
+                    {"source": "n3", "target": "n2", "relation": "calls"},
+                    {"source": "n4", "target": "n1", "relation": "calls"},
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+
+    rc_inc = mod.main(
+        [
+            "--emit-mutation-targets",
+            "--changed-files",
+            "src/calc.py,README.md,tests/test_calc.py",
+            "--branch",
+            "feat/calc",
+            "--json",
+        ]
+    )
+    assert rc_inc == 0
+    inc_data = json.loads(capsys.readouterr().out)
+    assert inc_data["mode"] == "incremental"
+    assert inc_data["files"] == ["src/calc.py", "src/service.py"]
+    assert inc_data["min_msi_pct"] == 80
+
+    # Text mode + explicit --full + schedule + protected branch
+    rc_txt = mod.main(
+        [
+            "--emit-mutation-targets",
+            "--changed-files",
+            "src/calc.py",
+            "--event",
+            "schedule",
+            "--branch",
+            "release/1.1",
+            "--full",
+        ]
+    )
+    assert rc_txt == 0
+    txt_out = capsys.readouterr().out
+    assert "mode=full" in txt_out
+    assert "explicit_full_flag" in txt_out
+
+    # Security caller escalation + 5 callers escalation + corrupt/symlink graph
+    gfile.write_text(
+        json.dumps(
+            {
+                "nodes": [
+                    {"id": "c", "source_file": "src/core.py"},
+                    {"id": "s", "source_file": "src/auth/guard.py"},
+                    *[{"id": f"k{i}", "source_file": f"src/u{i}.py"} for i in range(4)],
+                ],
+                "links": [
+                    {"source": "s", "target": "c", "relation": "calls"},
+                    *[
+                        {"source": f"k{i}", "target": "c", "relation": "calls"}
+                        for i in range(4)
+                    ],
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    esc = mod.compute_mutation_targets(
+        event="pull_request",
+        changed_files=["src/core.py"],
+        graph_path=gfile,
+        branch="feat/core",
+        workspace=tmp_path,
+    )
+    assert esc["mode"] == "full"
+    assert "caller_security_or_critical_path" in esc["escalation_reasons"]
+    assert any("direct_callers_gte_5" in r for r in esc["escalation_reasons"])
+
+    # Corrupt graph & symlink escape
+    gfile.write_text('{"nodes": "bad", "links": []}', encoding="utf-8")
+    corrupt = mod.compute_mutation_targets(
+        event="pull_request",
+        changed_files=["src/core.py"],
+        graph_path=gfile,
+        branch="feat/core",
+        workspace=tmp_path,
+    )
+    assert corrupt["mode"] == "full"
+    assert "missing_or_corrupt_graph" in corrupt["escalation_reasons"]
+
+    # Unmatched file in valid graph (0 seeds)
+    gfile.write_text('{"nodes": [], "links": []}', encoding="utf-8")
+    no_seed = mod.compute_mutation_targets(
+        event="pull_request",
+        changed_files=["src/lonely.py"],
+        graph_path=gfile,
+        branch="feat/lonely",
+        workspace=tmp_path,
+    )
+    assert no_seed["mode"] == "incremental"
+    assert no_seed["files"] == ["src/lonely.py"]
+
+    # Outside graph path escape check
+    assert mod._has_symlink_or_escape(tmp_path, tmp_path.parent / "outside.json")
+    assert mod._resolve_current_branch(tmp_path, None) == ""
+
+

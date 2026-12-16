@@ -1966,11 +1966,21 @@ function checkDocumentationSync(
   return buildCheckOutcome(blockers.length === 0 ? GATE_STATUS_PASSED : GATE_STATUS_FAILED, blockers, warnings);
 }
 
+function collectBaselineBlockers(
+  securityAudit: Awaited<ReturnType<typeof auditSecurityStigOwasp>>
+): string[] {
+  const summary = securityAudit.baseline_summary;
+  if (!summary || summary.valid) {
+    return [];
+  }
+  return summary.diagnostics.map((d) => `[SARIF-BASELINE] ${d}`);
+}
+
 function collectSecurityOutcome(
   securityAudit: Awaited<ReturnType<typeof auditSecurityStigOwasp>>,
   effectiveTier: StandardTier
 ): { secretsExposed: boolean; blockers: string[] } {
-  const blockers: string[] = [];
+  const blockers: string[] = collectBaselineBlockers(securityAudit);
   let secretsExposed = false;
   const blockHigh = isTierAtLeast(effectiveTier, TIER_STANDARD);
   const isEnterprise = effectiveTier === TIER_ENTERPRISE;

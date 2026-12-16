@@ -4,6 +4,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { resolveSafeProjectPath } from '../security/workspacePathValidator.js';
+import { applySarifBaseline } from '../security/sarifBaseline.js';
 import type {
   FindingConfidence,
   GroupedSecurityFinding,
@@ -466,6 +467,53 @@ function resolveAuditSecurityFlags(
   };
 }
 
+interface AuditResultAssemblyInput {
+  readonly resolvedPath: string;
+  readonly totalFilesScanned: number;
+  readonly findings: SecurityFinding[];
+  readonly maxFindings: number | undefined;
+  readonly suppressedFindings: SuppressedSecurityFinding[];
+  readonly withoutTriggerCount: number;
+  readonly expiredCount: number;
+  readonly externalSarifFiles: string[];
+  readonly baselineSummary: SecurityAuditResult['baseline_summary'];
+}
+
+function assembleSecurityAuditResult(input: AuditResultAssemblyInput): SecurityAuditResult {
+  const counts = countSeverities(input.findings);
+  const baselineValid = input.baselineSummary ? input.baselineSummary.valid : true;
+  const passed = counts.CRITICAL === 0 && counts.HIGH === 0 && baselineValid;
+  const groupedFindings = groupFindingsByRule(input.findings);
+  const maxF = input.maxFindings;
+  const isTruncated = typeof maxF === 'number' && maxF >= 0 && input.findings.length > maxF;
+  const returnedFindings = isTruncated ? input.findings.slice(0, maxF) : input.findings;
+  const truncatedCount = isTruncated ? input.findings.length - maxF : undefined;
+
+  return {
+    project_path: input.resolvedPath,
+    passed,
+    total_files_scanned: input.totalFilesScanned,
+    findings_count: counts,
+    findings: returnedFindings,
+    grouped_findings: groupedFindings,
+    ...(truncatedCount !== undefined ? { truncated_findings_count: truncatedCount } : {}),
+    ...(input.suppressedFindings.length > 0
+      ? {
+          suppressed_findings_count: input.suppressedFindings.length,
+          suppressed_findings: input.suppressedFindings,
+        }
+      : {}),
+    ...(input.withoutTriggerCount > 0
+      ? { suppressed_without_trigger_count: input.withoutTriggerCount }
+      : {}),
+    ...(input.expiredCount > 0 ? { expired_suppressions_count: input.expiredCount } : {}),
+    ...(input.externalSarifFiles.length > 0
+      ? { external_sarif_files: input.externalSarifFiles }
+      : {}),
+    ...(input.baselineSummary ? { baseline_summary: input.baselineSummary } : {}),
+  };
+}
+
 /**
  * Tool 5: audit_security_stig_owasp
  * Audita estáticamente el código fuente frente a los 22 patrones DISA ASD STIG V6R5 y OWASP ASVS 5.0 / MASVS v2.1.
@@ -526,41 +574,20 @@ export async function auditSecurityStigOwasp(
       : { files_ingested: [], skipped_files: [], findings: [] };
     rawFindings.push(...sarifSummary.findings);
 
-    const findings = sortFindingsBySeverity(rawFindings.map((f) => enrichFindingMetadata(f)));
+    const enrichedFindings = sortFindingsBySeverity(rawFindings.map((f) => enrichFindingMetadata(f)));
+    const baselineOutcome = applySarifBaseline(resolvedPath, enrichedFindings, referenceDate);
+    const findings = sortFindingsBySeverity(baselineOutcome.activeFindings);
 
-    const counts = countSeverities(findings);
-    const passed = counts.CRITICAL === 0 && counts.HIGH === 0;
-    const groupedFindings = groupFindingsByRule(findings);
-
-    let returnedFindings = findings;
-    let truncatedCount: number | undefined;
-
-    if (typeof maxFindings === 'number' && maxFindings >= 0 && findings.length > maxFindings) {
-      returnedFindings = findings.slice(0, maxFindings);
-      truncatedCount = findings.length - maxFindings;
-    }
-
-    return {
-      project_path: resolvedPath,
-      passed,
-      total_files_scanned: allAbsoluteFiles.length,
-      findings_count: counts,
-      findings: returnedFindings,
-      grouped_findings: groupedFindings,
-      ...(truncatedCount !== undefined ? { truncated_findings_count: truncatedCount } : {}),
-      ...(suppressedFindings.length > 0
-        ? {
-            suppressed_findings_count: suppressedFindings.length,
-            suppressed_findings: suppressedFindings,
-          }
-        : {}),
-      ...(withoutTriggerCount > 0
-        ? { suppressed_without_trigger_count: withoutTriggerCount }
-        : {}),
-      ...(expiredCount > 0 ? { expired_suppressions_count: expiredCount } : {}),
-      ...(sarifSummary.files_ingested.length > 0
-        ? { external_sarif_files: sarifSummary.files_ingested }
-        : {}),
-    };
+    return assembleSecurityAuditResult({
+      resolvedPath,
+      totalFilesScanned: allAbsoluteFiles.length,
+      findings,
+      maxFindings,
+      suppressedFindings,
+      withoutTriggerCount,
+      expiredCount,
+      externalSarifFiles: sarifSummary.files_ingested,
+      baselineSummary: baselineOutcome.summary,
+    });
   });
 }

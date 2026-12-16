@@ -31,7 +31,11 @@ from _budgets import (  # noqa: E402
     STRUCTURAL_AST_RELATIONS,
     is_manifest_tracked_doc,
 )
-from _common import atomic_write_text, build_git_command  # noqa: E402
+from _common import (  # noqa: E402
+    atomic_write_text,
+    build_git_command,
+    reject_duplicate_json_keys,
+)
 
 EXIT_OK = 0
 EXIT_BLOCKED = 30
@@ -39,6 +43,8 @@ EXIT_EVIDENCE_OR_DIVERGENCE = 30
 ATTESTATION_KEY_ENV = "QA11X_ATTESTATION_KEY"
 QA_EVIDENCE_REL = ".agents/.qa-evidence.json"
 CERTIFY_STATE_REL = ".agents/.cache/certify_state.json"
+MUTATION_SUMMARY_REL = ".agents/.cache/mutation-summary.json"
+VALID_MUTATION_MODES: frozenset[str] = frozenset({"full", "incremental"})
 MANIFEST_REL = "manifest.json"
 DEFAULT_REPORTS_DIR = ".agents/.cache/coverage"
 DEFAULT_OUTPUT_MD = ".agents/artifacts/PR_VERDICT.md"
@@ -111,6 +117,7 @@ class _AttestationContext:
     breaker: BreakerSnapshot
     rrg_report: dict[str, Any]
     diff_cov: vdc.DiffCoverageReport
+    mutation_summary: tuple[float, str] | None = None
 
 
 def _ensure_no_symlink_chain(workspace_real: Path, candidate: Path) -> None:
@@ -725,6 +732,14 @@ def _render_pr_verdict_markdown(
                 f"ramas `{dc['branch_coverage_pct']}%`) |"
             ),
             f"| Sellos `.qa-evidence.json` | `{stages_lbl}` |",
+            *(
+                [
+                    f"| Mutación AST | `{attestation['mutation_mode']}` "
+                    f"(MSI `{attestation['mutation_msi_pct']}%`) |"
+                ]
+                if "mutation_msi_pct" in attestation and "mutation_mode" in attestation
+                else []
+            ),
             (
                 f"| Cortacircuitos BREAKER-42 | `blocked={br['blocked']}`, "
                 f"`max_streak={br['max_streak']}`, "
@@ -803,6 +818,41 @@ def _evaluate_gate_signals(
     return rrg_report, diff_cov
 
 
+def _load_optional_mutation_summary(
+    workspace_real: Path,
+) -> tuple[float, str] | None:
+    safe_path = resolve_contained_path(
+        workspace_real, MUTATION_SUMMARY_REL, must_exist=False
+    )
+    if not safe_path.exists():
+        return None
+    try:
+        raw = safe_path.read_text(encoding="utf-8")
+        doc = json.loads(raw, object_pairs_hook=reject_duplicate_json_keys)
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        raise VerdictDivergenceError(f"mutation-summary.json inválido: {exc}") from exc
+    if not isinstance(doc, dict):
+        raise VerdictDivergenceError("mutation-summary.json debe tener un objeto raíz.")
+    return _validate_mutation_summary_fields(doc)
+
+
+def _validate_mutation_summary_fields(doc: dict[str, Any]) -> tuple[float, str]:
+    raw_msi = doc.get("mutation_msi_pct")
+    raw_mode = doc.get("mutation_mode")
+    if isinstance(raw_msi, bool) or not isinstance(raw_msi, (int, float)):
+        raise VerdictDivergenceError(
+            "mutation-summary.json requiere mutation_msi_pct numérico finito."
+        )
+    msi_val = float(raw_msi)
+    if not math.isfinite(msi_val) or not (0.0 <= msi_val <= 100.0):
+        raise VerdictDivergenceError(
+            f"mutation_msi_pct fuera de rango [0, 100]: {msi_val}"
+        )
+    if not isinstance(raw_mode, str) or raw_mode not in VALID_MUTATION_MODES:
+        raise VerdictDivergenceError(f"mutation_mode inválido: {raw_mode!r}")
+    return round(msi_val, 2), raw_mode
+
+
 def _build_attestation_payload(
     inputs: VerdictInputs,
     workspace_real: Path,
@@ -842,6 +892,9 @@ def _build_attestation_payload(
         },
         "blocking_reasons": blocking_reasons,
     }
+    if ctx.mutation_summary is not None:
+        core_payload["mutation_msi_pct"] = ctx.mutation_summary[0]
+        core_payload["mutation_mode"] = ctx.mutation_summary[1]
     canonical_core = json.dumps(
         core_payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False
     )
@@ -870,6 +923,7 @@ def generate_pr_verdict(
     breaker = _load_breaker_snapshot(workspace_real, base_ref=inputs.base_ref)
     _validate_minimum_evidence(inputs, workspace_real, evidence_stages, breaker)
     rrg_report, diff_cov = _evaluate_gate_signals(inputs, workspace_real)
+    mutation_summary = _load_optional_mutation_summary(workspace_real)
 
     attestation = _build_attestation_payload(
         inputs,
@@ -880,6 +934,7 @@ def generate_pr_verdict(
             breaker=breaker,
             rrg_report=rrg_report,
             diff_cov=diff_cov,
+            mutation_summary=mutation_summary,
         ),
     )
     md_text = _render_pr_verdict_markdown(attestation, diff_cov)

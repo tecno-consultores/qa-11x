@@ -3034,3 +3034,65 @@ EOF
   assert_success
   assert_output "20"
 }
+
+@test "M45 (REQ-001 REQ-002 REQ-003 REQ-004 REQ-005 REQ-006): sarif_baseline.py ejecutable (100755), esquema 1.0, paridad TS y 20 tools MCP intactos" {
+  [ -x "${REPO_ROOT}/.agents/scripts/sarif_baseline.py" ]
+  [ -f "${REPO_ROOT}/.agents/schemas/sarif-baseline.schema.json" ]
+  [ -f "${REPO_ROOT}/mcp-server/src/security/sarifBaseline.ts" ]
+
+  local work_dir="${BATS_TEST_TMPDIR}/m45-work"
+  mkdir -p "${work_dir}/.agents/.cache/sarif"
+
+  run python3 "${REPO_ROOT}/.agents/scripts/sarif_baseline.py" --workspace "${work_dir}" --skip-if-absent
+  assert_equal "$status" 20
+
+  local fp
+  fp="$(python3 -c 'import hashlib; print(hashlib.sha256(b"SEC-07|src/app.py|10").hexdigest())')"
+  cat >"${work_dir}/.agents/sarif-baseline.json" <<EOF
+{"schema_version":"1.0","entries":[{"fingerprint":"${fp}","rule_id":"SEC-07","severity":"HIGH","owner":"team","reason":"Legacy endpoint refactor Q1","created_at":"2026-12-01T00:00:00Z","expires_at":"2027-02-15T00:00:00Z"}]}
+EOF
+  cat >"${work_dir}/.agents/.cache/sarif/scan.sarif" <<EOF
+{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"qa-11x","rules":[]}},"results":[{"ruleId":"SEC-07","level":"error","message":{"text":"Legacy"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"src/app.py"},"region":{"startLine":10}}}],"partialFingerprints":{"primaryLocationLineHash":"${fp}"},"properties":{"severity":"HIGH"}}]}]}
+EOF
+
+  run python3 "${REPO_ROOT}/.agents/scripts/sarif_baseline.py" --workspace "${work_dir}" --now "2026-12-16T12:00:00Z" --json
+  assert_success
+  assert_output --partial '"blocking": false'
+  assert_output --partial '"baselined_count": 1'
+
+  run python3 "${REPO_ROOT}/.agents/scripts/sarif_baseline.py" --workspace "${work_dir}" --now "2027-03-01T00:00:00Z" --json
+  assert_failure
+  assert_output --partial 'QA-BASELINE-EXPIRED'
+
+  # Cover certify_task_completion.sh gate_01_secrets baseline branch (lines 568-571)
+  local gate_ws="${BATS_TEST_TMPDIR}/m45-gate01"
+  mkdir -p "${gate_ws}/.agents/scripts"
+  cp "${REPO_ROOT}/.agents/scripts/certify_task_completion.sh" "${gate_ws}/.agents/scripts/"
+  cp "${REPO_ROOT}/.agents/scripts/sarif_baseline.py" "${gate_ws}/.agents/scripts/"
+  cp "${REPO_ROOT}/.agents/scripts/_common.py" "${gate_ws}/.agents/scripts/"
+  cp "${REPO_ROOT}/.agents/scripts/_budgets.py" "${gate_ws}/.agents/scripts/"
+  cat >"${gate_ws}/.agents/sarif-baseline.json" <<'EOF'
+{"schema_version":"1.0","entries":[]}
+EOF
+  run bash -c "cd '${gate_ws}' && QA11X_DOCKERENV_PATH='${HERMETIC_DOCKERENV}' LC_ALL=C bash .agents/scripts/certify_task_completion.sh"
+  assert_success
+  assert_output --partial "SARIF-BASELINE"
+}
+
+@test "M46 (REQ-001 REQ-002 REQ-003 REQ-004 REQ-005 REQ-006): select_tests_by_blast_radius --emit-mutation-targets escala fail-closed y preserva _budgets.py" {
+  local work_dir="${BATS_TEST_TMPDIR}/m46-work"
+  mkdir -p "${work_dir}/graphify-out"
+  cat >"${work_dir}/graphify-out/graph.json" <<'EOF'
+{"nodes":[{"id":"a","source_file":"src/calc.py"},{"id":"b","source_file":"src/svc.py"}],"links":[{"source":"b","target":"a","relation":"calls"}]}
+EOF
+
+  run bash -c "cd '${work_dir}' && python3 '${REPO_ROOT}/.agents/scripts/select_tests_by_blast_radius.py' --emit-mutation-targets --changed-files 'src/calc.py' --branch 'feat/calc' --json"
+  assert_success
+  assert_output --partial '"mode": "incremental"'
+  assert_output --partial 'src/svc.py'
+
+  run bash -c "cd '${work_dir}' && python3 '${REPO_ROOT}/.agents/scripts/select_tests_by_blast_radius.py' --emit-mutation-targets --changed-files 'src/auth/rls.py' --branch 'feat/auth' --json"
+  assert_success
+  assert_output --partial '"mode": "full"'
+  assert_output --partial 'security_or_critical_path'
+}

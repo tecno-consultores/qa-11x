@@ -594,6 +594,7 @@ export interface SecurityFinding {
   severity: 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW';
   confidence?: FindingConfidence;
   source?: string;
+  fingerprint?: string;
   stig_owasp_ref: string;
   file: string;
   line: number;
@@ -642,6 +643,14 @@ export interface SecurityAuditResult {
   suppressed_without_trigger_count?: number;
   expired_suppressions_count?: number;
   external_sarif_files?: string[];
+  baseline_summary?: {
+    present: boolean;
+    valid: boolean;
+    baselined_count: number;
+    resolved_count: number;
+    resolved_fingerprints: string[];
+    diagnostics: string[];
+  };
 }
 
 export interface QaCoverageFile {

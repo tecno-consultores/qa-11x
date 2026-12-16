@@ -56,7 +56,7 @@ export function severityToSarifLevel(severity: SarifSeverity): SarifLevel {
   return SEVERITY_TO_LEVEL[severity];
 }
 
-function normalizeArtifactUri(rawFile: string): string {
+export function normalizeArtifactUri(rawFile: string): string {
   let cleaned = rawFile.replace(/\\/g, '/').trim();
   while (cleaned.startsWith('./')) {
     cleaned = cleaned.slice(2);

@@ -7,6 +7,12 @@ import { assertNoSymlinkSegments } from '../security/pathRealResolver.js';
 import { redactPiiAndSecrets } from '../security/promptGuard.js';
 import { resolveSafeChildPath } from '../services/github-fetcher.js';
 import type { SecurityFinding } from '../types.js';
+import {
+  computeSarifPrimaryLocationLineHash,
+  normalizeArtifactUri,
+} from './sarifFormatter.js';
+
+const SARIF_HEX64_RE = /^[0-9a-f]{64}$/;
 
 export const DEFAULT_SARIF_CACHE_REL_DIR = '.agents/.cache/sarif';
 export const MAX_SARIF_FILE_BYTES = 10 * 1024 * 1024;
@@ -210,6 +216,23 @@ function resolveResultMessage(
   return `Hallazgo SARIF reportado por ${sourceEngine} (${rawRuleId}).`;
 }
 
+function resolveSarifFingerprint(
+  rawItem: Record<string, unknown>,
+  rawRuleId: string,
+  location: { readonly file: string; readonly line: number }
+): string {
+  const pf = isPlainRecord(rawItem.partialFingerprints) ? rawItem.partialFingerprints : null;
+  const candidate = pf?.primaryLocationLineHash;
+  if (typeof candidate === 'string' && SARIF_HEX64_RE.test(candidate)) {
+    return candidate;
+  }
+  return computeSarifPrimaryLocationLineHash(
+    rawRuleId,
+    normalizeArtifactUri(location.file),
+    location.line
+  );
+}
+
 function convertResultItem(
   projectRoot: string,
   sourceEngine: string,
@@ -241,6 +264,7 @@ function convertResultItem(
     severity: resolveResultSeverity(rawItem, meta),
     confidence: 'HIGH',
     source: sourceEngine,
+    fingerprint: resolveSarifFingerprint(rawItem, rawRuleId, location),
     stig_owasp_ref: `SARIF 2.1.0 (${sourceEngine})`,
     file: location.file,
     line: location.line,

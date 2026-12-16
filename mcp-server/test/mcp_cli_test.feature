@@ -2423,6 +2423,48 @@ Feature: Validación BDD Estática de Contratos Fuente del MCP Server y CLI (@si
     * assert spec71.contains('REQ-004')
     * assert spec71.contains('REQ-005')
 
+  @REQ-001 @REQ-002 @REQ-003 @REQ-004 @REQ-005 @REQ-006
+  Scenario: 72. Hito 45 (Wave 4 Step 14) — Baseline Brownfield SARIF Día-1 (.agents/sarif-baseline.json) y 20 Tools MCP Intactos
+    * match manifest.mcp_tools_catalog_sha256 == '#regex ^[0-9a-f]{64}$'
+    * def toolsCat72 = read(mcpRoot + '/tools-catalog.json')
+    * match toolsCat72 == '#[20]'
+    * def baselineSchema72 = read(repoRoot + '/.agents/schemas/sarif-baseline.schema.json')
+    * match baselineSchema72.properties.schema_version.const == '1.0'
+    * match baselineSchema72.additionalProperties == false
+    * def baselinePy72 = karate.readAsString(repoRoot + '/.agents/scripts/sarif_baseline.py')
+    * assert baselinePy72.contains('QA-BASELINE-FORBIDDEN')
+    * assert baselinePy72.contains('QA-BASELINE-EXPIRED')
+    * assert baselinePy72.contains('QA-BASELINE-INVALID')
+    * assert baselinePy72.contains('--prune')
+    * def baselineTs72 = karate.readAsString(mcpRoot + '/src/security/sarifBaseline.ts')
+    * assert baselineTs72.contains('QA-BASELINE-FORBIDDEN')
+    * assert baselineTs72.contains('QA-BASELINE-EXPIRED')
+    * assert baselineTs72.contains('applySarifBaseline')
+    * def auditorTs72 = karate.readAsString(mcpRoot + '/src/tools/security-auditor.ts')
+    * assert auditorTs72.contains('applySarifBaseline')
+    * def spec72 = karate.readAsString(repoRoot + '/docs/specs/features/m45-sarif-brownfield-baseline.spec.md')
+    * assert spec72.contains('REQ-001')
+    * assert spec72.contains('REQ-006')
+
+  @REQ-001 @REQ-002 @REQ-003 @REQ-004 @REQ-005 @REQ-006
+  Scenario: 73. Hito 46 (Wave 4 Step 15) — Mutación Incremental AST (--emit-mutation-targets) y Telemetría Condicional
+    * match manifest.mcp_tools_catalog_sha256 == '#regex ^[0-9a-f]{64}$'
+    * def budgetsPy73 = karate.readAsString(repoRoot + '/.agents/scripts/_budgets.py')
+    * assert budgetsPy73.contains('HIGH_BLAST_CALLERS_THRESHOLD: int = 15')
+    * assert budgetsPy73.contains('MODERATE_BLAST_CALLERS_THRESHOLD: int = 5')
+    * def selectorPy73 = karate.readAsString(repoRoot + '/.agents/scripts/select_tests_by_blast_radius.py')
+    * assert selectorPy73.contains('--emit-mutation-targets')
+    * assert selectorPy73.contains('MODERATE_BLAST_CALLERS_THRESHOLD')
+    * def verdictSchema73 = read(repoRoot + '/.agents/schemas/pr-verdict-attestation.v1.schema.json')
+    * assert verdictSchema73.properties.mutation_msi_pct != null
+    * assert verdictSchema73.properties.mutation_mode != null
+    * def verdictPy73 = karate.readAsString(repoRoot + '/.agents/scripts/generate_pr_verdict.py')
+    * assert verdictPy73.contains('MUTATION_SUMMARY_REL')
+    * assert verdictPy73.contains('mutation_msi_pct')
+    * def spec73 = karate.readAsString(repoRoot + '/docs/specs/features/m46-ast-incremental-mutation.spec.md')
+    * assert spec73.contains('REQ-001')
+    * assert spec73.contains('REQ-006')
+
 
 
 

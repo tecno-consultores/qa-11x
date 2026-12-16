@@ -23,11 +23,12 @@ if _SCRIPT_DIR not in sys.path:
 
 from _budgets import (  # noqa: E402
     HIGH_BLAST_CALLERS_THRESHOLD,
+    MODERATE_BLAST_CALLERS_THRESHOLD,
     SECURITY_BLAST_KEYWORDS,
     STRUCTURAL_AST_RELATIONS,
     is_manifest_tracked_doc,
 )
-from _common import git_safe_directory_args  # noqa: E402
+from _common import git_safe_directory_args, reject_duplicate_json_keys  # noqa: E402
 
 CRITICAL_EXACT: frozenset[str] = frozenset(
     {
@@ -74,6 +75,35 @@ OUTPUT_KEYS: tuple[str, ...] = (
     "validate_calm",
     "run_full_regression",
     "estimated_savings_pct",
+)
+MUTATION_MIN_MSI_PCT = 80
+PROTECTED_MUTATION_BRANCHES: frozenset[str] = frozenset({"main", "master"})
+_PROD_SOURCE_SUFFIXES: frozenset[str] = frozenset(
+    {
+        ".py",
+        ".ts",
+        ".tsx",
+        ".js",
+        ".jsx",
+        ".mjs",
+        ".cjs",
+        ".vue",
+        ".svelte",
+        ".java",
+        ".rs",
+        ".go",
+        ".cs",
+        ".php",
+        ".dart",
+    }
+)
+_TEST_PATH_RE = re.compile(
+    r"(?:^|/)(?:tests?|__tests__|e2e|fixtures)/"
+    r"|\.(?:unit|spec|test|e2e)\.[a-z0-9]+$"
+    r"|(?:^|/)test_[^/]+\.(?:py|php)$"
+    r"|_test\.(?:py|go|dart|rs)$"
+    r"|(?:Test|Tests)\.(?:php|cs|java|kt)$",
+    re.IGNORECASE,
 )
 
 
@@ -592,6 +622,175 @@ def _resolve_git_changed_files(base_ref: str, workspace: Path) -> list[str]:
     return []
 
 
+def _is_production_source_file(rel_posix: str) -> bool:
+    norm = _norm_path(rel_posix)
+    if not norm or is_doc_file(norm) or norm.startswith((".agents/", ".github/")):
+        return False
+    if _TEST_PATH_RE.search(norm):
+        return False
+    return Path(norm).suffix.lower() in _PROD_SOURCE_SUFFIXES
+
+
+def _is_protected_mutation_branch(branch: str) -> bool:
+    cleaned = branch.strip().removeprefix("refs/heads/")
+    return cleaned in PROTECTED_MUTATION_BRANCHES or cleaned.startswith("release/")
+
+
+def _has_symlink_or_escape(base_dir: Path, target: Path) -> bool:
+    try:
+        base_real = base_dir.resolve()
+        candidate = target if target.is_absolute() else (base_real / target)
+        rel = candidate.relative_to(base_real)
+    except ValueError:
+        return True
+    cursor = base_real
+    for part in rel.parts:
+        cursor = cursor / part
+        if cursor.is_symlink():
+            return True
+    return not candidate.resolve().is_relative_to(base_real)
+
+
+def _is_valid_graph_payload(doc: Any) -> bool:
+    return (
+        isinstance(doc, dict)
+        and isinstance(doc.get("nodes"), list)
+        and isinstance(doc.get("links"), list)
+    )
+
+
+def _load_strict_mutation_graph(
+    graph_path: Path, workspace: Path
+) -> dict[str, Any] | None:
+    if _has_symlink_or_escape(workspace, graph_path):
+        return None
+    full_path = graph_path if graph_path.is_absolute() else (workspace / graph_path)
+    if not full_path.is_file():
+        return None
+    try:
+        doc = json.loads(
+            full_path.read_text(encoding="utf-8"),
+            object_pairs_hook=reject_duplicate_json_keys,
+        )
+    except (OSError, ValueError, json.JSONDecodeError):
+        return None
+    return load_ast_graph_merged(full_path) if _is_valid_graph_payload(doc) else None
+
+
+def _collect_one_hop_direct_callers(
+    changed_prod: Sequence[str], graph: dict[str, Any]
+) -> tuple[list[str], int]:
+    changed_set = set(changed_prod)
+    node_files = _index_node_files(graph)
+    seeds = {nid for nid, sfile in node_files.items() if sfile in changed_set}
+    if not seeds:
+        return [], 0
+    reverse = _build_reverse_index(graph, node_files)
+    edges = [
+        (caller_id, caller_file)
+        for seed_id in seeds
+        for caller_id, caller_file in reverse.get(seed_id, ())
+        if caller_id not in seeds
+    ]
+    caller_nodes = {cid for cid, _ in edges}
+    caller_files = {
+        cfile
+        for _, cfile in edges
+        if cfile and cfile not in changed_set and _is_production_source_file(cfile)
+    }
+    return sorted(caller_files), len(caller_nodes)
+
+
+def _has_security_or_critical_path(files: Iterable[str]) -> bool:
+    return any(is_critical_file(item) or _has_security_keyword(item) for item in files)
+
+
+def _collect_static_escalation_reasons(
+    event: str, branch: str, force_full: bool, changed_files: Sequence[str]
+) -> list[str]:
+    reasons: list[str] = []
+    if force_full:
+        reasons.append("explicit_full_flag")
+    if _is_protected_mutation_branch(branch):
+        reasons.append(f"protected_branch:{branch.strip()}")
+    if event in {"schedule", "workflow_dispatch"}:
+        reasons.append(f"ci_event:{event}")
+    if _has_security_or_critical_path(changed_files):
+        reasons.append("security_or_critical_path")
+    return reasons
+
+
+def compute_mutation_targets(
+    *,
+    event: str,
+    changed_files: Sequence[str],
+    graph_path: Path,
+    branch: str = "",
+    force_full: bool = False,
+    workspace: Path | None = None,
+) -> dict[str, Any]:
+    """Calcula alcance incremental AST (diff+1-hop) con escalado fail-closed."""
+    ws = workspace if workspace is not None else Path.cwd()
+    normalized = [_norm_path(f) for f in changed_files if _norm_path(f)]
+    changed_prod = sorted({f for f in normalized if _is_production_source_file(f)})
+    reasons = _collect_static_escalation_reasons(event, branch, force_full, normalized)
+
+    graph = _load_strict_mutation_graph(graph_path, ws)
+    caller_files: list[str] = []
+    callers_count = 0
+    if graph is None:
+        reasons.append("missing_or_corrupt_graph")
+    else:
+        caller_files, callers_count = _collect_one_hop_direct_callers(
+            changed_prod, graph
+        )
+        if callers_count >= MODERATE_BLAST_CALLERS_THRESHOLD:
+            reasons.append(
+                f"direct_callers_gte_{MODERATE_BLAST_CALLERS_THRESHOLD}:{callers_count}"
+            )
+        if _has_security_or_critical_path(caller_files):
+            reasons.append("caller_security_or_critical_path")
+
+    if reasons:
+        return {
+            "mode": "full",
+            "escalation_reasons": reasons,
+            "files": [],
+            "changed_production_files": changed_prod,
+            "direct_caller_files": caller_files,
+            "direct_callers_count": callers_count,
+            "min_msi_pct": MUTATION_MIN_MSI_PCT,
+        }
+    return {
+        "mode": "incremental",
+        "escalation_reasons": [],
+        "files": sorted(set(changed_prod) | set(caller_files)),
+        "changed_production_files": changed_prod,
+        "direct_caller_files": caller_files,
+        "direct_callers_count": callers_count,
+        "min_msi_pct": MUTATION_MIN_MSI_PCT,
+    }
+
+
+def _resolve_current_branch(workspace: Path, explicit_branch: str | None) -> str:
+    if explicit_branch is not None:
+        return explicit_branch.strip()
+    cmd = [
+        "git",
+        *git_safe_directory_args(workspace),
+        "rev-parse",
+        "--abbrev-ref",
+        "HEAD",
+    ]
+    try:
+        proc = subprocess.run(
+            cmd, cwd=workspace, capture_output=True, text=True, check=False
+        )
+    except OSError:
+        return ""
+    return proc.stdout.strip() if proc.returncode == 0 else ""
+
+
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="Selector determinista de suites por radio de impacto AST."
@@ -650,6 +849,21 @@ def _build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Archivo destino GITHUB_OUTPUT para exportar banderas del plan.",
     )
+    parser.add_argument(
+        "--emit-mutation-targets",
+        action="store_true",
+        help="Emite plan de mutación incremental AST con escalado fail-closed.",
+    )
+    parser.add_argument(
+        "--full",
+        action="store_true",
+        help="Fuerza modo full en --emit-mutation-targets.",
+    )
+    parser.add_argument(
+        "--branch",
+        default=None,
+        help="Rama Git actual para escalado protegido en --emit-mutation-targets.",
+    )
     return parser
 
 
@@ -660,6 +874,28 @@ def _resolve_input_changed_files(args: argparse.Namespace) -> list[str]:
     return changed
 
 
+def _emit_mutation_plan_output(args: argparse.Namespace, changed: list[str]) -> int:
+    branch = _resolve_current_branch(Path.cwd(), args.branch)
+    result = compute_mutation_targets(
+        event=args.event,
+        changed_files=changed,
+        graph_path=Path(args.graph),
+        branch=branch,
+        force_full=bool(args.full),
+        workspace=Path.cwd(),
+    )
+    if args.json:
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+    else:
+        reasons = ",".join(result["escalation_reasons"]) or "none"
+        print(
+            f"✅ [mutation-targets] mode={result['mode']} "
+            f"files={len(result['files'])} callers={result['direct_callers_count']} "
+            f"min_msi={result['min_msi_pct']}% reasons={reasons}"
+        )
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     """Punto de entrada CLI con salida Pass-Quiet o JSON estructurado."""
     args = _build_parser().parse_args(argv)
@@ -668,6 +904,8 @@ def main(argv: list[str] | None = None) -> int:
     except ValueError as exc:
         print(f"❌ [blast-selector] {exc}", file=sys.stderr)
         return 2
+    if args.emit_mutation_targets:
+        return _emit_mutation_plan_output(args, changed)
     plan = select_test_plan(
         event=args.event,
         changed_files=changed,

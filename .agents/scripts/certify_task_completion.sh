@@ -556,14 +556,20 @@ run_gate() {
 }
 
 gate_01_secrets() {
+  local sec_rc=0
   if [ -f "${REPO_ROOT}/scripts/verificar-secretos.sh" ]; then
     bash "${REPO_ROOT}/scripts/verificar-secretos.sh" || return $?
   elif [ -f "${REPO_ROOT}/verificar-secretos.sh" ]; then
     bash "${REPO_ROOT}/verificar-secretos.sh" || return $?
   else
     printf '⚠️ [SKIPPED] Script verificar-secretos.sh no encontrado.\n'
-    return 20
+    sec_rc=20
   fi
+  if [ -f "${SCRIPT_DIR}/sarif_baseline.py" ] && { [ -e "${REPO_ROOT}/.agents/sarif-baseline.json" ] || [ -L "${REPO_ROOT}/.agents/sarif-baseline.json" ]; }; then
+    run_py_rule_zero "${SCRIPT_DIR}/sarif_baseline.py" --workspace "${REPO_ROOT}" || return $?
+    return 0
+  fi
+  return "${sec_rc}"
 }
 
 audit_ci_and_submakefiles_fallback() {

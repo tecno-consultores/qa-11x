@@ -417,10 +417,11 @@ function evaluateFailLevel(
     readonly med: boolean;
     readonly calmInvalid: boolean;
     readonly vibeBlocked: boolean;
+    readonly baselineInvalid: boolean;
     readonly hasAnySarif: boolean;
   }
 ): boolean {
-  if (flags.vibeBlocked || flags.crit) return true;
+  if (flags.vibeBlocked || flags.baselineInvalid || flags.crit) return true;
   if (failOn === FAIL_CRITICAL) return false;
   if (flags.high || flags.calmInvalid) return true;
   if (failOn === FAIL_HIGH) return false;
@@ -442,6 +443,7 @@ function shouldFailAudit(
     med: hasSeverityFinding(SEV_MEDIUM, sarifFindings, audits),
     calmInvalid: audits.calm !== undefined && !audits.calm.valid,
     vibeBlocked: audits.vibe?.hasSecurityOrInputError === true,
+    baselineInvalid: audits.security?.baseline_summary?.valid === false,
     hasAnySarif: sarifFindings.length > 0,
   });
 }
@@ -615,12 +617,23 @@ async function executeRequestedAudits(
   return out;
 }
 
+function formatBaselineMetricSuffix(
+  summary: SecurityAuditResult['baseline_summary']
+): string {
+  if (!summary) {
+    return '';
+  }
+  const state = summary.valid ? 'VALID' : 'INVALID';
+  return ` | baseline=${state}(baselined=${summary.baselined_count},resolved=${summary.resolved_count})`;
+}
+
 function buildAuditMetricLines(audits: ExecutedAudits): string[] {
   const lines: string[] = [];
   if (audits.security) {
     const c = audits.security.findings_count;
+    const baselineSuffix = formatBaselineMetricSuffix(audits.security.baseline_summary);
     lines.push(
-      `Security: scanned=${audits.security.total_files_scanned} | CRITICAL=${c.CRITICAL} HIGH=${c.HIGH} MEDIUM=${c.MEDIUM} LOW=${c.LOW}`
+      `Security: scanned=${audits.security.total_files_scanned} | CRITICAL=${c.CRITICAL} HIGH=${c.HIGH} MEDIUM=${c.MEDIUM} LOW=${c.LOW}${baselineSuffix}`
     );
   }
   if (audits.pyramid) {

@@ -10,13 +10,13 @@
 > **LIVING ROADMAP POLICY (Pattern A):**
 > 1. This file tracks **only active (`🚧 In Progress`) and planned (`⏳ Pending`) milestones** so AI agents and maintainers always see current priorities without historical token bloat.
 > 2. Once a milestone reaches `100%`, summarize user-facing deliverables under `## [Unreleased]` in [CHANGELOG.md](CHANGELOG.md) (and its Spanish mirror `CHANGELOG.es.md`) and graduate it out of `ROADMAP.{md,es.md}` via `.agents/scripts/verify_roadmap_consistency.py --graduate <N> --apply`.
-> 3. **Delivered History (`Milestones 1–44`, `v1.0.0–v3.21.0` + `Unreleased`):** Permanently preserved in [CHANGELOG.md](CHANGELOG.md), [docs/specs/README.md](docs/specs/README.md), and `git log -p ROADMAP.md`.
+> 3. **Delivered History (`Milestones 1–46`, `v1.0.0–v3.22.0` + `Unreleased`):** Permanently preserved in [CHANGELOG.md](CHANGELOG.md), [docs/specs/README.md](docs/specs/README.md), and `git log -p ROADMAP.md`.
 
 ---
 
 ## 📊 Active & Planned Milestones
 
-> _No active or planned milestones are currently queued (`Milestones 1–44` delivered; see [CHANGELOG.md](CHANGELOG.md) and [`tecno-consultores/qa-11x-ecosystem`](https://github.com/tecno-consultores/qa-11x-ecosystem) for ecosystem wave status)._
+> _No active or planned milestones are currently queued (`Milestones 1–46` delivered; see [CHANGELOG.md](CHANGELOG.md) and [`tecno-consultores/qa-11x-ecosystem`](https://github.com/tecno-consultores/qa-11x-ecosystem) for ecosystem wave status)._
 
 ---
 
@@ -35,8 +35,8 @@
 - **Core-Owned Contracts Frozen for Satellites:**
   - `.qa-11x.json` (`schemaVersion: 3`, additive; `governanceDocs` enum `enabled|declined|legacy_preserved`) → all `8` sibling repositories.
   - `manifest.json` (`schema_version: "1.0.0"`, SHA-256 + `mcp_tools_catalog_sha256`, auto-tracking `.agents/schemas/*.schema.json`) → `qa-11x-website`, `qa-11x-lab`, `qa-11x-fleet-sync`, `qa-11x-ci-adapters`.
-  - `pr_verdict_attestation.json` (`schema_version: 1` int, canonical JSON + HMAC-SHA256, `manifest_sha256: string | null`) → `qa-11x-hub`, `qa-11x-compliance-bundle`, `qa-11x-ui`, `qa-11x-ci-adapters`.
-  - `*.sarif` under `.agents/{artifacts,.cache/sarif}` (`"2.1.0"`, zero source snippets, `SEC-06` redacted, 4-level severity precedence, `partialFingerprints`, ignoring `status: "rejected"`) → `qa-11x-ci-adapters`, `qa-11x-compliance-bundle`, `qa-11x-hub`, `qa-11x-ui`.
+  - `pr_verdict_attestation.json` (`schema_version: 1` int, canonical JSON + HMAC-SHA256, `manifest_sha256: string | null`, optional `mutation_msi_pct` & `mutation_mode`) → `qa-11x-hub`, `qa-11x-compliance-bundle`, `qa-11x-ui`, `qa-11x-ci-adapters`.
+  - `*.sarif` under `.agents/{artifacts,.cache/sarif}` (`"2.1.0"`, zero source snippets, `SEC-06` redacted, 4-level severity precedence, `partialFingerprints`, ignoring `status: "rejected"`) + `.agents/sarif-baseline.json` (`schema_version: "1.0"`, TTL `<= 90d`, automatic ratchet, fail-closed `CRITICAL`/secret ban) → `qa-11x-ci-adapters`, `qa-11x-compliance-bundle`, `qa-11x-hub`, `qa-11x-ui`.
   - `diagnose-session` (`schema_version: "1.0.0"`, `.agents/.cache/forensics/case.json` `{schema_version, redact, report}` and `--json`) → `qa-11x-ui`.
   - `session_checkpoint.json` (`"1.0"`), `certify_state.json` (`2`), `graphify-out/graph.json`, `docs/specs/features/*.spec.md`, `architecture/*.calm.json`, and `sbom.cyclonedx.json` → `qa-11x-ui`, `qa-11x-compliance-bundle`, `qa-11x-ci-adapters`.
 - **Non-Regression Guarantees:** Zero breaking changes to existing `schema_version` integer/string types (`1` vs `"1.0"` vs `3`); zero executable-bit drift (`QA-GIT-MODE-01`); zero automated `git push`, publish, or deploy actions in CI (`QA-GIT-GATE-01`); `audit_security_stig_owasp` and `certify_11x_gate` remain 100% deterministic offline.
