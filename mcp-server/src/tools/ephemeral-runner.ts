@@ -38,6 +38,7 @@ import {
 import {
   type ExternalSarifScanner,
   type ExternalSarifScanResult,
+  PINNED_OPENGREP_SARIF_IMAGE,
   PINNED_SEMGREP_SARIF_IMAGE,
   PINNED_TRIVY_SARIF_IMAGE,
   type RunExternalSarifScannerOptions,
@@ -50,7 +51,8 @@ import {
 
 export {
   ensureCoverageCacheDir, expandMakefileVariables, harvestCoverageReports,
-  hasUnquotedShellSyntax, PINNED_SEMGREP_SARIF_IMAGE, PINNED_TRIVY_SARIF_IMAGE,
+  hasUnquotedShellSyntax, PINNED_OPENGREP_SARIF_IMAGE, PINNED_SEMGREP_SARIF_IMAGE,
+  PINNED_TRIVY_SARIF_IMAGE,
   resolveComposeDirectFallback, resolveMakefileDockerRecipes, runExternalSarifScannerInDocker,
   tokenizeCommandArgs,
   type ExternalSarifScanner, type ExternalSarifScanResult, type RecipeResolutionResult,

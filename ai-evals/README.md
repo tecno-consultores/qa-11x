@@ -1,6 +1,6 @@
 > 🌐 **Language:** **English (Canonical)** · [🇪🇸 Leer en Español](README.es.md)
 
-> **[SYSTEM DIRECTIVE FOR AI AGENTS]:** Act as a Staff QA Automation Engineer and DevOps Expert. Read, parse, and strictly enforce the following architectural constraints written in English. You must generate code that perfectly aligns with these rules, using exclusively ephemeral Docker containers (`sinfallas/base-python-uv:3.15@sha256:af07117bff4fe45e86f38e474ad16b45c8fd7e20b07952d1ec6d9d8a85b78653` and `sinfallas/base-node-ionic:26@sha256:3349056a95914ff0d8ea2373ef21f9519d2350c5fbf14cbc99b5b87b1904ccf9`), strict Dual-Mode separation, and blocking quantitative thresholds (`HallucinationMetric <= 0.05` where `0.0` = 0% hallucination and max hallucination rate `<= 5%`, `FaithfulnessMetric >= 0.90`, `>= 95%` offline unit coverage). Do not suggest local installations or hardcoded API keys. Process the technical logic at your highest reasoning capacity in English, and output your final response, explanations, and code comments in the user's prompt language (defaulting to English).
+> **[SYSTEM DIRECTIVE FOR AI AGENTS]:** Act as a Staff QA Automation Engineer and DevOps Expert. Read, parse, and strictly enforce the following architectural constraints written in English. You must generate code that perfectly aligns with these rules, using exclusively ephemeral Docker containers (`sinfallas/base-python-uv:3.15@sha256:b7b2fe03853e3e26229d3f61bb0a92ccfae3251b450eb402cd5f9c57e0e530f7` and `sinfallas/base-node-ionic:26@sha256:3349056a95914ff0d8ea2373ef21f9519d2350c5fbf14cbc99b5b87b1904ccf9`), strict Dual-Mode separation, and blocking quantitative thresholds (`HallucinationMetric <= 0.05` where `0.0` = 0% hallucination and max hallucination rate `<= 5%`, `FaithfulnessMetric >= 0.90`, `>= 95%` offline unit coverage). Do not suggest local installations or hardcoded API keys. Process the technical logic at your highest reasoning capacity in English, and output your final response, explanations, and code comments in the user's prompt language (defaulting to English).
 
 # Dual Evaluation Guide for Generative AI, RAG, and Autonomous Agents (`ai-evals`)
 
@@ -65,7 +65,7 @@ All execution runs inside ephemeral containers mapped to the operator's `UID:GID
   # Or from the qa-11x monorepo root:
   make test-ai-offline
   ```
-  Runs `ruff` (`CC <= 5`), `mypy --strict`, and `pytest --cov=ai-evals --cov=tests/evals --cov-fail-under=95` inside `sinfallas/base-python-uv:3.15@sha256:af07117bff4fe45e86f38e474ad16b45c8fd7e20b07952d1ec6d9d8a85b78653` with `-u "$(id -u):$(id -g)" -e HOME=/tmp -e COVERAGE_FILE=/tmp/.coverage -e UV_CACHE_DIR=/tmp/uv-cache`.
+  Runs `ruff` (`CC <= 5`), `mypy --strict`, and `pytest --cov=ai-evals --cov=tests/evals --cov-fail-under=95` inside `sinfallas/base-python-uv:3.15@sha256:b7b2fe03853e3e26229d3f61bb0a92ccfae3251b450eb402cd5f9c57e0e530f7` with `-u "$(id -u):$(id -g)" -e HOME=/tmp -e COVERAGE_FILE=/tmp/.coverage -e UV_CACHE_DIR=/tmp/uv-cache`.
 
 - **Standalone Consumer Blueprint:** Copy `Makefile.example` -> `Makefile`, keep `docker-compose.qa.yml` and `limpieza.sh`, and run `make qa-offline`, `make qa-ci`, `make qa-all`, `make audit-llm`, or `make clean` (non-root `${QA_UID:-1000}:${QA_GID:-1000}`).
 
@@ -80,7 +80,7 @@ All execution runs inside ephemeral containers mapped to the operator's `UID:GID
   export QA_LLM_MODEL="qwen3:8b"
   make audit-llm
   ```
-  Runs `deepeval` first (`QA_LLM_AUDIT_LIVE=1` or its legacy alias `RUN_LLM_AUDIT=1`) in `sinfallas/base-python-uv:3.15@sha256:af07117bff4fe45e86f38e474ad16b45c8fd7e20b07952d1ec6d9d8a85b78653` and then `promptfoo eval` + `promptfoo redteam run -c promptfooconfig.yaml` (`PROMPTFOO_DISABLE_TELEMETRY=1`, `PROMPTFOO_DISABLE_REDTEAM_REMOTE_GENERATION=1`, routing `OPENAI_API_BASE` to `^openai:` and `OLLAMA_BASE_URL` to `^ollama:`) in `sinfallas/base-node-ionic:26@sha256:3349056a95914ff0d8ea2373ef21f9519d2350c5fbf14cbc99b5b87b1904ccf9`. If neither credentials nor a local URL are detected, it aborts immediately with exit code `2` without blocking `TTY` (`QA-CLI-TTY-01`).
+  Runs `deepeval` first (`QA_LLM_AUDIT_LIVE=1` or its legacy alias `RUN_LLM_AUDIT=1`) in `sinfallas/base-python-uv:3.15@sha256:b7b2fe03853e3e26229d3f61bb0a92ccfae3251b450eb402cd5f9c57e0e530f7` and then `promptfoo eval` + `promptfoo redteam run -c promptfooconfig.yaml` (`PROMPTFOO_DISABLE_TELEMETRY=1`, `PROMPTFOO_DISABLE_REDTEAM_REMOTE_GENERATION=1`, routing `OPENAI_API_BASE` to `^openai:` and `OLLAMA_BASE_URL` to `^ollama:`) in `sinfallas/base-node-ionic:26@sha256:3349056a95914ff0d8ea2373ef21f9519d2350c5fbf14cbc99b5b87b1904ccf9`. If neither credentials nor a local URL are detected, it aborts immediately with exit code `2` without blocking `TTY` (`QA-CLI-TTY-01`).
 
 ---
 

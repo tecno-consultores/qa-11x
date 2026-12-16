@@ -2468,6 +2468,53 @@ Feature: Validación BDD Estática de Contratos Fuente del MCP Server y CLI (@si
     * assert spec73.contains('REQ-001')
     * assert spec73.contains('REQ-006')
 
+  @REQ-001 @REQ-002 @REQ-003 @REQ-004 @REQ-005 @REQ-006
+  Scenario: 74. Hito 47 (Wave 5 Step 17) — Guardia PG17 Zero-Downtime Squawk en Gate 7 y Sanitizador SARIF I4
+    * match manifest.mcp_tools_catalog_sha256 == '#regex ^[0-9a-f]{64}$'
+    * def sanPy74 = karate.readAsString(repoRoot + '/.agents/scripts/_sarif_sanitizer.py')
+    * assert sanPy74.contains('primaryLocationLineHash')
+    * assert sanPy74.contains('reject_duplicate_json_keys')
+    * def squawkPy74 = karate.readAsString(repoRoot + '/.agents/scripts/verify_pg_migration_safety.py')
+    * assert squawkPy74.contains('--pg-version')
+    * assert squawkPy74.contains('squawk-migrations.sarif')
+    * def certSh74 = karate.readAsString(repoRoot + '/.agents/scripts/certify_task_completion.sh')
+    * assert certSh74.contains('verify_pg_migration_safety.py')
+    * def spec74 = karate.readAsString(repoRoot + '/docs/specs/features/m47-squawk-pg17-migrations.spec.md')
+    * assert spec74.contains('REQ-001')
+    * assert spec74.contains('REQ-006')
+
+  @REQ-001 @REQ-002 @REQ-003 @REQ-004 @REQ-005 @REQ-006
+  Scenario: 75. Hito 48 (Wave 5 Step 18) — OpenGrep SAST Offline Multi-Lenguaje y Stage sast en MCP sin Nuevas Tools
+    * match manifest.mcp_tools_catalog_sha256 == '#regex ^[0-9a-f]{64}$'
+    * def toolsCat75 = read(mcpRoot + '/tools-catalog.json')
+    * match toolsCat75 == '#[20]'
+    * def sastSh75 = karate.readAsString(repoRoot + '/scripts/auditar-sast.sh')
+    * assert sastSh75.contains('sinfallas/base-sast-opengrep:2.2.0@sha256:')
+    * assert sastSh75.contains('--network none')
+    * assert !sastSh75.contains('/var/run/docker.sock')
+    * def extScanner75 = karate.readAsString(mcpRoot + '/src/tools/ephemeral-runner/externalScannerRunner.ts')
+    * assert extScanner75.contains('PINNED_OPENGREP_SARIF_IMAGE')
+    * def types75 = karate.readAsString(mcpRoot + '/src/types.ts')
+    * assert types75.contains('"sast"') || types75.contains("'sast'")
+    * def spec75 = karate.readAsString(repoRoot + '/docs/specs/features/m48-opengrep-offline-sast.spec.md')
+    * assert spec75.contains('REQ-001')
+    * assert spec75.contains('REQ-006')
+
+  @REQ-001 @REQ-002 @REQ-003 @REQ-004 @REQ-005 @REQ-006
+  Scenario: 76. Hito 49 (Wave 5 Step 19) — Firma Offline Cosign v3 en Sidecars Separados (.cosign.bundle) e Inmutabilidad I1
+    * match manifest.mcp_tools_catalog_sha256 == '#regex ^[0-9a-f]{64}$'
+    * def cosignPy76 = karate.readAsString(repoRoot + '/.agents/scripts/cosign_sidecar.py')
+    * assert cosignPy76.contains('QA-COSIGN-KEY-IN-REPO')
+    * assert cosignPy76.contains('.cosign.bundle')
+    * def verdictPy76 = karate.readAsString(repoRoot + '/.agents/scripts/generate_pr_verdict.py')
+    * assert verdictPy76.contains('QA11X_COSIGN_KEY')
+    * assert verdictPy76.contains('--cosign-key')
+    * def ref17 = karate.readAsString(repoRoot + '/.agents/skills/qa-11x-architect/references/17-wave5-squawk-opengrep-cosign.md')
+    * assert ref17.contains('cosign_sidecar.py')
+    * def spec76 = karate.readAsString(repoRoot + '/docs/specs/features/m49-cosign-offline-signing.spec.md')
+    * assert spec76.contains('REQ-001')
+    * assert spec76.contains('REQ-006')
+
 
 
 

@@ -22,11 +22,13 @@ import {
 } from '../src/services/qa-evidence.js';
 import { certify11xGate } from '../src/tools/certify-gate.js';
 import {
+  PINNED_OPENGREP_SARIF_IMAGE,
   PINNED_SEMGREP_SARIF_IMAGE,
   PINNED_TRIVY_SARIF_IMAGE,
   runEphemeralQa,
   runExternalSarifScannerInDocker,
 } from '../src/tools/ephemeral-runner.js';
+import { RunEphemeralQaInputSchema } from '../src/types.js';
 import { inspectProjectConfig } from '../src/tools/inspect-project.js';
 import { auditSecurityStigOwasp } from '../src/tools/security-auditor.js';
 import { detectCompanionMcps } from '../src/utils/companionMcpDetector.js';
@@ -982,5 +984,62 @@ describe('Companion MCPs, Federated SARIF, Rule Zero Blocker, expect_red & --too
     const fullServer = createConfiguredMcpServer({ toolset: 'full', projectPath: projDir });
     expect(fullServer.counts.tools).toBe(20);
     expect(fullServer.counts.resources).toBe(13);
+  });
+
+  // M48 SDD Traceability: REQ-001, REQ-004, REQ-006
+  it('M48: supports stage="sast" in RunEphemeralQaInputSchema and offline opengrep scanner in Docker', async () => {
+    const parsedInput = RunEphemeralQaInputSchema.parse({
+      project_path: projDir,
+      stage: 'sast',
+    });
+    expect(parsedInput.stage).toBe('sast');
+
+    const capturedArgs: string[][] = [];
+    const mockExec = vi.fn(
+      (_file: string, args: readonly string[], _opts: unknown, cb: (err: Error | null, stdout: string, stderr: string) => void) => {
+        capturedArgs.push([...args]);
+        const sarifPath = path.join(projDir, DEFAULT_SARIF_CACHE_REL_DIR, 'opengrep.sarif');
+        fs.mkdirSync(path.dirname(sarifPath), { recursive: true });
+        fs.writeFileSync(
+          sarifPath,
+          JSON.stringify({ version: '2.1.0', runs: [{ tool: { driver: { name: 'Opengrep' } }, results: [] }] }),
+          'utf8'
+        );
+        cb(null, '', '');
+        return {} as ReturnType<typeof execFile>;
+      }
+    ) as unknown as typeof execFile;
+
+    const m48Locks = { lockDir: path.join(tmpRoot, 'locks-m48'), platform: 'darwin' as const };
+    const cleanRes = await runExternalSarifScannerInDocker(projDir, {
+      scanner: 'opengrep',
+      execFileFn: mockExec,
+      guardrails: m48Locks,
+    });
+    expect(cleanRes.status).toBe('PASSED');
+    expect(capturedArgs[0]).toContain('--network');
+    expect(capturedArgs[0]).toContain('none');
+    expect(capturedArgs[0]).toContain(PINNED_OPENGREP_SARIF_IMAGE);
+    expect(capturedArgs[0]).toContain('/opt/opengrep-rules');
+
+    const customRulesDir = path.join(projDir, 'custom-rules');
+    fs.mkdirSync(customRulesDir, { recursive: true });
+    const customRes = await runExternalSarifScannerInDocker(projDir, {
+      scanner: 'opengrep',
+      rulesRelDir: 'custom-rules',
+      execFileFn: mockExec,
+      guardrails: m48Locks,
+    });
+    expect(customRes.status).toBe('PASSED');
+    expect(capturedArgs[1]).toContain('/rules');
+
+    const missingRulesRes = await runExternalSarifScannerInDocker(projDir, {
+      scanner: 'opengrep',
+      rulesRelDir: 'does-not-exist',
+      execFileFn: mockExec,
+      guardrails: m48Locks,
+    });
+    expect(missingRulesRes.status).toBe('BLOCKED');
+    expect(missingRulesRes.exit_code).toBe(2);
   });
 });

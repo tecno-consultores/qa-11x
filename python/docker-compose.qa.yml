@@ -3,7 +3,7 @@
 
 services:
   uv-cache-init:
-    image: sinfallas/base-python-uv:3.15@sha256:af07117bff4fe45e86f38e474ad16b45c8fd7e20b07952d1ec6d9d8a85b78653
+    image: sinfallas/base-python-uv:3.15@sha256:b7b2fe03853e3e26229d3f61bb0a92ccfae3251b450eb402cd5f9c57e0e530f7
     pull_policy: if_not_present
     mem_limit: 256m
     restart: "no"
@@ -24,7 +24,7 @@ services:
     command: ["sh", "-c", "chmod -R a+rwX /tmp/uv-cache && touch /tmp/uv-cache/.qa11x-init && chmod -R a+rwX /tmp/uv-cache"]
 
   qa-backend:
-    image: sinfallas/base-python-uv:3.15@sha256:af07117bff4fe45e86f38e474ad16b45c8fd7e20b07952d1ec6d9d8a85b78653
+    image: sinfallas/base-python-uv:3.15@sha256:b7b2fe03853e3e26229d3f61bb0a92ccfae3251b450eb402cd5f9c57e0e530f7
     hostname: python_qa_backend
     pull_policy: if_not_present
     mem_limit: 2g
@@ -131,7 +131,7 @@ services:
       retries: 10
 
   python-api:
-    image: sinfallas/base-python-uv:3.15@sha256:af07117bff4fe45e86f38e474ad16b45c8fd7e20b07952d1ec6d9d8a85b78653
+    image: sinfallas/base-python-uv:3.15@sha256:b7b2fe03853e3e26229d3f61bb0a92ccfae3251b450eb402cd5f9c57e0e530f7
     hostname: python-api
     pull_policy: if_not_present
     mem_limit: 1g
@@ -275,7 +275,7 @@ services:
         condition: service_healthy
 
   profiler:
-    image: sinfallas/base-python-uv:3.15@sha256:af07117bff4fe45e86f38e474ad16b45c8fd7e20b07952d1ec6d9d8a85b78653
+    image: sinfallas/base-python-uv:3.15@sha256:b7b2fe03853e3e26229d3f61bb0a92ccfae3251b450eb402cd5f9c57e0e530f7
     hostname: python_profiler
     pull_policy: if_not_present
     mem_limit: 1g

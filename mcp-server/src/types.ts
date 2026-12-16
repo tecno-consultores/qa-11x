@@ -195,6 +195,7 @@ export const RunEphemeralQaInputSchema = z.object({
     "contracts",
     "bdd",
     "mutation",
+    "sast",
     "dast",
     "e2e",
     "perf",

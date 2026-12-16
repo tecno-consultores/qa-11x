@@ -3,7 +3,7 @@
 
 services:
   uv-cache-init:
-    image: sinfallas/base-python-uv:3.15@sha256:af07117bff4fe45e86f38e474ad16b45c8fd7e20b07952d1ec6d9d8a85b78653
+    image: sinfallas/base-python-uv:3.15@sha256:b7b2fe03853e3e26229d3f61bb0a92ccfae3251b450eb402cd5f9c57e0e530f7
     pull_policy: if_not_present
     mem_limit: 256m
     restart: "no"
@@ -24,7 +24,7 @@ services:
     command: ["sh", "-c", "chmod -R a+rwX /tmp/uv-cache && touch /tmp/uv-cache/.qa11x-init && chmod -R a+rwX /tmp/uv-cache"]
 
   api:
-    image: sinfallas/base-python-uv:3.15@sha256:af07117bff4fe45e86f38e474ad16b45c8fd7e20b07952d1ec6d9d8a85b78653
+    image: sinfallas/base-python-uv:3.15@sha256:b7b2fe03853e3e26229d3f61bb0a92ccfae3251b450eb402cd5f9c57e0e530f7
     hostname: fastapi_api
     pull_policy: if_not_present
     mem_limit: 2g
@@ -140,7 +140,7 @@ services:
       retries: 10
 
   qa-backend:
-    image: sinfallas/base-python-uv:3.15@sha256:af07117bff4fe45e86f38e474ad16b45c8fd7e20b07952d1ec6d9d8a85b78653
+    image: sinfallas/base-python-uv:3.15@sha256:b7b2fe03853e3e26229d3f61bb0a92ccfae3251b450eb402cd5f9c57e0e530f7
     hostname: fastapi_qa_backend
     pull_policy: if_not_present
     mem_limit: 2g
@@ -333,7 +333,7 @@ services:
     command: ["run", "/scripts/smoke.k6.js"]
 
   stress_test:
-    image: sinfallas/base-python-uv:3.15@sha256:af07117bff4fe45e86f38e474ad16b45c8fd7e20b07952d1ec6d9d8a85b78653
+    image: sinfallas/base-python-uv:3.15@sha256:b7b2fe03853e3e26229d3f61bb0a92ccfae3251b450eb402cd5f9c57e0e530f7
     hostname: fastapi_chaos_locust
     pull_policy: if_not_present
     mem_limit: 2g
@@ -367,7 +367,7 @@ services:
     command: bash -c 'mkdir -p reports && UV_OFF=""; if [ "$${QA_OFFLINE:-0}" = "1" ] || [ "$${QA_OFFLINE:-0}" = "true" ]; then UV_OFF="--offline"; fi; uv sync --frozen --all-extras $$UV_OFF -q && echo "Esperando estabilización..." && sleep 5 && /tmp/qa-venv/bin/locust -f locustfile.py --headless -u 200 -r 20 -t 1m --host http://api:8000 --html reports/chaos-report.html'
 
   profiler:
-    image: sinfallas/base-python-uv:3.15@sha256:af07117bff4fe45e86f38e474ad16b45c8fd7e20b07952d1ec6d9d8a85b78653
+    image: sinfallas/base-python-uv:3.15@sha256:b7b2fe03853e3e26229d3f61bb0a92ccfae3251b450eb402cd5f9c57e0e530f7
     hostname: fastapi_profiler
     pull_policy: if_not_present
     mem_limit: 1g

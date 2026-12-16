@@ -8,7 +8,7 @@ This document contains the non-negotiable Level-11X corporate instructions you M
 
 ## 1. Strict Execution Rules (Ephemeral Docker & Cache)
 **NEVER** instruct local image builds (`docker build`) or manual `docker compose run` commands. Everything runs ephemerally and securely through the provided `Makefile`, leveraging persistent cache volumes:
-*   For the API, logic tests, contracts, profiling, and stress: `sinfallas/base-python-uv:3.15@sha256:af07117bff4fe45e86f38e474ad16b45c8fd7e20b07952d1ec6d9d8a85b78653` (available tags: `3.11`, `3.12`, `3.13`, `3.14`, `3.15`, and `latest`).
+*   For the API, logic tests, contracts, profiling, and stress: `sinfallas/base-python-uv:3.15@sha256:b7b2fe03853e3e26229d3f61bb0a92ccfae3251b450eb402cd5f9c57e0e530f7` (available tags: `3.11`, `3.12`, `3.13`, `3.14`, `3.15`, and `latest`).
 *   For black-box BDD tests: `sinfallas/karatelabs:2.1.4@sha256:8b224c40e73342ace55800c91f50a5d325342911997ea99dbf8587bbc2d4bf9a`.
 *   For Dynamic Security (DAST): `zaproxy/zap-stable:2.15.0@sha256:8dc78e39fafc3281ac2cf54eab05c3ea02721a1ea58f1c135f981a57f4e218b1`.
 *   For Real Persistence & Schema Validation (Anti-Mock Blindness): `postgres:17-alpine@sha256:d3244e8ce3f165ee3c93d9c4a4b1d0fe48b3a89e2287b717fdcbbde92d405065`.

@@ -115,7 +115,7 @@ Pin exact `@playwright/test`/`playwright` (`"1.65.2"`) matching `mcr.microsoft.c
 .PHONY: build-ui qa-lint qa-unit qa-orphans qa-mutation qa-bdd qa-e2e qa-perf qa-psi qa-all clean-cache clean qa-clean
 
 PROJECT_DIR ?= $(CURDIR)
-PYTHON_QA_IMAGE = sinfallas/base-python-uv:3.15@sha256:af07117bff4fe45e86f38e474ad16b45c8fd7e20b07952d1ec6d9d8a85b78653
+PYTHON_QA_IMAGE = sinfallas/base-python-uv:3.15@sha256:b7b2fe03853e3e26229d3f61bb0a92ccfae3251b450eb402cd5f9c57e0e530f7
 QA_UID ?= $(shell id -u)
 QA_GID ?= $(shell id -g)
 export QA_UID QA_GID

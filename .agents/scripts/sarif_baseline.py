@@ -698,7 +698,16 @@ def evaluate_sarif_baseline(
 
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Day-1 Brownfield SARIF 2.1.0 baseline evaluator and ratchet."
+        description="Day-1 Brownfield SARIF 2.1.0 baseline evaluator (M45).",
+        epilog=(
+            "Examples:\n"
+            "  python3 .agents/scripts/sarif_baseline.py --workspace . --json\n"
+            "  python3 .agents/scripts/sarif_baseline.py --workspace . --prune "
+            "--json\n\n"
+            "Exit codes: 0=PASS, 1=BLOCKED (unbaselined/expired/forbidden), "
+            "2=CLI error, 20=SKIPPED."
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument("--workspace", default=".", help="Workspace root directory.")
     parser.add_argument(

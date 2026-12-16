@@ -2,7 +2,7 @@
 # Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)
 # Makefile canónico para desarrollo local, automatización y gobernanza Level-11X
 
-.PHONY: help clean qa-clean audit sbom compact-context lint-workflows lint-docs sync-governance version-check validate-calm test-calm-real shellcheck shfmt test test-mcp test-example test-karate test-py test-bats diff-cov pr-verdict test-meta-qa test-ai-offline test-frontend-blueprints test-backend-blueprints test-mobile-blueprints test-compose-real test-impact-explorer-e2e test-real-scanners audit-llm audit-psi qa-psi qa-k6 lint build certify publish-mcp publish-mcp-dry publish-mcp-registry publish-mcp-registry-dry
+.PHONY: help clean qa-clean audit qa-sast sbom compact-context lint-workflows lint-docs sync-governance version-check validate-calm test-calm-real shellcheck shfmt test test-mcp test-example test-karate test-py test-bats diff-cov pr-verdict test-meta-qa test-ai-offline test-frontend-blueprints test-backend-blueprints test-mobile-blueprints test-compose-real test-impact-explorer-e2e test-real-scanners audit-llm audit-psi qa-psi qa-k6 lint build certify publish-mcp publish-mcp-dry publish-mcp-registry publish-mcp-registry-dry
 
 QA_OFFLINE ?= 0
 DOCKER_NET_FLAG := $(if $(filter 1,$(QA_OFFLINE)),--network none,)
@@ -12,7 +12,7 @@ PW_IMG := mcr.microsoft.com/playwright:v1.65.2-noble@sha256:d25b33f3d4d72b7cdc14
 DIRECTIVE_11X_COMPLEXITY_MSG := [DIRECTIVE-11X] Complexity/Signature limit exceeded. Do NOT split into pass-through micro-helpers (>4 params). Read '.agents/skills/tactical-patterns-11x/SKILL.md' (or 'blueprint://skills/tactical-patterns-11x') and apply Table-Driven Dispatch, Parameter Object/DTO, Guard Clauses, or Functional Pipeline.
 COMPLEXITY_FAILURE_REGEX := C901|PLR0911|PLR0913|max-params|max-depth|sonarjs/cognitive-complexity|complexity.*[0-9]+|Radon
 
-PY_IMG := sinfallas/base-python-uv:3.15@sha256:af07117bff4fe45e86f38e474ad16b45c8fd7e20b07952d1ec6d9d8a85b78653
+PY_IMG := sinfallas/base-python-uv:3.15@sha256:b7b2fe03853e3e26229d3f61bb0a92ccfae3251b450eb402cd5f9c57e0e530f7
 NODE_IMG := sinfallas/base-node-ionic:26@sha256:3349056a95914ff0d8ea2373ef21f9519d2350c5fbf14cbc99b5b87b1904ccf9
 MOBILE_IMG := sinfallas/base-mobile-appium:26@sha256:f1ec0210c73ce52feac9c9f86efdcf24f1ff148ebdd5e0dd9e7867ad87469adc
 BASH_IMG ?= sinfallas/base-bash-qa:latest
@@ -25,6 +25,7 @@ help:
 	@echo "  make clean           - Limpia artefactos temporales, cachés de Docker y residuos root (./scripts/limpieza.sh)"
 	@echo "  make qa-clean        - Alias canónico de make clean"
 	@echo "  make audit           - Ejecuta escaneo preventivo de seguridad IaC y dependencias (Trivy en Docker)"
+	@echo "  make qa-sast         - Ejecuta SAST semántico multi-lenguaje offline con OpenGrep (./scripts/auditar-sast.sh)"
 	@echo "  make sbom            - Emite SBOM CycloneDX JSON + SHA-256/HMAC (./scripts/generar-sbom-cyclonedx.sh)"
 	@echo "  make compact-context - Ejecuta compactación Zero-LLM en 2 niveles (.agents/scripts/compact_context_11x.py)"
 	@echo "  make lint-workflows  - Valida sintaxis YAML sin claves duplicadas, permissions, timeouts y secretos en workflows"
@@ -70,6 +71,9 @@ qa-clean: clean
 
 audit:
 	@./scripts/auditar-infra.sh
+
+qa-sast:
+	@./scripts/auditar-sast.sh --workspace .
 
 sbom:
 	@./scripts/generar-sbom-cyclonedx.sh $(if $(OUTPUT),"$(OUTPUT)",)

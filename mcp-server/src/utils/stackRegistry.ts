@@ -31,7 +31,7 @@ export type CoverageReportFormat = 'cobertura' | 'lcov' | 'jacoco' | 'go-coverpr
 
 export const PINNED_BASE_IMAGES = {
   pythonUv:
-    'sinfallas/base-python-uv:3.15@sha256:af07117bff4fe45e86f38e474ad16b45c8fd7e20b07952d1ec6d9d8a85b78653',
+    'sinfallas/base-python-uv:3.15@sha256:b7b2fe03853e3e26229d3f61bb0a92ccfae3251b450eb402cd5f9c57e0e530f7',
   pythonPoetry:
     'sinfallas/base-python-poetry:3.15@sha256:322b2cfad64ac8ce3f71cd8287f83f8fdc5f531b9bc7d2593e7e7a62181dd504',
   nodeIonic:

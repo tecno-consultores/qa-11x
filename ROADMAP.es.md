@@ -10,13 +10,13 @@
 > **POLÍTICA DE HOJA DE RUTA VIVA (Patrón A):**
 > 1. Este archivo registra **únicamente hitos activos (`🚧 En Progreso`) y planificados (`⏳ Pendiente`)** para que agentes IA y mantenedores vean siempre las prioridades vigentes sin ruido histórico de tokens.
 > 2. Al alcanzar el `100%` en un hito, resume los entregables orientados al usuario bajo `## [Unreleased]` en [CHANGELOG.es.md](CHANGELOG.es.md) (y su par canónico `CHANGELOG.md`), y gradúalo fuera de `ROADMAP.{md,es.md}` mediante `.agents/scripts/verify_roadmap_consistency.py --graduate <N> --apply`.
-> 3. **Historial Entregado (`Hitos 1–46`, `v1.0.0–v3.22.0` + `Unreleased`):** Preservado permanentemente en [CHANGELOG.es.md](CHANGELOG.es.md), [docs/specs/README.es.md](docs/specs/README.es.md) y `git log -p ROADMAP.es.md`.
+> 3. **Historial Entregado (`Hitos 1–49`, `v1.0.0–v3.22.0` + `Unreleased`):** Preservado permanentemente en [CHANGELOG.es.md](CHANGELOG.es.md), [docs/specs/README.es.md](docs/specs/README.es.md) y `git log -p ROADMAP.es.md`.
 
 ---
 
 ## 📊 Hitos Activos y Planificados
 
-> _No hay hitos activos ni planificados en cola actualmente (`Hitos 1–46` entregados; consulta [CHANGELOG.es.md](CHANGELOG.es.md) y [`tecno-consultores/qa-11x-ecosystem`](https://github.com/tecno-consultores/qa-11x-ecosystem) para el estado de las olas del ecosistema)._
+> _No hay hitos activos ni planificados en cola actualmente (`Hitos 1–49` entregados; consulta [CHANGELOG.es.md](CHANGELOG.es.md) y [`tecno-consultores/qa-11x-ecosystem`](https://github.com/tecno-consultores/qa-11x-ecosystem) para el estado de las olas del ecosistema)._
 
 ---
 
@@ -35,8 +35,8 @@
 - **Contratos Propiedad del Núcleo Congelados para Satélites:**
   - `.qa-11x.json` (`schemaVersion: 3`, aditivo; enum `governanceDocs` `enabled|declined|legacy_preserved`) → los `8` repositorios hermanos.
   - `manifest.json` (`schema_version: "1.0.0"`, SHA-256 + `mcp_tools_catalog_sha256`, auto-rastreando `.agents/schemas/*.schema.json`) → `qa-11x-website`, `qa-11x-lab`, `qa-11x-fleet-sync`, `qa-11x-ci-adapters`.
-  - `pr_verdict_attestation.json` (`schema_version: 1` int, JSON canónico + HMAC-SHA256, `manifest_sha256: string | null`, raíz inmutable `I1`) + artefacto dedicado `.agents/.cache/mutation_summary.json` (`schema_version: "1.0"`, `mutation-summary.v1.schema.json`) → `qa-11x-hub`, `qa-11x-compliance-bundle`, `qa-11x-ui`, `qa-11x-ci-adapters`.
-  - `*.sarif` bajo `.agents/{artifacts,.cache/sarif}` (`"2.1.0"`, cero snippets de código fuente, redacción `SEC-06`, precedencia de 4 niveles, `partialFingerprints`, ignorando `status: "rejected"`) + `.agents/sarif-baseline.json` (`schema_version: "1.0"`, TTL `<= 90d`, ratchet automático, prohibición fail-closed de `CRITICAL`/secretos) → `qa-11x-ci-adapters`, `qa-11x-compliance-bundle`, `qa-11x-hub`, `qa-11x-ui`.
+  - `pr_verdict_attestation.json` (`schema_version: 1` int, JSON canónico + HMAC-SHA256, `manifest_sha256: string | null`, raíz inmutable `I1` + sidecar separado opcional `.cosign.bundle` vía `.agents/scripts/cosign_sidecar.py`) + artefacto dedicado `.agents/.cache/mutation_summary.json` (`schema_version: "1.0"`, `mutation-summary.v1.schema.json`) → `qa-11x-hub`, `qa-11x-compliance-bundle`, `qa-11x-ui`, `qa-11x-ci-adapters`.
+  - `*.sarif` bajo `.agents/{artifacts,.cache/sarif}` (`"2.1.0"`, cero snippets de código fuente vía `_sarif_sanitizer.py`, redacción `SEC-06`, precedencia de 4 niveles, `partialFingerprints`, ignorando `status: "rejected"`, incl. `squawk-migrations.sarif` de Gate 7 y `opengrep.sarif` de `scripts/auditar-sast.sh`) + `.agents/sarif-baseline.json` (`schema_version: "1.0"`, TTL `<= 90d`, ratchet automático, prohibición fail-closed de `CRITICAL`/secretos) → `qa-11x-ci-adapters`, `qa-11x-compliance-bundle`, `qa-11x-hub`, `qa-11x-ui`.
   - `diagnose-session` (`schema_version: "1.0.0"`, `.agents/.cache/forensics/case.json` `{schema_version, redact, report}` y `--json`) → `qa-11x-ui`.
   - `session_checkpoint.json` (`"1.0"`), `certify_state.json` (`2`), `graphify-out/graph.json`, `docs/specs/features/*.spec.md`, `architecture/*.calm.json` y `sbom.cyclonedx.json` → `qa-11x-ui`, `qa-11x-compliance-bundle`, `qa-11x-ci-adapters`.
 - **Garantías de No-Regresión:** Cero cambios rupturistas en tipos existentes de `schema_version` (`1` vs `"1.0"` vs `3`); cero deriva de permisos ejecutables (`QA-GIT-MODE-01`); cero automatización de `git push`, publicación o despliegue en CI (`QA-GIT-GATE-01`); `audit_security_stig_owasp` y `certify_11x_gate` permanecen 100% deterministas offline.

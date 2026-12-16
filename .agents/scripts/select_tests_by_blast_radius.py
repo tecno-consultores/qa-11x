@@ -886,7 +886,17 @@ def _resolve_current_branch(workspace: Path, explicit_branch: str | None) -> str
 
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Selector determinista de suites por radio de impacto AST."
+        description="Selector determinista de suites por radio de impacto AST.",
+        epilog=(
+            "Examples:\n"
+            "  python3 .agents/scripts/select_tests_by_blast_radius.py "
+            "--base-ref main --json\n"
+            "  python3 .agents/scripts/select_tests_by_blast_radius.py "
+            "--emit-mutation-targets --base-ref main "
+            "--write-summary .agents/.cache/mutation_summary.json --json\n\n"
+            "Exit codes: 0=PASS, 2=CLI/path error."
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument(
         "--event",

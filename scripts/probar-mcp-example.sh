@@ -50,7 +50,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="${QA11X_REPO_ROOT:-$(cd "${SCRIPT_DIR}/.." && pwd)}"
 CURRENT_UID="$(id -u)"
 CURRENT_GID="$(id -g)"
-PY_QA_IMAGE="${QA_PYTHON_IMAGE:-${QA_PY_IMAGE:-sinfallas/base-python-uv:3.15@sha256:af07117bff4fe45e86f38e474ad16b45c8fd7e20b07952d1ec6d9d8a85b78653}}"
+PY_QA_IMAGE="${QA_PYTHON_IMAGE:-${QA_PY_IMAGE:-sinfallas/base-python-uv:3.15@sha256:b7b2fe03853e3e26229d3f61bb0a92ccfae3251b450eb402cd5f9c57e0e530f7}}"
 
 run_example_backend_python_qa() {
   local example_root="$1"

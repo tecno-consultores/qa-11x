@@ -20,18 +20,21 @@ import {
 } from './coverageHarvest.js';
 import { acquireDockerSlotLock, runPreFlightDockerGuards } from './dockerGuardrails.js';
 
-export type ExternalSarifScanner = 'semgrep' | 'trivy' | 'codeql';
+export type ExternalSarifScanner = 'semgrep' | 'opengrep' | 'trivy' | 'codeql';
 
 export const PINNED_TRIVY_SARIF_IMAGE =
   'aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb';
 export const PINNED_SEMGREP_SARIF_IMAGE =
   'semgrep/semgrep:1.119.0@sha256:f552de9f1ad268552aaea0487a9c1694eb08071b01ff3e51fbdb02420ce828a6';
+export const PINNED_OPENGREP_SARIF_IMAGE =
+  'sinfallas/base-sast-opengrep:2.2.0@sha256:25f086e76bad41686d427da3420f4ca557b48133652f8eb22ba49fa0b1e1f7a4';
 export const PINNED_CODEQL_SARIF_IMAGE =
   'mcr.microsoft.com/cstsectools/codeql-container@sha256:0fd52101e30652e0998be85f6e09ac59534c6f40cebb670acd77b78869c45bc2';
 
 const DEFAULT_TIMEOUT_SECONDS = 300;
 const DEFAULT_CODEQL_DB_REL = '.agents/.cache/codeql-db';
 const STATUS_BLOCKED = 'BLOCKED' as const;
+const CONTAINER_WORKSPACE = '/workspace';
 
 export interface RunExternalSarifScannerOptions {
   readonly scanner: ExternalSarifScanner;
@@ -80,7 +83,7 @@ function validateSafeDockerImageRef(rawImage: string): string {
   return trimmed;
 }
 
-const ALLOWED_SARIF_SCANNERS = new Set<string>(['semgrep', 'trivy', 'codeql']);
+const ALLOWED_SARIF_SCANNERS = new Set<string>(['semgrep', 'opengrep', 'trivy', 'codeql']);
 
 function isAllowedSarifScanner(scanner: unknown): scanner is ExternalSarifScanner {
   return typeof scanner === 'string' && ALLOWED_SARIF_SCANNERS.has(scanner);
@@ -90,6 +93,7 @@ function resolveScannerImage(scanner: ExternalSarifScanner, explicit?: string): 
   const envMap: Record<ExternalSarifScanner, string> = {
     trivy: process.env.QA11X_TRIVY_IMAGE || PINNED_TRIVY_SARIF_IMAGE,
     semgrep: process.env.QA11X_SEMGREP_IMAGE || PINNED_SEMGREP_SARIF_IMAGE,
+    opengrep: process.env.QA11X_OPENGREP_IMAGE || PINNED_OPENGREP_SARIF_IMAGE,
     codeql: process.env.QA11X_CODEQL_IMAGE || PINNED_CODEQL_SARIF_IMAGE,
   };
   const candidate = explicit && explicit.trim().length > 0 ? explicit : envMap[scanner];
@@ -141,11 +145,11 @@ function buildBaseDockerArgs(resolvedRoot: string, sarifDir: string): string[] {
     '-e',
     'HOME=/tmp',
     '-v',
-    `${resolvedRoot}:/workspace:ro`,
+    `${resolvedRoot}:${CONTAINER_WORKSPACE}:ro`,
     '-v',
     `${sarifDir}:/sarif-out:rw`,
     '-w',
-    '/workspace',
+    CONTAINER_WORKSPACE,
   ];
 }
 
@@ -192,7 +196,7 @@ function buildSemgrepScannerArgs(
     '--sarif',
     '--sarif-output=/sarif-out/semgrep.sarif',
     '--metrics=off',
-    '/workspace'
+    CONTAINER_WORKSPACE
   );
   return { ok: true, args };
 }
@@ -257,6 +261,39 @@ function buildCodeqlScannerArgs(
   return { ok: true, args };
 }
 
+function buildOpengrepScannerArgs(
+  args: string[],
+  image: string,
+  resolvedRoot: string,
+  options: RunExternalSarifScannerOptions
+): BuiltScannerArgs {
+  let configTarget = '/opt/opengrep-rules';
+  if (options.rulesRelDir) {
+    const safeRules = resolveSafeCacheTarget(resolvedRoot, options.rulesRelDir);
+    if (!fs.existsSync(safeRules)) {
+      return {
+        ok: false,
+        args: [],
+        blockedReason: `[SARIF:opengrep] Directorio de reglas '${options.rulesRelDir}' no existe.`,
+      };
+    }
+    args.push('-v', `${safeRules}:/rules:ro`);
+    configTarget = '/rules';
+  }
+  args.push(
+    image,
+    'opengrep',
+    'scan',
+    '--config',
+    configTarget,
+    '--sarif',
+    '--sarif-output=/sarif-out/opengrep.sarif',
+    '--quiet',
+    CONTAINER_WORKSPACE
+  );
+  return { ok: true, args };
+}
+
 function buildScannerDockerArgs(
   resolvedRoot: string,
   sarifDir: string,
@@ -267,6 +304,9 @@ function buildScannerDockerArgs(
 
   if (options.scanner === 'semgrep') {
     return buildSemgrepScannerArgs(args, image, resolvedRoot, options);
+  }
+  if (options.scanner === 'opengrep') {
+    return buildOpengrepScannerArgs(args, image, resolvedRoot, options);
   }
   if (options.scanner === 'trivy') {
     return buildTrivyScannerArgs(args, image, resolvedRoot, options);

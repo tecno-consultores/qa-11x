@@ -37,7 +37,7 @@ docker run --rm --restart=no --network none --cap-drop=ALL --security-opt=no-new
   -u "$(id -u):$(id -g)" \
   -e HOME=/tmp -e COVERAGE_FILE=/tmp/.coverage -e UV_CACHE_DIR=/tmp/uv-cache \
   -v "$(pwd):/app:ro" -w /app \
-  sinfallas/base-python-uv:3.15@sha256:af07117bff4fe45e86f38e474ad16b45c8fd7e20b07952d1ec6d9d8a85b78653 \
+  sinfallas/base-python-uv:3.15@sha256:b7b2fe03853e3e26229d3f61bb0a92ccfae3251b450eb402cd5f9c57e0e530f7 \
   python3 vibe-rescue/audit_vibe_prototype.py --target /app --json
 
 # Generate remediation bundle in a subdirectory without overwriting existing code
@@ -45,7 +45,7 @@ docker run --rm --restart=no --network none --cap-drop=ALL --security-opt=no-new
   -u "$(id -u):$(id -g)" \
   -e HOME=/tmp -e COVERAGE_FILE=/tmp/.coverage -e UV_CACHE_DIR=/tmp/uv-cache \
   -v "$(pwd):/app" -w /app \
-  sinfallas/base-python-uv:3.15@sha256:af07117bff4fe45e86f38e474ad16b45c8fd7e20b07952d1ec6d9d8a85b78653 \
+  sinfallas/base-python-uv:3.15@sha256:b7b2fe03853e3e26229d3f61bb0a92ccfae3251b450eb402cd5f9c57e0e530f7 \
   python3 vibe-rescue/audit_vibe_prototype.py \
     --target /app --no-dry-run --emit-remediation qa11x-rescue --enforce
 ```

@@ -144,8 +144,8 @@
       "name": "qa-11x-architect",
       "path": ".agents/skills/qa-11x-architect/SKILL.md",
       "upstream_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/.agents/skills/qa-11x-architect/SKILL.md",
-      "size_bytes": 11505,
-      "sha256": "6b10cb6dd6be4d3a332af9ea11acf40f297886f6939f40baa2c8f6fd6678b880",
+      "size_bytes": 11593,
+      "sha256": "96db880807d144338928768a8fe5e691c491648a66e8d8c02cb712e91fdb52c2",
       "description": "Master QA 11X & DevSecOps orchestrator (@sinfallas/mcp-qa-11x). Use whenever initializing or auditing QA in a repository, merging .example blueprints, writing or updating unit/BDD/mutation/E2E tests, enforcing STIG/OWASP controls, running ephemeral Docker QA, or certifying tasks before local commit."
     },
     {
