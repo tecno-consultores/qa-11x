@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+## [3.22.0] - 2026-12-15
+
 ### Added
 * **Milestone 44 — Opt-In Offline Fleet Lock Verification (`qa-11x doctor --fleet-lock <path>`, `mcp-server/src/cli/fleetLockCheck.ts`, `mcp-server/src/cli/doctor.ts`, `mcp-server/src/cli/commandCatalog.ts`, `docs/specs/features/m44-fleet-lock-doctor.spec.md`, `mcp-server/tests/fleet-lock-doctor.unit.ts`, `mcp-server/test/mcp_cli_test.feature`, `tests/bats/test_repo_scripts.bats`, `mcp-server/README.{md,es.md}`, `TESTING.{md,es.md}`, `ROADMAP.{md,es.md}`):**
   * Added opt-in `--fleet-lock <path>` flag to existing CLI subcommand `qa-11x doctor` (`0` new MCP tools -> `20/20` locked in `mcp_tools_catalog_sha256`, `0` new CLI subcommands -> `14/14` locked) validating pinned `@sha256:` image digests across workspace infrastructure files (`docker-compose*.yml`, `Makefile`, `Dockerfile*`, `.agents/docker-compose.qa.yml`) strictly offline against `qa-11x-fleet-sync` `dist/fleet.lock.json` (`schema_version: "1.0"`).

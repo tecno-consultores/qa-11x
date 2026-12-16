@@ -8,6 +8,11 @@ Todos los cambios notables en el paquete npm y servidor MCP `@sinfallas/mcp-qa-1
 
 ## [Unreleased]
 
+## [3.22.0] - 2026-12-15
+
+### Añadido
+- **Hito 44 — Verificación Offline Opt-In de Fleet Lock (`qa-11x doctor --fleet-lock <path>`, `src/cli/fleetLockCheck.ts`, `src/cli/doctor.ts`, `src/cli/commandCatalog.ts`):** Añadido el flag opt-in `--fleet-lock <path>` en `qa-11x doctor` (preservando `20/20` tools MCP canónicas y `14/14` subcomandos CLI) para validar digests Docker `@sha256:` fijados en la infraestructura del proyecto estrictamente offline contra `dist/fleet.lock.json` (`schema_version: "1.0"`) de `qa-11x-fleet-sync`, con rechazo fail-closed `O_NOFOLLOW`, contención `[SEC-PATH-01]`, rechazo de claves JSON duplicadas y diagnósticos EN/ES + `--json`.
+
 ## [3.21.0] - 2026-12-14
 
 ### Añadido

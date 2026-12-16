@@ -16,27 +16,28 @@ Because this repository acts as the corporate architectural blueprint and knowle
 
 | Version | Support Status | Infrastructure Requirements |
 | :--- | :--- | :--- |
-| **`3.21.x` (`main` / Active)** | ✅ Active Support | Docker 26+, PostgreSQL 17, Multi-Threaded KeyDB |
-| **`3.20.x`** | ⚠️ Security Fixes Only | Superseded by `3.21.x` (`upgrade recommended`) |
-| **`3.19.x`** | ⚠️ Security Fixes Only | Superseded by `3.21.x` (`upgrade recommended`) |
-| **`3.18.x`** | ⚠️ Security Fixes Only | Superseded by `3.21.x` (`upgrade recommended`) |
-| **`3.17.x`** | ⚠️ Security Fixes Only | Superseded by `3.21.x` (`upgrade recommended`) |
-| **`3.16.x`** | ⚠️ Security Fixes Only | Superseded by `3.21.x` (`upgrade recommended`) |
-| **`3.15.x`** | ⚠️ Security Fixes Only | Superseded by `3.21.x` (`upgrade recommended`) |
-| **`3.14.x`** | ⚠️ Security Fixes Only | Superseded by `3.21.x` (`upgrade recommended`) |
-| **`3.13.x`** | ⚠️ Security Fixes Only | Superseded by `3.21.x` (`upgrade recommended`) |
-| **`3.12.x`** | ⚠️ Security Fixes Only | Superseded by `3.21.x` (`upgrade recommended`) |
-| **`3.11.x`** | ⚠️ Security Fixes Only | Superseded by `3.21.x` (`upgrade recommended`) |
-| **`3.10.x`** | ⚠️ Security Fixes Only | Superseded by `3.21.x` (`upgrade recommended`) |
-| **`3.9.x`** | ⚠️ Security Fixes Only | Superseded by `3.21.x` (`upgrade recommended`) |
-| **`3.8.x`** | ⚠️ Security Fixes Only | Superseded by `3.21.x` (`upgrade recommended`) |
-| **`3.7.x`** | ⚠️ Security Fixes Only | Superseded by `3.21.x` (`upgrade recommended`) |
-| **`3.6.x`** | ⚠️ Security Fixes Only | Superseded by `3.21.x` (`upgrade recommended`) |
-| **`3.5.x`** | ⚠️ Security Fixes Only | Superseded by `3.21.x` (`upgrade recommended`) |
-| **`3.3.x`** | ⚠️ Security Fixes Only | Superseded by `3.21.x` (`upgrade recommended`) |
-| **`3.2.x`** | ⚠️ Security Fixes Only | Superseded by `3.21.x` (`upgrade recommended`) |
-| **`3.1.x`** | ⚠️ Security Fixes Only | Superseded by `3.21.x` (`upgrade recommended`) |
-| **`3.0.x`** | ⚠️ Security Fixes Only | Superseded by `3.21.x` (`upgrade recommended`) |
+| **`3.22.x` (`main` / Active)** | ✅ Active Support | Docker 26+, PostgreSQL 17, Multi-Threaded KeyDB |
+| **`3.21.x`** | ⚠️ Security Fixes Only | Superseded by `3.22.x` (`upgrade recommended`) |
+| **`3.20.x`** | ⚠️ Security Fixes Only | Superseded by `3.22.x` (`upgrade recommended`) |
+| **`3.19.x`** | ⚠️ Security Fixes Only | Superseded by `3.22.x` (`upgrade recommended`) |
+| **`3.18.x`** | ⚠️ Security Fixes Only | Superseded by `3.22.x` (`upgrade recommended`) |
+| **`3.17.x`** | ⚠️ Security Fixes Only | Superseded by `3.22.x` (`upgrade recommended`) |
+| **`3.16.x`** | ⚠️ Security Fixes Only | Superseded by `3.22.x` (`upgrade recommended`) |
+| **`3.15.x`** | ⚠️ Security Fixes Only | Superseded by `3.22.x` (`upgrade recommended`) |
+| **`3.14.x`** | ⚠️ Security Fixes Only | Superseded by `3.22.x` (`upgrade recommended`) |
+| **`3.13.x`** | ⚠️ Security Fixes Only | Superseded by `3.22.x` (`upgrade recommended`) |
+| **`3.12.x`** | ⚠️ Security Fixes Only | Superseded by `3.22.x` (`upgrade recommended`) |
+| **`3.11.x`** | ⚠️ Security Fixes Only | Superseded by `3.22.x` (`upgrade recommended`) |
+| **`3.10.x`** | ⚠️ Security Fixes Only | Superseded by `3.22.x` (`upgrade recommended`) |
+| **`3.9.x`** | ⚠️ Security Fixes Only | Superseded by `3.22.x` (`upgrade recommended`) |
+| **`3.8.x`** | ⚠️ Security Fixes Only | Superseded by `3.22.x` (`upgrade recommended`) |
+| **`3.7.x`** | ⚠️ Security Fixes Only | Superseded by `3.22.x` (`upgrade recommended`) |
+| **`3.6.x`** | ⚠️ Security Fixes Only | Superseded by `3.22.x` (`upgrade recommended`) |
+| **`3.5.x`** | ⚠️ Security Fixes Only | Superseded by `3.22.x` (`upgrade recommended`) |
+| **`3.3.x`** | ⚠️ Security Fixes Only | Superseded by `3.22.x` (`upgrade recommended`) |
+| **`3.2.x`** | ⚠️ Security Fixes Only | Superseded by `3.22.x` (`upgrade recommended`) |
+| **`3.1.x`** | ⚠️ Security Fixes Only | Superseded by `3.22.x` (`upgrade recommended`) |
+| **`3.0.x`** | ⚠️ Security Fixes Only | Superseded by `3.22.x` (`upgrade recommended`) |
 | **`<= 2.x`** | ❌ Unsupported | Discontinued versions |
 
 ---
