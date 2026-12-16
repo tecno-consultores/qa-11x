@@ -85,7 +85,7 @@ OUTPUT_KEYS: tuple[str, ...] = (
 )
 MUTATION_MIN_MSI_PCT = 80
 MUTATION_SUMMARY_SCHEMA_VERSION = "1.0"
-DEFAULT_MUTATION_SUMMARY_REL = ".agents/artifacts/mutation_summary.json"
+DEFAULT_MUTATION_SUMMARY_REL = ".agents/.cache/mutation_summary.json"
 VALID_MUTATION_STATUSES: frozenset[str] = frozenset(
     {"PASSED", "FAILED", "SKIPPED", "PLANNED"}
 )

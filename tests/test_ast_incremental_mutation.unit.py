@@ -239,7 +239,7 @@ def test_req_004_and_req_006_dedicated_mutation_summary_and_zero_attestation_mut
             "--branch",
             "feat/calc",
             "--write-summary",
-            ".agents/artifacts/mutation_summary.json",
+            ".agents/.cache/mutation_summary.json",
             "--msi-pct",
             "88.456",
             "--mutator",
@@ -250,7 +250,8 @@ def test_req_004_and_req_006_dedicated_mutation_summary_and_zero_attestation_mut
         ]
     )
     assert rc_write == 0
-    mut_file = repo / ".agents" / "artifacts" / "mutation_summary.json"
+    mut_file = repo / ".agents" / ".cache" / "mutation_summary.json"
+    assert not (repo / ".agents" / "artifacts" / "mutation_summary.json").exists()
     summary_doc = json.loads(mut_file.read_text(encoding="utf-8"))
     assert summary_doc["schema_version"] == "1.0"
     assert summary_doc["mutation_mode"] == "incremental"
@@ -291,7 +292,7 @@ def test_req_004_and_req_006_dedicated_mutation_summary_and_zero_attestation_mut
             "--branch",
             "feat/docs",
             "--write-summary",
-            ".agents/artifacts/mutation_summary.json",
+            ".agents/.cache/mutation_summary.json",
             "--json",
         ]
     )

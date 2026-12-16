@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://qa-11x.tecnoconsultores.net/schemas/mutation-summary.v1.schema.json",
   "title": "QA-11X AST-Scoped Mutation Summary (v1.0)",
-  "description": "Dedicated artifact schema for .agents/artifacts/mutation_summary.json emitted by select_tests_by_blast_radius.py --emit-mutation-targets --write-summary (M46). Preserves pr_verdict_attestation.json v1 root immutability (I1).",
+  "description": "Dedicated artifact schema for .agents/.cache/mutation_summary.json emitted by select_tests_by_blast_radius.py --emit-mutation-targets --write-summary (M46). Preserves pr_verdict_attestation.json v1 root immutability (I1) and qa-11x-ui forensics isolation (I8).",
   "type": "object",
   "additionalProperties": false,
   "required": [
