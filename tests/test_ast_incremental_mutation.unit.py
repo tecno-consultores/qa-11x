@@ -197,21 +197,67 @@ def _init_temp_git_repo(repo: Path) -> None:
     )
 
 
-def test_req_004_and_req_006_conditional_mutation_attestation_and_fail_closed(
-    tmp_path: Path,
+def test_req_004_and_req_006_dedicated_mutation_summary_and_zero_attestation_mutation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """REQ-004 & REQ-006: omits mutation fields when absent; emits when valid."""
+    """REQ-004 & REQ-006 (I1): mutation_summary.json v1.0; attestation root intact."""
     repo = tmp_path / "repo"
     _init_temp_git_repo(repo)
 
-    schema_file = (
-        REPO_ROOT / ".agents" / "schemas" / "pr-verdict-attestation.v1.schema.json"
+    verdict_schema = json.loads(
+        (
+            REPO_ROOT / ".agents" / "schemas" / "pr-verdict-attestation.v1.schema.json"
+        ).read_text(encoding="utf-8")
     )
-    schema = json.loads(schema_file.read_text(encoding="utf-8"))
-    assert "mutation_msi_pct" in schema["properties"]
-    assert "mutation_mode" in schema["properties"]
-    assert "mutation_msi_pct" not in schema["required"]
-    assert "mutation_mode" not in schema["required"]
+    assert "mutation_msi_pct" not in verdict_schema["properties"]
+    assert "mutation_mode" not in verdict_schema["properties"]
+
+    mut_schema = json.loads(
+        (
+            REPO_ROOT / ".agents" / "schemas" / "mutation-summary.v1.schema.json"
+        ).read_text(encoding="utf-8")
+    )
+    assert mut_schema["additionalProperties"] is False
+    assert mut_schema["properties"]["schema_version"]["const"] == "1.0"
+
+    graph_path = _write_graph(
+        repo,
+        nodes=[
+            {"id": "calc", "source_file": "src/calc.py"},
+            {"id": "svc", "source_file": "src/svc.py"},
+        ],
+        links=[{"source": "svc", "target": "calc", "relation": "calls"}],
+    )
+    monkeypatch.chdir(repo)
+    rc_write = selector.main(
+        [
+            "--emit-mutation-targets",
+            "--changed-files",
+            "src/calc.py",
+            "--graph",
+            str(graph_path.relative_to(repo)),
+            "--branch",
+            "feat/calc",
+            "--write-summary",
+            ".agents/artifacts/mutation_summary.json",
+            "--msi-pct",
+            "88.456",
+            "--mutator",
+            "mutmut",
+            "--timestamp",
+            "2026-12-16T12:00:00Z",
+            "--json",
+        ]
+    )
+    assert rc_write == 0
+    mut_file = repo / ".agents" / "artifacts" / "mutation_summary.json"
+    summary_doc = json.loads(mut_file.read_text(encoding="utf-8"))
+    assert summary_doc["schema_version"] == "1.0"
+    assert summary_doc["mutation_mode"] == "incremental"
+    assert summary_doc["mutation_msi_pct"] == 88.46
+    assert summary_doc["status"] == "PASSED"
+    assert summary_doc["scope_files"] == ["src/calc.py", "src/svc.py"]
+    assert summary_doc["mutator"] == "mutmut"
 
     inputs = gpv.VerdictInputs(
         workspace=repo,
@@ -228,27 +274,134 @@ def test_req_004_and_req_006_conditional_mutation_attestation_and_fail_closed(
     out_md = ".agents/artifacts/PR_VERDICT.md"
     out_json = ".agents/artifacts/pr_verdict_attestation.json"
 
-    _, att_absent, _ = gpv.generate_pr_verdict(inputs, out_md, out_json)
-    assert "mutation_msi_pct" not in att_absent
-    assert "mutation_mode" not in att_absent
-
-    mut_file = repo / ".agents" / ".cache" / "mutation-summary.json"
-    mut_file.parent.mkdir(parents=True, exist_ok=True)
-    mut_file.write_text(
-        json.dumps({"mutation_msi_pct": 88.456, "mutation_mode": "incremental"}),
-        encoding="utf-8",
-    )
     _, att_present, md_present = gpv.generate_pr_verdict(inputs, out_md, out_json)
-    assert att_present["mutation_msi_pct"] == 88.46
-    assert att_present["mutation_mode"] == "incremental"
+    assert "mutation_msi_pct" not in att_present
+    assert "mutation_mode" not in att_present
     assert "Mutación AST" in md_present
+    assert "`88.46%`" in md_present
+
+    # SKIPPED with null MSI renders N/A cleanly and still never mutates attestation root
+    rc_skip = selector.main(
+        [
+            "--emit-mutation-targets",
+            "--changed-files",
+            "README.md",
+            "--graph",
+            str(graph_path.relative_to(repo)),
+            "--branch",
+            "feat/docs",
+            "--write-summary",
+            ".agents/artifacts/mutation_summary.json",
+            "--json",
+        ]
+    )
+    assert rc_skip == 0
+    skip_doc = json.loads(mut_file.read_text(encoding="utf-8"))
+    assert skip_doc["status"] == "SKIPPED"
+    assert skip_doc["mutation_msi_pct"] is None
+    _, att_skip, md_skip = gpv.generate_pr_verdict(inputs, out_md, out_json)
+    assert "mutation_msi_pct" not in att_skip
+    assert "`SKIPPED`" in md_skip
+    assert "`N/A`" in md_skip
+
+    # PLANNED & FAILED & explicit status & fail-closed validation on builder/writer
+    plan_full = selector.compute_mutation_targets(
+        event="pull_request",
+        changed_files=["src/calc.py"],
+        graph_path=graph_path,
+        branch="main",
+        workspace=repo,
+    )
+    planned = selector.build_mutation_summary(plan_full)
+    assert planned["status"] == "PLANNED"
+    failed = selector.build_mutation_summary(plan_full, msi_pct=65.0)
+    assert failed["status"] == "FAILED"
+    explicit = selector.build_mutation_summary(plan_full, status="SKIPPED")
+    assert explicit["status"] == "SKIPPED"
+    with pytest.raises(ValueError):
+        selector.build_mutation_summary(plan_full, status="INVALID")
+    with pytest.raises(ValueError):
+        selector.build_mutation_summary(plan_full, status="PASSED")
+    with pytest.raises(ValueError):
+        selector.build_mutation_summary(plan_full, msi_pct=150.0)
+    with pytest.raises(ValueError):
+        selector.write_mutation_summary(planned, "   ", repo)
+    with pytest.raises(ValueError):
+        selector.write_mutation_summary(planned, "../escape.json", repo)
+
+    rc_escape = selector.main(
+        [
+            "--emit-mutation-targets",
+            "--changed-files",
+            "src/calc.py",
+            "--graph",
+            str(graph_path.relative_to(repo)),
+            "--branch",
+            "feat/calc",
+            "--write-summary",
+            "../escape.json",
+        ]
+    )
+    assert rc_escape == 2
+
+    # Absent mutation_summary.json omits Markdown row cleanly
+    mut_file.unlink()
+    _, att_absent, md_absent = gpv.generate_pr_verdict(inputs, out_md, out_json)
+    assert "mutation_msi_pct" not in att_absent
+    assert "Mutación AST" not in md_absent
 
     bad_payloads = (
-        '{"mutation_msi_pct": 120.0, "mutation_mode": "full"}',
-        '{"mutation_msi_pct": 85.0, "mutation_mode": "partial"}',
-        '{"mutation_msi_pct": 85.0, "mutation_msi_pct": 85.0, "mutation_mode": "full"}',
+        json.dumps(
+            {
+                "schema_version": "2.0",
+                "mutation_mode": "full",
+                "status": "PASSED",
+                "mutation_msi_pct": 85.0,
+            }
+        ),
+        json.dumps(
+            {
+                "schema_version": "1.0",
+                "mutation_mode": "full",
+                "status": "PASSED",
+                "mutation_msi_pct": 120.0,
+            }
+        ),
+        json.dumps(
+            {
+                "schema_version": "1.0",
+                "mutation_mode": "partial",
+                "status": "PASSED",
+                "mutation_msi_pct": 85.0,
+            }
+        ),
+        json.dumps(
+            {
+                "schema_version": "1.0",
+                "mutation_mode": "full",
+                "status": "UNKNOWN",
+                "mutation_msi_pct": 85.0,
+            }
+        ),
+        json.dumps(
+            {
+                "schema_version": "1.0",
+                "mutation_mode": "full",
+                "status": "PASSED",
+                "mutation_msi_pct": None,
+            }
+        ),
+        '{"schema_version":"1.0","mutation_mode":"full",'
+        '"mutation_mode":"full","status":"PASSED","mutation_msi_pct":85.0}',
         '["not-an-object"]',
-        '{"mutation_msi_pct": true, "mutation_mode": "full"}',
+        json.dumps(
+            {
+                "schema_version": "1.0",
+                "mutation_mode": "full",
+                "status": "PASSED",
+                "mutation_msi_pct": True,
+            }
+        ),
     )
     for bad_raw in bad_payloads:
         mut_file.write_text(bad_raw, encoding="utf-8")

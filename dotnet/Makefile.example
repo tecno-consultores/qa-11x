@@ -72,7 +72,7 @@ qa-mutation:
 		$(RESTORE_CMD); \
 		stryker_extra=(); \
 		if [ "$${QA_MUTATION_MODE:-full}" = "incremental" ] && [ -f .agents/scripts/select_tests_by_blast_radius.py ] && command -v python3 >/dev/null 2>&1; then \
-			plan="$$(python3 .agents/scripts/select_tests_by_blast_radius.py --emit-mutation-targets --base-ref "$${QA_BASE_REF:-main}" --json)"; \
+			plan="$$(python3 .agents/scripts/select_tests_by_blast_radius.py --emit-mutation-targets --base-ref "$${QA_BASE_REF:-main}" --write-summary .agents/artifacts/mutation_summary.json --mutator stryker-net --json)"; \
 			mode="$$(python3 -c "import json,sys; print(json.loads(sys.argv[1])[\"mode\"])" "$$plan")"; \
 			csv="$$(python3 -c "import json,sys; print(\",\".join(json.loads(sys.argv[1]).get(\"files\",[])))" "$$plan")"; \
 			if [ "$$mode" = "incremental" ] && [ -z "$$csv" ]; then echo "⚠️ [SKIPPED] Sin archivos .NET modificados para mutación incremental."; exit 0; fi; \

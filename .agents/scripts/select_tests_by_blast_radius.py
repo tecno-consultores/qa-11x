@@ -8,12 +8,15 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
+import os
 import re
 import subprocess
 import sys
 from collections import deque
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -28,7 +31,11 @@ from _budgets import (  # noqa: E402
     STRUCTURAL_AST_RELATIONS,
     is_manifest_tracked_doc,
 )
-from _common import git_safe_directory_args, reject_duplicate_json_keys  # noqa: E402
+from _common import (  # noqa: E402
+    atomic_write_text,
+    git_safe_directory_args,
+    reject_duplicate_json_keys,
+)
 
 CRITICAL_EXACT: frozenset[str] = frozenset(
     {
@@ -77,6 +84,11 @@ OUTPUT_KEYS: tuple[str, ...] = (
     "estimated_savings_pct",
 )
 MUTATION_MIN_MSI_PCT = 80
+MUTATION_SUMMARY_SCHEMA_VERSION = "1.0"
+DEFAULT_MUTATION_SUMMARY_REL = ".agents/artifacts/mutation_summary.json"
+VALID_MUTATION_STATUSES: frozenset[str] = frozenset(
+    {"PASSED", "FAILED", "SKIPPED", "PLANNED"}
+)
 PROTECTED_MUTATION_BRANCHES: frozenset[str] = frozenset({"main", "master"})
 _PROD_SOURCE_SUFFIXES: frozenset[str] = frozenset(
     {
@@ -772,6 +784,87 @@ def compute_mutation_targets(
     }
 
 
+def _infer_mutation_status(plan: dict[str, Any], msi_pct: float | None) -> str:
+    if msi_pct is not None:
+        return "PASSED" if msi_pct >= int(plan["min_msi_pct"]) else "FAILED"
+    if plan["mode"] == "incremental" and not plan["files"]:
+        return "SKIPPED"
+    return "PLANNED"
+
+
+def _resolve_mutation_status(
+    plan: dict[str, Any], msi_pct: float | None, explicit_status: str | None
+) -> str:
+    if explicit_status is None:
+        return _infer_mutation_status(plan, msi_pct)
+    if explicit_status not in VALID_MUTATION_STATUSES:
+        raise ValueError(f"Estado de mutación inválido: {explicit_status!r}")
+    return explicit_status
+
+
+def _normalize_optional_msi(msi_pct: float | None) -> float | None:
+    if msi_pct is None:
+        return None
+    if isinstance(msi_pct, bool) or not (
+        math.isfinite(msi_pct) and 0.0 <= msi_pct <= 100.0
+    ):
+        raise ValueError(f"mutation_msi_pct fuera de rango [0, 100]: {msi_pct!r}")
+    return round(float(msi_pct), 2)
+
+
+def build_mutation_summary(
+    plan: dict[str, Any],
+    *,
+    msi_pct: float | None = None,
+    status: str | None = None,
+    mutator: str | None = None,
+    timestamp: str | None = None,
+) -> dict[str, Any]:
+    """Construye el artefacto dedicado mutation_summary.json (schema_version 1.0)."""
+    norm_msi = _normalize_optional_msi(msi_pct)
+    resolved_status = _resolve_mutation_status(plan, norm_msi, status)
+    if norm_msi is None and resolved_status in {"PASSED", "FAILED"}:
+        raise ValueError(
+            f"mutation_msi_pct es obligatorio cuando status={resolved_status!r}"
+        )
+    generated = timestamp or datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    payload: dict[str, Any] = {
+        "schema_version": MUTATION_SUMMARY_SCHEMA_VERSION,
+        "generated_at_utc": generated,
+        "mutation_mode": plan["mode"],
+        "mutation_msi_pct": norm_msi,
+        "min_msi_pct": int(plan["min_msi_pct"]),
+        "status": resolved_status,
+        "escalation_reasons": list(plan["escalation_reasons"]),
+        "scope_files": list(plan["files"]),
+        "changed_production_files": list(plan["changed_production_files"]),
+        "direct_caller_files": list(plan["direct_caller_files"]),
+        "direct_callers_count": int(plan["direct_callers_count"]),
+    }
+    if mutator:
+        payload["mutator"] = mutator
+    return payload
+
+
+def write_mutation_summary(
+    summary: dict[str, Any], output_rel: str, workspace: Path
+) -> Path:
+    """Persiste mutation_summary.json bajo SEC-PATH-01 con escritura atómica."""
+    cleaned = output_rel.strip()
+    if not cleaned or "\0" in cleaned:
+        raise ValueError("Ruta de salida mutation_summary.json vacía o inválida.")
+    ws_real = workspace.resolve()
+    raw_obj = Path(cleaned)
+    candidate = raw_obj if raw_obj.is_absolute() else (ws_real / raw_obj)
+    lexical = Path(os.path.normpath(str(candidate)))
+    if not lexical.is_relative_to(ws_real) or _has_symlink_or_escape(ws_real, lexical):
+        raise ValueError(f"Ruta fuera de contención SEC-PATH-01: {output_rel}")
+    atomic_write_text(
+        lexical, json.dumps(summary, ensure_ascii=False, indent=2) + "\n"
+    )
+    return lexical
+
+
 def _resolve_current_branch(workspace: Path, explicit_branch: str | None) -> str:
     if explicit_branch is not None:
         return explicit_branch.strip()
@@ -864,6 +957,33 @@ def _build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Rama Git actual para escalado protegido en --emit-mutation-targets.",
     )
+    parser.add_argument(
+        "--write-summary",
+        default=None,
+        help="Escribe artefacto dedicado mutation_summary.json (schema_version 1.0).",
+    )
+    parser.add_argument(
+        "--msi-pct",
+        type=float,
+        default=None,
+        help="Porcentaje MSI (0..100) opcional al escribir --write-summary.",
+    )
+    parser.add_argument(
+        "--mutation-status",
+        default=None,
+        choices=sorted(VALID_MUTATION_STATUSES),
+        help="Estado explícito opcional para --write-summary.",
+    )
+    parser.add_argument(
+        "--mutator",
+        default=None,
+        help="Nombre opcional del motor de mutación (stryker, mutmut, pitest, etc.).",
+    )
+    parser.add_argument(
+        "--timestamp",
+        default=None,
+        help="Timestamp UTC ISO-8601 determinista para --write-summary.",
+    )
     return parser
 
 
@@ -874,16 +994,39 @@ def _resolve_input_changed_files(args: argparse.Namespace) -> list[str]:
     return changed
 
 
+def _maybe_write_mutation_summary(
+    args: argparse.Namespace, result: dict[str, Any], workspace: Path
+) -> bool:
+    if not args.write_summary:
+        return True
+    try:
+        summary = build_mutation_summary(
+            result,
+            msi_pct=args.msi_pct,
+            status=args.mutation_status,
+            mutator=args.mutator,
+            timestamp=args.timestamp,
+        )
+        write_mutation_summary(summary, args.write_summary, workspace)
+    except (ValueError, OSError) as exc:
+        print(f"❌ [mutation-targets] {exc}", file=sys.stderr)
+        return False
+    return True
+
+
 def _emit_mutation_plan_output(args: argparse.Namespace, changed: list[str]) -> int:
-    branch = _resolve_current_branch(Path.cwd(), args.branch)
+    workspace = Path.cwd()
+    branch = _resolve_current_branch(workspace, args.branch)
     result = compute_mutation_targets(
         event=args.event,
         changed_files=changed,
         graph_path=Path(args.graph),
         branch=branch,
         force_full=bool(args.full),
-        workspace=Path.cwd(),
+        workspace=workspace,
     )
+    if not _maybe_write_mutation_summary(args, result, workspace):
+        return 2
     if args.json:
         print(json.dumps(result, ensure_ascii=False, indent=2))
     else:

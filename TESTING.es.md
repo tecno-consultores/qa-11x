@@ -273,7 +273,7 @@ El script evalúa de forma secuencial e implacable 10 compuertas obligatorias:
   * **Suite:** `tests/test_generar_manifiesto.unit.py` (17 pruebas unitarias).
   * **Ejecución Efímera:** `docker run --rm --network none -u "$(id -u):$(id -g)" -e HOME=/tmp -e COVERAGE_FILE=/tmp/.coverage -v "${PWD}:/app:ro" -w /app sinfallas/base-python-uv:3.15 pytest -q --import-mode=importlib --cov=scripts --cov-report=term-missing tests/test_generar_manifiesto.unit.py`
   * **Cobertura Alcanzada:** **97%** (superando el umbral innegociable del `>= 95%`).
-  * **Aserciones Validadas:** Algoritmo de hashing SHA-256 sobre **312** artefactos rastreados en `manifest.json` (incl. `6` `.agents/schemas/*.schema.json`), categorización de `target_name` y `merge_strategy` para los 15 stacks y `architecture/`, detección estricta de derivas con `--check` y robustez de entrada CLI.
+  * **Aserciones Validadas:** Algoritmo de hashing SHA-256 sobre **313** artefactos rastreados en `manifest.json` (incl. `7` `.agents/schemas/*.schema.json`), categorización de `target_name` y `merge_strategy` para los 15 stacks y `architecture/`, detección estricta de derivas con `--check` y robustez de entrada CLI.
 
 * **Instalador Universal de Skills QA 11X (`scripts/install-skill.sh`):**
   * **Suites de Pruebas:**

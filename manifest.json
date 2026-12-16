@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0.0",
   "blueprint_version": "3.22.0",
-  "generated_at_utc": "2026-12-16T15:50:29Z",
+  "generated_at_utc": "2026-12-16T16:21:10Z",
   "repository": "tecno-consultores/qa-11x",
   "default_branch": "main",
   "raw_base_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main",
@@ -190,8 +190,8 @@
           "path": "dotnet/Makefile.example",
           "target_name": "Makefile",
           "merge_strategy": "surgical_merge",
-          "sha256": "c7b76dbb36d3e7eebba613b1366f5a70956ee0060bd1e5553ba102a044e798ad",
-          "size_bytes": 10910
+          "sha256": "56b94699924880b5c2fb470ee1b313cf2b881ba64fbbada8211d02236c1f1aba",
+          "size_bytes": 10988
         },
         {
           "path": "dotnet/docker-compose.qa.yml",
@@ -262,8 +262,8 @@
           "path": "fastapi/Makefile.example",
           "target_name": "Makefile",
           "merge_strategy": "surgical_merge",
-          "sha256": "043bfb0cb8e40a8851c45ad545082998a5987a80c2a21a6f268af36339305e9e",
-          "size_bytes": 11061
+          "sha256": "9b2f4d649a21ad1995c7aa3926b0fbf7c5f0c9a32f32394accb9366dd59d3597",
+          "size_bytes": 11134
         },
         {
           "path": "fastapi/docker-compose.qa.yml",
@@ -441,8 +441,8 @@
           "path": "go/Makefile.example",
           "target_name": "Makefile",
           "merge_strategy": "surgical_merge",
-          "sha256": "ff487d0b22e6ad3d20ee0244fb922308d5e7e1a1adcf9f7381c06a964e55afec",
-          "size_bytes": 10541
+          "sha256": "fc06f7f685ece7abd5b69d0e21a48e364db226e585c02e82dc70fef53cbeb311",
+          "size_bytes": 10616
         },
         {
           "path": "go/docker-compose.qa.yml",
@@ -506,8 +506,8 @@
           "path": "java/Makefile.example",
           "target_name": "Makefile",
           "merge_strategy": "surgical_merge",
-          "sha256": "6c26b0cd1eebc8ff1883e91c604208f2d7959221b6047424275c26f001d18fbe",
-          "size_bytes": 12708
+          "sha256": "a32d175d84072a8a9bbc3af82d791b4e113c0b0746e8b4304edbf27791c263c3",
+          "size_bytes": 12781
         },
         {
           "path": "java/checkstyle.xml.example",
@@ -699,8 +699,8 @@
           "path": "node-backend/Makefile.example",
           "target_name": "Makefile",
           "merge_strategy": "surgical_merge",
-          "sha256": "e2ece0036e499e4e0366ca3a9620af072c14954e24a56a0dcb29fe7f91c928e3",
-          "size_bytes": 8454
+          "sha256": "86f6b855befc921676f732dcc1e95f8256a5875db1822be224355354ca33a232",
+          "size_bytes": 8528
         },
         {
           "path": "node-backend/artillery.yml.example",
@@ -948,8 +948,8 @@
           "path": "python/Makefile.example",
           "target_name": "Makefile",
           "merge_strategy": "surgical_merge",
-          "sha256": "c57346f8b63a14e5654d93e3d442048a133d9707a5a543508303dfc08433f796",
-          "size_bytes": 6166
+          "sha256": "8f6d135795f5b768b4b794557fbfb200754cbb948569709e71919d4535c2920a",
+          "size_bytes": 6239
         },
         {
           "path": "python/docker-compose.qa.yml",
@@ -1048,8 +1048,8 @@
           "path": "react-frontend/Makefile.example",
           "target_name": "Makefile",
           "merge_strategy": "surgical_merge",
-          "sha256": "b3568cf40839ce76fedf7618dab3b53a3583afb66bff0a1e882f64a9bb41ee35",
-          "size_bytes": 10856
+          "sha256": "cf9dc0b580b342bdc57cbbfa458e64af3517944c458eeb05cdb891438e37c0b5",
+          "size_bytes": 10930
         },
         {
           "path": "react-frontend/docker-compose.qa.yml",
@@ -1197,8 +1197,8 @@
           "path": "rust/Makefile.example",
           "target_name": "Makefile",
           "merge_strategy": "surgical_merge",
-          "sha256": "57ac709f3bbfdd22476cd30bdf1b78e699b1da4eab3076212399c3552ffff87d",
-          "size_bytes": 12215
+          "sha256": "dab510b41cfe061ee1e30aa71fd7e3bbc8e87bade7e37d3351ac144257447e56",
+          "size_bytes": 12295
         },
         {
           "path": "rust/deny.toml.example",
@@ -1362,8 +1362,8 @@
           "path": "vue3/Makefile.example",
           "target_name": "Makefile",
           "merge_strategy": "surgical_merge",
-          "sha256": "563540c50672089817d1e63e36967e07a7c563c7180c845b254084808cb4ce8f",
-          "size_bytes": 11058
+          "sha256": "f390402adc8b4c6f490a71a42b78c15db604425a9f15856d2f7377a4bd467a76",
+          "size_bytes": 11132
         },
         {
           "path": "vue3/docker-compose.qa.yml",
@@ -1652,11 +1652,18 @@
       "size_bytes": 2268
     },
     {
+      "path": ".agents/schemas/mutation-summary.v1.schema.json",
+      "target_name": ".agents/schemas/mutation-summary.v1.schema.json",
+      "merge_strategy": "copy_or_overwrite",
+      "sha256": "c933d62e898dc54c2b0653fbffc02efe4b491aa5e104a35c4acca7beddfbe694",
+      "size_bytes": 2517
+    },
+    {
       "path": ".agents/schemas/pr-verdict-attestation.v1.schema.json",
       "target_name": ".agents/schemas/pr-verdict-attestation.v1.schema.json",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "472dac0c99956e136d29fec8ceb017bee283ea704dd83d1b752e47be872cd748",
-      "size_bytes": 4732
+      "sha256": "361c015784eb81ffb5849a3da012674ffd4c13a484420507dd94fc355c740253",
+      "size_bytes": 4257
     },
     {
       "path": ".agents/schemas/qa-11x-config.v3.schema.json",
@@ -1809,8 +1816,8 @@
       "path": ".agents/scripts/generate_pr_verdict.py",
       "target_name": ".agents/scripts/generate_pr_verdict.py",
       "merge_strategy": "overwrite_executable",
-      "sha256": "d7568531f28fbb9c1f8b0a2d8f55c0df2f8f94e91c368c67f80f94699cffc530",
-      "size_bytes": 36136
+      "sha256": "d048b9e747908484805c92e855973aa22cd61a1e2a48281b848fde203c4e79f6",
+      "size_bytes": 37144
     },
     {
       "path": ".agents/scripts/inspect_blast_radius.py",
@@ -1865,8 +1872,8 @@
       "path": ".agents/scripts/select_tests_by_blast_radius.py",
       "target_name": ".agents/scripts/select_tests_by_blast_radius.py",
       "merge_strategy": "overwrite_executable",
-      "sha256": "f589cd80897431387cff2c2b475f6ec2241f32e21959df0f2b991534425acf13",
-      "size_bytes": 29586
+      "sha256": "b389b2034a01c5600e45c1e981077ac96e5b5c0bc08cac5294162343a9e26c94",
+      "size_bytes": 34652
     },
     {
       "path": ".agents/scripts/sync_governance.py",

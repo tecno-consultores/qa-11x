@@ -2456,11 +2456,14 @@ Feature: Validación BDD Estática de Contratos Fuente del MCP Server y CLI (@si
     * assert selectorPy73.contains('--emit-mutation-targets')
     * assert selectorPy73.contains('MODERATE_BLAST_CALLERS_THRESHOLD')
     * def verdictSchema73 = read(repoRoot + '/.agents/schemas/pr-verdict-attestation.v1.schema.json')
-    * assert verdictSchema73.properties.mutation_msi_pct != null
-    * assert verdictSchema73.properties.mutation_mode != null
+    * match verdictSchema73.properties.mutation_msi_pct == '#notpresent'
+    * match verdictSchema73.properties.mutation_mode == '#notpresent'
+    * def mutationSchema73 = read(repoRoot + '/.agents/schemas/mutation-summary.v1.schema.json')
+    * match mutationSchema73.properties.schema_version.const == '1.0'
+    * match mutationSchema73.additionalProperties == false
     * def verdictPy73 = karate.readAsString(repoRoot + '/.agents/scripts/generate_pr_verdict.py')
     * assert verdictPy73.contains('MUTATION_SUMMARY_REL')
-    * assert verdictPy73.contains('mutation_msi_pct')
+    * assert verdictPy73.contains('.agents/artifacts/mutation_summary.json')
     * def spec73 = karate.readAsString(repoRoot + '/docs/specs/features/m46-ast-incremental-mutation.spec.md')
     * assert spec73.contains('REQ-001')
     * assert spec73.contains('REQ-006')

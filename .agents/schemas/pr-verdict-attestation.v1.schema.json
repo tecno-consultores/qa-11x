@@ -137,17 +137,6 @@
         "type": "string"
       }
     },
-    "mutation_msi_pct": {
-      "type": "number",
-      "minimum": 0,
-      "maximum": 100,
-      "description": "Optional additive Mutation Score Indicator percentage (0..100) emitted when .agents/.cache/mutation-summary.json is present (M46)."
-    },
-    "mutation_mode": {
-      "type": "string",
-      "enum": ["full", "incremental"],
-      "description": "Optional additive mutation scope mode ('full' or 'incremental') emitted alongside mutation_msi_pct (M46)."
-    },
     "attestation_sha256": {
       "$ref": "#/$defs/sha256Hex",
       "description": "Canonical sorted-key compact JSON SHA-256 over all fields excluding attestation_sha256 and hmac_sha256."

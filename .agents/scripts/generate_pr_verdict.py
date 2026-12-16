@@ -43,8 +43,12 @@ EXIT_EVIDENCE_OR_DIVERGENCE = 30
 ATTESTATION_KEY_ENV = "QA11X_ATTESTATION_KEY"
 QA_EVIDENCE_REL = ".agents/.qa-evidence.json"
 CERTIFY_STATE_REL = ".agents/.cache/certify_state.json"
-MUTATION_SUMMARY_REL = ".agents/.cache/mutation-summary.json"
+MUTATION_SUMMARY_REL = ".agents/artifacts/mutation_summary.json"
+MUTATION_SUMMARY_SCHEMA_VERSION = "1.0"
 VALID_MUTATION_MODES: frozenset[str] = frozenset({"full", "incremental"})
+VALID_MUTATION_STATUSES: frozenset[str] = frozenset(
+    {"PASSED", "FAILED", "SKIPPED", "PLANNED"}
+)
 MANIFEST_REL = "manifest.json"
 DEFAULT_REPORTS_DIR = ".agents/.cache/coverage"
 DEFAULT_OUTPUT_MD = ".agents/artifacts/PR_VERDICT.md"
@@ -117,7 +121,6 @@ class _AttestationContext:
     breaker: BreakerSnapshot
     rrg_report: dict[str, Any]
     diff_cov: vdc.DiffCoverageReport
-    mutation_summary: tuple[float, str] | None = None
 
 
 def _ensure_no_symlink_chain(workspace_real: Path, candidate: Path) -> None:
@@ -687,8 +690,20 @@ def _render_module_rows(
     return [f"| `{mod}` | {cnt} | {cov} |" for mod, cnt, cov in mod_rows]
 
 
+def _format_mutation_row(
+    mutation_summary: tuple[str, float | None, str] | None,
+) -> list[str]:
+    if mutation_summary is None:
+        return []
+    mode, msi_pct, status = mutation_summary
+    msi_label = f"`{msi_pct}%`" if msi_pct is not None else "`N/A`"
+    return [f"| Mutación AST | `{mode}` (`{status}`, MSI {msi_label}) |"]
+
+
 def _render_pr_verdict_markdown(
-    attestation: dict[str, Any], diff_cov: vdc.DiffCoverageReport
+    attestation: dict[str, Any],
+    diff_cov: vdc.DiffCoverageReport,
+    mutation_summary: tuple[str, float | None, str] | None = None,
 ) -> str:
     verdict = attestation["verdict"]
     icon = "✅" if verdict == VERDICT_MERGE_OK else "⛔"
@@ -732,14 +747,7 @@ def _render_pr_verdict_markdown(
                 f"ramas `{dc['branch_coverage_pct']}%`) |"
             ),
             f"| Sellos `.qa-evidence.json` | `{stages_lbl}` |",
-            *(
-                [
-                    f"| Mutación AST | `{attestation['mutation_mode']}` "
-                    f"(MSI `{attestation['mutation_msi_pct']}%`) |"
-                ]
-                if "mutation_msi_pct" in attestation and "mutation_mode" in attestation
-                else []
-            ),
+            *_format_mutation_row(mutation_summary),
             (
                 f"| Cortacircuitos BREAKER-42 | `blocked={br['blocked']}`, "
                 f"`max_streak={br['max_streak']}`, "
@@ -820,7 +828,7 @@ def _evaluate_gate_signals(
 
 def _load_optional_mutation_summary(
     workspace_real: Path,
-) -> tuple[float, str] | None:
+) -> tuple[str, float | None, str] | None:
     safe_path = resolve_contained_path(
         workspace_real, MUTATION_SUMMARY_REL, must_exist=False
     )
@@ -830,27 +838,56 @@ def _load_optional_mutation_summary(
         raw = safe_path.read_text(encoding="utf-8")
         doc = json.loads(raw, object_pairs_hook=reject_duplicate_json_keys)
     except (OSError, ValueError, json.JSONDecodeError) as exc:
-        raise VerdictDivergenceError(f"mutation-summary.json inválido: {exc}") from exc
+        raise VerdictDivergenceError(f"mutation_summary.json inválido: {exc}") from exc
     if not isinstance(doc, dict):
-        raise VerdictDivergenceError("mutation-summary.json debe tener un objeto raíz.")
+        raise VerdictDivergenceError("mutation_summary.json debe tener un objeto raíz.")
     return _validate_mutation_summary_fields(doc)
 
 
-def _validate_mutation_summary_fields(doc: dict[str, Any]) -> tuple[float, str]:
-    raw_msi = doc.get("mutation_msi_pct")
-    raw_mode = doc.get("mutation_mode")
+def _require_mutation_enum(value: Any, allowed: frozenset[str], label: str) -> str:
+    if not isinstance(value, str) or value not in allowed:
+        raise VerdictDivergenceError(f"{label} inválido: {value!r}")
+    return value
+
+
+def _parse_finite_mutation_msi(raw_msi: Any) -> float:
     if isinstance(raw_msi, bool) or not isinstance(raw_msi, (int, float)):
         raise VerdictDivergenceError(
-            "mutation-summary.json requiere mutation_msi_pct numérico finito."
+            "mutation_summary.json requiere mutation_msi_pct numérico finito."
         )
     msi_val = float(raw_msi)
-    if not math.isfinite(msi_val) or not (0.0 <= msi_val <= 100.0):
+    if not (math.isfinite(msi_val) and 0.0 <= msi_val <= 100.0):
         raise VerdictDivergenceError(
             f"mutation_msi_pct fuera de rango [0, 100]: {msi_val}"
         )
-    if not isinstance(raw_mode, str) or raw_mode not in VALID_MUTATION_MODES:
-        raise VerdictDivergenceError(f"mutation_mode inválido: {raw_mode!r}")
-    return round(msi_val, 2), raw_mode
+    return round(msi_val, 2)
+
+
+def _validate_mutation_msi(raw_msi: Any, status: str) -> float | None:
+    if raw_msi is None:
+        if status in {"SKIPPED", "PLANNED"}:
+            return None
+        raise VerdictDivergenceError(
+            f"mutation_msi_pct obligatorio cuando status={status!r}."
+        )
+    return _parse_finite_mutation_msi(raw_msi)
+
+
+def _validate_mutation_summary_fields(
+    doc: dict[str, Any],
+) -> tuple[str, float | None, str]:
+    if doc.get("schema_version") != MUTATION_SUMMARY_SCHEMA_VERSION:
+        raise VerdictDivergenceError(
+            "mutation_summary.json requiere "
+            f"schema_version={MUTATION_SUMMARY_SCHEMA_VERSION!r}."
+        )
+    mode = _require_mutation_enum(
+        doc.get("mutation_mode"), VALID_MUTATION_MODES, "mutation_mode"
+    )
+    status = _require_mutation_enum(
+        doc.get("status"), VALID_MUTATION_STATUSES, "mutation status"
+    )
+    return mode, _validate_mutation_msi(doc.get("mutation_msi_pct"), status), status
 
 
 def _build_attestation_payload(
@@ -892,9 +929,6 @@ def _build_attestation_payload(
         },
         "blocking_reasons": blocking_reasons,
     }
-    if ctx.mutation_summary is not None:
-        core_payload["mutation_msi_pct"] = ctx.mutation_summary[0]
-        core_payload["mutation_mode"] = ctx.mutation_summary[1]
     canonical_core = json.dumps(
         core_payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False
     )
@@ -934,10 +968,11 @@ def generate_pr_verdict(
             breaker=breaker,
             rrg_report=rrg_report,
             diff_cov=diff_cov,
-            mutation_summary=mutation_summary,
         ),
     )
-    md_text = _render_pr_verdict_markdown(attestation, diff_cov)
+    md_text = _render_pr_verdict_markdown(
+        attestation, diff_cov, mutation_summary=mutation_summary
+    )
     try:
         atomic_write_text(safe_md, md_text)
         _write_private_json(safe_json, attestation)

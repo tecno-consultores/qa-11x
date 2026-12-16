@@ -273,7 +273,7 @@ The script sequentially and strictly evaluates 10 mandatory gates:
   * **Suite:** `tests/test_generar_manifiesto.unit.py` (17 unit tests).
   * **Ephemeral Execution:** `docker run --rm --network none -u "$(id -u):$(id -g)" -e HOME=/tmp -e COVERAGE_FILE=/tmp/.coverage -v "${PWD}:/app:ro" -w /app sinfallas/base-python-uv:3.15 pytest -q --import-mode=importlib --cov=scripts --cov-report=term-missing tests/test_generar_manifiesto.unit.py`
   * **Coverage Achieved:** **97%** (exceeding the non-negotiable `>= 95%` threshold).
-  * **Validated Assertions:** SHA-256 hashing algorithm across **312** tracked artifacts in `manifest.json` (incl. `6` `.agents/schemas/*.schema.json`), `target_name` and `merge_strategy` categorization across all 15 stacks and `architecture/`, strict drift detection with `--check`, and CLI input hardening.
+  * **Validated Assertions:** SHA-256 hashing algorithm across **313** tracked artifacts in `manifest.json` (incl. `7` `.agents/schemas/*.schema.json`), `target_name` and `merge_strategy` categorization across all 15 stacks and `architecture/`, strict drift detection with `--check`, and CLI input hardening.
 
 * **Universal QA 11X Skills Installer (`scripts/install-skill.sh`):**
   * **Test Suites:**
