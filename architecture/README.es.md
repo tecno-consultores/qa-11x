@@ -60,3 +60,11 @@ make validate-calm
 ```
 
 En el repositorio de plantillas, el parámetro `version` dentro de `architecture/qa-11x.calm.json` se sincroniza automáticamente con [`.agents/scripts/bump_version_11x.py`](../.agents/scripts/bump_version_11x.py) (junto a manifiestos, catálogos y documentación); los proyectos consumidores pueden invocar el mismo script localmente para alinear sus propios metadatos de versión.
+
+## 5. Contrato Offline de `requirement-url` (`[UNBUNDLED_REQUIREMENT_URL]`)
+
+En FINOS CALM `1.2`, `@finos/calm-cli --strict` resuelve `controls.<id>.requirements[].requirement-url` como un **JSON Schema** para validar `config` — no como un enlace documental humano externo. Dentro de contenedores offline (`--network none`), cualquier dominio externo (como `https://owasp.org/...`) falla por lista blanca SSRF y ausencia de red.
+
+- Apunte siempre `requirement-url` al meta-esquema FINOS CALM embebido (`https://calm.finos.org/release/1.2/meta/control-requirement.json`) o a una ruta relativa de JSON Schema existente dentro del workspace.
+- Coloque las referencias humanas de cumplimiento (OWASP ASVS, OSHP, DISA STIG) dentro de `description` o `config.description`.
+- Tanto `.agents/scripts/validate_calm_architecture.sh` como la herramienta MCP `validate_calm_architecture` rechazan de forma *fail-closed* con `[UNBUNDLED_REQUIREMENT_URL]` cualquier URL externa no embebida o ruta local inexistente/fuera del workspace.

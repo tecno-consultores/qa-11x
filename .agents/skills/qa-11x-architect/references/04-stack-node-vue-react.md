@@ -311,3 +311,10 @@ Frontend SPAs/SSGs MUST ship cross-browser icon assets and explicitly detach inh
    - **SSR Shared State (`QA-SSR-HYDRATION-01`):** Never export module-level `ref()`/`reactive()` singletons outside `defineStore()`/`useState()` in SSR apps (Nuxt/Vue/VitePress) to prevent cross-request user data leakage.
    - **Supply Chain Cooldown (`pnpm` 10+/12+):** Configure `minimumReleaseAge: 1440` (24h) and `minimumReleaseAgeExclude: ["@sinfallas/*"]` in `pnpm-workspace.yaml`.
    - **OWASP ASVS 5.0 Browser Defenses:** Enforce universal `Sec-Fetch-Site` + CSRF tokens on mutations, support Passkeys/WebAuthn for ASVS L3, and adopt CSP `require-trusted-types-for 'script'` (recommended, non-blocking in `SEC-08`).
+
+### Native `<dialog>` Async `close` Invariant (`QA-DIALOG-ASYNC-CLOSE-01`)
+In Chromium and the HTML Living Standard, `Escape` or `dialog.close()` clears `[open]` (`dialog.open === false`) synchronously but queues the `close` event asynchronously, whereas naive JSDOM mocks dispatch `close` synchronously and hide race conditions:
+- Derive open/closed guards from the real DOM property (`dialog.open`), never solely from a Vue/React boolean ref updated in `@close`/`onClose`.
+- Synchronize reactive state immediately inside explicit `close()` helpers without waiting exclusively for the queued `close` event.
+- Guard `@close`/`onClose` handlers with `if (dialog?.open) return;` so stale queued `close` events arriving after a rapid `Escape` -> reopen (`showModal()`) cycle never tear down freshly mounted content.
+- In unit tests mocking `HTMLDialogElement.prototype.close`, assert both the intermediate state (`open = false` before `Event('close')` fires) and a stale `close` event firing while `open === true`.

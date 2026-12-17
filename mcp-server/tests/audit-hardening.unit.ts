@@ -141,7 +141,12 @@ describe('Wave 3 Audit Hardening Regression Suite (H1-H14)', () => {
       controls: {
         'tls-required': {
           description: 'Enforce TLS 1.3',
-          requirements: [{ 'requirement-url': 'https://example.org/tls', config: { 'control-id': 'tls-required' } }],
+          requirements: [
+            {
+              'requirement-url': 'https://calm.finos.org/release/1.2/meta/control-requirement.json',
+              config: { 'control-id': 'tls-required' },
+            },
+          ],
         },
       },
     };
@@ -552,7 +557,12 @@ describe('Wave 3 Audit Hardening Regression Suite (H1-H14)', () => {
       controls: {
         'tls-enforced': {
           description: 'TLS 1.3',
-          requirements: [{ 'requirement-url': 'https://example.org/tls', config: { 'control-id': 'tls-enforced' } }],
+          requirements: [
+            {
+              'requirement-url': 'https://calm.finos.org/release/1.2/meta/control-requirement.json',
+              config: { 'control-id': 'tls-enforced' },
+            },
+          ],
         },
       },
     };

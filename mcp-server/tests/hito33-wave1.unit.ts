@@ -721,7 +721,12 @@ describe('Milestone 33 Wave 1 — Config v3, Hygiene, Gate Parity & Tier Enforce
           'tls-control': {
             enabled: true,
             description: 'Enforce TLS',
-            requirements: [{ 'requirement-url': 'https://example.com/tls', config: { 'control-id': 'SEC-TLS-01' } }],
+            requirements: [
+              {
+                'requirement-url': 'https://calm.finos.org/release/1.2/meta/control-requirement.json',
+                config: { 'control-id': 'SEC-TLS-01' },
+              },
+            ],
             relationships: ['rel-web-api'],
           },
         },

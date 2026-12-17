@@ -136,7 +136,7 @@ function throwIfCertifyAborted(signal?: AbortSignal): void {
 }
 
 const ALLOWED_ENV_EXAMPLES = new Set(['.env.example', 'env.example']);
-const ENV_VARIANT_EXAMPLE_RE = /^\.?env\.[a-z0-9_-]+\.example$/i;
+const ENV_VARIANT_EXAMPLE_RE = /^(?:\.?env\.[a-z0-9_-]+|[a-z0-9][a-z0-9._-]*\.env)\.example$/i;
 
 function isDeploymentEnvTemplate(fileName: string): boolean {
   return ALLOWED_ENV_EXAMPLES.has(fileName) || ENV_VARIANT_EXAMPLE_RE.test(fileName);

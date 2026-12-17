@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)
 
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -810,6 +810,7 @@ describe('validateCalmArchitecture (FINOS CALM 11X Gate)', () => {
     expect(structuralOut).toContain('[MISSING_RELATIONSHIP_FIELD]');
     expect(structuralOut).toContain('[ORPHAN_CRITICAL_NODE]');
     expect(structuralOut).toContain('[DANGLING_CONTROL_TARGET]');
+    expect(structuralOut).toContain('[UNBUNDLED_REQUIREMENT_URL]');
 
     // 6. DUPLICATE_NODE_ID, DANGLING_RELATIONSHIP_NODE, INACTIVE_CONTROL, UNREFERENCED_CONTROL
     const dupAndDangling = loadCanonicalDoc();
@@ -1048,5 +1049,120 @@ describe('validateCalmArchitecture (FINOS CALM 11X Gate)', () => {
       profile: 'generic',
     });
     expect(upstreamGenericRes.valid).toBe(true);
+  });
+
+  it('rejects unbundled external or missing requirement-url with UNBUNDLED_REQUIREMENT_URL and accepts bundled FINOS CALM or local workspace schemas', () => {
+    const buildModel = (reqUrl: string): CalmDoc => ({
+      $schema: 'https://calm.finos.org/release/1.2/meta/calm.json',
+      nodes: [
+        { 'unique-id': 'web', 'node-type': 'webclient', name: 'Web', description: 'UI' },
+        { 'unique-id': 'api', 'node-type': 'service', name: 'API', description: 'Backend' },
+      ],
+      relationships: [
+        {
+          'unique-id': 'rel-web-api',
+          description: 'HTTPS',
+          'relationship-type': { connects: { source: { node: 'web' }, destination: { node: 'api' } } },
+        },
+      ],
+      controls: {
+        'asvs-guard': {
+          enabled: true,
+          description: 'OWASP ASVS 5.0 control',
+          nodes: ['api'],
+          requirements: [{ 'requirement-url': reqUrl, config: { 'control-id': 'ASVS-01' } }],
+        },
+      },
+    });
+
+    const extUrl = 'https://owasp.org/www-project-application-security-verification-standard/';
+    const extWs = createWorkspaceWithModel(buildModel(extUrl), 'architecture/ext.calm.json');
+    const extRes = validateCalmArchitecture({
+      workspaceRoot: extWs,
+      architecturePath: 'architecture/ext.calm.json',
+      profile: 'generic',
+    });
+    expect(extRes.valid).toBe(false);
+    expect(extRes.violations.some((v) => v.code === 'UNBUNDLED_REQUIREMENT_URL')).toBe(true);
+
+    // Embedded bash/node validator parity on external URL
+    const extScript = path.join(extWs, '.agents', 'scripts', 'validate_calm_architecture.sh');
+    fs.mkdirSync(path.dirname(extScript), { recursive: true });
+    fs.copyFileSync(VALIDATE_CALM_SH_PATH, extScript);
+    const shRes = spawnSync('/bin/bash', [extScript, '--profile=generic', 'architecture/ext.calm.json'], {
+      cwd: extWs,
+      env: { ...process.env, QA_IN_CONTAINER: '1' },
+      encoding: 'utf8',
+    });
+    expect(shRes.status).toBe(1);
+    expect(`${shRes.stdout}\n${shRes.stderr}`).toContain('[UNBUNDLED_REQUIREMENT_URL]');
+
+    // Traversal URLs, absolute paths, missing local files, and external symlinks must fail closed
+    for (const badUrl of [
+      'https://calm.finos.org/release/1.2/meta/../evil.json',
+      '/etc/passwd',
+      '../outside.json',
+      'architecture/missing-schema.json',
+    ]) {
+      const badWs = createWorkspaceWithModel(buildModel(badUrl), 'architecture/bad-url.calm.json');
+      const badRes = validateCalmArchitecture({
+        workspaceRoot: badWs,
+        architecturePath: 'architecture/bad-url.calm.json',
+        profile: 'generic',
+      });
+      expect(badRes.valid).toBe(false);
+      expect(badRes.violations.some((v) => v.code === 'UNBUNDLED_REQUIREMENT_URL')).toBe(true);
+    }
+
+    // Valid local workspace schema passes both TS and embedded shell validator
+    const localWs = createWorkspaceWithModel(
+      buildModel('architecture/custom-req.schema.json'),
+      'architecture/local.calm.json'
+    );
+    fs.writeFileSync(
+      path.join(localWs, 'architecture', 'custom-req.schema.json'),
+      JSON.stringify({
+        $schema: 'https://json-schema.org/draft/2020-12/schema',
+        $id: 'https://calm.finos.org/local/custom-req.schema.json',
+        type: 'object',
+      }),
+      'utf8'
+    );
+    expect(
+      validateCalmArchitecture({
+        workspaceRoot: localWs,
+        architecturePath: 'architecture/local.calm.json',
+        profile: 'generic',
+      }).valid
+    ).toBe(true);
+    const localScript = path.join(localWs, '.agents', 'scripts', 'validate_calm_architecture.sh');
+    fs.mkdirSync(path.dirname(localScript), { recursive: true });
+    fs.copyFileSync(VALIDATE_CALM_SH_PATH, localScript);
+    const shLocal = spawnSync('/bin/bash', [localScript, '--profile=generic', 'architecture/local.calm.json'], {
+      cwd: localWs,
+      env: { ...process.env, QA_IN_CONTAINER: '1' },
+      encoding: 'utf8',
+    });
+    expect(shLocal.status).toBe(0);
+
+    // Extra custom control in qa-11x-self with unbundled URL is also rejected
+    const selfDoc = loadCanonicalDoc();
+    selfDoc.controls = {
+      ...selfDoc.controls,
+      'extra-ext-ctrl': {
+        enabled: true,
+        description: 'Custom control',
+        nodes: ['mcp-qa-11x-server'],
+        requirements: [{ 'requirement-url': extUrl, config: { 'control-id': 'EXT-01' } }],
+      },
+    };
+    const selfWs = createWorkspaceWithModel(selfDoc, 'architecture/qa-11x.calm.json');
+    const selfRes = validateCalmArchitecture({
+      workspaceRoot: selfWs,
+      architecturePath: 'architecture/qa-11x.calm.json',
+      profile: 'qa-11x-self',
+    });
+    expect(selfRes.valid).toBe(false);
+    expect(selfRes.violations.some((v) => v.code === 'UNBUNDLED_REQUIREMENT_URL')).toBe(true);
   });
 });

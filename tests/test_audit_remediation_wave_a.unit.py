@@ -1138,6 +1138,28 @@ class TestDiffCoverageAndStandaloneGuards(unittest.TestCase):
             }
             self.assertEqual(sq_hits, {2: 0, 4: 3, 5: 1})
 
+    def test_normalize_kcov_tracks_extensionless_bash_shebang_scripts(self) -> None:
+        norm = _import_script("normalize_kcov_cobertura")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "bin").mkdir()
+            entry = root / "entorno-desechable"
+            entry.write_text("#!/usr/bin/env bash\necho ok\n", encoding="utf-8")
+            helper = root / "bin" / "runner"
+            helper.write_text("#!/bin/bash\necho run\n", encoding="utf-8")
+            (root / "Makefile").write_text("all:\n\techo hi\n", encoding="utf-8")
+            (root / "bin" / "pytool").write_text(
+                "#!/usr/bin/env python3\nprint(1)\n", encoding="utf-8"
+            )
+            (root / "bin" / "symtool").symlink_to(helper)
+
+            tracked = norm._collect_tracked_shell_files(root)
+            self.assertIn("entorno-desechable", tracked)
+            self.assertIn("bin/runner", tracked)
+            self.assertNotIn("Makefile", tracked)
+            self.assertNotIn("bin/pytool", tracked)
+            self.assertNotIn("bin/symtool", tracked)
+
 
 if __name__ == "__main__":
     unittest.main()

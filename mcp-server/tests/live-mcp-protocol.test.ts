@@ -823,7 +823,7 @@ describe('Live MCP Protocol & CLI Parity Integration (InMemoryTransport + StdioC
               description: 'TLS everywhere',
               requirements: [
                 {
-                  'requirement-url': 'https://owasp.org/ASVS',
+                  'requirement-url': 'https://calm.finos.org/release/1.2/meta/control-requirement.json',
                   config: { 'control-id': 'zero-trust-01' },
                 },
               ],

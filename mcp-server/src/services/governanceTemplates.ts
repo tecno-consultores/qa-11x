@@ -517,7 +517,7 @@ function renderCalmJsonTemplate(meta: ProjectGovernanceMetadata): string {
         description: 'Enforce Rule Zero non-root ephemeral execution and zero committed secrets (SEC-10).',
         requirements: [
           {
-            'requirement-url': 'https://owasp.org/www-project-application-security-verification-standard/',
+            'requirement-url': 'https://calm.finos.org/release/1.2/meta/control-requirement.json',
             config: {
               'control-id': 'QA-11X-SEC-10',
               name: 'Zero Secrets and Ephemeral Isolation',

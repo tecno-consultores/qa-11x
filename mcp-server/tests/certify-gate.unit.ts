@@ -393,11 +393,13 @@ describe('certify-gate', () => {
     expect(subStackRes.checks.documentation_synced).toBe(true);
   });
 
-  it('exime env.example y variantes .env.*.example en zero_unmerged_examples sin eximir blueprints reales', async () => {
+  it('exime env.example, *.env.example y variantes .env.*.example en zero_unmerged_examples sin eximir blueprints reales', async () => {
     setupNominalProject(tempDir);
     fs.writeFileSync(path.join(tempDir, 'env.example'), 'PORT=8080\n');
     fs.writeFileSync(path.join(tempDir, '.env.production.example'), 'APP_ENV=production\n');
     fs.writeFileSync(path.join(tempDir, 'env.staging.example'), 'APP_ENV=staging\n');
+    fs.writeFileSync(path.join(tempDir, 'desechable.env.example'), 'CONTAINER_NAME=demo\n');
+    fs.writeFileSync(path.join(tempDir, 'app.prod.env.example'), 'APP_ENV=prod\n');
 
     const okRes = await certify11xGate(tempDir);
     expect(okRes.checks.zero_unmerged_examples).toBe(true);

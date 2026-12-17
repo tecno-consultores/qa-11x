@@ -9,6 +9,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 ## [Unreleased]
 
 ### Added
+* **Empirical Dogfooding Hardening (`UNBUNDLED_REQUIREMENT_URL`, `*.env.example`, Extensionless Bash `kcov` & `QA-DIALOG-ASYNC-CLOSE-01`):**
+  * Added fail-closed `[UNBUNDLED_REQUIREMENT_URL]` validation to both `.agents/scripts/validate_calm_architecture.sh` and `mcp-server/src/tools/validateCalmArchitecture.ts`, fixed `mcp-server/src/services/governanceTemplates.ts` to emit `https://calm.finos.org/release/1.2/meta/control-requirement.json`, and documented the offline `requirement-url` contract in `architecture/README.{md,es.md}` (with unit and BATS regression coverage).
+  * Exempted prefixed `*.env.example` templates in `certify_11x_gate` (`zero_unmerged_examples`) while preserving unmerged blueprint blocking, and extended `.agents/scripts/normalize_kcov_cobertura.py` to detect extensionless Bash entrypoints via shebang (`#!/usr/bin/env bash` / `#!/bin/bash`).
+  * Documented `QA-DIALOG-ASYNC-CLOSE-01` (native `<dialog>` async `close` invariant) and `kcov 43` odd-quote `xtrace` mitigation in `.agents/skills/qa-11x-architect/references/{04-stack-node-vue-react,05-stack-bash-devops}.md` and `docs/02_BUENAS_PRACTICAS_PROGRAMACION_11X.{md,es.md}` while preserving `45/45` static security rules, `20/20` canonical MCP tools, and `_budgets.py` limits.
 * **Optional Token-Efficient Git CLI Guidance (`mygit-cli` >= 2.0.0 / `--workers` >= 2.2.0, `.agents/skills/qa-11x-architect/references/18-ai-token-economy.md`, `.agents/rules/git_closure_gate.md`):** Documented opt-in session detection (`command -v mygit && mygit capabilities --json`, zero silent installs), compact `--json` Git inspection/worktree commands (`context`, `diff-summary`, `log-compact`, `status-all`, `wt`), `MYGIT_READ_ONLY=1` read-only subagent enforcement, exit code `6` guardrail handling, and `QA-GIT-GATE-01` alignment keeping local-only commits on `git commit` while reserving `mygit up|push|mirror sync` for explicit user push authorization.
 
 ## [3.23.0] - 2026-12-17

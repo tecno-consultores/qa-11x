@@ -54,6 +54,10 @@ const REMEDIATION_TRAVERSAL =
   'Proporciona una ruta relativa contenida dentro del workspace sin saltos .. ni enlaces simbólicos externos.';
 const REMEDIATION_CONTROL =
   'Restaura o reactiva el control obligatorio en la sección controls con description, requirement-url y config.control-id.';
+const REMEDIATION_REQUIREMENT_URL =
+  'Usa el meta-esquema FINOS CALM embebido (https://calm.finos.org/release/1.2/meta/control-requirement.json) o un JSON Schema relativo existente dentro del workspace; coloca enlaces humanos (OWASP, STIG) en description.';
+const BUNDLED_CALM_REQUIREMENT_URL_RE =
+  /^https:\/\/calm\.finos\.org\/(?:release\/[0-9.]+|draft\/[0-9-]+|schemas)\/meta\/[A-Za-z0-9._/-]+\.json$/;
 const REMEDIATION_REL =
   'Verifica que source/destination existan en nodes, que los unique-id no estén duplicados y que ningún nodo crítico quede desconectado.';
 const MCP_SERVER_DIR_SUFFIX = `${path.sep}mcp-server`;
@@ -72,7 +76,8 @@ export type CalmViolationCode =
   | 'MISSING_REQUIRED_NODE'
   | 'MISSING_REQUIRED_RELATIONSHIP'
   | 'MISSING_REQUIRED_CONTROL'
-  | 'INACTIVE_CONTROL';
+  | 'INACTIVE_CONTROL'
+  | 'UNBUNDLED_REQUIREMENT_URL';
 
 export interface CalmViolation {
   code: CalmViolationCode;
@@ -490,9 +495,59 @@ function isValidControlRequirement(item: unknown): boolean {
   return isNonEmptyString(item.config['control-id']);
 }
 
+function isLocalWorkspaceSchema(rawUrl: string, workspaceRoot: string): boolean {
+  if (!rawUrl || rawUrl.includes('\0') || path.isAbsolute(rawUrl)) {
+    return false;
+  }
+  const resolvedRoot = fs.existsSync(workspaceRoot)
+    ? fs.realpathSync(workspaceRoot)
+    : path.resolve(workspaceRoot);
+  const candidate = path.resolve(resolvedRoot, rawUrl);
+  const rel = path.relative(resolvedRoot, candidate);
+  if (rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) {
+    return false;
+  }
+  if (!fs.existsSync(candidate) || !fs.statSync(candidate).isFile()) {
+    return false;
+  }
+  const realRel = path.relative(resolvedRoot, fs.realpathSync(candidate));
+  return !(realRel === '..' || realRel.startsWith(`..${path.sep}`) || path.isAbsolute(realRel));
+}
+
+function isAllowedRequirementUrl(rawUrl: string, workspaceRoot: string): boolean {
+  const trimmed = rawUrl.trim();
+  if (/^https?:\/\//i.test(trimmed)) {
+    return !trimmed.includes('..') && BUNDLED_CALM_REQUIREMENT_URL_RE.test(trimmed);
+  }
+  return isLocalWorkspaceSchema(trimmed, workspaceRoot);
+}
+
+function validateControlRequirementUrls(
+  controlId: string,
+  reqs: readonly unknown[],
+  workspaceRoot: string,
+  violations: CalmViolation[]
+): void {
+  for (const item of reqs) {
+    if (!isPlainRecord(item) || !isNonEmptyString(item['requirement-url'])) {
+      continue;
+    }
+    const reqUrl = item['requirement-url'].trim();
+    if (!isAllowedRequirementUrl(reqUrl, workspaceRoot)) {
+      violations.push({
+        code: 'UNBUNDLED_REQUIREMENT_URL',
+        subject: controlId,
+        message: `El control '${controlId}' usa un requirement-url externo o inexistente ('${reqUrl}') que falla offline en @finos/calm-cli --strict.`,
+        remediation: REMEDIATION_REQUIREMENT_URL,
+      });
+    }
+  }
+}
+
 function validateControlEntry(
   controlId: string,
   entry: unknown,
+  workspaceRoot: string,
   violations: CalmViolation[]
 ): boolean {
   if (!isPlainRecord(entry)) {
@@ -528,6 +583,7 @@ function validateControlEntry(
     return false;
   }
 
+  validateControlRequirementUrls(controlId, reqs, workspaceRoot, violations);
   return true;
 }
 
@@ -553,6 +609,7 @@ interface GovernanceValidationContext {
   readonly relState: ParsedRelationshipsResult;
   readonly violations: CalmViolation[];
   readonly enforceQa11xSelf: boolean;
+  readonly workspaceRoot: string;
 }
 
 function validateSelfNodesAndEdges(ctx: GovernanceValidationContext): void {
@@ -601,7 +658,8 @@ function validateGenericMinimumStructure(ctx: GovernanceValidationContext): void
 function validateControlsMap(
   rawControls: JsonRecord,
   violations: CalmViolation[],
-  enforceQa11xSelf: boolean
+  enforceQa11xSelf: boolean,
+  workspaceRoot: string
 ): void {
   if (!enforceQa11xSelf) {
     const entries = Object.entries(rawControls);
@@ -615,7 +673,7 @@ function validateControlsMap(
       return;
     }
     for (const [controlId, entry] of entries) {
-      validateControlEntry(controlId, entry, violations);
+      validateControlEntry(controlId, entry, workspaceRoot, violations);
     }
     return;
   }
@@ -628,7 +686,13 @@ function validateControlsMap(
         remediation: REMEDIATION_CONTROL,
       });
     } else {
-      validateControlEntry(controlId, rawControls[controlId], violations);
+      validateControlEntry(controlId, rawControls[controlId], workspaceRoot, violations);
+    }
+  }
+  const requiredSet = new Set<string>(REQUIRED_CALM_CONTROL_IDS);
+  for (const [controlId, entry] of Object.entries(rawControls)) {
+    if (!requiredSet.has(controlId) && isPlainRecord(entry) && Array.isArray(entry.requirements)) {
+      validateControlRequirementUrls(controlId, entry.requirements, workspaceRoot, violations);
     }
   }
 }
@@ -661,7 +725,7 @@ function validateRequiredGovernance(doc: JsonRecord, ctx: GovernanceValidationCo
     });
     return 0;
   }
-  validateControlsMap(rawControls, ctx.violations, ctx.enforceQa11xSelf);
+  validateControlsMap(rawControls, ctx.violations, ctx.enforceQa11xSelf, ctx.workspaceRoot);
   return Object.keys(rawControls).length;
 }
 
@@ -718,6 +782,7 @@ export function validateCalmArchitecture(
     relState: relResult,
     violations,
     enforceQa11xSelf,
+    workspaceRoot,
   });
 
   if (violations.length === 0) {

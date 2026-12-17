@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0.0",
   "blueprint_version": "3.23.0",
-  "generated_at_utc": "2026-12-17T18:39:12Z",
+  "generated_at_utc": "2026-12-17T21:47:01Z",
   "repository": "tecno-consultores/qa-11x",
   "default_branch": "main",
   "raw_base_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main",
@@ -1865,8 +1865,8 @@
       "path": ".agents/scripts/normalize_kcov_cobertura.py",
       "target_name": ".agents/scripts/normalize_kcov_cobertura.py",
       "merge_strategy": "overwrite_executable",
-      "sha256": "4ca05a6572b695475bb42033210c49f0620646dc8b8129d7bd585bb88aa444de",
-      "size_bytes": 16141
+      "sha256": "dd0d0de63f6e4fbc6a4ab6d6acf03812e996842cef23805be4cedbf5cdb9b2b1",
+      "size_bytes": 16718
     },
     {
       "path": ".agents/scripts/release_readiness_gate.py",
@@ -1907,8 +1907,8 @@
       "path": ".agents/scripts/validate_calm_architecture.sh",
       "target_name": ".agents/scripts/validate_calm_architecture.sh",
       "merge_strategy": "overwrite_executable",
-      "sha256": "4a67c09f80f6ce7c3927fccf90ca2e9342fb0f88af765d010f9a0b187e529a4d",
-      "size_bytes": 17235
+      "sha256": "2c1ed794a38dd0a379f844ecdb79c35a78d90b2022c007504e864d967cbb1c61",
+      "size_bytes": 18789
     },
     {
       "path": ".agents/scripts/verify_alembic_orm_parity.py",
@@ -2026,15 +2026,15 @@
       "path": ".agents/skills/qa-11x-architect/references/04-stack-node-vue-react.md",
       "target_name": ".agents/skills/qa-11x-architect/references/04-stack-node-vue-react.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "636e502d0f1d092bd23d7adc8f99560fa269b02dbcc84c0ab3e61ec0c1581bf7",
-      "size_bytes": 24868
+      "sha256": "231a193d71a2d35cf97ddbad6ed9ba6342c85be19a99c0fffda323d5b0b509e3",
+      "size_bytes": 25881
     },
     {
       "path": ".agents/skills/qa-11x-architect/references/05-stack-bash-devops.md",
       "target_name": ".agents/skills/qa-11x-architect/references/05-stack-bash-devops.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "5de8798464c70ef76a5fd157aac5f5ef21d3acc9b189a4ee87060d0506cdf7b6",
-      "size_bytes": 13130
+      "sha256": "6eaae99098b45384afcb875dd72645fba213d08dc01f8dfefcfc439d91d1792e",
+      "size_bytes": 14051
     },
     {
       "path": ".agents/skills/qa-11x-architect/references/06-stack-php.md",

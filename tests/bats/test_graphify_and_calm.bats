@@ -372,7 +372,7 @@ EOF
     "tenant-isolation": {
       "description": "Consumer tenant isolation",
       "nodes": ["svc-api", "svc-db"],
-      "requirements": [{"requirement-url": "https://example.org/c1"}]
+      "requirements": [{"requirement-url": "https://calm.finos.org/release/1.2/meta/control-requirement.json"}]
     }
   }
 }
@@ -380,6 +380,13 @@ JSON
   run env QA_IN_CONTAINER=1 PATH="${bin_dir}" LC_ALL=C bash "${work}/.agents/scripts/validate_calm_architecture.sh" architecture/consumer.calm.json
   assert_success
   assert_output --partial "✅ [CALM] architecture/consumer.calm.json validado"
+
+  # 7b. URL externa no embebida falla determinísticamente con [UNBUNDLED_REQUIREMENT_URL]
+  sed 's|https://calm.finos.org/release/1.2/meta/control-requirement.json|https://owasp.org/www-project-application-security-verification-standard/|' \
+    "${work}/architecture/consumer.calm.json" >"${work}/architecture/unbundled.calm.json"
+  run env QA_IN_CONTAINER=1 PATH="${bin_dir}" LC_ALL=C bash "${work}/.agents/scripts/validate_calm_architecture.sh" architecture/unbundled.calm.json
+  assert_failure
+  assert_output --partial "[UNBUNDLED_REQUIREMENT_URL]"
 
   # 8. Modo contenedor (QA_IN_CONTAINER=1 + QA_CALM_IN_DOCKER=1) pasa /workspace/<rel_path> a calm-cli
   local calm_log="${BATS_TEST_TMPDIR}/calm_in_docker.log"
