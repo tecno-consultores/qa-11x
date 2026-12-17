@@ -3057,8 +3057,8 @@ EOF
 
   run python3 "${REPO_ROOT}/.agents/scripts/sarif_baseline.py" --workspace "${work_dir}" --now "2026-12-16T12:00:00Z" --json
   assert_success
-  assert_output --partial '"blocking": false'
-  assert_output --partial '"baselined_count": 1'
+  assert_output --partial '"blocking":false'
+  assert_output --partial '"baselined_count":1'
 
   run python3 "${REPO_ROOT}/.agents/scripts/sarif_baseline.py" --workspace "${work_dir}" --now "2027-03-01T00:00:00Z" --json
   assert_failure
@@ -3088,11 +3088,11 @@ EOF
 
   run bash -c "cd '${work_dir}' && python3 '${REPO_ROOT}/.agents/scripts/select_tests_by_blast_radius.py' --emit-mutation-targets --changed-files 'src/calc.py' --branch 'feat/calc' --json"
   assert_success
-  assert_output --partial '"mode": "incremental"'
+  assert_output --partial '"mode":"incremental"'
   assert_output --partial 'src/svc.py'
 
   run bash -c "cd '${work_dir}' && python3 '${REPO_ROOT}/.agents/scripts/select_tests_by_blast_radius.py' --emit-mutation-targets --changed-files 'src/auth/rls.py' --branch 'feat/auth' --json"
   assert_success
-  assert_output --partial '"mode": "full"'
+  assert_output --partial '"mode":"full"'
   assert_output --partial 'security_or_critical_path'
 }
