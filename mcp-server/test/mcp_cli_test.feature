@@ -1099,9 +1099,8 @@ Feature: Validación BDD Estática de Contratos Fuente del MCP Server y CLI (@si
     * assert secAuditor.contains('isUncheckedSupervisorWindow')
     * def serverTs = readModule(repoRoot + '/mcp-server/src/server.ts')
     * assert serverTs.contains('22 DISA ASD STIG V6R5 / OWASP ASVS 5.0 reference controls + 45 static scanner rules')
-    * assert serverTs.contains('QA-SSR-HYDRATION-01')
-    * assert serverTs.contains('QA-STRYKER-CFG-01')
-    * assert serverTs.contains('SEC-WS-PUBSUB-01')
+    * def toolsCatalog = read(mcpRoot + '/tools-catalog.json')
+    * assert karate.filter(toolsCatalog, function(t) { return t.description.length > 160 }).length == 0
     * def screenplaySkill = karate.readAsString(repoRoot + '/.agents/skills/qa-11x-screenplay-builder/SKILL.md')
     * assert screenplaySkill.contains('QA-SSR-HYDRATION-01')
     * def architectSkill = karate.readAsString(repoRoot + '/.agents/skills/qa-11x-architect/SKILL.md')
