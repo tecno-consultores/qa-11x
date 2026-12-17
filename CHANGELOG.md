@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+## [3.23.0] - 2026-12-17
+
 ### Added
 * **Milestone 45 — Day-1 Brownfield SARIF Baseline (`.agents/schemas/sarif-baseline.schema.json`, `.agents/scripts/sarif_baseline.py`, `.agents/scripts/certify_task_completion.sh`, `mcp-server/src/security/sarifBaseline.ts`, `mcp-server/src/tools/{security-auditor,certify-gate}.ts`, `mcp-server/src/cli/audit-cli.ts`, `docs/specs/features/m45-sarif-brownfield-baseline.spec.md`, `tests/test_sarif_baseline.unit.py`, `mcp-server/tests/sarif-baseline.unit.ts`, `tests/bats/test_repo_scripts.bats`, `mcp-server/test/mcp_cli_test.feature`):**
   * Published Draft 2020-12 JSON Schema `.agents/schemas/sarif-baseline.schema.json` (`schema_version: "1.0"`, `additionalProperties: false`, registered in `manifest.json`) and Dual-Consumer Python/TypeScript evaluators matching SARIF `2.1.0` `partialFingerprints.primaryLocationLineHash` with mandatory TTL (`<= 90` days), `owner`, `reason`, automatic ratchet (`--prune` via `tempfile.mkstemp` + `os.replace`), `SEC-PATH-01` containment, and duplicate JSON key rejection.

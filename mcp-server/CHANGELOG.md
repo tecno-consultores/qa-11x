@@ -8,6 +8,13 @@ All notable changes to the `@sinfallas/mcp-qa-11x` npm package and MCP server ar
 
 ## [Unreleased]
 
+## [3.23.0] - 2026-12-17
+
+### Added
+- **Milestone 45 — Day-1 Brownfield SARIF Baseline (`src/security/sarifBaseline.ts`, `src/tools/{security-auditor,certify-gate}.ts`, `src/cli/audit-cli.ts`):** Added `.agents/sarif-baseline.json` (`schema_version: "1.0"`) evaluation matching SARIF `2.1.0` `partialFingerprints.primaryLocationLineHash` with `<= 90d` TTL, fail-closed expiry (`QA-BASELINE-EXPIRED`), and fail-closed `CRITICAL` / `SEC-03`/`04`/`06`/`10` ban (`QA-BASELINE-FORBIDDEN`).
+- **Milestone 46 — Graphify AST Incremental Mutation & M47–M49 Wave 5 (`Squawk` PG17 Gate 7, `OpenGrep` Offline `stage: "sast"`, `Cosign` v3 Detached Sidecars):** Wired `run_ephemeral_qa(stage="sast")` for offline `OpenGrep` (`sinfallas/base-sast-opengrep:2.2.0`), rotated `sinfallas/base-python-uv:3.15@sha256:b7b2fe03...`, and preserved `20/20` canonical MCP tools (`mcp_tools_catalog_sha256`).
+- **Mandate #5 — Strict AI Token Economy (`QA-AI-TOKEN-ECON-01`, `tools-catalog.json`, `src/{types.ts,server/v2Schemas.ts,cli/cliArgHelpers.ts,cli/quickstart.ts}`):** Tightened all `20/20` tool descriptions (`<= 160c`) and parameter schemas (`<= 80c`), shrinking `tools/list` (`full`) by `38.7%` (`35,973 B -> 22,050 B`) and `core` by `38.2%` (`20,963 B -> 12,965 B`), and switched CLI `--json` stdout to compact minified ANSI-free JSON (`llms.txt <= 4 KB`).
+
 ## [3.22.0] - 2026-12-15
 
 ### Added

@@ -1,7 +1,7 @@
 {
   "name": "qa-11x",
   "displayName": "QA-11X Enterprise Standard",
-  "version": "3.22.0",
+  "version": "3.23.0",
   "description": "Ephemeral Docker QA (Rule Zero), Graphify AST blast-radius, SDD/EARS conformance, and DISA STIG / OWASP ASVS 5.0 governance for 15 stacks.",
   "logo": "assets/qa-logo.jpeg",
   "suggestedPrompts": [

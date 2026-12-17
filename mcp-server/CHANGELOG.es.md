@@ -8,6 +8,13 @@ Todos los cambios notables en el paquete npm y servidor MCP `@sinfallas/mcp-qa-1
 
 ## [Unreleased]
 
+## [3.23.0] - 2026-12-17
+
+### Añadido
+- **Hito 45 — Baseline Brownfield SARIF Día-1 (`src/security/sarifBaseline.ts`, `src/tools/{security-auditor,certify-gate}.ts`, `src/cli/audit-cli.ts`):** Añadida evaluación de `.agents/sarif-baseline.json` (`schema_version: "1.0"`) emparejando `partialFingerprints.primaryLocationLineHash` SARIF `2.1.0` con TTL `<= 90d`, bloqueo fail-closed por vencimiento (`QA-BASELINE-EXPIRED`) y prohibición de `CRITICAL` / `SEC-03`/`04`/`06`/`10` (`QA-BASELINE-FORBIDDEN`).
+- **Hito 46 — Mutación Incremental AST Graphify y Ola 5 M47–M49 (`Squawk` PG17 Gate 7, `OpenGrep` Offline `stage: "sast"`, `Cosign` v3 Sidecars):** Integrado `run_ephemeral_qa(stage="sast")` para `OpenGrep` offline (`sinfallas/base-sast-opengrep:2.2.0`), rotado `sinfallas/base-python-uv:3.15@sha256:b7b2fe03...` y preservadas `20/20` tools MCP canónicas (`mcp_tools_catalog_sha256`).
+- **Mandato #5 — Economía Estricta de Tokens IA (`QA-AI-TOKEN-ECON-01`, `tools-catalog.json`, `src/{types.ts,server/v2Schemas.ts,cli/cliArgHelpers.ts,cli/quickstart.ts}`):** Recortadas las `20/20` descripciones de tools (`<= 160c`) y todos los parámetros (`<= 80c`), reduciendo `tools/list` (`full`) en `38.7%` (`35,973 B -> 22,050 B`) y `core` en `38.2%` (`20,963 B -> 12,965 B`), y migrada la salida CLI `--json` a JSON minificado libre de ANSI (`llms.txt <= 4 KB`).
+
 ## [3.22.0] - 2026-12-15
 
 ### Añadido
