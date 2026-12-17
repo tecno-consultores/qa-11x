@@ -147,7 +147,7 @@ const CANONICAL_CALM_FIXTURE: CalmDoc = {
     {
       'qa-11x': {
         standard: 'QA-11X v3.23',
-        version: '3.23.0',
+        version: '3.23.1',
         topology: 'zero-infra',
         owner: 'Tecno Consultores',
       },

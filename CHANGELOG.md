@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+## [3.23.1] - 2026-12-17
+
 ### Added
 * **Empirical Dogfooding Hardening (`UNBUNDLED_REQUIREMENT_URL`, `*.env.example`, Extensionless Bash `kcov` & `QA-DIALOG-ASYNC-CLOSE-01`):**
   * Added fail-closed `[UNBUNDLED_REQUIREMENT_URL]` validation to both `.agents/scripts/validate_calm_architecture.sh` and `mcp-server/src/tools/validateCalmArchitecture.ts`, fixed `mcp-server/src/services/governanceTemplates.ts` to emit `https://calm.finos.org/release/1.2/meta/control-requirement.json`, and documented the offline `requirement-url` contract in `architecture/README.{md,es.md}` (with unit and BATS regression coverage).

@@ -8,6 +8,12 @@ All notable changes to the `@sinfallas/mcp-qa-11x` npm package and MCP server ar
 
 ## [Unreleased]
 
+## [3.23.1] - 2026-12-17
+
+### Fixed
+- **Offline FINOS CALM `requirement-url` Guard (`src/services/governanceTemplates.ts`, `src/tools/validateCalmArchitecture.ts`):** Updated the generated CALM template to emit the bundled `https://calm.finos.org/release/1.2/meta/control-requirement.json` schema and added fail-closed `[UNBUNDLED_REQUIREMENT_URL]` validation rejecting external unbundled URLs while allowing bundled CALM schemas and verified workspace-relative schema files.
+- **Prefixed `*.env.example` Exemption (`src/tools/certify-gate.ts`):** Expanded `ENV_VARIANT_EXAMPLE_RE` in `certify_11x_gate` (`zero_unmerged_examples`) so prefixed `*.env.example` environment templates (e.g., `desechable.env.example`, `app.prod.env.example`) are exempt alongside `.env.example` while preserving unmerged blueprint blocking.
+
 ## [3.23.0] - 2026-12-17
 
 ### Added

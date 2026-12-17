@@ -8,6 +8,12 @@ Todos los cambios notables en el paquete npm y servidor MCP `@sinfallas/mcp-qa-1
 
 ## [Unreleased]
 
+## [3.23.1] - 2026-12-17
+
+### Corregido
+- **Guardia Offline `requirement-url` de FINOS CALM (`src/services/governanceTemplates.ts`, `src/tools/validateCalmArchitecture.ts`):** Corregida la plantilla CALM generada para emitir el esquema empaquetado `https://calm.finos.org/release/1.2/meta/control-requirement.json` y añadida validación *fail-closed* `[UNBUNDLED_REQUIREMENT_URL]` que rechaza URLs externas no empaquetadas permitiendo esquemas empaquetados de CALM y archivos JSON Schema locales verificados en el workspace.
+- **Exención de Plantillas Prefijadas `*.env.example` (`src/tools/certify-gate.ts`):** Ampliada `ENV_VARIANT_EXAMPLE_RE` en `certify_11x_gate` (`zero_unmerged_examples`) para eximir plantillas prefijadas `*.env.example` (p. ej. `desechable.env.example`, `app.prod.env.example`) junto con `.env.example`, manteniendo bloqueados los blueprints sin fusionar.
+
 ## [3.23.0] - 2026-12-17
 
 ### Añadido
