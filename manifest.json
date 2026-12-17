@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0.0",
   "blueprint_version": "3.23.0",
-  "generated_at_utc": "2026-12-17T14:56:54Z",
+  "generated_at_utc": "2026-12-17T18:39:12Z",
   "repository": "tecno-consultores/qa-11x",
   "default_branch": "main",
   "raw_base_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main",
@@ -1620,8 +1620,8 @@
       "path": ".agents/rules/git_closure_gate.md",
       "target_name": ".agents/rules/git_closure_gate.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "f31d37ccce6d3133872ddd2df91c39e0236b29022b08f23097cfdf81f08fd842",
-      "size_bytes": 1397
+      "sha256": "691a1e52bea35af7cbf9574fad35918627ffe6e9769fafa1680811a91261f965",
+      "size_bytes": 1743
     },
     {
       "path": ".agents/rules/ground_truth_fixtures_and_negative_invariants.md",
@@ -2124,8 +2124,8 @@
       "path": ".agents/skills/qa-11x-architect/references/18-ai-token-economy.md",
       "target_name": ".agents/skills/qa-11x-architect/references/18-ai-token-economy.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "511ae5ed5b4dd2e442babaa0159f79368adc152abc518f4fc30a3ee26db70b89",
-      "size_bytes": 3340
+      "sha256": "c15a3c7058cc5a6486a13918e437bf911874d5032c39955c97503638121669b6",
+      "size_bytes": 5494
     },
     {
       "path": ".agents/skills/qa-11x-devsecops-hardener/SKILL.md",

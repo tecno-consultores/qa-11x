@@ -42,3 +42,22 @@ Every satellite `make qa-lab` and `qa-11x-lab` runs offline (`--network none`, `
 2. Synthetic massive `FAIL --json <= 8192 B` with `truncated: true` and `remaining > 0`.
 3. Root `llms.txt <= 4096 B` and `AGENTS.md <= 8192 B`.
 4. MCP `tools/list` byte caps and `<= 160c` tool / `<= 80c` parameter caps.
+
+## 6. Optional Token-Efficient Git CLI (`mygit-cli` >= 2.0.0; `--workers` >= 2.2.0)
+
+- **Detection & Opt-In Install (User Approval Mandatory):**
+  1. Check availability once per session: `command -v mygit && mygit capabilities --json`.
+  2. If `mygit` is missing, **NEVER install it silently**. Ask the user once for explicit permission to install `mygit-cli` from PyPI (`https://pypi.org/project/mygit-cli/`):
+     - Preferred isolated install: `uv tool install mygit-cli` or `pipx install mygit-cli` (zero external runtime deps, Python 3.11+).
+     - Alternative on Ubuntu 24.04/26.04: `sudo add-apt-repository -y ppa:sinfallas/stuff && sudo apt update && sudo apt install -y mygit`.
+     - If the user declines, fall back silently to standard `git` without asking again.
+- **When `mygit` is available, prefer `--json` commands over verbose raw `git` output:**
+  - Repo orientation (1 call `<= 4 KB`, replaces `status`/`branch`/`remote`/`stash`/`log`): `mygit context --recent 5 --with-diff-stat --json`
+  - Inspect diffs (skips lockfiles & binaries, strict byte cap): `mygit diff-summary --json` (or `--staged` / `--base <ref>`)
+  - Compact history: `mygit log-compact -n 10 --json`
+  - Multi-repo workspace overview: `mygit status-all --only-dirty --json` (add `--workers 4` only when `"--workers"` appears in `status-all.flags` from `mygit capabilities --json`, `mygit-cli >= 2.2.0`)
+  - Parallel subagent worktrees: `mygit wt create <branch> --base <ref> --json`, `mygit wt list --json`, `mygit wt clean --merged --json`
+- **Guardrails & `QA-GIT-GATE-01` Compliance:**
+  - Export `MYGIT_READ_ONLY=1` for read-only/research subagents (blocks all mutations with exit code `6`).
+  - Because `mygit up` commits **and pushes**, keep local-only commits with `git commit` per `QA-GIT-GATE-01`; use `mygit up "<msg>" --staged --quiet-ok --json`, `mygit push --quiet-ok --json`, or `mygit mirror sync --quiet-ok --json` **only when the user explicitly requests pushing/mirroring**.
+  - On exit code `6` (guardrail blocked), stop and report to the user; never pass `--allow-risky`, `--allow-protected`, `--force`, or `--yes` without explicit authorization.

@@ -8,6 +8,9 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 
 ## [Unreleased]
 
+### Añadido
+* **Guía Opcional de CLI Git Eficiente en Tokens (`mygit-cli` >= 2.0.0 / `--workers` >= 2.2.0, `.agents/skills/qa-11x-architect/references/18-ai-token-economy.md`, `.agents/rules/git_closure_gate.md`):** Documentada la detección opt-in por sesión (`command -v mygit && mygit capabilities --json`, cero instalaciones silenciosas), comandos `--json` compactos de inspección y worktrees (`context`, `diff-summary`, `log-compact`, `status-all`, `wt`), exportación `MYGIT_READ_ONLY=1` para subagentes de solo lectura, parada fail-closed ante código de salida `6` y alineación con `QA-GIT-GATE-01` manteniendo commits locales con `git commit` y reservando `mygit up|push|mirror sync` para autorización explícita de push.
+
 ## [3.23.0] - 2026-12-17
 
 ### Añadido

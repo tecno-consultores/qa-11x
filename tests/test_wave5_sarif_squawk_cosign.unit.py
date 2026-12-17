@@ -1047,11 +1047,21 @@ def test_mandate5_ai_token_economy_cli_json_and_docs(
     repo_root = SCRIPTS_DIR.parents[1]
     assert (repo_root / "llms.txt").stat().st_size <= 4096
     assert (repo_root / "AGENTS.md").stat().st_size <= 8192
-    assert (
+    token_ref = (
         repo_root
         / ".agents"
         / "skills"
         / "qa-11x-architect"
         / "references"
         / "18-ai-token-economy.md"
-    ).is_file()
+    )
+    assert token_ref.is_file()
+    token_text = token_ref.read_text(encoding="utf-8")
+    assert "mygit capabilities --json" in token_text
+    assert "MYGIT_READ_ONLY=1" in token_text
+    assert "QA-GIT-GATE-01" in token_text
+    git_gate_text = (repo_root / ".agents" / "rules" / "git_closure_gate.md").read_text(
+        encoding="utf-8"
+    )
+    assert "mygit-cli" in git_gate_text
+    assert "MYGIT_READ_ONLY=1" in git_gate_text
