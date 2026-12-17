@@ -42,148 +42,64 @@ export type StackName = z.infer<typeof StackNameSchema>;
 export const OutputLanguageModeSchema = z.enum(['auto', 'es', 'en']);
 export type OutputLanguageMode = z.infer<typeof OutputLanguageModeSchema>;
 
+const PROJECT_PATH_DESC = 'Project path.';
+const DRY_RUN_DEFAULT_DESC = 'Dry-run (default true).';
+
 export const InspectProjectInputSchema = z.object({
-  project_path: z.string().min(1).describe('Absolute or relative path to the target project directory to audit.'),
+  project_path: z.string().min(1).describe(PROJECT_PATH_DESC),
 }).strict();
 
 export const FetchBundleInputSchema = z.object({
-  stack: StackNameSchema.describe('Technology stack name to download blueprint templates for.'),
+  stack: StackNameSchema.describe('Stack name.'),
   include_common_and_agents: z
     .boolean()
     .default(true)
-    .describe('Include common files (.trivy, lefthook) and .agents/ governance rules.'),
+    .describe('Include common/.agents files.'),
   include_content: z
     .boolean()
     .default(false)
-    .describe(
-      'If false (default for extreme token economy), verifies SHA-256 in local cache and returns metadata without dumping raw file content into context.'
-    ),
+    .describe('Return raw contents (default false).'),
 }).strict();
 
 export const BootstrapMergeInputSchema = z.object({
-  project_path: z.string().min(1).describe('Absolute or relative path to the target project directory.'),
+  project_path: z.string().min(1).describe(PROJECT_PATH_DESC),
   stack: StackNameSchema,
-  dry_run: z
-    .boolean()
-    .default(true)
-    .describe('If true (default), simulates file creation and merging without modifying disk.'),
-  create_backup: z
-    .boolean()
-    .optional()
-    .default(true)
-    .describe(
-      'If true (default), creates a <file>.11x-backup copy before overwriting an existing file when dry_run is false.'
-    ),
+  dry_run: z.boolean().default(true).describe(DRY_RUN_DEFAULT_DESC),
+  create_backup: z.boolean().optional().default(true).describe('Create .11x-backup.'),
 }).strict();
 
 export const BlastRadiusInputSchema = z.object({
-  project_path: z.string().min(1).describe('Path to project root directory.'),
-  target_symbol: z
-    .string()
-    .optional()
-    .default('')
-    .describe(
-      'Name of file, class, function, or symbol planned for modification (optional when changed_since_ref is set).'
-    ),
-  max_items: z
-    .number()
-    .int()
-    .min(1)
-    .max(200)
-    .default(20)
-    .describe('Maximum number of dependent files to list in results array (token economy).'),
-  auto_build_if_missing: z
-    .boolean()
-    .optional()
-    .default(false)
-    .describe(
-      'If true and graphify-out/graph.json is missing, builds the AST graph in ephemeral Docker before analysis.'
-    ),
-  refresh_graph: z
-    .boolean()
-    .optional()
-    .default(false)
-    .describe(
-      'If true, incrementally updates project AST graph before computing impact radius.'
-    ),
-  changed_since_ref: z
-    .string()
-    .min(1)
-    .optional()
-    .describe(
-      'Optional Git base ref (e.g. origin/main, HEAD~1) to activate differential blast-radius and semantic diff bundle pruning.'
-    ),
-  max_tokens_budget: z
-    .number()
-    .int()
-    .min(100)
-    .max(100000)
-    .optional()
-    .default(4000)
-    .describe(
-      'Maximum output token budget (approx. ceil(chars/4)) when changed_since_ref is provided.'
-    ),
-  include_git_signals: z
-    .boolean()
-    .optional()
-    .default(false)
-    .describe(
-      'If true, mines longitudinal Git history (-M --numstat) for cross-module temporal co-change pairs, fix-weighted hotspots, and bus-factor concentration.'
-    ),
+  project_path: z.string().min(1).describe('Project root.'),
+  target_symbol: z.string().optional().default('').describe('Target file/symbol.'),
+  max_items: z.number().int().min(1).max(200).default(20).describe('Max items.'),
+  auto_build_if_missing: z.boolean().optional().default(false).describe('Build AST if missing.'),
+  refresh_graph: z.boolean().optional().default(false).describe('Refresh AST graph.'),
+  changed_since_ref: z.string().min(1).optional().describe('Git base ref.'),
+  max_tokens_budget: z.number().int().min(100).max(100000).optional().default(4000).describe('Max token budget.'),
+  include_git_signals: z.boolean().optional().default(false).describe('Mine Git signals.'),
 }).strict();
 
 export const CleanWorkspaceInputSchema = z.object({
-  project_path: z.string().min(1).describe('Absolute or relative path to the project directory to clean.'),
-  dry_run: z.boolean().default(true).describe('If true (default), audits and reports removable artifacts without deleting.'),
+  project_path: z.string().min(1).describe(PROJECT_PATH_DESC),
+  dry_run: z.boolean().default(true).describe(DRY_RUN_DEFAULT_DESC),
   include_reports: z
     .boolean()
     .optional()
     .default(false)
-    .describe(
-      'If true, also purges human-readable logs and reports (playwright-report/, htmlcov/, reports/, *.log, .agents/artifacts/, target/{site/jacoco,pit-reports,karate-reports}, TestResults/, build/reports/). Preserved by default.'
-    ),
-  deep_prune: z
-    .boolean()
-    .default(false)
-    .describe(
-      'If true, purges Level-1 caches, Level-2 reports, and Level-3 persistent evidence/state (prometheus_data/, .agents/.cache/coverage/, .qa-evidence.json) while keeping Docker images untouched.'
-    ),
+    .describe('Purge reports (target/{site/jacoco,pit-reports,karate-reports}).'),
+  deep_prune: z.boolean().default(false).describe('Purge L1/L2/L3 state.'),
 }).strict();
 
 export const AuditSecurityInputSchema = z.object({
-  project_path: z.string().min(1).describe('Absolute or relative path to the project directory to audit.'),
-  max_findings: z
-    .number()
-    .int()
-    .min(1)
-    .max(500)
-    .default(25)
-    .describe('Maximum number of individual findings returned in findings (token economy).'),
-  include_examples: z
-    .boolean()
-    .optional()
-    .default(false)
-    .describe(
-      'If true, includes *.example and Makefile.example blueprint templates in the audit (default false).'
-    ),
-  ingest_external_sarif: z
-    .boolean()
-    .optional()
-    .default(true)
-    .describe(
-      'If true (default), ingests external SARIF 2.1.0 reports from .agents/.cache/sarif/*.sarif generated in ephemeral Docker.'
-    ),
-  strict_ignore_triggers: z
-    .boolean()
-    .optional()
-    .default(false)
-    .describe(
-      'If true, emits a LOW QA-IGNORE-NO-TRIGGER finding for qa-11x-ignore suppressions lacking a ticket/ADR/trigger/expiry reference (default false).'
-    ),
+  project_path: z.string().min(1).describe(PROJECT_PATH_DESC),
+  max_findings: z.number().int().min(1).max(500).default(25).describe('Max findings.'),
+  include_examples: z.boolean().optional().default(false).describe('Include *.example.'),
+  ingest_external_sarif: z.boolean().optional().default(true).describe('Ingest external SARIF.'),
+  strict_ignore_triggers: z.boolean().optional().default(false).describe('Flag weak ignores.'),
 }).strict();
 
 export const RunEphemeralQaInputSchema = z.object({
-  project_path: z.string().min(1).describe('Path to the project directory containing Makefile and docker-compose.qa.yml.'),
+  project_path: z.string().min(1).describe(PROJECT_PATH_DESC),
   stage: z.enum([
     "lint",
     "unit",
@@ -202,67 +118,20 @@ export const RunEphemeralQaInputSchema = z.object({
     "chaos",
     "profile",
     "all",
-  ]).describe('QA phase or target to execute (e.g. lint, unit, integration, ci, bdd, profile, all).'),
-  timeout_seconds: z.number().int().min(10).max(900).default(300).describe('Maximum timeout in seconds.'),
-  skip_if_docs_only: z
-    .boolean()
-    .optional()
-    .default(false)
-    .describe(
-      'If true and git detects only documentation changes (*.md / docs/), skips starting Docker containers and returns SKIPPED via Fast-Path.'
-    ),
-  expect_red: z
-    .boolean()
-    .optional()
-    .default(false)
-    .describe(
-      'TDD RED-phase verification: when true, asserts that the new test fails as expected (exempt from BREAKER-42 streaks; fails if 0 tests fail).'
-    ),
-  auto_clean_caches: z
-    .boolean()
-    .optional()
-    .default(true)
-    .describe(
-      'If true (default), automatically purges Level-1 technical caches (never human reports, dist/, .agents/.cache/, or Docker images) after a PASSED run.'
-    ),
+  ]).describe('QA stage.'),
+  timeout_seconds: z.number().int().min(10).max(900).default(300).describe('Timeout (s).'),
+  skip_if_docs_only: z.boolean().optional().default(false).describe('Skip if docs-only.'),
+  expect_red: z.boolean().optional().default(false).describe('TDD RED check.'),
+  auto_clean_caches: z.boolean().optional().default(true).describe('Auto-clean L1 caches.'),
 }).strict();
 
 export const CertifyGateInputSchema = z.object({
-  project_path: z.string().min(1).describe('Path to the project to certify against the 11X quality standard.'),
-  require_lint_evidence: z
-    .boolean()
-    .optional()
-    .default(true)
-    .describe(
-      'When true (default), requires recent run_ephemeral_qa(stage=\'lint\') evidence if git working tree contains code modifications.'
-    ),
-  require_unit_evidence: z
-    .boolean()
-    .optional()
-    .default(true)
-    .describe(
-      'When true (default), requires fresh run_ephemeral_qa(stage=\'unit\'|\'ci\'|\'all\') evidence matching the current dirty code tree (verification-before-completion).'
-    ),
-  require_red_green_evidence: z
-    .boolean()
-    .optional()
-    .describe(
-      'Optional opt-in TDD gate: when true (or enabled via .qa-11x.json requireRedGreenEvidence), requires a verified RED->GREEN transition (expect_red -> PASSED with distinct dirty-tree SHA-256 on the current HEAD) before certification.'
-    ),
-  strict: z
-    .boolean()
-    .optional()
-    .default(false)
-    .describe(
-      'When true, treats any SKIPPED check (zero targets or skipped lint/unit evidence) as a gate blocker.'
-    ),
-  allow_unmerged_examples: z
-    .boolean()
-    .optional()
-    .default(false)
-    .describe(
-      'When true, skips the zero_unmerged_examples check for template or blueprints source repositories.'
-    ),
+  project_path: z.string().min(1).describe(PROJECT_PATH_DESC),
+  require_lint_evidence: z.boolean().optional().default(true).describe('Require lint evidence.'),
+  require_unit_evidence: z.boolean().optional().default(true).describe('Require unit evidence.'),
+  require_red_green_evidence: z.boolean().optional().describe('Require RED->GREEN.'),
+  strict: z.boolean().optional().default(false).describe('Fail on SKIPPED.'),
+  allow_unmerged_examples: z.boolean().optional().default(false).describe('Allow *.example files.'),
 }).strict();
 
 export interface CleanWorkspaceResult {
@@ -884,20 +753,9 @@ export interface TestPyramidGapResult {
 }
 
 export const AuditTestPyramidInputSchema = z.object({
-  project_path: z
-    .string()
-    .min(1)
-    .describe('Absolute or relative path to the existing project to audit.'),
-  stack: StackNameSchema.optional().describe(
-    'Specific technology stack to evaluate. If omitted, auto-detects all present stacks in project.'
-  ),
-  max_items: z
-    .number()
-    .int()
-    .min(1)
-    .max(200)
-    .default(20)
-    .describe('Maximum items per category in missing_test_inventory (token economy).'),
+  project_path: z.string().min(1).describe(PROJECT_PATH_DESC),
+  stack: StackNameSchema.optional().describe('Optional stack.'),
+  max_items: z.number().int().min(1).max(200).default(20).describe('Max items.'),
 }).strict();
 
 // ============================================================================
@@ -944,45 +802,20 @@ export interface InitAgentsMdResult {
 }
 
 export const InitAgentsMdInputSchema = z.object({
-  project_path: z
-    .string()
-    .min(1)
-    .describe('Absolute or relative path to the target project directory.'),
-  dry_run: z
-    .boolean()
-    .default(true)
-    .describe('If true (default), simulates AGENTS.md injection without writing to disk.'),
-  lang: OutputLanguageModeSchema
-    .optional()
-    .describe('Human output language policy injected into AGENTS.md: auto (mirror prompt & README/CHANGELOG), es (Spanish), or en (English). Preserves existing language when omitted.'),
+  project_path: z.string().min(1).describe(PROJECT_PATH_DESC),
+  dry_run: z.boolean().default(true).describe(DRY_RUN_DEFAULT_DESC),
+  lang: OutputLanguageModeSchema.optional().describe('Docs language: auto|es|en.'),
   agents: z
     .union([z.enum(['auto', 'all']), z.array(z.string().min(1)).min(1)])
     .optional()
-    .describe(
-      "Optional Thin-Repo bridge targets ('auto', 'all', or explicit agent IDs among 28 supported AI coding agents)."
-    ),
-  tier: z
-    .enum(['starter', 'standard', 'enterprise'])
-    .optional()
-    .describe('Optional QA-11X adoption tier to persist in .qa-11x.json v3 (confirms tierConfirmedByUser: true).'),
-  governance_docs: z
-    .array(z.string().min(1))
-    .optional()
-    .describe(
-      'Optional list of governance files to generate or surgically adapt (e.g. CHANGELOG.md, ROADMAP.md, TESTING.md, SECURITY.md, .agents/boundaries.json, architecture/calm.json, docs/adr/0001-record-architecture-decisions.md, .github/CODEOWNERS).'
-    ),
-  decline_governance_docs: z
-    .array(z.string().min(1))
-    .optional()
-    .describe(
-      'Optional list of governance files explicitly declined or preserved as legacy (use "<file>:legacy_preserved" for free-form ROADMAP.md) to persist in .qa-11x.json.'
-    ),
+    .describe('Bridge targets: auto|all|IDs.'),
+  tier: z.enum(['starter', 'standard', 'enterprise']).optional().describe('QA-11X tier.'),
+  governance_docs: z.array(z.string().min(1)).optional().describe('Governance docs to create.'),
+  decline_governance_docs: z.array(z.string().min(1)).optional().describe('Declined/legacy docs.'),
   bilingual_mirrors: z
     .union([z.literal('auto'), z.boolean()])
     .optional()
-    .describe(
-      "Whether to emit Spanish *.es.md mirrors for generated governance docs: 'auto' (default, only if README.es.md exists), true, or false."
-    ),
+    .describe('Emit *.es.md mirrors.'),
 }).strict();
 
 // ============================================================================
@@ -990,68 +823,17 @@ export const InitAgentsMdInputSchema = z.object({
 // ============================================================================
 
 export const ProposeEvolutionPrInputSchema = z.object({
-  project_path: z
-    .string()
-    .min(1)
-    .describe('Absolute path to the project where the improvement was discovered.'),
-  target_blueprint_file: z
-    .string()
-    .min(1)
-    .describe(
-      "Relative AI-layer path in qa-11x to improve (e.g. '.agents/skills/qa-11x-architect/SKILL.md')."
-    ),
-  target_human_doc_file: z
-    .string()
-    .min(1)
-    .optional()
-    .describe(
-      "Relative human-facing manual in docs/ or root (e.g. 'docs/02_BUENAS_PRACTICAS_PROGRAMACION_11X.md' or 'docs/04_GUIA_DESARROLLO_SEGURO_Y_MITIGACION_DE_VULNERABILIDADES.md') to preserve Dual-Consumer parity. Auto-inferred when omitted."
-    ),
-  target_mcp_component: z
-    .string()
-    .min(1)
-    .optional()
-    .describe(
-      "Executable MCP tool/auditor/script enforcing the rule (e.g. 'mcp-server/src/tools/security-auditor.ts'). Auto-inferred when omitted."
-    ),
-  improvement_title: z
-    .string()
-    .min(5)
-    .describe('Concise title of the proposed PR improvement.'),
-  empirical_rationale: z
-    .string()
-    .min(10)
-    .describe('Technical explanation of the edge case or improvement discovered in production.'),
-  proposed_content_or_snippet: z
-    .string()
-    .min(10)
-    .describe('Proposed markdown/code snippet to incorporate into the AI skill or template.'),
-  proposed_human_doc_summary: z
-    .string()
-    .min(10)
-    .optional()
-    .describe(
-      'Didactic explanation and code example for human engineers to incorporate into docs/01..05_*.md or SECURITY.md.'
-    ),
-  dry_run: z
-    .boolean()
-    .optional()
-    .default(true)
-    .describe(
-      'If true (default), generates local proposal and pre-filled GitHub URL without creating a remote PR via gh CLI.'
-    ),
-  prefer_offline_fallback: z
-    .boolean()
-    .optional()
-    .default(true)
-    .describe('If true (default), skips gh CLI and directly generates local proposal file and pre-filled URL.'),
-  create_upstream_issue: z
-    .boolean()
-    .optional()
-    .default(false)
-    .describe(
-      'If true alongside dry_run=false and prefer_offline_fallback=false, creates an upstream GitHub Issue via gh issue create when invoked from an external consumer repository.'
-    ),
+  project_path: z.string().min(1).describe(PROJECT_PATH_DESC),
+  target_blueprint_file: z.string().min(1).describe('Target AI file in qa-11x.'),
+  target_human_doc_file: z.string().min(1).optional().describe('Target human doc.'),
+  target_mcp_component: z.string().min(1).optional().describe('Target MCP component.'),
+  improvement_title: z.string().min(5).describe('Proposal title.'),
+  empirical_rationale: z.string().min(10).describe('Technical rationale.'),
+  proposed_content_or_snippet: z.string().min(10).describe('Proposed snippet.'),
+  proposed_human_doc_summary: z.string().min(10).optional().describe('Human doc summary.'),
+  dry_run: z.boolean().optional().default(true).describe(DRY_RUN_DEFAULT_DESC),
+  prefer_offline_fallback: z.boolean().optional().default(true).describe('Offline local file + URL.'),
+  create_upstream_issue: z.boolean().optional().default(false).describe('Create GitHub Issue.'),
 }).strict();
 export type ProposeEvolutionPrInput = z.input<typeof ProposeEvolutionPrInputSchema>;
 
@@ -1085,23 +867,9 @@ export interface ProposeEvolutionPrResult {
 // ============================================================================
 
 export const ReconcileAgentsInputSchema = z.object({
-  project_path: z
-    .string()
-    .min(1)
-    .describe('Absolute or relative path to consumer project to reconcile (e.g. my-service).'),
-  dry_run: z
-    .boolean()
-    .default(true)
-    .describe(
-      'If true (default), simulates deduplication reporting duplicate and domain sections without touching disk.'
-    ),
-  prune_bridges: z
-    .boolean()
-    .optional()
-    .default(false)
-    .describe(
-      'If true, backs up and deletes standalone QA-11X bridge files containing no custom content outside markers.'
-    ),
+  project_path: z.string().min(1).describe(PROJECT_PATH_DESC),
+  dry_run: z.boolean().default(true).describe(DRY_RUN_DEFAULT_DESC),
+  prune_bridges: z.boolean().optional().default(false).describe('Prune unmodified bridges.'),
 }).strict();
 
 export type ReconciledRuleClassification =

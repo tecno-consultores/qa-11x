@@ -25,9 +25,12 @@ if _SCRIPTS_DIR not in sys.path:
 import sarif_baseline  # noqa: E402
 from _budgets import CANONICAL_IGNORED_DIRS  # noqa: E402
 from _common import (  # noqa: E402
+    DEFAULT_TOKEN_ECON_LIMIT,
     build_git_command,
+    compact_json_dumps,
     redact_secrets,
     reject_duplicate_json_keys,
+    truncate_json_list,
 )
 from _sarif_sanitizer import (  # noqa: E402
     SanitizedFinding,
@@ -595,14 +598,52 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Exit code when 0 migration files are in scope (default: 20).",
     )
     parser.add_argument(
-        "--json", action="store_true", help="Emit deterministic JSON report."
+        "--limit",
+        type=int,
+        default=DEFAULT_TOKEN_ECON_LIMIT,
+        help="Max diagnostics/files in --json stdout (default: 20).",
+    )
+    parser.add_argument(
+        "--full",
+        action="store_true",
+        help="Disable --limit truncation in --json stdout.",
+    )
+    parser.add_argument(
+        "--json", action="store_true", help="Emit compact deterministic JSON report."
     )
     return parser
 
 
-def _print_result(result: MigrationGuardResult, as_json: bool) -> None:
+def _bound_migration_payload(
+    payload: dict[str, Any], *, limit: int, full: bool
+) -> dict[str, Any]:
+    diags, d_trunc, d_rem = truncate_json_list(
+        payload.get("diagnostics", []), limit=limit, full=full
+    )
+    files, f_trunc, f_rem = truncate_json_list(
+        payload.get("files_scanned", []), limit=limit, full=full
+    )
+    out = dict(payload)
+    out["diagnostics"] = diags
+    out["files_scanned"] = files
+    if d_trunc or f_trunc:
+        out["truncated"] = True
+        out["remaining"] = d_rem + f_rem
+        if out.get("sarif_path"):
+            out["report_path"] = out["sarif_path"]
+    return out
+
+
+def _print_result(
+    result: MigrationGuardResult,
+    as_json: bool,
+    *,
+    limit: int = DEFAULT_TOKEN_ECON_LIMIT,
+    full: bool = False,
+) -> None:
     if as_json:
-        print(json.dumps(result.to_dict(), indent=2, ensure_ascii=False))
+        bounded = _bound_migration_payload(result.to_dict(), limit=limit, full=full)
+        print(compact_json_dumps(bounded))
         return
     if result.status == "SKIPPED":
         print(
@@ -643,14 +684,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         msg = redact_secrets(str(exc))
         if args.json:
             print(
-                json.dumps(
+                compact_json_dumps(
                     {"status": "ERROR", "exit_code": EXIT_CLI_ERROR, "error": msg}
                 )
             )
         else:
             print(f"❌ [pg-migration-safety] {msg}", file=sys.stderr)
         return EXIT_CLI_ERROR
-    _print_result(result, bool(args.json))
+    _print_result(result, bool(args.json), limit=int(args.limit), full=bool(args.full))
     return result.exit_code
 
 

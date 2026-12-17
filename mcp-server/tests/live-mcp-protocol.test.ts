@@ -270,6 +270,31 @@ describe('Live MCP Protocol & CLI Parity Integration (InMemoryTransport + StdioC
       );
       expect(liveToolsDigest).toBe(canonicalDigest);
 
+      // QA-AI-TOKEN-ECON-01 (Mandate #5): lean tools/list byte & description caps
+      const toolsListBytes = Buffer.byteLength(JSON.stringify(toolsList), 'utf8');
+      expect(toolsListBytes).toBeLessThanOrEqual(22_528);
+      const collectParamDescs = (node: unknown): string[] => {
+        if (!node || typeof node !== 'object') return [];
+        const rec = node as Record<string, unknown>;
+        const out: string[] = [];
+        const propsObj = rec.properties;
+        if (propsObj && typeof propsObj === 'object') {
+          for (const prop of Object.values(propsObj as Record<string, unknown>)) {
+            if (!prop || typeof prop !== 'object') continue;
+            const desc = (prop as { description?: unknown }).description;
+            if (typeof desc === 'string') out.push(desc);
+            out.push(...collectParamDescs(prop));
+          }
+        }
+        return rec.items ? [...out, ...collectParamDescs(rec.items)] : out;
+      };
+      for (const toolItem of toolsList.tools) {
+        expect((toolItem.description ?? '').length, `tool ${toolItem.name}`).toBeLessThanOrEqual(160);
+        for (const pDesc of collectParamDescs(toolItem.inputSchema)) {
+          expect(pDesc.length, `param in ${toolItem.name}: ${pDesc}`).toBeLessThanOrEqual(80);
+        }
+      }
+
       for (const v2ToolName of [
         'validate_calm_architecture',
         'evaluate_release_gate',

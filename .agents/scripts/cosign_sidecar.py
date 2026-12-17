@@ -22,7 +22,11 @@ _SCRIPTS_DIR = str(Path(__file__).resolve().parent)
 if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
 
-from _common import redact_secrets, reject_duplicate_json_keys  # noqa: E402
+from _common import (  # noqa: E402
+    compact_json_dumps,
+    redact_secrets,
+    reject_duplicate_json_keys,
+)
 
 EXIT_OK = 0
 EXIT_FAIL = 1
@@ -391,7 +395,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
 def _print_outcome(res: CosignResult, as_json: bool) -> None:
     if as_json:
-        print(json.dumps(res.to_dict(), indent=2, ensure_ascii=False))
+        print(compact_json_dumps(res.to_dict()))
         return
     if res.status == "SKIPPED":
         print(
@@ -433,7 +437,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         msg = redact_secrets(str(exc))
         if args.json:
             print(
-                json.dumps(
+                compact_json_dumps(
                     {"status": "ERROR", "exit_code": EXIT_CLI_ERROR, "error": msg}
                 )
             )

@@ -3,6 +3,7 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { stripVTControlCharacters } from 'node:util';
 import { redactPiiAndSecrets } from '../security/promptGuard.js';
 import { resolveSafeProjectPath } from '../security/workspacePathValidator.js';
 import { reportDebugCatchError } from '../utils/diagnosticFormatter.js';
@@ -393,6 +394,13 @@ export function formatUnknownOptionError(
 
 export { parseJsonOrJsonc } from '../utils/jsoncParser.js';
 
+export function stripAnsiSequences(text: string): string {
+  return stripVTControlCharacters(text);
+}
+
 export function formatCliJson(payload: unknown): string {
-  return redactPiiAndSecrets(JSON.stringify(payload, null, 2));
+  const serialized = JSON.stringify(payload, (_key: string, val: unknown) =>
+    typeof val === 'string' ? stripAnsiSequences(val) : val
+  );
+  return stripAnsiSequences(redactPiiAndSecrets(serialized));
 }

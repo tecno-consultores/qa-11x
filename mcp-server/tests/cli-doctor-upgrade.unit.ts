@@ -154,9 +154,13 @@ describe('CLI Arg Helpers, Doctor & Upgrade Subcommands (QA-11X)', () => {
       const serialized = formatCliJson({
         ok: true,
         apiKey: syntheticToken,
+        colored: '\u001b[31mFAIL\u001b[0m',
       });
       expect(serialized).toContain('[REDACTED_SECRET]');
       expect(serialized).not.toContain('abcdefghijklmnopqrstuvwxyz1234');
+      expect(serialized).not.toContain('\n');
+      expect(serialized).not.toContain('\u001b[');
+      expect(serialized).toContain('"colored":"FAIL"');
 
       const shortEq = matchFlagValue(['-t=workspace', '-a=cursor', '-l=en'], 0, new Set(['-t', '-a', '-l']));
       expect(shortEq).toEqual({ flag: '-t', value: 'workspace', consumed: 0 });

@@ -597,7 +597,7 @@ describe('Ola 0 Remediations — Active Bugs & Security Regression Suite', () =>
       cwd: home,
       platform: 'linux',
     });
-    expect(secondGoose.output).toContain('"status": "unchanged"');
+    expect(secondGoose.output).toContain('"status":"unchanged"');
 
     // OpenCode & Zed malformed section keys abort safely instead of silently clobbering user config
     const cfgHome = mkTmp('qa-ola0-mcpcfg-');

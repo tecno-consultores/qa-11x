@@ -298,7 +298,7 @@ describe('REQ-009 & REQ-010: diagnose-session forensic CLI and 3-tier redaction'
     });
     expect(cliRes.exitCode).toBe(0);
     expect(cliRes.command).toBe('diagnose-session');
-    expect(logs.join('\n')).toContain('"candidates_count": 3');
+    expect(logs.join('\n')).toContain('"candidates_count":3');
 
     // Error & SEC-PATH-01 cases
     expect(() => parseDiagnoseSessionArgs([])).toThrow('Provide either --transcript');

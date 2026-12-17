@@ -42,7 +42,11 @@ import { detectExistingQa11xSkillDirs } from '../services/version-manager.js';
 import { AI_PYTHON_TOKENS } from '../utils/aiFrameworkTokens.js';
 import { reportDebugCatchError, sanitizeDiagnosticText } from '../utils/diagnosticFormatter.js';
 import { hasAnyQa11xMcpConfig } from '../utils/ideConfigPaths.js';
-import { extractValidatedLangFlag, type ResolvedCliLang } from './cliArgHelpers.js';
+import {
+  extractValidatedLangFlag,
+  stripAnsiSequences,
+  type ResolvedCliLang,
+} from './cliArgHelpers.js';
 
 const UTF8_ENCODING = 'utf8' as const;
 const CONFIG_REL_PATH = QA_11X_CONFIG_FILENAME;
@@ -1257,7 +1261,10 @@ export function formatQuickstartOutput(
   asJson: boolean = false
 ): string {
   if (asJson) {
-    return sanitizeDiagnosticText(JSON.stringify(result, null, 2));
+    const serialized = JSON.stringify(result, (_key: string, val: unknown) =>
+      typeof val === 'string' ? stripAnsiSequences(val) : val
+    );
+    return stripAnsiSequences(sanitizeDiagnosticText(serialized));
   }
   const displayLang: ResolvedCliLang =
     result.lang === 'es' || result.lang === 'en'

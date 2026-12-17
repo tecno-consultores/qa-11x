@@ -960,3 +960,98 @@ def test_wave5_edge_cases_for_full_branch_coverage(
             spec.loader.exec_module(mod_obj)
     finally:
         sys.path[:] = saved_path
+
+
+def test_mandate5_ai_token_economy_cli_json_and_docs(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """REQ-001/003: compact ANSI-free bounded --json and llms/AGENTS byte caps."""
+    import _common as common
+    import sarif_baseline as sb
+    import select_tests_by_blast_radius as selector
+
+    assert common.strip_ansi("\x1b[31mERR\x1b[0m") == "ERR"
+    raw_compact = common.compact_json_dumps(
+        {"msg": "\x1b[32mOK\x1b[0m", "items": ["\x1b[33mA\x1b[0m"], "n": 1}
+    )
+    assert "\n" not in raw_compact and "\x1b[" not in raw_compact
+    assert raw_compact == '{"msg":"OK","items":["A"],"n":1}'
+    items, trunc, rem = common.truncate_json_list(list(range(30)), limit=5, full=False)
+    assert items == [0, 1, 2, 3, 4] and trunc is True and rem == 25
+    full_items, f_trunc, f_rem = common.truncate_json_list(
+        list(range(30)), limit=5, full=True
+    )
+    assert len(full_items) == 30 and f_trunc is False and f_rem == 0
+
+    # sarif_baseline --skip-if-absent --json + massive truncated FAIL <= 8192 B
+    empty_ws = tmp_path / "empty_ws"
+    empty_ws.mkdir()
+    rc_skip = sb.main(["--workspace", str(empty_ws), "--skip-if-absent", "--json"])
+    assert rc_skip == sb.EXIT_SKIPPED
+    skip_out = capsys.readouterr().out.strip()
+    assert "\n" not in skip_out and "\x1b[" not in skip_out
+    assert json.loads(skip_out)["status"] == "SKIPPED"
+
+    many_diags = tuple(
+        sb.BaselineDiagnostic(code="QA-BASELINE-EXPIRED", message=f"Expired entry #{i}")
+        for i in range(40)
+    )
+    many_eval = sb.BaselineEvaluation(
+        baseline_present=True,
+        baseline_valid=False,
+        baselined=(),
+        new_or_unbaselined=(),
+        resolved_entries=(),
+        diagnostics=many_diags,
+        pruned_count=0,
+        blocking=True,
+    )
+    sb._print_cli_result(many_eval, True, limit=15, full=False)
+    fail_out = capsys.readouterr().out.strip()
+    assert "\n" not in fail_out and "\x1b[" not in fail_out
+    assert len(fail_out.encode("utf-8")) <= 8192
+    fail_data = json.loads(fail_out)
+    assert fail_data["truncated"] is True and fail_data["remaining"] == 25
+    assert len(fail_data["diagnostics"]) == 15
+
+    # verify_pg_migration_safety bounded FAIL <= 8192 B with report_path
+    mig_res = pgm.MigrationGuardResult(
+        status="BLOCKED",
+        exit_code=1,
+        files_scanned=tuple(f"migrations/m{i:03d}.sql" for i in range(35)),
+        sarif_path=".agents/.cache/sarif/squawk-migrations.sarif",
+        total_findings=35,
+        active_high_count=35,
+        active_medium_count=0,
+        baselined_count=0,
+        diagnostics=tuple(f"m{i:03d}.sql:1 ban-drop-column" for i in range(35)),
+    )
+    pgm._print_result(mig_res, True, limit=10, full=False)
+    mig_out = capsys.readouterr().out.strip()
+    assert "\n" not in mig_out and "\x1b[" not in mig_out
+    assert len(mig_out.encode("utf-8")) <= 8192
+    mig_data = json.loads(mig_out)
+    assert mig_data["truncated"] is True and mig_data["remaining"] == 50
+    assert mig_data["report_path"] == ".agents/.cache/sarif/squawk-migrations.sarif"
+
+    # select_tests_by_blast_radius bounded mutation stdout
+    mut_bounded = selector._bound_mutation_stdout(
+        {"files": [f"src/f{i}.py" for i in range(30)], "direct_callers": []},
+        limit=10,
+        full=False,
+    )
+    assert mut_bounded["truncated"] is True and mut_bounded["remaining"] == 20
+    assert len(mut_bounded["files"]) == 10
+
+    # Doc budgets on real repo root
+    repo_root = SCRIPTS_DIR.parents[1]
+    assert (repo_root / "llms.txt").stat().st_size <= 4096
+    assert (repo_root / "AGENTS.md").stat().st_size <= 8192
+    assert (
+        repo_root
+        / ".agents"
+        / "skills"
+        / "qa-11x-architect"
+        / "references"
+        / "18-ai-token-economy.md"
+    ).is_file()
