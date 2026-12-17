@@ -5,7 +5,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CANONICAL_GITIGNORE_ENTRIES } from '../src/services/qa11xConfig.js';
 import {
   ALL_STACK_NAMES,
@@ -289,6 +289,13 @@ describe('Wave 3 Polyglot Ecosystems (dotnet, java, go, flutter, rust)', () => {
   });
 
   describe('composeFallback & coverageHarvest for all 5 polyglot stacks', () => {
+    beforeEach(() => {
+      vi.stubEnv('QA_OFFLINE', '0');
+    });
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
     it('resolves direct compose commands for dotnet, java (Maven & Gradle), go, flutter, and rust', () => {
       const stages = ['lint', 'unit', 'mutation'] as const;
 
