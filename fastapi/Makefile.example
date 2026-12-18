@@ -5,6 +5,7 @@
 # ==============================================================================
 
 COMPOSE_FILE ?= docker-compose.qa.yml
+CHAOS_COMPOSE_FILE ?= docker-compose.chaos.yml.example
 SERVICE_NAME ?= qa-backend
 PROJECT_DIR ?= $(CURDIR)
 QA_UID ?= $(shell id -u)
@@ -114,10 +115,10 @@ qa-profile:
 qa-chaos:
 	@echo "💥 [11X] Ejecutando Ingeniería del Caos (Pumba + Prometheus + Locust)..."
 	@mkdir -p "$(PROJECT_DIR)/reports"
-	@bash -c 'trap "docker compose --project-directory \"$(PROJECT_DIR)\" -f \"$(COMPOSE_FILE)\" --profile chaos down --remove-orphans >/dev/null 2>&1 || true" EXIT; \
+	@bash -c 'trap "docker compose --project-directory \"$(PROJECT_DIR)\" -f \"$(COMPOSE_FILE)\" -f \"$(CHAOS_COMPOSE_FILE)\" --profile chaos down --remove-orphans >/dev/null 2>&1 || true" EXIT; \
 		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" up -d --wait --wait-timeout 60 postgres keydb api && \
-		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" --profile chaos up -d --wait --wait-timeout 60 pumba prometheus && \
-		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" --profile chaos run --rm -T -u "$(QA_UID):$(QA_GID)" stress_test'
+		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" -f "$(CHAOS_COMPOSE_FILE)" --profile chaos up -d --wait --wait-timeout 60 pumba prometheus && \
+		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" -f "$(CHAOS_COMPOSE_FILE)" --profile chaos run --rm -T -u "$(QA_UID):$(QA_GID)" stress_test'
 
 qa-observability:
 	@echo "📈 [11X] Levantando observabilidad (Prometheus)..."

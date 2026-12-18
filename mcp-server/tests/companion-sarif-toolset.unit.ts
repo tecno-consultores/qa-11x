@@ -1042,4 +1042,156 @@ describe('Companion MCPs, Federated SARIF, Rule Zero Blocker, expect_red & --too
     expect(missingRulesRes.status).toBe('BLOCKED');
     expect(missingRulesRes.exit_code).toBe(2);
   });
+
+  it('C-03: enforces canonical R6 severity precedence, OpenGrep CRITICAL tags/metadata, INFO->LOW, and secret CRITICAL promotion in sarifIngester', () => {
+    const sarifDir = path.join(projDir, DEFAULT_SARIF_CACHE_REL_DIR);
+    fs.mkdirSync(sarifDir, { recursive: true });
+
+    writeText(
+      path.join(sarifDir, 'c03-precedence.sarif'),
+      JSON.stringify({
+        version: '2.1.0',
+        runs: [
+          {
+            tool: {
+              driver: {
+                name: 'Opengrep',
+                rules: [
+                  {
+                    id: 'rule.cvss-high',
+                    defaultConfiguration: { level: 'error' },
+                    properties: { 'security-severity': '7.5' },
+                  },
+                  {
+                    id: 'rule.prop-crit-vs-cvss',
+                    defaultConfiguration: { level: 'error' },
+                    properties: { severity: 'CRITICAL', 'security-severity': '7.5' },
+                  },
+                  {
+                    id: 'rule.og-tag-crit',
+                    defaultConfiguration: { level: 'error' },
+                    properties: { tags: [42, 'security', 'CRITICAL'] },
+                  },
+                  {
+                    id: 'rule.og-tag-sev',
+                    defaultConfiguration: { level: 'warning' },
+                    properties: { tags: ['severity:high'] },
+                  },
+                  {
+                    id: 'rule.og-meta-crit',
+                    defaultConfiguration: { level: 'error' },
+                    properties: { metadata: { severity: 'CRITICAL' } },
+                  },
+                  {
+                    id: 'rule.og-meta-cvss',
+                    defaultConfiguration: { level: 'error' },
+                    properties: { metadata: { 'security-severity': '9.3' } },
+                  },
+                  {
+                    id: 'rule.og-tags-none',
+                    defaultConfiguration: { level: 'warning' },
+                    properties: { tags: ['CWE-79'] },
+                  },
+                ],
+              },
+            },
+            results: [
+              {
+                ruleId: 'rule.cvss-high',
+                level: 'error',
+                properties: { severity: 'CRITICAL', 'security-severity': '7.5' },
+                message: { text: 'Result severity CRITICAL must beat result & rule CVSS 7.5' },
+                locations: [{ physicalLocation: { artifactLocation: { uri: 'file:///src/app/r1.py' }, region: { startLine: 1 } } }],
+              },
+              {
+                ruleId: 'rule.cvss-high',
+                level: 'error',
+                properties: { severity: 'CRITICAL' },
+                message: { text: 'Result severity CRITICAL must beat rule CVSS 7.5' },
+                locations: [{ physicalLocation: { artifactLocation: { uri: 'src/app/r2.py' }, region: { startLine: 2 } } }],
+              },
+              {
+                ruleId: 'rule.prop-crit-vs-cvss',
+                level: 'error',
+                message: { text: 'Rule severity CRITICAL beats rule CVSS 7.5 and error level' },
+                locations: [{ physicalLocation: { artifactLocation: { uri: 'src/app/r3.py' }, region: { startLine: 3 } } }],
+              },
+              {
+                ruleId: 'rule.og-tag-crit',
+                level: 'error',
+                message: { text: 'OpenGrep CRITICAL tag preserved' },
+                locations: [{ physicalLocation: { artifactLocation: { uri: 'src/app/r4.py' }, region: { startLine: 4 } } }],
+              },
+              {
+                ruleId: 'rule.og-tag-sev',
+                level: 'warning',
+                message: { text: 'OpenGrep severity:high tag preserved' },
+                locations: [{ physicalLocation: { artifactLocation: { uri: 'src/app/r5.py' }, region: { startLine: 5 } } }],
+              },
+              {
+                ruleId: 'rule.og-meta-crit',
+                level: 'error',
+                message: { text: 'OpenGrep metadata.severity CRITICAL preserved' },
+                locations: [{ physicalLocation: { artifactLocation: { uri: 'src/app/r6.py' }, region: { startLine: 6 } } }],
+              },
+              {
+                ruleId: 'rule.og-meta-cvss',
+                level: 'error',
+                message: { text: 'OpenGrep metadata security-severity 9.3 preserved' },
+                locations: [{ physicalLocation: { artifactLocation: { uri: 'src/app/r7.py' }, region: { startLine: 7 } } }],
+              },
+              {
+                ruleId: 'rule.og-tags-none',
+                level: 'warning',
+                properties: { severity: 'INFO' },
+                message: { text: 'INFO maps to LOW under R6' },
+                locations: [{ physicalLocation: { artifactLocation: { uri: 'src/app/r8.py' }, region: { startLine: 8 } } }],
+              },
+              {
+                ruleId: 'rule.level-crit',
+                level: 'critical',
+                message: { text: 'Direct critical level' },
+                locations: [{ physicalLocation: { artifactLocation: { uri: 'src/app/r9.py' }, region: { startLine: 9 } } }],
+              },
+              {
+                ruleId: 'OPS-SEC-001',
+                level: 'note',
+                properties: { severity: 'LOW' },
+                message: { text: 'OPS-SEC-001 always promoted to CRITICAL' },
+                locations: [{ physicalLocation: { artifactLocation: { uri: 'src/app/r10.py' }, region: { startLine: 10 } } }],
+              },
+            ],
+          },
+          {
+            tool: { driver: { name: 'gitleaks', rules: [] } },
+            results: [
+              {
+                ruleId: 'generic-api-key',
+                level: 'note',
+                properties: { severity: 'LOW' },
+                message: { text: 'Gitleaks finding always CRITICAL' },
+                locations: [{ physicalLocation: { artifactLocation: { uri: 'src/secrets.env' }, region: { startLine: 1 } } }],
+              },
+            ],
+          },
+        ],
+      })
+    );
+
+    const summary = ingestExternalSarifReports(projDir);
+    expect(summary.findings.map((f) => f.severity)).toEqual([
+      'CRITICAL',
+      'CRITICAL',
+      'CRITICAL',
+      'CRITICAL',
+      'HIGH',
+      'CRITICAL',
+      'CRITICAL',
+      'LOW',
+      'CRITICAL',
+      'CRITICAL',
+      'CRITICAL',
+    ]);
+    expect(summary.findings[0]?.file).toBe('app/r1.py');
+  });
 });

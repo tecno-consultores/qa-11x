@@ -36,6 +36,7 @@ import {
 import { evaluateAgentTrajectory } from '../src/tools/evaluateAgentTrajectory.js';
 import { runLlmRedTeam } from '../src/tools/runLlmRedTeam.js';
 import {
+  QUIET_DOCKER_ENV,
   acquireDockerSlotSync,
   buildHardenedDockerRunArgs,
   resolveOfflineMode,
@@ -909,14 +910,24 @@ describe('Docker Anti-Saturation Guardrails, FIFO Lock & QA-DOCKER-LOOP-01', () 
       expect(roExec).toContain('--read-only');
       expect(roExec).toContain('/tmp:rw,exec,nosuid,nodev');
       expect(roExec).toContain('--memory=512m');
+      expect(roExec).toContain('NO_COLOR=1');
+      expect(roExec).toContain('TERM=dumb');
+      expect(QUIET_DOCKER_ENV).toEqual({
+        NO_COLOR: '1',
+        TERM: 'dumb',
+        BUILDKIT_PROGRESS: 'plain',
+        COMPOSE_ANSI: 'never',
+      });
       const roNoExec = buildHardenedDockerRunArgs({
         image: 'alpine:3',
         command: ['true'],
         offline: false,
         readOnly: true,
+        env: { TERM: 'xterm' },
       });
       expect(roNoExec).toContain('/tmp:rw,noexec,nosuid,nodev');
       expect(roNoExec).not.toContain('--network');
+      expect(roNoExec).toContain('TERM=xterm');
 
       // defaultGraphifyBuilder y sessionFlightRecorder fail-closed con preFlight.blocked y !slot
       const guardWs = path.join(tmpDir, 'guard-ws');

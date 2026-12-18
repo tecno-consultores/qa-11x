@@ -81,6 +81,44 @@ const ANALYZABLE_SOURCE_EXTS = new Set([
   '.rs',
 ]);
 
+const RUNTIME_APP_SOURCE_EXTS = new Set(
+  Array.from(ANALYZABLE_SOURCE_EXTS).filter((ext) => ext !== '.sh')
+);
+
+const CANONICAL_CORE_AGENT_SCRIPTS: readonly string[] = [
+  'certify_task_completion.sh',
+  'validate_calm_architecture.sh',
+  'sync_governance.py',
+  'bump_version_11x.py',
+  'verify_docs_invariants.py',
+  'verify_topological_health.py',
+  'verify_roadmap_consistency.py',
+  'verify_spec_conformance.py',
+  'verify_json_no_duplicate_keys.py',
+  'verify_alembic_orm_parity.py',
+  'verify_no_orphan_api_endpoints.py',
+  'verify_zero_orphan_vue_components.py',
+  'verify_pg_migration_safety.py',
+  'verify_diff_coverage.py',
+  'inspect_blast_radius.py',
+  'select_tests_by_blast_radius.py',
+  'checkpoint_ctl.py',
+  'compact_context_11x.py',
+  'track_findings_state.py',
+  'sarif_baseline.py',
+  'cosign_sidecar.py',
+  'generate_pr_verdict.py',
+  'release_readiness_gate.py',
+  'lint_docs_gate.py',
+  'lint_test_antipatterns.py',
+  'lint_workflows.py',
+  'audit_pagespeed_insights.py',
+  'find_test_polluter.py',
+  'normalize_kcov_cobertura.py',
+  '_budgets.py',
+  '_common.py',
+];
+
 const SPECIALIZED_STACK_NAMES = new Set(['ai-evals', 'vibe-rescue', 'mobile-appium', 'flutter']);
 const FRONTEND_STACK_NAMES = new Set(['vue3', 'react-frontend']);
 
@@ -149,20 +187,29 @@ export function findAstGraphFilesRecursive(projectPath: string): string[] {
   return collected;
 }
 
-function entryContainsSource(currentDir: string, entry: fs.Dirent, depth: number): boolean {
+function entryContainsSource(
+  currentDir: string,
+  entry: fs.Dirent,
+  depth: number,
+  exts: ReadonlySet<string>
+): boolean {
   if (entry.isSymbolicLink()) {
     return false;
   }
   if (entry.isFile()) {
-    return ANALYZABLE_SOURCE_EXTS.has(path.extname(entry.name).toLowerCase());
+    return exts.has(path.extname(entry.name).toLowerCase());
   }
   if (!entry.isDirectory() || entry.name.startsWith('.') || IGNORED_SOURCE_DIRS.has(entry.name)) {
     return false;
   }
-  return dirHasSourceFiles(path.join(currentDir, entry.name), depth + 1);
+  return dirHasSourceFiles(path.join(currentDir, entry.name), depth + 1, exts);
 }
 
-function dirHasSourceFiles(currentDir: string, depth: number): boolean {
+function dirHasSourceFiles(
+  currentDir: string,
+  depth: number,
+  exts: ReadonlySet<string>
+): boolean {
   if (depth > 8) {
     return false;
   }
@@ -173,12 +220,49 @@ function dirHasSourceFiles(currentDir: string, depth: number): boolean {
     reportDebugCatchError(`standardReadiness.dirHasSourceFiles(${currentDir})`, err);
     return false;
   }
-  return entries.some((entry) => entryContainsSource(currentDir, entry, depth));
+  return entries.some((entry) => entryContainsSource(currentDir, entry, depth, exts));
 }
 
 /** Returns true when a workspace contains at least one analyzable source file for AST extraction. */
 export function hasAnalyzableSourceCode(projectPath: string): boolean {
-  return dirHasSourceFiles(projectPath, 0);
+  return dirHasSourceFiles(projectPath, 0, ANALYZABLE_SOURCE_EXTS);
+}
+
+/** Returns true when a workspace contains non-shell runtime application source code. */
+export function hasAnalyzableRuntimeAppCode(projectPath: string): boolean {
+  return dirHasSourceFiles(projectPath, 0, RUNTIME_APP_SOURCE_EXTS);
+}
+
+function hasThinRepoConnectorText(agentsMdContent: string | null): boolean {
+  if (agentsMdContent === null) {
+    return false;
+  }
+  return (
+    agentsMdContent.includes(CONNECTOR_START_MARKER) ||
+    agentsMdContent.includes('@sinfallas/mcp-qa-11x') ||
+    /\bglobal\s+mcp\b/i.test(agentsMdContent)
+  );
+}
+
+/** Returns true when a consumer repo uses Pure Thin-Repo mode (.qa-11x.json + MCP connector). */
+export function isPureThinRepoConsumer(projectPath: string): boolean {
+  if (isUpstreamBlueprintsRepo(projectPath)) {
+    return false;
+  }
+  if (!readQa11xConfig(projectPath).exists) {
+    return false;
+  }
+  return hasThinRepoConnectorText(readTextSafe(path.join(projectPath, AGENTS_MD_FILE)));
+}
+
+function hasDuplicatedCoreScript(projectPath: string): boolean {
+  const scriptsDir = path.join(projectPath, '.agents', 'scripts');
+  if (!fs.existsSync(scriptsDir)) {
+    return false;
+  }
+  return CANONICAL_CORE_AGENT_SCRIPTS.some((scriptName) =>
+    fs.existsSync(path.join(scriptsDir, scriptName))
+  );
 }
 
 function detectLocalGovernanceDuplication(projectPath: string): boolean {
@@ -191,7 +275,7 @@ function detectLocalGovernanceDuplication(projectPath: string): boolean {
   const hasCanonicalLocalSkill = fs.existsSync(
     path.join(projectPath, '.agents', 'skills', 'qa-11x-architect', 'SKILL.md')
   );
-  return hasCanonicalLocalRule || hasCanonicalLocalSkill;
+  return hasCanonicalLocalRule || hasCanonicalLocalSkill || hasDuplicatedCoreScript(projectPath);
 }
 
 function findMissingGitignoreEntries(projectPath: string): string[] {
@@ -229,6 +313,8 @@ interface ReadinessSnapshot {
   readonly hasMakefile: boolean;
   readonly missingBaseScripts: string[];
   readonly isUpstreamRepo: boolean;
+  readonly isPureThinRepo: boolean;
+  readonly hasRuntimeAppCode: boolean;
   readonly hasAgentsMd: boolean;
   readonly hasAgentsConnector: boolean;
   readonly hasQa11xConfig: boolean;
@@ -257,6 +343,11 @@ function collectReadinessSnapshot(
   const effectiveTier = resolveEffectiveQa11xTier(projectPath, loadedCfg);
   const agentsMdContent = readTextSafe(path.join(projectPath, AGENTS_MD_FILE));
   const changelogContent = readTextSafe(path.join(projectPath, CHANGELOG_MD_FILE));
+  const isUpstreamRepo = isUpstreamBlueprintsRepo(projectPath);
+  const hasAgentsConnector =
+    agentsMdContent !== null && agentsMdContent.includes(CONNECTOR_START_MARKER);
+  const isPureThinRepo =
+    !isUpstreamRepo && loadedCfg.exists && hasThinRepoConnectorText(agentsMdContent);
   return {
     declaredTier: loadedCfg.declaredTier,
     effectiveTier,
@@ -267,9 +358,11 @@ function collectReadinessSnapshot(
     hasDockerComposeQa: fs.existsSync(path.join(projectPath, DOCKER_COMPOSE_QA_FILE)),
     hasMakefile: fs.existsSync(path.join(projectPath, MAKEFILE_FILE)),
     missingBaseScripts: BASE_RULE_ZERO_SCRIPTS.filter((s) => !fs.existsSync(path.join(projectPath, s))),
-    isUpstreamRepo: isUpstreamBlueprintsRepo(projectPath),
+    isUpstreamRepo,
+    isPureThinRepo,
+    hasRuntimeAppCode: hasAnalyzableRuntimeAppCode(projectPath),
     hasAgentsMd: agentsMdContent !== null,
-    hasAgentsConnector: agentsMdContent !== null && agentsMdContent.includes(CONNECTOR_START_MARKER),
+    hasAgentsConnector,
     hasQa11xConfig: loadedCfg.exists,
     hasActiveTaskMd: fs.existsSync(path.join(projectPath, ACTIVE_TASK_REL)),
     hasLocalDuplication: detectLocalGovernanceDuplication(projectPath),
@@ -343,7 +436,11 @@ function collectMissingGovernanceItems(snap: ReadinessSnapshot): string[] {
     if (!snap.hasAgentsConnector) missing.push('AGENTS.md con bloque conector QA-11X');
     if (!snap.hasQa11xConfig) missing.push(`${QA_11X_JSON_FILE} (tier de adopción)`);
   }
-  if (snap.hasLocalDuplication) missing.push('Eliminar skills/reglas globales duplicadas en .agents/');
+  if (snap.hasLocalDuplication) {
+    missing.push(
+      'Eliminar skills/reglas globales y scripts Core duplicadas en .agents/'
+    );
+  }
   if (snap.missingGitignoreEntries.length > 0) {
     missing.push(`.gitignore entradas 11X: ${snap.missingGitignoreEntries.join(', ')}`);
   }
@@ -401,13 +498,19 @@ function buildDocsPillar(snap: ReadinessSnapshot): StandardReadinessPillar {
     missing.push('Sección ## [Unreleased] en CHANGELOG.md');
   }
   if (!snap.hasSecurityMd) missing.push(SECURITY_MD_FILE);
-  if (!snap.hasCertifyScript) missing.push(CERTIFY_SCRIPT_REL);
+  if (!snap.hasCertifyScript && !snap.isPureThinRepo) {
+    missing.push(CERTIFY_SCRIPT_REL);
+  }
+  const totalChecks = snap.isPureThinRepo ? 3 : 4;
   let status: StandardPillarStatus = STATUS_PRESENT;
-  if (missing.length >= 4) {
+  if (missing.length >= totalChecks) {
     status = STATUS_MISSING;
   } else if (missing.length > 0) {
     status = STATUS_PARTIAL;
   }
+  const remediation = snap.isPureThinRepo
+    ? 'Crea/sincroniza TESTING.md, CHANGELOG.md (con ## [Unreleased]) y SECURITY.md; certifica vía MCP (certify_11x_gate) sin duplicar .agents/scripts/.'
+    : 'Crea/sincroniza TESTING.md, CHANGELOG.md (con ## [Unreleased]), SECURITY.md e instala .agents/scripts/certify_task_completion.sh.';
   return {
     id: 'documentation_traceability',
     name: 'Documentación Viva, Seguridad y Compuerta 10/10',
@@ -415,17 +518,28 @@ function buildDocsPillar(snap: ReadinessSnapshot): StandardReadinessPillar {
     required_for_tier: isTierAtLeast(snap.effectiveTier, TIER_STANDARD),
     min_tier: TIER_STANDARD,
     missing_items: missing,
-    remediation:
-      'Crea/sincroniza TESTING.md, CHANGELOG.md (con ## [Unreleased]), SECURITY.md e instala .agents/scripts/certify_task_completion.sh.',
+    remediation,
   };
 }
 
+function isCalmExemptControlPlane(snap: ReadinessSnapshot): boolean {
+  if (snap.isUpstreamRepo || snap.hasCalmArchitecture || snap.hasRuntimeAppCode) {
+    return false;
+  }
+  const hasRuntimeStack = snap.detectedStacks.some((s) => s !== 'bash-scripts');
+  if (hasRuntimeStack) {
+    return false;
+  }
+  return snap.governanceDocs['architecture/calm.json'] === 'declined' || snap.hasQa11xConfig;
+}
+
 function buildCalmPillar(snap: ReadinessSnapshot): StandardReadinessPillar {
+  const required = snap.effectiveTier === TIER_ENTERPRISE && !isCalmExemptControlPlane(snap);
   return {
     id: 'calm_architecture',
     name: 'Arquitectura como Código FINOS CALM (7 controles)',
     status: snap.hasCalmArchitecture ? STATUS_PRESENT : STATUS_MISSING,
-    required_for_tier: snap.effectiveTier === TIER_ENTERPRISE,
+    required_for_tier: required,
     min_tier: TIER_ENTERPRISE,
     missing_items: snap.hasCalmArchitecture ? [] : ['architecture/*.calm.json'],
     remediation:

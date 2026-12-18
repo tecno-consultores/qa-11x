@@ -582,6 +582,8 @@ EOF
   assert_success
   refute_output --partial "(caché SHA-256)"
   [ "$(wc -l <"${docker_calls}")" -eq 2 ]
+  [ "$(grep -Fc -- "--cap-drop=ALL" "${docker_calls}")" -eq 2 ]
+  [ "$(grep -Fc -- "--security-opt=no-new-privileges:true" "${docker_calls}")" -eq 2 ]
   [ -d "${FAKE_ROOT}/.agents/.cache/trivy" ]
 
   : >"${docker_calls}"
@@ -598,6 +600,9 @@ EOF
   assert_success
 
   run grep -E 'KARATE_IMG := sinfallas/karatelabs:[0-9]+\.[0-9]+\.[0-9]+@sha256:[0-9a-f]{64}' "${REPO_ROOT}/Makefile"
+  assert_success
+
+  run grep -F 'BASH_IMG ?= sinfallas/base-bash-qa:latest@sha256:9aa9aff39303b33268917378585f1706cfec079a02aaabc6bf29c8df2cd5059d' "${REPO_ROOT}/Makefile"
   assert_success
 
   run grep -F 'git -c core.quotePath=false diff --relative --name-only' "${REPO_ROOT}/.github/actions/qa-11x-pr-check/action.yml"

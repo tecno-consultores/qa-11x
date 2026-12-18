@@ -12,6 +12,8 @@ import unittest
 from pathlib import Path
 from typing import Any
 
+import _budgets
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 WAVE3_STACKS = ("dotnet", "go", "java", "rust")
 KARATE_STACKS = (
@@ -160,6 +162,11 @@ class TestBlueprintsInfraContracts(unittest.TestCase):
         self.assertIn("flyway:migrate flyway:validate", java_mk)
         self.assertIn("cp -f build/reports/bom.json reports/sbom.cdx.json", java_mk)
         self.assertNotIn("mvn $(MVN_FLAGS) org.cyclonedx", java_mk)
+        java_cmp = (REPO_ROOT / "java" / "docker-compose.qa.yml").read_text("utf-8")
+        self.assertIn("${QA_APP_DB_PASSWORD:-app_password}", java_cmp)
+        self.assertIn("${QA_DB_ADMIN_PASSWORD:-qa_password}", java_cmp)
+        self.assertNotIn("PASSWORD: 'app_password'", java_cmp)
+        self.assertNotIn("PASSWORD: 'qa_password'", java_cmp)
 
         rust_mk = (REPO_ROOT / "rust" / "Makefile.example").read_text("utf-8")
         self.assertNotIn("Migraciones verificadas estáticamente", rust_mk)
@@ -274,6 +281,43 @@ class TestBlueprintsInfraContracts(unittest.TestCase):
                 ),
             )
         )
+
+    def _assert_stryker_example_contract(self, stack: str) -> None:
+        cfg_path = REPO_ROOT / stack / "stryker.conf.json.example"
+        raw = cfg_path.read_text(encoding="utf-8")
+        self.assertNotIn("reports/mutation", raw, stack)
+        cfg = json.loads(raw)
+        self.assertEqual(
+            cfg.get("htmlReporter", {}).get("fileName"),
+            "StrykerOutput/mutation.html",
+            stack,
+        )
+        self.assertIn("StrykerOutput", cfg.get("ignorePatterns", []), stack)
+        self.assertIs(cfg.get("ignoreStatic"), True, stack)
+        concurrency = cfg.get("concurrency")
+        self.assertIsInstance(concurrency, int, stack)
+        assert isinstance(concurrency, int)
+        self.assertTrue(1 <= concurrency <= 4, stack)
+        gi_lines = (
+            (REPO_ROOT / stack / "gitignore.example")
+            .read_text(encoding="utf-8")
+            .splitlines()
+        )
+        self.assertIn("StrykerOutput/", gi_lines, stack)
+
+    def test_m04_stryker_html_reporter_uses_stryker_output(self) -> None:
+        stryker_files = sorted(REPO_ROOT.glob("*/stryker.conf.json.example"))
+        stacks = [p.parent.name for p in stryker_files]
+        self.assertEqual(stacks, ["node-backend", "react-frontend", "vue3"])
+        for stack in stacks:
+            self._assert_stryker_example_contract(stack)
+        self.assertIn("StrykerOutput", _budgets.CANONICAL_IGNORED_DIRS)
+        self.assertNotIn("reports", _budgets.CANONICAL_IGNORED_DIRS)
+        ts_ignored = (
+            REPO_ROOT / "mcp-server" / "src" / "utils" / "ignoredDirs.ts"
+        ).read_text(encoding="utf-8")
+        self.assertIn("'StrykerOutput'", ts_ignored)
+        self.assertNotIn("'reports'", ts_ignored)
 
 
 if __name__ == "__main__":

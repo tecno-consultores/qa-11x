@@ -9,6 +9,7 @@ coverage/
 .eslintcache
 .clinic/
 .stryker-tmp/
+StrykerOutput/
 .trivycache/
 trivy-results*
 /reports/

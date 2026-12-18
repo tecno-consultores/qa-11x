@@ -1092,15 +1092,46 @@ function isFrontendUnitSuiteFile(relPath: string): boolean {
   );
 }
 
-function unitTextReferencesView(text: string, viewFile: string, lowerBase: string): boolean {
-  const tokens = [
-    `/${lowerBase}.`,
-    `/${lowerBase}'`,
-    `/${lowerBase}"`,
-    `/${lowerBase}\``,
-    viewFile.toLowerCase(),
-  ];
-  return tokens.some((tok) => text.includes(tok));
+function isUpperAscii(ch: string): boolean {
+  return ch >= 'A' && ch <= 'Z';
+}
+
+function isLowerOrDigitAscii(ch: string): boolean {
+  return (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9');
+}
+
+function shouldInsertKebabDash(prev: string, ch: string, next: string): boolean {
+  if (!isUpperAscii(ch)) return false;
+  return isLowerOrDigitAscii(prev) || (isUpperAscii(prev) && next >= 'a' && next <= 'z');
+}
+
+function toKebabCase(raw: string): string {
+  let out = '';
+  for (let i = 0; i < raw.length; i += 1) {
+    const ch = raw.charAt(i);
+    if (shouldInsertKebabDash(raw.charAt(i - 1), ch, raw.charAt(i + 1))) {
+      out += '-';
+    }
+    out += ch === '_' || ch === ' ' ? '-' : ch.toLowerCase();
+  }
+  return out.replace(/-{2,}/g, '-').replace(/^-/, '').replace(/-$/, '');
+}
+
+function deriveViewLookupTokens(baseName: string): string[] {
+  const tokens = new Set<string>([baseName.toLowerCase()]);
+  const kebabFull = toKebabCase(baseName);
+  if (kebabFull.length >= 3) {
+    tokens.add(kebabFull);
+  }
+  const stripped = baseName.replace(/(?:View|Page)$/i, '');
+  if (stripped !== baseName && stripped.length >= 3) {
+    tokens.add(stripped.toLowerCase());
+    const kebabStem = toKebabCase(stripped);
+    if (kebabStem.length >= 3) {
+      tokens.add(kebabStem);
+    }
+  }
+  return Array.from(tokens);
 }
 
 function hasDelimitedViewToken(corpusLower: string, lowerToken: string): boolean {
@@ -1121,12 +1152,210 @@ function hasDelimitedViewToken(corpusLower: string, lowerToken: string): boolean
   return false;
 }
 
+function resolveRouteSearchNeedle(cleanRoute: string): string {
+  const dynamicIdx = cleanRoute.search(/[:{]/);
+  if (dynamicIdx > 0) {
+    return cleanRoute.slice(0, dynamicIdx);
+  }
+  return cleanRoute.startsWith('/') ? cleanRoute : `/${cleanRoute}`;
+}
+
+function hasRoutePathToken(corpusLower: string, routePath: string): boolean {
+  if (corpusLower.length === 0 || routePath.length === 0) {
+    return false;
+  }
+  const clean = trimTrailingSlashes(routePath.trim().toLowerCase()) || '/';
+  if (clean === '/') {
+    return (
+      corpusLower.includes("'/'") ||
+      corpusLower.includes('"/"') ||
+      corpusLower.includes('`/`') ||
+      /goto\(\s*['"`]https?:\/\/[^'"`/\s]{1,120}\/['"`]\s*\)/.test(corpusLower)
+    );
+  }
+  const needle = resolveRouteSearchNeedle(clean);
+  if (needle.length <= 1) {
+    return false;
+  }
+  let idx = corpusLower.indexOf(needle);
+  while (idx !== -1) {
+    const after = corpusLower[idx + needle.length] ?? '';
+    if (needle.endsWith('/') || after === '' || !/[a-z0-9_-]/.test(after)) {
+      return true;
+    }
+    idx = corpusLower.indexOf(needle, idx + 1);
+  }
+  return false;
+}
+
 function stripJsCommentsForViewScan(raw: string): string {
   return raw
     .replace(/\/\*[\s\S]*?\*\//g, ' ')
     .split(/\r?\n/)
     .filter((line) => !line.trimStart().startsWith('//'))
     .join('\n');
+}
+
+function isRouterCandidateFile(relPath: string): boolean {
+  if (isNonProductionCandidate(relPath)) return false;
+  if (!/\.(?:[cm]?[jt]sx?|vue)$/i.test(relPath)) return false;
+  return /(?:^|\/)(?:router|routes|navigation|app|main)[/.]/i.test(relPath);
+}
+
+function isViewBarrelImportSource(rawPath: string): boolean {
+  const noExt = rawPath.replace(/\.[cm]?[jt]sx?$/i, '');
+  const trimmed = noExt.endsWith('/index') ? noExt.slice(0, -6) : noExt;
+  const tail = trimmed.split('/').pop()?.toLowerCase() ?? '';
+  return tail === 'views' || tail === 'pages';
+}
+
+function addBarrelSpecifiers(rawList: string, importMap: Map<string, string>): void {
+  for (const spec of rawList.split(',')) {
+    const normalized = spec.trim().replace(/\s+/g, ' ');
+    const asIdx = normalized.toLowerCase().indexOf(' as ');
+    const orig = (asIdx === -1 ? normalized : normalized.slice(0, asIdx)).trim();
+    const alias = (asIdx === -1 ? orig : normalized.slice(asIdx + 4)).trim();
+    if (orig && alias) {
+      importMap.set(alias.toLowerCase(), orig.toLowerCase());
+    }
+  }
+}
+
+function collectViewImportIdentifiers(content: string): Map<string, string> {
+  const importMap = new Map<string, string>();
+  const defaultImportRe =
+    /import\s+([A-Za-z_$]\w{0,64})\s+from\s+['"`][^'"`\r\n]{0,200}\/([A-Za-z0-9_-]{1,80})\.(?:vue|tsx|jsx|svelte)['"`]/g;
+  for (const m of content.matchAll(defaultImportRe)) {
+    if (m[1] && m[2]) {
+      importMap.set(m[1].toLowerCase(), m[2].toLowerCase());
+    }
+  }
+  const barrelImportRe = /import\s*\{([^}\r\n]{1,300})\}\s*from\s+['"`]([^'"`\r\n]{1,200})['"`]/g;
+  for (const m of content.matchAll(barrelImportRe)) {
+    if (isViewBarrelImportSource(m[2] ?? '')) {
+      addBarrelSpecifiers(m[1] ?? '', importMap);
+    }
+  }
+  return importMap;
+}
+
+function resolveComponentNameFromLine(
+  line: string,
+  importMap: ReadonlyMap<string, string>
+): string | null {
+  const lazyMatch =
+    /import\(\s*['"`][^'"`\r\n]{0,200}\/([A-Za-z0-9_-]{1,80})\.(?:vue|tsx|jsx|svelte)['"`]\s*\)/.exec(
+      line
+    );
+  if (lazyMatch?.[1]) {
+    return lazyMatch[1].toLowerCase();
+  }
+  const compMatch = /\bcomponent\s*:\s*([A-Za-z_$]\w{0,64})/.exec(line);
+  if (compMatch?.[1]) {
+    const ident = compMatch[1].toLowerCase();
+    return importMap.get(ident) ?? ident;
+  }
+  return null;
+}
+
+function findRouteComponentNearLine(
+  lines: readonly string[],
+  pathLineIdx: number,
+  importMap: ReadonlyMap<string, string>
+): string | null {
+  const maxForward = Math.min(lines.length - 1, pathLineIdx + 8);
+  for (let idx = pathLineIdx; idx <= maxForward; idx += 1) {
+    const line = lines[idx] ?? '';
+    if (idx > pathLineIdx && /\bpath\s*:\s*['"`]/.test(line)) {
+      break;
+    }
+    const found = resolveComponentNameFromLine(line, importMap);
+    if (found) return found;
+  }
+  const minBack = Math.max(0, pathLineIdx - 3);
+  for (let idx = pathLineIdx - 1; idx >= minBack; idx -= 1) {
+    const line = lines[idx] ?? '';
+    if (/\bpath\s*:\s*['"`]/.test(line)) {
+      break;
+    }
+    const found = resolveComponentNameFromLine(line, importMap);
+    if (found) return found;
+  }
+  return null;
+}
+
+function appendRouteMapping(routeMap: Map<string, Set<string>>, viewKey: string, routePath: string): void {
+  const existing = routeMap.get(viewKey);
+  if (existing) {
+    existing.add(routePath);
+  } else {
+    routeMap.set(viewKey, new Set([routePath]));
+  }
+}
+
+function collectRoutesFromRouterContent(
+  stripped: string,
+  routeSets: Map<string, Set<string>>
+): void {
+  if (!stripped.includes('path')) return;
+  const importMap = collectViewImportIdentifiers(stripped);
+  const lines = stripped.split(/\r?\n/);
+  for (let i = 0; i < lines.length; i += 1) {
+    const pathMatch = /\bpath\s*:\s*['"`]([^'"`\r\n]{1,200})['"`]/.exec(lines[i] ?? '');
+    if (!pathMatch?.[1]) continue;
+    const viewKey = findRouteComponentNearLine(lines, i, importMap);
+    if (viewKey) {
+      appendRouteMapping(routeSets, viewKey, pathMatch[1]);
+    }
+  }
+}
+
+function buildViewRouteMap(
+  projectPath: string,
+  files: readonly string[]
+): ReadonlyMap<string, readonly string[]> {
+  const routeSets = new Map<string, Set<string>>();
+  for (const rel of files.filter(isRouterCandidateFile)) {
+    const stripped = stripJsCommentsForViewScan(readFileContentSafe(projectPath, rel));
+    collectRoutesFromRouterContent(stripped, routeSets);
+  }
+  const result = new Map<string, readonly string[]>();
+  for (const [k, v] of routeSets.entries()) {
+    result.set(k, Array.from(v));
+  }
+  return result;
+}
+
+function matchesViewTokensOrRoutes(
+  corpusLower: string,
+  viewTokens: readonly string[],
+  viewRoutes: readonly string[]
+): boolean {
+  if (viewTokens.some((tok) => hasDelimitedViewToken(corpusLower, tok))) {
+    return true;
+  }
+  return viewRoutes.some((routePath) => hasRoutePathToken(corpusLower, routePath));
+}
+
+function unitTextReferencesView(
+  text: string,
+  viewFile: string,
+  lowerBase: string,
+  viewRoutes: readonly string[]
+): boolean {
+  const tokens = [
+    `/${lowerBase}.`,
+    `/${lowerBase}'`,
+    `/${lowerBase}"`,
+    `/${lowerBase}\``,
+    viewFile.toLowerCase(),
+  ];
+  if (tokens.some((tok) => text.includes(tok)) || hasDelimitedViewToken(text, lowerBase)) {
+    return true;
+  }
+  const exercisesRouter =
+    text.includes('router') || text.includes('routes') || text.includes('createrouter');
+  return exercisesRouter && viewRoutes.some((routePath) => hasRoutePathToken(text, routePath));
 }
 
 const ROOT_UI_SCOPE_DIRS = new Set([
@@ -1155,17 +1384,23 @@ function resolveUiPackageScope(file: string): string {
 
 function findViewUnitTestFile(
   viewFile: string,
-  lowerBase: string,
+  viewTokens: readonly string[],
+  viewRoutes: readonly string[],
   unitTexts: ReadonlyArray<readonly [string, string]>
 ): string | undefined {
+  const lowerBase = viewTokens[0] ?? '';
   const viewScope = resolveUiPackageScope(viewFile);
   const scopedUnits = unitTexts.filter(([rel]) => {
     const unitScope = resolveUiPackageScope(rel);
     return unitScope === viewScope || unitScope === '';
   });
-  const direct = scopedUnits.find(([rel]) => hasDelimitedViewToken(rel.toLowerCase(), lowerBase));
+  const direct = scopedUnits.find(([rel]) =>
+    viewTokens.some((tok) => hasDelimitedViewToken(rel.toLowerCase(), tok))
+  );
   if (direct) return direct[0];
-  const grouped = scopedUnits.find(([, text]) => unitTextReferencesView(text, viewFile, lowerBase));
+  const grouped = scopedUnits.find(([, text]) =>
+    unitTextReferencesView(text, viewFile, lowerBase, viewRoutes)
+  );
   return grouped?.[0];
 }
 
@@ -1204,9 +1439,12 @@ export function findUntestedUiViews(
   const viewFiles = files.filter(isAuditViewFile);
   if (viewFiles.length === 0) return [];
 
+  const viewRouteMap = buildViewRouteMap(projectPath, files);
   const unitTexts: Array<readonly [string, string]> = files
     .filter(isFrontendUnitSuiteFile)
-    .map((f) => [f, readFileContentSafe(projectPath, f).toLowerCase()] as const);
+    .map(
+      (f) => [f, stripJsCommentsForViewScan(readFileContentSafe(projectPath, f)).toLowerCase()] as const
+    );
 
   const bddFeatures = files.filter(
     (f) => f.endsWith('.feature') && (f.includes('ui_business') || f.includes('ui'))
@@ -1227,11 +1465,12 @@ export function findUntestedUiViews(
   const untestedViews: UntestedUiView[] = [];
   for (const viewFile of viewFiles) {
     const baseName = resolveViewLookupBaseName(viewFile);
-    const lowerName = baseName.toLowerCase();
-    const matchedUnit = findViewUnitTestFile(viewFile, lowerName, unitTexts);
+    const viewTokens = deriveViewLookupTokens(baseName);
+    const viewRoutes = viewRouteMap.get(baseName.toLowerCase()) ?? [];
+    const matchedUnit = findViewUnitTestFile(viewFile, viewTokens, viewRoutes, unitTexts);
     const hasUnit = matchedUnit !== undefined;
-    const inBdd = hasDelimitedViewToken(lowerFeature, lowerName);
-    const inE2e = hasDelimitedViewToken(lowerE2e, lowerName);
+    const inBdd = matchesViewTokensOrRoutes(lowerFeature, viewTokens, viewRoutes);
+    const inE2e = matchesViewTokensOrRoutes(lowerE2e, viewTokens, viewRoutes);
 
     if (!hasUnit || !inBdd || !inE2e) {
       untestedViews.push({

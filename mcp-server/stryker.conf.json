@@ -1,0 +1,33 @@
+{
+  "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
+  "packageManager": "pnpm",
+  "plugins": ["@stryker-mutator/vitest-runner"],
+  "reporters": ["html", "clear-text", "progress"],
+  "htmlReporter": {
+    "fileName": "StrykerOutput/mutation.html"
+  },
+  "testRunner": "vitest",
+  "vitest": {
+    "configFile": "vitest.stryker.config.ts",
+    "related": true
+  },
+  "coverageAnalysis": "perTest",
+  "disableTypeChecks": "src/**/*.ts",
+  "ignoreStatic": true,
+  "concurrency": 4,
+  "mutator": {
+    "excludedMutations": ["StringLiteral"]
+  },
+  "thresholds": {
+    "high": 90,
+    "low": 80,
+    "break": 80
+  },
+  "mutate": [
+    "src/security/sarifBaseline.ts",
+    "src/utils/sarifIngester.ts",
+    "src/tools/certify/jsonAndExamples.ts",
+    "src/tools/certify-gate.ts",
+    "!src/**/*.{unit,spec,test}.*"
+  ]
+}

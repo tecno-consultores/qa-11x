@@ -5,6 +5,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { assertNoSymlinkSegments } from '../security/pathRealResolver.js';
 import { redactPiiAndSecrets } from '../security/promptGuard.js';
+import { isCriticalSecretRule } from '../security/sarifBaseline.js';
 import { resolveSafeChildPath } from '../services/github-fetcher.js';
 import type { SecurityFinding } from '../types.js';
 import {
@@ -17,7 +18,9 @@ const SARIF_HEX64_RE = /^[0-9a-f]{64}$/;
 export const DEFAULT_SARIF_CACHE_REL_DIR = '.agents/.cache/sarif';
 export const MAX_SARIF_FILE_BYTES = 10 * 1024 * 1024;
 const FORBIDDEN_JSON_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
-const CONTAINER_PREFIXES = ['/app/', '/workspace/', '/repo/'] as const;
+const CONTAINER_PREFIXES = ['/app/', '/workspace/', '/repo/', '/src/'] as const;
+const SECURITY_SEVERITY_KEY = 'security-severity';
+const SEVERITY_TAG_PREFIXES = ['severity:', 'severity/', 'severity='] as const;
 const FILE_URI_PREFIX = 'file://';
 const UNKNOWN_FILE = 'unknown';
 const UTF8_ENCODING = 'utf-8';
@@ -29,8 +32,7 @@ export interface ExternalSarifIngestSummary {
 }
 
 interface SarifRuleInfo {
-  readonly securitySeverity?: number;
-  readonly severityLabel?: SecurityFinding['severity'];
+  readonly propSeverity?: SecurityFinding['severity'];
   readonly defaultLevel?: string;
   readonly helpText?: string;
 }
@@ -40,6 +42,7 @@ const VALID_SEVERITY_LABELS: Readonly<Record<string, SecurityFinding['severity']
   HIGH: 'HIGH',
   MEDIUM: 'MEDIUM',
   LOW: 'LOW',
+  INFO: 'LOW',
 };
 
 function parseSeverityLabel(raw: unknown): SecurityFinding['severity'] | undefined {
@@ -69,8 +72,46 @@ function mapCvssSeverity(score: number): SecurityFinding['severity'] {
   return 'LOW';
 }
 
+function parseSeverityFromTag(rawTag: unknown): SecurityFinding['severity'] | undefined {
+  if (typeof rawTag !== 'string') return undefined;
+  const norm = rawTag.trim().toLowerCase();
+  if (norm === 'critical') return 'CRITICAL';
+  for (const prefix of SEVERITY_TAG_PREFIXES) {
+    if (norm.startsWith(prefix)) {
+      return parseSeverityLabel(norm.slice(prefix.length));
+    }
+  }
+  return undefined;
+}
+
+function parseSeverityFromTags(rawTags: unknown): SecurityFinding['severity'] | undefined {
+  if (!Array.isArray(rawTags)) return undefined;
+  for (const tag of rawTags) {
+    const parsed = parseSeverityFromTag(tag);
+    if (parsed !== undefined) return parsed;
+  }
+  return undefined;
+}
+
+function parseSeverityFromProperties(
+  props: Record<string, unknown> | null
+): SecurityFinding['severity'] | undefined {
+  if (!props) return undefined;
+  const explicit = parseSeverityLabel(props.severity);
+  if (explicit !== undefined) return explicit;
+  const cvss = parseFiniteFloat(props[SECURITY_SEVERITY_KEY]);
+  if (cvss !== undefined) return mapCvssSeverity(cvss);
+  const meta = isPlainRecord(props.metadata) ? props.metadata : null;
+  const metaExplicit = parseSeverityLabel(meta?.severity);
+  if (metaExplicit !== undefined) return metaExplicit;
+  const metaCvss = parseFiniteFloat(meta?.[SECURITY_SEVERITY_KEY]);
+  if (metaCvss !== undefined) return mapCvssSeverity(metaCvss);
+  return parseSeverityFromTags(props.tags);
+}
+
 function mapSarifLevel(level: unknown): SecurityFinding['severity'] {
   const norm = typeof level === 'string' && level.trim().length > 0 ? level.trim().toLowerCase() : 'warning';
+  if (norm === 'critical') return 'CRITICAL';
   if (norm === 'error') return 'HIGH';
   if (norm === 'warning') return 'MEDIUM';
   return 'LOW';
@@ -149,8 +190,7 @@ function buildRuleInfoMap(runObj: Record<string, unknown>): Map<string, SarifRul
     const props = isPlainRecord(entry.properties) ? entry.properties : null;
     const defaultCfg = isPlainRecord(entry.defaultConfiguration) ? entry.defaultConfiguration : null;
     map.set(entry.id, {
-      securitySeverity: parseFiniteFloat(props?.['security-severity']),
-      severityLabel: parseSeverityLabel(props?.severity),
+      propSeverity: parseSeverityFromProperties(props),
       defaultLevel: typeof defaultCfg?.level === 'string' ? defaultCfg.level : undefined,
       helpText: resolveRuleHelpText(entry),
     });
@@ -177,13 +217,14 @@ function extractLocation(
 
 function resolveResultSeverity(
   rawItem: Record<string, unknown>,
-  meta: SarifRuleInfo | undefined
+  meta: SarifRuleInfo | undefined,
+  ruleId: string
 ): SecurityFinding['severity'] {
+  if (isCriticalSecretRule(ruleId)) return 'CRITICAL';
   const props = isPlainRecord(rawItem.properties) ? rawItem.properties : null;
-  const cvss = parseFiniteFloat(props?.['security-severity']) ?? meta?.securitySeverity;
-  if (cvss !== undefined) return mapCvssSeverity(cvss);
-  const explicitLabel = parseSeverityLabel(props?.severity) ?? meta?.severityLabel;
-  if (explicitLabel !== undefined) return explicitLabel;
+  const fromResultProps = parseSeverityFromProperties(props);
+  if (fromResultProps !== undefined) return fromResultProps;
+  if (meta?.propSeverity !== undefined) return meta.propSeverity;
   const effectiveLevel =
     typeof rawItem.level === 'string' && rawItem.level.trim().length > 0
       ? rawItem.level
@@ -261,7 +302,7 @@ function convertResultItem(
 
   return {
     rule_id: ruleId,
-    severity: resolveResultSeverity(rawItem, meta),
+    severity: resolveResultSeverity(rawItem, meta, ruleId),
     confidence: 'HIGH',
     source: sourceEngine,
     fingerprint: resolveSarifFingerprint(rawItem, rawRuleId, location),

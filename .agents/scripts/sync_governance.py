@@ -210,6 +210,10 @@ _EXACT_STACK_EXAMPLES: dict[str, tuple[str, str]] = {
         "docker-compose.qa.yml",
         "copy_if_missing_or_update_qa",
     ),
+    "docker-compose.chaos.yml.example": (
+        "docker-compose.chaos.yml.example",
+        "copy_if_missing",
+    ),
     "clean_artifacts.sh": ("clean_artifacts.sh", "copy_if_missing"),
 }
 

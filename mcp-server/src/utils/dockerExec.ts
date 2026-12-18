@@ -17,6 +17,14 @@ export const HARDENED_DOCKER_RUN_FLAGS = [
 export const DEFAULT_DOCKER_SLOT_CAP = 1;
 export const MAX_DOCKER_SLOT_CAP = 4;
 
+/** Non-noisy, deterministic Docker/BuildKit/Compose env for AI token economy (QA-AI-TOKEN-ECON-01). */
+export const QUIET_DOCKER_ENV = {
+  NO_COLOR: '1',
+  TERM: 'dumb',
+  BUILDKIT_PROGRESS: 'plain',
+  COMPOSE_ANSI: 'never',
+} as const;
+
 export interface HardenedDockerRunOptions {
   readonly image: string;
   readonly command: readonly string[];
@@ -59,6 +67,8 @@ export function buildHardenedDockerRunArgs(options: HardenedDockerRunOptions): s
   const mergedEnv: Record<string, string> = {
     HOME: '/tmp',
     TZ: process.env.TZ ?? 'UTC',
+    NO_COLOR: QUIET_DOCKER_ENV.NO_COLOR,
+    TERM: QUIET_DOCKER_ENV.TERM,
     ...(resolveOfflineMode(options.offline) ? { QA_OFFLINE: '1' } : {}),
     ...(options.env ?? {}),
   };

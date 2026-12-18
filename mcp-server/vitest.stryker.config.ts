@@ -1,0 +1,29 @@
+// SPDX-License-Identifier: MIT
+// Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)
+
+import { defineConfig } from 'vitest/config';
+
+export default defineConfig({
+  test: {
+    globals: true,
+    environment: 'node',
+    include: [
+      'tests/mutation-hardening-m05.unit.ts',
+      'tests/sarif-baseline.unit.ts',
+      'tests/companion-sarif-toolset.unit.ts',
+      'tests/certify-gate.unit.ts',
+      'tests/certify-spec-conformance.unit.ts',
+      'tests/audit-hardening.unit.ts',
+      'tests/audit-remediation-wave-c.unit.ts',
+      'tests/red-green-evidence.unit.ts',
+      'tests/ola0-remediations.unit.ts',
+      'tests/ola1b-diff-and-branch-closure.unit.ts',
+      'tests/ola3-core-remediations.unit.ts',
+      'tests/ola3-review-and-guards.unit.ts',
+      'tests/security-auditor.unit.ts',
+      'tests/v319-ci-rls-rsc-mobile.unit.ts',
+      'tests/v319-unicode-and-mcp-pinning.unit.ts',
+      'tests/prepush-ci-parity.unit.ts',
+    ],
+  },
+});

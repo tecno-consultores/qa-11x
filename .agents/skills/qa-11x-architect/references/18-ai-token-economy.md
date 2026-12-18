@@ -61,3 +61,12 @@ Every satellite `make qa-lab` and `qa-11x-lab` runs offline (`--network none`, `
   - Export `MYGIT_READ_ONLY=1` for read-only/research subagents (blocks all mutations with exit code `6`).
   - Because `mygit up` commits **and pushes**, keep local-only commits with `git commit` per `QA-GIT-GATE-01`; use `mygit up "<msg>" --staged --quiet-ok --json`, `mygit push --quiet-ok --json`, or `mygit mirror sync --quiet-ok --json` **only when the user explicitly requests pushing/mirroring**.
   - On exit code `6` (guardrail blocked), stop and report to the user; never pass `--allow-risky`, `--allow-protected`, `--force`, or `--yes` without explicit authorization.
+
+## 7. Docker / BuildKit Quiet Execution & Bounded Failure Logs
+
+- **Non-Noisy Container Environment:** Export `BUILDKIT_PROGRESS=plain`, `COMPOSE_ANSI=never`, `NO_COLOR=1`, and `TERM=dumb` whenever invoking `docker build`, `docker compose`, or ephemeral `docker run` from scripts, `Makefile`, or MCP runners (`QUIET_DOCKER_ENV` in `mcp-server/src/utils/dockerExec.ts`). This suppresses spinners, `\r` redraws, and color escapes at the source.
+- **Pass-Quiet / Fail-Verbose Multi-Step Wrappers (`--quiet` / `--json`):**
+  - Persist full raw stdout+stderr per step inside a mode-`0700` workspace-contained directory (`.agents/.cache/logs/` or an isolated sandbox `.logs/` dir under Zero-Footprint; reject symlinks per `SEC-PATH-01`, never use world-readable `/tmp` subdirs).
+  - On `PASS`: emit `1` compact human line or minified `--json` `<= 2048 B` (`log_dir` once at root; omit per-item repeated `log_path` when listing multiple items).
+  - On `FAIL`: strip both **CSI** (`\x1b[...]`) and **OSC** (`\x1b]...\x07` / `\x1b]...\x1b\\`) escapes plus residual `0x00–0x1F` control bytes before JSON serialization, measure the **post-escape UTF-8 byte budget** subtracting wrapper/results overhead so the complete `--json` payload never exceeds `8192 B`, and return `log_path`, `truncated`, `remaining`, and bounded `tail`.
+  - Never couple `docker system/builder/buildx prune -af` into QA wrappers; keep cleanup scoped to workspace L1 caches (`limpieza.sh` / `clean_workspace_11x`).

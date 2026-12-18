@@ -228,9 +228,9 @@ qa-dast:
 
 qa-chaos:
 	mkdir -p "$(PROJECT_DIR)/reports"
-	bash -c 'trap "docker compose --project-directory \"$(PROJECT_DIR)\" -f docker-compose.qa.yml --profile chaos --profile load down --remove-orphans >/dev/null 2>&1 || true" EXIT; \
+	bash -c 'trap "docker compose --project-directory \"$(PROJECT_DIR)\" -f docker-compose.qa.yml -f docker-compose.chaos.yml.example --profile chaos --profile load down --remove-orphans >/dev/null 2>&1 || true" EXIT; \
 		docker compose --project-directory "$(PROJECT_DIR)" -f docker-compose.qa.yml up -d --wait --wait-timeout 60 postgres keydb api && \
-		docker compose --project-directory "$(PROJECT_DIR)" -f docker-compose.qa.yml --profile chaos up -d --wait-timeout 60 pumba prometheus && \
+		docker compose --project-directory "$(PROJECT_DIR)" -f docker-compose.qa.yml -f docker-compose.chaos.yml.example --profile chaos up -d --wait --wait-timeout 60 pumba prometheus && \
 		docker compose --project-directory "$(PROJECT_DIR)" -f docker-compose.qa.yml --profile load run --rm -T -u "$(QA_UID):$(QA_GID)" -e K6_P95_MS=900 k6-smoke'
 
 qa-all: qa-lint qa-unit qa-migration qa-integration qa-contracts qa-mutation qa-bdd

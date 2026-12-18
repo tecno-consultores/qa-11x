@@ -1142,11 +1142,19 @@ printf '%s\n' "\$*" >>"${DOCKER_LOG}"
 exit 0
 EOF
   chmod +x "${FAKE_BIN}/docker"
-  run env QA11X_DOCKERENV_PATH="/nonexistent" PATH="${FAKE_BIN}:/usr/bin:/bin" LC_ALL=C bash -c 'cd "$1" && bash "$2/scripts/verificar-secretos.sh" src/clean.ts' _ "${WORK}" "${REPO_ROOT}"
+  run env -u QA_BASH_IMAGE QA11X_DOCKERENV_PATH="/nonexistent" PATH="${FAKE_BIN}:/usr/bin:/bin" LC_ALL=C bash -c 'cd "$1" && bash "$2/scripts/verificar-secretos.sh" src/clean.ts' _ "${WORK}" "${REPO_ROOT}"
   assert_success
   run grep -F "run --rm --network none" "${DOCKER_LOG}"
   assert_success
   run grep -F -- "--restart=no" "${DOCKER_LOG}"
+  assert_success
+  run grep -F -- "--cap-drop=ALL --read-only" "${DOCKER_LOG}"
+  assert_success
+  run grep -F -- "--tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m" "${DOCKER_LOG}"
+  assert_success
+  run grep -F -- "--security-opt=no-new-privileges:true" "${DOCKER_LOG}"
+  assert_success
+  run grep -F "sinfallas/base-bash-qa:latest@sha256:9aa9aff39303b33268917378585f1706cfec079a02aaabc6bf29c8df2cd5059d" "${DOCKER_LOG}"
   assert_success
   run grep -F "QA11X_INSIDE_DOCKER=1" "${DOCKER_LOG}"
   assert_success
@@ -3095,4 +3103,40 @@ EOF
   assert_success
   assert_output --partial '"mode":"full"'
   assert_output --partial 'security_or_critical_path'
+}
+
+@test "H-09: verificar-secretos.sh fija digest @sha256, mantiene +x y aplica --cap-drop=ALL --read-only" {
+  local work="${BATS_TEST_TMPDIR}/h09_sec_ws"
+  local fake_bin="${BATS_TEST_TMPDIR}/h09_sec_bin"
+  local docker_log="${BATS_TEST_TMPDIR}/h09_sec_docker.log"
+  local pinned_img="sinfallas/base-bash-qa:latest@sha256:9aa9aff39303b33268917378585f1706cfec079a02aaabc6bf29c8df2cd5059d"
+  mkdir -p "${work}/src" "${fake_bin}"
+  printf 'export const ok = "clean";\n' >"${work}/src/clean.ts"
+  [ -x "${REPO_ROOT}/scripts/verificar-secretos.sh" ]
+
+  cat >"${fake_bin}/docker" <<EOF
+#!/usr/bin/env bash
+printf '%s\n' "\$*" >>"${docker_log}"
+exit 0
+EOF
+  chmod +x "${fake_bin}/docker"
+
+  run env -u QA_BASH_IMAGE QA11X_DOCKERENV_PATH="/nonexistent" PATH="${fake_bin}:/usr/bin:/bin" LC_ALL=C \
+    bash -c 'cd "$1" && bash "$2/scripts/verificar-secretos.sh" src/clean.ts' _ "${work}" "${REPO_ROOT}"
+  assert_success
+
+  run grep -F -- "--cap-drop=ALL --read-only" "${docker_log}"
+  assert_success
+  run grep -F -- "--tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m" "${docker_log}"
+  assert_success
+  run grep -F -- "--security-opt=no-new-privileges:true" "${docker_log}"
+  assert_success
+  run grep -F -- "/repo:ro" "${docker_log}"
+  assert_success
+  run grep -F "${pinned_img}" "${docker_log}"
+  assert_success
+
+  # Fail-closed guard: never regress to unpinned mutable :latest default
+  run grep -F -- ':-sinfallas/base-bash-qa:latest}' "${REPO_ROOT}/scripts/verificar-secretos.sh"
+  assert_failure
 }

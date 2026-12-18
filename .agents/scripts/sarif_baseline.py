@@ -37,7 +37,11 @@ MAX_TTL_DAYS = 90
 MAX_TTL_SECONDS = MAX_TTL_DAYS * 86_400
 MIN_REASON_LENGTH = 8
 
-FORBIDDEN_RULES: frozenset[str] = frozenset({"SEC-03", "SEC-04", "SEC-06", "SEC-10"})
+FORBIDDEN_RULES: frozenset[str] = frozenset(
+    {"SEC-03", "SEC-04", "SEC-06", "SEC-10", "OPS-SEC-001"}
+)
+FORBIDDEN_SECRET_EXACT_RULES: frozenset[str] = frozenset({"OPS-SEC-001"})
+FORBIDDEN_SECRET_PREFIXES: tuple[str, ...] = ("GITLEAKS", "TRUFFLEHOG")
 FORBIDDEN_SEVERITIES: frozenset[str] = frozenset({"CRITICAL"})
 ALLOWED_SEVERITIES: frozenset[str] = frozenset({"HIGH", "MEDIUM", "LOW"})
 BLOCKING_SEVERITIES: frozenset[str] = frozenset({"CRITICAL", "HIGH"})
@@ -65,6 +69,7 @@ _ENTRY_KEYS: frozenset[str] = frozenset(
 )
 _ROOT_KEYS: frozenset[str] = frozenset({"schema_version", "entries"})
 _LEVEL_MAP: dict[str, str] = {
+    "critical": "CRITICAL",
     "error": "HIGH",
     "warning": "MEDIUM",
     "note": "LOW",
@@ -298,6 +303,28 @@ def _validate_entry_fields(
     return (created_dt, expires_dt), diags
 
 
+def _rule_id_tokens(rule_id: str) -> tuple[str, ...]:
+    upper = rule_id.strip().upper()
+    parts = [part.strip() for part in upper.split(":") if part.strip()]
+    return (upper, *parts)
+
+
+def is_critical_secret_rule(rule_id: str) -> bool:
+    """Return True for secret rules always enforced as fail-closed CRITICAL."""
+    return any(
+        tok in FORBIDDEN_SECRET_EXACT_RULES
+        or tok.startswith(FORBIDDEN_SECRET_PREFIXES)
+        for tok in _rule_id_tokens(rule_id)
+    )
+
+
+def is_forbidden_rule(rule_id: str) -> bool:
+    """Return True if rule_id is permanently non-baselinable (M45 + C-03)."""
+    if is_critical_secret_rule(rule_id):
+        return True
+    return any(tok in FORBIDDEN_RULES for tok in _rule_id_tokens(rule_id))
+
+
 def _validate_entry_policy(
     item: dict[str, Any], created_dt: datetime, expires_dt: datetime, idx: int
 ) -> list[BaselineDiagnostic]:
@@ -311,7 +338,7 @@ def _validate_entry_policy(
                 DIAG_FORBIDDEN, f"entries[{idx}] forbidden severity '{sev}'", fp
             )
         )
-    if rule_id in FORBIDDEN_RULES:
+    if is_forbidden_rule(rule_id):
         diags.append(
             BaselineDiagnostic(
                 DIAG_FORBIDDEN, f"entries[{idx}] forbidden rule '{rule_id}'", fp
@@ -531,17 +558,35 @@ def _index_rules(run: dict[str, Any]) -> dict[str, dict[str, Any]]:
     }
 
 
+def _extract_tool_name(run: dict[str, Any]) -> str:
+    tool = run.get("tool")
+    driver = tool.get("driver") if isinstance(tool, dict) else None
+    name = driver.get("name") if isinstance(driver, dict) else None
+    return name.strip() if isinstance(name, str) else ""
+
+
 def _record_from_sarif_result(
-    res: dict[str, Any], rules_by_id: dict[str, dict[str, Any]], source_rel: str
+    res: dict[str, Any],
+    rules_by_id: dict[str, dict[str, Any]],
+    source_rel: str,
+    tool_name: str = "",
 ) -> SarifFindingRecord:
     rule_id = str(res.get("ruleId") or "UNKNOWN")
     uri, line = _extract_location(res)
     msg_obj = res.get("message")
     msg_text = str(msg_obj.get("text") or "") if isinstance(msg_obj, dict) else ""
+    forced_critical = is_critical_secret_rule(rule_id) or is_critical_secret_rule(
+        tool_name
+    )
+    severity = (
+        "CRITICAL"
+        if forced_critical
+        else _resolve_sarif_severity(res, rules_by_id.get(rule_id, {}))
+    )
     return SarifFindingRecord(
         fingerprint=_extract_fingerprint(res, rule_id, uri, line),
         rule_id=rule_id,
-        severity=_resolve_sarif_severity(res, rules_by_id.get(rule_id, {})),
+        severity=severity,
         artifact_uri=uri,
         start_line=line,
         message=redact_secrets(msg_text),
@@ -553,11 +598,12 @@ def _parse_sarif_run(run: Any, source_rel: str) -> list[SarifFindingRecord]:
     if not isinstance(run, dict):
         return []
     rules_by_id = _index_rules(run)
+    tool_name = _extract_tool_name(run)
     results = run.get("results")
     if not isinstance(results, list):
         return []
     return [
-        _record_from_sarif_result(res, rules_by_id, source_rel)
+        _record_from_sarif_result(res, rules_by_id, source_rel, tool_name)
         for res in results
         if isinstance(res, dict) and not _is_sarif_suppressed(res)
     ]
@@ -630,10 +676,7 @@ def _atomic_write_baseline(
 
 
 def _is_forbidden_finding(item: SarifFindingRecord) -> bool:
-    return (
-        item.severity in FORBIDDEN_SEVERITIES
-        or item.rule_id.upper() in FORBIDDEN_RULES
-    )
+    return item.severity in FORBIDDEN_SEVERITIES or is_forbidden_rule(item.rule_id)
 
 
 def _partition_findings(

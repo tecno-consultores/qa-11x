@@ -8,6 +8,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import os
 import sys
 import tempfile
@@ -41,6 +42,19 @@ _LEVEL_TO_R6: dict[str, tuple[str, str]] = {
     "info": ("LOW", "note"),
     "none": ("LOW", "note"),
 }
+_R6_PROP_ALIASES: dict[str, str] = {
+    "critical": "CRITICAL",
+    "high": "HIGH",
+    "medium": "MEDIUM",
+    "low": "LOW",
+    "info": "LOW",
+}
+_CVSS_THRESHOLDS: tuple[tuple[float, str], ...] = (
+    (9.0, "CRITICAL"),
+    (7.0, "HIGH"),
+    (4.0, "MEDIUM"),
+)
+_SEV_TAG_PREFIXES: tuple[str, ...] = ("severity:", "severity/", "severity=")
 
 
 class SarifSanitizerError(ValueError):
@@ -161,22 +175,104 @@ def assert_zero_forbidden_keys(node: Any, path: str = "$") -> None:
             assert_zero_forbidden_keys(item, f"{path}[{idx}]")
 
 
-def _extract_rule_severity_map(run: Mapping[str, Any]) -> dict[str, str]:
+def _cvss_to_r6_label(raw_score: Any) -> str | None:
+    if isinstance(raw_score, bool) or raw_score is None:
+        return None
+    try:
+        score = float(raw_score)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(score):
+        return None
+    return next((lvl for floor, lvl in _CVSS_THRESHOLDS if score >= floor), "LOW")
+
+
+def _severity_from_label(raw_val: Any) -> str | None:
+    if not isinstance(raw_val, str):
+        return None
+    return _R6_PROP_ALIASES.get(raw_val.strip().lower())
+
+
+def _severity_from_tag(tag: Any) -> str | None:
+    if not isinstance(tag, str):
+        return None
+    norm = tag.strip().lower()
+    if norm == "critical":
+        return "CRITICAL"
+    stripped = next(
+        (norm[len(p) :] for p in _SEV_TAG_PREFIXES if norm.startswith(p)),
+        None,
+    )
+    return _severity_from_label(stripped)
+
+
+def _severity_from_tags(raw_tags: Any) -> str | None:
+    if not isinstance(raw_tags, list):
+        return None
+    for tag in raw_tags:
+        found = _severity_from_tag(tag)
+        if found is not None:
+            return found
+    return None
+
+
+def _severity_from_props(props: Any) -> str | None:
+    if not isinstance(props, Mapping):
+        return None
+    raw_meta = props.get("metadata")
+    meta: Mapping[str, Any] = raw_meta if isinstance(raw_meta, Mapping) else {}
+    candidates = (
+        _severity_from_label(props.get("severity")),
+        _cvss_to_r6_label(props.get("security-severity")),
+        _severity_from_label(meta.get("severity")),
+        _cvss_to_r6_label(meta.get("security-severity")),
+        _severity_from_tags(props.get("tags")),
+    )
+    return next((sev for sev in candidates if sev is not None), None)
+
+
+def _get_driver_rules(run: Mapping[str, Any]) -> list[Any]:
     tool = run.get("tool")
-    driver = tool.get("driver") if isinstance(tool, Mapping) else None
-    rules = driver.get("rules") if isinstance(driver, Mapping) else None
-    if not isinstance(rules, list):
-        return {}
-    levels: dict[str, str] = {}
-    for rule in rules:
+    if not isinstance(tool, Mapping):
+        return []
+    driver = tool.get("driver")
+    if not isinstance(driver, Mapping):
+        return []
+    rules = driver.get("rules")
+    return rules if isinstance(rules, list) else []
+
+
+def _extract_rule_index(run: Mapping[str, Any]) -> dict[str, Mapping[str, Any]]:
+    indexed: dict[str, Mapping[str, Any]] = {}
+    for rule in _get_driver_rules(run):
         if not isinstance(rule, Mapping):
             continue
         rid = str(rule.get("id") or "").strip()
-        cfg = rule.get("defaultConfiguration")
-        lvl = cfg.get("level") if isinstance(cfg, Mapping) else None
-        if rid and isinstance(lvl, str):
-            levels[rid] = lvl
-    return levels
+        if rid:
+            indexed[rid] = rule
+    return indexed
+
+
+def _rule_default_level(rule: Mapping[str, Any]) -> str | None:
+    cfg = rule.get("defaultConfiguration")
+    if not isinstance(cfg, Mapping):
+        return None
+    lvl = cfg.get("level")
+    return lvl if isinstance(lvl, str) else None
+
+
+def _resolve_raw_severity(
+    result: Mapping[str, Any], rule: Mapping[str, Any]
+) -> str | None:
+    raw_level = result.get("level")
+    res_level = raw_level if isinstance(raw_level, str) else None
+    candidates = (
+        _severity_from_props(result.get("properties")),
+        _severity_from_props(rule.get("properties")),
+        res_level,
+        _rule_default_level(rule),
+    )
+    return next((item for item in candidates if item), None)
 
 
 def _extract_location(
@@ -209,7 +305,7 @@ def _extract_location(
 def _sanitize_result_entry(
     result: Mapping[str, Any],
     workspace: Path,
-    rule_levels: Mapping[str, str],
+    rules_by_id: Mapping[str, Mapping[str, Any]],
     *,
     high_rules: frozenset[str],
     critical_rules: frozenset[str],
@@ -217,10 +313,7 @@ def _sanitize_result_entry(
 ) -> dict[str, Any]:
     rule_id = str(result.get("ruleId") or "QA-SAST-UNKNOWN").strip()
     uri, start_line = _extract_location(result, workspace, strip_prefixes)
-    raw_level = result.get("level")
-    eff_level = (
-        str(raw_level) if isinstance(raw_level, str) else rule_levels.get(rule_id)
-    )
+    eff_level = _resolve_raw_severity(result, rules_by_id.get(rule_id, {}))
     r6_sev, sarif_level = map_severity_to_r6(
         eff_level, rule_id, high_rules=high_rules, critical_rules=critical_rules
     )
@@ -245,38 +338,36 @@ def _sanitize_result_entry(
     }
 
 
+def _sanitize_single_rule(item: Mapping[str, Any]) -> dict[str, Any] | None:
+    rid = str(item.get("id") or "").strip()
+    if not rid:
+        return None
+    short_d = item.get("shortDescription")
+    short_txt = (
+        redact_secrets(str(short_d.get("text") or rid))
+        if isinstance(short_d, Mapping)
+        else rid
+    )
+    lvl = _rule_default_level(item) or "warning"
+    entry: dict[str, Any] = {
+        "id": rid,
+        "shortDescription": {"text": short_txt},
+        "defaultConfiguration": {"level": lvl},
+    }
+    rule_sev = _severity_from_props(item.get("properties"))
+    if rule_sev is not None:
+        entry["properties"] = {"severity": rule_sev}
+    return entry
+
+
 def _sanitize_rule_descriptors(run: Mapping[str, Any]) -> list[dict[str, Any]]:
-    tool = run.get("tool")
-    driver = tool.get("driver") if isinstance(tool, Mapping) else None
-    rules = driver.get("rules") if isinstance(driver, Mapping) else None
-    if not isinstance(rules, list):
-        return []
     cleaned: list[dict[str, Any]] = []
-    for item in rules:
+    for item in _get_driver_rules(run):
         if not isinstance(item, Mapping):
             continue
-        rid = str(item.get("id") or "").strip()
-        if not rid:
-            continue
-        short_d = item.get("shortDescription")
-        short_txt = (
-            redact_secrets(str(short_d.get("text") or rid))
-            if isinstance(short_d, Mapping)
-            else rid
-        )
-        cfg = item.get("defaultConfiguration")
-        lvl = (
-            str(cfg.get("level") or "warning")
-            if isinstance(cfg, Mapping)
-            else "warning"
-        )
-        cleaned.append(
-            {
-                "id": rid,
-                "shortDescription": {"text": short_txt},
-                "defaultConfiguration": {"level": lvl},
-            }
-        )
+        desc = _sanitize_single_rule(item)
+        if desc is not None:
+            cleaned.append(desc)
     return cleaned
 
 
@@ -304,14 +395,14 @@ def sanitize_sarif_document(
         )
         name = tool_name or str(driver.get("name") or "qa-11x-scanner")
         version = str(driver.get("semanticVersion") or driver.get("version") or "1.0.0")
-        rule_levels = _extract_rule_severity_map(run)
+        rules_by_id = _extract_rule_index(run)
         raw_results = run.get("results")
         res_list = raw_results if isinstance(raw_results, list) else []
         clean_results = [
             _sanitize_result_entry(
                 item,
                 workspace,
-                rule_levels,
+                rules_by_id,
                 high_rules=high_rules,
                 critical_rules=critical_rules,
                 strip_prefixes=strip_prefixes,

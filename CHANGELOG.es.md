@@ -8,6 +8,11 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 
 ## [Unreleased]
 
+### Añadido
+* **Ejecución Silenciosa Docker/BuildKit y Orquestador Pass-Quiet (`QA-AI-TOKEN-ECON-01`, `mcp-server/src/utils/dockerExec.ts`, `mcp-server/src/tools/ephemeral-runner.ts`, `mcp-server/src/parsers/output-parsers.ts`, `scripts/actualizar-grafos-graphify.sh`, `.agents/skills/qa-11x-architect/references/18-ai-token-economy.md`):**
+  * Exportada `QUIET_DOCKER_ENV` (`NO_COLOR=1`, `TERM=dumb`, `BUILDKIT_PROGRESS=plain`, `COMPOSE_ANSI=never`) e inyectada en `buildHardenedDockerRunArgs()` y `runEphemeralQa()` (`make` + fallback Docker), y ampliado `stripAnsi()` para limpiar secuencias ANSI CSI y OSC (`BEL`/`ST`).
+  * Añadidos los modos `-q/--quiet`, `--json` y `--tail N` (Pass-Quiet / Fail-Verbose) a `scripts/actualizar-grafos-graphify.sh` con persistencia segura en `.agents/.cache/logs/` (`chmod 0700`, anti-symlink `SEC-PATH-01`), saneamiento CSI+OSC+bytes de control, recorte exacto en bytes UTF-8 tras escapar (`<= 2048 B` PASS, `<= 8192 B` FAIL) y documentación en `references/18-ai-token-economy.md` (`Sección 7`).
+
 ## [3.23.1] - 2026-12-17
 
 ### Añadido

@@ -210,6 +210,224 @@ def test_sarif_sanitizer_errors_and_edge_cases(
     assert json.loads(capsys.readouterr().out)["status"] == "ERROR"
 
 
+def test_sarif_sanitizer_preserves_opengrep_critical_and_r6_metadata(
+    tmp_path: Path,
+) -> None:
+    """C-03: OpenGrep CRITICAL signals stay CRITICAL instead of flattening to HIGH."""
+    raw = {
+        "version": "2.1.0",
+        "runs": [
+            {
+                "tool": {
+                    "driver": {
+                        "name": "Opengrep",
+                        "semanticVersion": "2.2.0",
+                        "rules": [
+                            {
+                                "id": "og.cvss.crit",
+                                "defaultConfiguration": {"level": "error"},
+                                "properties": {
+                                    "severity": "ERROR",
+                                    "security-severity": "9.8",
+                                },
+                            },
+                            {
+                                "id": "og.tag.crit",
+                                "defaultConfiguration": {"level": "error"},
+                                "properties": {"tags": [123, "security", "CRITICAL"]},
+                            },
+                            {
+                                "id": "og.meta.crit",
+                                "defaultConfiguration": {"level": "error"},
+                                "properties": {"metadata": {"severity": "CRITICAL"}},
+                            },
+                            {
+                                "id": "og.tag.sev.high",
+                                "defaultConfiguration": {"level": "warning"},
+                                "properties": {"tags": ["severity:high"]},
+                            },
+                            {
+                                "id": "og.tag.none",
+                                "defaultConfiguration": {"level": "error"},
+                                "properties": {"tags": ["CWE-78", "MEDIUM CONFIDENCE"]},
+                            },
+                            {
+                                "id": "og.info.low",
+                                "defaultConfiguration": {"level": "note"},
+                                "properties": {"severity": "INFO"},
+                            },
+                        ],
+                    }
+                },
+                "results": [
+                    {
+                        "ruleId": "og.cvss.crit",
+                        "level": "error",
+                        "message": {"text": "RCE via CVSS 9.8"},
+                        "locations": [
+                            {
+                                "physicalLocation": {
+                                    "artifactLocation": {"uri": "/src/api/rce.py"},
+                                    "region": {
+                                        "startLine": 7,
+                                        "snippet": {"text": "eval(x)"},
+                                    },
+                                }
+                            }
+                        ],
+                    },
+                    {
+                        "ruleId": "og.tag.crit",
+                        "level": "error",
+                        "message": {"text": "CRITICAL tag"},
+                        "locations": [
+                            {
+                                "physicalLocation": {
+                                    "artifactLocation": {"uri": "/src/api/tag.py"},
+                                    "region": {"startLine": 8},
+                                }
+                            }
+                        ],
+                    },
+                    {
+                        "ruleId": "og.meta.crit",
+                        "level": "error",
+                        "message": {"text": "CRITICAL metadata"},
+                        "locations": [
+                            {
+                                "physicalLocation": {
+                                    "artifactLocation": {"uri": "/src/api/meta.py"},
+                                    "region": {"startLine": 9},
+                                }
+                            }
+                        ],
+                    },
+                    {
+                        "ruleId": "og.tag.sev.high",
+                        "level": "warning",
+                        "message": {"text": "HIGH from severity tag"},
+                        "locations": [
+                            {
+                                "physicalLocation": {
+                                    "artifactLocation": {"uri": "/src/api/high.py"},
+                                    "region": {"startLine": 10},
+                                }
+                            }
+                        ],
+                    },
+                    {
+                        "ruleId": "og.tag.none",
+                        "level": "error",
+                        "properties": {"severity": "CRITICAL"},
+                        "message": {"text": "Result CRITICAL beats error level"},
+                        "locations": [
+                            {
+                                "physicalLocation": {
+                                    "artifactLocation": {"uri": "/src/api/res.py"},
+                                    "region": {"startLine": 11},
+                                }
+                            }
+                        ],
+                    },
+                    {
+                        "ruleId": "og.tag.none",
+                        "level": "error",
+                        "message": {"text": "Non-critical tag stays HIGH"},
+                        "locations": [
+                            {
+                                "physicalLocation": {
+                                    "artifactLocation": {"uri": "/src/api/noncrit.py"},
+                                    "region": {"startLine": 12},
+                                }
+                            }
+                        ],
+                    },
+                    {
+                        "ruleId": "og.info.low",
+                        "level": "warning",
+                        "message": {"text": "INFO maps to LOW"},
+                        "locations": [
+                            {
+                                "physicalLocation": {
+                                    "artifactLocation": {"uri": "/src/api/info.py"},
+                                    "region": {"startLine": 13},
+                                }
+                            }
+                        ],
+                    },
+                ],
+            }
+        ],
+    }
+    cleaned = san.sanitize_sarif_document(raw, tmp_path, tool_name="opengrep")
+    san.assert_zero_forbidden_keys(cleaned)
+    results = cleaned["runs"][0]["results"]
+    sevs = [r["properties"]["severity"] for r in results]
+    assert sevs == [
+        "CRITICAL",
+        "CRITICAL",
+        "CRITICAL",
+        "HIGH",
+        "CRITICAL",
+        "HIGH",
+        "LOW",
+    ]
+    assert results[0]["level"] == "error"
+    assert results[6]["level"] == "note"
+    rules_by_id = {
+        r["id"]: r for r in cleaned["runs"][0]["tool"]["driver"]["rules"]
+    }
+    assert rules_by_id["og.cvss.crit"]["properties"] == {"severity": "CRITICAL"}
+    assert "properties" not in rules_by_id["og.tag.none"]
+
+
+def test_sarif_sanitizer_cvss_and_driver_helper_branches() -> None:
+    """C-03: cover CVSS thresholds, invalid floats, and malformed tool drivers."""
+    assert san._cvss_to_r6_label(None) is None
+    assert san._cvss_to_r6_label(True) is None
+    assert san._cvss_to_r6_label("not-a-float") is None
+    assert san._cvss_to_r6_label(float("inf")) is None
+    assert san._cvss_to_r6_label(9.0) == "CRITICAL"
+    assert san._cvss_to_r6_label("7.2") == "HIGH"
+    assert san._cvss_to_r6_label("4.5") == "MEDIUM"
+    assert san._cvss_to_r6_label(1.5) == "LOW"
+    assert san._severity_from_label(123) is None
+    assert san._severity_from_tags("not-a-list") is None
+    assert san._get_driver_rules({"tool": "bad"}) == []
+    assert san._get_driver_rules({"tool": {"driver": "bad"}}) == []
+    assert san._rule_default_level({"defaultConfiguration": "bad"}) is None
+    assert san._rule_default_level({"defaultConfiguration": {"level": 5}}) is None
+
+
+def test_cosign_sidecar_sign_blob_passes_non_interactive_yes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """C-02: cosign sign-blob invocation always passes --yes (QA-CLI-DUAL-UX-01)."""
+    art = tmp_path / "verdict.json"
+    art.write_text('{"ok":true}\n', encoding="utf-8")
+    key_file = tmp_path / "cosign.key"
+    key_file.write_text("dummy-pem\n", encoding="utf-8")
+    captured_cmds: list[list[str]] = []
+
+    def _fake_run(
+        cmd: list[str], **_kwargs: object
+    ) -> subprocess.CompletedProcess[str]:
+        captured_cmds.append(list(cmd))
+        bundle_out = Path(cmd[cmd.index("--bundle") + 1])
+        bundle_out.write_text(
+            '{"messageSignature":{"messageDigest":{"algorithm":"SHA2_256"}}}\n',
+            encoding="utf-8",
+        )
+        return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+
+    monkeypatch.setattr(cs, "_resolve_cosign_binary", lambda _b=None: "/usr/bin/cosign")
+    monkeypatch.setattr("cosign_sidecar.subprocess.run", _fake_run)
+    res = cs.sign_artifact_detached(art, key_file)
+    assert res.status == "SIGNED"
+    assert len(captured_cmds) == 1
+    assert captured_cmds[0][:3] == ["/usr/bin/cosign", "sign-blob", "--yes"]
+
+
 # ---------------------------------------------------------------------------
 # Step 17 (M47): verify_pg_migration_safety.py Tests (Real Squawk + Alembic AST)
 # ---------------------------------------------------------------------------

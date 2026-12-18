@@ -45,7 +45,7 @@ services:
       TZ: '${TZ:-UTC}'
       POSTGRES_DB: qa_db
       POSTGRES_USER: qa_user
-      POSTGRES_PASSWORD: qa_password
+      POSTGRES_PASSWORD: '${QA_DB_ADMIN_PASSWORD:-qa_password}'
     tmpfs:
       - /var/lib/postgresql/data
     volumes:
@@ -121,13 +121,13 @@ services:
       QA_OFFLINE: '${QA_OFFLINE:-0}'
       SPRING_DATASOURCE_URL: 'jdbc:postgresql://postgres:5432/qa_db'
       SPRING_DATASOURCE_USERNAME: 'app_runtime_user'
-      SPRING_DATASOURCE_PASSWORD: 'app_password'
+      SPRING_DATASOURCE_PASSWORD: '${QA_APP_DB_PASSWORD:-app_password}'
       FLYWAY_URL: 'jdbc:postgresql://postgres:5432/qa_db'
       FLYWAY_USER: 'qa_user'
-      FLYWAY_PASSWORD: 'qa_password'
+      FLYWAY_PASSWORD: '${QA_DB_ADMIN_PASSWORD:-qa_password}'
       LIQUIBASE_COMMAND_URL: 'jdbc:postgresql://postgres:5432/qa_db'
       LIQUIBASE_COMMAND_USERNAME: 'qa_user'
-      LIQUIBASE_COMMAND_PASSWORD: 'qa_password'
+      LIQUIBASE_COMMAND_PASSWORD: '${QA_DB_ADMIN_PASSWORD:-qa_password}'
       SPRING_DATA_REDIS_HOST: 'keydb'
       SPRING_DATA_REDIS_PORT: '6379'
     volumes:
@@ -169,7 +169,7 @@ services:
       SERVER_PORT: '8080'
       SPRING_DATASOURCE_URL: 'jdbc:postgresql://postgres:5432/qa_db'
       SPRING_DATASOURCE_USERNAME: 'app_runtime_user'
-      SPRING_DATASOURCE_PASSWORD: 'app_password'
+      SPRING_DATASOURCE_PASSWORD: '${QA_APP_DB_PASSWORD:-app_password}'
       SPRING_DATA_REDIS_HOST: 'keydb'
       SPRING_DATA_REDIS_PORT: '6379'
     volumes:

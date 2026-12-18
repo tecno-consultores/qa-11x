@@ -84,6 +84,7 @@ jobs:
             DIFF_ARGS+=(--base-ref "HEAD~1")
           fi
           docker run --rm --restart=no --network none \
+            --cap-drop=ALL \
             --security-opt=no-new-privileges:true \
             -u "$(id -u):$(id -g)" \
             -e HOME=/tmp \

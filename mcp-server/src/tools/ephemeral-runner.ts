@@ -7,6 +7,7 @@ import { execFile, execFileSync } from 'child_process';
 import { parseQaOutput } from '../parsers/output-parsers.js';
 import { assertNoSymlinkSegments } from '../security/pathRealResolver.js';
 import { resolveSafeProjectPath } from '../security/workspacePathValidator.js';
+import { QUIET_DOCKER_ENV } from '../utils/dockerExec.js';
 import {
   DEFAULT_BREAKER_MAX_STREAK, EXIT_BREAKER_42, extractPathsFromPorcelainLine,
   isDocFilePath, isEphemeralQaArtifactPath, type RawFindingInput,
@@ -103,7 +104,7 @@ async function executeDockerFallbackSequence(
         cwd: resolvedPath,
         timeoutMs: Math.max(1000, rawRemainingMs),
         signal,
-        env: { ...process.env, COMPOSE_PARALLEL_LIMIT: '1' },
+        env: { ...process.env, ...QUIET_DOCKER_ENV, COMPOSE_PARALLEL_LIMIT: '1' },
       });
       if (res.stdout) stdoutChunks.push(res.stdout);
       const errChunk = res.stderr || (res.exitCode !== 0 ? res.errorMessage : '');
@@ -629,7 +630,7 @@ async function executeQaStageCore(input: CoreStageExecInput): Promise<QaExecutio
     cwd: resolvedPath,
     timeoutMs,
     signal,
-    env: { ...process.env, COMPOSE_PARALLEL_LIMIT: '1' },
+    env: { ...process.env, ...QUIET_DOCKER_ENV, COMPOSE_PARALLEL_LIMIT: '1' },
   });
   if (makeRes.errorCode === 'ENOENT') {
     return runMakeEnoentFallback(buildFallbackRunnerContext(input, makefilePath));

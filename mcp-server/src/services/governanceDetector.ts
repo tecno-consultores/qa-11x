@@ -232,7 +232,29 @@ function hasHeadingAndKeywords(content: string, keywords: readonly string[]): bo
   return hasSubheading || keywords.some((kw) => lower.includes(kw));
 }
 
+const PATTERN_A_ROADMAP_MARKERS: readonly string[] = [
+  'living roadmap policy',
+  'pattern a',
+  'current status snapshot',
+  'active & planned',
+  'hoja de ruta viva',
+  'patrón a',
+  'patron a',
+  'hitos activos y planificados',
+];
+
+function isPatternALivingRoadmap(content: string): boolean {
+  if (!/^#\s+\S/m.test(content)) {
+    return false;
+  }
+  const lower = content.toLowerCase();
+  return PATTERN_A_ROADMAP_MARKERS.some((marker) => lower.includes(marker));
+}
+
 function isRoadmapCompatible(content: string): boolean {
+  if (isPatternALivingRoadmap(content)) {
+    return true;
+  }
   const lines = content.split(/\r?\n/);
   const hasTable = lines.some((line) => /^\|\s*(?:\*\*)?(?:milestone|hito)\s+\d+/i.test(line));
   const hasSection = lines.some((line) => {

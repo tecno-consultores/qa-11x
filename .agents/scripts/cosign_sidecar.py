@@ -192,6 +192,7 @@ def sign_artifact_detached(
         cmd = [
             binary,
             "sign-blob",
+            "--yes",
             "--key",
             str(key_real),
             "--signing-config",

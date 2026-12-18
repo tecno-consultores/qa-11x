@@ -21,7 +21,8 @@ export function isUpstreamBlueprintsRepo(projectPath: string): boolean {
   }
   return (
     fs.existsSync(path.join(projectPath, 'scripts', 'generar-manifiesto.py')) ||
-    fs.existsSync(path.join(projectPath, '.agents', 'scripts', 'sync_governance.py'))
+    fs.existsSync(path.join(projectPath, '.agents', 'scripts', 'sync_governance.py')) ||
+    fs.existsSync(path.join(projectPath, 'mcp-server', 'src', 'tools'))
   );
 }
 

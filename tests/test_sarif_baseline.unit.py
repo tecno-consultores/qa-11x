@@ -415,3 +415,122 @@ def test_req_004_and_req_006_atomic_write_rollback_and_skip_edges(
     with pytest.raises(OSError, match="disk full"):
         sb._atomic_write_baseline(tmp_path, ".agents/sarif-baseline.json", [])
     assert list((tmp_path / ".agents").glob(".sarif-baseline.*.tmp")) == []
+
+
+def test_c03_secret_rules_non_baselinable_fail_closed_critical(
+    tmp_path: Path,
+) -> None:
+    """C-03: gitleaks*, trufflehog*, OPS-SEC-001 are non-baselinable CRITICAL."""
+    for rule_id in (
+        "gitleaks",
+        "gitleaks-aws-access-token",
+        "Gitleaks:generic-api-key",
+        "SARIF:gitleaks:aws-key",
+        "trufflehog",
+        "trufflehog-github-pat",
+        "TruffleHog:Slack",
+        "SARIF:trufflehog:slack-webhook",
+        "OPS-SEC-001",
+        "ops-sec-001",
+        "SARIF:ops-11x:OPS-SEC-001",
+    ):
+        assert sb.is_critical_secret_rule(rule_id) is True
+        assert sb.is_forbidden_rule(rule_id) is True
+
+    assert sb.is_critical_secret_rule("SEC-07") is False
+    assert sb.is_critical_secret_rule("OPS-SEC-002") is False
+    assert sb.is_forbidden_rule("OPS-SEC-002") is False
+    assert sb.is_forbidden_rule("my-gitleaks-note") is False
+    assert sb.is_forbidden_rule("SARIF:qa-11x:SEC-10") is True
+
+    # Baseline entries naming gitleaks*, trufflehog*, or OPS-SEC-001 fail closed
+    entries = [
+        _valid_entry("gitleaks-aws-key", "src/a.py", 1, "HIGH"),
+        _valid_entry("TruffleHog:github", "src/b.py", 2, "MEDIUM"),
+        _valid_entry("ops-sec-001", "src/c.py", 3, "LOW"),
+    ]
+    _write_baseline(tmp_path, entries)
+    loaded = sb.load_and_validate_baseline(tmp_path, now_utc=FIXED_NOW)
+    assert loaded.valid is False
+    assert sum(1 for d in loaded.diagnostics if d.code == sb.DIAG_FORBIDDEN) == 3
+
+
+def test_c03_secret_sarif_promoted_to_critical_and_blocks_forged_baseline(
+    tmp_path: Path,
+) -> None:
+    """C-03: secret SARIF findings promote to CRITICAL even if reported LOW."""
+    gitleaks_sarif = tmp_path / ".agents" / ".cache" / "sarif" / "gitleaks.sarif"
+    gitleaks_sarif.parent.mkdir(parents=True, exist_ok=True)
+    fp_gl = sb.compute_primary_location_line_hash("aws-access-key", "src/cfg.py", 5)
+    fp_ops = sb.compute_primary_location_line_hash("ops-sec-001", "infra/env.yml", 9)
+    doc = {
+        "version": "2.1.0",
+        "runs": [
+            {
+                "tool": {"driver": {"name": "gitleaks", "rules": []}},
+                "results": [
+                    {
+                        "ruleId": "aws-access-key",
+                        "level": "note",
+                        "message": {"text": "Secret detected"},
+                        "locations": [
+                            {
+                                "physicalLocation": {
+                                    "artifactLocation": {"uri": "src/cfg.py"},
+                                    "region": {"startLine": 5},
+                                }
+                            }
+                        ],
+                        "partialFingerprints": {"primaryLocationLineHash": fp_gl},
+                        "properties": {"severity": "LOW"},
+                    }
+                ],
+            },
+            {
+                "tool": {"driver": {"name": "ops-11x", "rules": []}},
+                "results": [
+                    {
+                        "ruleId": "ops-sec-001",
+                        "level": "warning",
+                        "message": {"text": "Secret leaked in IaC"},
+                        "locations": [
+                            {
+                                "physicalLocation": {
+                                    "artifactLocation": {"uri": "infra/env.yml"},
+                                    "region": {"startLine": 9},
+                                }
+                            }
+                        ],
+                        "partialFingerprints": {"primaryLocationLineHash": fp_ops},
+                        "properties": {"severity": "MEDIUM"},
+                    }
+                ],
+            },
+        ],
+    }
+    gitleaks_sarif.write_text(json.dumps(doc), encoding="utf-8")
+
+    # Without baseline: both promoted to CRITICAL -> blocking=True
+    ev_no_base = sb.evaluate_sarif_baseline(tmp_path, now_utc=FIXED_NOW)
+    assert ev_no_base.blocking is True
+    assert [f.severity for f in ev_no_base.new_or_unbaselined] == [
+        "CRITICAL",
+        "CRITICAL",
+    ]
+
+    # Forged baseline using benign rule_id but matching fingerprints -> FORBIDDEN
+    forged_gl = {
+        **_valid_entry("SEC-07", "src/cfg.py", 5, "HIGH"),
+        "fingerprint": fp_gl,
+    }
+    forged_ops = {
+        **_valid_entry("SEC-07", "infra/env.yml", 9, "HIGH"),
+        "fingerprint": fp_ops,
+    }
+    _write_baseline(tmp_path, [forged_gl, forged_ops])
+    ev_forged = sb.evaluate_sarif_baseline(tmp_path, now_utc=FIXED_NOW)
+    assert ev_forged.blocking is True
+    assert ev_forged.baseline_valid is False
+    assert len(ev_forged.baselined) == 0
+    assert sum(1 for d in ev_forged.diagnostics if d.code == sb.DIAG_FORBIDDEN) == 2
+    assert sb._level_to_severity("critical") == "CRITICAL"

@@ -8,6 +8,7 @@ import type {
   PyramidLayerStatus,
   StackName,
 } from '../../types.js';
+import { isPureThinRepoConsumer } from '../standardReadiness.js';
 import {
   ALL_STACKS,
   AUDITAR_INFRA_SH,
@@ -763,6 +764,26 @@ function determineOrmParityStatus(
   return { status: STATUS_MISSING, missingReqs };
 }
 
+interface ParityScriptSpec {
+  readonly scriptName: string;
+  readonly localLabel: string;
+  readonly thinRepoLabel: string;
+}
+
+function resolveParityScriptEvidence(
+  projectPath: string,
+  files: readonly string[],
+  spec: ParityScriptSpec
+): { readonly satisfied: boolean; readonly evidenceLabel: string | null } {
+  if (files.some((f) => f.includes(spec.scriptName))) {
+    return { satisfied: true, evidenceLabel: spec.localLabel };
+  }
+  if (isPureThinRepoConsumer(projectPath)) {
+    return { satisfied: true, evidenceLabel: spec.thinRepoLabel };
+  }
+  return { satisfied: false, evidenceLabel: null };
+}
+
 export function evaluateLayer04OrmParity(
   projectPath: string,
   files: string[],
@@ -800,18 +821,22 @@ export function evaluateLayer04OrmParity(
       /(?:^|\/)(?:database\/)?migrations\/[^/]+\.php$/i.test(f) ||
       /(?:^|\/)(?:Migrations|migrations|db\/migration)\/[^/]+\.(?:cs|sql|xml|ya?ml)$/i.test(f)
   );
-  const hasParityScript = files.some((f) => f.includes(VERIFY_ALEMBIC_ORM_PARITY));
+  const parityEvidence = resolveParityScriptEvidence(projectPath, files, {
+    scriptName: VERIFY_ALEMBIC_ORM_PARITY,
+    localLabel: `.agents/scripts/${VERIFY_ALEMBIC_ORM_PARITY}`,
+    thinRepoLabel: 'Paridad ORM/Alembic vía MCP global (certify_11x_gate)',
+  });
   const dockerCompose = readMergedConfigFiles(projectPath, files, [DOCKER_COMPOSE_QA]);
   const hasPostgres = dockerCompose.includes('postgres:') || dockerCompose.includes('postgres-17');
 
   const detected: string[] = ['Modelos ORM detectados'];
   if (hasMigrations) detected.push('Directorio de migraciones de esquema');
-  if (hasParityScript) detected.push(`.agents/scripts/${VERIFY_ALEMBIC_ORM_PARITY}`);
+  if (parityEvidence.evidenceLabel) detected.push(parityEvidence.evidenceLabel);
   if (hasPostgres) detected.push('Servicio PostgreSQL en docker-compose.qa.yml');
 
   const { status, missingReqs } = determineOrmParityStatus(
     hasMigrations,
-    hasParityScript,
+    parityEvidence.satisfied,
     hasPostgres
   );
 
@@ -915,16 +940,20 @@ export function evaluateLayer05ContractFuzzing(
     pyproject.includes('schemathesis') ||
     pyproject.includes('drf-spectacular') ||
     dockerCompose.includes('schemathesis');
-  const hasParityScript = files.some((f) => f.includes(VERIFY_NO_ORPHAN_API));
+  const parityEvidence = resolveParityScriptEvidence(projectPath, files, {
+    scriptName: VERIFY_NO_ORPHAN_API,
+    localLabel: VERIFY_NO_ORPHAN_API,
+    thinRepoLabel: 'Paridad Zero-Orphan API vía MCP global (certify_11x_gate)',
+  });
 
   const detected: string[] = [];
   if (hasContractFiles) detected.push('Archivos de contrato (*.spec.*)');
   if (hasSchemathesis) detected.push('Schemathesis OpenAPI fuzzing configurado');
-  if (hasParityScript) detected.push(VERIFY_NO_ORPHAN_API);
+  if (parityEvidence.evidenceLabel) detected.push(parityEvidence.evidenceLabel);
 
   const { status, missingReqs } = determineLayer05Status(
     hasContractFiles || hasSchemathesis,
-    hasParityScript
+    parityEvidence.satisfied
   );
 
   return {

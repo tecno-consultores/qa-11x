@@ -11,6 +11,8 @@ import {
   BASELINE_DIAG_INVALID,
   applySarifBaseline,
   computeFindingFingerprint,
+  isCriticalSecretRule,
+  isForbiddenBaselineRule,
 } from '../src/security/sarifBaseline.js';
 import { runAuditCli } from '../src/cli/audit-cli.js';
 import { certify11xGate } from '../src/tools/certify-gate.js';
@@ -337,5 +339,111 @@ describe('M45 Day-1 Brownfield SARIF Baseline (REQ-001..REQ-006)', () => {
     const blocked = applySarifBaseline(dir, [sarifSec10], fixedNow);
     expect(blocked.summary?.valid).toBe(false);
     expect(blocked.activeFindings.some((f) => f.rule_id === BASELINE_DIAG_FORBIDDEN)).toBe(true);
+  });
+
+  it('C-03: enforces gitleaks*, trufflehog*, and OPS-SEC-001 as non-baselinable fail-closed CRITICAL', () => {
+    const forbiddenSecretIds = [
+      'gitleaks',
+      'gitleaks-aws-access-token',
+      'Gitleaks:generic-api-key',
+      'SARIF:gitleaks:aws-key',
+      'trufflehog',
+      'trufflehog-github',
+      'TruffleHog:Slack',
+      'SARIF:trufflehog:slack-webhook',
+      'OPS-SEC-001',
+      'ops-sec-001',
+      'SARIF:ops-11x:OPS-SEC-001',
+    ];
+    for (const ruleId of forbiddenSecretIds) {
+      expect(isCriticalSecretRule(ruleId)).toBe(true);
+      expect(isForbiddenBaselineRule(ruleId)).toBe(true);
+    }
+    expect(isCriticalSecretRule('SEC-07')).toBe(false);
+    expect(isCriticalSecretRule('OPS-SEC-002')).toBe(false);
+    expect(isForbiddenBaselineRule('OPS-SEC-002')).toBe(false);
+    expect(isForbiddenBaselineRule('my-gitleaks-note')).toBe(false);
+    expect(isForbiddenBaselineRule('SARIF:qa-11x:SEC-10')).toBe(true);
+
+    // Absent baseline still promotes secret findings to CRITICAL
+    const dirAbsent = makeTempProject();
+    const glLow = makeFinding('gitleaks-aws-key', 'src/cfg.ts', 5, 'LOW');
+    const thMed: SecurityFinding = {
+      ...makeFinding('aws-detector', 'src/env.ts', 8, 'MEDIUM'),
+      source: 'TruffleHog',
+    };
+    const opsHigh = makeFinding('ops-sec-001', 'infra/main.tf', 12, 'HIGH');
+    const absentOut = applySarifBaseline(dirAbsent, [glLow, thMed, opsHigh], fixedNow);
+    expect(absentOut.present).toBe(false);
+    expect(absentOut.activeFindings.map((f) => f.severity)).toEqual([
+      'CRITICAL',
+      'CRITICAL',
+      'CRITICAL',
+    ]);
+
+    // Baseline entries targeting gitleaks*, trufflehog*, or OPS-SEC-001 are rejected as CRITICAL
+    const dirEntries = makeTempProject();
+    writeBaseline(dirEntries, {
+      schema_version: '1.0',
+      entries: [
+        {
+          fingerprint: computeFindingFingerprint(glLow),
+          rule_id: 'gitleaks-aws-key',
+          severity: 'HIGH',
+          owner: 'sec-team',
+          reason: 'Attempted gitleaks baseline entry',
+          created_at: '2026-12-01T00:00:00Z',
+          expires_at: '2027-02-01T00:00:00Z',
+        },
+        {
+          fingerprint: computeFindingFingerprint(thMed),
+          rule_id: 'TruffleHog:github',
+          severity: 'MEDIUM',
+          owner: 'sec-team',
+          reason: 'Attempted trufflehog baseline entry',
+          created_at: '2026-12-01T00:00:00Z',
+          expires_at: '2027-02-01T00:00:00Z',
+        },
+        {
+          fingerprint: computeFindingFingerprint(opsHigh),
+          rule_id: 'ops-sec-001',
+          severity: 'LOW',
+          owner: 'sec-team',
+          reason: 'Attempted OPS-SEC-001 baseline entry',
+          created_at: '2026-12-01T00:00:00Z',
+          expires_at: '2027-02-01T00:00:00Z',
+        },
+      ],
+    });
+    const entryOut = applySarifBaseline(dirEntries, [glLow, thMed, opsHigh], fixedNow);
+    expect(entryOut.summary?.valid).toBe(false);
+    expect(entryOut.baselinedFindings).toHaveLength(0);
+    const forbiddenDiags = entryOut.activeFindings.filter(
+      (f) => f.rule_id === BASELINE_DIAG_FORBIDDEN
+    );
+    expect(forbiddenDiags).toHaveLength(3);
+    expect(forbiddenDiags.every((f) => f.severity === 'CRITICAL')).toBe(true);
+
+    // Forged baseline with benign rule_id matching fingerprint of active secret finding fails closed
+    const dirForged = makeTempProject();
+    writeBaseline(dirForged, {
+      schema_version: '1.0',
+      entries: [
+        {
+          fingerprint: computeFindingFingerprint(glLow),
+          rule_id: 'SEC-07',
+          severity: 'HIGH',
+          owner: 'sec-team',
+          reason: 'Forged rule_id matching gitleaks fingerprint',
+          created_at: '2026-12-01T00:00:00Z',
+          expires_at: '2027-02-01T00:00:00Z',
+        },
+      ],
+    });
+    const forgedOut = applySarifBaseline(dirForged, [glLow], fixedNow);
+    expect(forgedOut.summary?.valid).toBe(false);
+    expect(forgedOut.baselinedFindings).toHaveLength(0);
+    expect(forgedOut.activeFindings.some((f) => f.rule_id === BASELINE_DIAG_FORBIDDEN && f.severity === 'CRITICAL')).toBe(true);
+    expect(forgedOut.activeFindings.some((f) => f.rule_id === 'gitleaks-aws-key' && f.severity === 'CRITICAL')).toBe(true);
   });
 });

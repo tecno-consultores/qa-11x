@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: MIT
+> 🌐 **Language:** **English (Canonical)** · [🇪🇸 Leer en Español](GEMINI_EXTENSION.es.md)
 <!-- QA_11X_MCP_CONNECTOR_START -->
 ## 🤖 Global Thin-Client QA 11X Connector (`@sinfallas/mcp-qa-11x`)
 

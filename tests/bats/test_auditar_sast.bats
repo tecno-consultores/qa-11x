@@ -49,10 +49,10 @@ JSON
       exit 2
     fi
     if [ "${STUB_SAST_BLOCK:-0}" = "1" ]; then
-      printf '{"status":"BLOCKED","exit_code":1,"active_high_count":1}\n'
+      printf '{"status":"BLOCKED","exit_code":1,"active_critical_count":1,"active_high_count":1}\n'
       exit 1
     fi
-    printf '{"status":"PASSED","exit_code":0,"active_high_count":1,"blocking_policy":"advisory"}\n'
+    printf '{"status":"PASSED","exit_code":0,"active_critical_count":0,"active_high_count":1,"blocking_policy":"advisory"}\n'
     exit 0
     ;;
 esac
@@ -126,10 +126,12 @@ STUB
   grep -q -- "sinfallas/base-sast-opengrep:2.2.0@sha256:" "${DOCKER_CALLS_LOG}"
   ! grep -q -- "docker.sock" "${DOCKER_CALLS_LOG}"
 
-  # 3. Enterprise tier blocks in JSON and human mode
+  # 3. Enterprise tier blocks in JSON and human mode (and preserves active_critical_count)
+  grep -q -- "active_critical_count" "${SCRIPT}"
   run env PATH="${BIN_STUB}:${PATH}" STUB_SAST_BLOCK=1 bash "${SCRIPT}" --workspace "${WORK_WS}" --tier enterprise --json
   [ "${status}" -eq 1 ]
   [[ "${output}" == *'"status":"BLOCKED"'* ]]
+  [[ "${output}" == *'"active_critical_count":1'* ]]
 
   run env PATH="${BIN_STUB}:${PATH}" STUB_SAST_BLOCK=1 bash "${SCRIPT}" --workspace "${WORK_WS}" --tier enterprise
   [ "${status}" -eq 1 ]

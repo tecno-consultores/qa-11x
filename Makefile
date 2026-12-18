@@ -2,7 +2,7 @@
 # Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)
 # Makefile canónico para desarrollo local, automatización y gobernanza Level-11X
 
-.PHONY: help clean qa-clean audit qa-sast sbom compact-context lint-workflows lint-docs sync-governance version-check validate-calm test-calm-real shellcheck shfmt test test-mcp test-example test-karate test-py test-bats diff-cov pr-verdict test-meta-qa test-ai-offline test-frontend-blueprints test-backend-blueprints test-mobile-blueprints test-compose-real test-impact-explorer-e2e test-real-scanners audit-llm audit-psi qa-psi qa-k6 lint build certify publish-mcp publish-mcp-dry publish-mcp-registry publish-mcp-registry-dry
+.PHONY: help clean qa-clean audit qa-sast sbom compact-context lint-workflows lint-docs sync-governance version-check validate-calm test-calm-real shellcheck shfmt test test-mcp test-mcp-mutation test-example test-karate test-py test-bats diff-cov pr-verdict test-meta-qa test-ai-offline test-frontend-blueprints test-backend-blueprints test-mobile-blueprints test-compose-real test-impact-explorer-e2e test-real-scanners audit-llm audit-psi qa-psi qa-k6 lint build certify publish-mcp publish-mcp-dry publish-mcp-registry publish-mcp-registry-dry
 
 QA_OFFLINE ?= 0
 DOCKER_NET_FLAG := $(if $(filter 1,$(QA_OFFLINE)),--network none,)
@@ -15,7 +15,7 @@ COMPLEXITY_FAILURE_REGEX := C901|PLR0911|PLR0913|max-params|max-depth|sonarjs/co
 PY_IMG := sinfallas/base-python-uv:3.15@sha256:b7b2fe03853e3e26229d3f61bb0a92ccfae3251b450eb402cd5f9c57e0e530f7
 NODE_IMG := sinfallas/base-node-ionic:26@sha256:3349056a95914ff0d8ea2373ef21f9519d2350c5fbf14cbc99b5b87b1904ccf9
 MOBILE_IMG := sinfallas/base-mobile-appium:26@sha256:f1ec0210c73ce52feac9c9f86efdcf24f1ff148ebdd5e0dd9e7867ad87469adc
-BASH_IMG ?= sinfallas/base-bash-qa:latest
+BASH_IMG ?= sinfallas/base-bash-qa:latest@sha256:9aa9aff39303b33268917378585f1706cfec079a02aaabc6bf29c8df2cd5059d
 ACTIONLINT_IMG := rhysd/actionlint:1.7.7@sha256:887a259a5a534f3c4f36cb02dca341673c6089431057242cdc931e9f133147e9
 KARATE_IMG := sinfallas/karatelabs:2.1.4@sha256:8b224c40e73342ace55800c91f50a5d325342911997ea99dbf8587bbc2d4bf9a
 K6_IMG := grafana/k6:2.4.0@sha256:d41bb79cd8de5a7ad619b53570e3712633e8bff0937010a5c6c57a4747e7a276
@@ -38,6 +38,7 @@ help:
 	@echo "  make shfmt           - Verifica formato canónico Bash (shfmt -d) en Docker efímero"
 	@echo "  make test            - Ejecuta suite integral (lint, docs, version-check, validate-calm, workflows, Bash, MCP, Karate, Pytest, Meta-QA, AI y stacks)"
 	@echo "  make test-mcp        - Ejecuta pruebas unitarias Vitest (>=95%) del Servidor MCP en Docker efímero"
+	@echo "  make test-mcp-mutation - Ejecuta pruebas de mutación Stryker (MSI >= 80%) del Servidor MCP en Docker efímero"
 	@echo "  make test-karate     - Ejecuta contratos BDD Karate Labs del Servidor MCP en Docker efímero"
 	@echo "  make test-py         - Ejecuta pruebas unitarias Python de gobernanza y manifiesto (>=95%) en Docker efímero"
 	@echo "  make test-bats       - Ejecuta suites BATS-core y emite Cobertura XML (kcov) en .agents/.cache/coverage/bash.xml"
@@ -140,6 +141,10 @@ test-mcp:
 	@echo "🧪 [Test MCP] Ejecutando pruebas unitarias Vitest (>= 95%) en Docker efímero..."
 	@mkdir -p .agents/.cache/coverage && chmod 0700 .agents/.cache
 	@docker run --rm --restart=no $(DOCKER_NET_FLAG) --cap-drop=ALL --security-opt=no-new-privileges:true -u "$$(id -u):$$(id -g)" -e HOME=/tmp -e NODE_OPTIONS="--max-old-space-size=3072" -e PNPM_HOME=/tmp/pnpm -e pnpm_config_store_dir=/tmp/.pnpm-store -e pnpm_config_verify_deps_before_run=false -e pnpm_config_manage_package_manager_versions=false -v "$$(pwd)/mcp-server:/app" -v "$$(pwd)/.agents/.cache/coverage:/cov-out" -v "$$(pwd)/lefthook.yml:/lefthook.yml:ro" -v "$$(pwd)/manifest.json:/manifest.json:ro" -v "$$(pwd)/mobile-appium:/mobile-appium:ro" -v "$$(pwd)/vibe-rescue:/vibe-rescue:ro" -v "$$(pwd)/.github:/.github:ro" -v "$$(pwd)/architecture:/architecture:ro" -v "$$(pwd)/.agents:/.agents:ro" -v "$$(pwd)/hooks:/hooks:ro" -v "$$(pwd)/.claude-plugin:/.claude-plugin:ro" -v "$$(pwd)/.antigravity-plugin:/.antigravity-plugin:ro" -v "$$(pwd)/.cursor-plugin:/.cursor-plugin:ro" -v "$$(pwd)/.codex-plugin:/.codex-plugin:ro" -v "$$(pwd)/.devin-plugin:/.devin-plugin:ro" -v "$$(pwd)/.hermes-plugin:/.hermes-plugin:ro" -v "$$(pwd)/gemini-extension.json:/gemini-extension.json:ro" -v "$$(pwd)/GEMINI_EXTENSION.md:/GEMINI_EXTENSION.md:ro" -v "$$(pwd)/fastapi:/fastapi:ro" -v "$$(pwd)/python:/python:ro" -v "$$(pwd)/node-backend:/node-backend:ro" -v "$$(pwd)/vue3:/vue3:ro" -v "$$(pwd)/react-frontend:/react-frontend:ro" -v "$$(pwd)/php:/php:ro" -v "$$(pwd)/bash-scripts:/bash-scripts:ro" -v "$$(pwd)/ai-evals:/ai-evals:ro" -v "$$(pwd)/dotnet:/dotnet:ro" -v "$$(pwd)/java:/java:ro" -v "$$(pwd)/go:/go:ro" -v "$$(pwd)/flutter:/flutter:ro" -v "$$(pwd)/rust:/rust:ro" -w /app $(NODE_IMG) bash -c "pnpm install --frozen-lockfile $(PNPM_OFFLINE_FLAG) --trust-lockfile --silent && pnpm --silent run test:unit && if [ -f coverage/lcov.info ]; then sed -E 's|^SF:/app/|SF:mcp-server/|; s|^SF:(src/)|SF:mcp-server/\1|' coverage/lcov.info > /cov-out/mcp-server.info; fi && node --test --experimental-test-coverage --test-coverage-include='/hooks/qa-11x-*.cjs' --test-reporter=lcov --test-reporter-destination=/cov-out/hooks.raw.info /hooks/qa-11x-subagent-guard.test.cjs /hooks/qa-11x-session-start.test.cjs && sed -E 's|^SF:(\.\./)?/?hooks/|SF:hooks/|' /cov-out/hooks.raw.info > /cov-out/hooks.info && rm -f /cov-out/hooks.raw.info && rm -rf coverage .eslintcache"
+
+test-mcp-mutation:
+	@echo "👽 [Test MCP Mutation] Ejecutando pruebas de mutación Stryker (MSI >= 80%) en Docker efímero..."
+	@docker run --rm --restart=no --network none --cap-drop=ALL --security-opt=no-new-privileges:true -u "$$(id -u):$$(id -g)" -e HOME=/tmp -e NODE_OPTIONS="--max-old-space-size=3072" -e PNPM_HOME=/tmp/pnpm -e pnpm_config_store_dir=/tmp/.pnpm-store -e pnpm_config_verify_deps_before_run=false -e pnpm_config_manage_package_manager_versions=false -v "$$(pwd):/repo:ro" -v "$$(pwd)/mcp-server:/repo/mcp-server" -w /repo/mcp-server $(NODE_IMG) bash -euo pipefail -c 'mkdir -p /tmp/qa-bin && printf "%s\n" "#!/bin/sh" "ppid=\"\"" "while [ \"\$$#\" -gt 0 ]; do" "  case \"\$$1\" in" "    --ppid) [ \"\$$#\" -ge 2 ] || exit 1; ppid=\"\$$2\"; shift 2 ;;" "    --ppid=*) ppid=\"\$${1#--ppid=}\"; shift ;;" "    *) shift ;;" "  esac" "done" "[ -n \"\$$ppid\" ] || exit 1" "found=0" "for f in /proc/[0-9]*/status; do" "  [ -r \"\$$f\" ] || continue" "  pid=\"\"; cur=\"\"" "  while read -r k v _; do" "    case \"\$$k\" in" "      Pid:) pid=\"\$$v\" ;;" "      PPid:) cur=\"\$$v\"; break ;;" "    esac" "  done < \"\$$f\" 2>/dev/null || true" "  if [ \"\$$cur\" = \"\$$ppid\" ] && [ -n \"\$$pid\" ]; then printf \"%s\\n\" \"\$$pid\"; found=1; fi" "done" "[ \"\$$found\" -eq 1 ]" >/tmp/qa-bin/ps && chmod +x /tmp/qa-bin/ps && trap "rm -rf .stryker-tmp" EXIT && if [ ! -x node_modules/.bin/stryker ]; then echo "❌ mcp-server/node_modules/.bin/stryker ausente; ejecuta primero make lint o make test-mcp." >&2; exit 1; fi && PATH="/tmp/qa-bin:$$PATH" ./node_modules/.bin/stryker run'
 
 test-karate:
 	@echo "🎭 [Karate BDD] Ejecutando contratos BDD del MCP Server en Docker efímero..."

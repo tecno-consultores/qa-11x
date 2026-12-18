@@ -21,7 +21,9 @@ import { detectCompanionMcps } from '../utils/companionMcpDetector.js';
 import { reportDebugCatchError } from '../utils/diagnosticFormatter.js';
 import { getBrowserMcpCandidatePaths } from '../utils/ideConfigPaths.js';
 import { CANONICAL_IGNORED_DIRS } from '../utils/ignoredDirs.js';
-import { evaluateStandard11xReadiness } from './standardReadiness.js';
+import { readQa11xConfig, type LoadedQa11xConfig } from '../services/qa11xConfig.js';
+import { isRegisteredStack } from '../utils/stackRegistry.js';
+import { evaluateStandard11xReadiness, isPureThinRepoConsumer } from './standardReadiness.js';
 
 const BASH_STACK_NAME = 'bash-scripts';
 const PHP_STACK_NAME = 'php';
@@ -561,12 +563,12 @@ function inspectPolyglotEcosystemStacks(
   }
 }
 
-function collectMissing11xFiles(resolvedPath: string): string[] {
+function collectMissing11xFiles(resolvedPath: string, isPureThinRepo = false): string[] {
   const checkList: string[] = [
     'docker-compose.qa.yml',
     'Makefile',
     'lefthook.yml',
-    path.join('.agents', 'scripts', 'certify_task_completion.sh'),
+    ...(isPureThinRepo ? [] : [path.join('.agents', 'scripts', 'certify_task_completion.sh')]),
     'TESTING.md',
     'CHANGELOG.md',
   ];
@@ -676,6 +678,43 @@ export function evaluateBrowserTestingReadiness(
   };
 }
 
+function isExcludedFromStackAutodetection(relPath: string): boolean {
+  const norm = relPath.replace(/\\/g, '/');
+  return (
+    norm.startsWith('.agents/') ||
+    norm.includes('/.agents/') ||
+    norm.startsWith('scenarios/') ||
+    norm.includes('/scenarios/')
+  );
+}
+
+function resolveExplicitDeclaredStacks(qaConfig: LoadedQa11xConfig): string[] | null {
+  if (!qaConfig.exists || !qaConfig.raw || !Array.isArray(qaConfig.raw.stacks)) {
+    return null;
+  }
+  const declared = qaConfig.stacks.filter((stack) => isRegisteredStack(stack));
+  if (declared.length > 0) {
+    return declared;
+  }
+  if (qaConfig.raw.stacks.length === 0 && qaConfig.tierConfirmedByUser) {
+    return [];
+  }
+  return null;
+}
+
+function appendStandalonePythonStack(
+  stackFiles: readonly string[],
+  detectedStacks: string[]
+): void {
+  const hasStandalonePython = stackFiles.some((f) => {
+    const norm = f.replace(/\\/g, '/');
+    return norm.endsWith('.py') && !norm.startsWith('ai-evals/') && !norm.startsWith('vibe-rescue/');
+  });
+  if (hasStandalonePython && !detectedStacks.includes('python') && !detectedStacks.includes('fastapi')) {
+    detectedStacks.push('python');
+  }
+}
+
 export type InspectProjectUpdateOptions = Partial<
   Omit<EvaluateUpdateOptions, 'projectPath' | 'homeDir'>
 >;
@@ -698,12 +737,23 @@ export async function inspectProjectConfig(
 
   const detectedStacks: string[] = [];
   const files = collectProjectFiles(resolvedPath);
+  const stackFiles = files.filter((f) => !isExcludedFromStackAutodetection(f));
+  const qaConfig = readQa11xConfig(resolvedPath);
+  const declaredStacks = resolveExplicitDeclaredStacks(qaConfig);
 
-  const mypyStrict = inspectPythonStack(resolvedPath, files, detectedStacks);
-  const { tsconfigStrict, npmrcIgnoreScripts } = inspectNodeStack(resolvedPath, files, detectedStacks);
-  inspectBashStack(resolvedPath, files, detectedStacks);
+  const mypyStrict = inspectPythonStack(resolvedPath, stackFiles, detectedStacks);
+  const { tsconfigStrict, npmrcIgnoreScripts } = inspectNodeStack(
+    resolvedPath,
+    stackFiles,
+    detectedStacks
+  );
+  inspectBashStack(resolvedPath, stackFiles, detectedStacks);
 
-  const missing11xFiles = collectMissing11xFiles(resolvedPath);
+  const missing11xFiles = collectMissing11xFiles(
+    resolvedPath,
+    isPureThinRepoConsumer(resolvedPath)
+  );
+  const phpMissing: string[] = [];
 
   const strictFlags: ProjectAuditResult['strict_flags'] = {
     mypy_strict: mypyStrict,
@@ -712,21 +762,27 @@ export async function inspectProjectConfig(
   };
   inspectPhpStack({
     projectPath: resolvedPath,
-    files,
+    files: stackFiles,
     detectedStacks,
     strictFlags,
-    missing11xFiles,
+    missing11xFiles: phpMissing,
   });
-  inspectMobileAppiumStack(resolvedPath, files, detectedStacks);
-  inspectAiEvalsStack(resolvedPath, files, detectedStacks);
+  inspectMobileAppiumStack(resolvedPath, stackFiles, detectedStacks);
+  inspectAiEvalsStack(resolvedPath, stackFiles, detectedStacks);
   inspectVibeRescueStack(resolvedPath, detectedStacks);
-  inspectPolyglotEcosystemStacks(resolvedPath, files, detectedStacks);
+  inspectPolyglotEcosystemStacks(resolvedPath, stackFiles, detectedStacks);
+  appendStandalonePythonStack(stackFiles, detectedStacks);
+
+  const finalStacks = declaredStacks ?? detectedStacks;
+  if (finalStacks.includes(PHP_STACK_NAME)) {
+    missing11xFiles.push(...phpMissing);
+  }
 
   const companionMcps = detectCompanionMcps(homeDir);
   const browserReadiness = evaluateBrowserTestingReadiness(
     resolvedPath,
     files,
-    detectedStacks,
+    finalStacks,
     homeDir
   );
   const updateAvailable = await evaluateUpdateStatus({
@@ -735,14 +791,6 @@ export async function inspectProjectConfig(
     ...updateOptions,
   });
 
-  const hasStandalonePython = files.some((f) => {
-    const norm = f.replace(/\\/g, '/');
-    return norm.endsWith('.py') && !norm.startsWith('ai-evals/') && !norm.startsWith('vibe-rescue/');
-  });
-  if (hasStandalonePython && !detectedStacks.includes('python') && !detectedStacks.includes('fastapi')) {
-    detectedStacks.push('python');
-  }
-  const finalStacks = detectedStacks;
   const standardReadiness = evaluateStandard11xReadiness(resolvedPath, finalStacks, files);
   return {
     project_path: resolvedPath,

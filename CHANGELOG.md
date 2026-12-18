@@ -8,6 +8,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+### Added
+* **Docker/BuildKit Quiet Execution & Pass-Quiet Orchestrator Hardening (`QA-AI-TOKEN-ECON-01`, `mcp-server/src/utils/dockerExec.ts`, `mcp-server/src/tools/ephemeral-runner.ts`, `mcp-server/src/parsers/output-parsers.ts`, `scripts/actualizar-grafos-graphify.sh`, `.agents/skills/qa-11x-architect/references/18-ai-token-economy.md`):**
+  * Exported `QUIET_DOCKER_ENV` (`NO_COLOR=1`, `TERM=dumb`, `BUILDKIT_PROGRESS=plain`, `COMPOSE_ANSI=never`) and wired it across `buildHardenedDockerRunArgs()` and `runEphemeralQa()` (`make` + Docker fallback) while upgrading `stripAnsi()` to strip both CSI and OSC (`BEL`/`ST`) escape sequences.
+  * Added `-q/--quiet`, `--json`, and `--tail N` Pass-Quiet / Fail-Verbose modes to `scripts/actualizar-grafos-graphify.sh` with mode-`0700` `.agents/.cache/logs/` persistence (anti-symlink `SEC-PATH-01`), CSI+OSC+control-byte sanitization, exact UTF-8 post-escape byte capping (`<= 2048 B` PASS, `<= 8192 B` FAIL), and documented the pattern in `references/18-ai-token-economy.md` (`Section 7`).
+
 ## [3.23.1] - 2026-12-17
 
 ### Added

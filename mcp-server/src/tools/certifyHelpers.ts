@@ -10,13 +10,23 @@ export interface BoundaryRuleEntry {
   readonly root?: string;
   readonly layers?: readonly string[];
   readonly modules?: readonly string[];
+  readonly shared?: readonly string[];
   readonly rules?: ReadonlyArray<{
     readonly source?: string;
     readonly forbidden?: readonly string[];
   }>;
 }
 
-const VALID_BOUNDARY_KINDS = new Set<string>(['layers', 'independence', 'forbidden']);
+const KIND_LAYERS = 'layers' as const;
+const KIND_INDEPENDENCE = 'independence' as const;
+const KIND_FORBIDDEN = 'forbidden' as const;
+const LABEL_FORBIDDEN_RULE = "regla 'forbidden'";
+const LABEL_FORBIDDEN_BLOCK = "bloque 'forbidden'";
+const VALID_BOUNDARY_KINDS = new Set<string>([KIND_LAYERS, KIND_INDEPENDENCE, KIND_FORBIDDEN]);
+const LAYERS_ALLOWED_KEYS = new Set<string>(['kind', 'root', 'layers', 'shared']);
+const INDEPENDENCE_ALLOWED_KEYS = new Set<string>(['kind', 'root', 'modules', 'shared']);
+const FORBIDDEN_ALLOWED_KEYS = new Set<string>(['kind', 'root', 'rules']);
+const FORBIDDEN_ITEM_ALLOWED_KEYS = new Set<string>(['source', 'forbidden']);
 const BOUNDARIES_REL_PATH = path.join('.agents', 'boundaries.json');
 
 function normRelPath(raw: string): string {
@@ -51,38 +61,112 @@ function joinRootPrefix(root: string, item: string): string {
   return cleanItem ? `${cleanRoot}/${cleanItem}` : cleanRoot;
 }
 
-function extractBoundaryRuleList(parsed: unknown): BoundaryRuleEntry[] {
-  let rawList: unknown[];
-  if (Array.isArray(parsed)) {
-    rawList = parsed;
-  } else if (typeof parsed === 'object' && parsed !== null) {
-    const obj = parsed as Record<string, unknown>;
-    if (typeof obj.kind === 'string') {
-      rawList = [obj];
-    } else if (Array.isArray(obj.rules_sets)) {
-      rawList = obj.rules_sets;
-    } else if (Array.isArray(obj.rules)) {
-      rawList = obj.rules;
-    } else {
-      throw new Error("boundaries.json debe definir 'kind', 'rules' o 'rules_sets'.");
+function isPlainRecord(val: unknown): val is Record<string, unknown> {
+  return typeof val === 'object' && val !== null && !Array.isArray(val);
+}
+
+function assertAllowedBoundaryKeys(
+  obj: Record<string, unknown>,
+  allowed: ReadonlySet<string>,
+  label: string
+): void {
+  const extra = Object.keys(obj)
+    .filter((key) => !allowed.has(key))
+    .sort((a, b) => a.localeCompare(b));
+  if (extra.length > 0) {
+    throw new Error(
+      `Clave(s) legacy o no permitida(s) en ${label} de .agents/boundaries.json: ${extra.join(', ')}`
+    );
+  }
+}
+
+function assertOptionalStringField(
+  obj: Record<string, unknown>,
+  field: string,
+  label: string
+): void {
+  if (Object.hasOwn(obj, field) && typeof obj[field] !== 'string') {
+    throw new Error(`'${field}' debe ser cadena en ${label} de .agents/boundaries.json.`);
+  }
+}
+
+function assertStringArrayField(
+  val: unknown,
+  field: string,
+  label: string,
+  requireNonEmpty = false
+): void {
+  if (!Array.isArray(val) || !val.every((item) => typeof item === 'string')) {
+    throw new Error(`'${field}' debe ser arreglo de cadenas en ${label} de .agents/boundaries.json.`);
+  }
+  if (requireNonEmpty && (val.length === 0 || val.some((item) => item.trim().length === 0))) {
+    throw new Error(
+      `'${field}' debe contener al menos una cadena no vacía en ${label} de .agents/boundaries.json.`
+    );
+  }
+}
+
+function validateForbiddenRuleItem(entry: unknown): void {
+  if (!isPlainRecord(entry)) {
+    throw new Error("Cada elemento de 'forbidden.rules' en .agents/boundaries.json debe ser un objeto JSON.");
+  }
+  assertAllowedBoundaryKeys(entry, FORBIDDEN_ITEM_ALLOWED_KEYS, LABEL_FORBIDDEN_RULE);
+  if (typeof entry.source !== 'string' || entry.source.trim().length === 0) {
+    throw new Error(
+      "Regla 'forbidden' en .agents/boundaries.json requiere 'source' no vacío (no use 'from'/'to')."
+    );
+  }
+  assertStringArrayField(entry.forbidden, KIND_FORBIDDEN, LABEL_FORBIDDEN_RULE, true);
+}
+
+function validateBoundaryRuleItem(item: unknown): BoundaryRuleEntry {
+  if (!isPlainRecord(item) || typeof item.kind !== 'string' || !VALID_BOUNDARY_KINDS.has(item.kind)) {
+    throw new Error('Regla declarativa inválida o kind desconocido en .agents/boundaries.json.');
+  }
+  if (item.kind === KIND_FORBIDDEN) {
+    assertAllowedBoundaryKeys(item, FORBIDDEN_ALLOWED_KEYS, LABEL_FORBIDDEN_BLOCK);
+    assertOptionalStringField(item, 'root', LABEL_FORBIDDEN_BLOCK);
+    if (!Array.isArray(item.rules)) {
+      throw new Error("Bloque 'forbidden' en .agents/boundaries.json requiere arreglo 'rules'.");
     }
-  } else {
+    for (const entry of item.rules) {
+      validateForbiddenRuleItem(entry);
+    }
+    return item as unknown as BoundaryRuleEntry;
+  }
+  const allowed = item.kind === KIND_LAYERS ? LAYERS_ALLOWED_KEYS : INDEPENDENCE_ALLOWED_KEYS;
+  const listKey = item.kind === KIND_LAYERS ? KIND_LAYERS : 'modules';
+  const label = `bloque '${item.kind}'`;
+  assertAllowedBoundaryKeys(item, allowed, label);
+  assertOptionalStringField(item, 'root', label);
+  if (Object.hasOwn(item, 'shared')) {
+    assertStringArrayField(item.shared, 'shared', label);
+  }
+  assertStringArrayField(item[listKey], listKey, label);
+  return item as unknown as BoundaryRuleEntry;
+}
+
+function resolveRawBoundaryList(parsed: unknown): unknown[] {
+  if (Array.isArray(parsed)) {
+    return parsed;
+  }
+  if (!isPlainRecord(parsed)) {
     throw new Error('boundaries.json debe ser objeto o arreglo JSON.');
   }
-
-  const valid: BoundaryRuleEntry[] = [];
-  for (const item of rawList) {
-    if (
-      typeof item !== 'object' ||
-      item === null ||
-      typeof (item as { kind?: unknown }).kind !== 'string' ||
-      !VALID_BOUNDARY_KINDS.has((item as { kind: string }).kind)
-    ) {
-      throw new Error('Regla declarativa inválida o kind desconocido en .agents/boundaries.json.');
-    }
-    valid.push(item as BoundaryRuleEntry);
+  if (typeof parsed.kind === 'string') {
+    return [parsed];
   }
-  return valid;
+  if (Array.isArray(parsed.rules_sets)) {
+    return parsed.rules_sets;
+  }
+  if (Array.isArray(parsed.rules)) {
+    return parsed.rules;
+  }
+  throw new Error("boundaries.json debe definir 'kind', 'rules' o 'rules_sets'.");
+}
+
+function extractBoundaryRuleList(parsed: unknown): BoundaryRuleEntry[] {
+  return resolveRawBoundaryList(parsed).map((item) => validateBoundaryRuleItem(item));
 }
 
 export function loadProjectBoundaryRules(projectPath: string): {
@@ -105,11 +189,21 @@ export function loadProjectBoundaryRules(projectPath: string): {
   }
 }
 
+function isSharedBoundaryTarget(tgt: string, shared: readonly string[] | undefined): boolean {
+  if (!shared || shared.length === 0) {
+    return false;
+  }
+  return shared.some((pref) => matchesPrefix(tgt, pref));
+}
+
 function checkLayerBoundaryRule(
   rule: BoundaryRuleEntry,
   src: string,
   tgt: string
 ): string | null {
+  if (isSharedBoundaryTarget(tgt, rule.shared)) {
+    return null;
+  }
   const layers = rule.layers ?? [];
   const root = rule.root ?? '';
   const prefixes = layers.map((layer) => joinRootPrefix(root, layer));
@@ -126,6 +220,9 @@ function checkIndependenceBoundaryRule(
   src: string,
   tgt: string
 ): string | null {
+  if (isSharedBoundaryTarget(tgt, rule.shared)) {
+    return null;
+  }
   const modules = rule.modules ?? [];
   const root = rule.root ?? '';
   const prefixes = modules.map((mod) => joinRootPrefix(root, mod));
@@ -148,12 +245,77 @@ function checkForbiddenBoundaryRule(
     const srcPref = joinRootPrefix(root, entry.source);
     if (!matchesPrefix(src, srcPref)) continue;
     for (const forb of entry.forbidden) {
-      if (typeof forb === 'string' && matchesPrefix(tgt, joinRootPrefix(root, forb))) {
+      if (
+        typeof forb === 'string' &&
+        (matchesPrefix(tgt, joinRootPrefix(root, forb)) || matchesPrefix(tgt, forb))
+      ) {
         return `Dependencia prohibida (.agents/boundaries.json): '${src}' -> '${tgt}'`;
       }
     }
   }
   return null;
+}
+
+function verifyPrefixesNonEmpty(
+  prefixes: readonly string[],
+  nodeFiles: readonly string[],
+  graphLabel: string,
+  scopePrefix = ''
+): string[] {
+  const blockers: string[] = [];
+  for (const pref of prefixes) {
+    if (!pref) continue;
+    if (scopePrefix && !matchesPrefix(pref, scopePrefix)) continue;
+    if (!nodeFiles.some((sf) => matchesPrefix(sf, pref))) {
+      blockers.push(
+        `[${graphLabel}] Regla declarativa sin coincidencias ('${pref}' = 0 nodos en graph.json; posible prefijo obsoleto o mal configurado)`
+      );
+    }
+  }
+  return blockers;
+}
+
+function collectRuleCoverageBlockers(
+  rule: BoundaryRuleEntry,
+  nodeFiles: readonly string[],
+  graphLabel: string,
+  scopePrefix: string
+): string[] {
+  const root = rule.root ?? '';
+  if (rule.kind === KIND_LAYERS) {
+    const layers = (rule.layers ?? []).filter((x) => normRelPath(x).length > 0);
+    if (layers.length === 0) {
+      return [`[${graphLabel}] Regla declarativa 'layers' sin capas definidas.`];
+    }
+    const prefixes = layers.map((l) => joinRootPrefix(root, l));
+    return verifyPrefixesNonEmpty(prefixes, nodeFiles, graphLabel, scopePrefix);
+  }
+  if (rule.kind === KIND_INDEPENDENCE) {
+    const modules = (rule.modules ?? []).filter((x) => normRelPath(x).length > 0);
+    if (modules.length === 0) {
+      return [`[${graphLabel}] Regla declarativa '${KIND_INDEPENDENCE}' sin módulos definidos.`];
+    }
+    const prefixes = modules.map((m) => joinRootPrefix(root, m));
+    return verifyPrefixesNonEmpty(prefixes, nodeFiles, graphLabel, scopePrefix);
+  }
+  const srcPrefixes = (rule.rules ?? [])
+    .map((entry) => joinRootPrefix(root, entry.source ?? ''))
+    .filter((pref) => pref.length > 0);
+  return verifyPrefixesNonEmpty(srcPrefixes, nodeFiles, graphLabel, scopePrefix);
+}
+
+/** Verifies fail-closed that every declared layer/module/forbidden-source matches >= 1 AST node. */
+export function validateBoundaryRuleCoverage(
+  rules: readonly BoundaryRuleEntry[],
+  nodeFiles: readonly string[],
+  graphLabel: string,
+  scopePrefix = ''
+): string[] {
+  const blockers: string[] = [];
+  for (const rule of rules) {
+    blockers.push(...collectRuleCoverageBlockers(rule, nodeFiles, graphLabel, scopePrefix));
+  }
+  return Array.from(new Set(blockers));
 }
 
 export function evaluateDeclarativeBoundaryEdge(
@@ -170,11 +332,11 @@ export function evaluateDeclarativeBoundaryEdge(
   const blockers: string[] = [];
   for (const rule of rules) {
     let violation: string | null = null;
-    if (rule.kind === 'layers') {
+    if (rule.kind === KIND_LAYERS) {
       violation = checkLayerBoundaryRule(rule, src, tgt);
-    } else if (rule.kind === 'independence') {
+    } else if (rule.kind === KIND_INDEPENDENCE) {
       violation = checkIndependenceBoundaryRule(rule, src, tgt);
-    } else if (rule.kind === 'forbidden') {
+    } else if (rule.kind === KIND_FORBIDDEN) {
       violation = checkForbiddenBoundaryRule(rule, src, tgt);
     }
     if (violation) {

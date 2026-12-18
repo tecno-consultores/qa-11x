@@ -13,11 +13,11 @@ import {
 import { pickAt } from '../utils/diagnosticFormatter.js';
 
 /**
- * Elimina secuencias de escape ANSI de una cadena de texto.
+ * Elimina secuencias de escape ANSI (CSI y OSC) de una cadena de texto.
  */
 export function stripAnsi(text: string): string {
-  // eslint-disable-next-line no-control-regex
-  return text.replace(/\x1B\[[0-?]*[ -/]*[@-~]/g, '');
+  // eslint-disable-next-line no-control-regex, sonarjs/no-control-regex
+  return text.replace(/\x1B\][^\x07\x1B]*(?:\x07|\x1B\\)|\x1B\[[0-?]*[ -/]*[@-~]/g, '');
 }
 
 /**

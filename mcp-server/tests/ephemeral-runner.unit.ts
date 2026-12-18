@@ -66,6 +66,12 @@ describe('ephemeral-runner', () => {
       const optRecord = options as Record<string, unknown>;
       expect(optRecord.cwd).toBe(path.resolve(tempDir));
       expect(optRecord.shell).toBe(false);
+      const envRecord = optRecord.env as Record<string, string>;
+      expect(envRecord['NO_COLOR']).toBe('1');
+      expect(envRecord['TERM']).toBe('dumb');
+      expect(envRecord['BUILDKIT_PROGRESS']).toBe('plain');
+      expect(envRecord['COMPOSE_ANSI']).toBe('never');
+      expect(envRecord['COMPOSE_PARALLEL_LIMIT']).toBe('1');
 
       const fakeStdout = 'All files | 98.00 | 95.00 | 100.0 | 98.00 |\n20 passed';
       callback(null, fakeStdout, '');
@@ -1258,6 +1264,21 @@ describe('ephemeral-runner', () => {
       const mkContent = fs.readFileSync(path.join(stackDir, 'Makefile.example'), 'utf8');
       const r = resolveMakefileDockerRecipes(mkContent, tgt, stackDir);
       expect(r.ok, `${stack}/${tgt} debe fallar cerrado en fallback sin make`).toBe(false);
+    }
+  });
+
+  it('M-02: qa-chaos en fastapi, node-backend y php usa overlay docker-compose.chaos.yml.example', () => {
+    const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+    for (const stack of ['fastapi', 'node-backend', 'php']) {
+      const stackDir = path.join(repoRoot, stack);
+      const mkContent = fs.readFileSync(path.join(stackDir, 'Makefile.example'), 'utf8');
+      const resolved = resolveMakefileDockerRecipes(mkContent, 'qa-chaos', stackDir);
+      expect(resolved.ok, `${stack}/qa-chaos`).toBe(true);
+      if (!resolved.ok) continue;
+      const joined = resolved.commands.map((cmd) => cmd.join(' ')).join('\n');
+      expect(joined).toContain(
+        '-f docker-compose.qa.yml -f docker-compose.chaos.yml.example --profile chaos'
+      );
     }
   });
 

@@ -25,6 +25,7 @@ Feature: Validación BDD Estática de Contratos Fuente del MCP Server y CLI (@si
         var clean = uriPath.replace(/^file:/, '');
         var extraDirs = {
           '/src/server.ts': ['/src/server'],
+          '/src/tools/certify-gate.ts': ['/src/tools/certify'],
           '/src/tools/security-auditor.ts': ['/src/tools/security-auditor'],
           '/src/tools/test-pyramid-auditor.ts': ['/src/tools/test-pyramid'],
           '/src/tools/ephemeral-runner.ts': ['/src/tools/ephemeral-runner'],
@@ -228,7 +229,7 @@ Feature: Validación BDD Estática de Contratos Fuente del MCP Server y CLI (@si
 
   Scenario: 5. Estructura canónica de respuesta de ejecución de herramientas MCP (JSON compacto ahorrador de tokens)
     * def serverSrc5 = readModule(mcpRoot + '/src/server.ts')
-    * def certifySrc5 = karate.readAsString(mcpRoot + '/src/tools/certify-gate.ts')
+    * def certifySrc5 = readModule(mcpRoot + '/src/tools/certify-gate.ts')
     * def typesSrc5 = karate.readAsString(mcpRoot + '/src/types.ts')
     * assert serverSrc5.contains('function toJsonToolResult')
     * assert serverSrc5.contains("type: 'text'")
@@ -322,11 +323,11 @@ Feature: Validación BDD Estática de Contratos Fuente del MCP Server y CLI (@si
   # Grupo 9: Contrato del Ecosistema PHP 8.2-8.5 en Manifiesto y Servidor MCP
   # ==============================================================================
 
-  Scenario: 9. El manifiesto indexa oficialmente los stacks PHP (15), Node Backend (19) y Mobile Appium (14) con fusión quirúrgica
+  Scenario: 9. El manifiesto indexa oficialmente los stacks PHP (16), Node Backend (20) y Mobile Appium (14) con fusión quirúrgica
     * match manifest.stacks.php == '#object'
     * match manifest.stacks.php.description contains 'PHP 8.2-8.5'
     * match manifest.stacks.php.readme == 'php/README.md'
-    * match manifest.stacks.php.files == '#[15]'
+    * match manifest.stacks.php.files == '#[16]'
 
     # Verificar que composer.json.example aplique estrategia surgical_merge
     * def findComposer = function(f) { return f.target_name == 'composer.json' }
@@ -338,6 +339,7 @@ Feature: Validación BDD Estática de Contratos Fuente del MCP Server y CLI (@si
     * def filePaths = karate.map(manifest.stacks.php.files, function(x) { return x.path })
     * match filePaths contains 'php/composer.json.example'
     * match filePaths contains 'php/docker-compose.qa.yml'
+    * match filePaths contains 'php/docker-compose.chaos.yml.example'
     * match filePaths contains 'php/tests/load/smoke.k6.js'
     * match filePaths contains 'php/gitignore.example'
     * match filePaths contains 'php/phpstan.neon.example'
@@ -352,9 +354,10 @@ Feature: Validación BDD Estática de Contratos Fuente del MCP Server y CLI (@si
     * match filePaths contains 'php/test/api_test.feature'
     * match filePaths contains 'php/zap.yaml.example'
 
-    # Verificar conteos y nuevas plantillas en node-backend (19) y mobile-appium (14)
-    * match manifest.stacks['node-backend'].files == '#[19]'
+    # Verificar conteos y nuevas plantillas en node-backend (20) y mobile-appium (14)
+    * match manifest.stacks['node-backend'].files == '#[20]'
     * def nodePaths = karate.map(manifest.stacks['node-backend'].files, function(x) { return x.path })
+    * match nodePaths contains 'node-backend/docker-compose.chaos.yml.example'
     * match nodePaths contains 'node-backend/tests/contracts/fixtures/fastapi-billing-consumer-node-inventory-provider.json'
     * match nodePaths contains 'node-backend/initdb/01-init-rls-role.sql.example'
     * match manifest.stacks['mobile-appium'].files == '#[14]'
@@ -388,7 +391,7 @@ Feature: Validación BDD Estática de Contratos Fuente del MCP Server y CLI (@si
   Scenario: 11. La herramienta reconcile_agents_governance y CLI reconcile-agents aíslan dominio y garantizan respaldos
     * def typesSrc11 = karate.readAsString(mcpRoot + '/src/types.ts')
     * def reconcileSrc11 = karate.readAsString(mcpRoot + '/src/cli/reconcile-agents.ts')
-    * def certifySrc11 = karate.readAsString(mcpRoot + '/src/tools/certify-gate.ts')
+    * def certifySrc11 = readModule(mcpRoot + '/src/tools/certify-gate.ts')
     * def expectedReconcileClass11 = ['CANONICAL_CLEAN', 'REDUNDANT_PROMOTED_REMOVED', 'DOMAIN_EXTRACTED_TO_DOMAIN_FILE', 'DOMAIN_PRESERVED']
     * def missingReconcile11 = karate.filter(expectedReconcileClass11, function(c) { return !typesSrc11.contains("'" + c + "'") || !reconcileSrc11.contains(c) })
     * match missingReconcile11 == '#[0]'
@@ -515,7 +518,7 @@ Feature: Validación BDD Estática de Contratos Fuente del MCP Server y CLI (@si
     * assert blastSource.contains('refreshGraph')
     * assert blastSource.contains('defaultGraphifyBuilder')
 
-    * def certifySource = karate.readAsString(mcpRoot + '/src/tools/certify-gate.ts')
+    * def certifySource = readModule(mcpRoot + '/src/tools/certify-gate.ts')
     * assert certifySource.contains('checkDuplicateVersionHeaders')
     * assert certifySource.contains('checkActiveTaskGovernance')
     * assert certifySource.contains('checkAstTopology')
@@ -539,7 +542,7 @@ Feature: Validación BDD Estática de Contratos Fuente del MCP Server y CLI (@si
     * assert secSource.contains('QA-COV-01')
     * assert secSource.contains('QA-SMOKE-01')
 
-    * def certifySource = karate.readAsString(mcpRoot + '/src/tools/certify-gate.ts')
+    * def certifySource = readModule(mcpRoot + '/src/tools/certify-gate.ts')
     * assert certifySource.contains(".env.example")
     * assert certifySource.contains('resolveWithParentFallback')
 
@@ -592,7 +595,7 @@ Feature: Validación BDD Estática de Contratos Fuente del MCP Server y CLI (@si
     * def bootstrapSource = karate.readAsString(mcpRoot + '/src/tools/bootstrap-merge.ts')
     * assert bootstrapSource.contains('fetchStackBundle(stack, true, true)')
 
-    * def certifySource = karate.readAsString(mcpRoot + '/src/tools/certify-gate.ts')
+    * def certifySource = readModule(mcpRoot + '/src/tools/certify-gate.ts')
     * assert certifySource.contains('checkManifestCryptographicParity')
     * assert certifySource.contains('checkRoadmapConsistency')
 
@@ -641,7 +644,7 @@ Feature: Validación BDD Estática de Contratos Fuente del MCP Server y CLI (@si
     * assert qaEvidenceSource.contains('recordQaStageEvidence')
     * assert qaEvidenceSource.contains('.agents/.qa-evidence.json')
 
-    * def certifySource = karate.readAsString(mcpRoot + '/src/tools/certify-gate.ts')
+    * def certifySource = readModule(mcpRoot + '/src/tools/certify-gate.ts')
     * assert certifySource.contains('stripDynamicQuerySuffix')
     * assert certifySource.contains('SUBPATH_INTERPOLATION_TOKEN')
 
@@ -779,7 +782,7 @@ Feature: Validación BDD Estática de Contratos Fuente del MCP Server y CLI (@si
     * def inspectSource = karate.readAsString(mcpRoot + '/src/tools/inspect-project.ts')
     * assert inspectSource.contains('update_available: updateAvailable')
 
-    * def certifySource = karate.readAsString(mcpRoot + '/src/tools/certify-gate.ts')
+    * def certifySource = readModule(mcpRoot + '/src/tools/certify-gate.ts')
     * assert certifySource.contains('update_available: updateAvailable')
 
     * def installSkillTs = karate.readAsString(mcpRoot + '/src/cli/install-skill.ts')
@@ -939,7 +942,7 @@ Feature: Validación BDD Estática de Contratos Fuente del MCP Server y CLI (@si
     * assert secAuditorSource.contains('checkQaDockerLock01LockfileAndSmoke')
     * assert secAuditorSource.contains('extractComposeHealthcheckText')
 
-    * def certifySource = karate.readAsString(mcpRoot + '/src/tools/certify-gate.ts')
+    * def certifySource = readModule(mcpRoot + '/src/tools/certify-gate.ts')
     * assert certifySource.contains('isDeploymentEnvTemplate')
 
     * def e2eRunner = karate.readAsString(mcpRoot + '/example/run-example-e2e.mjs')
@@ -1330,7 +1333,7 @@ Feature: Validación BDD Estática de Contratos Fuente del MCP Server y CLI (@si
     * assert typesTs40.contains('tests_detected')
     * assert typesTs40.contains('strict:')
 
-    * def certifyTs40 = karate.readAsString(mcpRoot + '/src/tools/certify-gate.ts')
+    * def certifyTs40 = readModule(mcpRoot + '/src/tools/certify-gate.ts')
     * assert certifyTs40.contains('INVALID_JSON:')
     * assert certifyTs40.contains('STRICT_SKIPPED_CHECK:')
     * assert certifyTs40.contains('inspectSingleJsonFile')
@@ -1939,7 +1942,7 @@ Feature: Validación BDD Estática de Contratos Fuente del MCP Server y CLI (@si
     * assert server55.contains('instructions:')
     * def toolset55 = karate.readAsString(mcpRoot + '/src/server/toolsetFilter.ts')
     * assert toolset55.contains("'audit_test_pyramid_gaps'")
-    * def certTs55 = karate.readAsString(mcpRoot + '/src/tools/certify-gate.ts')
+    * def certTs55 = readModule(mcpRoot + '/src/tools/certify-gate.ts')
     * assert certTs55.contains('[RULE-ZERO][AST-GRAPH]')
     * assert certTs55.contains('ast_graph_auto_built')
     * assert certTs55.contains('skipped_remediations')
@@ -2154,7 +2157,7 @@ Feature: Validación BDD Estática de Contratos Fuente del MCP Server y CLI (@si
     * assert typesSrc62.contains('red_green_evidence_verified')
     * def cfgSrc62 = karate.readAsString(mcpRoot + '/src/services/qa11xConfig.ts')
     * assert cfgSrc62.contains('requireRedGreenEvidence')
-    * def certifySrc62 = karate.readAsString(mcpRoot + '/src/tools/certify-gate.ts')
+    * def certifySrc62 = readModule(mcpRoot + '/src/tools/certify-gate.ts')
     * assert certifySrc62.contains('checkRedGreenEvidenceForDirtyCode')
     * assert certifySrc62.contains('requireRedGreenEvidence')
     * def cliCertify62 = karate.readAsString(mcpRoot + '/src/cli/certify-cli.ts')
@@ -2221,7 +2224,7 @@ Feature: Validación BDD Estática de Contratos Fuente del MCP Server y CLI (@si
     * assert giParity65.contains('QA-GITIGNORE-TEST-01')
     * assert giParity65.contains('check-ignore')
     * assert giParity65.contains('qa-gitignore-test-ok')
-    * def certifySrc65 = karate.readAsString(mcpRoot + '/src/tools/certify-gate.ts')
+    * def certifySrc65 = readModule(mcpRoot + '/src/tools/certify-gate.ts')
     * assert certifySrc65.contains('checkIgnoredTestsParity')
     * assert certifySrc65.contains('zero_ignored_tests')
     * def typesSrc65 = karate.readAsString(mcpRoot + '/src/types.ts')

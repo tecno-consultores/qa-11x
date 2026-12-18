@@ -160,9 +160,9 @@ qa-load:
 
 qa-chaos:
 	mkdir -p "$(PROJECT_DIR)/reports"
-	bash -c 'trap "docker compose --project-directory \"$(PROJECT_DIR)\" -f docker-compose.qa.yml --profile \"*\" down --remove-orphans >/dev/null 2>&1 || true" EXIT; \
+	bash -c 'trap "docker compose --project-directory \"$(PROJECT_DIR)\" -f docker-compose.qa.yml -f docker-compose.chaos.yml.example --profile \"*\" down --remove-orphans >/dev/null 2>&1 || true" EXIT; \
 		docker compose --project-directory "$(PROJECT_DIR)" -f docker-compose.qa.yml --profile chaos up -d --wait --wait-timeout 60 postgres-qa keydb-qa php-api && \
-		docker compose --project-directory "$(PROJECT_DIR)" -f docker-compose.qa.yml --profile chaos up -d --wait-timeout 60 pumba prometheus && \
+		docker compose --project-directory "$(PROJECT_DIR)" -f docker-compose.qa.yml -f docker-compose.chaos.yml.example --profile chaos up -d --wait --wait-timeout 60 pumba prometheus && \
 		docker compose --project-directory "$(PROJECT_DIR)" -f docker-compose.qa.yml --profile load run --rm -T -u "$(QA_UID):$(QA_GID)" -e K6_P95_MS=900 -e K6_P99_MS=1500 k6-smoke'
 
 qa-sbom:

@@ -15,6 +15,10 @@ echo "🐳 [Compose Real 1/3] Validando sintaxis e interpolación real con 'dock
 compose_count=0
 while IFS= read -r compose_file; do
   [ -n "${compose_file}" ] || continue
+  if grep -q "/var/run/docker.sock" "${compose_file}"; then
+    echo "❌ [M-02] ${compose_file} no debe montar /var/run/docker.sock (aislar en docker-compose.chaos.yml.example)" >&2
+    exit 1
+  fi
   docker compose -f "${compose_file}" config -q
   echo "  ✔ ${compose_file}"
   compose_count=$((compose_count + 1))
@@ -24,7 +28,11 @@ if [ "${compose_count}" -lt 18 ]; then
   echo "❌ Se esperaban >= 18 manifiestos docker-compose*.yml, encontrados: ${compose_count}" >&2
   exit 1
 fi
-echo "✔ [Compose Real 1/3] ${compose_count} manifiestos validados con docker compose config -q."
+for chaos_stack in fastapi node-backend php; do
+  docker compose -f "${chaos_stack}/docker-compose.qa.yml" -f "${chaos_stack}/docker-compose.chaos.yml.example" --profile chaos config -q
+  echo "  ✔ ${chaos_stack}/docker-compose.chaos.yml.example (overlay --profile chaos)"
+done
+echo "✔ [Compose Real 1/3] ${compose_count} manifiestos QA (0 docker.sock) + 3 overlays chaos validados con docker compose config -q."
 
 echo "🐘 [Compose Real 2/3] Arrancando PG17 + KeyDB (read_only + cap_drop ALL + --dir /tmp) y ejecutando initdb + rls_hardening.sql + aserciones negativas..."
 PG_PROJ="qa11x_real_pg_$$"

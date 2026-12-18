@@ -1054,6 +1054,10 @@ def test_sync_governance_classifiers_compare_git_and_cli_branches(
     assert mod.classify_stack_file(Path("docker-compose.qa.yml"))[1] == (
         "copy_if_missing_or_update_qa"
     )
+    assert mod.classify_stack_file(Path("docker-compose.chaos.yml.example")) == (
+        "docker-compose.chaos.yml.example",
+        "copy_if_missing",
+    )
     assert mod.classify_stack_file(Path("package.json.example"))[1] == "surgical_merge"
     assert mod.classify_stack_file(Path("pytest.ini.example"))[1] == "copy_if_missing"
     assert (
@@ -2216,3 +2220,204 @@ def test_verify_topological_health_declarative_contracts_and_metrics(
     )
     capsys.readouterr()
     assert mod._subgraph_rel_prefix(sub_graph_path, tmp_path / "unrelated") == ""
+
+
+def _boundary_schema_branch(schema: dict[str, Any], kind: str) -> dict[str, Any]:
+    for branch in schema["properties"]["rules_sets"]["items"]["oneOf"]:
+        if branch["properties"]["kind"]["const"] == kind:
+            return dict(branch)
+    raise AssertionError(f"Missing schema branch for kind={kind}")
+
+
+@pytest.mark.parametrize(
+    ("bad_payload", "err_pat"),
+    [
+        (
+            {
+                "rules_sets": [
+                    {
+                        "kind": "forbidden",
+                        "rules": [{"from": "src/a", "to": ["src/b"]}],
+                    }
+                ]
+            },
+            "legacy",
+        ),
+        (
+            {"rules_sets": [{"kind": "layers", "layers": ["a", "b"], "from": "x"}]},
+            "legacy",
+        ),
+        (
+            {"rules_sets": [{"kind": "layers", "root": 99, "layers": ["a", "b"]}]},
+            "root",
+        ),
+        (
+            {
+                "rules_sets": [
+                    {"kind": "independence", "modules": ["a", "b"], "shared": "nope"}
+                ]
+            },
+            "shared",
+        ),
+        ({"rules_sets": [{"kind": "forbidden", "rules": "nope"}]}, "rules"),
+        ({"rules_sets": [{"kind": "forbidden", "rules": ["nope"]}]}, "objeto"),
+        (
+            {
+                "rules_sets": [
+                    {
+                        "kind": "forbidden",
+                        "rules": [{"source": " ", "forbidden": ["x"]}],
+                    }
+                ]
+            },
+            "source",
+        ),
+        (
+            {
+                "rules_sets": [
+                    {
+                        "kind": "forbidden",
+                        "rules": [{"source": "src/a", "forbidden": []}],
+                    }
+                ]
+            },
+            "forbidden",
+        ),
+    ],
+)
+def test_verify_topological_health_rejects_legacy_and_invalid_boundaries(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    bad_payload: dict[str, Any],
+    err_pat: str,
+) -> None:
+    mod = _load_script_module(
+        "verify_topological_health", "verify_topological_health.py"
+    )
+    bad_file = tmp_path / "invalid_boundaries.json"
+    bad_file.write_text(json.dumps(bad_payload), encoding="utf-8")
+    with pytest.raises(ValueError, match=err_pat):
+        mod.load_boundary_rules(bad_file)
+    assert (
+        mod.cli_main(["--workspace", str(tmp_path), "--boundaries", str(bad_file)])
+        == 1
+    )
+    capsys.readouterr()
+
+
+def test_verify_topological_health_zero_node_forbidden_shared_and_schema(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    mod = _load_script_module(
+        "verify_topological_health", "verify_topological_health.py"
+    )
+    gdir = tmp_path / "graphify-out"
+    gdir.mkdir()
+    gpath = gdir / "graph.json"
+    base_nodes = [
+        {"id": "n_api", "source_file": "src/api/routes.py"},
+        {"id": "n_srv", "source_file": "src/services/orders.py"},
+        {"id": "n_dom", "source_file": "src/domain/order.py"},
+        {"id": "n_sh", "source_file": "src/shared/log.py"},
+    ]
+    gpath.write_text(
+        json.dumps(
+            {
+                "nodes": base_nodes,
+                "links": [
+                    {"source": "n_api", "target": "n_srv", "relation": "imports"},
+                    {"source": "n_dom", "target": "n_sh", "relation": "imports"},
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    ghost_forb = tmp_path / "ghost_forbidden.json"
+    ghost_forb.write_text(
+        json.dumps(
+            {
+                "rules_sets": [
+                    {
+                        "kind": "forbidden",
+                        "root": "src",
+                        "rules": [{"source": "ghost_dir", "forbidden": ["api"]}],
+                    }
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    assert (
+        mod.cli_main(["--workspace", str(tmp_path), "--boundaries", str(ghost_forb)])
+        == 1
+    )
+    assert "0 nodos en graph.json" in capsys.readouterr().out
+
+    shared_layers_b = tmp_path / "shared_layers.json"
+    shared_layers_b.write_text(
+        json.dumps(
+            {
+                "rules_sets": [
+                    {
+                        "kind": "layers",
+                        "root": "src",
+                        "layers": ["api", "services", "domain"],
+                        "shared": ["src/shared"],
+                    },
+                    {
+                        "kind": "forbidden",
+                        "root": "src",
+                        "rules": [{"source": "domain", "forbidden": ["api"]}],
+                    },
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    assert (
+        mod.cli_main(
+            ["--workspace", str(tmp_path), "--boundaries", str(shared_layers_b)]
+        )
+        == 0
+    )
+    capsys.readouterr()
+
+    gpath.write_text(
+        json.dumps(
+            {
+                "nodes": base_nodes,
+                "links": [
+                    {"source": "n_dom", "target": "n_api", "relation": "imports"}
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    assert (
+        mod.cli_main(
+            ["--workspace", str(tmp_path), "--boundaries", str(shared_layers_b)]
+        )
+        == 1
+    )
+    viol_out = capsys.readouterr().out
+    assert "Violación de capas" in viol_out
+    assert "Dependencia prohibida" in viol_out
+
+    schema_path = REPO_ROOT / ".agents" / "schemas" / "boundaries.schema.json"
+    schema = json.loads(schema_path.read_text(encoding="utf-8"))
+    layers_b = _boundary_schema_branch(schema, "layers")
+    indep_b = _boundary_schema_branch(schema, "independence")
+    forb_b = _boundary_schema_branch(schema, "forbidden")
+    assert layers_b["additionalProperties"] is False
+    assert "root" in layers_b["properties"]
+    assert "shared" in layers_b["properties"]
+    assert indep_b["additionalProperties"] is False
+    assert "root" in indep_b["properties"]
+    assert "shared" in indep_b["properties"]
+    assert forb_b["additionalProperties"] is False
+    assert "root" in forb_b["properties"]
+    forb_item = forb_b["properties"]["rules"]["items"]
+    assert forb_item["additionalProperties"] is False
+    assert set(forb_item["required"]) == {"source", "forbidden"}

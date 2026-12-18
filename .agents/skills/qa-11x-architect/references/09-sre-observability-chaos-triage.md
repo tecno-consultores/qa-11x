@@ -19,9 +19,9 @@ Before running `Layer 10` load or `Layer 12` chaos experiments, every backend se
 
 ---
 
-## 2. Layer 10: Load (`k6` / Locust) & Layer 12: Pumba Chaos Engineering (`docker-compose.qa.yml`)
+## 2. Layer 10: Load (`k6` / Locust) & Layer 12: Pumba Chaos Engineering (`docker-compose.chaos.yml.example`)
 
-Load (`Layer 10`) and chaos (`Layer 12`) experiments validate that the system degrades gracefully without unhandled `HTTP 500` errors, data corruption, or connection-pool deadlocks when infrastructure fails under load:
+Load (`Layer 10`) and chaos (`Layer 12`) experiments validate that the system degrades gracefully without unhandled `HTTP 500` errors, data corruption, or connection-pool deadlocks when infrastructure fails under load (keep `pumba` isolated in opt-in `docker-compose.chaos.yml.example`, zero `/var/run/docker.sock` in `docker-compose.qa.yml`):
 
 ```bash
 # Run Pumba chaos inside hardened Compose (`--profile chaos`) or pinned digest containers (`no-new-privileges`, explicit regex anchors):

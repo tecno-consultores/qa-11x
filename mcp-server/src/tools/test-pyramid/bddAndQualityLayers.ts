@@ -14,11 +14,14 @@ import {
   API_TEST_FEATURE,
   BACKEND_STACKS,
   BP_FASTAPI_DOCKER_COMPOSE,
+  BP_FASTAPI_DOCKER_COMPOSE_CHAOS,
   BP_FASTAPI_PYPROJECT,
   BP_FASTAPI_TEST_PROD,
   BP_VUE3_STRYKER,
   CODE_STACKS,
   COMPOSER_JSON,
+  DOCKER_COMPOSE_CHAOS,
+  DOCKER_COMPOSE_CHAOS_EXAMPLE,
   DOCKER_COMPOSE_QA,
   FRONTEND_STACKS,
   LIGHTHOUSERC_JS,
@@ -64,16 +67,126 @@ function determineBddApiStatus(
   return { status: STATUS_MISSING, missingReqs };
 }
 
+const NODE_HTTP_SERVER_DEPS: readonly string[] = [
+  '"express"',
+  '"fastify"',
+  '"@nestjs/core"',
+  '"koa"',
+  '"hono"',
+  '"@hapi/hapi"',
+  '"polka"',
+  '"restify"',
+  '"next"',
+  '"nuxt"',
+  '"@sveltejs/kit"',
+];
+
+const PYTHON_WEB_DEPS: readonly string[] = [
+  'django',
+  'flask',
+  'starlette',
+  'aiohttp',
+  'tornado',
+  'litestar',
+  'sanic',
+  'uvicorn',
+  'gunicorn',
+];
+
+function hasHttpTestOrComposeEvidence(
+  projectPath: string,
+  files: readonly string[]
+): boolean {
+  const hasHttpTestFile = files.some(
+    (f) =>
+      f.endsWith('.feature') ||
+      f.includes(LOCUSTFILE_PY) ||
+      f.endsWith('.k6.js') ||
+      f.endsWith('.k6.ts') ||
+      f.includes('load-test.yml')
+  );
+  if (hasHttpTestFile) {
+    return true;
+  }
+  const dockerCompose = readMergedConfigFiles(projectPath, files, [DOCKER_COMPOSE_QA]);
+  return (
+    dockerCompose.includes('karatelabs') ||
+    dockerCompose.includes('karate:') ||
+    dockerCompose.includes('locust') ||
+    dockerCompose.includes('artillery') ||
+    dockerCompose.includes('k6') ||
+    dockerCompose.includes('zaproxy') ||
+    dockerCompose.includes('zap:')
+  );
+}
+
+function hasNodeHttpServerEvidence(
+  projectPath: string,
+  files: readonly string[]
+): boolean {
+  if (hasHttpTestOrComposeEvidence(projectPath, files)) {
+    return true;
+  }
+  const hasRouteFile = files.some(
+    (f) =>
+      /(?:^|\/)(?:routers?|routes|controllers|server\/(?:api|routes))\//i.test(f) ||
+      /\/route\.[cm]?[jt]sx?$/i.test(f)
+  );
+  if (hasRouteFile) {
+    return true;
+  }
+  const pkgJson = readMergedConfigFiles(projectPath, files, [PACKAGE_JSON]).toLowerCase();
+  return NODE_HTTP_SERVER_DEPS.some((dep) => pkgJson.includes(dep));
+}
+
+function hasPythonWebEvidence(
+  projectPath: string,
+  files: readonly string[]
+): boolean {
+  if (files.some((f) => /(?:^|\/)(?:urls|manage|wsgi|asgi)\.py$/i.test(f))) {
+    return true;
+  }
+  const pyMeta = readMergedConfigFiles(projectPath, files, [
+    PYPROJECT_TOML,
+    'requirements.txt',
+  ]).toLowerCase();
+  return PYTHON_WEB_DEPS.some((dep) => pyMeta.includes(dep));
+}
+
 function resolveBackendApplicableStacks(
+  projectPath: string,
+  stacks: readonly StackName[],
+  files: readonly string[],
+  untestedApiCount = 0
+): StackName[] {
+  const applicable = BACKEND_STACKS.filter((s) => {
+    if (!stacks.includes(s)) return false;
+    if (s === 'node-backend') {
+      return untestedApiCount > 0 || hasNodeHttpServerEvidence(projectPath, files);
+    }
+    return true;
+  });
+  if (stacks.includes('python') && hasPythonWebEvidence(projectPath, files)) {
+    applicable.push('python');
+  }
+  return applicable;
+}
+
+const STACK_VIBE_RESCUE: StackName = 'vibe-rescue';
+
+function resolveDastApplicableStacks(
+  projectPath: string,
   stacks: readonly StackName[],
   files: readonly string[]
 ): StackName[] {
-  const applicable = BACKEND_STACKS.filter((s) => stacks.includes(s));
-  const hasPythonWeb =
-    stacks.includes('python') &&
-    files.some((f) => /(?:^|\/)(?:urls|manage|wsgi|asgi)\.py$/i.test(f));
-  if (hasPythonWeb && !applicable.includes('python')) {
-    applicable.push('python');
+  const applicable = resolveBackendApplicableStacks(projectPath, stacks, files);
+  for (const feStack of FRONTEND_STACKS) {
+    if (stacks.includes(feStack) && !applicable.includes(feStack)) {
+      applicable.push(feStack);
+    }
+  }
+  if (stacks.includes(STACK_VIBE_RESCUE) && !applicable.includes(STACK_VIBE_RESCUE)) {
+    applicable.push(STACK_VIBE_RESCUE);
   }
   return applicable;
 }
@@ -84,7 +197,7 @@ export function evaluateLayer06BddApiKarate(
   stacks: StackName[],
   untestedApis: UntestedApiEndpoint[]
 ): PyramidLayerAudit {
-  const applicable = resolveBackendApplicableStacks(stacks, files);
+  const applicable = resolveBackendApplicableStacks(projectPath, stacks, files, untestedApis.length);
   if (applicable.length === 0) {
     return {
       layer_number: 6,
@@ -445,7 +558,7 @@ export function evaluateLayer10PerfLoad(
   files: string[],
   stacks: StackName[]
 ): PyramidLayerAudit {
-  const applicable = resolveBackendApplicableStacks(stacks, files);
+  const applicable = resolveBackendApplicableStacks(projectPath, stacks, files);
   if (applicable.length === 0) {
     return {
       layer_number: 10,
@@ -526,7 +639,7 @@ export function evaluateLayer11DastZap(
   files: string[],
   stacks: StackName[]
 ): PyramidLayerAudit {
-  const applicable = CODE_STACKS.filter((s) => stacks.includes(s));
+  const applicable = resolveDastApplicableStacks(projectPath, stacks, files);
   if (applicable.length === 0) {
     return {
       layer_number: 11,
@@ -603,7 +716,7 @@ function determineChaosStatus(
   }
   if (hasMetrics || hasPumba || hasMakeTarget) {
     if (!hasMetrics) missingReqs.push('Falta instrumentación de telemetría RED (/metrics o Pushgateway).');
-    if (!hasPumba) missingReqs.push('Falta servicio Pumba en docker-compose.qa.yml.');
+    if (!hasPumba) missingReqs.push(`Falta servicio Pumba en ${DOCKER_COMPOSE_CHAOS_EXAMPLE}.`);
     if (!hasMakeTarget) missingReqs.push('Falta target qa-chaos en Makefile.');
     return { status: STATUS_PARTIAL, missingReqs };
   }
@@ -632,15 +745,19 @@ export function evaluateLayer12ChaosRed(
   }
 
   const dockerCompose = readMergedConfigFiles(projectPath, files, [DOCKER_COMPOSE_QA]);
+  const chaosCompose = readMergedConfigFiles(projectPath, files, [
+    DOCKER_COMPOSE_CHAOS,
+    DOCKER_COMPOSE_CHAOS_EXAMPLE,
+  ]);
   const makefile = readMergedConfigFiles(projectPath, files, [MAKEFILE_NAME]);
 
-  const hasPumba = dockerCompose.includes('pumba');
+  const hasPumba = dockerCompose.includes('pumba') || chaosCompose.includes('pumba');
   const hasMakeTarget = makefile.includes('qa-chaos');
   const hasMetrics = detectMetricsInstrumentation(projectPath, files);
 
   const detected: string[] = [];
   if (hasMetrics) detected.push('Instrumentación de métricas RED (Prometheus/Pushgateway)');
-  if (hasPumba) detected.push('Servicio Pumba en docker-compose.qa.yml');
+  if (hasPumba) detected.push(`Servicio Pumba en ${DOCKER_COMPOSE_CHAOS_EXAMPLE}`);
   if (hasMakeTarget) detected.push('Target qa-chaos en Makefile');
 
   const { status, missingReqs } = determineChaosStatus(hasMetrics, hasPumba, hasMakeTarget);
@@ -653,7 +770,7 @@ export function evaluateLayer12ChaosRed(
     applicable_stacks: ALL_STACKS.filter((s) => stacks.includes(s)),
     detected_evidence: detected,
     missing_requirements: missingReqs,
-    recommended_blueprint_files: [BP_FASTAPI_DOCKER_COMPOSE],
+    recommended_blueprint_files: [BP_FASTAPI_DOCKER_COMPOSE_CHAOS],
     make_target: MAKE_QA_CHAOS,
   };
 }

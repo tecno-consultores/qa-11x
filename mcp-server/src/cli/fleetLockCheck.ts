@@ -4,14 +4,24 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { redactPiiAndSecrets } from '../security/promptGuard.js';
+import { CANONICAL_IGNORED_DIRS } from '../utils/ignoredDirs.js';
 import type { ResolvedCliLang } from './cliArgHelpers.js';
 
 export const FLAG_FLEET_LOCK = '--fleet-lock';
 const EXPECTED_LOCK_SCHEMA_VERSION = '1.0';
 const MAX_LOCKFILE_BYTES = 5 * 1024 * 1024;
 const MAX_INFRA_FILE_BYTES = 1024 * 1024;
+const MAX_SCAN_DEPTH = 10;
 const SHA256_PREFIXED_RE = /^sha256:[0-9a-f]{64}$/;
+const VALID_TAG_RE = /^\w[\w.-]{0,127}$/;
+const VALID_REPO_SEGMENT_RE = /^[a-z0-9._-]+$/;
+const VALID_PORT_RE = /^\d{2,5}$/;
 const TOKEN_SPLIT_RE = /[\s"'=;,()[\]{}]+/;
+const FLEET_SCAN_IGNORED_DIRS: ReadonlySet<string> = new Set([
+  ...CANONICAL_IGNORED_DIRS,
+  'scenarios',
+  '.agents',
+]);
 
 export interface FleetLockImageEntry {
   readonly id: string;
@@ -256,9 +266,25 @@ function parseFleetLockImage(raw: unknown, idx: number): FleetLockImageEntry {
   return { id, repo, tag, digest, certified: rec.certified };
 }
 
+interface FleetLockLookup {
+  readonly imagesByRef: ReadonlyMap<string, FleetLockImageEntry>;
+  readonly imagesByRepo: ReadonlyMap<string, readonly FleetLockImageEntry[]>;
+}
+
+function normalizeRepoName(rawRepo: string): string {
+  let cleaned = rawRepo.toLowerCase();
+  if (cleaned.startsWith('docker.io/')) {
+    cleaned = cleaned.slice('docker.io/'.length);
+  }
+  if (cleaned.startsWith('library/')) {
+    cleaned = cleaned.slice('library/'.length);
+  }
+  return cleaned;
+}
+
 function parseFleetLockDocument(rawJson: string): {
   readonly schemaVersion: string;
-  readonly imagesByRef: Map<string, FleetLockImageEntry>;
+  readonly lookup: FleetLockLookup;
 } {
   const dupKey = findDuplicateJsonKey(rawJson);
   if (dupKey !== null) {
@@ -281,22 +307,94 @@ function parseFleetLockDocument(rawJson: string): {
     throw new Error('fleet.lock.json must contain a non-empty images[] array');
   }
   const imagesByRef = new Map<string, FleetLockImageEntry>();
+  const imagesByRepo = new Map<string, FleetLockImageEntry[]>();
   for (let i = 0; i < doc.images.length; i++) {
     const entry = parseFleetLockImage(doc.images[i], i);
-    imagesByRef.set(`${entry.repo}:${entry.tag}`, entry);
+    const normRepo = normalizeRepoName(entry.repo);
+    imagesByRef.set(`${normRepo}:${entry.tag}`, entry);
+    const bucket = imagesByRepo.get(normRepo);
+    if (bucket) {
+      bucket.push(entry);
+    } else {
+      imagesByRepo.set(normRepo, [entry]);
+    }
   }
-  return { schemaVersion: EXPECTED_LOCK_SCHEMA_VERSION, imagesByRef };
+  return {
+    schemaVersion: EXPECTED_LOCK_SCHEMA_VERSION,
+    lookup: { imagesByRef, imagesByRepo },
+  };
 }
 
+const EXACT_INFRA_FILENAMES = new Set([
+  'Makefile',
+  'Dockerfile',
+  'lefthook.yml',
+  'lefthook.yaml',
+  'docker-compose.yml',
+  'docker-compose.yaml',
+]);
+
 function isTargetInfraFilename(name: string): boolean {
-  if (name === 'Makefile' || name === 'Dockerfile' || name.startsWith('Dockerfile.')) {
+  if (EXACT_INFRA_FILENAMES.has(name)) {
     return true;
   }
-  return (
-    name === 'docker-compose.yml' ||
-    name === 'docker-compose.yaml' ||
-    (name.startsWith('docker-compose.') && (name.endsWith('.yml') || name.endsWith('.yaml')))
-  );
+  if (
+    name.startsWith('Dockerfile.') ||
+    name.startsWith('Dockerfile-') ||
+    name.endsWith('.Dockerfile')
+  ) {
+    return true;
+  }
+  const isYaml = name.endsWith('.yml') || name.endsWith('.yaml');
+  return isYaml && (name.startsWith('docker-compose.') || name.startsWith('docker-compose-'));
+}
+
+const SCRIPT_INFRA_EXTS = new Set(['.sh', '.bash', '.py', '.yml', '.yaml']);
+const BLUEPRINT_INFRA_EXTS = new Set(['.yml', '.yaml', '.sh', '.example']);
+const WORKFLOW_INFRA_EXTS = new Set(['.yml', '.yaml']);
+
+function isTargetInfraRelPath(relPosix: string, baseName: string): boolean {
+  if (isTargetInfraFilename(baseName)) {
+    return true;
+  }
+  const ext = path.posix.extname(baseName).toLowerCase();
+  if (relPosix.startsWith('.github/workflows/')) {
+    return WORKFLOW_INFRA_EXTS.has(ext);
+  }
+  if (relPosix.startsWith('scripts/')) {
+    return SCRIPT_INFRA_EXTS.has(ext);
+  }
+  if (relPosix.startsWith('blueprints/')) {
+    return BLUEPRINT_INFRA_EXTS.has(ext);
+  }
+  return false;
+}
+
+function walkProjectInfraFiles(
+  projectPath: string,
+  currentDir: string,
+  depth: number,
+  files: string[]
+): void {
+  if (depth > MAX_SCAN_DEPTH) {
+    return;
+  }
+  for (const entry of fs.readdirSync(currentDir, { withFileTypes: true })) {
+    if (entry.isSymbolicLink()) {
+      continue;
+    }
+    const fullPath = path.join(currentDir, entry.name);
+    if (entry.isDirectory()) {
+      if (!FLEET_SCAN_IGNORED_DIRS.has(entry.name)) {
+        walkProjectInfraFiles(projectPath, fullPath, depth + 1, files);
+      }
+      continue;
+    }
+    const relPosix = path.relative(projectPath, fullPath).replaceAll('\\', '/');
+    if (entry.isFile() && isTargetInfraRelPath(relPosix, entry.name)) {
+      files.push(fullPath);
+    }
+  }
 }
 
 function collectProjectInfraFiles(projectPath: string): string[] {
@@ -304,22 +402,13 @@ function collectProjectInfraFiles(projectPath: string): string[] {
   if (!fs.existsSync(projectPath)) {
     return files;
   }
-  for (const entry of fs.readdirSync(projectPath, { withFileTypes: true })) {
-    if (entry.isFile() && !entry.isSymbolicLink() && isTargetInfraFilename(entry.name)) {
-      files.push(path.join(projectPath, entry.name));
-    }
-  }
+  walkProjectInfraFiles(projectPath, projectPath, 0, files);
   const agentsCompose = path.join(projectPath, '.agents', 'docker-compose.qa.yml');
   if (fs.existsSync(agentsCompose) && !fs.lstatSync(agentsCompose).isSymbolicLink()) {
     files.push(agentsCompose);
   }
   files.sort((a, b) => a.localeCompare(b));
   return files;
-}
-
-function normalizeRepoKey(rawRepo: string, tag: string): string {
-  const cleaned = rawRepo.startsWith('docker.io/') ? rawRepo.slice('docker.io/'.length) : rawRepo;
-  return `${cleaned}:${tag}`;
 }
 
 interface ScanAccumulator {
@@ -335,28 +424,105 @@ interface LineLocation {
 }
 
 interface ParsedImageToken {
-  readonly key: string;
+  readonly repo: string;
+  readonly tag: string | null;
   readonly foundDigest: string | null;
 }
 
+function isValidRepoName(rawRepo: string): boolean {
+  if (!rawRepo || rawRepo.length > 255 || rawRepo.includes('://')) {
+    return false;
+  }
+  return rawRepo
+    .split('/')
+    .every(
+      (seg) =>
+        seg.length > 0 &&
+        !seg.startsWith('.') &&
+        !seg.endsWith('.') &&
+        isValidRepoSegment(seg)
+    );
+}
+
+function isValidRepoSegment(seg: string): boolean {
+  const colonIdx = seg.indexOf(':');
+  if (colonIdx === -1) {
+    return VALID_REPO_SEGMENT_RE.test(seg);
+  }
+  return (
+    VALID_REPO_SEGMENT_RE.test(seg.slice(0, colonIdx)) &&
+    VALID_PORT_RE.test(seg.slice(colonIdx + 1))
+  );
+}
+
+function stripShellDefaultPrefix(rawToken: string): string {
+  const trimmed = rawToken.trim();
+  const defaultIdx = trimmed.indexOf(':-');
+  return defaultIdx > 0 ? trimmed.slice(defaultIdx + 2) : trimmed;
+}
+
+function splitRepoAndTag(
+  nameAndTag: string,
+  hasDigest: boolean
+): { readonly rawRepo: string; readonly tag: string | null } | null {
+  const lastSlash = nameAndTag.lastIndexOf('/');
+  const lastColon = nameAndTag.lastIndexOf(':');
+  if (lastColon > lastSlash) {
+    if (lastColon <= 0 || lastColon >= nameAndTag.length - 1) {
+      return null;
+    }
+    const tag = nameAndTag.slice(lastColon + 1);
+    if (!VALID_TAG_RE.test(tag)) {
+      return null;
+    }
+    return { rawRepo: nameAndTag.slice(0, lastColon), tag };
+  }
+  if (!hasDigest) {
+    return null;
+  }
+  return { rawRepo: nameAndTag, tag: null };
+}
+
 function parseImageToken(rawToken: string): ParsedImageToken | null {
-  const token = rawToken.trim();
-  if (!token.includes('/') || !token.includes(':')) {
+  const token = stripShellDefaultPrefix(rawToken);
+  if (token.length === 0 || token.includes('://')) {
     return null;
   }
   const atIdx = token.indexOf('@');
   const nameAndTag = atIdx >= 0 ? token.slice(0, atIdx) : token;
   const rawDigest = atIdx >= 0 ? token.slice(atIdx + 1).toLowerCase() : null;
-  const colonIdx = nameAndTag.lastIndexOf(':');
-  if (colonIdx <= 0 || colonIdx >= nameAndTag.length - 1) {
-    return null;
-  }
-  const rawRepo = nameAndTag.slice(0, colonIdx);
-  const tag = nameAndTag.slice(colonIdx + 1);
   if (rawDigest !== null && !SHA256_PREFIXED_RE.test(rawDigest)) {
     return null;
   }
-  return { key: normalizeRepoKey(rawRepo, tag), foundDigest: rawDigest };
+  const parts = splitRepoAndTag(nameAndTag, rawDigest !== null);
+  if (!parts) {
+    return null;
+  }
+  const repo = normalizeRepoName(parts.rawRepo);
+  if (!isValidRepoName(repo)) {
+    return null;
+  }
+  return { repo, tag: parts.tag, foundDigest: rawDigest };
+}
+
+function resolveLockEntry(
+  parsed: ParsedImageToken,
+  lookup: FleetLockLookup
+): FleetLockImageEntry | undefined {
+  if (parsed.tag !== null) {
+    return lookup.imagesByRef.get(`${parsed.repo}:${parsed.tag}`);
+  }
+  const candidates = lookup.imagesByRepo.get(parsed.repo);
+  if (!candidates || candidates.length === 0) {
+    return undefined;
+  }
+  if (parsed.foundDigest !== null) {
+    const exactMatch = candidates.find((entry) => entry.digest === parsed.foundDigest);
+    if (exactMatch) {
+      return exactMatch;
+    }
+  }
+  return candidates[0];
 }
 
 function recordImageMatch(
@@ -401,7 +567,7 @@ function recordImageMatch(
 function inspectInfraLine(
   loc: LineLocation,
   lineText: string,
-  imagesByRef: ReadonlyMap<string, FleetLockImageEntry>,
+  lookup: FleetLockLookup,
   acc: ScanAccumulator
 ): void {
   const trimmed = lineText.trim();
@@ -413,7 +579,7 @@ function inspectInfraLine(
     if (!parsed) {
       continue;
     }
-    const lockEntry = imagesByRef.get(parsed.key);
+    const lockEntry = resolveLockEntry(parsed, lookup);
     if (lockEntry) {
       recordImageMatch(loc, lockEntry, parsed.foundDigest, acc);
     }
@@ -429,7 +595,7 @@ export function verifyProjectAgainstFleetLock(
   try {
     resolvedLock = resolveValidatedLockfilePath(rawLockPath, cwd);
     const rawJson = readRegularFileNoFollow(resolvedLock, MAX_LOCKFILE_BYTES);
-    const { schemaVersion, imagesByRef } = parseFleetLockDocument(rawJson);
+    const { schemaVersion, lookup } = parseFleetLockDocument(rawJson);
     const infraFiles = collectProjectInfraFiles(projectPath);
     const acc: ScanAccumulator = {
       matchedCount: 0,
@@ -441,7 +607,7 @@ export function verifyProjectAgainstFleetLock(
       const relFile = path.relative(projectPath, absFile).replaceAll('\\', '/');
       const lines = readRegularFileNoFollow(absFile, MAX_INFRA_FILE_BYTES).split(/\r?\n/);
       for (let i = 0; i < lines.length; i++) {
-        inspectInfraLine({ file: relFile, line: i + 1 }, lines[i] ?? '', imagesByRef, acc);
+        inspectInfraLine({ file: relFile, line: i + 1 }, lines[i] ?? '', lookup, acc);
       }
     }
     const hasIssues =

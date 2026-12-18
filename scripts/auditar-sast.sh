@@ -213,6 +213,7 @@ rel_out = out_path.relative_to(ws.resolve()).as_posix()
 
 base_eval = sb.evaluate_sarif_baseline(ws, [rel_out], baseline_rel=baseline_rel)
 active = base_eval.new_or_unbaselined
+active_critical = sum(1 for item in active if item.severity == "CRITICAL")
 active_high = sum(1 for item in active if item.severity in ("CRITICAL", "HIGH"))
 active_med = sum(1 for item in active if item.severity == "MEDIUM")
 blocked = (not base_eval.baseline_valid) or (fail_on_high and active_high > 0)
@@ -223,6 +224,7 @@ payload = {
     "blocking_policy": "enforce" if fail_on_high else "advisory",
     "sarif_path": rel_out,
     "total_findings": sum(len(r.get("results", [])) for r in clean_doc["runs"]),
+    "active_critical_count": active_critical,
     "active_high_count": active_high,
     "active_medium_count": active_med,
     "baselined_count": len(base_eval.baselined),

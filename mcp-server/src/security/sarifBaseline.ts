@@ -20,7 +20,16 @@ export const BASELINE_DIAG_INVALID = 'QA-BASELINE-INVALID';
 export const BASELINE_DIAG_FORBIDDEN = 'QA-BASELINE-FORBIDDEN';
 export const BASELINE_DIAG_EXPIRED = 'QA-BASELINE-EXPIRED';
 
-const FORBIDDEN_BASELINE_RULES = new Set(['SEC-03', 'SEC-04', 'SEC-06', 'SEC-10']);
+const OPS_SECRET_RULE = 'OPS-SEC-001';
+const FORBIDDEN_BASELINE_RULES = new Set([
+  'SEC-03',
+  'SEC-04',
+  'SEC-06',
+  'SEC-10',
+  OPS_SECRET_RULE,
+]);
+const CRITICAL_SECRET_EXACT_RULES = new Set([OPS_SECRET_RULE]);
+const CRITICAL_SECRET_PREFIXES = ['GITLEAKS', 'TRUFFLEHOG'] as const;
 const FORBIDDEN_BASELINE_SEVERITIES = new Set(['CRITICAL']);
 const ALLOWED_BASELINE_SEVERITIES = new Set(['HIGH', 'MEDIUM', 'LOW']);
 const HEX64_RE = /^[0-9a-f]{64}$/;
@@ -76,6 +85,40 @@ interface EntryCheckResult {
   readonly diags: string[];
 }
 
+function extractRuleIdTokens(ruleId: string): string[] {
+  const upper = ruleId.trim().toUpperCase();
+  const parts = upper
+    .split(':')
+    .map((part) => part.trim())
+    .filter((part) => part.length > 0);
+  return [upper, ...parts];
+}
+
+export function isCriticalSecretRule(ruleId: string): boolean {
+  return extractRuleIdTokens(ruleId).some(
+    (token) =>
+      CRITICAL_SECRET_EXACT_RULES.has(token) ||
+      CRITICAL_SECRET_PREFIXES.some((prefix) => token.startsWith(prefix))
+  );
+}
+
+export function isForbiddenBaselineRule(ruleId: string): boolean {
+  if (isCriticalSecretRule(ruleId)) return true;
+  return extractRuleIdTokens(ruleId).some((token) => FORBIDDEN_BASELINE_RULES.has(token));
+}
+
+function isCriticalSecretFinding(finding: SecurityFinding): boolean {
+  if (isCriticalSecretRule(finding.rule_id)) return true;
+  return typeof finding.source === 'string' && isCriticalSecretRule(finding.source);
+}
+
+function normalizeFindingPolicySeverity(finding: SecurityFinding): SecurityFinding {
+  if (finding.severity !== 'CRITICAL' && isCriticalSecretFinding(finding)) {
+    return { ...finding, severity: 'CRITICAL' };
+  }
+  return finding;
+}
+
 function makeDiagnosticFinding(
   code: string,
   message: string,
@@ -83,7 +126,7 @@ function makeDiagnosticFinding(
 ): SecurityFinding {
   return {
     rule_id: code,
-    severity: 'HIGH',
+    severity: code === BASELINE_DIAG_FORBIDDEN ? 'CRITICAL' : 'HIGH',
     confidence: 'HIGH',
     source: 'sarif-baseline',
     stig_owasp_ref: 'QA-11X Day-1 Brownfield SARIF Baseline Governance (M45)',
@@ -91,7 +134,7 @@ function makeDiagnosticFinding(
     line: 1,
     message: redactPiiAndSecrets(message),
     remediation:
-      'Fix or remove invalid, forbidden (CRITICAL/SEC-03/SEC-04/SEC-06/SEC-10), or expired (>90d) entries in .agents/sarif-baseline.json.',
+      'Fix or remove invalid, forbidden (CRITICAL/SEC-03/SEC-04/SEC-06/SEC-10/gitleaks*/trufflehog*/OPS-SEC-001), or expired (>90d) entries in .agents/sarif-baseline.json.',
   };
 }
 
@@ -215,7 +258,7 @@ function collectPolicyViolations(
   if (FORBIDDEN_BASELINE_SEVERITIES.has(sev) || !ALLOWED_BASELINE_SEVERITIES.has(sev)) {
     violations.push(`forbidden severity '${sev}'`);
   }
-  if (FORBIDDEN_BASELINE_RULES.has(ruleUpper)) {
+  if (isForbiddenBaselineRule(ruleUpper)) {
     violations.push(`forbidden rule '${ruleUpper}'`);
   }
   const ttlMs = expiresMs - createdMs;
@@ -416,12 +459,10 @@ function invalidBaselineOutcome(
 }
 
 function isForbiddenActiveFinding(finding: SecurityFinding): boolean {
-  const upperRule = finding.rule_id.toUpperCase();
-  const baseRule = upperRule.includes(':') ? (upperRule.split(':').at(-1) ?? upperRule) : upperRule;
   return (
     FORBIDDEN_BASELINE_SEVERITIES.has(finding.severity) ||
-    FORBIDDEN_BASELINE_RULES.has(upperRule) ||
-    FORBIDDEN_BASELINE_RULES.has(baseRule)
+    isCriticalSecretFinding(finding) ||
+    isForbiddenBaselineRule(finding.rule_id)
   );
 }
 
@@ -488,23 +529,24 @@ export function applySarifBaseline(
   referenceDate?: Date,
   relPath: string = DEFAULT_SARIF_BASELINE_REL
 ): SarifBaselineOutcome {
+  const normalizedFindings = findings.map(normalizeFindingPolicySeverity);
   const loaded = loadBaselineFile(projectPath, relPath);
   if (!loaded.exists) {
-    return { present: false, activeFindings: [...findings], baselinedFindings: [] };
+    return { present: false, activeFindings: normalizedFindings, baselinedFindings: [] };
   }
   if (loaded.error || !loaded.doc) {
     const msg = loaded.error ?? 'Malformed baseline file';
     return invalidBaselineOutcome(
-      findings,
+      normalizedFindings,
       [makeDiagnosticFinding(BASELINE_DIAG_INVALID, msg, relPath)],
       [msg]
     );
   }
   const rootCheck = validateRootDoc(loaded.doc, relPath);
   if (rootCheck.diags.length > 0) {
-    return invalidBaselineOutcome(findings, rootCheck.diagFindings, rootCheck.diags);
+    return invalidBaselineOutcome(normalizedFindings, rootCheck.diagFindings, rootCheck.diags);
   }
-  return partitionFindingsAgainstBaseline(findings, loaded.doc.entries as unknown[], {
+  return partitionFindingsAgainstBaseline(normalizedFindings, loaded.doc.entries as unknown[], {
     nowMs: (referenceDate ?? new Date()).getTime(),
     relPath,
   });

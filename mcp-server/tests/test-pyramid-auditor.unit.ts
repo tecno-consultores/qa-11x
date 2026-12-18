@@ -268,7 +268,6 @@ strict = true
       'utf-8'
     );
     fs.mkdirSync(path.join(projectDir, 'scripts'), { recursive: true });
-    fs.mkdirSync(path.join(projectDir, '.agents', 'scripts'), { recursive: true });
     fs.mkdirSync(path.join(projectDir, 'alembic', 'versions'), { recursive: true });
     fs.writeFileSync(
       path.join(projectDir, 'alembic', 'versions', '0001_init.py'),
@@ -365,16 +364,6 @@ Feature: Users API
     fs.writeFileSync(
       path.join(projectDir, 'test', 'test_verificar-secretos.bats'),
       '@test "secrets" { run true; }\n',
-      'utf-8'
-    );
-    fs.writeFileSync(
-      path.join(projectDir, '.agents', 'scripts', 'verify_alembic_orm_parity.py'),
-      '# parity\n',
-      'utf-8'
-    );
-    fs.writeFileSync(
-      path.join(projectDir, '.agents', 'scripts', 'verify_no_orphan_api_endpoints.py'),
-      '# no orphan api\n',
       'utf-8'
     );
 
@@ -493,12 +482,7 @@ services:
       '@test "graphify" { run true; }\n',
       'utf-8'
     );
-    fs.mkdirSync(path.join(projectDir, '.agents', 'scripts'), { recursive: true });
-    fs.writeFileSync(
-      path.join(projectDir, '.agents', 'scripts', 'certify_task_completion.sh'),
-      '#!/usr/bin/env bash\nexit 0\n',
-      'utf-8'
-    );
+    fs.mkdirSync(path.join(projectDir, '.agents'), { recursive: true });
     fs.writeFileSync(path.join(projectDir, 'TESTING.md'), '# Testing\n', 'utf-8');
     fs.writeFileSync(path.join(projectDir, 'CHANGELOG.md'), '# Changelog\n\n## [Unreleased]\n', 'utf-8');
     fs.writeFileSync(path.join(projectDir, 'SECURITY.md'), '# Security\n', 'utf-8');
@@ -916,6 +900,59 @@ def create_item(): pass
     );
     const l12Partial = evaluateLayer12ChaosRed(tmpDir, ['src/app.py'], ['fastapi']);
     expect(l12Partial.status).toBe('PARTIAL');
+  });
+
+  it('covers isolated docker-compose.chaos.yml(.example) detection for Layer 12 (M-02)', () => {
+    const chaosDir = path.join(tmpDir, 'm02-chaos-overlay');
+    fs.mkdirSync(path.join(chaosDir, 'src'), { recursive: true });
+    fs.writeFileSync(path.join(chaosDir, 'src', 'app.py'), '# /metrics prometheus\n', 'utf-8');
+    fs.writeFileSync(path.join(chaosDir, 'Makefile'), 'qa-chaos:\n\t@true\n', 'utf-8');
+    fs.writeFileSync(
+      path.join(chaosDir, 'docker-compose.qa.yml'),
+      'services:\n  api:\n    image: py\n',
+      'utf-8'
+    );
+
+    const missingOverlay = evaluateLayer12ChaosRed(
+      chaosDir,
+      ['src/app.py', 'docker-compose.qa.yml'],
+      ['fastapi']
+    );
+    expect(missingOverlay.status).toBe('PARTIAL');
+    expect(missingOverlay.missing_requirements).toContain(
+      'Falta servicio Pumba en docker-compose.chaos.yml.example.'
+    );
+    expect(missingOverlay.recommended_blueprint_files).toEqual([
+      'fastapi/docker-compose.chaos.yml.example',
+    ]);
+
+    fs.writeFileSync(
+      path.join(chaosDir, 'docker-compose.chaos.yml.example'),
+      'services:\n  pumba:\n    image: gaiaadm/pumba:0.10.1@sha256:07f89803f5ce89d2ae0bf0b67d0fc3e094324626afd2e2402bcd9dc62ff409f5\n',
+      'utf-8'
+    );
+    const coveredExample = evaluateLayer12ChaosRed(
+      chaosDir,
+      ['src/app.py', 'docker-compose.qa.yml'],
+      ['fastapi']
+    );
+    expect(coveredExample.status).toBe('COVERED');
+    expect(coveredExample.detected_evidence).toContain(
+      'Servicio Pumba en docker-compose.chaos.yml.example'
+    );
+
+    fs.unlinkSync(path.join(chaosDir, 'docker-compose.chaos.yml.example'));
+    fs.writeFileSync(
+      path.join(chaosDir, 'docker-compose.chaos.yml'),
+      'services:\n  pumba:\n    image: gaiaadm/pumba:0.10.1\n',
+      'utf-8'
+    );
+    const coveredActive = evaluateLayer12ChaosRed(
+      chaosDir,
+      ['src/app.py', 'docker-compose.qa.yml', 'docker-compose.chaos.yml'],
+      ['fastapi']
+    );
+    expect(coveredActive.status).toBe('COVERED');
   });
 
   it('covers partial branches for Layer 13 (Trimodal Fixtures)', () => {

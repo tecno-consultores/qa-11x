@@ -66,6 +66,7 @@ jobs:
         run: |
           mkdir -p "${RUNNER_TEMP}/trivy-cache"
           docker run --rm --restart=no \
+            --cap-drop=ALL \
             --security-opt=no-new-privileges:true \
             -u "$(id -u):$(id -g)" \
             -e HOME=/tmp \
@@ -75,6 +76,7 @@ jobs:
             --db-repository "${TRIVY_DB_REPOS}" \
             --download-db-only
           docker run --rm --restart=no \
+            --cap-drop=ALL \
             --security-opt=no-new-privileges:true \
             -u "$(id -u):$(id -g)" \
             -e HOME=/tmp \
@@ -107,6 +109,10 @@ jobs:
           - 'sinfallas/base-go:1.27@sha256:4cbfd914470942150c9d56413f95aab474273f674e97421da8be39f97e21ca94'
           - 'sinfallas/base-flutter:3.50@sha256:5372025650d3328ecc34e8fe6390244411fe30c63e5db8a681513ebff90e7785'
           - 'sinfallas/base-rust:stable@sha256:fae4cb147fb81f50b771a59489153ca40ed5fd9c389ab44a51c70e100a1389a9'
+          - 'sinfallas/base-sast-opengrep:2.2.0@sha256:25f086e76bad41686d427da3420f4ca557b48133652f8eb22ba49fa0b1e1f7a4'
+          - 'sinfallas/base-ops-11x:1.0.1@sha256:fbaad34a579ccaad932b2cbe191a2b5ab17050a9452ba09ee83cd226f8cd2770'
+          - 'sinfallas/qa-11x-hub-api:1.2.0@sha256:57ad64f6f0fcb9d4dd0a10dc7ba14585e7a045b4e6e645505ce6742a4d5eadfb'
+          - 'sinfallas/qa-11x-hub-web:1.2.0@sha256:785a94d93fadf98a0473dafd524a0b1d16b40e7869980267a81212ab8ccb930a'
 
     steps:
       - name: Compute UTC date key

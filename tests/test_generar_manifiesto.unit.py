@@ -102,6 +102,16 @@ class TestGenerarManifiesto(unittest.TestCase):
                 "sub/docker-compose.qa.yml",
                 "copy_if_missing_or_update_qa",
             ),
+            (
+                "docker-compose.chaos.yml.example",
+                "docker-compose.chaos.yml.example",
+                "copy_if_missing",
+            ),
+            (
+                "sub/docker-compose.chaos.yml.example",
+                "sub/docker-compose.chaos.yml.example",
+                "copy_if_missing",
+            ),
             ("Makefile.example", "Makefile", "surgical_merge"),
             ("pyproject.toml.example", "pyproject.toml", "surgical_merge"),
             ("composer.json.example", "composer.json", "surgical_merge"),

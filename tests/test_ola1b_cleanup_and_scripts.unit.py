@@ -4,11 +4,75 @@
 
 from __future__ import annotations
 
+import importlib
+import os
 import re
 import unittest
 from pathlib import Path
+from typing import Any
+
+import lint_workflows
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+
+PINNED_BASH_QA_IMAGE = (
+    "sinfallas/base-bash-qa:latest@sha256:"
+    "9aa9aff39303b33268917378585f1706cfec079a02aaabc6bf29c8df2cd5059d"
+)
+H09_AUDIT_MATRIX_IMAGES = (
+    (
+        "sinfallas/base-sast-opengrep:2.2.0@sha256:"
+        "25f086e76bad41686d427da3420f4ca557b48133652f8eb22ba49fa0b1e1f7a4"
+    ),
+    (
+        "sinfallas/base-ops-11x:1.0.1@sha256:"
+        "fbaad34a579ccaad932b2cbe191a2b5ab17050a9452ba09ee83cd226f8cd2770"
+    ),
+    (
+        "sinfallas/qa-11x-hub-api:1.2.0@sha256:"
+        "57ad64f6f0fcb9d4dd0a10dc7ba14585e7a045b4e6e645505ce6742a4d5eadfb"
+    ),
+    (
+        "sinfallas/qa-11x-hub-web:1.2.0@sha256:"
+        "785a94d93fadf98a0473dafd524a0b1d16b40e7869980267a81212ab8ccb930a"
+    ),
+)
+SHA256_IMAGE_RE = re.compile(
+    r"^[a-z0-9./_-]+(?::[A-Za-z0-9._-]+)?@sha256:[0-9a-f]{64}$"
+)
+
+
+def _load_yaml_dict(path: Path) -> dict[str, Any]:
+    yaml_mod = importlib.import_module("yaml")
+    data = yaml_mod.safe_load(path.read_text(encoding="utf-8"))
+    return data if isinstance(data, dict) else {}
+
+
+def _collect_docker_run_blocks(text: str) -> list[str]:
+    blocks: list[str] = []
+    lines = text.splitlines()
+    idx = 0
+    while idx < len(lines):
+        if "docker run " not in lines[idx]:
+            idx += 1
+            continue
+        chunk = [lines[idx]]
+        while chunk[-1].rstrip().endswith("\\") and idx + 1 < len(lines):
+            idx += 1
+            chunk.append(lines[idx])
+        blocks.append("\n".join(chunk))
+        idx += 1
+    return blocks
+
+
+def _find_unhardened_docker_runs(text: str) -> list[str]:
+    return [
+        block
+        for block in _collect_docker_run_blocks(text)
+        if "--cap-drop=ALL" not in block
+        or "--security-opt=no-new-privileges:true" not in block
+    ]
+
 
 ALL_15_STACKS = (
     "ai-evals",
@@ -135,28 +199,58 @@ class TestOla1bCleanupAndHardening(unittest.TestCase):
             self.assertIn("/work/.vite-ssg-temp", alpine_part, fe)
             self.assertIn("/work/.agents/backups", alpine_part, fe)
 
+    def _assert_chaos_overlay_hardened(self, stack: str) -> None:
+        overlay_path = REPO_ROOT / stack / "docker-compose.chaos.yml.example"
+        self.assertTrue(overlay_path.is_file(), f"Falta {overlay_path}")
+        raw = overlay_path.read_text(encoding="utf-8")
+        self.assertIn("Opt-in Chaos Engineering overlay", raw, stack)
+        self.assertNotIn("docker-socket-proxy", raw, stack)
+        doc = _load_yaml_dict(overlay_path)
+        services = doc.get("services")
+        self.assertIsInstance(services, dict, f"services inválido en {stack}")
+        assert isinstance(services, dict)
+        self.assertEqual(set(services.keys()), {"pumba"}, stack)
+        pumba = services["pumba"]
+        self.assertIsInstance(pumba, dict, f"pumba inválido en {stack}")
+        assert isinstance(pumba, dict)
+        self.assertRegex(str(pumba.get("image", "")), SHA256_IMAGE_RE, stack)
+        self.assertEqual(pumba.get("profiles"), ["chaos"], stack)
+        self.assertEqual(pumba.get("restart"), "no", stack)
+        self.assertTrue(pumba.get("read_only"), f"Falta read_only en {stack}")
+        self.assertIn("ALL", pumba.get("cap_drop", []), stack)
+        self.assertIn("no-new-privileges:true", pumba.get("security_opt", []), stack)
+        self.assertIn("PUMBA_DURATION", raw, f"Falta PUMBA_DURATION en {stack}")
+        self.assertRegex(raw, r"gaiadocker/iproute2@sha256:[0-9a-f]{64}", stack)
+
+    def _assert_chaos_makefile_overlay(self, stack: str) -> None:
+        mk = (REPO_ROOT / stack / "Makefile.example").read_text(encoding="utf-8")
+        self.assertIn(
+            "CHAOS_COMPOSE_FILE ?= docker-compose.chaos.yml.example",
+            mk,
+            f"Falta CHAOS_COMPOSE_FILE en {stack}/Makefile.example",
+        )
+        self.assertIn(
+            '-f "$(COMPOSE_FILE)" -f "$(CHAOS_COMPOSE_FILE)" --profile chaos',
+            mk,
+            f"Falta overlay chaos en {stack}/Makefile.example",
+        )
+
     def test_pumba_services_hardened_and_duration_parameterized(self) -> None:
+        qa_compose_paths = [
+            REPO_ROOT / "docker-compose.qa.yml",
+            REPO_ROOT / "mcp-server" / "docker-compose.qa.yml",
+            REPO_ROOT / "mcp-server" / "example" / "docker-compose.qa.yml",
+            *(REPO_ROOT / s / "docker-compose.qa.yml" for s in ALL_15_STACKS),
+        ]
+        for qa_path in qa_compose_paths:
+            compose = qa_path.read_text(encoding="utf-8")
+            rel = qa_path.relative_to(REPO_ROOT).as_posix()
+            self.assertNotIn("/var/run/docker.sock", compose, rel)
+            self.assertNotRegex(compose, r"(?m)^  pumba:\s*$", rel)
+
         for stack in ("fastapi", "node-backend", "php"):
-            compose = (REPO_ROOT / stack / "docker-compose.qa.yml").read_text(
-                encoding="utf-8"
-            )
-            match = re.search(
-                r"(?ms)^  pumba:\n(.*?)(?=^  [a-zA-Z0-9_-]+:|^volumes:|^networks:|\Z)",
-                compose,
-            )
-            self.assertIsNotNone(match, f"Falta servicio pumba en {stack}")
-            assert match is not None
-            block = match.group(1)
-            self.assertIn("cap_drop:", block, f"Falta cap_drop en pumba de {stack}")
-            self.assertIn("- ALL", block, f"Falta cap_drop ALL en pumba de {stack}")
-            self.assertIn(
-                "read_only: true", block, f"Falta read_only en pumba de {stack}"
-            )
-            self.assertIn(
-                "PUMBA_DURATION",
-                block,
-                f"Falta PUMBA_DURATION parametrizado en pumba de {stack}",
-            )
+            self._assert_chaos_overlay_hardened(stack)
+            self._assert_chaos_makefile_overlay(stack)
 
     def test_makefiles_remove_noop_alpine_true_and_harden_frontend_docker_runs(
         self,
@@ -351,6 +445,81 @@ class TestOla1bCleanupAndHardening(unittest.TestCase):
             REPO_ROOT / "mcp-server" / "tests" / "ola1-real-runtime.unit.ts"
         ).read_text(encoding="utf-8")
         self.assertNotIn("if (!fs.existsSync(distEntry)) return;", ola1_test)
+
+    def test_h09_audit_base_images_matrix_pins_four_added_images(self) -> None:
+        wf_path = REPO_ROOT / ".github" / "workflows" / "audit-base-images.yml"
+        doc = _load_yaml_dict(wf_path)
+        jobs = doc.get("jobs", {})
+        matrix_images = jobs["trivy-base-images"]["strategy"]["matrix"]["image"]
+        self.assertGreaterEqual(len(matrix_images), 17)
+        for img in H09_AUDIT_MATRIX_IMAGES:
+            self.assertIn(img, matrix_images)
+        for img in matrix_images:
+            self.assertRegex(str(img), SHA256_IMAGE_RE)
+
+    def test_h09_audit_base_images_permissions_read_only_except_codeql(self) -> None:
+        wf_path = REPO_ROOT / ".github" / "workflows" / "audit-base-images.yml"
+        doc = _load_yaml_dict(wf_path)
+        self.assertEqual(doc.get("permissions"), {"contents": "read"})
+        jobs = doc.get("jobs", {})
+        elevated = [
+            name
+            for name, cfg in jobs.items()
+            if isinstance(cfg, dict) and "permissions" in cfg
+        ]
+        self.assertEqual(elevated, ["codeql-security-analysis"])
+        self.assertEqual(
+            jobs["codeql-security-analysis"]["permissions"],
+            {"contents": "read", "security-events": "write", "actions": "read"},
+        )
+
+    def test_h09_core_workflows_enforce_docker_cap_drop_all(self) -> None:
+        expected_counts = (
+            ("audit-base-images.yml", 6),
+            ("ci-tiered-qa.yml", 3),
+            ("qa-11x-ci.yml", 1),
+        )
+        for wf_name, expected_runs in expected_counts:
+            wf_txt = (REPO_ROOT / ".github" / "workflows" / wf_name).read_text(
+                encoding="utf-8"
+            )
+            blocks = _collect_docker_run_blocks(wf_txt)
+            self.assertEqual(len(blocks), expected_runs, wf_name)
+            self.assertEqual(_find_unhardened_docker_runs(wf_txt), [], wf_name)
+
+        unhardened = "docker run --rm --restart=no alpine:3.21 true\n"
+        self.assertEqual(len(_find_unhardened_docker_runs(unhardened)), 1)
+        rc, errors, _, _ = lint_workflows.lint_workflows_workspace(REPO_ROOT)
+        self.assertEqual(rc, 0, f"lint_workflows fallo: {errors}")
+
+    def test_h09_scripts_and_makefile_docker_hardening(self) -> None:
+        sec_path = REPO_ROOT / "scripts" / "verificar-secretos.sh"
+        infra_path = REPO_ROOT / "scripts" / "auditar-infra.sh"
+        self.assertTrue(os.access(sec_path, os.X_OK))
+        self.assertTrue(os.access(infra_path, os.X_OK))
+
+        sec_txt = sec_path.read_text(encoding="utf-8")
+        expected_default = f'BASH_QA_IMAGE="${{QA_BASH_IMAGE:-{PINNED_BASH_QA_IMAGE}}}"'
+        self.assertIn(expected_default, sec_txt)
+        self.assertNotIn(":-sinfallas/base-bash-qa:latest}", sec_txt)
+        self.assertEqual(_find_unhardened_docker_runs(sec_txt), [])
+        sec_blocks = _collect_docker_run_blocks(sec_txt)
+        self.assertEqual(len(sec_blocks), 1)
+        self.assertIn("--cap-drop=ALL --read-only", sec_blocks[0])
+        self.assertIn("--tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m", sec_blocks[0])
+        self.assertIn('/repo:ro"', sec_blocks[0])
+
+        infra_txt = infra_path.read_text(encoding="utf-8")
+        trivy_line = next(
+            ln
+            for ln in infra_txt.splitlines()
+            if ln.startswith("TRIVY_DOCKER_FLAGS=(")
+        )
+        self.assertIn("--cap-drop=ALL", trivy_line)
+        self.assertIn("--security-opt=no-new-privileges:true", trivy_line)
+
+        mk_txt = (REPO_ROOT / "Makefile").read_text(encoding="utf-8")
+        self.assertIn(f"BASH_IMG ?= {PINNED_BASH_QA_IMAGE}", mk_txt)
 
 
 if __name__ == "__main__":

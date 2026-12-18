@@ -1807,6 +1807,50 @@ class TestStacksHydrationSmoke(unittest.TestCase):
         self.assertIn("relkind = '\\''v'\\''", php_mk)
         self.assertIn("security_invoker=true", php_mk)
 
+    def _validate_chaos_overlay_with_docker(self, stack: str, docker_bin: str) -> None:
+        qa_path = REPO_ROOT / stack / "docker-compose.qa.yml"
+        chaos_path = REPO_ROOT / stack / "docker-compose.chaos.yml.example"
+        proc = subprocess.run(
+            [
+                docker_bin,
+                "compose",
+                "-f",
+                str(qa_path),
+                "-f",
+                str(chaos_path),
+                "--profile",
+                "chaos",
+                "config",
+                "--format",
+                "json",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(
+            proc.returncode,
+            0,
+            f"{stack}: docker compose chaos overlay falló: {proc.stderr}",
+        )
+        parsed = json.loads(proc.stdout)
+        self.assertIn("pumba", parsed.get("services", {}), stack)
+
+    def test_chaos_overlays_compose_config_and_zero_qa_docker_sock(self) -> None:
+        """Certifica 0 docker.sock en compose QA y overlay chaos válido (M-02)."""
+        docker_bin = shutil.which("docker")
+        for stack in ("fastapi", "node-backend", "php"):
+            qa_text = (REPO_ROOT / stack / "docker-compose.qa.yml").read_text("utf-8")
+            self.assertNotIn("/var/run/docker.sock", qa_text, stack)
+            chaos_path = REPO_ROOT / stack / "docker-compose.chaos.yml.example"
+            data = _load_yaml_mapping(chaos_path.read_text("utf-8"))
+            services = data.get("services")
+            self.assertIsInstance(services, dict, stack)
+            assert isinstance(services, dict)
+            self.assertEqual(set(services.keys()), {"pumba"}, stack)
+            if docker_bin:
+                self._validate_chaos_overlay_with_docker(stack, docker_bin)
+
 
 if __name__ == "__main__":
     unittest.main()

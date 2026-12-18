@@ -249,6 +249,121 @@ EOF
   assert_output --partial "inválido o fuera de REPO_ROOT"
 }
 
+@test "actualizar-grafos-graphify.sh (QA-AI-TOKEN-ECON-01): --quiet, --json PASS/FAIL acotado (CSI+OSC+control chars) y log_path seguro" {
+  local work="${BATS_TEST_TMPDIR}/graph_econ_ws"
+  local bin_dir="${BATS_TEST_TMPDIR}/graph_econ_bin"
+  local docker_log="${BATS_TEST_TMPDIR}/graph_econ_docker.log"
+  mkdir -p "${work}/scripts" "${work}/fastapi"
+  cp "${GRAPHIFY_SCRIPT}" "${work}/scripts/actualizar-grafos-graphify.sh"
+  chmod +x "${work}/scripts/actualizar-grafos-graphify.sh"
+  printf '[project]\nname="api"\n' >"${work}/fastapi/pyproject.toml"
+  printf 'def ping():\n    return True\n' >"${work}/fastapi/app.py"
+  _populate_minimal_bin "${bin_dir}"
+  _setup_graphify_docker_stub "${bin_dir}" "${docker_log}"
+
+  # 1. --tail inválido -> exit 2
+  run env PATH="${bin_dir}" LC_ALL=C bash "${work}/scripts/actualizar-grafos-graphify.sh" --tail 0
+  assert_failure 2
+  assert_output --partial "--tail requiere un entero positivo"
+
+  # 2. --quiet PASS (1 línea) + NO_COLOR/TERM inyectados en Docker
+  run env PATH="${bin_dir}" LC_ALL=C bash "${work}/scripts/actualizar-grafos-graphify.sh" --quiet
+  assert_success
+  assert_output --partial "PASS graphify updated=2 skipped=0"
+  run grep -F -- "-e NO_COLOR=1" "${docker_log}"
+  assert_success
+  run grep -F -- "-e TERM=dumb" "${docker_log}"
+  assert_success
+
+  # 3. --json PASS (<= 2048 B, 0 ANSI, JSON válido) y target stack --quiet / --json
+  run env PATH="${bin_dir}" LC_ALL=C bash "${work}/scripts/actualizar-grafos-graphify.sh" --json --all
+  assert_success
+  python3 -c '
+import json, sys
+raw = sys.argv[1]
+assert "\x1b" not in raw
+assert len(raw.encode("utf-8")) <= 2048
+doc = json.loads(raw)
+assert doc["ok"] is True
+assert doc["updated_count"] == 2
+assert doc["updated"] == ["root", "fastapi"]
+' "${output}"
+
+  run env PATH="${bin_dir}" LC_ALL=C bash "${work}/scripts/actualizar-grafos-graphify.sh" --quiet fastapi
+  assert_success
+  assert_output --partial "PASS graphify updated=1 skipped=0"
+
+  run env PATH="${bin_dir}" LC_ALL=C bash "${work}/scripts/actualizar-grafos-graphify.sh" --json fastapi
+  assert_success
+  python3 -c 'import json, sys; d = json.loads(sys.argv[1]); assert d["ok"] is True and d["updated"] == ["fastapi"]' "${output}"
+
+  # 4. --json FAIL con salida ruidosa masiva (>12KB, CSI, OSC BEL/ST, bytes de control 0x07/0x08/0x0C)
+  cat >"${bin_dir}/docker" <<'EOF'
+#!/usr/bin/env bash
+if [ "${1:-}" = "pull" ]; then exit 0; fi
+if [ "${1:-}" = "image" ]; then exit 0; fi
+python3 -c '
+import sys
+for i in range(65):
+    sys.stderr.write(f"\x1b]8;;https://example.com/{i}\x07\x1b[31mERR-{i:02d}\x1b[0m\x1b]8;;\x07 \x08\x0c" + ("x" * 260) + "\n")
+'
+exit 7
+EOF
+  chmod +x "${bin_dir}/docker"
+
+  run env PATH="${bin_dir}" LC_ALL=C bash "${work}/scripts/actualizar-grafos-graphify.sh" --json --all --tail 40
+  assert_failure 7
+  python3 -c '
+import json, os, sys
+raw = sys.argv[1]
+assert "\x1b" not in raw
+assert len(raw.encode("utf-8")) <= 8192
+doc = json.loads(raw)
+assert doc["ok"] is False
+assert doc["exit_code"] == 7
+assert doc["truncated"] is True
+assert doc["remaining"] > 0
+assert doc["log_path"].endswith(".agents/.cache/logs/graphify-root.log")
+assert os.path.isfile(doc["log_path"])
+assert "ERR-64" in doc["tail"]
+' "${output}"
+
+  # 5. --quiet FAIL (sin --json)
+  run env PATH="${bin_dir}" LC_ALL=C bash "${work}/scripts/actualizar-grafos-graphify.sh" --quiet --all --tail 5
+  assert_failure 7
+  assert_output --partial "FAIL graphify stack=root (exit=7"
+  assert_output --partial "ERR-64"
+
+  # 6. Línea única gigante con emojis UTF-8 multibyte bajo LC_ALL=C -> recorte UTF-8 íntegro <= 8192 B
+  cat >"${bin_dir}/docker" <<'EOF'
+#!/usr/bin/env bash
+if [ "${1:-}" = "pull" ]; then exit 0; fi
+if [ "${1:-}" = "image" ]; then exit 0; fi
+python3 -c 'import sys; sys.stderr.write(("🔥🚀✅⚠️" * 800) + "FIN\n")'
+exit 9
+EOF
+  chmod +x "${bin_dir}/docker"
+
+  run env PATH="${bin_dir}" LC_ALL=C bash "${work}/scripts/actualizar-grafos-graphify.sh" --json --all --tail 5
+  assert_failure 9
+  python3 -c '
+import json, sys
+raw = sys.argv[1]
+b = raw.encode("utf-8", errors="strict")
+assert len(b) <= 8192
+doc = json.loads(raw)
+assert doc["ok"] is False and doc["exit_code"] == 9 and doc["truncated"] is True
+assert doc["tail"].endswith("FIN")
+' "${output}"
+
+  # 7. Symlink guard en .agents/.cache/logs (SEC-PATH-01)
+  rm -rf "${work}/.agents/.cache/logs"
+  ln -s /tmp "${work}/.agents/.cache/logs"
+  run env PATH="${bin_dir}" LC_ALL=C bash "${work}/scripts/actualizar-grafos-graphify.sh" --json --all --tail 5
+  assert_failure 9
+  python3 -c 'import json, sys; d = json.loads(sys.argv[1]); assert d["ok"] is False and "/.agents/.cache/logs/" not in d["log_path"]' "${output}"
+}
+
 @test "validate_calm_architecture.sh (CLI & Docker Rule Zero): --help, flags invalidos e invocacion --network none" {
   run env LC_ALL=C bash "${CALM_SCRIPT}" --help
   assert_success

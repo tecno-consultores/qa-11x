@@ -17,6 +17,7 @@ import {
   API_TEST_FEATURE,
   AUDITAR_INFRA_SH,
   BP_FASTAPI_TEST_PROD,
+  DOCKER_COMPOSE_CHAOS_EXAMPLE,
   DOCKER_COMPOSE_QA,
   LIGHTHOUSERC_JS,
   LOCUSTFILE_PY,
@@ -414,8 +415,8 @@ const MEDIUM_ACTION_SPECS = [
     layerId: 'L12_CHAOS_RED_OBSERVABILITY',
     layerNumber: 12,
     title: 'Instrumentar telemetría RED y perfiles de caos Pumba',
-    action: `Exponer métricas Prometheus /metrics y configurar inyección de fallos de red con Pumba en ${DOCKER_COMPOSE_QA}.`,
-    targetFiles: [DOCKER_COMPOSE_QA],
+    action: `Exponer métricas Prometheus /metrics y configurar inyección de fallos de red con Pumba en ${DOCKER_COMPOSE_CHAOS_EXAMPLE}.`,
+    targetFiles: [DOCKER_COMPOSE_CHAOS_EXAMPLE],
     cmd: MAKE_QA_CHAOS,
   },
   {

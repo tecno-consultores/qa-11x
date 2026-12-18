@@ -844,7 +844,7 @@ export function isTestFilePath(relPath: string): boolean {
 
 export function isAuditorSelfDefinition(relPath: string): boolean {
   const norm = relPath.replace(/\\/g, '/');
-  return /(^|\/)src\/tools\/(?:(?:security-auditor|certify-gate|test-pyramid-auditor)\.ts|(?:security-auditor|test-pyramid)\/[^/]+\.ts)$/.test(norm);
+  return /(^|\/)src\/tools\/(?:(?:security-auditor|certify-gate|test-pyramid-auditor)\.ts|(?:security-auditor|certify|test-pyramid)\/[^/]+\.ts)$/.test(norm);
 }
 
 export const HDR_CORP = 'cross-origin-resource-policy';

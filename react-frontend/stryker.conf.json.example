@@ -9,6 +9,9 @@
     "clear-text",
     "progress"
   ],
+  "htmlReporter": {
+    "fileName": "StrykerOutput/mutation.html"
+  },
   "testRunner": "vitest",
   "coverageAnalysis": "perTest",
   "incremental": false,
@@ -23,6 +26,7 @@
     ".angular",
     ".vite",
     ".stryker-tmp",
+    "StrykerOutput",
     "coverage",
     "playwright-report",
     "lhci-reports",

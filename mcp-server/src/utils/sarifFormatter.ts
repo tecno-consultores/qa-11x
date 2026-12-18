@@ -5,12 +5,13 @@ import { createHash } from 'node:crypto';
 import { redactPiiAndSecrets } from '../security/promptGuard.js';
 import { MCP_SERVER_VERSION } from '../services/github-fetcher.js';
 
-export type SarifSeverity = 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW' | 'INFO';
+export type SarifSeverity = 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW';
+export type SarifInputSeverity = SarifSeverity | 'INFO';
 export type SarifLevel = 'error' | 'warning' | 'note';
 
 export interface SarifFindingInput {
   readonly ruleId: string;
-  readonly severity: SarifSeverity;
+  readonly severity: SarifInputSeverity;
   readonly message: string;
   readonly file: string;
   readonly line?: number;
@@ -28,12 +29,13 @@ const SARIF_VERSION = '2.1.0';
 const DEFAULT_TOOL_NAME = '@sinfallas/mcp-qa-11x';
 const DEFAULT_INFO_URI = 'https://github.com/tecno-consultores/qa-11x';
 
+const FILE_URI_PREFIX = 'file://';
+
 const SEVERITY_TO_LEVEL: Readonly<Record<SarifSeverity, SarifLevel>> = {
   CRITICAL: 'error',
   HIGH: 'error',
   MEDIUM: 'warning',
   LOW: 'note',
-  INFO: 'note',
 };
 
 const SEVERITY_TO_SECURITY_SCORE: Readonly<Record<SarifSeverity, string>> = {
@@ -41,33 +43,43 @@ const SEVERITY_TO_SECURITY_SCORE: Readonly<Record<SarifSeverity, string>> = {
   HIGH: '7.5',
   MEDIUM: '5.0',
   LOW: '2.0',
-  INFO: '0.0',
 };
 
 const SEVERITY_RANK: Readonly<Record<SarifSeverity, number>> = {
-  INFO: 0,
   LOW: 1,
   MEDIUM: 2,
   HIGH: 3,
   CRITICAL: 4,
 };
 
-export function severityToSarifLevel(severity: SarifSeverity): SarifLevel {
-  return SEVERITY_TO_LEVEL[severity];
+export function normalizeSarifSeverity(severity: SarifInputSeverity): SarifSeverity {
+  if (severity === 'CRITICAL' || severity === 'HIGH' || severity === 'MEDIUM') {
+    return severity;
+  }
+  return 'LOW';
+}
+
+export function severityToSarifLevel(severity: SarifInputSeverity): SarifLevel {
+  return SEVERITY_TO_LEVEL[normalizeSarifSeverity(severity)];
 }
 
 export function normalizeArtifactUri(rawFile: string): string {
   let cleaned = rawFile.replace(/\\/g, '/').trim();
-  while (cleaned.startsWith('./')) {
-    cleaned = cleaned.slice(2);
+  if (cleaned.startsWith(FILE_URI_PREFIX)) {
+    cleaned = cleaned.slice(FILE_URI_PREFIX.length);
   }
-  if (cleaned.length === 0) {
-    return '.';
+  const segments: string[] = [];
+  for (const segment of cleaned.split('/')) {
+    if (segment === '' || segment === '.') {
+      continue;
+    }
+    if (segment === '..') {
+      segments.pop();
+      continue;
+    }
+    segments.push(encodeURIComponent(segment));
   }
-  return cleaned
-    .split('/')
-    .map((segment) => encodeURIComponent(segment))
-    .join('/');
+  return segments.length === 0 ? '.' : segments.join('/');
 }
 
 interface MutableSarifRule {
@@ -81,20 +93,21 @@ function buildSarifRules(
 ): Record<string, unknown>[] {
   const seen = new Map<string, MutableSarifRule>();
   for (const item of findings) {
-    const level = severityToSarifLevel(item.severity);
+    const severity = normalizeSarifSeverity(item.severity);
+    const level = SEVERITY_TO_LEVEL[severity];
     const existing = seen.get(item.ruleId);
     if (existing) {
       if (!existing.hasExplicitRemediation && item.remediation) {
         existing.rule.help = { text: redactPiiAndSecrets(item.remediation) };
         existing.hasExplicitRemediation = true;
       }
-      if (SEVERITY_RANK[item.severity] > SEVERITY_RANK[existing.highestSeverity]) {
+      if (SEVERITY_RANK[severity] > SEVERITY_RANK[existing.highestSeverity]) {
         existing.rule.defaultConfiguration = { level };
         existing.rule.properties = {
-          severity: item.severity,
-          'security-severity': SEVERITY_TO_SECURITY_SCORE[item.severity],
+          severity,
+          'security-severity': SEVERITY_TO_SECURITY_SCORE[severity],
         };
-        existing.highestSeverity = item.severity;
+        existing.highestSeverity = severity;
       }
       continue;
     }
@@ -103,15 +116,15 @@ function buildSarifRules(
       : redactPiiAndSecrets(item.message);
     seen.set(item.ruleId, {
       hasExplicitRemediation: Boolean(item.remediation),
-      highestSeverity: item.severity,
+      highestSeverity: severity,
       rule: {
         id: item.ruleId,
         shortDescription: { text: item.ruleId },
         help: { text: helpText },
         defaultConfiguration: { level },
         properties: {
-          severity: item.severity,
-          'security-severity': SEVERITY_TO_SECURITY_SCORE[item.severity],
+          severity,
+          'security-severity': SEVERITY_TO_SECURITY_SCORE[severity],
         },
       },
     });
@@ -130,6 +143,7 @@ export function computeSarifPrimaryLocationLineHash(
 }
 
 function buildSarifResultEntry(item: SarifFindingInput): Record<string, unknown> {
+  const severity = normalizeSarifSeverity(item.severity);
   const safeLine =
     typeof item.line === 'number' && Number.isFinite(item.line) && item.line >= 1
       ? Math.trunc(item.line)
@@ -137,7 +151,7 @@ function buildSarifResultEntry(item: SarifFindingInput): Record<string, unknown>
   const normalizedUri = normalizeArtifactUri(item.file);
   return {
     ruleId: item.ruleId,
-    level: severityToSarifLevel(item.severity),
+    level: SEVERITY_TO_LEVEL[severity],
     message: { text: redactPiiAndSecrets(item.message) },
     locations: [
       {
@@ -155,8 +169,8 @@ function buildSarifResultEntry(item: SarifFindingInput): Record<string, unknown>
       ),
     },
     properties: {
-      severity: item.severity,
-      'security-severity': SEVERITY_TO_SECURITY_SCORE[item.severity],
+      severity,
+      'security-severity': SEVERITY_TO_SECURITY_SCORE[severity],
       ...(item.remediation ? { remediation: redactPiiAndSecrets(item.remediation) } : {}),
     },
   };

@@ -14,6 +14,8 @@ import { GitHubFetcher, MCP_SERVER_VERSION } from '../src/services/github-fetche
 import {
   buildSarifLog,
   computeSarifPrimaryLocationLineHash,
+  normalizeArtifactUri,
+  normalizeSarifSeverity,
   severityToSarifLevel,
 } from '../src/utils/sarifFormatter.js';
 
@@ -243,6 +245,66 @@ describe('SARIF Formatter, Certify & Audit CLI Subcommands (QA-11X)', () => {
       expect(serialized).not.toContain('"rendered"');
       expect(serialized).not.toContain('dummy9876543210fedcba9876543210');
       expect(serialized).toContain('[REDACTED_SECRET]');
+    });
+
+    it('C-03: never emits INFO (maps INFO->LOW) and keeps clean relative POSIX URIs without corrupting slashes', () => {
+      expect(normalizeSarifSeverity('CRITICAL')).toBe('CRITICAL');
+      expect(normalizeSarifSeverity('HIGH')).toBe('HIGH');
+      expect(normalizeSarifSeverity('MEDIUM')).toBe('MEDIUM');
+      expect(normalizeSarifSeverity('LOW')).toBe('LOW');
+      expect(normalizeSarifSeverity('INFO')).toBe('LOW');
+
+      expect(normalizeArtifactUri('src/auth/vault.ts')).toBe('src/auth/vault.ts');
+      expect(normalizeArtifactUri('file:///src//auth/./vault.ts')).toBe('src/auth/vault.ts');
+      expect(normalizeArtifactUri('src/nested/../auth/vault.ts')).toBe('src/auth/vault.ts');
+      expect(normalizeArtifactUri('../../etc/passwd')).toBe('etc/passwd');
+      expect(normalizeArtifactUri('dir with space/a#1.ts')).toBe('dir%20with%20space/a%231.ts');
+      expect(normalizeArtifactUri('.')).toBe('.');
+
+      const sarif = buildSarifLog([
+        {
+          ruleId: 'INFO-01',
+          severity: 'INFO',
+          message: 'Informational signal',
+          file: 'file:///src//docs/readme.md',
+          line: 1,
+        },
+        {
+          ruleId: 'UPGRADE-01',
+          severity: 'INFO',
+          message: 'Low initially',
+          file: 'src/api/handler.ts',
+          line: 2,
+        },
+        {
+          ruleId: 'UPGRADE-01',
+          severity: 'CRITICAL',
+          message: 'Upgraded to CRITICAL',
+          file: 'src/api/handler.ts',
+          line: 3,
+        },
+      ]);
+      const serialized = JSON.stringify(sarif);
+      expect(serialized).not.toContain('"severity":"INFO"');
+      expect(serialized).not.toContain('%2F');
+
+      const run = (sarif.runs as Array<{
+        tool: { driver: { rules: Array<{ id: string; defaultConfiguration: { level: string }; properties: Record<string, string> }> } };
+        results: Array<{
+          ruleId: string;
+          level: string;
+          locations: Array<{ physicalLocation: { artifactLocation: { uri: string } } }>;
+          properties: Record<string, string>;
+        }>;
+      }>)[0];
+      expect(run?.tool.driver.rules[0]?.defaultConfiguration.level).toBe('note');
+      expect(run?.tool.driver.rules[0]?.properties.severity).toBe('LOW');
+      expect(run?.tool.driver.rules[0]?.properties['security-severity']).toBe('2.0');
+      expect(run?.results[0]?.level).toBe('note');
+      expect(run?.results[0]?.properties.severity).toBe('LOW');
+      expect(run?.results[0]?.locations[0]?.physicalLocation.artifactLocation.uri).toBe('src/docs/readme.md');
+      expect(run?.tool.driver.rules[1]?.properties.severity).toBe('CRITICAL');
+      expect(run?.tool.driver.rules[1]?.defaultConfiguration.level).toBe('error');
     });
   });
 

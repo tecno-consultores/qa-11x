@@ -22,6 +22,8 @@ export const MAKE_QA_DAST = 'make qa-dast';
 export const MAKE_QA_CHAOS = 'make qa-chaos';
 
 export const DOCKER_COMPOSE_QA = 'docker-compose.qa.yml';
+export const DOCKER_COMPOSE_CHAOS = 'docker-compose.chaos.yml';
+export const DOCKER_COMPOSE_CHAOS_EXAMPLE = 'docker-compose.chaos.yml.example';
 export const PYPROJECT_TOML = 'pyproject.toml';
 export const PACKAGE_JSON = 'package.json';
 export const MAKEFILE_NAME = 'Makefile';
@@ -42,6 +44,7 @@ export const BP_VUE3_VITEST = 'vue3/vitest.config.ts.example';
 export const BP_REACT_VITEST = 'react-frontend/vitest.config.ts.example';
 export const BP_VUE3_STRYKER = 'vue3/stryker.conf.json.example';
 export const BP_FASTAPI_DOCKER_COMPOSE = 'fastapi/docker-compose.qa.yml';
+export const BP_FASTAPI_DOCKER_COMPOSE_CHAOS = 'fastapi/docker-compose.chaos.yml.example';
 export const BP_FASTAPI_TEST_PROD = 'fastapi/test/api_test.feature';
 
 export const STATUS_COVERED: PyramidLayerStatus = 'COVERED';

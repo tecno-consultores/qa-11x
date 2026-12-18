@@ -25,6 +25,11 @@ describe('output-parsers', () => {
       const plain = 'Cadena limpia sin colores';
       expect(stripAnsi(plain)).toBe(plain);
     });
+
+    it('elimina secuencias OSC (BEL y ST) además de CSI', () => {
+      const osc = '\x1B]8;;https://example.com\x07BuildKit Link\x1B]8;;\x07 \x1B]0;title\x1B\\\x1B[31mFAIL\x1B[0m';
+      expect(stripAnsi(osc)).toBe('BuildKit Link FAIL');
+    });
   });
 
   describe('parseTailLog', () => {

@@ -48,7 +48,7 @@ Because blind Chaos Engineering is useless. When we inject latency or packet los
 *   **Note for scripts (Bash/Python):** For ephemeral tasks that do not start an HTTP server, we do not use middlewares. Instead, we push metrics (e.g., via `curl`) to a **Pushgateway**, allowing Prometheus to scrape them after the script finishes.
 
 ### Why does Pumba (Chaos) need access to the Docker socket (`/var/run/docker.sock`) if our policy forbids it?
-Because **Chaos Engineering** simulates catastrophic infrastructure failures. Pumba needs to talk to the Docker daemon to intercept network traffic of other containers or terminate them abruptly. This is a **documented security exception**, hidden behind the `--profile chaos` flag in Compose. It must never be enabled on a production server.
+Because **Chaos Engineering** simulates catastrophic infrastructure failures (`pumba netem` spawns `tc`/`iproute2` sidecars directly via the Docker Engine API). To keep every default `docker-compose.qa.yml` free of `/var/run/docker.sock`, Pumba is isolated in the opt-in `docker-compose.chaos.yml.example` overlay behind `--profile chaos` (`make qa-chaos`) for isolated lab use only. It must never be enabled on a production server.
 
 ### Are Angular, Next.js (App Router/RSC), SvelteKit, Django/DRF, and Laravel/Symfony supported without new Docker images?
 Yes — Milestone 37 (*Zero-New-Image Multi-Framework Quick Wins*) implements full detection, static security/hydration auditing, and orphan UI/API/ORM gates reusing existing hardened `sinfallas/*` base images:
