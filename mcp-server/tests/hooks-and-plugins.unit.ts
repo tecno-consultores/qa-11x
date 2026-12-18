@@ -157,7 +157,9 @@ describe('SubagentStart hook & native extension manifests (Wave 2)', () => {
     expect(geminiContext).toContain(CONNECTOR_START_MARKER);
     expect(geminiContext).toContain(CONNECTOR_END_MARKER);
     expect(geminiContext).toContain('inspect_project_config');
-    expect(geminiContext.trim()).toBe(`# SPDX-License-Identifier: MIT\n${buildGlobalConnectorBlock('auto').trim()}`);
+    expect(geminiContext.trim()).toBe(
+      `# SPDX-License-Identifier: MIT\n> 🌐 **Language:** **English (Canonical)** · [🇪🇸 Leer en Español](GEMINI_EXTENSION.es.md)\n${buildGlobalConnectorBlock('auto').trim()}`
+    );
   });
 
   it('covers in-process matcher, fail-open, timeout, error stream, and EPIPE paths on qa-11x-subagent-guard.cjs', async () => {
