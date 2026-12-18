@@ -1,4 +1,4 @@
-> 🌐 **Idioma:** [🇺🇸 English (Canonical)](README.md) · **Español (Espejo 1:1)**
+> 🌐 **Idioma:** [🇺🇸 English (Canonical)](README.md) · **Español (Espejo 1:1)** · 📚 **[Documentación Completa (`docs-11x`)](https://docs-11x.tecnoconsultores.net/es/qa-11x/repos/qa-11x/)**
 
 <p align="center">
   <img src="assets/qa-logo.jpeg" alt="Logo de qa-11x" width="320" />
