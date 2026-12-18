@@ -8,6 +8,11 @@ All notable changes to the `@sinfallas/mcp-qa-11x` npm package and MCP server ar
 
 ## [Unreleased]
 
+## [3.23.2] - 2026-12-18
+
+### Fixed & Hardened
+- **Wave 5.5 Core & SARIF/Cosign Hardening (`src/tools/certify/*`, `src/security/sarifBaseline.ts`, `src/utils/{sarifFormatter,sarifIngester,dockerExec}.ts`, `src/cli/fleetLockCheck.ts`, `src/parsers/output-parsers.ts`):** Preserved OpenGrep `CRITICAL` and non-baselinable secret rules (`SEC-03`/`04`/`06`/`10`) with `R6` precedence, hardened `fleet.lock.json` verification, modularized `certify-gate.ts` across `9` focused modules with Stryker L08 mutation (`MSI >= 80%`), fixed Pure Thin-Repo & Python↔TS `boundaries.json` parity, exported `QUIET_DOCKER_ENV` across `run_ephemeral_qa` / `dockerExec`, and upgraded `stripAnsi()` to strip CSI + OSC sequences (`20/20` canonical MCP tools untouched).
+
 ## [3.23.1] - 2026-12-17
 
 ### Fixed

@@ -8,6 +8,11 @@ Todos los cambios notables en el paquete npm y servidor MCP `@sinfallas/mcp-qa-1
 
 ## [Unreleased]
 
+## [3.23.2] - 2026-12-18
+
+### Corregido y Endurecido
+- **Endurecimiento Core Ola 5.5, SARIF/Cosign y `QUIET_DOCKER_ENV` (`src/tools/certify/*`, `src/security/sarifBaseline.ts`, `src/utils/{sarifFormatter,sarifIngester,dockerExec}.ts`, `src/cli/fleetLockCheck.ts`, `src/parsers/output-parsers.ts`):** Preservadas reglas `CRITICAL` de OpenGrep y secretos no congelables (`SEC-03`/`04`/`06`/`10`) con precedencia `R6`, endurecida la verificación de `fleet.lock.json`, modularizado `certify-gate.ts` en `9` módulos con mutación Stryker L08 (`MSI >= 80%`), corregida paridad Thin-Repo puro y `boundaries.json` Python↔TS, exportado `QUIET_DOCKER_ENV` en `run_ephemeral_qa` / `dockerExec` y ampliado `stripAnsi()` a secuencias CSI + OSC (`20/20` tools MCP canónicas intactas).
+
 ## [3.23.1] - 2026-12-17
 
 ### Corregido

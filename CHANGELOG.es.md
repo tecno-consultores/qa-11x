@@ -8,7 +8,11 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 
 ## [Unreleased]
 
-### Añadido
+## [3.23.2] - 2026-12-18
+
+### Añadido y Corregido
+* **Endurecimiento Core Ola 5.5, Mutación L08, Modularización `certify-gate` y Thin-Repo Puro (`e187f04`, `d1ce2f1`):**
+  * Preservadas reglas `CRITICAL` de OpenGrep y secretos no congelables (`SEC-03`/`04`/`06`/`10`) con precedencia `R6` en `sarifFormatter.ts`, `sarifIngester.ts`, `sarifBaseline.ts` y `_sarif_sanitizer.py`; habilitado `cosign_sidecar.py --yes`; corregidos detectores Thin-Repo puro y paridad fail-closed Python↔TS de `boundaries.json`; aislado `pumba` en `docker-compose.chaos.yml.example`; activada mutación Stryker L08 (`MSI >= 80%`) y modularizado `certify-gate.ts` en `9` módulos (`src/tools/certify/*`); añadido `GEMINI_EXTENSION.es.md` (`321` artefactos SHA-256, `20/20` tools MCP intactas).
 * **Ejecución Silenciosa Docker/BuildKit y Orquestador Pass-Quiet (`QA-AI-TOKEN-ECON-01`, `mcp-server/src/utils/dockerExec.ts`, `mcp-server/src/tools/ephemeral-runner.ts`, `mcp-server/src/parsers/output-parsers.ts`, `scripts/actualizar-grafos-graphify.sh`, `.agents/skills/qa-11x-architect/references/18-ai-token-economy.md`):**
   * Exportada `QUIET_DOCKER_ENV` (`NO_COLOR=1`, `TERM=dumb`, `BUILDKIT_PROGRESS=plain`, `COMPOSE_ANSI=never`) e inyectada en `buildHardenedDockerRunArgs()` y `runEphemeralQa()` (`make` + fallback Docker), y ampliado `stripAnsi()` para limpiar secuencias ANSI CSI y OSC (`BEL`/`ST`).
   * Añadidos los modos `-q/--quiet`, `--json` y `--tail N` (Pass-Quiet / Fail-Verbose) a `scripts/actualizar-grafos-graphify.sh` con persistencia segura en `.agents/.cache/logs/` (`chmod 0700`, anti-symlink `SEC-PATH-01`), saneamiento CSI+OSC+bytes de control, recorte exacto en bytes UTF-8 tras escapar (`<= 2048 B` PASS, `<= 8192 B` FAIL) y documentación en `references/18-ai-token-economy.md` (`Sección 7`).
