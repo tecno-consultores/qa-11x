@@ -181,6 +181,16 @@ class TestPublicarMcp(unittest.TestCase):
         self.assertIn("-e NPM_TOKEN", content)
         self.assertNotIn('-e NPM_TOKEN="${NPM_TOKEN}"', content)
         self.assertIn('--registry="${NPM_REGISTRY}"', content)
+        # [SEG-05] Require https:// and --cap-drop=ALL on every docker run call
+        self.assertIn('if [[ "${NPM_REGISTRY}" != https://* ]]; then', content)
+        docker_runs = [
+            line
+            for line in content.splitlines()
+            if "docker run " in line and not line.strip().startswith("#")
+        ]
+        self.assertGreater(len(docker_runs), 0)
+        for line in docker_runs:
+            self.assertIn("--cap-drop=ALL", line)
 
     def test_prepack_fails_when_dist_stays_missing_or_stale(self) -> None:
         """Bloquea empaquetado si ignore-scripts=true y dist/index.js falta/obsoleto."""

@@ -161,7 +161,45 @@ try {
     `WCAG 2.1 AA violations on Table view: ${JSON.stringify(tableAxe.violations, null, 2)}`
   );
 
-  process.stdout.write('✅ [Playwright + Axe WCAG 2.1 AA] impactExplorerRenderer.ts verified at 1280x720 (0 violations, viewBox fit, keyboard Enter/Space, zoom clamping [0.35, 2.5])\n');
+  // 6. QA-05: 3-viewport sweep (375x667, 768x1024, 1440x900), dual colorScheme, CLS === 0 & in-flow footer check
+  for (const colorScheme of ['dark', 'light']) {
+    for (const viewport of [
+      { width: 375, height: 667 },
+      { width: 768, height: 1024 },
+      { width: 1440, height: 900 },
+    ]) {
+      const vpContext = await browser.newContext({ viewport, colorScheme });
+      const vpPage = await vpContext.newPage();
+      await vpPage.addInitScript(() => {
+        window.__qa11xCls = 0;
+        new PerformanceObserver((list) => {
+          for (const entry of list.getEntries()) {
+            if (!entry.hadRecentInput) window.__qa11xCls += entry.value;
+          }
+        }).observe({ type: 'layout-shift', buffered: true });
+      });
+      await vpPage.setContent(html, { waitUntil: 'load' });
+      const vpMetrics = await vpPage.evaluate(() => {
+        const footer = document.querySelector('footer');
+        const footerPos = footer ? getComputedStyle(footer).position : 'none';
+        return {
+          cls: window.__qa11xCls ?? 0,
+          footerPos,
+          hasHorizontalOverflow: document.documentElement.scrollWidth > window.innerWidth,
+        };
+      });
+      assert.equal(vpMetrics.cls, 0, `CLS must be 0 at ${viewport.width}x${viewport.height} (${colorScheme}), got ${vpMetrics.cls}`);
+      assert.notEqual(vpMetrics.footerPos, 'fixed', `Footer must not use position: fixed (${colorScheme})`);
+      assert.equal(
+        vpMetrics.hasHorizontalOverflow,
+        false,
+        `Horizontal overflow detected at ${viewport.width}x${viewport.height} (${colorScheme})`
+      );
+      await vpContext.close();
+    }
+  }
+
+  process.stdout.write('✅ [Playwright + Axe WCAG 2.1 AA] impactExplorerRenderer.ts verified across 1280x720 + 3 viewports x 2 colorSchemes (0 violations, CLS=0, in-flow footer, viewBox fit, keyboard Enter/Space, zoom clamping [0.35, 2.5])\n');
 } finally {
   await browser.close();
 }

@@ -34,7 +34,6 @@ jobs:
 
   nightly-live-llm-matrix:
     name: Nightly Live DeepEval & Promptfoo Matrix
-    if: github.event_name != 'pull_request'
     needs:
       - offline-ai-and-skills-contracts
     runs-on: ubuntu-latest

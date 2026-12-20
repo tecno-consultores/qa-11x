@@ -21,7 +21,7 @@ _populate_minimal_bin() {
   local bin_dir="$1"
   mkdir -p "${bin_dir}"
   local tool resolved
-  for tool in bash sh dirname basename cd pwd find grep awk sort xargs git touch mkdir rm cp mv cat mktemp chmod chown tr head tail sed python3 env id; do
+  for tool in bash sh dirname basename cd pwd find grep awk sort xargs git touch mkdir rm cp mv cat mktemp chmod chown tr head tail sed python3 jq env id; do
     resolved="$(command -v "${tool}" || true)"
     if [ -n "${resolved}" ]; then
       ln -sf "${resolved}" "${bin_dir}/${tool}"

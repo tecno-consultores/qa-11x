@@ -69,7 +69,13 @@ detect_effective_qa_tier() {
   fi
   if [ -f "${REPO_ROOT}/.qa-11x.json" ]; then
     local parsed_tier=""
-    parsed_tier="$(sed -nE 's/.*"tier"[[:space:]]*:[[:space:]]*"(starter|standard|enterprise)".*/\1/p' "${REPO_ROOT}/.qa-11x.json" | head -n 1 || true)"
+    if command -v jq >/dev/null 2>&1; then
+      parsed_tier="$(jq -r 'if type=="object" and (.tier=="starter" or .tier=="standard" or .tier=="enterprise") then .tier else "" end' "${REPO_ROOT}/.qa-11x.json" 2>/dev/null || true)"
+    elif { [ -f /.dockerenv ] || [ "${QA_IN_CONTAINER:-0}" = "1" ]; } && command -v python3 >/dev/null 2>&1; then
+      parsed_tier="$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1],encoding="utf-8")); t=d.get("tier") if isinstance(d,dict) else None; print(t if t in {"starter","standard","enterprise"} else "")' "${REPO_ROOT}/.qa-11x.json" 2>/dev/null || true)"
+    else
+      parsed_tier="$(docker run --rm --network none --cap-drop=ALL --security-opt=no-new-privileges:true -u "$(id -u):$(id -g)" -e HOME=/tmp -v "${REPO_ROOT}/.qa-11x.json:/cfg.json:ro" "${PY_DOCKER_IMAGE}" python3 -c 'import json; d=json.load(open("/cfg.json",encoding="utf-8")); t=d.get("tier") if isinstance(d,dict) else None; print(t if t in {"starter","standard","enterprise"} else "")' 2>/dev/null || true)"
+    fi
     if [ -n "${parsed_tier}" ]; then
       printf '%s' "${parsed_tier}"
       return 0
@@ -93,9 +99,15 @@ ensure_py_session() {
     mkdir -p "${REPO_ROOT}/.agents/.cache" 2>/dev/null || true
   fi
   if [ -d "${REPO_ROOT}/.agents" ] && [ -w "${REPO_ROOT}/.agents" ]; then
+    # Keep .agents rw for atomic ACTIVE_TASK.md os.replace + .cache, while pinning governance assets :ro ([ARQ-07a])
     session_mounts+=(-v "${REPO_ROOT}/.agents:/app/.agents:rw")
-    if [ -d "${REPO_ROOT}/.agents/scripts" ]; then
-      session_mounts+=(-v "${REPO_ROOT}/.agents/scripts:/app/.agents/scripts:ro")
+    for ro_dir in scripts rules skills schemas; do
+      if [ -d "${REPO_ROOT}/.agents/${ro_dir}" ]; then
+        session_mounts+=(-v "${REPO_ROOT}/.agents/${ro_dir}:/app/.agents/${ro_dir}:ro")
+      fi
+    done
+    if [ -f "${REPO_ROOT}/.agents/boundaries.json" ]; then
+      session_mounts+=(-v "${REPO_ROOT}/.agents/boundaries.json:/app/.agents/boundaries.json:ro")
     fi
   fi
   local cid

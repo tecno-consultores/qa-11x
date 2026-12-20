@@ -68,6 +68,31 @@ setup() {
   run bash "${BUNDLER}" --repo-root "${empty_repo}" --out "${BATS_TEST_TMPDIR}/out4"
   assert_failure 1
   assert_output --partial "no se pudo leer 'version'"
+
+  # SEG-06: reject /, ., $HOME, symlink, and non-SemVer version
+  run bash "${BUNDLER}" --repo-root "${empty_repo}" --out "/"
+  assert_failure 1
+  assert_output --partial "SEC-PATH-01"
+
+  run bash "${BUNDLER}" --repo-root "${empty_repo}" --out "."
+  assert_failure 1
+  assert_output --partial "SEC-PATH-01"
+
+  run bash "${BUNDLER}" --repo-root "${empty_repo}" --out "${HOME}"
+  assert_failure 1
+  assert_output --partial "SEC-PATH-01"
+
+  local sym_target="${BATS_TEST_TMPDIR}/sym_real"
+  mkdir -p "${sym_target}"
+  ln -s "${sym_target}" "${BATS_TEST_TMPDIR}/sym_out"
+  run bash "${BUNDLER}" --repo-root "${empty_repo}" --out "${BATS_TEST_TMPDIR}/sym_out"
+  assert_failure 1
+  assert_output --partial "SEC-PATH-01"
+
+  printf '{"name":"qa-11x","version":"1.0.0;rm -rf /"}\n' >"${empty_repo}/.antigravity-plugin/plugin.json"
+  run bash "${BUNDLER}" --repo-root "${empty_repo}" --out "${BATS_TEST_TMPDIR}/out_bad_ver"
+  assert_failure 1
+  assert_output --partial "SemVer"
 }
 
 @test "REQ-001: ensambla bundle Antigravity completo con skills, mcp_config, logo y rules/AGENTS.md" {

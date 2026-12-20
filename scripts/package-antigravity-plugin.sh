@@ -82,11 +82,48 @@ validate_inputs() {
     return 1
   }
   case "${OUT_DIR}" in
-    *".."*)
+    *".."* | "." | "./" | "/")
       echo "ERROR: [SEC-PATH-01] ruta --out inválida: ${OUT_DIR}" >&2
       return 1
       ;;
   esac
+  if [ -L "${OUT_DIR}" ]; then
+    echo "ERROR: [SEC-PATH-01] --out no puede ser un enlace simbólico: ${OUT_DIR}" >&2
+    return 1
+  fi
+  local real_out=""
+  local out_parent=""
+  out_parent="$(dirname "${OUT_DIR}")"
+  if [ -d "${out_parent}" ]; then
+    local parent_real=""
+    parent_real="$(cd "${out_parent}" && pwd)"
+    [ "${parent_real}" = "/" ] && parent_real=""
+    real_out="${parent_real}/$(basename "${OUT_DIR}")"
+  else
+    real_out="${OUT_DIR}"
+  fi
+  local real_home=""
+  if [ -n "${HOME:-}" ] && [ -d "${HOME}" ]; then
+    real_home="$(cd "${HOME}" && pwd)"
+  fi
+  case "${real_out}" in
+    "/" | "/etc" | "/etc/"* | "/usr" | "/usr/"* | "/var" | "/var/"* | "/bin" | "/bin/"* | "/sbin" | "/sbin/"* | "/lib" | "/lib/"* | "/lib64" | "/lib64/"* | "/boot" | "/boot/"* | "/root" | "/root/"* | "/proc" | "/proc/"* | "/sys" | "/sys/"* | "/dev" | "/dev/"*)
+      echo "ERROR: [SEC-PATH-01] ruta --out en prefijo de sistema prohibido: ${real_out}" >&2
+      return 1
+      ;;
+  esac
+  if [ -n "${real_home}" ] && [ "${real_out}" = "${real_home}" ]; then
+    echo "ERROR: [SEC-PATH-01] --out no puede apuntar directamente a HOME: ${real_out}" >&2
+    return 1
+  fi
+  if [ "${real_out}" = "$(pwd)" ]; then
+    echo "ERROR: [SEC-PATH-01] --out no puede ser el directorio actual: ${real_out}" >&2
+    return 1
+  fi
+  if [ -e "${OUT_DIR}" ] && [ ! -d "${OUT_DIR}" ]; then
+    echo "ERROR: [SEC-PATH-01] --out existe y no es un directorio: ${OUT_DIR}" >&2
+    return 1
+  fi
 }
 
 write_bundle() {
@@ -97,6 +134,10 @@ write_bundle() {
     echo "ERROR: no se pudo leer 'version' en ${manifest}" >&2
     return 1
   }
+  if ! [[ "${version}" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$ ]]; then
+    echo "ERROR: [CWE-78] versión SemVer inválida en ${manifest}: ${version}" >&2
+    return 1
+  fi
 
   rm -rf "${OUT_DIR}"
   mkdir -p "${OUT_DIR}/assets" "${OUT_DIR}/rules" "${OUT_DIR}/skills"

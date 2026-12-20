@@ -60,6 +60,7 @@ TRIVY_CACHE_HOST_DIR="${QA11X_TRIVY_CACHE_DIR:-${XDG_CACHE_HOME:-${HOME:-/tmp}/.
 if ! mkdir -p "${TRIVY_CACHE_HOST_DIR}" 2>/dev/null || [ ! -w "${TRIVY_CACHE_HOST_DIR}" ]; then
   TRIVY_CACHE_HOST_DIR="${TMPDIR:-/tmp}/.qa11x_trivy_cache_$(id -u 2>/dev/null || echo 0)"
   mkdir -p "${TRIVY_CACHE_HOST_DIR}"
+  chmod 0700 "${TRIVY_CACHE_HOST_DIR}" 2>/dev/null || true
 fi
 TRIVY_SKIP_DIRS="node_modules,.git,dist,target,graphify-out,vendor,.venv"
 TRIVY_CONFIG_ARGS=(--skip-dirs "${TRIVY_SKIP_DIRS}")
@@ -68,6 +69,7 @@ if [ -f "${REPO_ROOT}/.trivy.yaml" ]; then
 fi
 
 docker run --rm --restart=no \
+  --cap-drop=ALL \
   --security-opt=no-new-privileges:true \
   -u "$(id -u):$(id -g)" \
   -e HOME=/tmp \
@@ -91,6 +93,7 @@ if [ -f "${ABS_OUTPUT}" ]; then
     DOCKER_ENV_ARGS+=(-e QA11X_ATTESTATION_KEY)
   fi
   docker run --rm --network none --restart=no \
+    --cap-drop=ALL \
     --security-opt=no-new-privileges:true \
     -u "$(id -u):$(id -g)" \
     -e HOME=/tmp \

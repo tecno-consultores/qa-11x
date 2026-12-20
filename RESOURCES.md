@@ -97,7 +97,7 @@ Verified corporate index of entrypoints, modular skills, active rules, stack blu
 * [sinfallas/base-flutter](https://hub.docker.com/r/sinfallas/base-flutter) (`3.50`, `stable`, `latest` — Flutter SDK, `dart format`, `dart analyze`, `lcov`, `mutation_test`, Appium 3 bridge).
 * [sinfallas/base-rust](https://hub.docker.com/r/sinfallas/base-rust) (`stable`, `latest` — `rustc`, `clippy`, `rustfmt`, `cargo-llvm-cov`, `cargo-deny`, `cargo-mutants`, `cargo-cyclonedx`).
 * [sinfallas/karatelabs](https://hub.docker.com/r/sinfallas/karatelabs) (`2.1.4` — OpenJDK + Maven + Karate JUnit5).
-* [sinfallas/base-bash-qa](https://hub.docker.com/r/sinfallas/base-bash-qa) (`latest`), [sinfallas/remote-graphify](https://hub.docker.com/r/sinfallas/remote-graphify) (`latest`), [grafana/k6](https://hub.docker.com/r/grafana/k6) (`2.4.0`), `postgres:17-alpine`, `eqalpha/keydb@sha256:6537505c42355ca1f571276bddf83f5b750f760f07b2a185a676481791e388ac` (`v6.3.4` multi-arch), `aquasec/trivy:0.76.2`, `zaproxy/zap-stable:2.15.0`, `gaiaadm/pumba:0.10.1`, `prom/prometheus:v2.55.1`.
+* [sinfallas/base-bash-qa](https://hub.docker.com/r/sinfallas/base-bash-qa) (`latest`), [sinfallas/remote-graphify](https://hub.docker.com/r/sinfallas/remote-graphify) (`latest`), [grafana/k6](https://hub.docker.com/r/grafana/k6) (`2.4.0`), `postgres:17-alpine`, `eqalpha/keydb@sha256:6537505c42355ca1f571276bddf83f5b750f760f07b2a185a676481791e388ac` (`v6.3.4` multi-arch), `aquasec/trivy:0.76.2`, `zaproxy/zap-stable:2.15.0`, `gaiaadm/pumba:0.10.1`, `prom/prometheus:v2.55.1`, `squawk`, `cosign`, `zizmor`.
 
 ### Open Source Tools & Standards
 

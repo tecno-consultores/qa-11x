@@ -137,9 +137,13 @@ jobs:
           TRIVY_JAVA_DB_REPOS: 'public.ecr.aws/aquasecurity/trivy-java-db:1,ghcr.io/aquasecurity/trivy-java-db:1,mirror.gcr.io/aquasec/trivy-java-db:1'
         run: |
           mkdir -p "${RUNNER_TEMP}/trivy-cache"
-          # --scanners vuln evita falsos positivos de secretos en docstrings upstream (anthropic SDK) dentro de remote-graphify
+          # --scanners vuln solo para remote-graphify (falsos positivos de secretos en docstrings upstream del SDK anthropic)
+          TRIVY_SCANNERS="vuln,secret,misconfig"
+          if [[ "${TARGET_IMAGE}" == sinfallas/remote-graphify@* ]]; then
+            TRIVY_SCANNERS="vuln"
+          fi
           TRIVY_ARGS=(
-            "--scanners" "vuln"
+            "--scanners" "${TRIVY_SCANNERS}"
             "--severity" "HIGH,CRITICAL"
             "--ignore-unfixed"
             "--exit-code" "1"

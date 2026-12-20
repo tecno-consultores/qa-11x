@@ -155,7 +155,7 @@ All runtime, lint, mutation, contract, and BDD suites execute inside non-root co
 | **[sinfallas/base-go](https://hub.docker.com/r/sinfallas/base-go)** | Go 1.26/1.27 Cloud-Native Services | `1.26`, `1.27`, `latest` (`golangci-lint`, `gosec`, `govulncheck`, `gremlins`, `go test -race`) |
 | **[sinfallas/base-flutter](https://hub.docker.com/r/sinfallas/base-flutter)** | Flutter 3.50 / Dart Mobile Apps | `3.50`, `stable`, `latest` (`dart format`, `dart analyze`, `flutter test --coverage`, `lcov`, `mutation_test`) |
 | **[sinfallas/base-rust](https://hub.docker.com/r/sinfallas/base-rust)** | Rust Stable Services & CLIs | `stable`, `latest` (`rustfmt`, `clippy`, `cargo-llvm-cov`, `cargo-mutants`, `cargo-deny`, `cargo-cyclonedx`, `cargo-nextest`) |
-| **Infra, Security & Load Engines** | Live DB, Cache, DAST, Chaos & Load | `postgres:17-alpine`, `eqalpha/keydb@sha256:6537505c42355ca1f571276bddf83f5b750f760f07b2a185a676481791e388ac` (`v6.3.4` multi-arch), `aquasec/trivy:0.76.2`, `zaproxy/zap-stable:2.15.0`, `gaiaadm/pumba:0.10.1`, `prom/prometheus:v2.55.1`, `grafana/k6:2.4.0` |
+| **Infra, Security & Load Engines** | Live DB, Cache, DAST, Chaos & Load | `postgres:17-alpine`, `eqalpha/keydb@sha256:6537505c42355ca1f571276bddf83f5b750f760f07b2a185a676481791e388ac` (`v6.3.4` multi-arch), `aquasec/trivy:0.76.2`, `zaproxy/zap-stable:2.15.0`, `gaiaadm/pumba:0.10.1`, `prom/prometheus:v2.55.1`, `grafana/k6:2.4.0`, `squawk`, `cosign`, `zizmor` |
 
 ---
 
@@ -181,7 +181,7 @@ The matrix covers **15 hydratable stacks** (`python`, `fastapi`, `node-backend`,
 | **[`flutter/`](flutter/)** | Flutter 3.50 / Dart Mobile | `dart format`, `dart analyze --fatal-infos --fatal-warnings`, `flutter test --coverage >= 95%`, `mutation_test` (`MSI >= 80%`), `flutter_secure_storage`, Appium bridge |
 | **[`rust/`](rust/)** | Rust Stable Backends & CLIs | `rustfmt`, `clippy -D warnings`, `cargo-llvm-cov >= 95%`, `cargo-mutants` (`MSI >= 80%`), `cargo-deny` + `cargo-cyclonedx`, `--locked`, Karate BDD |
 | **[`architecture/`](architecture/)** | Architecture-as-Code | Blocking FINOS CALM topology ([`qa-11x.calm.json`](architecture/qa-11x.calm.json)) & 7 mandatory 11X controls (`make validate-calm`) |
-| **[`mcp-server/`](mcp-server/)** | `@sinfallas/mcp-qa-11x` | Node.js MCP server (`stdio`), 13 CLI subcommands (`quickstart`, `install-skill`, `init-agents`, `reconcile-agents`, `tms-sync`, `doctor`, `upgrade`, `certify`, `audit`, `blast-radius`, `mcp-config`, `completion`, `uninstall`) & A2A `v1.0` agent card |
+| **[`mcp-server/`](mcp-server/)** | `@sinfallas/mcp-qa-11x` | Node.js MCP server (`stdio`), 14 CLI subcommands (`quickstart`, `install-skill`, `init-agents`, `reconcile-agents`, `tms-sync`, `doctor`, `upgrade`, `certify`, `audit`, `blast-radius`, `mcp-config`, `completion`, `uninstall`, `diagnose-session`) & A2A `v1.0` agent card |
 
 ---
 

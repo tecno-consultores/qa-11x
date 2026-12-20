@@ -623,6 +623,28 @@ class TestStacksHydrationSmoke(unittest.TestCase):
         limpieza = (REPO_ROOT / "scripts" / "limpieza.sh").read_text(encoding="utf-8")
         self.assertNotIn("/workspace/mcp-server/dist", limpieza)
 
+    def test_profiler_and_chaos_socket_invariants_seg_08(self) -> None:
+        """[SEG-08] Confina SYS_PTRACE/seccomp a [profile] y evita :ro en socket."""
+        for stack_name in ("fastapi", "python"):
+            compose_txt = (REPO_ROOT / stack_name / "docker-compose.qa.yml").read_text(
+                encoding="utf-8"
+            )
+            services = _load_yaml_mapping(compose_txt)["services"]
+            for svc_name, svc_cfg in services.items():
+                raw = json.dumps(svc_cfg)
+                if "SYS_PTRACE" in raw or "seccomp:unconfined" in raw:
+                    self.assertEqual(
+                        svc_cfg.get("profiles"),
+                        ["profile"],
+                        f"{stack_name}:{svc_name}",
+                    )
+
+        for stack_name in ("php", "fastapi", "node-backend"):
+            chaos_txt = (
+                REPO_ROOT / stack_name / "docker-compose.chaos.yml.example"
+            ).read_text(encoding="utf-8")
+            self.assertNotIn("/var/run/docker.sock:ro", chaos_txt, stack_name)
+
     def test_node_stacks_and_ci_enforce_non_root_host_uid_and_pnpm_store_init(
         self,
     ) -> None:
@@ -1019,9 +1041,16 @@ class TestStacksHydrationSmoke(unittest.TestCase):
         self.assertNotIn(dup_cmd, hooks_sh)
         self.assertIn(sync_cmd, lefthook_text)
         self.assertIn(sync_cmd, hooks_sh)
-        self.assertIn(
-            "mobile-appium:/mobile-appium:ro", str(commands["mcp-lint"]["run"])
-        )
+        mcp_lint_run = str(commands["mcp-lint"]["run"])
+        for extra_dir in (
+            "mobile-appium",
+            "vibe-rescue",
+            ".github",
+            "architecture",
+            ".agents",
+        ):
+            self.assertIn(extra_dir, mcp_lint_run)
+        self.assertIn(":/${d}:ro", mcp_lint_run)
         self.assertIn("MCP_PRECOMMIT_VOLS", hooks_sh)
 
     def test_mandatory_existing_test_sync_directive_across_governance(self) -> None:

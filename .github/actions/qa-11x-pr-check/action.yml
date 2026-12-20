@@ -143,7 +143,11 @@ runs:
         if [ "${EFFECTIVE_TIER}" = "auto" ]; then
           EFFECTIVE_TIER="standard"
           if [ -f ".qa-11x.json" ]; then
-            PARSED_CFG_TIER="$(sed -nE 's/.*"tier"[[:space:]]*:[[:space:]]*"(starter|standard|enterprise)".*/\1/p' .qa-11x.json | head -n 1 || true)"
+            if command -v jq >/dev/null 2>&1; then
+              PARSED_CFG_TIER="$(jq -r 'if type=="object" and (.tier=="starter" or .tier=="standard" or .tier=="enterprise") then .tier else "" end' .qa-11x.json 2>/dev/null || true)"
+            else
+              PARSED_CFG_TIER="$(docker run --rm --restart=no --network none --cap-drop=ALL --security-opt=no-new-privileges:true -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$(pwd)/.qa-11x.json:/cfg.json:ro" "${INPUT_PYTHON_IMAGE}" python3 -c 'import json; d=json.load(open("/cfg.json",encoding="utf-8")); t=d.get("tier") if isinstance(d,dict) else None; print(t if t in {"starter","standard","enterprise"} else "")' 2>/dev/null || true)"
+            fi
             [ -n "${PARSED_CFG_TIER}" ] && EFFECTIVE_TIER="${PARSED_CFG_TIER}"
           fi
         fi
@@ -208,7 +212,7 @@ runs:
       uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
       with:
         path: ${{ inputs.working-directory }}/graphify-out
-        key: ${{ runner.os }}-graphify-pr-check-${{ inputs.working-directory }}-${{ hashFiles('**/*.py', '**/*.ts', '**/*.tsx', '**/*.js', '**/*.vue', '**/*.php', '**/*.sh', '**/*.cs', '**/*.java', '**/*.go', '**/*.dart', '**/*.rs') }}
+        key: ${{ runner.os }}-graphify-pr-check-${{ inputs.working-directory }}-${{ hashFiles('**/*.py', '**/*.ts', '**/*.tsx', '**/*.js', '**/*.mjs', '**/*.cjs', '**/*.vue', '**/*.php', '**/*.sh', '**/*.cs', '**/*.java', '**/*.kt', '**/*.go', '**/*.dart', '**/*.rs') }}
         restore-keys: |
           ${{ runner.os }}-graphify-pr-check-${{ inputs.working-directory }}-
 
@@ -650,9 +654,10 @@ runs:
           fi
         fi
 
+        VERDICT_FAILED=0
         if [ -f ".agents/scripts/generate_pr_verdict.py" ] && [ ! -f ".agents/artifacts/pr_verdict_attestation.json" ]; then
           mkdir -p .agents/artifacts
-          docker run --rm --restart=no --network none --cap-drop=ALL \
+          if ! docker run --rm --restart=no --network none --cap-drop=ALL \
             --security-opt=no-new-privileges:true \
             -u "$(id -u):$(id -g)" \
             -e HOME=/tmp \
@@ -660,10 +665,13 @@ runs:
             -v "$(pwd):/app" \
             -w /app \
             "${INPUT_PYTHON_IMAGE}" \
-            python3 .agents/scripts/generate_pr_verdict.py --workspace /app --report-only >/dev/null 2>&1 || true
+            python3 .agents/scripts/generate_pr_verdict.py --workspace /app --report-only >/dev/null 2>&1; then
+            VERDICT_FAILED=1
+            echo "::warning::generate_pr_verdict.py failed; marking verdict SKIPPED (fail-closed)." >&2
+          fi
         fi
 
-        if [ "${SKIPPED_GATES}" -gt 0 ]; then
+        if [ "${SKIPPED_GATES}" -gt 0 ] || [ "${VERDICT_FAILED}" -ne 0 ]; then
           FINAL_VERDICT="SKIPPED"
         else
           FINAL_VERDICT="PASS"

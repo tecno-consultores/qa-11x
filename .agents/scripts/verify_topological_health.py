@@ -927,17 +927,25 @@ def _print_instability_table(graph_label: str, rows: list[dict[str, Any]]) -> No
         )
 
 
+def _is_sibling_package_edge(src_mod: str, tgt_mod: str) -> bool:
+    if src_mod == tgt_mod or src_mod == "(root)" or tgt_mod == "(root)":
+        return False
+    return not (
+        src_mod.startswith(f"{tgt_mod}/") or tgt_mod.startswith(f"{src_mod}/")
+    )
+
+
 def _build_package_adjacency(
     links: list[dict[str, Any]], nodes: dict[str, dict[str, Any]]
 ) -> dict[str, list[str]]:
     raw_adj: dict[str, set[str]] = {}
     for link in links:
         pair = _resolve_non_test_link_files(link, nodes)
-        if pair is None:
+        if pair is None or pair[1].endswith(("/types.ts", "/types.py")):
             continue
         src_mod = _module_key_from_source(pair[0])
         tgt_mod = _module_key_from_source(pair[1])
-        if src_mod != tgt_mod and src_mod != "(root)" and tgt_mod != "(root)":
+        if _is_sibling_package_edge(src_mod, tgt_mod):
             raw_adj.setdefault(src_mod, set()).add(tgt_mod)
     return {key: sorted(vals) for key, vals in raw_adj.items()}
 

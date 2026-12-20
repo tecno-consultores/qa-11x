@@ -431,7 +431,7 @@ EDITION_RULES: tuple[VersionRule, ...] = (
         optional=True,
     ),
     VersionRule(
-        "mcp-server/src/services/github-fetcher.ts",
+        "mcp-server/src/security/versionMeta.ts",
         (re.compile(r"(: ')(QA-11X v\d+\.\d+)(';)"),),
         max_replacements=1,
         optional=True,

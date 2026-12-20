@@ -51,6 +51,9 @@ function buildMockResponse(status: number, body: string): FetchResponseLike {
   };
 }
 
+const PUBLIC_DNS_STUB = (): Promise<readonly { address: string }[]> =>
+  Promise.resolve([{ address: ['93', '184', '216', '34'].join('.') }]);
+
 function createRecordingFetch(
   responder: (url: string, init: FetchRequestInit, attempt: number) => Promise<FetchResponseLike>
 ): { fetchPort: FetchPort; calls: Array<{ url: string; init: FetchRequestInit }> } {
@@ -267,6 +270,7 @@ describe('tmsSyncCli — T4.6 Enterprise TMS Traceability Zero-Infra', () => {
         },
         {
           fetchPort,
+          lookupHost: PUBLIC_DNS_STUB,
           env: { JIRA_API_TOKEN: token },
           randomUuid: () => '11111111-2222-4333-8444-555555555555',
         }
@@ -300,7 +304,7 @@ describe('tmsSyncCli — T4.6 Enterprise TMS Traceability Zero-Infra', () => {
           junitXmlContent: SAMPLE_MIXED_JUNIT_XML,
           dryRun: false,
         },
-        { fetchPort, env: { ZEPHYR_API_TOKEN: token } }
+        { fetchPort, lookupHost: PUBLIC_DNS_STUB, env: { ZEPHYR_API_TOKEN: token } }
       );
 
       expect(result.status).toBe('SYNCED');
@@ -330,7 +334,7 @@ describe('tmsSyncCli — T4.6 Enterprise TMS Traceability Zero-Infra', () => {
           junitXmlContent: SAMPLE_MIXED_JUNIT_XML,
           dryRun: false,
         },
-        { fetchPort, env: { XRAY_API_TOKEN: token } }
+        { fetchPort, lookupHost: PUBLIC_DNS_STUB, env: { XRAY_API_TOKEN: token } }
       );
 
       expect(result.status).toBe('SYNCED');
@@ -355,7 +359,7 @@ describe('tmsSyncCli — T4.6 Enterprise TMS Traceability Zero-Infra', () => {
           junitXmlContent: SAMPLE_MIXED_JUNIT_XML,
           dryRun: false,
         },
-        { fetchPort, env: { GITHUB_TOKEN: token } }
+        { fetchPort, lookupHost: PUBLIC_DNS_STUB, env: { GITHUB_TOKEN: token } }
       );
 
       expect(result.status).toBe('SYNCED');
@@ -381,7 +385,7 @@ describe('tmsSyncCli — T4.6 Enterprise TMS Traceability Zero-Infra', () => {
           junitXmlContent: SAMPLE_MIXED_JUNIT_XML,
           dryRun: false,
         },
-        { fetchPort: conflictMock.fetchPort, env: { JIRA_API_TOKEN: token } }
+        { fetchPort: conflictMock.fetchPort, lookupHost: PUBLIC_DNS_STUB, env: { JIRA_API_TOKEN: token } }
       );
       expect(conflictRes.status).toBe('SYNC_ALREADY_RUNNING');
       expect(conflictRes.httpStatus).toBe(409);
@@ -398,7 +402,7 @@ describe('tmsSyncCli — T4.6 Enterprise TMS Traceability Zero-Infra', () => {
           junitXmlContent: SAMPLE_MIXED_JUNIT_XML,
           dryRun: false,
         },
-        { fetchPort: serverErrMock.fetchPort, env: { ZEPHYR_API_TOKEN: token } }
+        { fetchPort: serverErrMock.fetchPort, lookupHost: PUBLIC_DNS_STUB, env: { ZEPHYR_API_TOKEN: token } }
       );
       expect(errRes.status).toBe('ERROR');
       expect(errRes.httpStatus).toBe(500);
@@ -474,7 +478,7 @@ describe('tmsSyncCli — T4.6 Enterprise TMS Traceability Zero-Infra', () => {
           dryRun: false,
           timeoutMs: 8000,
         },
-        { fetchPort, env: { JIRA_API_TOKEN: token } }
+        { fetchPort, lookupHost: PUBLIC_DNS_STUB, env: { JIRA_API_TOKEN: token } }
       );
 
       expect(result.status).toBe('PULL_OK');
@@ -510,7 +514,7 @@ describe('tmsSyncCli — T4.6 Enterprise TMS Traceability Zero-Infra', () => {
           issueKey: '55',
           dryRun: false,
         },
-        { fetchPort: ghMock.fetchPort, env: { GITHUB_TOKEN: token } }
+        { fetchPort: ghMock.fetchPort, lookupHost: PUBLIC_DNS_STUB, env: { GITHUB_TOKEN: token } }
       );
       expect(okRes.status).toBe('PULL_OK');
       expect(okRes.attempts).toBe(2);
@@ -525,7 +529,7 @@ describe('tmsSyncCli — T4.6 Enterprise TMS Traceability Zero-Infra', () => {
           issueKey: '55',
           dryRun: false,
         },
-        { fetchPort: always503.fetchPort, env: { GITHUB_TOKEN: token } }
+        { fetchPort: always503.fetchPort, lookupHost: PUBLIC_DNS_STUB, env: { GITHUB_TOKEN: token } }
       );
       expect(err503.status).toBe('ERROR');
       expect(err503.attempts).toBe(2);
@@ -540,7 +544,7 @@ describe('tmsSyncCli — T4.6 Enterprise TMS Traceability Zero-Infra', () => {
           issueKey: '55',
           dryRun: false,
         },
-        { fetchPort: notFound.fetchPort, env: { GITHUB_TOKEN: token } }
+        { fetchPort: notFound.fetchPort, lookupHost: PUBLIC_DNS_STUB, env: { GITHUB_TOKEN: token } }
       );
       expect(err404.status).toBe('ERROR');
       expect(err404.attempts).toBe(1);
@@ -773,6 +777,7 @@ describe('tmsSyncCli — T4.6 Enterprise TMS Traceability Zero-Infra', () => {
         },
         {
           fetchPort: postCatchPort,
+          lookupHost: PUBLIC_DNS_STUB,
           env: { JIRA_API_TOKEN: token, JIRA_USER_EMAIL: 'qa@empresa.com' },
         }
       );
@@ -807,7 +812,7 @@ describe('tmsSyncCli — T4.6 Enterprise TMS Traceability Zero-Infra', () => {
           issueKey: 'QA-9',
           dryRun: false,
         },
-        { fetchPort: getFirstTry.fetchPort, env: { JIRA_API_TOKEN: token } }
+        { fetchPort: getFirstTry.fetchPort, lookupHost: PUBLIC_DNS_STUB, env: { JIRA_API_TOKEN: token } }
       );
       expect(pullOkFirst.status).toBe('PULL_OK');
       expect(pullOkFirst.attempts).toBe(1);
@@ -822,7 +827,7 @@ describe('tmsSyncCli — T4.6 Enterprise TMS Traceability Zero-Infra', () => {
             issueKey: 'QA-9',
             dryRun: false,
           },
-          { fetchPort: getNonArrayErr.fetchPort, env: { JIRA_API_TOKEN: token } }
+          { fetchPort: getNonArrayErr.fetchPort, lookupHost: PUBLIC_DNS_STUB, env: { JIRA_API_TOKEN: token } }
         )
       ).rejects.toMatchObject({ code: 'INVALID_INPUT' });
 
@@ -837,7 +842,7 @@ describe('tmsSyncCli — T4.6 Enterprise TMS Traceability Zero-Infra', () => {
           issueKey: '10',
           dryRun: false,
         },
-        { fetchPort: getNonTransientErr.fetchPort, env: { GITHUB_TOKEN: token } }
+        { fetchPort: getNonTransientErr.fetchPort, lookupHost: PUBLIC_DNS_STUB, env: { GITHUB_TOKEN: token } }
       );
       expect(pullFailFast.status).toBe('ERROR');
       expect(pullFailFast.attempts).toBe(1);
@@ -952,7 +957,7 @@ describe('tmsSyncCli — T4.6 Enterprise TMS Traceability Zero-Infra', () => {
           junitXmlContent: '<testsuite><testcase name="a"/></testsuite>',
           dryRun: false,
         },
-        { fetchPort: postEmpty500.fetchPort, env: { ZEPHYR_API_TOKEN: token } }
+        { fetchPort: postEmpty500.fetchPort, lookupHost: PUBLIC_DNS_STUB, env: { ZEPHYR_API_TOKEN: token } }
       );
       expect(post500Res.status).toBe('ERROR');
       expect(post500Res.message).toContain('sin detalle');
@@ -965,7 +970,7 @@ describe('tmsSyncCli — T4.6 Enterprise TMS Traceability Zero-Infra', () => {
           junitXmlContent: '<testsuite><testcase name="a"/></testsuite>',
           dryRun: false,
         },
-        { fetchPort: postNonErrPort, env: { ZEPHYR_API_TOKEN: token } }
+        { fetchPort: postNonErrPort, lookupHost: PUBLIC_DNS_STUB, env: { ZEPHYR_API_TOKEN: token } }
       );
       expect(postNonErrRes.status).toBe('ERROR');
       expect(postNonErrRes.message).toContain('raw-post-err');
@@ -981,7 +986,7 @@ describe('tmsSyncCli — T4.6 Enterprise TMS Traceability Zero-Infra', () => {
           issueKey: '9',
           dryRun: false,
         },
-        { fetchPort: get502Then403.fetchPort, env: { GITHUB_TOKEN: token } }
+        { fetchPort: get502Then403.fetchPort, lookupHost: PUBLIC_DNS_STUB, env: { GITHUB_TOKEN: token } }
       );
       expect(res502.status).toBe('ERROR');
       expect(res502.attempts).toBe(2);
@@ -998,7 +1003,7 @@ describe('tmsSyncCli — T4.6 Enterprise TMS Traceability Zero-Infra', () => {
           issueKey: '9',
           dryRun: false,
         },
-        { fetchPort: getObjThenStrPort, env: { GITHUB_TOKEN: token } }
+        { fetchPort: getObjThenStrPort, lookupHost: PUBLIC_DNS_STUB, env: { GITHUB_TOKEN: token } }
       );
       expect(resObjStr.status).toBe('ERROR');
       expect(resObjStr.attempts).toBe(2);
@@ -1012,7 +1017,7 @@ describe('tmsSyncCli — T4.6 Enterprise TMS Traceability Zero-Infra', () => {
           issueKey: 'MIN-1',
           dryRun: false,
         },
-        { fetchPort: jiraMinimal.fetchPort, env: { JIRA_API_TOKEN: token } }
+        { fetchPort: jiraMinimal.fetchPort, lookupHost: PUBLIC_DNS_STUB, env: { JIRA_API_TOKEN: token } }
       );
       expect(jiraMinRes.status).toBe('PULL_OK');
       expect(jiraMinRes.pulledStory?.storyKey).toBe('MIN-1');
@@ -1028,7 +1033,7 @@ describe('tmsSyncCli — T4.6 Enterprise TMS Traceability Zero-Infra', () => {
           issueKey: 'MIN-2',
           dryRun: false,
         },
-        { fetchPort: jiraNumDesc.fetchPort, env: { JIRA_API_TOKEN: token } }
+        { fetchPort: jiraNumDesc.fetchPort, lookupHost: PUBLIC_DNS_STUB, env: { JIRA_API_TOKEN: token } }
       );
       expect(jiraNumRes.status).toBe('PULL_OK');
 
@@ -1043,6 +1048,7 @@ describe('tmsSyncCli — T4.6 Enterprise TMS Traceability Zero-Infra', () => {
         },
         {
           fetchPort: ghMinimal.fetchPort,
+          lookupHost: PUBLIC_DNS_STUB,
           env: { GITHUB_TOKEN: token },
           signal: new AbortController().signal,
         }
@@ -1151,6 +1157,50 @@ describe('tmsSyncCli — T4.6 Enterprise TMS Traceability Zero-Infra', () => {
           }
         )
       ).rejects.toThrow(/Anti-SSRF/i);
+
+      // [SEG-03] fail-closed when fetchPort is provided without lookupHost
+      const uncheckedMock = createRecordingFetch(() => Promise.resolve(buildMockResponse(200, '{}')));
+      await expect(
+        executeTmsSync(
+          {
+            mode: 'pull-stories',
+            provider: 'jira',
+            baseUrl: 'https://jira.corp.example/jira',
+            issueKey: 'CORP-9',
+            dryRun: false,
+          },
+          { env: { JIRA_API_TOKEN: rebindToken }, fetchPort: uncheckedMock.fetchPort }
+        )
+      ).rejects.toThrow(/SEG-03/);
+      expect(uncheckedMock.calls).toHaveLength(0);
+
+      // [SEG-03] 2-step DNS rebinding: public IP on attempt 1 (503) -> private IP before retry is blocked
+      let dnsStep = 0;
+      const twoStepMock = createRecordingFetch(() =>
+        Promise.resolve(buildMockResponse(503, 'retry me'))
+      );
+      await expect(
+        executeTmsSync(
+          {
+            mode: 'pull-stories',
+            provider: 'jira',
+            baseUrl: 'https://jira.corp.example/jira',
+            issueKey: 'CORP-9',
+            dryRun: false,
+          },
+          {
+            env: { JIRA_API_TOKEN: rebindToken },
+            fetchPort: twoStepMock.fetchPort,
+            lookupHost: () => {
+              dnsStep += 1;
+              return Promise.resolve([
+                { address: dnsStep === 1 ? ['93', '184', '216', '34'].join('.') : ['127', '0', '0', '1'].join('.') },
+              ]);
+            },
+          }
+        )
+      ).rejects.toThrow(/Anti-SSRF/i);
+      expect(twoStepMock.calls).toHaveLength(1);
 
       // defaultFetchPort impide seguir redirecciones HTTP pasando redirect: 'error'
       const publicIpv4Sample = ['93', '184', '216', '34'].join('.');

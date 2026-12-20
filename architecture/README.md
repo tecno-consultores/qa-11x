@@ -61,7 +61,7 @@ make validate-calm
 
 In the blueprint repository, the `version` field inside `architecture/qa-11x.calm.json` is synchronized automatically via [`.agents/scripts/bump_version_11x.py`](../.agents/scripts/bump_version_11x.py) (alongside manifests, catalogs, and docs); consumer projects can invoke the same helper locally when synchronizing their own version metadata.
 
-## 5. Offline `requirement-url` Contract (`[UNBUNDLED_REQUIREMENT_URL]`)
+## 3. Offline `requirement-url` Contract (`[UNBUNDLED_REQUIREMENT_URL]`)
 
 In FINOS CALM `1.2`, `controls.<id>.requirements[].requirement-url` is loaded by `@finos/calm-cli --strict` as a **JSON Schema** validating `config` — not as an external human documentation link. Under Rule Zero offline containers (`--network none`), external URLs (such as `https://owasp.org/...`) fail SSRF allowlist and offline resolution checks.
 

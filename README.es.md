@@ -155,7 +155,7 @@ Todas las suites de análisis, mutación, contratos y BDD se ejecutan en contene
 | **[sinfallas/base-go](https://hub.docker.com/r/sinfallas/base-go)** | Servicios Cloud-Native Go 1.26/1.27 | `1.26`, `1.27` y `latest` (`golangci-lint`, `gosec`, `govulncheck`, `gremlins`, `go test -race`) |
 | **[sinfallas/base-flutter](https://hub.docker.com/r/sinfallas/base-flutter)** | Apps Móviles Flutter 3.50 / Dart | `3.50`, `stable` y `latest` (`dart format`, `dart analyze`, `flutter test --coverage`, `lcov`, `mutation_test`) |
 | **[sinfallas/base-rust](https://hub.docker.com/r/sinfallas/base-rust)** | Servicios y CLIs Rust Estable | `stable` y `latest` (`rustfmt`, `clippy`, `cargo-llvm-cov`, `cargo-mutants`, `cargo-deny`, `cargo-cyclonedx`, `cargo-nextest`) |
-| **Motores de Infra, Seguridad y Carga** | BD Real, Caché, DAST, Caos y Carga | `postgres:17-alpine`, `eqalpha/keydb@sha256:6537505c42355ca1f571276bddf83f5b750f760f07b2a185a676481791e388ac` (`v6.3.4` multi-arch), `aquasec/trivy:0.76.2`, `zaproxy/zap-stable:2.15.0`, `gaiaadm/pumba:0.10.1`, `prom/prometheus:v2.55.1`, `grafana/k6:2.4.0` |
+| **Motores de Infra, Seguridad y Carga** | BD Real, Caché, DAST, Caos y Carga | `postgres:17-alpine`, `eqalpha/keydb@sha256:6537505c42355ca1f571276bddf83f5b750f760f07b2a185a676481791e388ac` (`v6.3.4` multi-arch), `aquasec/trivy:0.76.2`, `zaproxy/zap-stable:2.15.0`, `gaiaadm/pumba:0.10.1`, `prom/prometheus:v2.55.1`, `grafana/k6:2.4.0`, `squawk`, `cosign`, `zizmor` |
 
 ---
 
@@ -181,7 +181,7 @@ La matriz abarca **15 stacks hidratables** (`python`, `fastapi`, `node-backend`,
 | **[`flutter/`](flutter/README.es.md)** | Móvil Flutter 3.50 / Dart | `dart format`, `dart analyze --fatal-infos --fatal-warnings`, `flutter test --coverage >= 95%`, `mutation_test` (`MSI >= 80%`), `flutter_secure_storage`, puente Appium |
 | **[`rust/`](rust/README.es.md)** | Backends y CLIs Rust Estable | `rustfmt`, `clippy -D warnings`, `cargo-llvm-cov >= 95%`, `cargo-mutants` (`MSI >= 80%`), `cargo-deny` + `cargo-cyclonedx`, `--locked`, Karate BDD |
 | **[`architecture/`](architecture/README.es.md)** | Arquitectura como Código | Topología FINOS CALM bloqueante ([`qa-11x.calm.json`](architecture/qa-11x.calm.json)) y 7 controles obligatorios 11X (`make validate-calm`) |
-| **[`mcp-server/`](mcp-server/README.es.md)** | `@sinfallas/mcp-qa-11x` | Servidor MCP Node.js (`stdio`), 13 subcomandos CLI (`quickstart`, `install-skill`, `init-agents`, `reconcile-agents`, `tms-sync`, `doctor`, `upgrade`, `certify`, `audit`, `blast-radius`, `mcp-config`, `completion`, `uninstall`) y *Agent Card* A2A `v1.0` |
+| **[`mcp-server/`](mcp-server/README.es.md)** | `@sinfallas/mcp-qa-11x` | Servidor MCP Node.js (`stdio`), 14 subcomandos CLI (`quickstart`, `install-skill`, `init-agents`, `reconcile-agents`, `tms-sync`, `doctor`, `upgrade`, `certify`, `audit`, `blast-radius`, `mcp-config`, `completion`, `uninstall`, `diagnose-session`) y *Agent Card* A2A `v1.0` |
 
 ---
 

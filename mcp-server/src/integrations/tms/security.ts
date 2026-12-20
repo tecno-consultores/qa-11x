@@ -259,14 +259,24 @@ function isResolvedIpBlocked(address: string): boolean {
 
 export async function assertResolvedHostPublic(
   endpointUrl: string,
-  deps?: TmsSyncDependencies
-): Promise<void> {
-  if (!deps?.lookupHost && deps?.fetchPort !== undefined) {
-    return;
-  }
+  deps?: TmsSyncDependencies,
+  pinnedAddresses?: readonly string[]
+): Promise<readonly string[]> {
   const hostname = stripHostBrackets(new URL(endpointUrl).hostname);
   if (net.isIP(hostname) !== 0) {
-    return;
+    if (isResolvedIpBlocked(hostname)) {
+      throw new TmsSecurityError(
+        CODE_SSRF_BLOCKED,
+        `Dirección IP bloqueada por política Anti-SSRF para '${hostname}'.`
+      );
+    }
+    return [hostname];
+  }
+  if (!deps?.lookupHost && deps?.fetchPort !== undefined) {
+    throw new TmsSecurityError(
+      CODE_SSRF_BLOCKED,
+      `[SEG-03] fetchPort personalizado requiere lookupHost para validar Anti-SSRF sobre '${hostname}'.`
+    );
   }
   const lookupFn = deps?.lookupHost ?? ((host: string) => dns.promises.lookup(host, { all: true }));
   const records = await lookupFn(hostname);
@@ -276,6 +286,17 @@ export async function assertResolvedHostPublic(
       `Resolución DNS bloqueada por política Anti-SSRF para '${hostname}'.`
     );
   }
+  const resolved = records.map((rec) => rec.address);
+  if (pinnedAddresses && pinnedAddresses.length > 0) {
+    const pinnedSet = new Set(pinnedAddresses);
+    if (resolved.some((addr) => !pinnedSet.has(addr))) {
+      throw new TmsSecurityError(
+        CODE_SSRF_BLOCKED,
+        `[SEG-03] Cambio de IP DNS detectado (posible DNS rebinding) para '${hostname}'.`
+      );
+    }
+  }
+  return resolved;
 }
 
 function stripHostBrackets(hostname: string): string {

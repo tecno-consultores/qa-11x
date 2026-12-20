@@ -448,10 +448,25 @@ def test_pg_migration_guard_skips_when_zero_migrations(
     assert "SKIPPED" in capsys.readouterr().out
 
 
-@pytest.mark.skipif(shutil.which("squawk") is None, reason="squawk binary required")
+def _skip_or_fail_missing_bin(bin_name: str) -> bool:
+    if shutil.which(bin_name) is not None:
+        return False
+    strict = (
+        os.environ.get("CI") == "true"
+        or os.environ.get("QA11X_REQUIRE_WAVE5_BINS") == "1"
+    )
+    if strict:
+        raise AssertionError(
+            f"[QA-06] Missing required Wave 5 binary '{bin_name}' under strict CI."
+        )
+    return True
+
+
 def test_pg_migration_guard_real_squawk_sql_high_medium_and_safe(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    if _skip_or_fail_missing_bin("squawk"):
+        pytest.skip("squawk binary required")
     _init_git_repo(tmp_path)
     mig_dir = tmp_path / "migrations"
     mig_dir.mkdir()
@@ -500,10 +515,11 @@ def test_pg_migration_guard_real_squawk_sql_high_medium_and_safe(
     assert "Remediación" in capsys.readouterr().err
 
 
-@pytest.mark.skipif(shutil.which("squawk") is None, reason="squawk binary required")
 def test_pg_migration_guard_alembic_ast_and_baseline_integration(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    if _skip_or_fail_missing_bin("squawk"):
+        pytest.skip("squawk binary required")
     _init_git_repo(tmp_path)
     ver_dir = tmp_path / "backend" / "migrations" / "versions"
     ver_dir.mkdir(parents=True)
@@ -619,10 +635,11 @@ def test_pg_migration_guard_fail_closed_errors(
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.skipif(shutil.which("cosign") is None, reason="cosign binary required")
 def test_cosign_sidecar_offline_sign_verify_tamper_and_key_guards(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    if _skip_or_fail_missing_bin("cosign"):
+        pytest.skip("cosign binary required")
     repo = tmp_path / "repo"
     repo.mkdir()
     _init_git_repo(repo)
@@ -788,10 +805,11 @@ def test_cosign_sidecar_offline_sign_verify_tamper_and_key_guards(
     assert "QA-COSIGN-KEY-IN-REPO" in json.loads(capsys.readouterr().out)["error"]
 
 
-@pytest.mark.skipif(shutil.which("cosign") is None, reason="cosign binary required")
 def test_generate_pr_verdict_cosign_key_preserves_i1_attestation_bytes(
     tmp_path: Path,
 ) -> None:
+    if _skip_or_fail_missing_bin("cosign"):
+        pytest.skip("cosign binary required")
     repo = tmp_path / "repo"
     repo.mkdir()
     _init_git_repo(repo)

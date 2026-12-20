@@ -25,7 +25,8 @@ services:
     profiles:
       - chaos
     volumes:
-      - /var/run/docker.sock:/var/run/docker.sock:ro
+      # WARNING: Docker socket grants effective Engine API control; ':ro' does NOT restrict HTTP API calls.
+      - /var/run/docker.sock:/var/run/docker.sock
     depends_on:
       api:
         condition: service_healthy

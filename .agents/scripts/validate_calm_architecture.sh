@@ -86,8 +86,14 @@ fi
 detect_declared_tier() {
   local cfg="${REPO_ROOT}/.qa-11x.json"
   if [ -f "${cfg}" ]; then
-    local matched
-    matched="$(sed -n 's/.*"tier"[[:space:]]*:[[:space:]]*"\([a-zA-Z]*\)".*/\1/p' "${cfg}" | head -n 1 | tr '[:upper:]' '[:lower:]')"
+    local matched=""
+    if command -v jq >/dev/null 2>&1; then
+      matched="$(jq -r 'if type=="object" and (.tier|type)=="string" then (.tier|ascii_downcase) else "" end' "${cfg}" 2>/dev/null || true)"
+    elif { [ -f /.dockerenv ] || [ "${QA_IN_CONTAINER:-0}" = "1" ]; } && command -v python3 >/dev/null 2>&1; then
+      matched="$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1],encoding="utf-8")); t=d.get("tier") if isinstance(d,dict) else None; print(t.lower() if isinstance(t,str) else "")' "${cfg}" 2>/dev/null || true)"
+    else
+      matched="$(docker run --rm --network none --cap-drop=ALL --security-opt=no-new-privileges:true -u "$(id -u):$(id -g)" -e HOME=/tmp -v "${cfg}:/cfg.json:ro" "${PY_IMG:-sinfallas/base-python-uv:3.15@sha256:b7b2fe03853e3e26229d3f61bb0a92ccfae3251b450eb402cd5f9c57e0e530f7}" python3 -c 'import json; d=json.load(open("/cfg.json",encoding="utf-8")); t=d.get("tier") if isinstance(d,dict) else None; print(t.lower() if isinstance(t,str) else "")' 2>/dev/null || true)"
+    fi
     case "${matched}" in
       starter | standard | enterprise)
         printf '%s' "${matched}"

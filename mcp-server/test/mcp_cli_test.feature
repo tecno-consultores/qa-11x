@@ -1472,7 +1472,7 @@ Feature: Validación BDD Estática de Contratos Fuente del MCP Server y CLI (@si
     * assert mcpReadmeEn43.contains('`mobile-appium`, `ai-evals`, `vibe-rescue`, `dotnet`, `java`, `go`, `flutter`, and `rust`')
 
     * def mcpReadmeEs43 = karate.readAsString(mcpRoot + '/README.es.md')
-    * assert mcpReadmeEs43.contains('22 controles de referencia DISA ASD STIG V6R5 / OWASP ASVS 5.0 + 45 reglas del escáner estático')
+    * assert mcpReadmeEs43.contains('22 controles de referencia DISA ASD STIG V6R5 / OWASP ASVS 5.0 + 46 reglas del escáner estático')
     * assert mcpReadmeEs43.contains('16 etapas QA')
     * assert mcpReadmeEs43.contains('mutation`, `dast`, `e2e`, `perf`, `chaos`, `profile`, `all`')
     * assert mcpReadmeEs43.contains('`mobile-appium`, `ai-evals`, `vibe-rescue`, `dotnet`, `java`, `go`, `flutter` y `rust`')
@@ -1920,7 +1920,7 @@ Feature: Validación BDD Estática de Contratos Fuente del MCP Server y CLI (@si
     * def runner54 = readModule(mcpRoot + '/src/tools/ephemeral-runner.ts')
     * assert runner54.contains('[TDD-TAUTOLOGY]')
     * assert runner54.contains('applyExpectRedPhaseOutcome')
-    * def toolset54 = karate.readAsString(mcpRoot + '/src/server/toolsetFilter.ts')
+    * def toolset54 = karate.readAsString(mcpRoot + '/src/services/toolsetFilter.ts')
     * assert toolset54.contains('CORE_TOOLSET_NAMES')
     * assert toolset54.contains('resolveAllowedToolNames')
     * assert toolset54.contains('propose_skill_evolution_pr')
@@ -1940,7 +1940,7 @@ Feature: Validación BDD Estática de Contratos Fuente del MCP Server y CLI (@si
     * def server55 = readModule(mcpRoot + '/src/server.ts')
     * assert server55.contains('QA_11X_MCP_INSTRUCTIONS')
     * assert server55.contains('instructions:')
-    * def toolset55 = karate.readAsString(mcpRoot + '/src/server/toolsetFilter.ts')
+    * def toolset55 = karate.readAsString(mcpRoot + '/src/services/toolsetFilter.ts')
     * assert toolset55.contains("'audit_test_pyramid_gaps'")
     * def certTs55 = readModule(mcpRoot + '/src/tools/certify-gate.ts')
     * assert certTs55.contains('[RULE-ZERO][AST-GRAPH]')
@@ -2251,7 +2251,7 @@ Feature: Validación BDD Estática de Contratos Fuente del MCP Server y CLI (@si
     * assert aiTokens66.contains("'autogen-agentchat'")
     * def inspectSrc66 = karate.readAsString(mcpRoot + '/src/tools/inspect-project.ts')
     * assert inspectSrc66.contains('aiFrameworkTokens')
-    * def toolsetSrc66 = karate.readAsString(mcpRoot + '/src/server/toolsetFilter.ts')
+    * def toolsetSrc66 = karate.readAsString(mcpRoot + '/src/services/toolsetFilter.ts')
     * assert toolsetSrc66.contains('hasAiPythonToken')
     * def flaskParity66 = karate.readAsString(mcpRoot + '/src/tools/certifyWebFrameworksParity.ts')
     * assert flaskParity66.contains('extractFlaskRoutesFromFiles')
@@ -2367,7 +2367,7 @@ Feature: Validación BDD Estática de Contratos Fuente del MCP Server y CLI (@si
     * match manifest.mcp_tools_catalog_sha256 == '#regex ^[0-9a-f]{64}$'
     * def toolsCat70 = read(mcpRoot + '/tools-catalog.json')
     * match toolsCat70 == '#[20]'
-    * def digestTs70 = karate.readAsString(mcpRoot + '/src/server/toolsCatalogDigest.ts')
+    * def digestTs70 = karate.readAsString(mcpRoot + '/src/services/toolsCatalogDigest.ts')
     * assert digestTs70.contains('computeCanonicalToolsCatalogSha256')
     * assert digestTs70.contains('verifyMcpToolsCatalogIntegrity')
     * def guardTs70 = karate.readAsString(mcpRoot + '/src/security/promptGuard.ts')
@@ -2516,6 +2516,21 @@ Feature: Validación BDD Estática de Contratos Fuente del MCP Server y CLI (@si
     * def spec76 = karate.readAsString(repoRoot + '/docs/specs/features/m49-cosign-offline-signing.spec.md')
     * assert spec76.contains('REQ-001')
     * assert spec76.contains('REQ-006')
+
+  @REQ-001
+  Scenario: 77. QA-04 — Cobertura contractual BDD para el subcomando CLI diagnose-session (--help y --json)
+    * def cmdCatalog = karate.readAsString(mcpRoot + '/src/cli/commandCatalog.ts')
+    * assert cmdCatalog.contains("name: 'diagnose-session'")
+    * assert cmdCatalog.contains('--json')
+    * def diagSrc = karate.readAsString(mcpRoot + '/src/cli/diagnose-session.ts')
+    * assert diagSrc.contains("SUBCMD_DIAGNOSE = 'diagnose-session'")
+    * assert diagSrc.contains('--json')
+    * def readmeEn = karate.readAsString(repoRoot + '/README.md')
+    * assert readmeEn.contains('14 CLI subcommands')
+    * assert readmeEn.contains('diagnose-session')
+    * def readmeEs = karate.readAsString(repoRoot + '/README.es.md')
+    * assert readmeEs.contains('14 subcomandos CLI')
+    * assert readmeEs.contains('diagnose-session')
 
 
 

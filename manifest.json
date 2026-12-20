@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0.0",
   "blueprint_version": "3.23.2",
-  "generated_at_utc": "2026-12-20T01:36:52Z",
+  "generated_at_utc": "2026-12-20T01:48:07Z",
   "repository": "tecno-consultores/qa-11x",
   "default_branch": "main",
   "raw_base_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main",
@@ -269,8 +269,8 @@
           "path": "fastapi/docker-compose.chaos.yml.example",
           "target_name": "docker-compose.chaos.yml.example",
           "merge_strategy": "copy_if_missing",
-          "sha256": "4894a2ec52a45a54e00fd056f0c9043b32847dcfebcd1e6a4f231ebee944037c",
-          "size_bytes": 1339
+          "sha256": "d81550b23752692be436988d032e30175a9571fcca2c6d917fef1047682cd711",
+          "size_bytes": 1444
         },
         {
           "path": "fastapi/docker-compose.qa.yml",
@@ -720,8 +720,8 @@
           "path": "node-backend/docker-compose.chaos.yml.example",
           "target_name": "docker-compose.chaos.yml.example",
           "merge_strategy": "copy_if_missing",
-          "sha256": "d7580b15f7e3cd3792a09ebfabcdc19592bf3966a97ab2806ad7db9f3df35f91",
-          "size_bytes": 1448
+          "sha256": "7991d5855ec306bec4dbaa72ea8d2270d76accfd1184bb9afa1d8dda8175b743",
+          "size_bytes": 1553
         },
         {
           "path": "node-backend/docker-compose.qa.yml",
@@ -869,8 +869,8 @@
           "path": "php/docker-compose.chaos.yml.example",
           "target_name": "docker-compose.chaos.yml.example",
           "merge_strategy": "copy_if_missing",
-          "sha256": "816561092921fc8a0022d0a4198ce268f5cbd3c9eb1ae5661b9928c1edf0da83",
-          "size_bytes": 1433
+          "sha256": "668306172129325f623ad54ef8edff2a29168989e3dcc21f09db8a702191135b",
+          "size_bytes": 1538
         },
         {
           "path": "php/docker-compose.qa.yml",
@@ -1541,8 +1541,8 @@
       "path": "lefthook.yml",
       "target_name": "lefthook.yml",
       "merge_strategy": "copy_if_missing",
-      "sha256": "517b2c7bd0704eb1b15e5730f4e6818c7fc1885e9ec84f77d342510de3286780",
-      "size_bytes": 29646
+      "sha256": "0a50ba9e8cc5eff3ef75a629330b617c307a61ad478131e0592cf44ab2de48a9",
+      "size_bytes": 30840
     },
     {
       "path": "scripts/actualizar-grafos-graphify.sh",
@@ -1576,8 +1576,8 @@
       "path": "scripts/generar-sbom-cyclonedx.sh",
       "target_name": "scripts/generar-sbom-cyclonedx.sh",
       "merge_strategy": "overwrite_executable",
-      "sha256": "8c5e80348dc22978ae5e870d2fce0b44a56554d3e8eb5227aa2c12276e90f71e",
-      "size_bytes": 4671
+      "sha256": "e9df32991e12dee4e85f92537acbdb0fefa30095e2076b64eace6aa01ce449d0",
+      "size_bytes": 4770
     },
     {
       "path": "scripts/limpieza.sh",
@@ -1809,15 +1809,15 @@
       "path": ".agents/scripts/bump_version_11x.py",
       "target_name": ".agents/scripts/bump_version_11x.py",
       "merge_strategy": "overwrite_executable",
-      "sha256": "efb28668ee3553cac3205644884cf3582cfb490c3f0d8a63dc0eded2e08b96fe",
-      "size_bytes": 26584
+      "sha256": "805c77bae7598021c085985ef9e5f861ca5193ed92d2338ab9220236f2d96f29",
+      "size_bytes": 26581
     },
     {
       "path": ".agents/scripts/certify_task_completion.sh",
       "target_name": ".agents/scripts/certify_task_completion.sh",
       "merge_strategy": "overwrite_executable",
-      "sha256": "1c47581db9a6e50a3eba273850c410bca3059324631631fcd6ef3682c9dedf43",
-      "size_bytes": 50665
+      "sha256": "029d564a3f8ae327165380b59bd83ce272c3d284ecd74f7eff5e4101bc7add46",
+      "size_bytes": 51898
     },
     {
       "path": ".agents/scripts/checkpoint_ctl.py",
@@ -1928,8 +1928,8 @@
       "path": ".agents/scripts/validate_calm_architecture.sh",
       "target_name": ".agents/scripts/validate_calm_architecture.sh",
       "merge_strategy": "overwrite_executable",
-      "sha256": "2c1ed794a38dd0a379f844ecdb79c35a78d90b2022c007504e864d967cbb1c61",
-      "size_bytes": 18789
+      "sha256": "5734db2610d503b8d8a62d9ab13c607596c86babdf58fba40615734ab2e29bfa",
+      "size_bytes": 19663
     },
     {
       "path": ".agents/scripts/verify_alembic_orm_parity.py",
@@ -1991,8 +1991,8 @@
       "path": ".agents/scripts/verify_topological_health.py",
       "target_name": ".agents/scripts/verify_topological_health.py",
       "merge_strategy": "overwrite_executable",
-      "sha256": "5b6b63cd77a176694772bc9821404c2b98f4945a29276f50e564959dce7a2979",
-      "size_bytes": 39472
+      "sha256": "b69bb0265feb34faf5a1c52f91904b4859dca5a62de44d2fa6b9e8433b9ef1fc",
+      "size_bytes": 39760
     },
     {
       "path": ".agents/scripts/verify_zero_orphan_vue_components.py",
@@ -2019,7 +2019,7 @@
       "path": ".agents/skills/qa-11x-architect/SKILL.md",
       "target_name": ".agents/skills/qa-11x-architect/SKILL.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "a907d6f637e83bb034246f8fc2ce436d07b084643319d437bac383106471aea1",
+      "sha256": "4f2bd4149deea30060cab19556804b05bb11041173f5b1293a6ab8df23e8fd29",
       "size_bytes": 11970
     },
     {
@@ -2376,7 +2376,7 @@
       "path": "catalogs/skillsllm-manifest.json",
       "target_name": "catalogs/skillsllm-manifest.json",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "6a426a71a442e5f0e49f6787514dbf0e8371e132439b5a04d949a250c95ddaef",
+      "sha256": "3c2bf963e113a2926d69e4329c341c90b38434e29a1140295cddb25b9d1f6ef2",
       "size_bytes": 12976
     },
     {

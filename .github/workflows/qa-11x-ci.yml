@@ -63,7 +63,7 @@ jobs:
           path: |
             graphify-out
             */graphify-out
-          key: ${{ runner.os }}-graphify-all-${{ hashFiles('**/*.py', '**/*.ts', '**/*.tsx', '**/*.js', '**/*.vue', '**/*.php', '**/*.sh', '**/*.cs', '**/*.java', '**/*.go', '**/*.dart', '**/*.rs') }}
+          key: ${{ runner.os }}-graphify-all-${{ hashFiles('**/*.py', '**/*.ts', '**/*.tsx', '**/*.js', '**/*.mjs', '**/*.cjs', '**/*.vue', '**/*.php', '**/*.sh', '**/*.cs', '**/*.java', '**/*.kt', '**/*.go', '**/*.dart', '**/*.rs') }}
           restore-keys: |
             ${{ runner.os }}-graphify-all-
 

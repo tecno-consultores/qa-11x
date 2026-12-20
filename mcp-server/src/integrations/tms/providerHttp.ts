@@ -447,6 +447,8 @@ interface GetRequestSpec {
   readonly authHeader: string;
   readonly timeoutMs: number;
   readonly signal?: AbortSignal;
+  readonly deps?: TmsSyncDependencies;
+  readonly pinnedAddresses?: readonly string[];
 }
 
 async function performSingleGetAttempt(
@@ -488,6 +490,8 @@ async function executeGetWithSingleRetry(
   if (first.kind === 'fail') {
     return { ok: false, status: first.status, err: first.err, attempts: 1 };
   }
+  // [SEG-03] Re-verify DNS resolution against initial pinned IP set before retry
+  await assertResolvedHostPublic(spec.endpoint, spec.deps, spec.pinnedAddresses);
   const second = await performSingleGetAttempt(spec);
   if (second.kind === 'ok') {
     return { ok: true, status: second.status, body: second.body, attempts: 2 };
@@ -681,7 +685,7 @@ export async function executePullStoriesMode(
     };
   }
 
-  await assertResolvedHostPublic(endpoint, deps);
+  const pinnedAddresses = await assertResolvedHostPublic(endpoint, deps);
   const fetchPort = deps?.fetchPort ?? defaultFetchPort;
   const response = await executeGetWithSingleRetry({
     fetchPort,
@@ -689,6 +693,8 @@ export async function executePullStoriesMode(
     authHeader: gate.creds.headerValue,
     timeoutMs: resolveTimeoutMs(args.timeoutMs),
     signal: deps?.signal,
+    deps,
+    pinnedAddresses,
   });
   if (!response.ok) {
     return {

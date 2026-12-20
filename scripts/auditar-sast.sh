@@ -130,8 +130,14 @@ detect_tier() {
     return 0
   fi
   if [ -f "${WORKSPACE_ABS}/.qa-11x.json" ]; then
-    local parsed
-    parsed="$(sed -nE 's/.*"tier"[[:space:]]*:[[:space:]]*"(starter|standard|enterprise)".*/\1/p' "${WORKSPACE_ABS}/.qa-11x.json" | head -n 1 || true)"
+    local parsed=""
+    if command -v jq >/dev/null 2>&1; then
+      parsed="$(jq -r 'if type=="object" and (.tier=="starter" or .tier=="standard" or .tier=="enterprise") then .tier else "" end' "${WORKSPACE_ABS}/.qa-11x.json" 2>/dev/null || true)"
+    elif { [ -f /.dockerenv ] || [ "${QA_IN_CONTAINER:-0}" = "1" ]; } && command -v python3 >/dev/null 2>&1; then
+      parsed="$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1],encoding="utf-8")); t=d.get("tier") if isinstance(d,dict) else None; print(t if t in {"starter","standard","enterprise"} else "")' "${WORKSPACE_ABS}/.qa-11x.json" 2>/dev/null || true)"
+    else
+      parsed="$(docker run --rm --network none --cap-drop=ALL --security-opt=no-new-privileges:true -u "$(id -u):$(id -g)" -e HOME=/tmp -v "${WORKSPACE_ABS}/.qa-11x.json:/cfg.json:ro" "${PY_IMAGE:-sinfallas/base-python-uv:3.15@sha256:b7b2fe03853e3e26229d3f61bb0a92ccfae3251b450eb402cd5f9c57e0e530f7}" python3 -c 'import json; d=json.load(open("/cfg.json",encoding="utf-8")); t=d.get("tier") if isinstance(d,dict) else None; print(t if t in {"starter","standard","enterprise"} else "")' 2>/dev/null || true)"
+    fi
     if [ -n "${parsed}" ]; then
       printf '%s' "${parsed}"
       return 0
