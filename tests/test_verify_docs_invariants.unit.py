@@ -368,7 +368,7 @@ class TestVerifyDocsInvariants(unittest.TestCase):
         self.assertEqual(counts.blueprints, 15)
         self.assertEqual(counts.calm_controls, 7)
         self.assertEqual(counts.ref_controls, 22)
-        self.assertEqual(counts.scanner_rules, 45)
+        self.assertEqual(counts.scanner_rules, 46)
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

@@ -198,10 +198,27 @@ while [ $# -gt 0 ]; do
   esac
 done
 
+is_valid_git_ref() {
+  _ref="$1"
+  _old_lc="${LC_ALL-__UNSET__}"
+  LC_ALL=C
+  _ref_rc=0
+  case "${_ref}" in
+    "" | *..* | *[!A-Za-z0-9._/-]*) _ref_rc=1 ;;
+    [A-Za-z0-9]*) [ "${#_ref}" -le 128 ] || _ref_rc=1 ;;
+    *) _ref_rc=1 ;;
+  esac
+  if [ "${_old_lc}" = "__UNSET__" ]; then
+    unset LC_ALL
+  else
+    LC_ALL="${_old_lc}"
+  fi
+  return "${_ref_rc}"
+}
 if [ -n "${REF_ARG}" ]; then
   DEFAULT_BRANCH="${REF_ARG}"
 fi
-if ! printf '%s' "${DEFAULT_BRANCH}" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9._/-]{0,127}$' || printf '%s' "${DEFAULT_BRANCH}" | grep -q '\.\.'; then
+if ! is_valid_git_ref "${DEFAULT_BRANCH}"; then
   log_error "Referencia --ref inválida: '${DEFAULT_BRANCH}'."
   exit 1
 fi
@@ -512,7 +529,9 @@ validate_contained_rel_path() {
       log_error "🚨 VIOLACIÓN DE SEGURIDAD (Path Traversal) en ${_v_label}: '${_v_rel}'" && exit 1
       ;;
   esac
-  if printf '%s' "${_v_rel}" | LC_ALL=C grep -q '[[:cntrl:]]'; then
+  _v_raw="${_v_rel}x"
+  _v_stripped="$(printf '%s' "${_v_raw}" | LC_ALL=C tr -d '\000-\037\177')"
+  if [ "${_v_stripped}" != "${_v_raw}" ]; then
     log_error "🚨 VIOLACIÓN DE SEGURIDAD (Caracteres de control) en ${_v_label}: '${_v_rel}'" && exit 1
   fi
   if command -v realpath >/dev/null 2>&1 && realpath -m "${_v_base}" >/dev/null 2>&1; then
@@ -851,9 +870,14 @@ mkdir -p "${VERIFIED_STAGING}"
 VERIFIED_COUNT=0
 WORKSPACE_SKILLS_DEST="$(pwd)/.agents/skills"
 HAS_WORKSPACE_DEST=0
-if printf '%s\n' "${DEST_DIRS}" | grep -Fqx -- "${WORKSPACE_SKILLS_DEST}"; then
-  HAS_WORKSPACE_DEST=1
-fi
+while IFS= read -r _chk_dest; do
+  if [ "${_chk_dest}" = "${WORKSPACE_SKILLS_DEST}" ]; then
+    HAS_WORKSPACE_DEST=1
+    break
+  fi
+done <<EOF
+${DEST_DIRS}
+EOF
 
 while read -r rel_path expected_sha _; do
   [ -z "${rel_path}" ] && continue

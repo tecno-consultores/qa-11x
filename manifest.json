@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0.0",
   "blueprint_version": "3.23.2",
-  "generated_at_utc": "2026-12-20T01:48:07Z",
+  "generated_at_utc": "2026-12-20T02:14:13Z",
   "repository": "tecno-consultores/qa-11x",
   "default_branch": "main",
   "raw_base_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main",
@@ -2390,8 +2390,8 @@
       "path": "scripts/install-skill.sh",
       "target_name": "scripts/install-skill.sh",
       "merge_strategy": "overwrite_executable",
-      "sha256": "dfed0621a0c5510302494ba422e2864056f204d9daad7a56f36ed36445da0c70",
-      "size_bytes": 42867
+      "sha256": "1ede26a127e8afdca53d21dd6c0b5c4b28d99e81e6d46cad9af2c5a5d99ec097",
+      "size_bytes": 43262
     }
   ]
 }

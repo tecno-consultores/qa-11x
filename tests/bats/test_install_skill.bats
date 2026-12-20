@@ -1300,4 +1300,18 @@ JSON
   run env QA_BLUEPRINTS_LOCAL_PATH="${oc_repo}" HOME="${oc_home}" LC_ALL=C bash "${INSTALL_SCRIPT}" --target auto
   assert_success
   [ -f "${oc_home}/.config/zed/AGENTS.md" ]
+
+  # Validación POSIX de --ref (prefijo no alfanumérico, '..' y longitud > 128)
+  run env -u LC_ALL QA_BLUEPRINTS_LOCAL_PATH="${oc_repo}" HOME="${oc_home}" bash "${INSTALL_SCRIPT}" --ref -invalid --dry-run
+  assert_failure
+  assert_output --partial "Referencia --ref inválida"
+  run env QA_BLUEPRINTS_LOCAL_PATH="${oc_repo}" HOME="${oc_home}" bash "${INSTALL_SCRIPT}" --ref main..evil --dry-run
+  assert_failure
+  local long_ref
+  printf -v long_ref '%*s' 129 ''
+  long_ref="${long_ref// /a}"
+  run env QA_BLUEPRINTS_LOCAL_PATH="${oc_repo}" HOME="${oc_home}" bash "${INSTALL_SCRIPT}" --ref "${long_ref}" --dry-run
+  assert_failure
+  run env QA_BLUEPRINTS_LOCAL_PATH="${oc_repo}" HOME="${oc_home}" LC_ALL=C bash "${INSTALL_SCRIPT}" --ref v1.2.3-rc.1 --dry-run
+  assert_success
 }
