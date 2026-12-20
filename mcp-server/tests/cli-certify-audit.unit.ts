@@ -711,8 +711,8 @@ describe('SARIF Formatter, Certify & Audit CLI Subcommands (QA-11X)', () => {
       // --strict-ignore-triggers emits QA-IGNORE-NO-TRIGGER in CLI security audit
       const strictDir = path.join(tmpRoot, 'strict-ignore-ws');
       writeFile(
-        path.join(strictDir, 'src', 'cmd.py'),
-        'import subprocess\nsubprocess.run("ls", shell=True, check=False)  # qa-11x-ignore SEC-03: legacy script without ticket ref\n'
+        path.join(strictDir, 'src', 'schema.sql'),
+        'CREATE TABLE t (id UUID PRIMARY KEY, tenant_id UUID NOT NULL);\nALTER TABLE t ENABLE ROW LEVEL SECURITY;\nCREATE VIEW v AS SELECT id FROM t; -- qa-11x-ignore QA-PG17-RLS: legacy view without ticket ref\n'
       );
       const strictCli = await runAuditCli(
         [strictDir, '--mode', 'security', '--strict-ignore-triggers', '--fail-on', 'none', '--json'],

@@ -564,19 +564,19 @@ describe('Ola 1B (R-009..R-011): unified suppressions, CI/WS parity, and SAST an
         'ALTER TABLE orders ENABLE ROW LEVEL SECURITY;',
         '-- qa-11x-ignore QA-PG17-RLS: legacy aggregate view expires=2020-01-01',
         'CREATE VIEW v_expired_view AS SELECT id FROM orders;',
-        '-- qa-11x-ignore QA-PG17-RLS: approved readonly view expires=2099-12-31',
+        '-- qa-11x-ignore QA-PG17-RLS: approved readonly view expires=2026-08-15',
         'CREATE VIEW v_valid_prev_comment AS SELECT id FROM orders;',
       ].join('\n'),
       'utf8'
     );
 
-    // Project-level SEC-17 on AGENTS.md with expired ignore + valid ignore
+    // Project-level SEC-17 (CRITICAL) MUST emit QA-IGNORE-FORBIDDEN and remain active (non-suppressible)
     fs.writeFileSync(
       path.join(dir, 'AGENTS.md'),
       [
         '<!-- qa-11x-ignore SEC-17: legacy fixture docs expires=2020-01-01 -->',
         'Unsafe \u202e bidi expired',
-        '<!-- qa-11x-ignore SEC-17: approved security test vector expires=2099-12-31 -->',
+        '<!-- qa-11x-ignore SEC-17: approved security test vector expires=2026-08-15 -->',
         'Documented \u202e bidi vector',
       ].join('\n'),
       'utf8'
@@ -587,7 +587,7 @@ describe('Ola 1B (R-009..R-011): unified suppressions, CI/WS parity, and SAST an
       path.join(dir, 'src', 'no_leak.py'),
       [
         'import subprocess',
-        'subprocess.run(a, shell=True)  # qa-11x-ignore SEC-03: approved isolated script expires=2099-12-31',
+        'subprocess.run(a, shell=True)  # qa-11x-ignore SEC-03: approved isolated script expires=2026-08-15',
         'subprocess.run(b, shell=True)',
       ].join('\n'),
       'utf8'
@@ -598,21 +598,25 @@ describe('Ola 1B (R-009..R-011): unified suppressions, CI/WS parity, and SAST an
       strictIgnoreTriggers: true,
     });
 
-    // Expired project-level suppressions MUST emit QA-IGNORE-EXPIRED and leave underlying finding active
+    // Expired project-level suppression on QA-PG17-RLS emits QA-IGNORE-EXPIRED and leaves underlying finding active
     expect(
       res.findings.some((f) => f.rule_id === 'QA-IGNORE-EXPIRED' && f.file.endsWith('001_rls.sql'))
     ).toBe(true);
     expect(
       res.findings.some((f) => f.rule_id === 'QA-PG17-RLS' && f.file.endsWith('001_rls.sql') && f.line === 4)
     ).toBe(true);
+    // CRITICAL SEC-17 inline ignores emit QA-IGNORE-FORBIDDEN and stay active
     expect(
-      res.findings.some((f) => f.rule_id === 'QA-IGNORE-EXPIRED' && f.file === 'AGENTS.md')
+      res.findings.some((f) => f.rule_id === 'QA-IGNORE-FORBIDDEN' && f.file === 'AGENTS.md')
     ).toBe(true);
     expect(
       res.findings.some((f) => f.rule_id === 'SEC-17' && f.file === 'AGENTS.md' && f.line === 2)
     ).toBe(true);
+    expect(
+      res.findings.some((f) => f.rule_id === 'SEC-17' && f.file === 'AGENTS.md' && f.line === 4)
+    ).toBe(true);
 
-    // Valid prev-line pure comment suppressions MUST be recorded in suppressed_findings (and not active)
+    // Valid prev-line pure comment suppression on non-forbidden QA-PG17-RLS is recorded
     expect(
       res.suppressed_findings?.some(
         (s) => s.rule_id === 'QA-PG17-RLS' && s.file.endsWith('001_rls.sql') && s.line === 6
@@ -620,12 +624,6 @@ describe('Ola 1B (R-009..R-011): unified suppressions, CI/WS parity, and SAST an
     ).toBe(true);
     expect(
       res.findings.some((f) => f.rule_id === 'QA-PG17-RLS' && f.line === 6)
-    ).toBe(false);
-    expect(
-      res.suppressed_findings?.some((s) => s.rule_id === 'SEC-17' && s.file === 'AGENTS.md' && s.line === 4)
-    ).toBe(true);
-    expect(
-      res.findings.some((f) => f.rule_id === 'SEC-17' && f.file === 'AGENTS.md' && f.line === 4)
     ).toBe(false);
 
     // Code + inline ignore on line 2 MUST NOT suppress line 3

@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0.0",
   "blueprint_version": "3.23.2",
-  "generated_at_utc": "2026-12-20T00:31:54Z",
+  "generated_at_utc": "2026-12-20T01:28:37Z",
   "repository": "tecno-consultores/qa-11x",
   "default_branch": "main",
   "raw_base_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main",
@@ -1541,8 +1541,8 @@
       "path": "lefthook.yml",
       "target_name": "lefthook.yml",
       "merge_strategy": "copy_if_missing",
-      "sha256": "7b3b7b6f8d315e3f858a95dd49391d658d3d5aabbeb94d7a0d0c858a6f8ff499",
-      "size_bytes": 29155
+      "sha256": "517b2c7bd0704eb1b15e5730f4e6818c7fc1885e9ec84f77d342510de3286780",
+      "size_bytes": 29646
     },
     {
       "path": "scripts/actualizar-grafos-graphify.sh",
@@ -1606,7 +1606,7 @@
       "path": ".agents/README.md",
       "target_name": ".agents/README.md",
       "merge_strategy": "copy_if_missing",
-      "sha256": "2e0233bd3cb6e464d87b0a867089d421c93d3a57a2b8b331607efff1c8986548",
+      "sha256": "83e8e3354a50576f9d3544596370970815c61751784a5c44b60d6218c402b4eb",
       "size_bytes": 14457
     },
     {
@@ -2019,7 +2019,7 @@
       "path": ".agents/skills/qa-11x-architect/SKILL.md",
       "target_name": ".agents/skills/qa-11x-architect/SKILL.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "54e2a896371de34f322220700667467bed9c19307e7128a0b02b8a0bb189b368",
+      "sha256": "a907d6f637e83bb034246f8fc2ce436d07b084643319d437bac383106471aea1",
       "size_bytes": 11970
     },
     {
@@ -2327,7 +2327,7 @@
       "path": "AGENTS.md",
       "target_name": "AGENTS.md",
       "merge_strategy": "surgical_merge",
-      "sha256": "7670e3e4c825fd72d106f93dab03ef09e5a4348c629dc83eb39115215bb2e75d",
+      "sha256": "0dbcc17af7c683414d845be5303fd6bdd9a71b212890e51bcefefa32aa85ef3c",
       "size_bytes": 7287
     },
     {
@@ -2376,7 +2376,7 @@
       "path": "catalogs/skillsllm-manifest.json",
       "target_name": "catalogs/skillsllm-manifest.json",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "bb07e7965509d2b1df6ecb804d08a24042d41776a99987d30e238f41a5b09ca2",
+      "sha256": "6a426a71a442e5f0e49f6787514dbf0e8371e132439b5a04d949a250c95ddaef",
       "size_bytes": 12976
     },
     {
@@ -2390,8 +2390,8 @@
       "path": "scripts/install-skill.sh",
       "target_name": "scripts/install-skill.sh",
       "merge_strategy": "overwrite_executable",
-      "sha256": "457985cfee50fb33b7e3f786a3ae94a562eeb9d232d0b54e0d93f15884b92f89",
-      "size_bytes": 39920
+      "sha256": "dfed0621a0c5510302494ba422e2864056f204d9daad7a56f36ed36445da0c70",
+      "size_bytes": 42867
     }
   ]
 }

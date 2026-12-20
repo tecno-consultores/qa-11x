@@ -2798,3 +2798,28 @@ def test_select_tests_by_blast_radius_emit_mutation_targets_m46(
     assert mod._resolve_current_branch(tmp_path, None) == ""
 
 
+def test_m42_plugin_mounts_and_hooks_parity_arq_03() -> None:
+    """Verifica paridad de plugins M42 y hooks en Makefile, lefthook y publicar."""
+    repo_root = Path(__file__).resolve().parents[2]
+    makefile = (repo_root / "Makefile").read_text(encoding="utf-8")
+    lefthook = (repo_root / "lefthook.yml").read_text(encoding="utf-8")
+    publish = (repo_root / "scripts" / "publicar-mcp.sh").read_text(encoding="utf-8")
+    plugins = (
+        ".claude-plugin",
+        ".antigravity-plugin",
+        ".cursor-plugin",
+        ".codex-plugin",
+        ".devin-plugin",
+        ".hermes-plugin",
+    )
+    for plugin in plugins:
+        assert plugin in makefile, f"Makefile omite {plugin}"
+        assert plugin in lefthook, f"lefthook.yml omite {plugin}"
+        assert plugin in publish, f"publicar-mcp.sh omite {plugin}"
+    assert "qa-11x-session-start.test.cjs" in makefile
+    assert "qa-11x-session-start.test.cjs" in lefthook
+    assert "sinfallas/base-bash-qa:latest\"" not in lefthook
+    assert "sinfallas/base-bash-qa:latest}" not in lefthook
+
+
+

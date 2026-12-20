@@ -29,6 +29,7 @@
     "src/security/sarifBaseline.ts",
     "src/security/workspacePathValidator.ts",
     "src/security/pathRealResolver.ts",
+    "src/tools/security-auditor/suppressionDebt.ts",
     "src/utils/sarifIngester.ts",
     "src/tools/certify/jsonAndExamples.ts",
     "src/tools/certify-gate.ts",

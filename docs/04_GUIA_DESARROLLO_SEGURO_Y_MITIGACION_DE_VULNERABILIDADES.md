@@ -34,7 +34,7 @@
 * [PHP 8.2–8.5 Annex (`sinfallas/basephpcomposer`): DISA ASD STIG V6R5 + OWASP ASVS 5.0 Security Cookbook](#php-8285-annex-sinfallasbasephpcomposer-disa-asd-stig-v6r5--owasp-asvs-50-security-cookbook)
 * [Operational Appendix: Edge Cache Poisoning & SPA Asset MIME Collision Prevention (`UI-11X-03`)](#operational-appendix-edge-cache-poisoning--spa-asset-mime-collision-prevention-ui-11x-03)
 
-### 🧭 Traceability Map with the Static Auditor (`audit_security_stig_owasp` — 45 Rules: `SEC-01`..`SEC-17`, `SEC-CI-*`, `SEC-RSC-01`, `SEC-MOB-01`, `QA-*`, `UI-11X-*`)
+### 🧭 Traceability Map with the Static Auditor (`audit_security_stig_owasp` — 46 Rules: `SEC-01`..`SEC-17`, `SEC-CI-*`, `SEC-RSC-01`, `SEC-MOB-01`, `QA-*`, `UI-11X-*`)
 
 | MCP Rule | Mitigated Control / Vector | Human Reference Pattern |
 | :--- | :--- | :--- |
@@ -83,6 +83,7 @@
 | `QA-DOCKER-LOOP-01` | Unbounded `restart: always|unless-stopped|on-failure` in QA/test/deploy Compose, `docker run` without `--rm`, `up --wait` without `--wait-timeout`, parallel multi-service `compose build` without `COMPOSE_PARALLEL_LIMIT=1`, or `deploy*.sh` omitting `docker-compose.qa.yml` teardown | `docs/02` §5.1 and `SECURITY.md` §4.33 |
 | `QA-IGNORE-EXPIRED` | Inline `qa-11x-ignore` suppression carrying an invalid or expired `expires=YYYY-MM-DD` date (`MEDIUM`, `HIGH` confidence) | Pattern 18 and `SECURITY.md` §4.35 |
 | `QA-IGNORE-NO-TRIGGER` | Inline `qa-11x-ignore` suppression lacking both a ticket/reference (`ticket=...`/`ref=...`) and an expiration (`expires=YYYY-MM-DD`) when `--strict-ignore-triggers` / `strict_ignore_triggers` is enabled (`LOW`, `HIGH` confidence) | Pattern 18 and `SECURITY.md` §4.35 |
+| `QA-IGNORE-FORBIDDEN` | Inline `qa-11x-ignore` suppression attempting to silence forbidden/non-baselinable rules (`SEC-03`, `SEC-04`, `SEC-06`, `SEC-10`, `OPS-SEC-001`, `CRITICAL`, `GITLEAKS*`, `TRUFFLEHOG*`); original finding stays active (`HIGH`, `HIGH` confidence) | Pattern 18 and `SECURITY.md` §4.35 |
 
 ---
 

@@ -493,10 +493,25 @@ PY
   run script -qec "HOME=${fake_home} LC_ALL=C bash ${INSTALL_SCRIPT} --help" /dev/null
   assert_success
 
-  run env HOME="${fake_home}" LC_ALL=C bash "${INSTALL_SCRIPT}" --target workspace --include-scripts
+  run env HOME="${fake_home}" LC_ALL=C bash "${INSTALL_SCRIPT}" --target workspace --include-scripts --allow-local-manifest
   assert_success
   [ -f "${local_ws}/.agents/cfg.yml" ]
   [ -x "${local_ws}/scripts/ok.sh" ]
+
+  # 6. SEG-02 anti-TOFU: ./manifest.json local sin --allow-local-manifest ni QA_BLUEPRINTS_LOCAL_PATH es ignorado
+  run env PATH="${fake_bin}" HOME="${fake_home}" LC_ALL=C bash "${INSTALL_SCRIPT}" --target workspace
+  assert_failure
+  assert_output --partial "anti-TOFU"
+  assert_output --partial "mock-remote-fetch-attempted"
+
+  # 7. --ref inválido rechazado fail-closed; --cosign-pub inexistente rechazado fail-closed
+  run env HOME="${fake_home}" LC_ALL=C bash "${INSTALL_SCRIPT}" --target workspace --ref "../evil"
+  assert_failure 1
+  assert_output --partial "inválida"
+
+  run env HOME="${fake_home}" LC_ALL=C bash "${INSTALL_SCRIPT}" --target workspace --allow-local-manifest --cosign-pub "${BATS_TEST_TMPDIR}/missing.pub"
+  assert_failure 1
+  assert_output --partial "Clave pública Cosign no encontrada"
 
   cd "${auto_other_ws}"
   run env QA_BLUEPRINTS_LOCAL_PATH="${local_ws}" HOME="${auto_other_home}" LC_ALL=C bash "${INSTALL_SCRIPT}" --target auto

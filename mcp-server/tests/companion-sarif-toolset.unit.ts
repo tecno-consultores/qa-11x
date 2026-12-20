@@ -243,6 +243,7 @@ describe('Companion MCPs, Federated SARIF, Rule Zero Blocker, expect_red & --too
     fs.unlinkSync(path.join(sarifDir, 'd-symlink.sarif'));
 
     // Inline suppression qa-11x-ignore (line-scoped, requires >= 12 chars justification, never leaks to next line)
+    // SEC-03 is forbidden inline (QA-IGNORE-FORBIDDEN); suppressible rules like SEC-17 honor line-scoped comments
     writeText(
       path.join(projDir, 'src', 'app.py'),
       [
@@ -252,16 +253,27 @@ describe('Companion MCPs, Federated SARIF, Rule Zero Blocker, expect_red & --too
         'eval(user_input)',
       ].join('\n')
     );
+    writeText(
+      path.join(projDir, 'src', 'schema.sql'),
+      [
+        'CREATE TABLE orders (id UUID PRIMARY KEY, tenant_id UUID NOT NULL);',
+        'ALTER TABLE orders ENABLE ROW LEVEL SECURITY;',
+        'CREATE VIEW v_ok AS SELECT id FROM orders; -- qa-11x-ignore QA-PG17-RLS: intentional readonly aggregate view',
+        'CREATE VIEW v_short AS SELECT id FROM orders; -- qa-11x-ignore QA-PG17-RLS: short',
+      ].join('\n')
+    );
 
     const secAudit = await auditSecurityStigOwasp(projDir);
     expect(secAudit.passed).toBe(false);
     expect(secAudit.suppressed_findings_count).toBe(1);
     expect(secAudit.suppressed_findings?.[0]).toMatchObject({
-      rule_id: 'SEC-03',
-      line: 2,
+      rule_id: 'QA-PG17-RLS',
+      line: 3,
     });
+    expect(secAudit.findings.some((f) => f.rule_id === 'QA-IGNORE-FORBIDDEN' && f.line === 2)).toBe(true);
     expect(secAudit.external_sarif_files).toEqual(['.agents/.cache/sarif/a-semgrep.sarif']);
     expect(secAudit.findings.some((f) => f.rule_id === 'SEC-03' && f.line === 3)).toBe(true);
+    expect(secAudit.findings.some((f) => f.rule_id === 'QA-PG17-RLS' && f.line === 4)).toBe(true);
     expect(secAudit.findings.every((f) => f.confidence !== undefined)).toBe(true);
 
     const noSarifAudit = await auditSecurityStigOwasp(projDir, { ingestExternalSarif: false });
@@ -634,15 +646,19 @@ describe('Companion MCPs, Federated SARIF, Rule Zero Blocker, expect_red & --too
     fs.symlinkSync(symInsideTarget, path.join(symInternalProj, DEFAULT_SARIF_CACHE_REL_DIR));
     expect(ingestExternalSarifReports(symInternalProj).skipped_files).toEqual([DEFAULT_SARIF_CACHE_REL_DIR]);
 
-    // 4. security-auditor /* */ and <!-- --> suppression closers
+    // 4. security-auditor /* */ and <!-- --> suppression closers (non-forbidden rules)
     const supProj = path.join(tmpRoot, 'sup-closers');
     writeText(
-      path.join(supProj, 'src', 'run.js'),
-      'eval(userCmd); /* qa-11x-ignore SEC-03: sandboxed legacy expression evaluator */\n'
+      path.join(supProj, 'src', 'rls.sql'),
+      [
+        'CREATE TABLE t1 (id UUID PRIMARY KEY, tenant_id UUID NOT NULL);',
+        'ALTER TABLE t1 ENABLE ROW LEVEL SECURITY;',
+        'CREATE VIEW v_block AS SELECT id FROM t1; /* qa-11x-ignore QA-PG17-RLS: intentional readonly aggregate view */',
+      ].join('\n')
     );
     writeText(
       path.join(supProj, 'src', 'View.vue'),
-      '<template>\n  <div v-html="rawHtml"></div><!-- qa-11x-ignore SEC-06: pre-escaped static trusted markup -->\n</template>\n'
+      '<template>\n  <div><footer class="fixed bottom-0">bar</footer></div><!-- qa-11x-ignore UI-11X-01: legacy sticky banner demo -->\n</template>\n'
     );
     const supAudit = await auditSecurityStigOwasp(supProj, { ingestExternalSarif: false });
     expect(supAudit.suppressed_findings_count).toBeGreaterThanOrEqual(2);

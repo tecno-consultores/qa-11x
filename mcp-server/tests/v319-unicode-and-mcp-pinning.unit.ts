@@ -286,7 +286,13 @@ describe('REQ-002: SEC-17 Unicode Smuggling & .mcp.json security auditing', () =
     expect(sec17.some((f) => f.file === 'docs/flags.md' && f.line === 2)).toBe(true);
     expect(sec17.some((f) => f.file === 'docs/flags.md' && f.line === 3)).toBe(true);
     expect(sec17.some((f) => f.file === 'docs/flags.md' && f.line === 1)).toBe(false);
-    expect(sec17.some((f) => f.file === 'docs/flags.md' && f.line === 4)).toBe(false);
+    // SEG-01: CRITICAL SEC-17 cannot be suppressed inline; emits QA-IGNORE-FORBIDDEN and stays active
+    expect(sec17.some((f) => f.file === 'docs/flags.md' && f.line === 4)).toBe(true);
+    expect(
+      result.findings.some(
+        (f) => f.rule_id === 'QA-IGNORE-FORBIDDEN' && f.file === 'docs/flags.md' && f.line === 4
+      )
+    ).toBe(true);
     expect(sec17.some((f) => f.file === '.mcp.json' && f.message.includes('unpinned-server'))).toBe(true);
     expect(sec17.some((f) => f.file === '.mcp.json' && f.message.includes('Authorization'))).toBe(true);
     expect(sec17.some((f) => f.file === '.mcp.json' && f.message.includes('XNote'))).toBe(true);

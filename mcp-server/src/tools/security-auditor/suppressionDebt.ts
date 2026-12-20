@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)
 
+import { MAX_BASELINE_TTL_DAYS, MAX_BASELINE_TTL_MS } from '../../security/sarifBaseline.js';
 import type { SecurityFinding, SuppressionTriggerStatus } from '../../types.js';
 
 export const QA_IGNORE_EXPIRED_RULE = 'QA-IGNORE-EXPIRED';
 export const QA_IGNORE_NO_TRIGGER_RULE = 'QA-IGNORE-NO-TRIGGER';
+export const QA_IGNORE_FORBIDDEN_RULE = 'QA-IGNORE-FORBIDDEN';
 export const SUPPRESSION_DEBT_REF = 'QA-11X Suppression Debt Governance';
 
+const STRICT_ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const EXPIRY_DATE_RE = /\b(?:expires|until)[ \t]*=[ \t]*(\d{4}-\d{2}-\d{2})\b/i;
-const EXPLICIT_TRIGGER_RE = /\btrigger[ \t]*=[ \t]*([^;,\r\n]{5,120})/i;
-const EXPLICIT_TICKET_RE = /\b(?:ticket|ref)[ \t]*=[ \t]*([a-z0-9#/_-]{2,32})/i;
+const EXPLICIT_TRIGGER_RE = /\btrigger[ \t]*=[ \t]*([^;,\r\n]{8,120})/i;
+const EXPLICIT_TICKET_RE = /\b(?:ticket|ref)[ \t]*=[ \t]*([A-Z]{2,10}-\d{1,8}|#\d{1,8})\b/i;
 const ADR_REF_RE = /\b(ADR-\d{1,8})\b/i;
 const ISSUE_HASH_RE = /(?:^|[\s(])(#\d{1,8})\b/;
 const GENERIC_TICKET_RE = /\b([A-Z]{2,10})-(\d{1,8})\b/g;
@@ -45,23 +48,18 @@ export interface ParsedSuppressionMetadata {
   readonly triggerStatus: SuppressionTriggerStatus;
   readonly triggerRef?: string;
   readonly expiresAt?: string;
+  readonly expiryInvalid?: boolean;
 }
 
 /** Validates a strict `YYYY-MM-DD` real calendar date (rejects e.g. `2026-02-31`). */
 export function isValidIsoCalendarDate(raw: string): boolean {
-  const parts = raw.split('-');
-  if (parts.length !== 3) {
+  if (!STRICT_ISO_DATE_RE.test(raw)) {
     return false;
   }
-  const year = Number(parts[0]);
-  const month = Number(parts[1]);
-  const day = Number(parts[2]);
-  if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day)) {
-    return false;
-  }
-  if (month < 1 || month > 12 || day < 1 || day > 31) {
-    return false;
-  }
+  const [yStr, mStr, dStr] = raw.split('-');
+  const year = Number(yStr);
+  const month = Number(mStr);
+  const day = Number(dStr);
   const utc = new Date(Date.UTC(year, month - 1, day));
   return (
     utc.getUTCFullYear() === year &&
@@ -70,13 +68,18 @@ export function isValidIsoCalendarDate(raw: string): boolean {
   );
 }
 
-function extractValidExpiryDate(reason: string): string | undefined {
+interface ParsedExpiryCandidate {
+  readonly raw: string;
+  readonly valid: boolean;
+}
+
+function extractExpiryCandidate(reason: string): ParsedExpiryCandidate | undefined {
   const match = EXPIRY_DATE_RE.exec(reason);
   const candidate = match?.[1];
-  if (!candidate || !isValidIsoCalendarDate(candidate)) {
+  if (!candidate) {
     return undefined;
   }
-  return candidate;
+  return { raw: candidate, valid: isValidIsoCalendarDate(candidate) };
 }
 
 function extractGenericTicketRef(reason: string): string | undefined {
@@ -92,12 +95,12 @@ function extractGenericTicketRef(reason: string): string | undefined {
 
 function extractTriggerRef(reason: string): string | undefined {
   const explicitTrigger = EXPLICIT_TRIGGER_RE.exec(reason)?.[1]?.trim();
-  if (explicitTrigger && explicitTrigger.length >= 5) {
+  if (explicitTrigger && explicitTrigger.length >= 8) {
     return `trigger=${explicitTrigger}`;
   }
   const explicitTicket = EXPLICIT_TICKET_RE.exec(reason)?.[1];
   if (explicitTicket) {
-    return explicitTicket;
+    return explicitTicket.toUpperCase();
   }
   const adrRef = ADR_REF_RE.exec(reason)?.[1];
   if (adrRef) {
@@ -115,32 +118,59 @@ export function parseSuppressionMetadata(
   reason: string,
   referenceDate: Date = new Date()
 ): ParsedSuppressionMetadata {
-  const expiresAt = extractValidExpiryDate(reason);
+  const expiry = extractExpiryCandidate(reason);
   const triggerRef = extractTriggerRef(reason);
   const todayIsoUtc = referenceDate.toISOString().slice(0, 10);
+  const maxAllowedIsoUtc = new Date(referenceDate.getTime() + MAX_BASELINE_TTL_MS)
+    .toISOString()
+    .slice(0, 10);
 
-  if (expiresAt !== undefined && expiresAt < todayIsoUtc) {
-    return {
-      triggerStatus: 'EXPIRED',
-      ...(triggerRef ? { triggerRef } : {}),
-      expiresAt,
-    };
-  }
-  if (expiresAt !== undefined || triggerRef !== undefined) {
+  if (expiry !== undefined) {
+    if (!expiry.valid || expiry.raw < todayIsoUtc || expiry.raw > maxAllowedIsoUtc) {
+      const isInvalid = !expiry.valid || expiry.raw > maxAllowedIsoUtc;
+      return {
+        triggerStatus: 'EXPIRED',
+        ...(triggerRef ? { triggerRef } : {}),
+        expiresAt: expiry.raw,
+        ...(isInvalid ? { expiryInvalid: true } : {}),
+      };
+    }
     return {
       triggerStatus: 'VALID',
       ...(triggerRef ? { triggerRef } : {}),
-      ...(expiresAt ? { expiresAt } : {}),
+      expiresAt: expiry.raw,
     };
+  }
+  if (triggerRef !== undefined) {
+    return { triggerStatus: 'VALID', triggerRef };
   }
   return { triggerStatus: 'NO_TRIGGER' };
 }
 
-/** Builds a MEDIUM finding when an inline `qa-11x-ignore` suppression has expired. */
+/** Builds a HIGH finding when an inline `qa-11x-ignore` targets a non-suppressible rule or severity. */
+export function buildForbiddenSuppressionFinding(item: SecurityFinding): SecurityFinding {
+  return {
+    rule_id: QA_IGNORE_FORBIDDEN_RULE,
+    severity: 'HIGH',
+    confidence: 'HIGH',
+    stig_owasp_ref: SUPPRESSION_DEBT_REF,
+    file: item.file,
+    line: item.line,
+    message: `La regla ${item.rule_id} (${item.severity}) no admite supresión inline qa-11x-ignore y permanece activa.`,
+    remediation:
+      'Corregir la vulnerabilidad raíz (SEC-03/04/06/10, OPS-SEC-001 y CRITICAL están prohibidos en supresiones inline y baselines).',
+  };
+}
+
+/** Builds a MEDIUM finding when an inline `qa-11x-ignore` suppression has expired or exceeded 90d TTL. */
 export function buildExpiredSuppressionFinding(
   item: SecurityFinding,
-  expiresAt: string
+  expiresAt: string,
+  expiryInvalid = false
 ): SecurityFinding {
+  const detail = expiryInvalid
+    ? `tiene una fecha inválida o superior al TTL máximo de ${MAX_BASELINE_TTL_DAYS} días (${expiresAt})`
+    : `expiró el ${expiresAt}`;
   return {
     rule_id: QA_IGNORE_EXPIRED_RULE,
     severity: 'MEDIUM',
@@ -148,9 +178,9 @@ export function buildExpiredSuppressionFinding(
     stig_owasp_ref: SUPPRESSION_DEBT_REF,
     file: item.file,
     line: item.line,
-    message: `La supresión qa-11x-ignore para ${item.rule_id} expiró el ${expiresAt} y el hallazgo ha sido reactivado.`,
+    message: `La supresión qa-11x-ignore para ${item.rule_id} ${detail} y el hallazgo ha sido reactivado.`,
     remediation:
-      'Corregir la vulnerabilidad/anti-patrón subyacente o renovar la excepción con nuevo ticket/ADR y fecha expires=YYYY-MM-DD vigente.',
+      `Corregir la vulnerabilidad/anti-patrón subyacente o renovar la excepción con fecha expires=YYYY-MM-DD válida (<= ${MAX_BASELINE_TTL_DAYS} días).`,
   };
 }
 

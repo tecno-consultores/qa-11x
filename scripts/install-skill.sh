@@ -22,7 +22,7 @@
 set -eu
 
 REPO="tecno-consultores/qa-11x"
-DEFAULT_BRANCH="main"
+DEFAULT_BRANCH="${QA_BLUEPRINTS_REF:-main}"
 RAW_BASE_URL="https://raw.githubusercontent.com/${REPO}/${DEFAULT_BRANCH}"
 
 # Colores para salida de terminal (si soporta TTY)
@@ -103,6 +103,9 @@ fetch_file() {
 # Parsear argumentos de línea de comandos
 TARGET_ARG=""
 LANG_ARG=""
+REF_ARG=""
+COSIGN_PUB_ARG=""
+ALLOW_LOCAL_MANIFEST=0
 INCLUDE_SCRIPTS=0
 INIT_AGENTS=0
 DRY_RUN=0
@@ -133,6 +136,34 @@ while [ $# -gt 0 ]; do
       LANG_ARG="${1#*=}"
       shift
       ;;
+    --ref)
+      if [ -n "${2:-}" ]; then
+        REF_ARG="$2"
+        shift 2
+      else
+        log_error "La opción --ref requiere un argumento (<tag|branch|sha>)." && exit 1
+      fi
+      ;;
+    --ref=*)
+      REF_ARG="${1#*=}"
+      shift
+      ;;
+    --cosign-pub)
+      if [ -n "${2:-}" ]; then
+        COSIGN_PUB_ARG="$2"
+        shift 2
+      else
+        log_error "La opción --cosign-pub requiere una ruta de clave pública PEM." && exit 1
+      fi
+      ;;
+    --cosign-pub=*)
+      COSIGN_PUB_ARG="${1#*=}"
+      shift
+      ;;
+    --allow-local-manifest)
+      ALLOW_LOCAL_MANIFEST=1
+      shift
+      ;;
     --include-scripts)
       INCLUDE_SCRIPTS=1
       shift
@@ -151,6 +182,9 @@ while [ $# -gt 0 ]; do
       printf "Opciones:\n"
       printf "  --target, -t <entorno>   Destino: auto (defecto) | workspace | antigravity | gemini-cli | claude | cursor | windsurf | codex | hermes | opencode | copilot | agents | all\n"
       printf "  --lang, -l <auto|es|en>  Política de idioma (defecto: conserva idioma previo o auto)\n"
+      printf "  --ref <tag|branch|sha>   Referencia Git remota (defecto: main o \$QA_BLUEPRINTS_REF)\n"
+      printf "  --cosign-pub <archivo>   Verifica manifest.json con Cosign (fail-closed si falla o falta cosign)\n"
+      printf "  --allow-local-manifest   Permite adoptar explícitamente ./manifest.json local de qa-11x sin QA_BLUEPRINTS_LOCAL_PATH\n"
       printf "  --include-scripts        Instala también .agents/scripts/* y archivos comunes (excluye monorepo y protege scripts/* propios)\n"
       printf "  --init-agents            Inyecta o actualiza el bloque conector Thin-Repo en AGENTS.md del proyecto\n"
       printf "  --dry-run                Muestra el plan de instalación sin escribir archivos en disco\n"
@@ -163,6 +197,16 @@ while [ $# -gt 0 ]; do
       ;;
   esac
 done
+
+if [ -n "${REF_ARG}" ]; then
+  DEFAULT_BRANCH="${REF_ARG}"
+fi
+if ! printf '%s' "${DEFAULT_BRANCH}" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9._/-]{0,127}$' || printf '%s' "${DEFAULT_BRANCH}" | grep -q '\.\.'; then
+  log_error "Referencia --ref inválida: '${DEFAULT_BRANCH}'."
+  exit 1
+fi
+RAW_BASE_URL="https://raw.githubusercontent.com/${REPO}/${DEFAULT_BRANCH}"
+COSIGN_PUB_PATH="${COSIGN_PUB_ARG:-${QA_COSIGN_PUB:-}}"
 
 EXPLICIT_LANG="${LANG_ARG:-${QA_OUTPUT_LANG:-}}"
 if [ -n "${EXPLICIT_LANG}" ]; then
@@ -217,22 +261,54 @@ is_qa11x_local_manifest() {
 }
 
 USING_LOCAL_MANIFEST=0
+LOCAL_MANIFEST_DIR=""
 MANIFEST_FILE="${TMP_DIR}/manifest.json"
 if [ -n "${QA_BLUEPRINTS_LOCAL_PATH:-}" ] && [ -f "${QA_BLUEPRINTS_LOCAL_PATH}/manifest.json" ]; then
   log_info "Utilizando manifiesto local desde: ${QA_BLUEPRINTS_LOCAL_PATH}/manifest.json"
   cp "${QA_BLUEPRINTS_LOCAL_PATH}/manifest.json" "${MANIFEST_FILE}"
   USING_LOCAL_MANIFEST=1
-elif [ -f "./manifest.json" ] && is_qa11x_local_manifest "./manifest.json"; then
-  log_warn "Detectado ./manifest.json de qa-11x sin QA_BLUEPRINTS_LOCAL_PATH; usando copia local."
+  LOCAL_MANIFEST_DIR="${QA_BLUEPRINTS_LOCAL_PATH}"
+elif [ "${ALLOW_LOCAL_MANIFEST}" -eq 1 ] && [ -f "./manifest.json" ] && is_qa11x_local_manifest "./manifest.json"; then
+  log_warn "Adoptando ./manifest.json local de qa-11x por flag explícito --allow-local-manifest."
   cp "./manifest.json" "${MANIFEST_FILE}"
   USING_LOCAL_MANIFEST=1
+  LOCAL_MANIFEST_DIR="."
 else
   if [ -f "./manifest.json" ]; then
-    log_warn "Se detectó ./manifest.json ajeno a QA-11X (ej. manifiesto web/PWA); ignorando archivo local y descargando remoto."
+    if is_qa11x_local_manifest "./manifest.json"; then
+      log_warn "Se detectó ./manifest.json local sin QA_BLUEPRINTS_LOCAL_PATH ni --allow-local-manifest; ignorando copia local (anti-TOFU) y descargando remoto."
+    else
+      log_warn "Se detectó ./manifest.json ajeno a QA-11X (ej. manifiesto web/PWA); ignorando archivo local y descargando remoto."
+    fi
   fi
-  log_info "Descargando manifiesto criptográfico remoto desde GitHub..."
+  log_info "Descargando manifiesto criptográfico remoto desde GitHub (${DEFAULT_BRANCH})..."
   fetch_file "${RAW_BASE_URL}/manifest.json" "${MANIFEST_FILE}"
 fi
+
+verify_manifest_cosign_if_configured() {
+  [ -n "${COSIGN_PUB_PATH}" ] || return 0
+  if [ ! -f "${COSIGN_PUB_PATH}" ]; then
+    log_error "Clave pública Cosign no encontrada: ${COSIGN_PUB_PATH}"
+    exit 1
+  fi
+  if ! command -v cosign >/dev/null 2>&1; then
+    log_error "Se solicitó --cosign-pub pero 'cosign' no está instalado (fail-closed)."
+    exit 1
+  fi
+  _bundle_file="${TMP_DIR}/manifest.json.cosign.bundle"
+  if [ "${USING_LOCAL_MANIFEST}" -eq 1 ] && [ -f "${LOCAL_MANIFEST_DIR}/manifest.json.cosign.bundle" ]; then
+    cp "${LOCAL_MANIFEST_DIR}/manifest.json.cosign.bundle" "${_bundle_file}"
+  else
+    fetch_file "${RAW_BASE_URL}/manifest.json.cosign.bundle" "${_bundle_file}"
+  fi
+  if ! cosign verify-blob --offline --insecure-ignore-tlog --insecure-ignore-sct \
+    --key "${COSIGN_PUB_PATH}" --bundle "${_bundle_file}" "${MANIFEST_FILE}" >/dev/null; then
+    log_error "🚨 FALLO DE VERIFICACIÓN COSIGN sobre manifest.json (fail-closed)."
+    exit 1
+  fi
+  log_ok "Firma Cosign verificada sobre manifest.json."
+}
+verify_manifest_cosign_if_configured
 
 run_manifest_py() {
   _py_code="$1"
@@ -240,7 +316,7 @@ run_manifest_py() {
   if command -v python3 >/dev/null 2>&1; then
     python3 -c "${_py_code}" "${MANIFEST_FILE}"
   elif command -v docker >/dev/null 2>&1; then
-    docker run --rm --network none --restart=no --security-opt=no-new-privileges:true -u "$(id -u):$(id -g)" -v "${TMP_DIR}:/qa-tmp:ro" "${_py_image}" python3 -c "${_py_code}" "/qa-tmp/manifest.json"
+    docker run --rm --network none --restart=no --cap-drop=ALL --security-opt=no-new-privileges:true -u "$(id -u):$(id -g)" -v "${TMP_DIR}:/qa-tmp:ro" "${_py_image}" python3 -c "${_py_code}" "/qa-tmp/manifest.json"
   else
     log_error "Se requiere 'jq', 'python3' o 'docker' para analizar el manifiesto JSON."
     return 1

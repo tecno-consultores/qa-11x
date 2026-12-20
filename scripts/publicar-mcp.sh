@@ -390,7 +390,7 @@ for extra_file in manifest.json lefthook.yml gemini-extension.json GEMINI_EXTENS
     MCP_EXTRA_VOLS+=(-v "${REPO_ROOT}/${extra_file}:/${extra_file}:ro")
   fi
 done
-for dir in mobile-appium vibe-rescue .github architecture .agents hooks .claude-plugin fastapi python node-backend vue3 react-frontend php bash-scripts ai-evals dotnet java go flutter rust; do
+for dir in mobile-appium vibe-rescue .github architecture .agents hooks .claude-plugin .antigravity-plugin .cursor-plugin .codex-plugin .devin-plugin .hermes-plugin fastapi python node-backend vue3 react-frontend php bash-scripts ai-evals dotnet java go flutter rust; do
   if [ -d "${REPO_ROOT}/${dir}" ]; then
     MCP_EXTRA_VOLS+=(-v "${REPO_ROOT}/${dir}:/${dir}:ro")
   fi

@@ -32,6 +32,18 @@ const CRITICAL_SECRET_EXACT_RULES = new Set([OPS_SECRET_RULE]);
 const CRITICAL_SECRET_PREFIXES = ['GITLEAKS', 'TRUFFLEHOG'] as const;
 const FORBIDDEN_BASELINE_SEVERITIES = new Set(['CRITICAL']);
 const ALLOWED_BASELINE_SEVERITIES = new Set(['HIGH', 'MEDIUM', 'LOW']);
+
+export function isForbiddenSuppressionRule(ruleId: string, severity: string): boolean {
+  const upperRule = ruleId.trim().toUpperCase();
+  const upperSev = severity.trim().toUpperCase();
+  if (FORBIDDEN_BASELINE_SEVERITIES.has(upperSev)) {
+    return true;
+  }
+  if (FORBIDDEN_BASELINE_RULES.has(upperRule) || CRITICAL_SECRET_EXACT_RULES.has(upperRule)) {
+    return true;
+  }
+  return CRITICAL_SECRET_PREFIXES.some((prefix) => upperRule.startsWith(prefix));
+}
 const HEX64_RE = /^[0-9a-f]{64}$/;
 const ISO_BASE_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/;
 const ISO_FRAC_RE = /^\.\d{1,9}/;

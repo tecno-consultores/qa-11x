@@ -1590,61 +1590,72 @@ docker exec -e APP_ADMIN_PASSWORD="\${LOCAL_ADMIN_PASS}" api pytest tests/contra
       expect(sec07Files).toContain('src/bad_else_swagger.py');
     });
 
-    it('tracks qa-11x-ignore suppression debt (VALID / NO_TRIGGER / EXPIRED) with strict backward compatibility', async () => {
+    it('SEG-01: enforces unified suppression debt (VALID / NO_TRIGGER / EXPIRED / TTL<=90d / QA-IGNORE-FORBIDDEN)', async () => {
       const debtDir = path.join(tempDir, 'suppression-debt');
       fs.mkdirSync(path.join(debtDir, 'src'), { recursive: true });
       fs.writeFileSync(
-        path.join(debtDir, 'src', 'suppressions.py'),
+        path.join(debtDir, 'src', 'suppressions.sql'),
+        [
+          'CREATE TABLE orders (id UUID PRIMARY KEY, tenant_id UUID NOT NULL);',
+          'ALTER TABLE orders ENABLE ROW LEVEL SECURITY;',
+          'CREATE VIEW v1 AS SELECT id FROM orders; -- qa-11x-ignore QA-PG17-RLS: intentional fixture validating audit suppression',
+          'CREATE VIEW v2 AS SELECT id FROM orders; -- qa-11x-ignore QA-PG17-RLS: legacy SEC-07 note with CWE-78 UTF-8 only',
+          'CREATE VIEW v3 AS SELECT id FROM orders; -- qa-11x-ignore QA-PG17-RLS: temporary migration expires=2026-01-01',
+          'CREATE VIEW v4 AS SELECT id FROM orders; -- qa-11x-ignore QA-PG17-RLS: tracked migration JIRA-42 expires=2026-08-15',
+          'CREATE VIEW v5 AS SELECT id FROM orders; -- qa-11x-ignore QA-PG17-RLS: tracked under ADR-007 until fix lands',
+          'CREATE VIEW v6 AS SELECT id FROM orders; -- qa-11x-ignore QA-PG17-RLS: tracked via #123 issue',
+          'CREATE VIEW v7 AS SELECT id FROM orders; -- qa-11x-ignore QA-PG17-RLS: trigger=migrate-to-safe-vector',
+          'CREATE VIEW v8 AS SELECT id FROM orders; -- qa-11x-ignore QA-PG17-RLS: bad calendar expires=2026-02-31 no ticket',
+          'CREATE VIEW v9 AS SELECT id FROM orders; -- qa-11x-ignore QA-PG17-RLS: tracked via ticket=OPS-99',
+          'CREATE VIEW v10 AS SELECT id FROM orders; -- qa-11x-ignore QA-PG17-RLS: excessive TTL expires=2027-12-31 JIRA-99',
+        ].join('\n'),
+        'utf8'
+      );
+      fs.writeFileSync(
+        path.join(debtDir, 'src', 'forbidden_inline.py'),
         [
           'import subprocess',
-          'subprocess.run("echo 1", shell=True, check=False)  # qa-11x-ignore SEC-03: intentional fixture validating audit suppression',
-          'subprocess.run("echo 2", shell=True, check=False)  # qa-11x-ignore SEC-03: legacy SEC-03 wrapper with CWE-78 UTF-8 note only',
-          'subprocess.run("echo 3", shell=True, check=False)  # qa-11x-ignore SEC-03: temporary migration expires=2026-01-01',
-          'subprocess.run("echo 4", shell=True, check=False)  # qa-11x-ignore SEC-03: tracked migration JIRA-42 expires=2026-12-31',
-          'subprocess.run("echo 5", shell=True, check=False)  # qa-11x-ignore SEC-03: tracked under ADR-007 until fix lands',
-          'subprocess.run("echo 6", shell=True, check=False)  # qa-11x-ignore SEC-03: tracked via #123 issue',
-          'subprocess.run("echo 7", shell=True, check=False)  # qa-11x-ignore SEC-03: trigger=migrate-to-execFile',
-          'subprocess.run("echo 8", shell=True, check=False)  # qa-11x-ignore SEC-03: bad calendar expires=2026-02-31 no ticket',
-          'subprocess.run("echo 9", shell=True, check=False)  # qa-11x-ignore SEC-03: tracked via ticket=OPS-99',
+          'subprocess.run("echo 1", shell=True, check=False)  # qa-11x-ignore SEC-03: JIRA-42 expires=2026-08-15 attempt bypass',
+          'msg = "qa-11x-ignore SEC-03: fake marker inside string literal"',
         ].join('\n'),
         'utf8'
       );
 
       const refDate = new Date('2026-06-01T00:00:00Z');
-      // Default strictIgnoreTriggers=false: legacy & untriggered remain suppressed with NO_TRIGGER; only expired reactivates
+      // Default strictIgnoreTriggers=false: only valid non-forbidden rules suppress; expired/invalid/TTL>90d/forbidden reactivate
       const defaultRes = await auditSecurityStigOwasp(debtDir, {
         referenceDate: refDate,
       });
-      expect(defaultRes.expired_suppressions_count).toBe(1);
-      expect(defaultRes.suppressed_without_trigger_count).toBe(3);
-      expect(defaultRes.suppressed_findings_count).toBe(8);
+      expect(defaultRes.expired_suppressions_count).toBe(3);
+      expect(defaultRes.suppressed_without_trigger_count).toBe(2);
+      expect(defaultRes.suppressed_findings_count).toBe(7);
 
       const expiredFindings = defaultRes.findings.filter((f) => f.rule_id === 'QA-IGNORE-EXPIRED');
-      expect(expiredFindings).toHaveLength(1);
+      expect(expiredFindings).toHaveLength(3);
+      expect(expiredFindings.map((f) => f.line).sort((a, b) => a - b)).toEqual([5, 10, 12]);
       expect(expiredFindings[0]?.severity).toBe('MEDIUM');
       expect(expiredFindings[0]?.confidence).toBe('HIGH');
-      expect(expiredFindings[0]?.line).toBe(4);
 
-      const reactivatedSec03 = defaultRes.findings.filter((f) => f.rule_id === 'SEC-03');
-      expect(reactivatedSec03).toHaveLength(1);
-      expect(reactivatedSec03[0]?.line).toBe(4);
+      const forbiddenFindings = defaultRes.findings.filter((f) => f.rule_id === 'QA-IGNORE-FORBIDDEN');
+      expect(forbiddenFindings).toHaveLength(1);
+      expect(forbiddenFindings[0]?.severity).toBe('HIGH');
+      expect(defaultRes.findings.some((f) => f.rule_id === 'SEC-03' && f.line === 2)).toBe(true);
       expect(defaultRes.findings.some((f) => f.rule_id === 'QA-IGNORE-NO-TRIGGER')).toBe(false);
 
       const suppressedStatuses = new Map(
         (defaultRes.suppressed_findings ?? []).map((s) => [s.line, s])
       );
-      expect(suppressedStatuses.get(2)?.trigger_status).toBe('NO_TRIGGER');
       expect(suppressedStatuses.get(3)?.trigger_status).toBe('NO_TRIGGER');
-      expect(suppressedStatuses.get(5)?.trigger_status).toBe('VALID');
-      expect(suppressedStatuses.get(5)?.trigger_ref).toBe('JIRA-42');
-      expect(suppressedStatuses.get(5)?.expires_at).toBe('2026-12-31');
-      expect(suppressedStatuses.get(6)?.trigger_ref).toBe('ADR-007');
-      expect(suppressedStatuses.get(7)?.trigger_ref).toBe('#123');
-      expect(suppressedStatuses.get(8)?.trigger_ref).toBe('trigger=migrate-to-execFile');
-      expect(suppressedStatuses.get(9)?.trigger_status).toBe('NO_TRIGGER');
-      expect(suppressedStatuses.get(10)?.trigger_ref).toBe('OPS-99');
+      expect(suppressedStatuses.get(4)?.trigger_status).toBe('NO_TRIGGER');
+      expect(suppressedStatuses.get(6)?.trigger_status).toBe('VALID');
+      expect(suppressedStatuses.get(6)?.trigger_ref).toBe('JIRA-42');
+      expect(suppressedStatuses.get(6)?.expires_at).toBe('2026-08-15');
+      expect(suppressedStatuses.get(7)?.trigger_ref).toBe('ADR-007');
+      expect(suppressedStatuses.get(8)?.trigger_ref).toBe('#123');
+      expect(suppressedStatuses.get(9)?.trigger_ref).toBe('trigger=migrate-to-safe-vector');
+      expect(suppressedStatuses.get(11)?.trigger_ref).toBe('OPS-99');
 
-      // Strict mode: emits LOW QA-IGNORE-NO-TRIGGER for the 3 untriggered suppressions
+      // Strict mode: emits LOW QA-IGNORE-NO-TRIGGER for the 2 untriggered suppressions
       const strictRes = await auditSecurityStigOwasp(debtDir, {
         referenceDate: refDate,
         strictIgnoreTriggers: true,
@@ -1652,7 +1663,7 @@ docker exec -e APP_ADMIN_PASSWORD="\${LOCAL_ADMIN_PASS}" api pytest tests/contra
       const noTriggerFindings = strictRes.findings.filter(
         (f) => f.rule_id === 'QA-IGNORE-NO-TRIGGER'
       );
-      expect(noTriggerFindings).toHaveLength(3);
+      expect(noTriggerFindings).toHaveLength(2);
       expect(noTriggerFindings[0]?.severity).toBe('LOW');
       expect(noTriggerFindings[0]?.confidence).toBe('HIGH');
 
@@ -1662,6 +1673,10 @@ docker exec -e APP_ADMIN_PASSWORD="\${LOCAL_ADMIN_PASS}" api pytest tests/contra
       expect(isValidIsoCalendarDate('2026-02-31')).toBe(false);
       expect(isValidIsoCalendarDate('2026-06-15')).toBe(true);
       expect(parseSuppressionMetadata('plain reason without triggers').triggerStatus).toBe('NO_TRIGGER');
+      expect(parseSuppressionMetadata('expires=2026-02-31', refDate)).toMatchObject({
+        triggerStatus: 'EXPIRED',
+        expiryInvalid: true,
+      });
     });
 
     it('QA-SSR-HYDRATION-01 detecta ramificación {#if localStorage} en SvelteKit y soporte SSR Angular (@angular/ssr)', async () => {
@@ -2031,12 +2046,19 @@ docker exec -e APP_ADMIN_PASSWORD="\${LOCAL_ADMIN_PASS}" api pytest tests/contra
         triggerStatus: 'VALID',
         expiresAt: '2026-06-02',
       });
-      expect(parseSuppressionMetadata('trigger=ab12', ref)).toEqual({
+      expect(parseSuppressionMetadata('trigger=abcdefg', ref)).toEqual({
         triggerStatus: 'NO_TRIGGER',
       });
-      expect(parseSuppressionMetadata('trigger=ab123', ref)).toEqual({
+      expect(parseSuppressionMetadata('trigger=abcdefgh', ref)).toEqual({
         triggerStatus: 'VALID',
-        triggerRef: 'trigger=ab123',
+        triggerRef: 'trigger=abcdefgh',
+      });
+      expect(parseSuppressionMetadata('ref=xx', ref)).toEqual({
+        triggerStatus: 'NO_TRIGGER',
+      });
+      expect(parseSuppressionMetadata('expires=2026-09-01', ref)).toMatchObject({
+        triggerStatus: 'EXPIRED',
+        expiryInvalid: true,
       });
       expect(parseSuppressionMetadata('ticket=OPS-12', ref)).toEqual({
         triggerStatus: 'VALID',

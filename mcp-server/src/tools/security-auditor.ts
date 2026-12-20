@@ -4,7 +4,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { resolveSafeProjectPath } from '../security/workspacePathValidator.js';
-import { applySarifBaseline } from '../security/sarifBaseline.js';
+import { applySarifBaseline, isForbiddenSuppressionRule } from '../security/sarifBaseline.js';
 import type {
   FindingConfidence,
   GroupedSecurityFinding,
@@ -56,6 +56,7 @@ import {
   QA_IGNORE_EXPIRED_RULE,
   QA_IGNORE_NO_TRIGGER_RULE,
   buildExpiredSuppressionFinding,
+  buildForbiddenSuppressionFinding,
   buildNoTriggerSuppressionFinding,
   parseSuppressionMetadata,
 } from './security-auditor/suppressionDebt.js';
@@ -156,10 +157,15 @@ function stripTrailingCommentCloser(raw: string): string {
   return out;
 }
 
+function hasCommentPrefixBeforeMarker(lineText: string, markerIdx: number): boolean {
+  const prefix = lineText.slice(0, markerIdx);
+  return /(?:^|[\s;>)}])(?:#|\/\/|--|\/\*|<!--)\s*$/.test(prefix);
+}
+
 function matchInlineSuppressionReason(lineText: string, ruleId: string): string | null {
   const lower = lineText.toLowerCase();
   const markerIdx = lower.indexOf(QA_11X_IGNORE_MARKER);
-  if (markerIdx === -1) return null;
+  if (markerIdx === -1 || !hasCommentPrefixBeforeMarker(lineText, markerIdx)) return null;
   const afterMarker = lineText.slice(markerIdx + QA_11X_IGNORE_MARKER.length);
   const colonIdx = afterMarker.indexOf(':');
   if (colonIdx === -1) return null;
@@ -193,9 +199,16 @@ function recordMatchedSuppression(
   options: AuditSecurityOptions | undefined,
   state: MutablePartitionState
 ): void {
+  if (isForbiddenSuppressionRule(item.rule_id, item.severity)) {
+    state.active.push(item, buildForbiddenSuppressionFinding(item));
+    return;
+  }
   const meta = parseSuppressionMetadata(justification, options?.referenceDate);
   if (meta.triggerStatus === 'EXPIRED') {
-    state.active.push(item, buildExpiredSuppressionFinding(item, meta.expiresAt!));
+    state.active.push(
+      item,
+      buildExpiredSuppressionFinding(item, meta.expiresAt!, meta.expiryInvalid)
+    );
     state.expiredCount += 1;
     return;
   }
