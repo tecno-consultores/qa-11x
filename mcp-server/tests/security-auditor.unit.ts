@@ -2004,5 +2004,55 @@ docker exec -e APP_ADMIN_PASSWORD="\${LOCAL_ADMIN_PASS}" api pytest tests/contra
         sec06.filter((f) => f.file === 'src/app/safe-edge.component.html')
       ).toEqual([]);
     });
+
+    it('QA-01: validates strict ISO calendar dates and parseSuppressionMetadata edge boundaries', () => {
+      expect(isValidIsoCalendarDate('2026-06-01')).toBe(true);
+      expect(isValidIsoCalendarDate('2024-02-29')).toBe(true);
+      expect(isValidIsoCalendarDate('2026-02-29')).toBe(false);
+      expect(isValidIsoCalendarDate('2026-02-31')).toBe(false);
+      expect(isValidIsoCalendarDate('2026-00-10')).toBe(false);
+      expect(isValidIsoCalendarDate('2026-13-10')).toBe(false);
+      expect(isValidIsoCalendarDate('2026-06-00')).toBe(false);
+      expect(isValidIsoCalendarDate('2026-06-32')).toBe(false);
+      expect(isValidIsoCalendarDate('2026-06')).toBe(false);
+      expect(isValidIsoCalendarDate('2026-06-0a')).toBe(false);
+
+      const ref = new Date('2026-06-01T12:00:00Z');
+      // Exact expiry day (=== todayIsoUtc) stays VALID, day before is EXPIRED
+      expect(parseSuppressionMetadata('expires=2026-06-01', ref)).toEqual({
+        triggerStatus: 'VALID',
+        expiresAt: '2026-06-01',
+      });
+      expect(parseSuppressionMetadata('expires=2026-05-31', ref)).toEqual({
+        triggerStatus: 'EXPIRED',
+        expiresAt: '2026-05-31',
+      });
+      expect(parseSuppressionMetadata('expires=2026-06-02', ref)).toEqual({
+        triggerStatus: 'VALID',
+        expiresAt: '2026-06-02',
+      });
+      expect(parseSuppressionMetadata('trigger=ab12', ref)).toEqual({
+        triggerStatus: 'NO_TRIGGER',
+      });
+      expect(parseSuppressionMetadata('trigger=ab123', ref)).toEqual({
+        triggerStatus: 'VALID',
+        triggerRef: 'trigger=ab123',
+      });
+      expect(parseSuppressionMetadata('ticket=OPS-12', ref)).toEqual({
+        triggerStatus: 'VALID',
+        triggerRef: 'OPS-12',
+      });
+      expect(parseSuppressionMetadata('see ADR-009 for rationale', ref)).toEqual({
+        triggerStatus: 'VALID',
+        triggerRef: 'ADR-009',
+      });
+      expect(parseSuppressionMetadata('tracking (#77)', ref)).toEqual({
+        triggerStatus: 'VALID',
+        triggerRef: '#77',
+      });
+      expect(parseSuppressionMetadata('SEC-03 CWE-78 note only', ref)).toEqual({
+        triggerStatus: 'NO_TRIGGER',
+      });
+    });
   });
 });

@@ -8,6 +8,11 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 
 ## [Unreleased]
 
+### Añadido y Corregido
+* **Remediación Auditoría Fase 1 — `[QA-01]` y `[QA-02]` (`mcp-server/stryker.conf.json`, `mcp-server/vitest.stryker.config.ts`, `.github/workflows/ci-tiered-qa.yml`, `mcp-server/src/tools/test-pyramid/{shared,bddAndQualityLayers}.ts`, `mcp-server/tests/{test-pyramid-auditor,path-real-resolver,workspace-path-validator,security-auditor,github-fetcher}.unit.ts`):**
+  * Habilitado Stryker incremental (`reports/stryker-incremental.json`), cableado `make test-mcp-mutation` en `nightly-full-regression` (`ci-tiered-qa.yml`), sustituido `process.chdir()` por `vi.spyOn(process, 'cwd')` en `github-fetcher.unit.ts`, ampliada la mutación a `workspacePathValidator.ts` (`81.38%` MSI) y `pathRealResolver.ts` (`84.55%` MSI, `92.86%` cubiertos), y añadidas aserciones de frontera en `isValidIsoCalendarDate` y `parseSuppressionMetadata`.
+  * Añadido `isNestedExamplePath()` en `test-pyramid/shared.ts` y filtrado de directorios `example/`/`examples/` anidados en `readMergedConfigFiles()` y `evaluateLayer09A11yLighthouse()` para evitar falsos `COVERED`.
+
 ### Añadido
 * **Hub Unificado de Documentación de Proyectos Hermanos (`docs-11x`) en Skills QA-11X (`.agents/skills/qa-11x-architect/{SKILL.md,references/18-ai-token-economy.md}`, `.agents/skills/{qa-11x-reverse-specs,qa-11x-spec-driven,qa-11x-docker-certifier,qa-11x-devsecops-hardener,docker-trivy-keydb-hardening}/SKILL.md`, `llms.txt`, `tests/evals/test_skill_adherence.py`, `manifest.json`):**
   * Incorporado el hub unificado bilingüe `https://docs-11x.tecnoconsultores.net/` (EN `/` + ES `/es/`) con protocolo de consulta eficiente en tokens de 3 pasos (índice `llms.txt <= 4 KB` primero -> página específica -> `/llms-full.txt` como último recurso) para consultar documentación de proyectos hermanos (`QA-11X`, `Ops-11X`, `mygit` y contratos congelados `QA↔Ops`) preservando todos los topes cognitivos de `_budgets.py` (`qa-11x-architect <= 12 KB`, sub-skills `<= 20 KB`, `llms.txt <= 4 KB`).

@@ -214,6 +214,7 @@ jobs:
         run: |
           set -euo pipefail
           make test
+          make test-mcp-mutation
           DIFF_ARGS=(--workspace /app --reports-dir .agents/.cache/coverage)
           if [ -n "${BASE_REF:-}" ] && git rev-parse --verify "origin/${BASE_REF}" >/dev/null 2>&1; then
             DIFF_ARGS+=(--base-ref "origin/${BASE_REF}")

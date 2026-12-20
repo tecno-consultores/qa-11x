@@ -8,6 +8,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+### Added & Fixed
+* **Audit Remediation Phase 1 — `[QA-01]` & `[QA-02]` (`mcp-server/stryker.conf.json`, `mcp-server/vitest.stryker.config.ts`, `.github/workflows/ci-tiered-qa.yml`, `mcp-server/src/tools/test-pyramid/{shared,bddAndQualityLayers}.ts`, `mcp-server/tests/{test-pyramid-auditor,path-real-resolver,workspace-path-validator,security-auditor,github-fetcher}.unit.ts`):**
+  * Enabled incremental Stryker (`reports/stryker-incremental.json`), wired `make test-mcp-mutation` into `nightly-full-regression` (`ci-tiered-qa.yml`), replaced `process.chdir()` with `vi.spyOn(process, 'cwd')` in `github-fetcher.unit.ts` for worker-thread safety, expanded mutation coverage to `workspacePathValidator.ts` (`81.38%` MSI) and `pathRealResolver.ts` (`84.55%` MSI, `92.86%` covered), and added strict boundary assertions for `isValidIsoCalendarDate` and `parseSuppressionMetadata`.
+  * Added `isNestedExamplePath()` in `test-pyramid/shared.ts` and filtered nested `example/`/`examples/` directories inside `readMergedConfigFiles()` and `evaluateLayer09A11yLighthouse()` to prevent false `COVERED` inflation from demo subpackages.
+
 ### Added
 * **Unified Sibling Documentation Hub (`docs-11x`) in QA-11X Skills (`.agents/skills/qa-11x-architect/{SKILL.md,references/18-ai-token-economy.md}`, `.agents/skills/{qa-11x-reverse-specs,qa-11x-spec-driven,qa-11x-docker-certifier,qa-11x-devsecops-hardener,docker-trivy-keydb-hardening}/SKILL.md`, `llms.txt`, `tests/evals/test_skill_adherence.py`, `manifest.json`):**
   * Incorporated the unified bilingual documentation hub `https://docs-11x.tecnoconsultores.net/` (EN `/` + ES `/es/`) with a token-efficient 3-step lookup protocol (`llms.txt <= 4 KB` index first -> targeted sibling page -> `/llms-full.txt` last resort) so agents can consult sibling project documentation (`QA-11X`, `Ops-11X`, `mygit`, and frozen `QA↔Ops` contracts) on demand while preserving all `_budgets.py` cognitive caps (`qa-11x-architect <= 12 KB`, sub-skills `<= 20 KB`, `llms.txt <= 4 KB`).

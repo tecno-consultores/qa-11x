@@ -709,18 +709,19 @@ describe('GitHubFetcher Service (DISA STIG V-222513 & Zero-Clone Hydration)', ()
     expect(leftoverTmp).toEqual([]);
 
     // 5. resolveSafeDefaultAnchor handles non-existent HOME and deleted cwd cleanly
-    const prevCwd = process.cwd();
-    const deletedCwd = fs.mkdtempSync(path.join(tmpDir, 'deleted-cwd-'));
+    const cwdSpy = vi.spyOn(process, 'cwd').mockImplementation(() => {
+      throw Object.assign(new Error('ENOENT: no such file or directory, uv_cwd'), {
+        code: 'ENOENT',
+      });
+    });
     try {
-      process.chdir(deletedCwd);
-      fs.rmSync(deletedCwd, { recursive: true, force: true });
       const anchor = resolveSafeDefaultAnchor(
         path.join(tmpDir, 'probe', 'leaf'),
         path.join(tmpDir, 'nonexistent-home')
       );
       expect(anchor.length).toBeGreaterThan(0);
     } finally {
-      process.chdir(prevCwd);
+      cwdSpy.mockRestore();
     }
   });
 });

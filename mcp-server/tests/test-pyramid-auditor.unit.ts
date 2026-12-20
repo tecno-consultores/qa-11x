@@ -1725,4 +1725,43 @@ def create_item(): pass
     );
     expect(l03V3.status).toBe('COVERED');
   });
+
+  it('QA-02: excludes nested example/ and examples/ configs from inflating L09 coverage', () => {
+    const monoDir = path.join(tmpDir, 'mono-with-example');
+    fs.mkdirSync(path.join(monoDir, 'vue3', 'e2e'), { recursive: true });
+    fs.mkdirSync(path.join(monoDir, 'mcp-server', 'example', 'frontend'), { recursive: true });
+    fs.writeFileSync(path.join(monoDir, 'vue3', 'e2e', 'accessibility.e2e.ts'), '// a11y\n', 'utf-8');
+    fs.writeFileSync(path.join(monoDir, 'vue3', 'lighthouserc.cjs'), 'module.exports = {};\n', 'utf-8');
+    fs.writeFileSync(
+      path.join(monoDir, 'vue3', 'package.json'),
+      JSON.stringify({ devDependencies: { vue: '^3.5.0' } }),
+      'utf-8'
+    );
+    fs.writeFileSync(
+      path.join(monoDir, 'mcp-server', 'example', 'frontend', 'package.json'),
+      JSON.stringify({ devDependencies: { '@axe-core/playwright': '^4.10.0' } }),
+      'utf-8'
+    );
+    const l09 = evaluateLayer09A11yLighthouse(
+      monoDir,
+      [
+        'vue3/e2e/accessibility.e2e.ts',
+        'vue3/lighthouserc.cjs',
+        'vue3/package.json',
+        'mcp-server/example/frontend/package.json',
+      ],
+      ['vue3']
+    );
+    expect(l09.status).toBe('PARTIAL');
+    expect(l09.detected_evidence.some((e) => e.includes('@axe-core/playwright'))).toBe(false);
+    expect(l09.missing_requirements.some((m) => m.includes('@axe-core/playwright'))).toBe(true);
+
+    // Direct audit of the example/ directory itself still sees its own package.json
+    const directExampleL09 = evaluateLayer09A11yLighthouse(
+      path.join(monoDir, 'mcp-server', 'example'),
+      ['frontend/package.json'],
+      ['vue3']
+    );
+    expect(directExampleL09.detected_evidence).toContain('Dependencia @axe-core/playwright instalada');
+  });
 });

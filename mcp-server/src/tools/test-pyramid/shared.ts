@@ -142,12 +142,21 @@ export function isDocLikeFile(file: string): boolean {
   return DOC_FILE_EXT_RE.test(file);
 }
 
+const NESTED_EXAMPLE_DIR_SEGMENTS: ReadonlySet<string> = new Set(['example', 'examples']);
+
+export function isNestedExamplePath(relPath: string): boolean {
+  const parts = relPath.replace(/\\/g, '/').split('/');
+  return parts.length > 1 && parts.slice(0, -1).some((seg) => NESTED_EXAMPLE_DIR_SEGMENTS.has(seg));
+}
+
 export function readMergedConfigFiles(
   projectPath: string,
   files: readonly string[],
   targetNames: readonly string[]
 ): string {
-  const matched = files.filter((f) => targetNames.includes(path.basename(f)));
+  const matched = files.filter(
+    (f) => !isNestedExamplePath(f) && targetNames.includes(path.basename(f))
+  );
   const chunks: string[] = [];
   for (const rel of matched) {
     const content = readFileContentSafe(projectPath, rel);

@@ -116,4 +116,77 @@ describe('pathRealResolver (fallback defensivo de lstatSync/realpathSync)', () =
     // Ruta absoluta que escapa de rootDir es rechazada por assertNoSymlinkSegments
     expect(() => assertNoSymlinkSegments('/tmp/safe-root', '/etc/passwd')).toThrow(/fuera de raíz/i);
   });
+
+  it('QA-01: mata mutantes en ENOENT/ENOTDIR, ELOOP, segmentos "."/"//", y límite MAX_SYMLINK_DEPTH', () => {
+    // 1. ENOTDIR y ENOENT en lstatSync retornan undefined (tratados como inexistentes, no error)
+    mockHooks.lstatOverride = (target) => {
+      const s = String(target);
+      if (s === '/tmp/enotdir-probe/sub') {
+        const err = new Error('ENOTDIR') as NodeJS.ErrnoException;
+        err.code = 'ENOTDIR';
+        throw err;
+      }
+      if (s === '/tmp/enotdir-probe') {
+        const err = new Error('ENOENT') as NodeJS.ErrnoException;
+        err.code = 'ENOENT';
+        throw err;
+      }
+      return undefined;
+    };
+    expect(resolveRealTargetWithSymlinks('/tmp/enotdir-probe/sub')).toEqual({
+      ok: true,
+      resolved: '/tmp/enotdir-probe/sub',
+    });
+
+    // 2. ELOOP en lstatSync devuelve reason='eloop' (readStatSafe)
+    const fileStat = { isSymbolicLink: () => false } as unknown as FsTypes.Stats;
+    mockHooks.lstatOverride = (target) => {
+      if (String(target) === '/tmp/eloop-file') {
+        const err = new Error('ELOOP') as NodeJS.ErrnoException;
+        err.code = 'ELOOP';
+        throw err;
+      }
+      return undefined;
+    };
+    expect(resolveRealTargetWithSymlinks('/tmp/eloop-file')).toEqual({
+      ok: false,
+      loopPath: path.resolve('/tmp/eloop-file'),
+      reason: 'eloop',
+    });
+
+    // 3. assertNoSymlinkSegments rechaza '..' literal, ignora '.' y separadores repetidos '//', y verifica throwIfNoEntry=false
+    expect(() => assertNoSymlinkSegments('/tmp/safe-root', '..')).toThrow(/traversal/i);
+    const seenSegments: string[] = [];
+    mockHooks.lstatOverride = (target, opts) => {
+      const throwFlag = (opts as { throwIfNoEntry?: boolean } | undefined)?.throwIfNoEntry;
+      if (throwFlag !== false) {
+        const err = new Error('ENOENT') as NodeJS.ErrnoException;
+        err.code = 'ENOENT';
+        throw err;
+      }
+      seenSegments.push(String(target));
+      return fileStat;
+    };
+    expect(() => assertNoSymlinkSegments('/tmp/safe-root', './a//b/./c')).not.toThrow();
+    expect(seenSegments).toEqual([
+      path.resolve('/tmp/safe-root', 'a'),
+      path.resolve('/tmp/safe-root', 'a/b'),
+      path.resolve('/tmp/safe-root', 'a/b/c'),
+    ]);
+
+    // 4. Cadena de symlinks corta exactamente en MAX_SYMLINK_DEPTH (40) con reason='eloop'
+    const symStat = { isSymbolicLink: () => true } as unknown as FsTypes.Stats;
+    mockHooks.lstatOverride = () => symStat;
+    mockHooks.realpathOverride = () => {
+      throw new Error('EACCES');
+    };
+    let hop = 0;
+    mockHooks.readlinkOverride = () => {
+      hop += 1;
+      return `/tmp/chain/link-${hop}`;
+    };
+    const chainRes = resolveRealTargetWithSymlinks('/tmp/chain/link-0');
+    expect(chainRes).toMatchObject({ ok: false, reason: 'eloop' });
+    expect(hop).toBe(40);
+  });
 });

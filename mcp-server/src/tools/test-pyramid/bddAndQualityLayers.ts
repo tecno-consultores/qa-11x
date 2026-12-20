@@ -42,6 +42,7 @@ import {
   STATUS_PARTIAL,
   UI_BUSINESS_FLOW_FEATURE,
   isDocLikeFile,
+  isNestedExamplePath,
   readFileContentSafe,
   readMergedConfigFiles,
 } from './shared.js';
@@ -490,13 +491,14 @@ export function evaluateLayer09A11yLighthouse(
     };
   }
 
-  const hasA11yTest = files.some(
+  const prodFiles = files.filter((f) => !isNestedExamplePath(f));
+  const hasA11yTest = prodFiles.some(
     (f) => f.includes(ACCESSIBILITY_E2E) || (f.includes('e2e/') && f.includes('accessibility'))
   );
-  const hasLighthouserc = files.some(
+  const hasLighthouserc = prodFiles.some(
     (f) => f.includes(LIGHTHOUSERC_JS) || f.includes(LIGHTHOUSERC_LEGACY_JS) || f.includes('lighthouserc.json')
   );
-  const pkgJson = readMergedConfigFiles(projectPath, files, [PACKAGE_JSON]);
+  const pkgJson = readMergedConfigFiles(projectPath, prodFiles, [PACKAGE_JSON]);
   const hasAxe = pkgJson.includes('@axe-core/playwright');
 
   const detected: string[] = [];

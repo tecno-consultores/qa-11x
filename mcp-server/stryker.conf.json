@@ -12,6 +12,8 @@
     "related": true
   },
   "coverageAnalysis": "perTest",
+  "incremental": true,
+  "incrementalFile": "reports/stryker-incremental.json",
   "disableTypeChecks": "src/**/*.ts",
   "ignoreStatic": true,
   "concurrency": 4,
@@ -25,6 +27,8 @@
   },
   "mutate": [
     "src/security/sarifBaseline.ts",
+    "src/security/workspacePathValidator.ts",
+    "src/security/pathRealResolver.ts",
     "src/utils/sarifIngester.ts",
     "src/tools/certify/jsonAndExamples.ts",
     "src/tools/certify-gate.ts",

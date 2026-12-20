@@ -7,6 +7,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   WorkspacePathValidationError,
+  normalizeForMatch,
   resolveSafeProjectPath,
 } from '../src/security/workspacePathValidator.js';
 import { validateV2ToolWorkspaceArgs } from '../src/server/v2Registry.js';
@@ -333,5 +334,36 @@ describe('workspacePathValidator (F2.5 SEC-PATH-01)', () => {
       }) as never)
     ).rejects.toThrow(WorkspacePathValidationError);
     expect(dockerCalled).toBe(false);
+  });
+
+  it('QA-01: mata mutantes en bytes NUL, raíces / / tmpdir / home, QA11X_WORKSPACE_ROOTS y fallback HOME', () => {
+    // 1. Bytes NUL rechazados explícitamente
+    expect(() => resolveSafeProjectPath(`${tmpSubDir}\0bad`)).toThrow(/NUL/);
+
+    // 2. Raíz del sistema '/' y raíz exacta de os.tmpdir() rechazadas explícitamente
+    expect(() => resolveSafeProjectPath('/')).toThrow(WorkspacePathValidationError);
+    expect(() => resolveSafeProjectPath(os.tmpdir())).toThrow(/temporal/);
+
+    // 3. Raíz /etc/passwd rechazada aunque cwd sea '/'
+    expect(() => resolveSafeProjectPath('/etc')).toThrow(/crítica del sistema/);
+
+    // 4. normalizeForMatch con caseInsensitive=true y false
+    expect(normalizeForMatch('C:\\Windows\\System32', true)).toBe('c:/windows/system32');
+    expect(normalizeForMatch('A\\B\\C', false)).toBe('A/B/C');
+
+    // 5. homedir() lanzando error no rompe validación de rutas válidas en tmpdir
+    const homeSpy = vi.spyOn(os, 'homedir').mockImplementation(() => {
+      throw new Error('no passwd entry');
+    });
+    expect(resolveSafeProjectPath(tmpSubDir)).toBe(fs.realpathSync(tmpSubDir));
+    homeSpy.mockRestore();
+
+    // 6. En producción sin VITEST ni NODE_ENV=test, tmpdir no está auto-permitido si cwd difiere
+    delete process.env.VITEST;
+    process.env.NODE_ENV = 'production';
+    delete process.env.QA11X_WORKSPACE_ROOTS;
+    const cwdSpy = vi.spyOn(process, 'cwd').mockReturnValue('/opt/unrelated-root');
+    expect(() => resolveSafeProjectPath(tmpSubDir)).toThrow(/workspaces permitidos/);
+    cwdSpy.mockRestore();
   });
 });

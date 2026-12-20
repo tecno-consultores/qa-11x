@@ -24,6 +24,12 @@ export default defineConfig({
       'tests/v319-ci-rls-rsc-mobile.unit.ts',
       'tests/v319-unicode-and-mcp-pinning.unit.ts',
       'tests/prepush-ci-parity.unit.ts',
+      'tests/workspace-path-validator.unit.ts',
+      'tests/path-real-resolver.unit.ts',
+      'tests/promptGuard.test.ts',
+      'tests/docker-guardrails.unit.ts',
+      'tests/tmsSyncCli.test.ts',
+      'tests/github-fetcher.unit.ts',
     ],
   },
 });
