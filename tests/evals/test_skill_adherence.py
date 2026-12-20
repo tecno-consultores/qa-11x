@@ -1232,3 +1232,39 @@ def test_pressure_scenarios_rationalization_tables_and_no_orphan_refs_req_004_00
     (orphan_ref / "unlinked.md").write_text("# Orphan\n", encoding="utf-8")
     orphans = verify_no_orphan_skill_references(bad_repo)
     assert any("unlinked.md" in err for err in orphans)
+
+
+_ECOSYSTEM_DOCS_INDEX_URL = "https://docs-11x.tecnoconsultores.net/llms.txt"
+_CROSS_ECOSYSTEM_SKILLS: tuple[str, ...] = (
+    "qa-11x-architect",
+    "qa-11x-reverse-specs",
+    "qa-11x-spec-driven",
+    "qa-11x-docker-certifier",
+    "qa-11x-devsecops-hardener",
+    "docker-trivy-keydb-hardening",
+)
+
+
+def test_skills_reference_unified_docs_11x_hub_within_budgets() -> None:
+    """Verifica enlaces a docs-11x en skills transversales y ref 18 bajo presupuesto."""
+    skills_dir = REPO_ROOT / ".agents" / "skills"
+    for slug in _CROSS_ECOSYSTEM_SKILLS:
+        skill_path = skills_dir / slug / "SKILL.md"
+        raw = skill_path.read_bytes()
+        limit = 12_288 if slug == "qa-11x-architect" else 20_480
+        assert len(raw) <= limit, f"{slug}/SKILL.md excede {limit} B ({len(raw)} B)"
+        assert _ECOSYSTEM_DOCS_INDEX_URL in raw.decode("utf-8"), (
+            f"{slug}/SKILL.md debe referenciar {_ECOSYSTEM_DOCS_INDEX_URL}"
+        )
+
+    token_ref = (
+        skills_dir / "qa-11x-architect" / "references" / "18-ai-token-economy.md"
+    ).read_text(encoding="utf-8")
+    assert _ECOSYSTEM_DOCS_INDEX_URL in token_ref
+    assert "https://docs-11x.tecnoconsultores.net/llms-full.txt" in token_ref
+    assert "mygit" in token_ref
+    assert "Ops-11X" in token_ref
+
+    llms_raw = (REPO_ROOT / "llms.txt").read_bytes()
+    assert len(llms_raw) <= 4_096
+    assert _ECOSYSTEM_DOCS_INDEX_URL in llms_raw.decode("utf-8")

@@ -109,3 +109,5 @@ Use **only Just-In-Time** when modifying an unspecced legacy module or when `aud
 | "This `FULL_11X` feature is clear enough without `Out of Scope`" | Omitted boundaries invite silent YAGNI drift; always declare `Out of Scope`. |
 | "Backfill spec matches current code so I can mark `APPROVED`" | As-built code can contain bugs; `BACKFILL_AS_BUILT` stays `DRAFT` until human review. |
 | "Tests pass, so every matrix row is `PASS`" | Each `PASS` row requires real `file:line` pointers and a literal `REQ-NNN` token in tests. |
+
+> **Sibling 11X Ecosystem Docs:** When authoring or verifying specs against sibling Tecno Consultores projects (`QA-11X`, `Ops-11X`, `mygit`, frozen `QA↔Ops` contracts), consult `https://docs-11x.tecnoconsultores.net/llms.txt` (`<= 4 KB` index; portal `https://docs-11x.tecnoconsultores.net/`, ES `/es/`) first.

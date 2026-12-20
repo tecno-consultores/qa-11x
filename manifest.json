@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0.0",
   "blueprint_version": "3.23.2",
-  "generated_at_utc": "2026-12-18T21:25:52Z",
+  "generated_at_utc": "2026-12-20T00:31:54Z",
   "repository": "tecno-consultores/qa-11x",
   "default_branch": "main",
   "raw_base_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main",
@@ -2005,8 +2005,8 @@
       "path": ".agents/skills/docker-trivy-keydb-hardening/SKILL.md",
       "target_name": ".agents/skills/docker-trivy-keydb-hardening/SKILL.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "acae10f64537d5fa3b804f5e0d6f0bef2a233bd0a58856b15abb8a78b8674901",
-      "size_bytes": 7942
+      "sha256": "73165bc4dfc02f3b0d15241fa9eb0839cacba7e6b7a97fbfad206a166d6f3d27",
+      "size_bytes": 8143
     },
     {
       "path": ".agents/skills/graphify-ast-navigator/SKILL.md",
@@ -2019,8 +2019,8 @@
       "path": ".agents/skills/qa-11x-architect/SKILL.md",
       "target_name": ".agents/skills/qa-11x-architect/SKILL.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "d297ebbaa1f1cec62cba136a4e2f892f91cd52fb9604791d5d367bd7580d6a59",
-      "size_bytes": 11657
+      "sha256": "54e2a896371de34f322220700667467bed9c19307e7128a0b02b8a0bb189b368",
+      "size_bytes": 11970
     },
     {
       "path": ".agents/skills/qa-11x-architect/references/01-core-13-layers.md",
@@ -2145,15 +2145,15 @@
       "path": ".agents/skills/qa-11x-architect/references/18-ai-token-economy.md",
       "target_name": ".agents/skills/qa-11x-architect/references/18-ai-token-economy.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "28e187c43d5d6380418c61487b14a194d5c25f00f427f72e6f1bbf18a14d2780",
-      "size_bytes": 6975
+      "sha256": "f23d36d7850de4134f445a2452e0d6e79d59426e19401c08e270f2feff18c63d",
+      "size_bytes": 7959
     },
     {
       "path": ".agents/skills/qa-11x-devsecops-hardener/SKILL.md",
       "target_name": ".agents/skills/qa-11x-devsecops-hardener/SKILL.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "6f725363c4263e8adc46939cca43223acd7d5dd6a9a2bf491fea967215c3fb83",
-      "size_bytes": 16342
+      "sha256": "51187780f8166f135926836e5cc5ae7932e837333233f04bacaa22f071774ed5",
+      "size_bytes": 16569
     },
     {
       "path": ".agents/skills/qa-11x-devsecops-hardener/references/stig_rls_vault.md",
@@ -2166,8 +2166,8 @@
       "path": ".agents/skills/qa-11x-docker-certifier/SKILL.md",
       "target_name": ".agents/skills/qa-11x-docker-certifier/SKILL.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "76dc4e0f897cff54e1fcd7c7e6fe9ebc5a76572a8b1acaef99b688327fb62775",
-      "size_bytes": 19068
+      "sha256": "befbdf38f0f47eb4269de6ea5af7357381171c75455cb5487b0a873bbcb10ffc",
+      "size_bytes": 19303
     },
     {
       "path": ".agents/skills/qa-11x-llm-evaluator/SKILL.md",
@@ -2187,8 +2187,8 @@
       "path": ".agents/skills/qa-11x-reverse-specs/SKILL.md",
       "target_name": ".agents/skills/qa-11x-reverse-specs/SKILL.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "a892697a9ae54c16c85a47af462f22d5484921a0ba7dc5b4d2ff17962c294ea6",
-      "size_bytes": 12811
+      "sha256": "456de1fa14309749c5c010009332754862ad68054b6c5d83843db5812348a2ab",
+      "size_bytes": 13136
     },
     {
       "path": ".agents/skills/qa-11x-reverse-specs/references/deliverable-templates.md",
@@ -2208,8 +2208,8 @@
       "path": ".agents/skills/qa-11x-spec-driven/SKILL.md",
       "target_name": ".agents/skills/qa-11x-spec-driven/SKILL.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "8ccc0ecc1e0b4f21ad1586807425c57fed59e38cd28d2cb5ce866ff639a5021e",
-      "size_bytes": 9446
+      "sha256": "9078e759927a2a60ca5e788b78161a8241e5bbe42bc58e6d1fa2f2166cf557be",
+      "size_bytes": 9761
     },
     {
       "path": ".agents/skills/qa-11x-spec-driven/references/spec-template-and-matrix.md",
@@ -2376,15 +2376,15 @@
       "path": "catalogs/skillsllm-manifest.json",
       "target_name": "catalogs/skillsllm-manifest.json",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "8f8e0f8af25a87e354948a654d4802ef46c108f28f9eb56de18c54b334cd9d5c",
+      "sha256": "bb07e7965509d2b1df6ecb804d08a24042d41776a99987d30e238f41a5b09ca2",
       "size_bytes": 12976
     },
     {
       "path": "llms.txt",
       "target_name": "llms.txt",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "11158b4c7637a4fe4fd99ca183f713a5d1dc2af192d91460201397453a641984",
-      "size_bytes": 3553
+      "sha256": "c252b0483a80714277d4f4cf810e337034dbc46bc954ee87df1ae6b95ef7f31c",
+      "size_bytes": 3787
     },
     {
       "path": "scripts/install-skill.sh",

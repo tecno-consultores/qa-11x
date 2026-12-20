@@ -29,11 +29,15 @@
   - `qa-11x-ui`: `<= 4,096 B`.
 - Recompute `mcp_tools_catalog_sha256` via `python3 scripts/generar-manifiesto.py` after any `tools-catalog.json` update.
 
-## 4. Progressive AI Documentation Budgets
+## 4. Progressive AI Documentation Budgets & Unified Ecosystem Docs (`docs-11x`)
 
 - Root `llms.txt <= 4096 B` across all `10/10` repositories (dense English index for AI agents: CLI subcommands, `--json` flags, exit codes, schemas; move long narrative to `llms-full.txt`).
 - Root `AGENTS.md <= 8192 B` across all `10/10` repositories (`_budgets.py` constants unchanged).
 - Deep operational guides live on-demand in `.agents/skills/qa-11x-architect/references/*.md`.
+- **Sibling-Project Lookup Protocol (`https://docs-11x.tecnoconsultores.net/`):** When an agent needs authoritative documentation for sibling projects in the Tecno Consultores ecosystem (**QA-11X** 10 repos, **Ops-11X**, **`mygit`**, frozen **QA↔Ops** contracts, or **MCP/Skills**):
+  1. **Index First (`<= 4 KB`):** Fetch `https://docs-11x.tecnoconsultores.net/llms.txt` first to discover exact current slugs across all sibling projects (never guess deep paths or dump the full corpus upfront).
+  2. **Targeted Page Second:** Fetch only the specific canonical page needed (`https://docs-11x.tecnoconsultores.net/<slug>/` EN or `https://docs-11x.tecnoconsultores.net/es/<slug>/` ES mirror).
+  3. **Full Corpus Last Resort:** Read `https://docs-11x.tecnoconsultores.net/llms-full.txt` only when cross-project synthesis genuinely spans multiple sections.
 
 ## 5. Offline Verification Gates (`tests/lab/` + `qa-11x-lab`)
 
@@ -46,7 +50,7 @@ Every satellite `make qa-lab` and `qa-11x-lab` runs offline (`--network none`, `
 ## 6. Optional Token-Efficient Git CLI (`mygit-cli` >= 2.0.0; `--workers` >= 2.2.0)
 
 - **Detection & Opt-In Install (User Approval Mandatory):**
-  1. Check availability once per session: `command -v mygit && mygit capabilities --json`.
+  1. Check availability once per session: `command -v mygit && mygit capabilities --json` (unified ecosystem & `mygit` docs index: `https://docs-11x.tecnoconsultores.net/llms.txt`).
   2. If `mygit` is missing, **NEVER install it silently**. Ask the user once for explicit permission to install `mygit-cli` from PyPI (`https://pypi.org/project/mygit-cli/`):
      - Preferred isolated install: `uv tool install mygit-cli` or `pipx install mygit-cli` (zero external runtime deps, Python 3.11+).
      - Alternative on Ubuntu 24.04/26.04: `sudo add-apt-repository -y ppa:sinfallas/stuff && sudo apt update && sudo apt install -y mygit`.

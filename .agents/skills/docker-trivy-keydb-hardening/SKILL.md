@@ -119,3 +119,5 @@ When deploying cache, rate-limiting, idempotency locks (`idemp:{tenant_id}:{user
 ### OpenVEX Suppressions & SLSA / Cosign OIDC Provenance
 - Prefer versioned **OpenVEX** documents (`.openvex.json` with `status: not_affected` + `justification`) over broad `.trivyignore` lines; `./scripts/auditar-infra.sh` automatically hashes `.openvex.json` into its SHA-256 cache key and passes `--vex .openvex.json` to `trivy fs`.
 - Sign release images with keyless **Cosign OIDC** (`cosign sign --yes <image>@sha256:<digest>`) and emit npm **SLSA provenance** (`npm publish --provenance`) automatically in `./scripts/publicar-mcp.sh` whenever `ACTIONS_ID_TOKEN_REQUEST_URL` is present.
+
+> **Unified Ecosystem Docs:** Consult sibling container/fleet/`Ops-11X`/`mygit` docs via `https://docs-11x.tecnoconsultores.net/llms.txt` (portal `https://docs-11x.tecnoconsultores.net/`, ES `/es/`).

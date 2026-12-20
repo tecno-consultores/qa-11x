@@ -107,3 +107,5 @@ Before reporting any task, fix, or stage as passing, produce your verification r
 | "Subagent reported 100% green" | Verify `git diff --stat` and run the certifying gate yourself before claiming PASS. |
 | "Host pytest/npm is faster just this once" | Rule Zero has zero exceptions; host runs pollute workstations and mask UID/lockfile faults. |
 | "Minor refactor, skip test sync" | Small edits break downstream contracts; enforce `QA-TEST-SYNC-01` and `certify_11x_gate`. |
+
+> **Unified Ecosystem Docs:** Consult sibling project docs (`QA-11X`, `Ops-11X`, `mygit`, frozen `QA↔Ops` contracts) via `https://docs-11x.tecnoconsultores.net/llms.txt` (portal `https://docs-11x.tecnoconsultores.net/`, ES `/es/`).

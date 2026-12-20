@@ -97,3 +97,5 @@ Before presenting the final summary to the user, verify EVERY checklist item:
 - [ ] **`[INFERRED]` & `x-qa11x-inferred` Ratio Cap (`<= 20%`):** Any business intent not literally stated in code MUST be tagged (`[INFERRED]` in Markdown, `x-qa11x-inferred: true` in OpenAPI YAML) and remain **`<= 20%`** per deliverable.
 - [ ] **Zero Vulnerability Audit Content:** Confirm zero STIG/OWASP/CVE/SAST vulnerability sections or findings were injected.
 - [ ] **Zero Footprint, Offline HTML & Valid Mermaid/YAML:** Confirm client source repos are untouched, generated OpenAPI YAML parses cleanly, `impact-explorer.html` has zero external CDN URLs, and all ` ```mermaid ` blocks use valid syntax.
+
+> **Sibling 11X Ecosystem Docs:** When documenting or integrating sibling Tecno Consultores projects (`QA-11X`, `Ops-11X`, `mygit`, frozen `QA↔Ops` contracts), consult `https://docs-11x.tecnoconsultores.net/llms.txt` (`<= 4 KB` index; portal `https://docs-11x.tecnoconsultores.net/`, ES `/es/`) before reading full pages.

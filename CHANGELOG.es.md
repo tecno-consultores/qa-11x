@@ -8,6 +8,10 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 
 ## [Unreleased]
 
+### Añadido
+* **Hub Unificado de Documentación de Proyectos Hermanos (`docs-11x`) en Skills QA-11X (`.agents/skills/qa-11x-architect/{SKILL.md,references/18-ai-token-economy.md}`, `.agents/skills/{qa-11x-reverse-specs,qa-11x-spec-driven,qa-11x-docker-certifier,qa-11x-devsecops-hardener,docker-trivy-keydb-hardening}/SKILL.md`, `llms.txt`, `tests/evals/test_skill_adherence.py`, `manifest.json`):**
+  * Incorporado el hub unificado bilingüe `https://docs-11x.tecnoconsultores.net/` (EN `/` + ES `/es/`) con protocolo de consulta eficiente en tokens de 3 pasos (índice `llms.txt <= 4 KB` primero -> página específica -> `/llms-full.txt` como último recurso) para consultar documentación de proyectos hermanos (`QA-11X`, `Ops-11X`, `mygit` y contratos congelados `QA↔Ops`) preservando todos los topes cognitivos de `_budgets.py` (`qa-11x-architect <= 12 KB`, sub-skills `<= 20 KB`, `llms.txt <= 4 KB`).
+
 ## [3.23.2] - 2026-12-18
 
 ### Añadido y Corregido
