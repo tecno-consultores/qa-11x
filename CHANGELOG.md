@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+## [3.24.0] - 2026-12-19
+
 ### Added & Fixed
 * **Pre-push Hardening Follow-up (`scripts/install-skill.sh`, `tests/test_verify_docs_invariants.unit.py`, `manifest.json`):**
   * Replaced `grep` invocations in `scripts/install-skill.sh` hot paths (`--ref` validation via `LC_ALL=C` POSIX `case` + length `<= 128`, control-character check via sentinel `tr -d '\000-\037\177'`, and literal `DEST_DIRS` match via `while read`) so minimal environments without `grep` stay fail-closed.

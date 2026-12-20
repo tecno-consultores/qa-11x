@@ -8,6 +8,14 @@ Todos los cambios notables en el paquete npm y servidor MCP `@sinfallas/mcp-qa-1
 
 ## [Unreleased]
 
+## [3.24.0] - 2026-12-19
+
+### Añadido y Corregido
+- **Política de Supresiones Inline y Regla #46 (`QA-IGNORE-FORBIDDEN`, `src/security/sarifBaseline.ts`, `src/tools/security-auditor.ts`, `src/tools/security-auditor/suppressionDebt.ts`):** Unificado el bloqueo de supresiones (`SEC-03`/`04`/`06`/`10`, `OPS-SEC-001`, `CRITICAL`, `GITLEAKS*`, `TRUFFLEHOG*`), exigencia de prefijo de comentario, validación `STRICT_ISO_DATE_RE` + roundtrip UTC y tope TTL `<= 90d`; mutación Stryker reactivada en `suppressionDebt.ts` (`81.31%` MSI).
+- **Capa Hoja Pura de Seguridad, Cierre de Ciclos y Redacción de Secretos (`src/security/{versionMeta,sarifHash,secretRedactor,pathGuards}.ts`, `src/services/{toolsCatalogDigest,toolsetFilter}.ts`, `src/security/{promptGuard,workspacePathValidator}.ts`, `src/utils/{diagnosticFormatter,dockerExec}.ts`):** Eliminados los ciclos de paquete en runtime (`0` ciclos en `28` aristas), preservado `resolvedTarget` léxico en `pathGuards.ts` para `[SEC-SYMLINK-01]` (`lstatSync`), unificada la redacción de secretos (`AIza`, `gsk_`, `hf_`, `user:pass@`, query-strings `*_url` no-TMS y credenciales en campos exentos de evals), bloqueadas subrutas `$HOME/{.ssh,.aws,.gnupg,.kube}` incluso con `cwd=$HOME` y aislados los locks Docker fallback en directorios `0700` por UID.
+- **Endurecimiento DNS Rebinding TMS y Precisión de Pirámide/Mutación (`src/integrations/tms/{security,providerHttp}.ts`, `src/tools/test-pyramid/{shared,bddAndQualityLayers}.ts`):** Validación DNS *fail-closed* cuando `fetchPort` carece de `lookupHost`, reverificación de IPs pineadas antes de reintentos GET, filtrado de `example/`/`examples/` anidados en la pirámide y adición de `api-frontend-calls.unit.ts` más Escenario 77 Karate (`diagnose-session`).
+- **Nota del Instalador (`scripts/install-skill.sh` — Guardia Anti-TOFU):** Ahora ignora `./manifest.json` local salvo con `--allow-local-manifest` o `QA_BLUEPRINTS_LOCAL_PATH`; añadidos `--ref <tag|branch|sha>` (POSIX `LC_ALL=C` sin `grep`) y `--cosign-pub <path>` *fail-closed* (`20/20` tools MCP canónicas y `14/14` subcomandos CLI intactos).
+
 ## [3.23.2] - 2026-12-18
 
 ### Corregido y Endurecido

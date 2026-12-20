@@ -8,6 +8,8 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 
 ## [Unreleased]
 
+## [3.24.0] - 2026-12-19
+
 ### Añadido y Corregido
 * **Seguimiento de Endurecimiento Pre-push (`scripts/install-skill.sh`, `tests/test_verify_docs_invariants.unit.py`, `manifest.json`):**
   * Sustituidas invocaciones a `grep` en rutas críticas de `scripts/install-skill.sh` (validación `--ref` con `case` POSIX bajo `LC_ALL=C` y longitud `<= 128`, control de caracteres con centinela `tr -d '\000-\037\177'`, y coincidencia literal en `DEST_DIRS` vía `while read`) para mantener comportamiento *fail-closed* en entornos mínimos sin `grep`.

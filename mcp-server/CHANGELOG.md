@@ -8,6 +8,14 @@ All notable changes to the `@sinfallas/mcp-qa-11x` npm package and MCP server ar
 
 ## [Unreleased]
 
+## [3.24.0] - 2026-12-19
+
+### Added & Fixed
+- **Inline Suppression Policy & Rule #46 (`QA-IGNORE-FORBIDDEN`, `src/security/sarifBaseline.ts`, `src/tools/security-auditor.ts`, `src/tools/security-auditor/suppressionDebt.ts`):** Unified inline suppression banning (`SEC-03`/`04`/`06`/`10`, `OPS-SEC-001`, `CRITICAL`, `GITLEAKS*`, `TRUFFLEHOG*`), enforced comment-prefix matching, `STRICT_ISO_DATE_RE` + UTC roundtrip validation, and `<= 90d` TTL cap; re-enabled Stryker mutation on `suppressionDebt.ts` (`81.31%` MSI).
+- **Pure Leaf Security Layer, Cycle Closure & Secret Redaction (`src/security/{versionMeta,sarifHash,secretRedactor,pathGuards}.ts`, `src/services/{toolsCatalogDigest,toolsetFilter}.ts`, `src/security/{promptGuard,workspacePathValidator}.ts`, `src/utils/{diagnosticFormatter,dockerExec}.ts`):** Eliminated runtime package cycles (`0` cycles across `28` edges), kept lexical `resolvedTarget` in `pathGuards.ts` for `[SEC-SYMLINK-01]` `lstatSync` checks, unified secret redaction (`AIza`, `gsk_`, `hf_`, `user:pass@`, non-TMS `*_url` query strings, credentials inside exempt eval fields), blocked `$HOME/{.ssh,.aws,.gnupg,.kube}` even when `cwd=$HOME`, and isolated fallback Docker locks in `0700` per-UID dirs.
+- **TMS DNS Rebinding Hardening & Pyramid/Mutation Accuracy (`src/integrations/tms/{security,providerHttp}.ts`, `src/tools/test-pyramid/{shared,bddAndQualityLayers}.ts`):** Enforced fail-closed DNS validation when `fetchPort` lacks `lookupHost`, re-checked pinned IP sets before GET retries, filtered nested `example/`/`examples/` directories from pyramid coverage inflation, and added `api-frontend-calls.unit.ts` plus Karate Scenario 77 (`diagnose-session`).
+- **Companion Installer Note (`scripts/install-skill.sh` — Anti-TOFU Breaking Guard):** Local `./manifest.json` is now ignored unless `--allow-local-manifest` or `QA_BLUEPRINTS_LOCAL_PATH` is explicitly set; added `--ref <tag|branch|sha>` (POSIX `LC_ALL=C` without `grep`) and fail-closed `--cosign-pub <path>` (`20/20` canonical MCP tools and `14/14` CLI subcommands untouched).
+
 ## [3.23.2] - 2026-12-18
 
 ### Fixed & Hardened
