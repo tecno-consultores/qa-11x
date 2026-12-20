@@ -13,7 +13,7 @@
   },
   "coverageAnalysis": "perTest",
   "incremental": true,
-  "incrementalFile": "reports/stryker-incremental.json",
+  "incrementalFile": "StrykerOutput/stryker-incremental.json",
   "disableTypeChecks": "src/**/*.ts",
   "ignoreStatic": true,
   "concurrency": 4,

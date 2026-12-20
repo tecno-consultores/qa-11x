@@ -1,9 +1,19 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)
 
-import { stripVTControlCharacters } from 'node:util';
-import { MCP_SERVER_VERSION } from '../services/github-fetcher.js';
-import { redactPiiAndSecrets } from '../security/promptGuard.js';
+import {
+  reportDebugCatchError,
+  sanitizeCommandSecrets,
+  sanitizeDiagnosticText,
+  sanitizeSingleLineText,
+} from '../security/secretRedactor.js';
+import { MCP_SERVER_VERSION } from '../security/versionMeta.js';
+
+export {
+  reportDebugCatchError,
+  sanitizeCommandSecrets,
+  sanitizeDiagnosticText,
+};
 
 const STATUS_PASSED = 'passed' as const;
 const STATUS_FAILED = 'failed' as const;
@@ -20,23 +30,6 @@ const DEFAULT_REMEDIATION =
   'Re-run the failing stage in an isolated QA-11X ephemeral container and inspect the root-cause trace above.';
 const DEFAULT_EMPTY_TRACE = 'No diagnostic output captured.';
 const DEFAULT_COMMAND = '<unspecified>';
-const REDACT_MASK = '[REDACTED]';
-
-const BEARER_SECRET_RE = /\b(Bearer|Basic)\s+[^\s"']+/gi;
-const URL_CRED_SECRET_RE = /(:\/\/[^/\s:@]+:)[^/\s@]+(@)/g;
-const QUERY_SECRET_RE = /\b(token|access_token|api_key|apikey|secret|password|passwd)=[^\s"'&]+/gi;
-const FLAG_SPACE_SECRET_RE = /(--(?:token|api-key|apikey|secret|password|passwd))\s+[^\s"']+/gi;
-const FLAG_EQ_SECRET_RE = /(--(?:token|api-key|apikey|secret|password|passwd))=[^\s"'&]+/gi;
-const ENV_SECRET_RE =
-  /(^|[ \t;|&"'])([A-Z0-9_]*(?:PASSWORD|PASSWD|SECRET|TOKEN|API_KEY|APIKEY|AUTH_KEY))=([^\s"']+)/gi;
-const PREFIX_TOKEN_PATTERNS: readonly RegExp[] = [
-  /\b(?:ghp|gho|ghu|ghs|ghr|github_pat|npm)_[A-Za-z0-9_-]{12,}\b/g,
-  /\b(?:glpat|xox[baprs])-[A-Za-z0-9_-]{12,}\b/g,
-  /\b(?:AIza[0-9A-Za-z_-]{20,}|AKIA[0-9A-Z]{16}|ASIA[0-9A-Z]{16})\b/g,
-  /\bsk-(?:proj-|ant-|live-|test-)?[A-Za-z0-9_-]{12,}\b/g,
-  /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{8,}\b/g,
-];
-const WHITESPACE_COLLAPSE_RE = /[\r\n\t]+/g;
 
 export function throwIfSignalAborted(
   signal: AbortSignal | undefined,
@@ -129,42 +122,7 @@ export interface AllureDiagnosticEnvelope {
 }
 
 function sanitizeSingleLine(raw: string): string {
-  return stripVTControlCharacters(raw).replace(WHITESPACE_COLLAPSE_RE, ' ').trim();
-}
-
-export function sanitizeDiagnosticText(rawText: string): string {
-  let masked = stripVTControlCharacters(rawText)
-    .replace(BEARER_SECRET_RE, `$1 ${REDACT_MASK}`)
-    .replace(URL_CRED_SECRET_RE, `$1${REDACT_MASK}$2`)
-    .replace(QUERY_SECRET_RE, `$1=${REDACT_MASK}`)
-    .replace(FLAG_SPACE_SECRET_RE, `$1 ${REDACT_MASK}`)
-    .replace(FLAG_EQ_SECRET_RE, `$1=${REDACT_MASK}`)
-    .replace(ENV_SECRET_RE, `$1$2=${REDACT_MASK}`);
-  for (const tokenRe of PREFIX_TOKEN_PATTERNS) {
-    masked = masked.replace(tokenRe, REDACT_MASK);
-  }
-  return redactPiiAndSecrets(masked);
-}
-
-export function sanitizeCommandSecrets(rawCommand: string): string {
-  return sanitizeSingleLine(sanitizeDiagnosticText(rawCommand));
-}
-
-/**
- * Emite diagnósticos acotados a stderr solo cuando QA11X_DEBUG=1, evitando silenciar errores inesperados en catch.
- */
-export function reportDebugCatchError(scope: string, err: unknown): void {
-  if (process.env.QA11X_DEBUG !== '1') {
-    return;
-  }
-  let raw = 'unexpected error';
-  if (err instanceof Error) {
-    raw = err.message;
-  } else if (typeof err === 'string') {
-    raw = err;
-  }
-  const safeDetail = sanitizeCommandSecrets(raw).slice(0, 180);
-  process.stderr.write(`[QA11X_DEBUG] ${sanitizeSingleLine(scope)}: ${safeDetail}\n`);
+  return sanitizeSingleLineText(raw);
 }
 
 /**

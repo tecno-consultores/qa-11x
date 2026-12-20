@@ -44,7 +44,7 @@ import {
   validateSingleRoadmapFile,
 } from '../src/tools/certifyHelpers.js';
 import { runEphemeralQa } from '../src/tools/ephemeral-runner.js';
-import { CORE_TOOLSET_NAMES, resolveAllowedToolNames } from '../src/server/toolsetFilter.js';
+import { CORE_TOOLSET_NAMES, resolveAllowedToolNames } from '../src/services/toolsetFilter.js';
 import { auditTestPyramidGaps } from '../src/tools/test-pyramid-auditor.js';
 import { runDoctorCli } from '../src/cli/doctor.js';
 import { runCertifyCli } from '../src/cli/certify-cli.js';

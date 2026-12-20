@@ -6,7 +6,7 @@ import * as path from 'node:path';
 import { assertNoSymlinkSegments } from '../security/pathRealResolver.js';
 import { redactPiiAndSecrets } from '../security/promptGuard.js';
 import { isCriticalSecretRule } from '../security/sarifBaseline.js';
-import { resolveSafeChildPath } from '../services/github-fetcher.js';
+import { resolveSafeChildPath } from '../security/pathGuards.js';
 import type { SecurityFinding } from '../types.js';
 import {
   computeSarifPrimaryLocationLineHash,

@@ -40,7 +40,7 @@ import { ensureStructuredToolResult, getToolAnnotations } from './toolResults.js
 import {
   getCanonicalToolDescription,
   registerLiveV2CatalogProvider,
-} from './toolsCatalogDigest.js';
+} from '../services/toolsCatalogDigest.js';
 import {
   AnalyzeEcosystemSpecsInputSchema,
   AuditVibeInputSchema,

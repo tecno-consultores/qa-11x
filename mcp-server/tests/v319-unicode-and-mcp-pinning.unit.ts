@@ -20,7 +20,7 @@ import {
   parseToolsCatalogJson,
   registerLiveCoreCatalogProvider,
   verifyMcpToolsCatalogIntegrity,
-} from '../src/server/toolsCatalogDigest.js';
+} from '../src/services/toolsCatalogDigest.js';
 import { CORE_TOOL_CATALOG_DESCRIPTORS } from '../src/server/coreToolsRegistry.js';
 import { V2_TOOL_REGISTRATIONS } from '../src/server/v2Registry.js';
 import { certify11xGate } from '../src/tools/certify-gate.js';

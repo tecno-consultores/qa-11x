@@ -40,6 +40,7 @@ import {
   acquireDockerSlotSync,
   buildHardenedDockerRunArgs,
   resolveOfflineMode,
+  resolvePrivateDockerLockDir,
 } from '../src/utils/dockerExec.js';
 import { defaultGraphifyBuilder } from '../src/tools/blast-radius.js';
 import { runSessionFlightRecorder } from '../src/tools/sessionFlightRecorder.js';
@@ -115,6 +116,38 @@ describe('Docker Anti-Saturation Guardrails, FIFO Lock & QA-DOCKER-LOOP-01', () 
       expect(second!.slot).toBe(1);
       second!.release();
       expect(fs.existsSync(second!.lockPath)).toBe(false);
+    });
+
+    it('uses a private UID 0700 lock directory when XDG_RUNTIME_DIR is unset and rejects symlinks (SEG-07)', () => {
+      const prevXdg = process.env.XDG_RUNTIME_DIR;
+      delete process.env.XDG_RUNTIME_DIR;
+      try {
+        const uid = typeof process.getuid === 'function' ? process.getuid() : 'default';
+        const privateDir = resolvePrivateDockerLockDir();
+        expect(privateDir).toBe(path.join(os.tmpdir(), `qa-11x-docker-locks-${uid}`));
+        const st = fs.lstatSync(privateDir);
+        expect(st.isDirectory()).toBe(true);
+        expect(st.mode & 0o077).toBe(0);
+      } finally {
+        if (prevXdg !== undefined) {
+          process.env.XDG_RUNTIME_DIR = prevXdg;
+        }
+      }
+
+      const prevTmp = process.env.TMPDIR;
+      const uid = typeof process.getuid === 'function' ? process.getuid() : 'default';
+      const fakeTmp = path.join(tmpDir, 'fake-tmp');
+      fs.mkdirSync(fakeTmp, { recursive: true });
+      fs.symlinkSync(tmpDir, path.join(fakeTmp, `qa-11x-docker-locks-${uid}`));
+      process.env.TMPDIR = fakeTmp;
+      delete process.env.XDG_RUNTIME_DIR;
+      try {
+        expect(() => resolvePrivateDockerLockDir()).toThrow(/symlink/i);
+      } finally {
+        if (prevXdg !== undefined) process.env.XDG_RUNTIME_DIR = prevXdg;
+        if (prevTmp !== undefined) process.env.TMPDIR = prevTmp;
+        else delete process.env.TMPDIR;
+      }
     });
 
     it('reclaims stale dead-PID and corrupt lockfiles immediately', async () => {

@@ -927,6 +927,39 @@ def _print_instability_table(graph_label: str, rows: list[dict[str, Any]]) -> No
         )
 
 
+def _build_package_adjacency(
+    links: list[dict[str, Any]], nodes: dict[str, dict[str, Any]]
+) -> dict[str, list[str]]:
+    raw_adj: dict[str, set[str]] = {}
+    for link in links:
+        pair = _resolve_non_test_link_files(link, nodes)
+        if pair is None:
+            continue
+        src_mod = _module_key_from_source(pair[0])
+        tgt_mod = _module_key_from_source(pair[1])
+        if src_mod != tgt_mod and src_mod != "(root)" and tgt_mod != "(root)":
+            raw_adj.setdefault(src_mod, set()).add(tgt_mod)
+    return {key: sorted(vals) for key, vals in raw_adj.items()}
+
+
+def _detect_package_cycles(
+    links: list[dict[str, Any]], nodes: dict[str, dict[str, Any]], graph_label: str
+) -> list[str]:
+    state = _DfsState(
+        adj=_build_package_adjacency(links, nodes),
+        color={},
+        path=[],
+        found=set(),
+    )
+    for start in sorted(state.adj):
+        if state.color.get(start, 0) == 0:
+            _dfs_from_start(start, state)
+    return [
+        f"[{graph_label}] Ciclo de paquetes detectado: {' -> '.join(cycle)}"
+        for cycle in sorted(state.found)
+    ]
+
+
 def audit_layers(
     graph: dict[str, Any],
     graph_path: Path,
@@ -954,6 +987,7 @@ def audit_layers(
             _check_boundary_rules(boundary_rules, b_links, b_nodes, graph_label, scope)
         )
     violations.extend(_detect_directed_cycles(links, nodes, graph_label))
+    violations.extend(_detect_package_cycles(links, nodes, graph_label))
 
     stats = {
         "graph_file": graph_label,

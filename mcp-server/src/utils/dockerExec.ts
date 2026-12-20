@@ -192,6 +192,37 @@ function clearIfStaleLock(lockPath: string): boolean {
   return unlinkSyncIfSameLock(lockPath, statBefore.ino, raw);
 }
 
+export function resolvePrivateDockerLockDir(explicitDir?: string): string {
+  const configured = explicitDir ?? process.env.XDG_RUNTIME_DIR;
+  if (configured && configured.trim().length > 0) {
+    fs.mkdirSync(configured, { recursive: true, mode: 0o700 });
+    return configured;
+  }
+  const uid = typeof process.getuid === 'function' ? process.getuid() : 'default';
+  const uidDir = path.join(os.tmpdir(), `qa-11x-docker-locks-${uid}`);
+  const st = fs.lstatSync(uidDir, { throwIfNoEntry: false });
+  if (st?.isSymbolicLink()) {
+    throw new Error(`[SEC-PATH-01] Directorio de lock Docker es un symlink inseguro: ${uidDir}`);
+  }
+  if (
+    st &&
+    typeof process.getuid === 'function' &&
+    typeof st.uid === 'number' &&
+    st.uid !== process.getuid()
+  ) {
+    throw new Error(`[SEC-PATH-01] Directorio de lock Docker pertenece a otro UID: ${uidDir}`);
+  }
+  if (!st) {
+    fs.mkdirSync(uidDir, { recursive: true, mode: 0o700 });
+  }
+  try {
+    fs.chmodSync(uidDir, 0o700);
+  } catch (err: unknown) {
+    reportDebugCatchError('dockerExec.resolvePrivateDockerLockDir.chmod', err);
+  }
+  return uidDir;
+}
+
 /**
  * Acquires a serialized Docker execution slot respecting QA_MAX_CONCURRENT_CONTAINERS (default 1).
  */
@@ -200,8 +231,7 @@ export function acquireDockerSlotSync(options: {
   readonly lockDir?: string;
   readonly maxSlots?: number;
 }): DockerSlotLease | null {
-  const lockDir = options.lockDir ?? process.env.XDG_RUNTIME_DIR ?? os.tmpdir();
-  fs.mkdirSync(lockDir, { recursive: true });
+  const lockDir = resolvePrivateDockerLockDir(options.lockDir);
   const maxSlots =
     typeof options.maxSlots === 'number'
       ? Math.min(MAX_DOCKER_SLOT_CAP, Math.max(1, Math.trunc(options.maxSlots)))

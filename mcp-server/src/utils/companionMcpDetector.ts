@@ -3,7 +3,7 @@
 
 import * as fs from 'node:fs';
 import { parseJsonOrJsonc } from './jsoncParser.js';
-import { resolveSafeChildPath, resolveSafeHomeDir } from '../services/github-fetcher.js';
+import { resolveSafeChildPath, resolveSafeHomeDir } from '../security/pathGuards.js';
 import type { CompanionMcpCapabilitySummary, CompanionMcpDiscoverySummary } from '../types.js';
 import { reportDebugCatchError } from './diagnosticFormatter.js';
 import { getDoctorIdeMcpTargets, type IdeMcpTargetSpec } from './ideConfigPaths.js';

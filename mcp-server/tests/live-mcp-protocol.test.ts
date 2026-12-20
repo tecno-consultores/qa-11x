@@ -27,7 +27,7 @@ import {
   computeCanonicalToolsCatalogSha256,
   computeLiveRegisteredToolsCatalogSha256,
   loadCanonicalToolsCatalog,
-} from '../src/server/toolsCatalogDigest.js';
+} from '../src/services/toolsCatalogDigest.js';
 import { GitHubFetcher, MCP_SERVER_VERSION, MCP_STANDARD_EDITION } from '../src/services/github-fetcher.js';
 import { SessionUpdateNotifier } from '../src/services/session-update-notifier.js';
 import { LATEST_CHECK_CACHE_FILENAME } from '../src/services/version-manager.js';

@@ -3,7 +3,7 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { readQa11xConfig, TIER_ENTERPRISE } from '../services/qa11xConfig.js';
+import { readQa11xConfig, TIER_ENTERPRISE } from './qa11xConfig.js';
 import { AI_EVALS_WORKSPACE_MARKERS, hasAiPythonToken } from '../utils/aiFrameworkTokens.js';
 import { reportDebugCatchError } from '../utils/diagnosticFormatter.js';
 import { CANONICAL_IGNORED_DIRS } from '../utils/ignoredDirs.js';

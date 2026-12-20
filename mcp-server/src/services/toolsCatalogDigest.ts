@@ -6,8 +6,8 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { ToolAnnotations } from '@modelcontextprotocol/sdk/types.js';
 import { assertNoSymlinkSegments, assertNotSymlinkPath } from '../security/pathRealResolver.js';
-import { assertSafeAnchoredTarget, resolveSafeHomeDir } from '../services/github-fetcher.js';
-import { reportDebugCatchError } from '../utils/diagnosticFormatter.js';
+import { assertSafeAnchoredTarget, resolveSafeHomeDir } from '../security/pathGuards.js';
+import { reportDebugCatchError } from '../security/secretRedactor.js';
 
 export interface CanonicalToolCatalogEntry {
   readonly name: string;

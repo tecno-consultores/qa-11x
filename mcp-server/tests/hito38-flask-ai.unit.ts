@@ -7,7 +7,7 @@ import * as path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { runQuickstart } from '../src/cli/quickstart.js';
 import { guardToolCallInput } from '../src/security/promptGuard.js';
-import { resolveAllowedToolNames } from '../src/server/toolsetFilter.js';
+import { resolveAllowedToolNames } from '../src/services/toolsetFilter.js';
 import {
   EvaluateReleaseGateInputSchema,
   EvaluateTrajectoryInputSchema,

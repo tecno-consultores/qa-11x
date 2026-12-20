@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { reportDebugCatchError } from '../utils/diagnosticFormatter.js';
+import { reportDebugCatchError } from './secretRedactor.js';
 import { readStatNoFollow, resolveRealTargetWithSymlinks } from './pathRealResolver.js';
 
 export class WorkspacePathValidationError extends Error {
@@ -41,6 +41,8 @@ const CRITICAL_SYSTEM_ROOTS = [
   'C:/Program Files (x86)',
   'C:/ProgramData',
 ] as const;
+
+const SENSITIVE_HOME_SUBDIRS = ['.ssh', '.aws', '.gnupg', '.kube'] as const;
 
 const IS_CASE_INSENSITIVE_FS = process.platform === 'win32' || process.platform === 'darwin';
 const WIN_DRIVE_ROOT_RE = /^[a-z]:\/$/i;
@@ -139,13 +141,25 @@ function isCriticalSystemPath(realTarget: string, realTmpDir: string): boolean {
   return collectSystemRoots().some((root) => isEqualOrInside(realTarget, root));
 }
 
+function isSensitiveHomeSubpath(realTarget: string, realHome: string | null): boolean {
+  if (realHome === null) {
+    return false;
+  }
+  return SENSITIVE_HOME_SUBDIRS.some((subdir) =>
+    isEqualOrInside(realTarget, path.join(realHome, subdir))
+  );
+}
+
 function getAllowedWorkspaceRoots(): string[] {
+  const realHome = getRealHomeDir();
   const roots: string[] = [];
   const cwd = process.cwd();
   if (cwd && path.resolve(cwd) !== path.parse(path.resolve(cwd)).root) {
     try {
       const realCwd = fs.realpathSync(cwd);
-      if (realCwd !== path.parse(realCwd).root) {
+      const isHomeRoot =
+        realHome !== null && normalizeForMatch(realCwd) === normalizeForMatch(realHome);
+      if (realCwd !== path.parse(realCwd).root && !isHomeRoot) {
         roots.push(realCwd);
       }
     } catch {
@@ -175,8 +189,9 @@ function getAllowedWorkspaceRoots(): string[] {
 }
 
 function isWithinAllowedWorkspace(realTarget: string, realTmpDir: string): boolean {
-  const isTestEnv = process.env.VITEST === 'true' || process.env.NODE_ENV === 'test';
-  if (isTestEnv && isStrictlyInside(realTarget, realTmpDir)) {
+  const isVitest = process.env.VITEST === 'true';
+  const isNodeTest = process.env.NODE_ENV === 'test' && process.env.QA11X_STRICT_TMP_ROOT !== '1';
+  if ((isVitest || isNodeTest) && isStrictlyInside(realTarget, realTmpDir)) {
     return true;
   }
   return getAllowedWorkspaceRoots().some((root) => isEqualOrInside(realTarget, root));
@@ -201,6 +216,12 @@ export function resolveSafeProjectPath(
   if (realHome !== null && normalizeForMatch(realTarget) === normalizeForMatch(realHome)) {
     throw new WorkspacePathValidationError(
       `${SEC_PATH_PREFIX} No se permite operar directamente sobre el directorio raíz $HOME.`
+    );
+  }
+
+  if (isSensitiveHomeSubpath(realTarget, realHome)) {
+    throw new WorkspacePathValidationError(
+      `${SEC_PATH_PREFIX} Subruta sensible de $HOME rechazada: ${realTarget}`
     );
   }
 

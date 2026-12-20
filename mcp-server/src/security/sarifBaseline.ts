@@ -7,7 +7,7 @@ import type { SecurityFinding } from '../types.js';
 import {
   computeSarifPrimaryLocationLineHash,
   normalizeArtifactUri,
-} from '../utils/sarifFormatter.js';
+} from './sarifHash.js';
 import { redactPiiAndSecrets } from './promptGuard.js';
 
 export const SARIF_BASELINE_SCHEMA_VERSION = '1.0';

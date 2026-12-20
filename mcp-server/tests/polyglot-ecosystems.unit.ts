@@ -27,7 +27,7 @@ import { cleanWorkspace11x } from '../src/tools/clean-workspace.js';
 import { inspectProjectConfig } from '../src/tools/inspect-project.js';
 import { detectProjectStackProfile } from '../src/cli/quickstart.js';
 import { evaluateStandard11xReadiness } from '../src/tools/standardReadiness.js';
-import { resolveAllowedToolNames } from '../src/server/toolsetFilter.js';
+import { resolveAllowedToolNames } from '../src/services/toolsetFilter.js';
 import { resolveComposeDirectFallback } from '../src/tools/ephemeral-runner/composeFallback.js';
 import { harvestCoverageReports } from '../src/tools/ephemeral-runner/coverageHarvest.js';
 import { parseQaOutput } from '../src/parsers/output-parsers.js';

@@ -32,7 +32,7 @@ import {
   type McpToolsCatalogVerificationResult,
   buildLiveCanonicalToolsCatalog,
   verifyMcpToolsCatalogIntegrity,
-} from '../server/toolsCatalogDigest.js';
+} from '../services/toolsCatalogDigest.js';
 import { inspectProjectConfig } from '../tools/inspect-project.js';
 import type { CompanionMcpDiscoverySummary, ProjectAuditResult, StandardTier } from '../types.js';
 import { detectCompanionMcps } from '../utils/companionMcpDetector.js';

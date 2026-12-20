@@ -10,7 +10,7 @@ import {
   resolveSafeChildPath,
   resolveSafeHomeDir,
 } from '../services/github-fetcher.js';
-import { parseToolsetMode, type ToolsetMode } from '../server/toolsetFilter.js';
+import { parseToolsetMode, type ToolsetMode } from '../services/toolsetFilter.js';
 import { pickAt, reportDebugCatchError } from '../utils/diagnosticFormatter.js';
 import {
   CODEX_MCP_REL_PATH,

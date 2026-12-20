@@ -6,11 +6,11 @@ import * as path from 'node:path';
 import {
   detectConnectorLang,
   detectExistingStacks,
+  mergeOrAppendAgentsMdContent,
 } from '../services/agents-connector.js';
 import { readQa11xConfig } from '../services/qa11xConfig.js';
 import { GitHubFetcher } from '../services/github-fetcher.js';
 import { SurgicalMerger } from '../services/surgical-merger.js';
-import { mergeOrAppendAgentsMdContent } from '../cli/init-agents-md.js';
 import {
   WorkspacePathValidationError,
   resolveSafeProjectPath,

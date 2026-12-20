@@ -7,7 +7,7 @@ import * as path from 'node:path';
 import {
   buildLiveCanonicalToolsCatalog,
   verifyMcpToolsCatalogIntegrity,
-} from '../../server/toolsCatalogDigest.js';
+} from '../../services/toolsCatalogDigest.js';
 import { resolveSafeChildPath } from '../../services/github-fetcher.js';
 import {
   findFirstCalmArchitectureRelPath,

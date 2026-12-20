@@ -11,7 +11,7 @@ import { runDoctorCli } from '../src/cli/doctor.js';
 import { runInstallSkillCli } from '../src/cli/install-skill.js';
 import { runMcpConfigCli } from '../src/cli/mcp-config.js';
 import { createMcpServer, QA_11X_MCP_INSTRUCTIONS } from '../src/server.js';
-import { CORE_TOOLSET_NAMES } from '../src/server/toolsetFilter.js';
+import { CORE_TOOLSET_NAMES } from '../src/services/toolsetFilter.js';
 import {
   SessionFlightRecorderInputSchema,
   ValidateCalmInputSchema,

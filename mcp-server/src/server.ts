@@ -24,7 +24,7 @@ import {
   parseToolsetMode,
   resolveAllowedToolNames,
   type ToolsetMode,
-} from './server/toolsetFilter.js';
+} from './services/toolsetFilter.js';
 import {
   V2_TOOL_REGISTRATIONS,
   registerV2Tools,

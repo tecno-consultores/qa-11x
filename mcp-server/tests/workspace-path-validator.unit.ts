@@ -129,6 +129,19 @@ describe('workspacePathValidator (F2.5 SEC-PATH-01)', () => {
 
     vi.spyOn(os, 'homedir').mockReturnValueOnce('');
     expect(resolveSafeProjectPath(tmpSubDir)).toBe(fs.realpathSync(tmpSubDir));
+
+    // SEG-07: block sensitive $HOME subdirectories even when cwd=$HOME
+    const fakeHome = path.join(tmpSubDir, 'fake-home');
+    for (const sub of ['.ssh', '.aws', '.gnupg', '.kube']) {
+      fs.mkdirSync(path.join(fakeHome, sub), { recursive: true });
+    }
+    vi.spyOn(os, 'homedir').mockReturnValue(fakeHome);
+    vi.spyOn(process, 'cwd').mockReturnValue(fakeHome);
+    for (const sub of ['.ssh', '.aws', '.gnupg', '.kube']) {
+      expect(() => resolveSafeProjectPath(path.join(fakeHome, sub))).toThrow(
+        WorkspacePathValidationError
+      );
+    }
   });
 
   it('aplica contención estricta en cwd, QA11X_WORKSPACE_ROOTS y solo tmpdir en tests', () => {

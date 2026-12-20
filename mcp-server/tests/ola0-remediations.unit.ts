@@ -11,7 +11,7 @@ import { runMcpConfigCli } from '../src/cli/mcp-config.js';
 import { detectProjectStackProfile } from '../src/cli/quickstart.js';
 import { runUninstallCli } from '../src/cli/uninstall.js';
 import { MAX_TIMEOUT_MS } from '../src/integrations/tms/types.js';
-import { parseToolsetMode, resolveAllowedToolNames } from '../src/server/toolsetFilter.js';
+import { parseToolsetMode, resolveAllowedToolNames } from '../src/services/toolsetFilter.js';
 import { mergeMakefileContent } from '../src/services/surgical-merger/textAndWorkflowMergers.js';
 import {
   type EcosystemInventoryDocument,

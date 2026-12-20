@@ -2421,3 +2421,32 @@ def test_verify_topological_health_zero_node_forbidden_shared_and_schema(
     forb_item = forb_b["properties"]["rules"]["items"]
     assert forb_item["additionalProperties"] is False
     assert set(forb_item["required"]) == {"source", "forbidden"}
+
+
+def test_verify_topological_health_detects_package_level_cycle_arq_01(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    mod = _load_script_module(
+        "verify_topological_health", "verify_topological_health.py"
+    )
+    graph_dir = tmp_path / "graphify-out"
+    graph_dir.mkdir(parents=True)
+    # No file-level cycle (a/f1 -> b/f2, b/f3 -> a/f4), only package cycle a <-> b
+    graph = {
+        "nodes": [
+            {"id": "n1", "source_file": "src/pkg_a/f1.ts", "label": "f1"},
+            {"id": "n2", "source_file": "src/pkg_b/f2.ts", "label": "f2"},
+            {"id": "n3", "source_file": "src/pkg_b/f3.ts", "label": "f3"},
+            {"id": "n4", "source_file": "src/pkg_a/f4.ts", "label": "f4"},
+        ],
+        "links": [
+            {"source": "n1", "target": "n2", "relation": "imports"},
+            {"source": "n3", "target": "n4", "relation": "imports"},
+        ],
+    }
+    (graph_dir / "graph.json").write_text(json.dumps(graph), encoding="utf-8")
+    assert mod.cli_main(["--workspace", str(tmp_path)]) == 1
+    out = capsys.readouterr().out
+    assert "Ciclo de paquetes detectado" in out
+    assert "src/pkg_a -> src/pkg_b -> src/pkg_a" in out
+

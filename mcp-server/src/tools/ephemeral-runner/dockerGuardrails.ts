@@ -4,10 +4,12 @@
 import { type execFile, execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import * as fs from 'node:fs';
-import * as os from 'node:os';
 import * as path from 'node:path';
 import { reportDebugCatchError } from '../../utils/diagnosticFormatter.js';
-import { readLinuxSysfsFileSafe } from '../../utils/dockerExec.js';
+import {
+  readLinuxSysfsFileSafe,
+  resolvePrivateDockerLockDir,
+} from '../../utils/dockerExec.js';
 import { execCommand } from './composeFallback.js';
 import { COMPOSE_QA_FILE, DOCKER_BINARY, type DockerGuardrailDeps } from './coverageHarvest.js';
 
@@ -86,7 +88,7 @@ export function resolveMaxConcurrentSlots(deps?: DockerGuardrailDeps): number {
 }
 
 function resolveLockDirectory(deps?: DockerGuardrailDeps): string {
-  return deps?.lockDir ?? process.env.XDG_RUNTIME_DIR ?? os.tmpdir();
+  return resolvePrivateDockerLockDir(deps?.lockDir);
 }
 
 export function defaultIsPidAlive(pid: number): boolean {

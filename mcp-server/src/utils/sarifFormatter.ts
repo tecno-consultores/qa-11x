@@ -1,9 +1,14 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)
 
-import { createHash } from 'node:crypto';
 import { redactPiiAndSecrets } from '../security/promptGuard.js';
-import { MCP_SERVER_VERSION } from '../services/github-fetcher.js';
+import {
+  computeSarifPrimaryLocationLineHash,
+  normalizeArtifactUri,
+} from '../security/sarifHash.js';
+import { MCP_SERVER_VERSION } from '../security/versionMeta.js';
+
+export { computeSarifPrimaryLocationLineHash, normalizeArtifactUri };
 
 export type SarifSeverity = 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW';
 export type SarifInputSeverity = SarifSeverity | 'INFO';
@@ -28,8 +33,6 @@ const SARIF_SCHEMA_URI = 'https://json.schemastore.org/sarif-2.1.0.json';
 const SARIF_VERSION = '2.1.0';
 const DEFAULT_TOOL_NAME = '@sinfallas/mcp-qa-11x';
 const DEFAULT_INFO_URI = 'https://github.com/tecno-consultores/qa-11x';
-
-const FILE_URI_PREFIX = 'file://';
 
 const SEVERITY_TO_LEVEL: Readonly<Record<SarifSeverity, SarifLevel>> = {
   CRITICAL: 'error',
@@ -61,25 +64,6 @@ export function normalizeSarifSeverity(severity: SarifInputSeverity): SarifSever
 
 export function severityToSarifLevel(severity: SarifInputSeverity): SarifLevel {
   return SEVERITY_TO_LEVEL[normalizeSarifSeverity(severity)];
-}
-
-export function normalizeArtifactUri(rawFile: string): string {
-  let cleaned = rawFile.replace(/\\/g, '/').trim();
-  if (cleaned.startsWith(FILE_URI_PREFIX)) {
-    cleaned = cleaned.slice(FILE_URI_PREFIX.length);
-  }
-  const segments: string[] = [];
-  for (const segment of cleaned.split('/')) {
-    if (segment === '' || segment === '.') {
-      continue;
-    }
-    if (segment === '..') {
-      segments.pop();
-      continue;
-    }
-    segments.push(encodeURIComponent(segment));
-  }
-  return segments.length === 0 ? '.' : segments.join('/');
 }
 
 interface MutableSarifRule {
@@ -130,16 +114,6 @@ function buildSarifRules(
     });
   }
   return Array.from(seen.values(), (entry) => entry.rule);
-}
-
-export function computeSarifPrimaryLocationLineHash(
-  ruleId: string,
-  normalizedUri: string,
-  startLine: number
-): string {
-  return createHash('sha256')
-    .update(`${ruleId}|${normalizedUri}|${startLine}`, 'utf8')
-    .digest('hex');
 }
 
 function buildSarifResultEntry(item: SarifFindingInput): Record<string, unknown> {

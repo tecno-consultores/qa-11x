@@ -27,7 +27,7 @@ import { BlueprintResources } from '../src/resources/blueprint-resources.js';
 import { readMobileAppiumBlueprint } from '../src/resources/stackBlueprints.js';
 import { registerExtensionResources } from '../src/server/resourcesRegistry.js';
 import { TOOL_ANNOTATIONS } from '../src/server/toolResults.js';
-import { resolveAllowedToolNames } from '../src/server/toolsetFilter.js';
+import { resolveAllowedToolNames } from '../src/services/toolsetFilter.js';
 import { detectProjectSpdxLicense } from '../src/services/agents-connector.js';
 import { GitHubFetcher } from '../src/services/github-fetcher.js';
 import { extractProjectGovernanceMetadata } from '../src/services/governanceTemplates.js';

@@ -36,7 +36,7 @@ import {
   CanonicalToolCatalogEntry,
   getCanonicalToolDescription,
   registerLiveCoreCatalogProvider,
-} from './toolsCatalogDigest.js';
+} from '../services/toolsCatalogDigest.js';
 
 export const CORE_REGISTERED_TOOL_NAMES = [
   'inspect_project_config',
