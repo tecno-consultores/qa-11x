@@ -8,6 +8,12 @@ All notable changes to the `@sinfallas/mcp-qa-11x` npm package and MCP server ar
 
 ## [Unreleased]
 
+## [3.24.1] - 2026-12-22
+
+### Fixed & Hardened
+- **Security & Path Containment (`src/security/workspacePathValidator.ts`, `src/tools/security-auditor/shared.ts`, `src/tools/ephemeral-runner/externalScannerRunner.ts`):** Added live `.env` permission check (`SEC-10` HIGH for mode `> 0600`), expanded `SENSITIVE_HOME_SUBDIRS`, removed automatic `NODE_ENV=test` `/tmp` opening, enforced `@sha256:` image digests + `--read-only --tmpfs /tmp` limits, and made missing offline `trivy.db` fail closed (`TRIVY_OFFLINE_DB_MISSING`).
+- **Auditors, AST/CALM Parity & Pyramid Accuracy (`src/tools/{validateCalmArchitecture,auditVibePrototype,certify-gate,certifyExecModeParity,certifyFrameworkParity,blast-radius,standardReadiness}.ts`, `src/tools/certify/manifestAndCalm.ts`, `src/tools/test-pyramid/{staticAndUnitLayers,bddAndQualityLayers}.ts`, `src/utils/jsonDuplicateKey.ts`):** Excluded `scenarios/` & `tests/lab/` fixtures from crawlers, added `ENTERPRISE_HOLLOW_GATE`, CALM auto-discovery + duplicate-key/dangling-control checks + `"architecture/calm.json": "declined"` support, extracted `jsonDuplicateKey.ts` (`0` package cycles), added `QA11X_REFERENCE_DATE` fallback, `<30%` L08 mutation scope guard, Playwright SPA L07 equivalence, and `.gitignore` root-anchored matching (`20/20` canonical MCP tools and `mcp_tools_catalog_sha256` untouched).
+
 ## [3.24.0] - 2026-12-19
 
 ### Added & Fixed

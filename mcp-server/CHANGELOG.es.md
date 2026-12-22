@@ -8,6 +8,12 @@ Todos los cambios notables en el paquete npm y servidor MCP `@sinfallas/mcp-qa-1
 
 ## [Unreleased]
 
+## [3.24.1] - 2026-12-22
+
+### Corregido y Endurecido
+- **Seguridad y Contención de Rutas (`src/security/workspacePathValidator.ts`, `src/tools/security-auditor/shared.ts`, `src/tools/ephemeral-runner/externalScannerRunner.ts`):** Añadida comprobación de permisos de `.env` (`SEC-10` HIGH para modo `> 0600`), ampliado `SENSITIVE_HOME_SUBDIRS`, retirada la apertura automática de `/tmp` por `NODE_ENV=test`, exigidos digests `@sha256:` + límites `--read-only --tmpfs /tmp`, y modo *fail-closed* ante ausencia de `trivy.db` offline (`TRIVY_OFFLINE_DB_MISSING`).
+- **Auditores, Paridad AST/CALM y Pirámide (`src/tools/{validateCalmArchitecture,auditVibePrototype,certify-gate,certifyExecModeParity,certifyFrameworkParity,blast-radius,standardReadiness}.ts`, `src/tools/certify/manifestAndCalm.ts`, `src/tools/test-pyramid/{staticAndUnitLayers,bddAndQualityLayers}.ts`, `src/utils/jsonDuplicateKey.ts`):** Excluidos `scenarios/` y `tests/lab/` de los crawlers, añadido `ENTERPRISE_HOLLOW_GATE`, auto-descubrimiento CALM + validación de claves duplicadas/controles colgantes + soporte para `"architecture/calm.json": "declined"`, extraído `jsonDuplicateKey.ts` (`0` ciclos de paquete), propagación `QA11X_REFERENCE_DATE`, guardia `<30%` de mutación L08, equivalencia SPA Playwright L07 y coincidencia `.gitignore` anclada (`20/20` tools MCP canónicas y `mcp_tools_catalog_sha256` intactos).
+
 ## [3.24.0] - 2026-12-19
 
 ### Añadido y Corregido

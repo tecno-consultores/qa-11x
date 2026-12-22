@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)
-# Verificador Clean-Room del tarball v3.24.0 de @sinfallas/mcp-qa-11x fuera del monorepo.
+# Verificador Clean-Room del tarball v3.24.1 de @sinfallas/mcp-qa-11x fuera del monorepo.
 
 export LC_ALL=C
 set -euo pipefail
@@ -321,13 +321,13 @@ cat >"${WORK_DIR}/arch.calm.json" <<'EOF'
     { "unique-id": "rel-5", "relationship-type": { "connects": { "source": { "node": "mcp-qa-11x-server" }, "destination": { "node": "governance-certification-gate" } } } }
   ],
   "controls": {
-    "prompt-injection-guard": { "description": "c1", "requirements": [{ "requirement-url": "https://calm.finos.org/release/1.2/meta/control-requirement.json", "config": { "control-id": "QA-1", "name": "c1", "description": "d1" } }] },
-    "rule-zero-ephemeral-docker": { "description": "c2", "requirements": [{ "requirement-url": "https://calm.finos.org/release/1.2/meta/control-requirement.json", "config": { "control-id": "QA-2", "name": "c2", "description": "d2" } }] },
-    "postgres-rls-isolation": { "description": "c3", "requirements": [{ "requirement-url": "https://calm.finos.org/release/1.2/meta/control-requirement.json", "config": { "control-id": "QA-3", "name": "c3", "description": "d3" } }] },
-    "worm-hmac-audit-chain": { "description": "c4", "requirements": [{ "requirement-url": "https://calm.finos.org/release/1.2/meta/control-requirement.json", "config": { "control-id": "QA-4", "name": "c4", "description": "d4" } }] },
-    "vault-aes-256-gcm": { "description": "c5", "requirements": [{ "requirement-url": "https://calm.finos.org/release/1.2/meta/control-requirement.json", "config": { "control-id": "QA-5", "name": "c5", "description": "d5" } }] },
-    "git-closure-human-gate": { "description": "c6", "requirements": [{ "requirement-url": "https://calm.finos.org/release/1.2/meta/control-requirement.json", "config": { "control-id": "QA-6", "name": "c6", "description": "d6" } }] },
-    "cli-tty-anti-hang-guard": { "description": "c7", "requirements": [{ "requirement-url": "https://calm.finos.org/release/1.2/meta/control-requirement.json", "config": { "control-id": "QA-7", "name": "c7", "description": "d7" } }] }
+    "prompt-injection-guard": { "description": "c1", "applies-to": ["mcp-qa-11x-server"], "requirements": [{ "requirement-url": "https://calm.finos.org/release/1.2/meta/control-requirement.json", "config": { "control-id": "QA-1", "name": "c1", "description": "d1" } }] },
+    "rule-zero-ephemeral-docker": { "description": "c2", "applies-to": ["ephemeral-docker-runners"], "requirements": [{ "requirement-url": "https://calm.finos.org/release/1.2/meta/control-requirement.json", "config": { "control-id": "QA-2", "name": "c2", "description": "d2" } }] },
+    "postgres-rls-isolation": { "description": "c3", "applies-to": ["postgres17-rls-store"], "requirements": [{ "requirement-url": "https://calm.finos.org/release/1.2/meta/control-requirement.json", "config": { "control-id": "QA-3", "name": "c3", "description": "d3" } }] },
+    "worm-hmac-audit-chain": { "description": "c4", "applies-to": ["postgres17-rls-store"], "requirements": [{ "requirement-url": "https://calm.finos.org/release/1.2/meta/control-requirement.json", "config": { "control-id": "QA-4", "name": "c4", "description": "d4" } }] },
+    "vault-aes-256-gcm": { "description": "c5", "applies-to": ["keydb-state-cache"], "requirements": [{ "requirement-url": "https://calm.finos.org/release/1.2/meta/control-requirement.json", "config": { "control-id": "QA-5", "name": "c5", "description": "d5" } }] },
+    "git-closure-human-gate": { "description": "c6", "applies-to": ["governance-certification-gate"], "requirements": [{ "requirement-url": "https://calm.finos.org/release/1.2/meta/control-requirement.json", "config": { "control-id": "QA-6", "name": "c6", "description": "d6" } }] },
+    "cli-tty-anti-hang-guard": { "description": "c7", "applies-to": ["qa-11x-ai-ide-host"], "requirements": [{ "requirement-url": "https://calm.finos.org/release/1.2/meta/control-requirement.json", "config": { "control-id": "QA-7", "name": "c7", "description": "d7" } }] }
   }
 }
 EOF

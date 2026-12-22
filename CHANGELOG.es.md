@@ -8,9 +8,11 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 
 ## [Unreleased]
 
+## [3.24.1] - 2026-12-22
+
 ### Seguridad y Endurecimiento (Remediación Auditoría 2026-12-22)
 - **Credenciales y Permisos (`CON-01`, `CON-08`, `CON-20`):** Añadido `ENV_PERM_GUARD` en `Makefile`, `checkLiveEnvFilePermissions` (`SEC-10` HIGH) en `security-auditor.ts`, `SENSITIVE_HOME_SUBDIRS` ampliado en `workspacePathValidator.ts`, límites Docker estrictos (`--read-only --tmpfs /tmp`), fail-closed `TRIVY_OFFLINE_DB_MISSING`, verificación HMAC/digest en Python en `.github/actions/qa-11x-pr-check/action.yml` y restauración `100755` en scripts operativos.
-- **Auditores MCP, AST y CALM (`CON-03`, `CON-06`, `CON-07`, `CON-09`, `CON-22`, `CON-25`, `CON-26`, `CON-27`):** Excluidos `scenarios/` y `tests/lab/` del descubrimiento AST/seguridad/ORM, añadido `ENTERPRISE_HOLLOW_GATE`, auto-descubrimiento CALM + detección de claves duplicadas y controles colgantes, extraídos `jsonDuplicateKey.ts` y `vibeRescueTypes.ts` (`0` ciclos, `0` violaciones de capa), propagación de reloj `QA11X_REFERENCE_DATE`, guardia `<30%` en mutación L08, equivalencia SPA Playwright L07 (Decisión A4) y corrección de falsos positivos L04/Stryker.
+- **Auditores MCP, AST y CALM (`CON-03`, `CON-06`, `CON-07`, `CON-09`, `CON-22`, `CON-25`, `CON-26`, `CON-27`):** Excluidos `scenarios/` y `tests/lab/` del descubrimiento AST/seguridad/ORM, añadido `ENTERPRISE_HOLLOW_GATE`, auto-descubrimiento CALM + detección de claves duplicadas y controles colgantes + soporte para `"architecture/calm.json": "declined"`, extraídos `jsonDuplicateKey.ts` y `vibeRescueTypes.ts` (`0` ciclos, `0` violaciones de capa), propagación de reloj `QA11X_REFERENCE_DATE`, guardia `<30%` en mutación L08, equivalencia SPA Playwright L07 (Decisión A4) y corrección de falsos positivos L04/Stryker.
 - **Laboratorio (`QA-LAB-11X-STD`):** Añadido laboratorio offline estandarizado de 6 escenarios (`tests/lab/scenarios/01..06`, `tests/lab/run-lab.mjs --json`, `make qa-lab`, Zero-Footprint SHA-256).
 
 ## [3.24.0] - 2026-12-19

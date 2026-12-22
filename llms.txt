@@ -1,4 +1,4 @@
-# qa-11x (QA-11X v3.24 — @sinfallas/mcp-qa-11x v3.24.0)
+# qa-11x (QA-11X v3.24 — @sinfallas/mcp-qa-11x v3.24.1)
 
 > Zero-Infra Agentic QA & DevSecOps blueprint (`MIT`, `https://github.com/tecno-consultores/qa-11x`) — QA-11X v3.24 standard enforcing serialized non-root ephemeral Docker (`Rule Zero`, `QA_MAX_CONCURRENT_CONTAINERS=1`, `--network none`), `>= 95%` coverage, `CC <= 5`, `22` DISA STIG V6R5 / OWASP ASVS 5.0 controls (`45` scanner rules), and `QA-GIT-GATE-01` (local `git commit` only). Full narrative catalog: `llms-full.txt`.
 
@@ -9,7 +9,7 @@
 - Exit codes: `0` PASS, `1` FAIL/BLOCKED, `2` CLI/config/path error, `20` SKIPPED/N/A, `42` BREAKER-42 anti-loop, `75` RAM/thermal pressure.
 - Key governance scripts (`13` scripts in `scripts/`, `39` files in `.agents/scripts/`, `58` files in `tests/`): `sarif_baseline.py`, `select_tests_by_blast_radius.py` (`--emit-mutation-targets`), `verify_pg_migration_safety.py`, `cosign_sidecar.py`, `certify_task_completion.sh`, `sync_governance.py`.
 
-## MCP Surface (`@sinfallas/mcp-qa-11x@3.24.0` — 20 Tools, 13 Resources)
+## MCP Surface (`@sinfallas/mcp-qa-11x@3.24.1` — 20 Tools, 13 Resources)
 
 - **20 MCP Tools (`tools/list`):** `inspect_project_config`, `fetch_blueprint_bundle`, `bootstrap_or_merge_11x`, `inspect_ast_blast_radius`, `clean_workspace_11x`, `audit_security_stig_owasp`, `run_ephemeral_qa`, `certify_11x_gate`, `audit_test_pyramid_gaps`, `init_or_append_agents_md`, `propose_skill_evolution_pr`, `reconcile_agents_governance`, `validate_calm_architecture`, `evaluate_release_gate`, `evaluate_agent_trajectory`, `run_llm_red_team`, `audit_vibe_prototype`, `sync_enterprise_tms`, `session_flight_recorder`, `analyze_ecosystem_specs`.
 - **13 MCP Resources (`blueprint://*`):** `blueprint://manifest`, `blueprint://core/philosophy`, `blueprint://security/disa-owasp-22`, `blueprint://database/postgres-rls-worm`, `blueprint://{stack}/readme`, `blueprint://ui/refactoring-ui/{topic}`, `blueprint://core/active-task-template`, `blueprint://core/cleanup-script`, `blueprint://core/roadmap-validator`, `blueprint://ai/evals-redteam`, `blueprint://mobile-appium/readme`, `blueprint://vibe-rescue/readme`, `blueprint://skills/tactical-patterns-11x`.
@@ -21,5 +21,5 @@
 ## 15 Stacks & Anchors
 
 - Stacks: `python`, `fastapi`, `node-backend`, `vue3`, `react-frontend`, `php`, `bash-scripts`, `ai-evals`, `mobile-appium`, `vibe-rescue`, `dotnet`, `java`, `go`, `flutter`, `rust`.
-- Anchors: `AGENTS.md` (`<= 8 KB`), `SECURITY.md` (`39 defense-in-depth requirements`), `manifest.json` (`blueprint_version: 3.24.0`), `architecture/qa-11x.calm.json`, `TESTING.md`, `RESOURCES.md`, `catalogs/{qaskills-pack,skillsllm-manifest}.json`, `llms-full.txt`.
+- Anchors: `AGENTS.md` (`<= 8 KB`), `SECURITY.md` (`39 defense-in-depth requirements`), `manifest.json` (`blueprint_version: 3.24.1`), `architecture/qa-11x.calm.json`, `TESTING.md`, `RESOURCES.md`, `catalogs/{qaskills-pack,skillsllm-manifest}.json`, `llms-full.txt`.
 - Unified Sibling Docs (`docs-11x` — QA-11X, Ops-11X, `mygit`, `QA↔Ops` contracts): `https://docs-11x.tecnoconsultores.net/llms.txt` (`<= 4 KB` index), `https://docs-11x.tecnoconsultores.net/` (EN), `/es/` (ES), `/llms-full.txt`.
