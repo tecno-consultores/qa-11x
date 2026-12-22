@@ -2,7 +2,7 @@
 # Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)
 # Makefile canónico para desarrollo local, automatización y gobernanza Level-11X
 
-.PHONY: help clean qa-clean audit qa-sast sbom compact-context lint-workflows lint-docs sync-governance version-check validate-calm test-calm-real shellcheck shfmt test test-mcp test-mcp-mutation test-example test-karate test-py test-bats diff-cov pr-verdict test-meta-qa test-ai-offline test-frontend-blueprints test-backend-blueprints test-mobile-blueprints test-compose-real test-impact-explorer-e2e test-real-scanners audit-llm audit-psi qa-psi qa-k6 lint build certify publish-mcp publish-mcp-dry publish-mcp-registry publish-mcp-registry-dry
+.PHONY: help clean qa-clean audit qa-sast sbom compact-context lint-workflows lint-docs sync-governance version-check validate-calm test-calm-real shellcheck shfmt test test-mcp test-mcp-mutation qa-mutation qa-lab test-example test-karate test-py test-bats diff-cov pr-verdict test-meta-qa test-ai-offline test-frontend-blueprints test-backend-blueprints test-mobile-blueprints test-compose-real test-impact-explorer-e2e test-real-scanners audit-llm audit-psi qa-psi qa-k6 lint build certify publish-mcp publish-mcp-dry publish-mcp-registry publish-mcp-registry-dry
 
 QA_OFFLINE ?= 0
 DOCKER_NET_FLAG := $(if $(filter 1,$(QA_OFFLINE)),--network none,)
@@ -145,6 +145,12 @@ test-mcp:
 test-mcp-mutation:
 	@echo "👽 [Test MCP Mutation] Ejecutando pruebas de mutación Stryker (MSI >= 80%) en Docker efímero..."
 	@docker run --rm --restart=no --network none --cap-drop=ALL --security-opt=no-new-privileges:true -u "$$(id -u):$$(id -g)" -e HOME=/tmp -e NODE_OPTIONS="--max-old-space-size=3072" -e PNPM_HOME=/tmp/pnpm -e pnpm_config_store_dir=/tmp/.pnpm-store -e pnpm_config_verify_deps_before_run=false -e pnpm_config_manage_package_manager_versions=false -v "$$(pwd):/repo:ro" -v "$$(pwd)/mcp-server:/repo/mcp-server" -w /repo/mcp-server $(NODE_IMG) bash -euo pipefail -c 'mkdir -p /tmp/qa-bin && printf "%s\n" "#!/bin/sh" "ppid=\"\"" "while [ \"\$$#\" -gt 0 ]; do" "  case \"\$$1\" in" "    --ppid) [ \"\$$#\" -ge 2 ] || exit 1; ppid=\"\$$2\"; shift 2 ;;" "    --ppid=*) ppid=\"\$${1#--ppid=}\"; shift ;;" "    *) shift ;;" "  esac" "done" "[ -n \"\$$ppid\" ] || exit 1" "found=0" "for f in /proc/[0-9]*/status; do" "  [ -r \"\$$f\" ] || continue" "  pid=\"\"; cur=\"\"" "  while read -r k v _; do" "    case \"\$$k\" in" "      Pid:) pid=\"\$$v\" ;;" "      PPid:) cur=\"\$$v\"; break ;;" "    esac" "  done < \"\$$f\" 2>/dev/null || true" "  if [ \"\$$cur\" = \"\$$ppid\" ] && [ -n \"\$$pid\" ]; then printf \"%s\\n\" \"\$$pid\"; found=1; fi" "done" "[ \"\$$found\" -eq 1 ]" >/tmp/qa-bin/ps && chmod +x /tmp/qa-bin/ps && trap "rm -rf .stryker-tmp" EXIT && if [ ! -x node_modules/.bin/stryker ]; then echo "❌ mcp-server/node_modules/.bin/stryker ausente; ejecuta primero make lint o make test-mcp." >&2; exit 1; fi && PATH="/tmp/qa-bin:$$PATH" ./node_modules/.bin/stryker run'
+
+qa-mutation: test-mcp-mutation
+
+qa-lab:
+	@echo "🔬 [QA-LAB-11X-STD] Ejecutando laboratorio embebido offline (tests/lab/run-lab.mjs --json)..."
+	@docker run --rm --restart=no --network none --read-only --tmpfs /tmp:size=512m,noexec,nosuid,nodev --cap-drop=ALL --security-opt=no-new-privileges:true -u "$$(id -u):$$(id -g)" -e HOME=/tmp -v "$$(pwd):/repo:ro" -w /repo $(NODE_IMG) node tests/lab/run-lab.mjs --json
 
 test-karate:
 	@echo "🎭 [Karate BDD] Ejecutando contratos BDD del MCP Server en Docker efímero..."
@@ -329,7 +335,10 @@ audit-llm:
 	[ -n "$${OLLAMA_BASE_URL:-}" ] && { prov_regex="$${prov_regex:+$$prov_regex|}ollama:"; judge="$${judge:-ollama:chat:qwen3:8b}"; }; \
 	docker run --rm --restart=no --cap-drop=ALL --security-opt=no-new-privileges:true -u "$$(id -u):$$(id -g)" -e HOME=/tmp -e PROMPTFOO_DISABLE_TELEMETRY=1 -e PROMPTFOO_DISABLE_REDTEAM_REMOTE_GENERATION=1 -e PROMPTFOO_CONFIG_DIR=/tmp/.promptfoo -e PROMPTFOO_JUDGE_PROVIDER="$$judge" -e PF_FILTER="$$prov_regex" -e OPENAI_API_KEY -e GEMINI_API_KEY -e ANTHROPIC_API_KEY -e OLLAMA_BASE_URL -e OPENAI_API_BASE -e QA_LLM_MODEL -v "$$(pwd):/app:ro" -v "$$(pwd)/.agents/artifacts:/artifacts" -w /app $(NODE_IMG) sh -c 'if [ -n "$${PF_FILTER:-}" ]; then set -- --filter-providers "$${PF_FILTER}"; else set --; fi; promptfoo eval -c ai-evals/promptfooconfig.yaml "$$@" --no-cache -o /artifacts/promptfoo-results.json && promptfoo eval -c tests/evals/promptfoo_skills_matrix.yaml "$$@" --no-cache -o /artifacts/promptfoo-skills-results.json'
 
+ENV_PERM_GUARD := if [ -e .env ]; then mode=$$(stat -c '%a' .env 2>/dev/null || echo 777); case "$$mode" in 600|400) ;; *) echo "ERROR [SEC-10]: .env mode $$mode too permissive; move to ~/.config/qa-11x/.env (chmod 600)." >&2; exit 1 ;; esac; fi
+
 qa-k6:
+	@$(ENV_PERM_GUARD)
 	@docker compose -f docker-compose.qa.yml --profile k6 run --rm -T -u "$$(id -u):$$(id -g)" k6 version
 
 audit-psi:

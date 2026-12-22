@@ -59,7 +59,10 @@ export function checkCalmForTier(projectPath: string, tierCtx: CertifyTierContex
     return res.violations.map((v) => `[CALM] ${v.code} (${v.subject}): ${v.message}`);
   }
   if (tierCtx.effectiveTier === TIER_ENTERPRISE) {
-    if (isDocsOnlyControlPlaneRepo(projectPath, tierCtx.loadedConfig)) {
+    if (
+      tierCtx.loadedConfig.governanceDocs['architecture/calm.json'] === 'declined' ||
+      isDocsOnlyControlPlaneRepo(projectPath, tierCtx.loadedConfig)
+    ) {
       return [];
     }
     return [

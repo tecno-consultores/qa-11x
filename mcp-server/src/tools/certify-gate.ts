@@ -71,6 +71,22 @@ function appendOptionalRedGreenStatus(
  * Ejecuta todas las validaciones del estándar 11X sobre el proyecto destino
  * para certificar si cumple con la compuerta de cierre.
  */
+function collectEnterpriseHollowBlockers(
+  effectiveTier: string,
+  checkStatuses: Readonly<Record<string, GateCheckStatus>>,
+  skippedChecks: readonly string[]
+): string[] {
+  const hasVerifiedEvidence =
+    checkStatuses.unit_evidence_verified === GATE_STATUS_PASSED ||
+    checkStatuses.lint_evidence_verified === GATE_STATUS_PASSED;
+  if (effectiveTier === 'enterprise' && skippedChecks.length > 5 && !hasVerifiedEvidence) {
+    return [
+      `ENTERPRISE_HOLLOW_GATE: ${skippedChecks.length} checks SKIPPED sin evidencia de pruebas/contratos verificados.`,
+    ];
+  }
+  return [];
+}
+
 export async function certify11xGate(
   projectPath: string,
   options?: CertifyGateOptions
@@ -132,6 +148,11 @@ export async function certify11xGate(
   const strictBlockers = strict
     ? skippedChecks.map((key) => `STRICT_SKIPPED_CHECK: ${key}`)
     : [];
+  const enterpriseHollowBlockers = collectEnterpriseHollowBlockers(
+    tierCtx.effectiveTier,
+    checkStatuses,
+    skippedChecks
+  );
 
   const allBlockers = [
     ...unmerged.blockers,
@@ -148,6 +169,7 @@ export async function certify11xGate(
     ...ignoredTestsCheck.blockers,
     ...execModeCheck.blockers,
     ...strictBlockers,
+    ...enterpriseHollowBlockers,
   ];
 
   throwIfCertifyAborted(signal);

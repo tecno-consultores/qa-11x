@@ -519,6 +519,16 @@ function recordFileEntry(
   }
 }
 
+const BLAST_FIXTURE_DIRS = new Set(['scenarios', 'fixtures']);
+
+function isExcludedFixtureSubtree(rootPath: string, fullPath: string, entryName: string): boolean {
+  if (BLAST_FIXTURE_DIRS.has(entryName)) {
+    return true;
+  }
+  const rel = normalizeRelativePath(path.relative(rootPath, fullPath));
+  return rel === 'tests/lab' || rel.startsWith('tests/lab/');
+}
+
 function collectDirectoryInventory(
   dir: string,
   rootPath: string,
@@ -544,6 +554,9 @@ function collectDirectoryInventory(
       continue;
     }
     if (entry.isDirectory()) {
+      if (isExcludedFixtureSubtree(rootPath, fullPath, entry.name)) {
+        continue;
+      }
       collectDirectoryInventory(fullPath, rootPath, inventory);
     } else if (entry.isFile()) {
       recordFileEntry(entry.name, fullPath, rootPath, inventory);

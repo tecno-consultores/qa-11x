@@ -60,6 +60,19 @@ if (mode === '--emit-specs') {
     return {};
   };
 
+  const trivyBlocked = await runExternalSarifScannerInDocker(scanWs, {
+    scanner: 'trivy',
+    timeoutSeconds: 90,
+    guardrails,
+    execFileFn: captureTrivy,
+  });
+  assert.equal(
+    trivyBlocked.status,
+    'BLOCKED',
+    `Expected Trivy BLOCKED without offline trivy.db, got ${trivyBlocked.status}`
+  );
+  fs.mkdirSync(path.join(scanWs, '.agents', '.cache', 'trivy', 'db'), { recursive: true });
+  fs.writeFileSync(path.join(scanWs, '.agents', '.cache', 'trivy', 'db', 'trivy.db'), 'sqlite');
   const trivyPlan = await runExternalSarifScannerInDocker(scanWs, {
     scanner: 'trivy',
     timeoutSeconds: 90,
@@ -68,9 +81,10 @@ if (mode === '--emit-specs') {
   });
   assert.equal(trivyPlan.status, 'PASSED', `Trivy plan failed: ${trivyPlan.summary}`);
   assert.ok(trivyArgs.includes('--restart=no'), 'Trivy missing --restart=no');
+  assert.ok(trivyArgs.includes('--read-only'), 'Trivy missing --read-only');
   assert.ok(trivyArgs.includes('--cap-drop=ALL'), 'Trivy missing --cap-drop=ALL');
   assert.ok(trivyArgs.includes('--offline-scan'), 'Trivy missing --offline-scan');
-  assert.ok(trivyArgs.includes('misconfig,secret'), 'Trivy without DB must run misconfig,secret');
+  assert.ok(trivyArgs.includes('vuln,misconfig,secret'), 'Trivy with DB must run vuln,misconfig,secret');
 
   const semgrepBlocked = await runExternalSarifScannerInDocker(scanWs, {
     scanner: 'semgrep',

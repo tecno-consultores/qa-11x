@@ -38,6 +38,7 @@ import {
   STACK_AI_EVALS,
   STACK_NODE_BACKEND,
   STACK_PHP,
+  readFileContentSafe,
   STACK_PYTHON,
   STACK_REACT_FRONTEND,
   STACK_RUST,
@@ -784,12 +785,34 @@ function resolveParityScriptEvidence(
   return { satisfied: false, evidenceLabel: null };
 }
 
-export function evaluateLayer04OrmParity(
-  projectPath: string,
-  files: string[],
-  stacks: StackName[]
-): PyramidLayerAudit {
-  const hasModels = files.some(
+const REAL_ORM_SIGNAL_KEYWORDS: readonly string[] = [
+  'sqlalchemy',
+  'sqlmodel',
+  'django.db',
+  'alembic',
+  'declarative_base',
+  'DeclarativeBase',
+  'Mapped[',
+  'mapped_column',
+  'Column(',
+  'peewee',
+  'tortoise',
+  'prisma',
+  'typeorm',
+  'sequelize',
+  'drizzle-orm',
+  'Entity(',
+  'DbContext',
+  'javax.persistence',
+  'jakarta.persistence',
+  'gorm.io',
+  'diesel::',
+  'sea_orm',
+  'Eloquent',
+];
+
+function hasRealOrmModelFiles(projectPath: string, files: readonly string[]): boolean {
+  const candidates = files.filter(
     (f) =>
       f.includes('models/') ||
       f.endsWith('models.py') ||
@@ -797,6 +820,24 @@ export function evaluateLayer04OrmParity(
       f.endsWith('schema.rs') ||
       /(?:^|\/)(?:Entities|Entity|Models|Domain)\/[^/]+\.(?:cs|java|go|rs|php)$/i.test(f)
   );
+  if (candidates.length === 0) {
+    return false;
+  }
+  if (candidates.some((f) => f.endsWith('schema.prisma') || f.endsWith('schema.rs'))) {
+    return true;
+  }
+  return candidates.some((f) => {
+    const content = readFileContentSafe(projectPath, f);
+    return content.length === 0 || REAL_ORM_SIGNAL_KEYWORDS.some((kw) => content.includes(kw));
+  });
+}
+
+export function evaluateLayer04OrmParity(
+  projectPath: string,
+  files: string[],
+  stacks: StackName[]
+): PyramidLayerAudit {
+  const hasModels = hasRealOrmModelFiles(projectPath, files);
 
   if (!hasModels) {
     return {

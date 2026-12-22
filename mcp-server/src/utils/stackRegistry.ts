@@ -33,7 +33,7 @@ export const PINNED_BASE_IMAGES = {
   pythonUv:
     'sinfallas/base-python-uv:3.15@sha256:b7b2fe03853e3e26229d3f61bb0a92ccfae3251b450eb402cd5f9c57e0e530f7',
   pythonPoetry:
-    'sinfallas/base-python-poetry:3.15@sha256:322b2cfad64ac8ce3f71cd8287f83f8fdc5f531b9bc7d2593e7e7a62181dd504',
+    'sinfallas/base-python-poetry:3.15@sha256:b09bbe82b62367d7ac29f74ba99ec1d70e922698040c444121ccacb6613c3215',
   nodeIonic:
     'sinfallas/base-node-ionic:26@sha256:3349056a95914ff0d8ea2373ef21f9519d2350c5fbf14cbc99b5b87b1904ccf9',
   phpComposer:

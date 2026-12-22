@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0.0",
   "blueprint_version": "3.24.0",
-  "generated_at_utc": "2026-12-20T02:23:21Z",
+  "generated_at_utc": "2026-12-22T17:46:28Z",
   "repository": "tecno-consultores/qa-11x",
   "default_branch": "main",
   "raw_base_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main",
@@ -1760,8 +1760,8 @@
       "path": ".agents/scripts/_common.py",
       "target_name": ".agents/scripts/_common.py",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "21522b25b6a753826fd29786708d2ab282410f4f131352a636a295123a4e4db2",
-      "size_bytes": 7089
+      "sha256": "9eae8ffe197044c5784f626be2cca9a27960c4162d6874ce457867aa8bbcf96b",
+      "size_bytes": 8395
     },
     {
       "path": ".agents/scripts/_docs_invariants_bilingual.py",
@@ -1858,8 +1858,8 @@
       "path": ".agents/scripts/inspect_blast_radius.py",
       "target_name": ".agents/scripts/inspect_blast_radius.py",
       "merge_strategy": "overwrite_executable",
-      "sha256": "565808f56891136034319c43e3659ab317ea55123d14ca1a183d197963c226db",
-      "size_bytes": 31768
+      "sha256": "30d6f2dbc87e36af3333b56fc8e2f6be7fb2dc3d89f5877c021203cb9a03f6ad",
+      "size_bytes": 31771
     },
     {
       "path": ".agents/scripts/lint_docs_gate.py",
@@ -1928,8 +1928,8 @@
       "path": ".agents/scripts/validate_calm_architecture.sh",
       "target_name": ".agents/scripts/validate_calm_architecture.sh",
       "merge_strategy": "overwrite_executable",
-      "sha256": "5734db2610d503b8d8a62d9ab13c607596c86babdf58fba40615734ab2e29bfa",
-      "size_bytes": 19663
+      "sha256": "db344b60b7d4deed887253e79c14c2400bc0491382923f51f05e9ac5badd0fd0",
+      "size_bytes": 20570
     },
     {
       "path": ".agents/scripts/verify_alembic_orm_parity.py",
@@ -1991,8 +1991,8 @@
       "path": ".agents/scripts/verify_topological_health.py",
       "target_name": ".agents/scripts/verify_topological_health.py",
       "merge_strategy": "overwrite_executable",
-      "sha256": "b69bb0265feb34faf5a1c52f91904b4859dca5a62de44d2fa6b9e8433b9ef1fc",
-      "size_bytes": 39760
+      "sha256": "934d89e99753a5de5610595da76535eda7f61c3e44e4274f3c29847e7329dd4a",
+      "size_bytes": 39687
     },
     {
       "path": ".agents/scripts/verify_zero_orphan_vue_components.py",
@@ -2327,7 +2327,7 @@
       "path": "AGENTS.md",
       "target_name": "AGENTS.md",
       "merge_strategy": "surgical_merge",
-      "sha256": "0dbcc17af7c683414d845be5303fd6bdd9a71b212890e51bcefefa32aa85ef3c",
+      "sha256": "a70e48dbf0f7fb393535412e3d4e0cdb2b30e9d9ad9f22fdcdb65d3bf1af0074",
       "size_bytes": 7287
     },
     {
@@ -2383,7 +2383,7 @@
       "path": "llms.txt",
       "target_name": "llms.txt",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "263500ad7d173c0be0709b658c16d90aba5c6fae661386e0b9a2448ac8e67067",
+      "sha256": "b2a3a4a35053d4f16ad85aab2abe19f2d95b3ae321b48da004d5515db227f7a8",
       "size_bytes": 3787
     },
     {

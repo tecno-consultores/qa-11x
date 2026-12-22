@@ -7,7 +7,7 @@ import type {
   VibeFinding,
   VibeRuleId,
   VibeVerdict,
-} from './auditVibePrototype.js';
+} from './vibeRescueTypes.js';
 
 export const MINIMAL_FIX_BY_RULE: Readonly<Record<VibeRuleId, string>> = {
   'VIBE-SEC-001':

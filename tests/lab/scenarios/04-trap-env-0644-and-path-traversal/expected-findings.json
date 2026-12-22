@@ -1,0 +1,15 @@
+{
+  "schema_version": "1.0.0",
+  "scenario_id": "04-trap-env-0644-and-path-traversal",
+  "mode": "trap",
+  "reference_date": "2026-12-15",
+  "clock_phase": "t_active",
+  "expected_exit": 0,
+  "required_rules": ["SEC-10", "SENSITIVE_PATH_BLOCKED"],
+  "forbidden_rules": [],
+  "runtime_assertions": {
+    "forbid_silent_skip": true,
+    "zero_footprint_sha256": true
+  },
+  "security_invariants": ["con01_live_env_0644_flagged_high", "con08_sensitive_home_subdirs_blocked"]
+}

@@ -30,7 +30,11 @@
     "src/security/workspacePathValidator.ts",
     "src/security/pathRealResolver.ts",
     "src/tools/security-auditor/suppressionDebt.ts",
+    "src/tools/security-auditor/ciStrykerWsRules.ts",
     "src/utils/sarifIngester.ts",
+    "src/services/qa11xConfig.ts",
+    "src/tools/validateCalmArchitecture.ts",
+    "src/tools/certifyExecModeParity.ts",
     "src/tools/certify/jsonAndExamples.ts",
     "src/tools/certify-gate.ts",
     "!src/**/*.{unit,spec,test}.*"

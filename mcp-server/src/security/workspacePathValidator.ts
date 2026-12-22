@@ -42,7 +42,17 @@ const CRITICAL_SYSTEM_ROOTS = [
   'C:/ProgramData',
 ] as const;
 
-const SENSITIVE_HOME_SUBDIRS = ['.ssh', '.aws', '.gnupg', '.kube'] as const;
+const SENSITIVE_HOME_SUBDIRS = [
+  '.ssh',
+  '.aws',
+  '.gnupg',
+  '.kube',
+  '.docker',
+  '.config/gh',
+  '.npmrc',
+  '.netrc',
+  '.gemini',
+] as const;
 
 const IS_CASE_INSENSITIVE_FS = process.platform === 'win32' || process.platform === 'darwin';
 const WIN_DRIVE_ROOT_RE = /^[a-z]:\/$/i;
@@ -190,8 +200,9 @@ function getAllowedWorkspaceRoots(): string[] {
 
 function isWithinAllowedWorkspace(realTarget: string, realTmpDir: string): boolean {
   const isVitest = process.env.VITEST === 'true';
-  const isNodeTest = process.env.NODE_ENV === 'test' && process.env.QA11X_STRICT_TMP_ROOT !== '1';
-  if ((isVitest || isNodeTest) && isStrictlyInside(realTarget, realTmpDir)) {
+  const allowTestTmp =
+    process.env.QA11X_ALLOW_TEST_TMP_ROOT === '1' && process.env.QA11X_STRICT_TMP_ROOT !== '1';
+  if ((isVitest || allowTestTmp) && isStrictlyInside(realTarget, realTmpDir)) {
     return true;
   }
   return getAllowedWorkspaceRoots().some((root) => isEqualOrInside(realTarget, root));

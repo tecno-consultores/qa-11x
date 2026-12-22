@@ -28,6 +28,8 @@ const GIT_NON_EXEC_MODE = '100644';
 const AGENTS_PREFIX = '.agents/';
 const AGENTS_SCRIPTS_PREFIX = '.agents/scripts/';
 const SCRIPTS_PREFIX = 'scripts/';
+const HARNESS_PREFIX = 'harness/';
+const BENCHMARKS_PREFIX = 'benchmarks/';
 const DOCKER_ENTRYPOINT_MARKER = 'docker-entrypoint';
 const RULE_ID = 'QA-GIT-MODE-01';
 const SHEBANG_HASH = 0x23;
@@ -87,9 +89,15 @@ export function isCandidateOperationalScriptPath(relPosix: string): boolean {
     return true;
   }
   const baseName = path.posix.basename(norm);
+  if (baseName.startsWith('_')) {
+    return false;
+  }
   const inScriptsDir =
-    norm.startsWith(AGENTS_SCRIPTS_PREFIX) || norm.startsWith(SCRIPTS_PREFIX);
-  return inScriptsDir && norm.endsWith('.py') && !baseName.startsWith('_');
+    norm.startsWith(AGENTS_SCRIPTS_PREFIX) ||
+    norm.startsWith(SCRIPTS_PREFIX) ||
+    norm.startsWith(HARNESS_PREFIX) ||
+    norm.startsWith(BENCHMARKS_PREFIX);
+  return inScriptsDir && (norm.endsWith('.py') || norm.endsWith('.mjs') || norm.endsWith('.js'));
 }
 
 export function parseLsFilesStageOutput(raw: string): StagedBlobEntry[] {

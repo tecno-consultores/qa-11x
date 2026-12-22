@@ -97,7 +97,7 @@ jobs:
       matrix:
         image:
           - 'sinfallas/base-python-uv:3.15@sha256:b7b2fe03853e3e26229d3f61bb0a92ccfae3251b450eb402cd5f9c57e0e530f7'
-          - 'sinfallas/base-python-poetry:3.15@sha256:322b2cfad64ac8ce3f71cd8287f83f8fdc5f531b9bc7d2593e7e7a62181dd504'
+          - 'sinfallas/base-python-poetry:3.15@sha256:b09bbe82b62367d7ac29f74ba99ec1d70e922698040c444121ccacb6613c3215'
           - 'sinfallas/base-node-ionic:26@sha256:3349056a95914ff0d8ea2373ef21f9519d2350c5fbf14cbc99b5b87b1904ccf9'
           - 'sinfallas/basephpcomposer:8.5@sha256:c883571ab1ce22a28a63af9f024a39c7d20939df7eb2db8bdb8b71d2965fbe57'
           - 'sinfallas/karatelabs:2.1.4@sha256:8b224c40e73342ace55800c91f50a5d325342911997ea99dbf8587bbc2d4bf9a'
@@ -111,8 +111,8 @@ jobs:
           - 'sinfallas/base-rust:stable@sha256:fae4cb147fb81f50b771a59489153ca40ed5fd9c389ab44a51c70e100a1389a9'
           - 'sinfallas/base-sast-opengrep:2.2.0@sha256:25f086e76bad41686d427da3420f4ca557b48133652f8eb22ba49fa0b1e1f7a4'
           - 'sinfallas/base-ops-11x:1.0.1@sha256:fbaad34a579ccaad932b2cbe191a2b5ab17050a9452ba09ee83cd226f8cd2770'
-          - 'sinfallas/qa-11x-hub-api:1.2.0@sha256:57ad64f6f0fcb9d4dd0a10dc7ba14585e7a045b4e6e645505ce6742a4d5eadfb'
-          - 'sinfallas/qa-11x-hub-web:1.2.0@sha256:785a94d93fadf98a0473dafd524a0b1d16b40e7869980267a81212ab8ccb930a'
+          - 'sinfallas/qa-11x-hub-api:1.2.1@sha256:0954bfa0d13811d147894cea66f5d46b2ba77faefcbbb42a211ab674cab43f3b'
+          - 'sinfallas/qa-11x-hub-web:1.2.1@sha256:1c72f745f7327faac5fda074c3c556ad448e4948a7a908a57838371c5563e194'
 
     steps:
       - name: Compute UTC date key

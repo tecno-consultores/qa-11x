@@ -71,13 +71,25 @@ function ensureSarifCacheDir(resolvedRoot: string): string {
   return sarifDir;
 }
 
-const SAFE_IMAGE_REF_RE = /^[A-Za-z0-9][A-Za-z0-9._/@:+-]{0,255}$/;
+const SAFE_IMAGE_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._/-]{0,190}$/;
+const SAFE_IMAGE_TAG_RE = /^[A-Za-z0-9_.-]{1,128}$/;
+const SAFE_DIGEST_HEX_RE = /^[0-9a-f]{64}$/;
 
 function validateSafeDockerImageRef(rawImage: string): string {
   const trimmed = rawImage.trim();
-  if (!SAFE_IMAGE_REF_RE.test(trimmed)) {
+  const atIdx = trimmed.indexOf('@sha256:');
+  const nameAndTag = atIdx > 0 ? trimmed.slice(0, atIdx) : '';
+  const digestHex = atIdx > 0 ? trimmed.slice(atIdx + '@sha256:'.length) : '';
+  const colonIdx = nameAndTag.lastIndexOf(':');
+  const slashIdx = nameAndTag.lastIndexOf('/');
+  const hasTag = colonIdx > slashIdx;
+  const repoPart = hasTag ? nameAndTag.slice(0, colonIdx) : nameAndTag;
+  const tagPart = hasTag ? nameAndTag.slice(colonIdx + 1) : '';
+  const validName = SAFE_IMAGE_NAME_RE.test(repoPart);
+  const validTag = !hasTag || SAFE_IMAGE_TAG_RE.test(tagPart);
+  if (!validName || !validTag || !SAFE_DIGEST_HEX_RE.test(digestHex)) {
     throw new Error(
-      `[RULE-ZERO] Referencia de imagen Docker inválida o insegura rechazada: '${trimmed}'.`
+      `[RULE-ZERO] Referencia de imagen Docker inválida o sin digest inmutable @sha256 rechazado: '${trimmed}'.`
     );
   }
   return trimmed;
@@ -135,6 +147,9 @@ function buildBaseDockerArgs(resolvedRoot: string, sarifDir: string): string[] {
     '--restart=no',
     '--network',
     'none',
+    '--read-only',
+    '--tmpfs',
+    '/tmp:rw,noexec,nosuid,nodev',
     '--cpus=2',
     '--memory=2g',
     '--pids-limit=256',
@@ -210,15 +225,16 @@ function buildTrivyScannerArgs(
   const cacheDir = resolveSafeTrivyCacheDir(resolvedRoot, options.trivyCacheDir);
   const hasOfflineVulnDb =
     cacheDir !== null && fs.existsSync(path.join(cacheDir, 'db', 'trivy.db'));
-  if (cacheDir) {
-    args.push('-v', `${cacheDir}:/tmp/trivy-cache:rw`, '-e', 'TRIVY_CACHE_DIR=/tmp/trivy-cache');
+  if (!hasOfflineVulnDb || !cacheDir) {
+    return {
+      ok: false,
+      args: [],
+      blockedReason:
+        '[SARIF:trivy] TRIVY_OFFLINE_DB_MISSING: Base de datos offline trivy.db no encontrada en trivyCacheDir; fail-closed para evitar falso PASSED sin escaneo de vulnerabilidades.',
+    };
   }
-  args.push(image, 'fs', '.');
-  if (hasOfflineVulnDb) {
-    args.push('--scanners', 'vuln,misconfig,secret', '--offline-scan', '--skip-db-update');
-  } else {
-    args.push('--scanners', 'misconfig,secret', '--offline-scan');
-  }
+  args.push('-v', `${cacheDir}:/tmp/trivy-cache:rw`, '-e', 'TRIVY_CACHE_DIR=/tmp/trivy-cache');
+  args.push(image, 'fs', '.', '--scanners', 'vuln,misconfig,secret', '--offline-scan', '--skip-db-update');
   args.push(
     '--format',
     'sarif',

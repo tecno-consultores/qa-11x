@@ -153,6 +153,16 @@ function registerGraphCandidate(
   }
 }
 
+const FIXTURE_SUBTREE_NAMES = new Set(['scenarios', 'fixtures']);
+
+function isFixtureLabSubtree(projectPath: string, fullDir: string, entryName: string): boolean {
+  if (FIXTURE_SUBTREE_NAMES.has(entryName)) {
+    return true;
+  }
+  const rel = path.relative(projectPath, fullDir).replace(/\\/g, '/');
+  return rel === 'tests/lab' || rel.startsWith('tests/lab/');
+}
+
 function walkGraphs(
   projectPath: string,
   currentDir: string,
@@ -173,7 +183,12 @@ function walkGraphs(
       registerGraphCandidate(projectPath, full, seenReal, collected);
       continue;
     }
-    if (CANONICAL_IGNORED_DIRS.has(entry.name) || entry.isSymbolicLink() || !entry.isDirectory()) {
+    if (
+      CANONICAL_IGNORED_DIRS.has(entry.name) ||
+      entry.isSymbolicLink() ||
+      !entry.isDirectory() ||
+      isFixtureLabSubtree(projectPath, full, entry.name)
+    ) {
       continue;
     }
     walkGraphs(projectPath, full, seenReal, collected);

@@ -156,9 +156,15 @@ describe('workspacePathValidator (F2.5 SEC-PATH-01)', () => {
     expect(() => resolveSafeProjectPath(parentOfCwd)).toThrow(WorkspacePathValidationError);
     expect(() => resolveSafeProjectPath(tmpSubDir)).toThrow(WorkspacePathValidationError);
 
-    // NODE_ENV=test sin VITEST sí habilita subdirectorios bajo tmpdir
+    // [CON-13] NODE_ENV=test sin VITEST ni opt-in explícito YA NO habilita /tmp/*
     process.env.NODE_ENV = 'test';
+    delete process.env.QA11X_ALLOW_TEST_TMP_ROOT;
+    expect(() => resolveSafeProjectPath(tmpSubDir)).toThrow(WorkspacePathValidationError);
+
+    // Opt-in explícito QA11X_ALLOW_TEST_TMP_ROOT=1 sí habilita subdirectorios bajo tmpdir
+    process.env.QA11X_ALLOW_TEST_TMP_ROOT = '1';
     expect(resolveSafeProjectPath(tmpSubDir)).toBe(fs.realpathSync(tmpSubDir));
+    delete process.env.QA11X_ALLOW_TEST_TMP_ROOT;
 
     // VITEST=true con NODE_ENV=production también habilita subdirectorios bajo tmpdir
     process.env.VITEST = 'true';

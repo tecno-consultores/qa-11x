@@ -201,9 +201,25 @@ function hasStrykerNegatedTestGlob(patterns: readonly unknown[]): boolean {
   );
 }
 
+function isExplicitNonTestMutateList(patterns: readonly unknown[]): boolean {
+  if (patterns.length === 0) {
+    return false;
+  }
+  return patterns.every(
+    (entry) =>
+      typeof entry === 'string' &&
+      !entry.includes('*') &&
+      !entry.includes('?') &&
+      !/(?:\.(?:unit|spec|test)\.|^tests?\/|\/tests?\/)/i.test(entry)
+  );
+}
+
 function hasStrykerTestExclusions(doc: Record<string, unknown> | null, fullText: string): boolean {
   if (doc) {
-    return !Array.isArray(doc.mutate) || hasStrykerNegatedTestGlob(doc.mutate);
+    if (!Array.isArray(doc.mutate)) {
+      return true;
+    }
+    return hasStrykerNegatedTestGlob(doc.mutate) || isExplicitNonTestMutateList(doc.mutate);
   }
   const mutateIdx = fullText.indexOf('mutate');
   if (mutateIdx === -1) {

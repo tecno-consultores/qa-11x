@@ -655,7 +655,7 @@ export function evaluateBrowserTestingReadiness(
   const axeInstalled = checkPackageInstalled(projectPath, '@axe-core/playwright');
   const lhciInstalled = checkPackageInstalled(projectPath, '@lhci/cli');
   const e2eSpecPresent = files.some(
-    (f) => /e2e\/.*\.e2e\.ts$/.test(f) || /e2e[\\/].*\.e2e\.ts$/.test(f)
+    (f) => /e2e\/.*\.e2e\.(?:ts|mjs|js)$/.test(f) || /e2e[\\/].*\.e2e\.(?:ts|mjs|js)$/.test(f)
   );
   const browserMcpConfigured = checkBrowserMcpInIde(homeDir);
 

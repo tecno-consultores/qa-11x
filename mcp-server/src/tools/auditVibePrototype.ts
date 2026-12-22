@@ -11,6 +11,23 @@ import { stripSqlCommentsPreservingLines } from './security-auditor/rbacRlsWormR
 import { collectAuditedServerActions, isJsTsActionExt } from './security-auditor/rscAndMobileRules.js';
 import { parseSuppressionMetadata } from './security-auditor/suppressionDebt.js';
 import {
+  VIBE_RULE_ARCH,
+  VIBE_RULE_QA,
+  VIBE_RULE_RLS,
+  VIBE_RULE_SEC,
+  VIBE_RULE_TYPE,
+  VIBE_SEVERITY_CRITICAL,
+  VIBE_SEVERITY_HIGH,
+  VIBE_SEVERITY_MEDIUM,
+  VIBE_VERDICT_READY,
+  VIBE_VERDICT_RESCUE,
+  type AuditVibeCounts,
+  type VibeFinding,
+  type VibeRuleId,
+  type VibeSeverity,
+  type VibeVerdict,
+} from './vibeRescueTypes.js';
+import {
   MINIMAL_FIX_BY_RULE,
   SKIP_IMPACT_BY_RULE,
   type ScanCoverageStats,
@@ -19,18 +36,20 @@ import {
   formatVibeSummary,
 } from './vibeRescueReport.js';
 
-export const VIBE_RULE_SEC = 'VIBE-SEC-001' as const;
-export const VIBE_RULE_RLS = 'VIBE-RLS-002' as const;
-export const VIBE_RULE_TYPE = 'VIBE-TYPE-003' as const;
-export const VIBE_RULE_ARCH = 'VIBE-ARCH-004' as const;
-export const VIBE_RULE_QA = 'VIBE-QA-005' as const;
-
-const VIBE_SEVERITY_CRITICAL = 'CRITICAL' as const;
-const VIBE_SEVERITY_HIGH = 'HIGH' as const;
-const VIBE_SEVERITY_MEDIUM = 'MEDIUM' as const;
-
-export const VIBE_VERDICT_READY = 'ENTERPRISE_READY' as const;
-export const VIBE_VERDICT_RESCUE = 'RESCUE_REQUIRED' as const;
+export {
+  VIBE_RULE_ARCH,
+  VIBE_RULE_QA,
+  VIBE_RULE_RLS,
+  VIBE_RULE_SEC,
+  VIBE_RULE_TYPE,
+  VIBE_VERDICT_READY,
+  VIBE_VERDICT_RESCUE,
+  type AuditVibeCounts,
+  type VibeFinding,
+  type VibeRuleId,
+  type VibeSeverity,
+  type VibeVerdict,
+};
 
 export const RLS_TEMPLATE_REL_PATH = 'vibe-rescue/templates/rls_hardening.sql' as const;
 const RLS_TEMPLATE_ROOT_REL_PATH = 'templates/rls_hardening.sql' as const;
@@ -142,37 +161,6 @@ const STAGE_BY_RULE: Readonly<Record<VibeRuleId, string>> = {
   [VIBE_RULE_QA]: STAGE_QA,
 };
 
-export type VibeSeverity =
-  | typeof VIBE_SEVERITY_CRITICAL
-  | typeof VIBE_SEVERITY_HIGH
-  | typeof VIBE_SEVERITY_MEDIUM;
-
-export type VibeRuleId =
-  | typeof VIBE_RULE_SEC
-  | typeof VIBE_RULE_RLS
-  | typeof VIBE_RULE_TYPE
-  | typeof VIBE_RULE_ARCH
-  | typeof VIBE_RULE_QA;
-
-export type VibeVerdict = typeof VIBE_VERDICT_READY | typeof VIBE_VERDICT_RESCUE;
-
-export interface VibeFinding {
-  readonly ruleId: VibeRuleId;
-  readonly stage: string;
-  readonly severity: VibeSeverity;
-  readonly file: string;
-  readonly line: number;
-  readonly message: string;
-  readonly minimalFix?: string;
-  readonly skipImpact?: string;
-}
-
-export interface AuditVibeCounts {
-  readonly critical: number;
-  readonly high: number;
-  readonly medium: number;
-}
-
 export interface AuditVibePrototypeArgs {
   readonly targetDir?: string;
   readonly workspaceRoot?: string;
@@ -180,11 +168,13 @@ export interface AuditVibePrototypeArgs {
   readonly remediationSubdir?: string;
   readonly maxLines?: number;
   readonly enforce?: boolean;
+  readonly referenceDate?: string;
 }
 
 export interface AuditVibePrototypeOptions {
   readonly workspaceRoot?: string;
   readonly templatePath?: string;
+  readonly referenceDate?: Date;
 }
 
 export interface AuditVibePrototypeResult {
@@ -580,7 +570,7 @@ const SQL_MULTI_TENANT_RE = /\bENABLE\s+ROW\s+LEVEL\s+SECURITY\b|\btenant_id\b|a
 const VIBE_SQL_VIEW_IGNORE_RULES = new Set(['VIBE-RLS-002', 'QA-PG17-RLS']);
 const MIN_VIEW_IGNORE_REASON = 12;
 
-function isValidSqlViewIgnoreLine(lineText: string): boolean {
+function isValidSqlViewIgnoreLine(lineText: string, referenceDate?: Date): boolean {
   const lower = lineText.toLowerCase();
   const markerIdx = lower.indexOf('qa-11x-ignore');
   if (markerIdx === -1) return false;
@@ -597,7 +587,7 @@ function isValidSqlViewIgnoreLine(lineText: string): boolean {
   if (reason.length < MIN_VIEW_IGNORE_REASON || !rules.some((r) => VIBE_SQL_VIEW_IGNORE_RULES.has(r))) {
     return false;
   }
-  return parseSuppressionMetadata(reason).triggerStatus !== 'EXPIRED';
+  return parseSuppressionMetadata(reason, referenceDate).triggerStatus !== 'EXPIRED';
 }
 
 function isPureSqlCommentLine(lineText: string): boolean {
@@ -608,11 +598,15 @@ function isPureSqlCommentLine(lineText: string): boolean {
   );
 }
 
-function hasSqlViewIgnoreMarker(rawLines: readonly string[], lineNo: number): boolean {
+function hasSqlViewIgnoreMarker(
+  rawLines: readonly string[],
+  lineNo: number,
+  referenceDate?: Date
+): boolean {
   const cur = rawLines[lineNo - 1] ?? '';
-  if (isValidSqlViewIgnoreLine(cur)) return true;
+  if (isValidSqlViewIgnoreLine(cur, referenceDate)) return true;
   const prev = lineNo >= 2 ? (rawLines[lineNo - 2] ?? '') : '';
-  return isPureSqlCommentLine(prev) && isValidSqlViewIgnoreLine(prev);
+  return isPureSqlCommentLine(prev) && isValidSqlViewIgnoreLine(prev, referenceDate);
 }
 
 function extractSqlViewNameFromHeader(header: string): string {
@@ -628,10 +622,11 @@ interface ScanSqlViewsInput {
   readonly cleaned: string;
   readonly workspaceHasRls: boolean;
   readonly findings: VibeFinding[];
+  readonly referenceDate?: Date;
 }
 
 function scanSqlViewsForRls(input: ScanSqlViewsInput): void {
-  const { rel, rawText, cleaned, workspaceHasRls, findings } = input;
+  const { rel, rawText, cleaned, workspaceHasRls, findings, referenceDate } = input;
   if (!workspaceHasRls && !SQL_MULTI_TENANT_RE.test(cleaned)) {
     return;
   }
@@ -646,7 +641,7 @@ function scanSqlViewsForRls(input: ScanSqlViewsInput): void {
       if (
         !SQL_VIEW_EXCLUDED_RE.test(header) &&
         !SQL_VIEW_SECURITY_INVOKER_RE.test(header) &&
-        !hasSqlViewIgnoreMarker(rawLines, lineNo)
+        !hasSqlViewIgnoreMarker(rawLines, lineNo, referenceDate)
       ) {
         addFinding(findings, {
           ruleId: VIBE_RULE_RLS,
@@ -667,12 +662,16 @@ interface GlobalSqlRlsState {
   readonly workspaceHasRls: boolean;
 }
 
-function scanSqlFile(
-  rel: string,
-  rawText: string,
-  findings: VibeFinding[],
-  globalRls: GlobalSqlRlsState
-): void {
+interface ScanSqlFileInput {
+  readonly rel: string;
+  readonly rawText: string;
+  readonly findings: VibeFinding[];
+  readonly globalRls: GlobalSqlRlsState;
+  readonly referenceDate?: Date;
+}
+
+function scanSqlFile(input: ScanSqlFileInput): void {
+  const { rel, rawText, findings, globalRls, referenceDate } = input;
   const cleaned = stripSqlCommentsPreservingLines(rawText);
   const lines = cleaned.split(/\r?\n/);
   if (SQL_PERMISSIVE_RE.test(cleaned)) {
@@ -712,7 +711,14 @@ function scanSqlFile(
       });
     }
   }
-  scanSqlViewsForRls({ rel, rawText, cleaned, workspaceHasRls: globalRls.workspaceHasRls, findings });
+  scanSqlViewsForRls({
+    rel,
+    rawText,
+    cleaned,
+    workspaceHasRls: globalRls.workspaceHasRls,
+    findings,
+    referenceDate,
+  });
 }
 
 interface NonTestCodeScanInput {
@@ -817,7 +823,9 @@ function scanVibeWebhookHmac(input: NonTestCodeScanInput): void {
   if (isNonHandlerWebhookArtifact(rel, ext, text)) return;
   const cleanCode = stripCodeCommentsForHmac(text);
   const isWebhookPath = /webhook/i.test(rel);
-  const hasWebhookRoute = VIBE_WEBHOOK_ROUTE_RE.test(cleanCode);
+  const webhookRouteMatch = VIBE_WEBHOOK_ROUTE_RE.exec(cleanCode);
+  const hasWebhookRoute =
+    webhookRouteMatch !== null && !/\.example(?:\b|\/)/i.test(webhookRouteMatch[0]);
   const hasProviderHandler =
     VIBE_WEBHOOK_PROVIDER_RE.test(cleanCode) && (isWebhookPath || /webhook/i.test(cleanCode));
   if (!hasWebhookRoute && !hasProviderHandler && !(isWebhookPath && hasServerHandlerSignal(cleanCode))) {
@@ -961,6 +969,7 @@ interface ProcessSingleFileInput {
   readonly findings: VibeFinding[];
   readonly envKeys: Set<string>;
   readonly stats: ScanCoverageStats;
+  readonly referenceDate?: Date;
 }
 
 function isScannableVibeFile(baseName: string, ext: string): boolean {
@@ -988,7 +997,13 @@ function scanDecodedVibeFile(
     const envIgnored = isEnvFileIgnored(relPosix, baseName, gitignorePatterns);
     scanEnvLines({ rel: relPosix, lines, envIgnored, findings, envKeys });
   } else if (ext === '.sql') {
-    scanSqlFile(relPosix, text, findings, input.globalRls);
+    scanSqlFile({
+      rel: relPosix,
+      rawText: text,
+      findings,
+      globalRls: input.globalRls,
+      referenceDate: input.referenceDate,
+    });
   } else if (CODE_EXTENSIONS.has(ext)) {
     if (FIXED_WAIT_RE.test(text)) {
       addFinding(findings, {
@@ -1299,7 +1314,8 @@ function collectGlobalSqlRlsState(files: readonly string[]): GlobalSqlRlsState {
 function scanPrototypeFiles(
   targetReal: string,
   emitDir: string | undefined,
-  maxLines: number
+  maxLines: number,
+  referenceDate?: Date
 ): {
   readonly findings: VibeFinding[];
   readonly envKeys: Set<string>;
@@ -1322,6 +1338,7 @@ function scanPrototypeFiles(
         findings,
         envKeys,
         stats,
+        referenceDate,
       })
     ) {
       hasAnyTest = true;
@@ -1348,6 +1365,15 @@ function resolveRequestedRemediationSubdir(
     return remediationSubdir;
   }
   return dryRun ? undefined : 'qa11x-rescue';
+}
+
+function resolveEffectiveReferenceDate(
+  options: AuditVibePrototypeOptions,
+  args: AuditVibePrototypeArgs
+): Date | undefined {
+  const rawDate = args.referenceDate ?? process.env.QA11X_REFERENCE_DATE;
+  const candidate = options.referenceDate ?? (rawDate ? new Date(rawDate) : undefined);
+  return candidate && !Number.isNaN(candidate.getTime()) ? candidate : undefined;
 }
 
 export function auditVibePrototype(
@@ -1379,7 +1405,12 @@ export function auditVibePrototype(
     return buildSecurityErrorResult(rawTarget, dryRun, err);
   }
 
-  const { findings, envKeys, stats } = scanPrototypeFiles(targetReal, emitDir, maxLines);
+  const { findings, envKeys, stats } = scanPrototypeFiles(
+    targetReal,
+    emitDir,
+    maxLines,
+    resolveEffectiveReferenceDate(options, args)
+  );
   const notChecked = buildNotCheckedItems(stats, dryRun);
 
   const { counts, score, verdict } = computeSummary(findings);

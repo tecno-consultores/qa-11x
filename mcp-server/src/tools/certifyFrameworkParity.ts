@@ -1054,6 +1054,7 @@ function collectDjangoPythonFiles(scopeDir: string): string[] {
     'docs',
     'tests',
     'test',
+    'scenarios',
     'migrations',
   ]);
   const walk = (dir: string): void => {

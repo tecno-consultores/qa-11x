@@ -311,6 +311,21 @@ function applyDualRefreshToLayer07(ctx: LayerAugmentContext): PyramidLayerStatus
   return currentStatus === STATUS_COVERED ? STATUS_PARTIAL : currentStatus;
 }
 
+function hasPlaywrightSpaL07Equivalence(projectPath: string, files: readonly string[]): boolean {
+  const e2eSpecs = files.filter((f) => /e2e[\\/].*\.e2e\.(?:ts|mjs|js)$/.test(f));
+  if (e2eSpecs.length === 0) {
+    return false;
+  }
+  const pkgJson = readMergedConfigFiles(projectPath, files, [PACKAGE_JSON]);
+  const hasAxeDep = pkgJson.includes('@axe-core/playwright');
+  const combined = e2eSpecs.map((f) => readFileContentSafe(projectPath, f)).join('\n');
+  const hasAxeUsage = hasAxeDep || /AxeBuilder|@axe-core\/playwright/.test(combined);
+  const hasMultiViewport =
+    /setViewportSize/.test(combined) ||
+    (/375/.test(combined) && /768/.test(combined) && /1440|1280/.test(combined));
+  return hasAxeUsage && hasMultiViewport;
+}
+
 export function evaluateLayer07BddUiKarate(
   projectPath: string,
   files: string[],
@@ -335,20 +350,27 @@ export function evaluateLayer07BddUiKarate(
   const hasUiFeature = files.some(
     (f) => f.endsWith('.feature') && f.includes(UI_BUSINESS_FLOW_FEATURE)
   );
+  const hasSpaPlaywrightEquiv = !hasUiFeature && hasPlaywrightSpaL07Equivalence(projectPath, files);
+  const hasBddUiCoverage = hasUiFeature || hasSpaPlaywrightEquiv;
 
   const detected: string[] = [];
   if (hasUiFeature) detected.push(`Escenarios BDD UI en ${UI_BUSINESS_FLOW_FEATURE}`);
+  if (hasSpaPlaywrightEquiv) {
+    detected.push('Equivalencia SPA L07: Playwright Screenplay multi-viewport + @axe-core/playwright');
+  }
 
   let status: PyramidLayerStatus = STATUS_MISSING;
   const missingReqs: string[] = [];
 
-  if (hasUiFeature && untestedViews.length === 0) {
+  if (hasBddUiCoverage && untestedViews.length === 0) {
     status = STATUS_COVERED;
-  } else if (hasUiFeature) {
+  } else if (hasBddUiCoverage) {
     status = STATUS_PARTIAL;
     missingReqs.push(`${untestedViews.length} vistas UI carecen de cobertura de flujo BDD/E2E.`);
   } else {
-    missingReqs.push(`No existe ${UI_BUSINESS_FLOW_FEATURE} para validar flujos de usuario.`);
+    missingReqs.push(
+      `No existe ${UI_BUSINESS_FLOW_FEATURE} ni suite Playwright Screenplay multi-viewport + Axe para validar flujos de usuario.`
+    );
   }
 
   status = applyDualRefreshToLayer07({
@@ -416,11 +438,182 @@ function detectMutationCapabilities(
   return { hasTool, hasTarget, detected };
 }
 
+interface MutationScopeRatio {
+  matched: number;
+  total: number;
+  ratio: number;
+}
+
+const MIN_SOURCES_FOR_MUTATION_SCOPE_CHECK = 4;
+const MIN_MUTATION_SCOPE_RATIO = 0.3;
+
+function isProductionSourceForMutation(file: string): boolean {
+  const norm = file.replace(/\\/g, '/');
+  if (!/(?:^|\/)src\//.test(norm)) {
+    return false;
+  }
+  if (!/\.(?:py|ts|tsx|js|jsx|mjs|vue)$/i.test(norm)) {
+    return false;
+  }
+  return !(
+    /(?:^|\/)(?:tests?|__tests__|e2e|examples|scenarios)\//i.test(norm) ||
+    /\.(?:test|spec|unit|int|e2e|d)\.[a-z0-9]+$/i.test(norm) ||
+    norm.endsWith('/__init__.py')
+  );
+}
+
+function prefixWithConfigDir(configFile: string, rawPattern: string): string {
+  const cleaned = rawPattern.replace(/\\/g, '/').replace(/^\.\//, '');
+  const dir = configFile.includes('/') ? configFile.slice(0, configFile.lastIndexOf('/')) : '';
+  return dir ? `${dir}/${cleaned}` : cleaned;
+}
+
+function parseStrykerMutateEntries(content: string): string[] {
+  try {
+    const parsed = JSON.parse(content) as { mutate?: unknown };
+    if (!Array.isArray(parsed.mutate)) {
+      return [];
+    }
+    return parsed.mutate.filter(
+      (item): item is string => typeof item === 'string' && !item.startsWith('!')
+    );
+  } catch {
+    return [];
+  }
+}
+
+function extractStrykerPositivePatterns(
+  projectPath: string,
+  files: readonly string[]
+): string[] {
+  const patterns: string[] = [];
+  for (const rel of files) {
+    if (isNestedExamplePath(rel) || !rel.endsWith('stryker.conf.json')) {
+      continue;
+    }
+    const content = readFileContentSafe(projectPath, rel);
+    for (const item of parseStrykerMutateEntries(content)) {
+      patterns.push(prefixWithConfigDir(rel, item));
+    }
+  }
+  return patterns;
+}
+
+function parseTomlStringList(block: string): string[] {
+  const values: string[] = [];
+  let idx = 0;
+  while (idx < block.length) {
+    const quote = block[idx];
+    if (quote !== '"' && quote !== "'") {
+      idx += 1;
+      continue;
+    }
+    const end = block.indexOf(quote, idx + 1);
+    if (end === -1) {
+      break;
+    }
+    const val = block.slice(idx + 1, end).trim();
+    if (val) {
+      values.push(val);
+    }
+    idx = end + 1;
+  }
+  return values;
+}
+
+function extractTomlListForKey(content: string, key: string): string[] {
+  const keyIdx = content.indexOf(key);
+  if (keyIdx === -1) {
+    return [];
+  }
+  const openBracket = content.indexOf('[', keyIdx);
+  const closeBracket = openBracket === -1 ? -1 : content.indexOf(']', openBracket + 1);
+  if (openBracket === -1 || closeBracket === -1) {
+    return [];
+  }
+  return parseTomlStringList(content.slice(openBracket + 1, closeBracket));
+}
+
+function extractMutmutScopes(
+  projectPath: string,
+  files: readonly string[]
+): { includes: string[]; excludes: string[] } {
+  const includes: string[] = [];
+  const excludes: string[] = [];
+  for (const rel of files) {
+    if (isNestedExamplePath(rel) || !rel.endsWith(PYPROJECT_TOML)) {
+      continue;
+    }
+    const content = readFileContentSafe(projectPath, rel);
+    const rawInc = [
+      ...extractTomlListForKey(content, 'paths_to_mutate'),
+      ...extractTomlListForKey(content, 'source_paths'),
+    ];
+    for (const item of rawInc) {
+      includes.push(prefixWithConfigDir(rel, item));
+    }
+    for (const item of extractTomlListForKey(content, 'do_not_mutate')) {
+      excludes.push(prefixWithConfigDir(rel, item));
+    }
+  }
+  return { includes, excludes };
+}
+
+function matchesMutationPattern(file: string, pattern: string): boolean {
+  const starIdx = pattern.indexOf('*');
+  if (starIdx !== -1) {
+    const prefix = pattern.slice(0, starIdx);
+    if (!file.startsWith(prefix)) {
+      return false;
+    }
+    const lastDot = pattern.lastIndexOf('.');
+    const lastStar = pattern.lastIndexOf('*');
+    if (lastDot > lastStar) {
+      return file.endsWith(pattern.slice(lastDot));
+    }
+    return true;
+  }
+  const normalized = pattern.endsWith('/') ? pattern.slice(0, -1) : pattern;
+  return file === normalized || file.startsWith(`${normalized}/`);
+}
+
+function evaluateMutationScopeRatio(
+  projectPath: string,
+  files: readonly string[]
+): MutationScopeRatio | null {
+  const mutmut = extractMutmutScopes(projectPath, files);
+  const patterns = [...extractStrykerPositivePatterns(projectPath, files), ...mutmut.includes];
+  if (patterns.length === 0) {
+    return null;
+  }
+  const sources = files
+    .filter((f) => !isNestedExamplePath(f) && isProductionSourceForMutation(f))
+    .map((f) => f.replace(/\\/g, '/'));
+  if (sources.length < MIN_SOURCES_FOR_MUTATION_SCOPE_CHECK) {
+    return null;
+  }
+  const matched = sources.filter(
+    (src) =>
+      patterns.some((pat) => matchesMutationPattern(src, pat)) &&
+      !mutmut.excludes.some((ex) => matchesMutationPattern(src, ex))
+  ).length;
+  return { matched, total: sources.length, ratio: matched / sources.length };
+}
+
 function determineMutationStatus(
   hasTool: boolean,
-  hasTarget: boolean
+  hasTarget: boolean,
+  scopeRatio: MutationScopeRatio | null
 ): { status: PyramidLayerStatus; missingReqs: string[] } {
   if (hasTool && hasTarget) {
+    if (scopeRatio && scopeRatio.ratio < MIN_MUTATION_SCOPE_RATIO) {
+      return {
+        status: STATUS_PARTIAL,
+        missingReqs: [
+          `Cobertura de mutación L08 insuficiente (${scopeRatio.matched}/${scopeRatio.total} archivos fuente < 30%): amplía paths_to_mutate/mutate.`,
+        ],
+      };
+    }
     return { status: STATUS_COVERED, missingReqs: [] };
   }
   if (hasTool || hasTarget) {
@@ -456,7 +649,13 @@ export function evaluateLayer08Mutation(
   }
 
   const { hasTool, hasTarget, detected } = detectMutationCapabilities(projectPath, files);
-  const { status, missingReqs } = determineMutationStatus(hasTool, hasTarget);
+  const scopeRatio = hasTool && hasTarget ? evaluateMutationScopeRatio(projectPath, files) : null;
+  if (scopeRatio) {
+    detected.push(
+      `Alcance L08 medido: ${scopeRatio.matched}/${scopeRatio.total} archivos fuente (${Math.round(scopeRatio.ratio * 100)}%)`
+    );
+  }
+  const { status, missingReqs } = determineMutationStatus(hasTool, hasTarget, scopeRatio);
 
   return {
     layer_number: 8,

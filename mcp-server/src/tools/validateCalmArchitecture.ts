@@ -4,7 +4,9 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { CallToolResult, Tool } from '@modelcontextprotocol/sdk/types.js';
+import { findDuplicateJsonKey } from '../utils/jsonDuplicateKey.js';
 import { resolveRealTargetWithSymlinks } from '../security/pathRealResolver.js';
+import { findFirstCalmArchitectureRelPath } from '../services/projectContextDetector.js';
 
 export const DEFAULT_CALM_ARCHITECTURE_PATH = 'architecture/qa-11x.calm.json';
 
@@ -77,7 +79,9 @@ export type CalmViolationCode =
   | 'MISSING_REQUIRED_RELATIONSHIP'
   | 'MISSING_REQUIRED_CONTROL'
   | 'INACTIVE_CONTROL'
-  | 'UNBUNDLED_REQUIREMENT_URL';
+  | 'UNBUNDLED_REQUIREMENT_URL'
+  | 'DANGLING_CONTROL_TARGET'
+  | 'UNREFERENCED_CONTROL';
 
 export interface CalmViolation {
   code: CalmViolationCode;
@@ -119,6 +123,7 @@ interface ParsedNodesResult {
 }
 
 interface ParsedRelationshipsResult {
+  relIds: Set<string>;
   edgeKeys: Set<string>;
   connectedNodes: Set<string>;
   relationshipCount: number;
@@ -245,6 +250,17 @@ function loadCalmJsonDocument(
       code: 'INVALID_JSON',
       subject: displayPath,
       message: `JSON inválido en modelo CALM: ${err instanceof Error ? err.message : String(err)}`,
+      remediation: REMEDIATION_CALM_MODEL,
+    });
+    return null;
+  }
+
+  const duplicateKey = findDuplicateJsonKey(raw);
+  if (duplicateKey !== null) {
+    violations.push({
+      code: 'INVALID_JSON',
+      subject: displayPath,
+      message: `Clave JSON duplicada detectada (QA-JSON-DUP-01): '${duplicateKey}'.`,
       remediation: REMEDIATION_CALM_MODEL,
     });
     return null;
@@ -425,6 +441,7 @@ function validateSingleRelationship(
     return;
   }
   relIds.add(relId);
+  state.relIds.add(relId);
 
   const relType = entry['relationship-type'];
   if (!isPlainRecord(relType)) {
@@ -463,6 +480,7 @@ function parseAndValidateRelationships(
   violations: CalmViolation[]
 ): ParsedRelationshipsResult {
   const state: ParsedRelationshipsResult = {
+    relIds: new Set<string>(),
     edgeKeys: new Set<string>(),
     connectedNodes: new Set<string>(),
     relationshipCount: 0,
@@ -697,6 +715,79 @@ function validateControlsMap(
   }
 }
 
+function collectInlineReferencedControlIds(doc: JsonRecord): Set<string> {
+  const referenced = new Set<string>();
+  const collectFromList = (list: unknown): void => {
+    if (!Array.isArray(list)) return;
+    for (const item of list) {
+      if (isPlainRecord(item) && isPlainRecord(item.controls)) {
+        for (const key of Object.keys(item.controls)) referenced.add(key);
+      }
+    }
+  };
+  collectFromList(doc.nodes);
+  collectFromList(doc.relationships);
+  return referenced;
+}
+
+function collectControlTargetRefs(entry: JsonRecord): string[] {
+  const refs: string[] = [];
+  for (const field of ['node', 'relationship', 'target']) {
+    const val = entry[field];
+    if (isNonEmptyString(val)) refs.push(val.trim());
+  }
+  for (const field of ['nodes', 'relationships', 'applies-to']) {
+    const arr = entry[field];
+    if (Array.isArray(arr)) {
+      refs.push(...arr.filter(isNonEmptyString).map((item) => item.trim()));
+    }
+  }
+  return refs;
+}
+
+function validateSingleControlTargets(
+  controlId: string,
+  entry: JsonRecord,
+  referencedInline: ReadonlySet<string>,
+  ctx: GovernanceValidationContext
+): void {
+  const targetRefs = collectControlTargetRefs(entry);
+  for (const targetId of targetRefs) {
+    if (!ctx.nodeIds.has(targetId) && !ctx.relState.relIds.has(targetId)) {
+      ctx.violations.push({
+        code: 'DANGLING_CONTROL_TARGET',
+        subject: `${controlId}:${targetId}`,
+        message: `Control '${controlId}' referencia nodo o relación inexistente: '${targetId}'.`,
+        remediation: REMEDIATION_CONTROL,
+      });
+    }
+  }
+  const hasValidDirectRef = targetRefs.some(
+    (targetId) => ctx.nodeIds.has(targetId) || ctx.relState.relIds.has(targetId)
+  );
+  if (!referencedInline.has(controlId) && !hasValidDirectRef) {
+    ctx.violations.push({
+      code: 'UNREFERENCED_CONTROL',
+      subject: controlId,
+      message: `Control '${controlId}' no referencia ningún nodo ni relación existente.`,
+      remediation: REMEDIATION_CONTROL,
+    });
+  }
+}
+
+function validateControlReferenceCoverage(
+  doc: JsonRecord,
+  rawControls: JsonRecord,
+  ctx: GovernanceValidationContext
+): void {
+  const referencedInline = collectInlineReferencedControlIds(doc);
+  for (const [controlId, entry] of Object.entries(rawControls)) {
+    if (isPlainRecord(entry)) {
+      validateSingleControlTargets(controlId, entry, referencedInline, ctx);
+    }
+  }
+}
+
 function validateRequiredGovernance(doc: JsonRecord, ctx: GovernanceValidationContext): number {
   if (ctx.enforceQa11xSelf) {
     validateSelfNodesAndEdges(ctx);
@@ -726,6 +817,7 @@ function validateRequiredGovernance(doc: JsonRecord, ctx: GovernanceValidationCo
     return 0;
   }
   validateControlsMap(rawControls, ctx.violations, ctx.enforceQa11xSelf, ctx.workspaceRoot);
+  validateControlReferenceCoverage(doc, rawControls, ctx);
   return Object.keys(rawControls).length;
 }
 
@@ -743,7 +835,10 @@ export function validateCalmArchitecture(
   args: ValidateCalmArchitectureArgs = {}
 ): CalmValidationResult {
   const workspaceRoot = args.workspaceRoot ?? resolveDefaultWorkspaceRoot();
-  const architecturePath = args.architecturePath ?? DEFAULT_CALM_ARCHITECTURE_PATH;
+  const architecturePath =
+    args.architecturePath ??
+    findFirstCalmArchitectureRelPath(workspaceRoot) ??
+    DEFAULT_CALM_ARCHITECTURE_PATH;
   const violations: CalmViolation[] = [];
 
   const fileTarget = resolveSafeArchitectureFile(workspaceRoot, architecturePath, violations);

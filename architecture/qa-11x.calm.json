@@ -82,7 +82,7 @@
       "unique-id": "governance-certification-gate",
       "node-type": "service",
       "name": "Governance Certification Gate",
-      "description": "Deterministic 10-gate certification pipeline (certify_task_completion.sh, sync_governance.py, manifest.json).",
+      "description": "Deterministic 13+1-gate certification pipeline (certify_task_completion.sh, sync_governance.py, manifest.json).",
       "interfaces": [
         {
           "unique-id": "governance-sha256-gate"
@@ -183,7 +183,7 @@
     },
     {
       "unique-id": "rel-mcp-to-governance-gate",
-      "description": "Deterministic SHA-256 verification against manifest.json and 10-stage 11X certification gate.",
+      "description": "Deterministic SHA-256 verification against manifest.json and 13+1-stage 11X certification gate.",
       "metadata": {
         "protocol": "SHA-256",
         "transport": "Local"

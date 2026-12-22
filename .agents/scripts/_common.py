@@ -221,3 +221,37 @@ def truncate_json_list(
     if full or limit <= 0 or len(seq) <= limit:
         return seq, False, 0
     return seq[:limit], True, len(seq) - limit
+
+
+_AST_FIXTURE_DIRS: frozenset[str] = frozenset({"scenarios", "fixtures"})
+_MODULE_SRC_ROOTS: frozenset[str] = frozenset(
+    {"src", "app", "lib", "packages", "apps", "services"}
+)
+
+
+def is_fixture_subtree(rel_posix: str) -> bool:
+    """Return True for scenario/lab/fixture subtrees excluded from AST graph discovery (CON-07)."""
+    norm = rel_posix.strip().replace("\\", "/").strip("/")
+    if not norm:
+        return False
+    parts = norm.split("/")
+    if any(seg in _AST_FIXTURE_DIRS for seg in parts):
+        return True
+    return norm == "tests/lab" or norm.startswith("tests/lab/")
+
+
+def resolve_module_bucket(rel_path: str) -> str:
+    """Resolve granular package bucket for <svc>/src/<pkg>/<subpkg> and src/<pkg>/<subpkg> (CON-14)."""
+    cleaned = rel_path.strip().replace("\\", "/")
+    while cleaned.startswith("./"):
+        cleaned = cleaned[2:]
+    parts = [p for p in cleaned.strip("/").split("/") if p]
+    if len(parts) <= 1:
+        return "(root)"
+    if parts[0] in _MODULE_SRC_ROOTS and len(parts) > 2:
+        depth = 3 if len(parts) > 3 else 2
+        return "/".join(parts[:depth])
+    if len(parts) > 3 and parts[1] in _MODULE_SRC_ROOTS:
+        depth = 4 if len(parts) > 4 else 3
+        return "/".join(parts[:depth])
+    return "/".join(parts[: min(2, len(parts) - 1)])

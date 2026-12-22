@@ -73,6 +73,32 @@ import {
 
 export { isNonHttpNodeCliEntry, type AuditSecurityOptions };
 
+function checkLiveEnvFilePermissions(projectPath: string): SecurityFinding[] {
+  if (process.platform === 'win32') return [];
+  const envPath = path.join(projectPath, '.env');
+  try {
+    const stat = fs.lstatSync(envPath);
+    if (!stat.isFile()) return [];
+    const perms = stat.mode & 0o777;
+    if ((perms & 0o077) === 0) return [];
+    return [
+      {
+        rule_id: 'SEC-10',
+        severity: 'HIGH',
+        confidence: 'HIGH',
+        file: '.env',
+        line: 1,
+        stig_owasp_ref: 'DISA STIG V6R5 APSC-DV-000650 / OWASP ASVS 5.0 V6.4.1',
+        message: `Live .env file has overly permissive mode 0${perms.toString(8)} (group/other accessible across Docker bind-mounts).`,
+        remediation:
+          'Move live credentials outside the repository (e.g. ~/.config/qa-11x/.env with chmod 0600) and never bind-mount .env into Docker containers.',
+      },
+    ];
+  } catch {
+    return [];
+  }
+}
+
 function checkProjectLevelRules(
   projectPath: string,
   allRelFiles: string[],
@@ -91,6 +117,7 @@ function checkProjectLevelRules(
     ...checkUi11x03FaviconPwaAndEdgeHeaders(projectPath, allRelFiles),
     ...checkSec17MarkdownAndAiRules(projectPath, scannedRelSet, options),
     ...checkQaPg17RlsViewsProjectLevel(projectPath, allRelFiles),
+    ...checkLiveEnvFilePermissions(projectPath),
   ];
 }
 
@@ -457,6 +484,13 @@ function sortFindingsBySeverity(findings: SecurityFinding[]): SecurityFinding[] 
   return [...findings].sort((a, b) => SEVERITY_SORT_RANK[a.severity] - SEVERITY_SORT_RANK[b.severity]);
 }
 
+function parseEnvReferenceDate(): Date | undefined {
+  const raw = process.env.QA11X_REFERENCE_DATE?.trim();
+  if (!raw) return undefined;
+  const parsed = new Date(raw);
+  return Number.isNaN(parsed.getTime()) ? undefined : parsed;
+}
+
 function resolveAuditSecurityFlags(
   maxFindingsOrOptions?: number | AuditSecurityOptions,
   extraOptions?: Omit<AuditSecurityOptions, 'maxFindings'>
@@ -476,7 +510,7 @@ function resolveAuditSecurityFlags(
     includeExamples: merged.includeExamples ?? false,
     ingestExternalSarif: merged.ingestExternalSarif ?? true,
     strictIgnoreTriggers: merged.strictIgnoreTriggers ?? false,
-    referenceDate: merged.referenceDate,
+    referenceDate: merged.referenceDate ?? parseEnvReferenceDate(),
   };
 }
 

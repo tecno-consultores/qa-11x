@@ -104,6 +104,18 @@ detect_declared_tier() {
   printf 'standard'
 }
 
+is_calm_declined_in_config() {
+  local cfg="${REPO_ROOT}/.qa-11x.json"
+  [ -f "${cfg}" ] || return 1
+  local val=""
+  if command -v jq >/dev/null 2>&1; then
+    val="$(jq -r 'if type=="object" and (.governanceDocs|type)=="object" then (.governanceDocs["architecture/calm.json"] // "") else "" end' "${cfg}" 2>/dev/null || true)"
+  elif { [ -f /.dockerenv ] || [ "${QA_IN_CONTAINER:-0}" = "1" ]; } && command -v python3 >/dev/null 2>&1; then
+    val="$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1],encoding="utf-8")); g=d.get("governanceDocs") if isinstance(d,dict) else None; print(g.get("architecture/calm.json","") if isinstance(g,dict) else "")' "${cfg}" 2>/dev/null || true)"
+  fi
+  [ "${val}" = "declined" ]
+}
+
 resolve_default_calm_arch() {
   if [ "${ARCH_EXPLICIT}" -eq 1 ]; then
     return 0
@@ -123,6 +135,10 @@ resolve_default_calm_arch() {
   local is_upstream=0
   if [ "${PROFILE_ARG}" = "qa-11x-self" ] || { [ -f "${REPO_ROOT}/scripts/generar-manifiesto.py" ] && [ -f "${REPO_ROOT}/manifest.json" ]; }; then
     is_upstream=1
+  fi
+  if [ "${is_upstream}" -eq 0 ] && is_calm_declined_in_config; then
+    printf '⚠️ [SKIPPED] architecture/calm.json marcado como declined en .qa-11x.json.\n'
+    exit 0
   fi
   local effective_tier
   effective_tier="$(detect_declared_tier)"

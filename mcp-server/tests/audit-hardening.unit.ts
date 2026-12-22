@@ -141,6 +141,7 @@ describe('Wave 3 Audit Hardening Regression Suite (H1-H14)', () => {
       controls: {
         'tls-required': {
           description: 'Enforce TLS 1.3',
+          nodes: ['web-app', 'orders-api'],
           requirements: [
             {
               'requirement-url': 'https://calm.finos.org/release/1.2/meta/control-requirement.json',
@@ -493,6 +494,7 @@ describe('Wave 3 Audit Hardening Regression Suite (H1-H14)', () => {
       'utf8'
     );
     fs.writeFileSync(path.join(secDir, '.env'), 'APP_NAME=MySafeApplication\n', 'utf8');
+    fs.chmodSync(path.join(secDir, '.env'), 0o600);
     const secExtra = await auditSecurityStigOwasp(secDir);
     expect(secExtra.findings.filter((f) => f.rule_id === 'SEC-03').length).toBeGreaterThanOrEqual(2);
     expect(secExtra.findings.some((f) => f.rule_id === 'SEC-10')).toBe(false);
@@ -557,6 +559,7 @@ describe('Wave 3 Audit Hardening Regression Suite (H1-H14)', () => {
       controls: {
         'tls-enforced': {
           description: 'TLS 1.3',
+          nodes: ['portal-ui', 'billing-api'],
           requirements: [
             {
               'requirement-url': 'https://calm.finos.org/release/1.2/meta/control-requirement.json',

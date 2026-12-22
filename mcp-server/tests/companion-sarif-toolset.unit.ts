@@ -329,6 +329,15 @@ describe('Companion MCPs, Federated SARIF, Rule Zero Blocker, expect_red & --too
       ])
     );
 
+    // [CON-13] Trivy without offline trivy.db must fail-closed (BLOCKED) instead of silently skipping vuln
+    const trivyNoDb = await runExternalSarifScannerInDocker(projDir, {
+      scanner: 'trivy',
+      execFileFn: mockExecOk,
+      guardrails: { lockDir: path.join(tmpRoot, 'locks'), maxConcurrent: 1, platform: 'darwin' },
+    });
+    expect(trivyNoDb.status).toBe('BLOCKED');
+
+    writeText(path.join(projDir, '.trivycache', 'db', 'trivy.db'), 'sqlite');
     const trivyRes = await runExternalSarifScannerInDocker(projDir, {
       scanner: 'trivy',
       execFileFn: mockExecOk,
@@ -337,7 +346,13 @@ describe('Companion MCPs, Federated SARIF, Rule Zero Blocker, expect_red & --too
     expect(trivyRes.status).toBe('PASSED');
     expect(capturedCalls[1]?.args).toContain(PINNED_TRIVY_SARIF_IMAGE);
     expect(capturedCalls[1]?.args).toEqual(
-      expect.arrayContaining(['--cap-drop=ALL', '--scanners', 'misconfig,secret', '--offline-scan'])
+      expect.arrayContaining([
+        '--read-only',
+        '--cap-drop=ALL',
+        '--scanners',
+        'vuln,misconfig,secret',
+        '--offline-scan',
+      ])
     );
 
     // Pre-flight thermal/memory block -> BLOCKED (exit 75)
@@ -677,17 +692,30 @@ describe('Companion MCPs, Federated SARIF, Rule Zero Blocker, expect_red & --too
       cb(Object.assign(new Error('scanner exit 2'), { code: 2 }), '', 'findings detected');
     }) as unknown as typeof execFile;
 
+    const pinnedCustomSemgrep =
+      'custom/semgrep:1.0@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+    await expect(
+      runExternalSarifScannerInDocker(scanProj, {
+        scanner: 'semgrep',
+        image: 'custom/semgrep:1.0',
+        rulesRelDir: 'semgrep-rules',
+        execFileFn: mockFailExec,
+        guardrails: { lockDir: path.join(tmpRoot, 'locks2'), platform: 'darwin' },
+      })
+    ).rejects.toThrow(/@sha256/);
+
     const semRulesRes = await runExternalSarifScannerInDocker(scanProj, {
       scanner: 'semgrep',
-      image: 'custom/semgrep:1.0',
+      image: pinnedCustomSemgrep,
       rulesRelDir: 'semgrep-rules',
       execFileFn: mockFailExec,
       guardrails: { lockDir: path.join(tmpRoot, 'locks2'), platform: 'darwin' },
     });
     expect(semRulesRes.status).toBe('FAILED');
     expect(semRulesRes.command_args).toContain('/rules');
-    expect(semRulesRes.command_args).toContain('custom/semgrep:1.0');
+    expect(semRulesRes.command_args).toContain(pinnedCustomSemgrep);
 
+    writeText(path.join(scanProj, '.trivycache', 'db', 'trivy.db'), 'sqlite');
     const trivyCacheRes = await runExternalSarifScannerInDocker(scanProj, {
       scanner: 'trivy',
       execFileFn: mockFailExec,

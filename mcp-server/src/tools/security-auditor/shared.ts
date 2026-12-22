@@ -784,9 +784,20 @@ export function shouldSkipDirectory(entry: fs.Dirent): boolean {
   return entry.name.startsWith('.') && entry.name !== '.npmrc';
 }
 
+function isExcludedAuditSubtree(rootPath: string, fullPath: string): boolean {
+  const rel = path.relative(rootPath, fullPath).replace(/\\/g, '/');
+  return (
+    rel === 'scenarios' ||
+    rel.startsWith('scenarios/') ||
+    rel === 'tests/lab' ||
+    rel.startsWith('tests/lab/')
+  );
+}
+
 export function collectMatchingFiles(
   dirPath: string,
-  predicate: (entry: fs.Dirent) => boolean
+  predicate: (entry: fs.Dirent) => boolean,
+  scanRoot: string = dirPath
 ): string[] {
   const results: string[] = [];
 
@@ -795,9 +806,9 @@ export function collectMatchingFiles(
     for (const entry of entries) {
       if (shouldSkipDirectory(entry)) continue;
       const fullPath = path.join(dirPath, entry.name);
-      if (entry.isDirectory()) {
-        results.push(...collectMatchingFiles(fullPath, predicate));
-      } else if (predicate(entry)) {
+      if (entry.isDirectory() && !isExcludedAuditSubtree(scanRoot, fullPath)) {
+        results.push(...collectMatchingFiles(fullPath, predicate, scanRoot));
+      } else if (!entry.isDirectory() && predicate(entry)) {
         results.push(fullPath);
       }
     }

@@ -198,6 +198,7 @@ describe('Ola 3 Task 3.1 Core MCP Remediations (R-004..R-051, RX-04, B-041, BX-0
       cb(null, '', '');
     }) as unknown as typeof execFile;
 
+    writeText(path.join(proj, '.trivycache', 'db', 'trivy.db'), 'sqlite');
     const trivyRes = await runExternalSarifScannerInDocker(proj, {
       scanner: 'trivy',
       execFileFn: mockFindingsExec,
@@ -206,6 +207,7 @@ describe('Ola 3 Task 3.1 Core MCP Remediations (R-004..R-051, RX-04, B-041, BX-0
     expect(trivyRes.status).toBe('FAILED');
     expect(trivyRes.findings_count).toBe(1);
     expect(capturedDockerArgs[1]).toContain('--exit-code');
+    expect(capturedDockerArgs[1]).toContain('--read-only');
   });
 
   it('RX-04: removes readOnlyHint=true on mutating inspect_ast_blast_radius annotation', () => {
@@ -1062,5 +1064,34 @@ describe('Ola 3 Task 3.1 Core MCP Remediations (R-004..R-051, RX-04, B-041, BX-0
         }
       )
     ).rejects.toThrow(/JSON/);
+  });
+
+  it('CON-01 & CON-13: flags world/group-readable .env via SEC-10 and fails closed on unpinned scanner images or missing Trivy DB', async () => {
+    const proj = mkTmp('qa-ola1a-hardening-');
+    const envPath = path.join(proj, '.env');
+    writeText(envPath, 'SAMPLE_KEY=placeholder\n');
+    fs.chmodSync(envPath, 0o640);
+
+    const auditBad = await auditSecurityStigOwasp(proj);
+    expect(auditBad.findings.some((f) => f.rule_id === 'SEC-10' && f.file === '.env')).toBe(true);
+
+    fs.chmodSync(envPath, 0o600);
+    const auditGood = await auditSecurityStigOwasp(proj);
+    expect(auditGood.findings.some((f) => f.rule_id === 'SEC-10' && f.file === '.env')).toBe(false);
+
+    await expect(
+      runExternalSarifScannerInDocker(proj, {
+        scanner: 'trivy',
+        image: 'aquasec/trivy:0.59.0',
+        guardrails: { enabled: false },
+      })
+    ).rejects.toThrow(/@sha256/);
+
+    const noDbRes = await runExternalSarifScannerInDocker(proj, {
+      scanner: 'trivy',
+      guardrails: { enabled: false },
+    });
+    expect(noDbRes.status).toBe('BLOCKED');
+    expect(noDbRes.summary).toContain('TRIVY_OFFLINE_DB_MISSING');
   });
 });

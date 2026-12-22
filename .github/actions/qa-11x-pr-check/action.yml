@@ -132,9 +132,9 @@ runs:
             ;;
         esac
 
-        IMAGE_RE='^[a-z0-9][a-z0-9._/:@-]+$'
+        IMAGE_RE='^[a-z0-9][a-z0-9._/-]*(:[A-Za-z0-9_.-]+)?@sha256:[0-9a-f]{64}$'
         if [[ ! "${INPUT_PYTHON_IMAGE}" =~ ${IMAGE_RE} ]] || [[ ! "${INPUT_NODE_IMAGE}" =~ ${IMAGE_RE} ]]; then
-          echo "::error::Invalid Docker image specification." >&2
+          echo "::error::Invalid Docker image specification (immutable @sha256:<64-hex> digest required)." >&2
           exit 1
         fi
 
@@ -154,7 +154,11 @@ runs:
 
         EFFECTIVE_LANG="${INPUT_LANG}"
         if [ "${EFFECTIVE_LANG}" = "auto" ] && [ -f ".qa-11x.json" ]; then
-          PARSED_CFG_LANG="$(sed -nE 's/.*"lang"[[:space:]]*:[[:space:]]*"(auto|en|es)".*/\1/p' .qa-11x.json | head -n 1 || true)"
+          if command -v jq >/dev/null 2>&1; then
+            PARSED_CFG_LANG="$(jq -r 'if type=="object" and (.lang=="auto" or .lang=="en" or .lang=="es") then .lang else "" end' .qa-11x.json 2>/dev/null || true)"
+          else
+            PARSED_CFG_LANG="$(docker run --rm --restart=no --network none --read-only --tmpfs /tmp:rw,noexec,nosuid,nodev --cap-drop=ALL --security-opt=no-new-privileges:true -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$(pwd)/.qa-11x.json:/cfg.json:ro" "${INPUT_PYTHON_IMAGE}" python3 -c 'import json; d=json.load(open("/cfg.json",encoding="utf-8")); l=d.get("lang") if isinstance(d,dict) else None; print(l if l in {"auto","en","es"} else "")' 2>/dev/null || true)"
+          fi
           [ -n "${PARSED_CFG_LANG}" ] && EFFECTIVE_LANG="${PARSED_CFG_LANG}"
         fi
 
@@ -428,7 +432,15 @@ runs:
           fi
           local verdict_sha=""
           if [ -f ".agents/artifacts/pr_verdict_attestation.json" ] && [ ! -L ".agents/artifacts/pr_verdict_attestation.json" ]; then
-            verdict_sha="$(sed -nE 's/.*"attestation_sha256"[[:space:]]*:[[:space:]]*"([0-9a-fA-F]{12,64})".*/\1/p' .agents/artifacts/pr_verdict_attestation.json | head -n 1 | cut -c1-12 || true)"
+            verdict_sha="$(docker run --rm --restart=no --network none --read-only --tmpfs /tmp:rw,noexec,nosuid,nodev --cap-drop=ALL --security-opt=no-new-privileges:true -u "$(id -u):$(id -g)" -e HOME=/tmp -e QA11X_ATTESTATION_KEY="${QA11X_ATTESTATION_KEY:-}" -v "$(pwd)/.agents/artifacts/pr_verdict_attestation.json:/att.json:ro" "${INPUT_PYTHON_IMAGE}" python3 -c 'import hashlib,hmac,json,os,sys
+d=json.load(open("/att.json",encoding="utf-8"))
+core={k:v for k,v in d.items() if k not in {"attestation_sha256","attestation_hmac_sha256"}}
+canon=json.dumps(core,sort_keys=True,separators=(",",":"),ensure_ascii=False).encode("utf-8")
+expected=hashlib.sha256(canon).hexdigest()
+if not hmac.compare_digest(str(d.get("attestation_sha256","")), expected): sys.exit(1)
+key=os.environ.get("QA11X_ATTESTATION_KEY","")
+if key and not hmac.compare_digest(str(d.get("attestation_hmac_sha256","")), hmac.new(key.encode(),canon,hashlib.sha256).hexdigest()): sys.exit(1)
+print(expected[:12])' 2>/dev/null || true)"
           fi
           {
             echo "### QA-11X PR-Aware Check (${INPUT_TIER})"

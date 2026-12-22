@@ -440,14 +440,22 @@ export function writeQa11xConfig(
   };
 }
 
+function matchesGitignoreEntry(existingLines: ReadonlySet<string>, candidate: string): boolean {
+  if (existingLines.has(candidate)) {
+    return true;
+  }
+  const stripped = candidate.startsWith('/') ? candidate.slice(1) : candidate;
+  return existingLines.has(stripped) || existingLines.has(`/${stripped}`);
+}
+
 function hasCanonicalGitignoreEntry(existingLines: ReadonlySet<string>, entry: string): boolean {
   const equivalents = Object.hasOwn(GITIGNORE_EQUIVALENTS, entry)
     ? GITIGNORE_EQUIVALENTS[entry]
     : undefined;
   if (equivalents) {
-    return equivalents.some((candidate) => existingLines.has(candidate));
+    return equivalents.some((candidate) => matchesGitignoreEntry(existingLines, candidate));
   }
-  return existingLines.has(entry);
+  return matchesGitignoreEntry(existingLines, entry);
 }
 
 export function findMissingCanonicalGitignoreEntries(existingContent: string | null): string[] {

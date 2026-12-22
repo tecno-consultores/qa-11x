@@ -23,7 +23,12 @@ if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
 
 from _budgets import STRUCTURAL_AST_RELATIONS  # noqa: E402
-from _common import CANONICAL_IGNORED_DIRS, reject_duplicate_json_keys  # noqa: E402
+from _common import (  # noqa: E402
+    CANONICAL_IGNORED_DIRS,
+    is_fixture_subtree,
+    reject_duplicate_json_keys,
+    resolve_module_bucket,
+)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 
@@ -237,8 +242,14 @@ def find_graph_files(target_root: Path | None = None) -> list[Path]:
     root = target_root or REPO_ROOT
     seen: dict[Path, Path] = {}
     for dirpath, dirnames, filenames in os.walk(root):
-        dirnames[:] = sorted(d for d in dirnames if d not in _IGNORED_DIRS)
         current_dir = Path(dirpath)
+        rel_dir = current_dir.relative_to(root).as_posix() if current_dir != root else ""
+        dirnames[:] = sorted(
+            d
+            for d in dirnames
+            if d not in _IGNORED_DIRS
+            and not is_fixture_subtree(f"{rel_dir}/{d}" if rel_dir else d)
+        )
         if current_dir.name == "graphify-out" and "graph.json" in filenames:
             _record_unique_graph(seen, current_dir / "graph.json")
     return sorted(seen.values(), key=lambda p: p.as_posix())
@@ -811,15 +822,7 @@ def _check_boundary_rules(
 
 
 def _module_key_from_source(rel_path: str) -> str:
-    cleaned = _norm_rel_path(rel_path)
-    parts = [p for p in cleaned.split("/") if p]
-    if len(parts) <= 1:
-        return "(root)"
-    if parts[0] in _SRC_ROOT_NAMES and len(parts) > 2:
-        return "/".join(parts[: min(3, len(parts) - 1)])
-    if len(parts) > 3 and parts[1] in _SRC_ROOT_NAMES:
-        return "/".join(parts[:3])
-    return "/".join(parts[: min(2, len(parts) - 1)])
+    return resolve_module_bucket(rel_path)
 
 
 def _collect_module_counts(

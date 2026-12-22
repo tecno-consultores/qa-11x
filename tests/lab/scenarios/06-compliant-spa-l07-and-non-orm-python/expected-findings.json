@@ -1,0 +1,15 @@
+{
+  "schema_version": "1.0.0",
+  "scenario_id": "06-compliant-spa-l07-and-non-orm-python",
+  "mode": "compliant",
+  "reference_date": "2026-12-15",
+  "clock_phase": "t_active",
+  "expected_exit": 0,
+  "required_rules": ["L07_SPA_PLAYWRIGHT_COVERED", "L04_NON_ORM_NOT_APPLICABLE", "STRYKER_EXPLICIT_LIST_ZERO_FP"],
+  "forbidden_rules": ["QA-STRYKER-CFG-01"],
+  "runtime_assertions": {
+    "forbid_silent_skip": true,
+    "zero_footprint_sha256": true
+  },
+  "security_invariants": ["decision_a4_spa_l07_playwright", "con26_zero_l04_and_stryker_fp"]
+}

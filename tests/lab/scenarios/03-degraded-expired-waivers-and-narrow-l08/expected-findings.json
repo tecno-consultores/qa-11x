@@ -1,0 +1,15 @@
+{
+  "schema_version": "1.0.0",
+  "scenario_id": "03-degraded-expired-waivers-and-narrow-l08",
+  "mode": "degraded",
+  "reference_date": "2026-07-01",
+  "clock_phase": "t_expired",
+  "expected_exit": 0,
+  "required_rules": ["VIBE-RLS-002", "L08_PARTIAL_UNDER_30PCT"],
+  "forbidden_rules": [],
+  "runtime_assertions": {
+    "forbid_silent_skip": true,
+    "zero_footprint_sha256": true
+  },
+  "security_invariants": ["con22_reference_date_propagated", "con03_l08_scope_below_30pct_partial"]
+}

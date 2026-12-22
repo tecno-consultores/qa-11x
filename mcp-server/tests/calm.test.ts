@@ -266,6 +266,7 @@ const CANONICAL_CALM_FIXTURE: CalmDoc = {
         controlId,
         {
           description: meta.description,
+          nodes: ['mcp-qa-11x-server'],
           requirements: [
             {
               'requirement-url': 'https://calm.finos.org/release/1.2/meta/control-requirement.json',

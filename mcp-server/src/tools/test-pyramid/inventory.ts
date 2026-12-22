@@ -112,7 +112,7 @@ const UNIT_OR_BATS_TEST_PATTERNS: readonly RegExp[] = [
 ];
 
 const NON_PROD_SUBDIR_PATTERNS: readonly RegExp[] = [
-  /(?:^|\/)(?:tests?|__tests__|__mocks__|__fixtures__|e2e|fixtures|testdata|testfixtures)\//i,
+  /(?:^|\/)(?:tests?|__tests__|__mocks__|__fixtures__|e2e|fixtures|testdata|testfixtures|scenarios)\//i,
   /(?:^|\/)(?:androidtests?|(?:integration|functional)[-_]?tests?|src\/it)\//i,
   /(?:^|\/)[^/]+\.(?:unit|integration|functional)?tests?\//i,
 ];
@@ -527,6 +527,29 @@ function hasInlineRustTests(projectPath: string, file: string): boolean {
   return file.endsWith('.rs') && readFileContentSafe(projectPath, file).includes('#[cfg(test)]');
 }
 
+function filterTransitivelyCoveredOrphans(
+  projectPath: string,
+  pendingOrphans: OrphanSourceFile[],
+  directlyCovered: string[]
+): OrphanSourceFile[] {
+  let remaining = pendingOrphans;
+  let frontier = directlyCovered;
+  for (let hop = 0; hop < 2 && remaining.length > 0 && frontier.length > 0; hop += 1) {
+    const facadeCorpus = buildCorpusMap(projectPath, frontier);
+    const nextFrontier: string[] = [];
+    remaining = remaining.filter((item) => {
+      const baseName = path.basename(item.source_file).replace(/\.[^.]+$/, '');
+      if (isReferencedInCorpus(item.source_file, baseName, facadeCorpus)) {
+        nextFrontier.push(item.source_file);
+        return false;
+      }
+      return true;
+    });
+    frontier = nextFrontier;
+  }
+  return remaining;
+}
+
 export function findOrphanSourceFiles(
   projectPath: string,
   files: string[],
@@ -550,11 +573,7 @@ export function findOrphanSourceFiles(
   if (pendingOrphans.length === 0 || directlyCovered.length === 0) {
     return pendingOrphans;
   }
-  const facadeCorpus = buildCorpusMap(projectPath, directlyCovered);
-  return pendingOrphans.filter((item) => {
-    const baseName = path.basename(item.source_file).replace(/\.[^.]+$/, '');
-    return !isReferencedInCorpus(item.source_file, baseName, facadeCorpus);
-  });
+  return filterTransitivelyCoveredOrphans(projectPath, pendingOrphans, directlyCovered);
 }
 
 // ============================================================================

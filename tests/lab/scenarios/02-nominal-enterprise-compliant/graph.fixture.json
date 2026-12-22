@@ -1,0 +1,15 @@
+{
+  "directed": true,
+  "multigraph": false,
+  "graph": {},
+  "nodes": [
+    {
+      "id": "src/service.ts::computeScore",
+      "label": "computeScore",
+      "source_file": "src/service.ts",
+      "file_type": "code",
+      "community": 0
+    }
+  ],
+  "links": []
+}

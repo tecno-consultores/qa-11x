@@ -8,6 +8,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+### Security & Hardening (2026-12-22 Audit Remediation)
+- **Credentials & Permissions (`CON-01`, `CON-08`, `CON-20`):** Added `ENV_PERM_GUARD` in `Makefile`, `checkLiveEnvFilePermissions` (`SEC-10` HIGH) in `security-auditor.ts`, expanded `SENSITIVE_HOME_SUBDIRS` in `workspacePathValidator.ts`, tightened Docker scanner limits (`--read-only --tmpfs /tmp`), fail-closed `TRIVY_OFFLINE_DB_MISSING`, Python HMAC/digest verification in `.github/actions/qa-11x-pr-check/action.yml`, and restored `100755` bits across operational scripts.
+- **MCP Auditors, AST & CALM (`CON-03`, `CON-06`, `CON-07`, `CON-09`, `CON-22`, `CON-25`, `CON-26`, `CON-27`):** Excluded `scenarios/` & `tests/lab/` fixtures from AST/security/ORM discovery, added `ENTERPRISE_HOLLOW_GATE`, CALM auto-discovery + duplicate-key/dangling-control checks, extracted `jsonDuplicateKey.ts` & `vibeRescueTypes.ts` (`0` cycles, `0` layer violations), added `QA11X_REFERENCE_DATE` clock propagation, `<30%` L08 mutation scope guard, Decision A4 Playwright SPA L07 equivalence, and fixed L04/Stryker false positives.
+- **Laboratory (`QA-LAB-11X-STD`):** Added standardized 6-scenario offline laboratory (`tests/lab/scenarios/01..06`, `tests/lab/run-lab.mjs --json`, `make qa-lab`, Zero-Footprint SHA-256).
+
 ## [3.24.0] - 2026-12-19
 
 ### Added & Fixed
