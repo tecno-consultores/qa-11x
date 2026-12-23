@@ -71,8 +71,8 @@ if (mode === '--emit-specs') {
     'BLOCKED',
     `Expected Trivy BLOCKED without offline trivy.db, got ${trivyBlocked.status}`
   );
-  fs.mkdirSync(path.join(scanWs, '.agents', '.cache', 'trivy', 'db'), { recursive: true });
-  fs.writeFileSync(path.join(scanWs, '.agents', '.cache', 'trivy', 'db', 'trivy.db'), 'sqlite');
+  fs.mkdirSync(path.join(scanWs, '.trivycache', 'db'), { recursive: true });
+  fs.writeFileSync(path.join(scanWs, '.trivycache', 'db', 'trivy.db'), 'sqlite');
   const trivyPlan = await runExternalSarifScannerInDocker(scanWs, {
     scanner: 'trivy',
     timeoutSeconds: 90,

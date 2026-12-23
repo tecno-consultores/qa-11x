@@ -521,6 +521,27 @@ class TestOla1bCleanupAndHardening(unittest.TestCase):
         mk_txt = (REPO_ROOT / "Makefile").read_text(encoding="utf-8")
         self.assertIn(f"BASH_IMG ?= {PINNED_BASH_QA_IMAGE}", mk_txt)
 
+    def test_real_scanners_trivy_cache_and_ci_order(self) -> None:
+        e2e_mjs = (
+            REPO_ROOT / "tests" / "e2e" / "verify_real_docker_scanners_and_graphify.mjs"
+        ).read_text(encoding="utf-8")
+        self.assertIn("'.trivycache', 'db', 'trivy.db'", e2e_mjs)
+        self.assertNotIn("'.agents', '.cache', 'trivy', 'db'", e2e_mjs)
+
+        e2e_sh = (
+            REPO_ROOT / "tests" / "e2e" / "test_real_docker_scanners_and_graphify.sh"
+        ).read_text(encoding="utf-8")
+        self.assertIn("TRIVY_CACHE_HOST_DIR", e2e_sh)
+        self.assertEqual(_find_unhardened_docker_runs(e2e_sh), [])
+
+        ci_yml = (REPO_ROOT / ".github" / "workflows" / "qa-11x-ci.yml").read_text(
+            encoding="utf-8"
+        )
+        self.assertLess(
+            ci_yml.index("make audit && make sbom"),
+            ci_yml.index("make test-real-scanners"),
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

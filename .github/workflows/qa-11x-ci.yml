@@ -50,11 +50,11 @@ jobs:
         if: github.event_name == 'push'
         run: make test-frontend-blueprints && make test-backend-blueprints && make test-mobile-blueprints
 
-      - name: Execute real Compose boot, Playwright+Axe & Scanners
-        run: make test-compose-real && make test-impact-explorer-e2e && make test-real-scanners
-
       - name: Execute Trivy IaC/FS audit & CycloneDX SBOM generation
         run: make audit && make sbom
+
+      - name: Execute real Compose boot, Playwright+Axe & Scanners
+        run: make test-compose-real && make test-impact-explorer-e2e && make test-real-scanners
 
       - name: Cache Graphify AST graph
         id: cache-graph

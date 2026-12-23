@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+### Fixed
+- **Real Docker Scanners E2E & CI Step Ordering (`tests/e2e/{verify_real_docker_scanners_and_graphify.mjs,test_real_docker_scanners_and_graphify.sh}`, `.github/workflows/qa-11x-ci.yml`, `tests/test_ola1b_cleanup_and_scripts.unit.py`):** Aligned the Trivy offline DB fixture path in `verify_real_docker_scanners_and_graphify.mjs` with `externalScannerRunner.ts`'s default `.trivycache/db/trivy.db`, mapped the real Trivy container run in `test_real_docker_scanners_and_graphify.sh` to the shared `qa-11x-trivy` cache directory (hydrating `trivy.db` automatically only when absent), ordered `make audit && make sbom` ahead of `make test-real-scanners` in `qa-11x-ci.yml`, and added regression coverage.
+
 ## [3.24.2] - 2026-12-23
 
 ### Fixed
