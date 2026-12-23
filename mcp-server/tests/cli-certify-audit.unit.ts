@@ -56,6 +56,7 @@ function buildValidCalmDoc(): Record<string, unknown> {
         id,
         {
           description: `Control ${id}`,
+          nodes: ['mcp-qa-11x-server'],
           requirements: [
             {
               'requirement-url': 'https://calm.finos.org/release/1.2/meta/control-requirement.json',

@@ -8,6 +8,12 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 
 ## [Unreleased]
 
+## [3.24.2] - 2026-12-23
+
+### Corregido
+- **Acción Compuesta CI y Gobernanza (`.github/actions/qa-11x-pr-check/action.yml`, `.agents/scripts/{_common,inspect_blast_radius,verify_topological_health}.py`, `tests/{test_ola1b_cleanup_and_scripts,test_ola2a_ast_and_bucketing}.unit.py`):** Corregida la indentación del bloque YAML `run: |` para el snippet Python de verificación de atestación en `action.yml`, sincronizado `H09_AUDIT_MATRIX_IMAGES` en `test_ola1b_cleanup_and_scripts.unit.py` con los digests `1.2.1` de `qa-11x-hub-{api,web}`, y resueltos 11 hallazgos Ruff `E501` en helpers y pruebas AST de Ola 2A (`manifest.json` resincronizado).
+- **Auditores MCP y Paridad de Certificación (`mcp-server/src/tools/{certify-gate,certify/manifestAndCalm,test-pyramid/staticAndUnitLayers}.ts`, `mcp-server/tests/*`):** Refinada la detección ORM L04 (`isPlainDtoOnlyModelFile`) para excluir modelos DTO/dataclass puros (`CON-26`) sin suprimir modelos reales SQLAlchemy (`__tablename__`), Laravel/PHP o Alembic; restaurado el bloqueo obligatorio de CALM en `enterprise` cuando existe código runtime o grafo AST aunque se declare `"architecture/calm.json": "declined"`; ajustado `ENTERPRISE_HOLLOW_GATE` para evitar falsos positivos en repositorios `enterprise`/`DOCS_ONLY` válidos manteniendo el bloqueo en workspaces vacíos; actualizados fixtures sintéticos CALM/`.env` para `CON-09`/`CON-01`; y ampliadas pruebas de cobertura de ramas L08 (`1099/1099` pruebas Vitest, cobertura global de ramas `>= 95%`).
+
 ## [3.24.1] - 2026-12-22
 
 ### Seguridad y Endurecimiento (Remediación Auditoría 2026-12-22)

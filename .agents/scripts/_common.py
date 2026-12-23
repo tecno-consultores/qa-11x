@@ -230,7 +230,7 @@ _MODULE_SRC_ROOTS: frozenset[str] = frozenset(
 
 
 def is_fixture_subtree(rel_posix: str) -> bool:
-    """Return True for scenario/lab/fixture subtrees excluded from AST graph discovery (CON-07)."""
+    """Return True for scenario/lab/fixture subtrees excluded from AST (CON-07)."""
     norm = rel_posix.strip().replace("\\", "/").strip("/")
     if not norm:
         return False
@@ -241,7 +241,7 @@ def is_fixture_subtree(rel_posix: str) -> bool:
 
 
 def resolve_module_bucket(rel_path: str) -> str:
-    """Resolve granular package bucket for <svc>/src/<pkg>/<subpkg> and src/<pkg>/<subpkg> (CON-14)."""
+    """Resolve granular package bucket for <svc>/src/<pkg>/<subpkg> (CON-14)."""
     cleaned = rel_path.strip().replace("\\", "/")
     while cleaned.startswith("./"):
         cleaned = cleaned[2:]

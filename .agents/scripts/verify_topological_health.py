@@ -243,7 +243,9 @@ def find_graph_files(target_root: Path | None = None) -> list[Path]:
     seen: dict[Path, Path] = {}
     for dirpath, dirnames, filenames in os.walk(root):
         current_dir = Path(dirpath)
-        rel_dir = current_dir.relative_to(root).as_posix() if current_dir != root else ""
+        rel_dir = (
+            current_dir.relative_to(root).as_posix() if current_dir != root else ""
+        )
         dirnames[:] = sorted(
             d
             for d in dirnames

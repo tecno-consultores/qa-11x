@@ -792,6 +792,7 @@ const REAL_ORM_SIGNAL_KEYWORDS: readonly string[] = [
   'alembic',
   'declarative_base',
   'DeclarativeBase',
+  '__tablename__',
   'Mapped[',
   'mapped_column',
   'Column(',
@@ -809,7 +810,29 @@ const REAL_ORM_SIGNAL_KEYWORDS: readonly string[] = [
   'diesel::',
   'sea_orm',
   'Eloquent',
+  'Illuminate\\Database',
+  'Doctrine\\ORM',
+  '#[ORM\\Entity]',
 ];
+
+const PLAIN_DTO_SIGNAL_KEYWORDS: readonly string[] = [
+  '@dataclass',
+  'from dataclasses',
+  'TypedDict',
+  'NamedTuple',
+  'from pydantic',
+  'BaseModel',
+];
+
+function isPlainDtoOnlyModelFile(content: string): boolean {
+  if (content.length === 0) {
+    return false;
+  }
+  if (REAL_ORM_SIGNAL_KEYWORDS.some((kw) => content.includes(kw))) {
+    return false;
+  }
+  return PLAIN_DTO_SIGNAL_KEYWORDS.some((kw) => content.includes(kw));
+}
 
 function hasRealOrmModelFiles(projectPath: string, files: readonly string[]): boolean {
   const candidates = files.filter(
@@ -826,10 +849,7 @@ function hasRealOrmModelFiles(projectPath: string, files: readonly string[]): bo
   if (candidates.some((f) => f.endsWith('schema.prisma') || f.endsWith('schema.rs'))) {
     return true;
   }
-  return candidates.some((f) => {
-    const content = readFileContentSafe(projectPath, f);
-    return content.length === 0 || REAL_ORM_SIGNAL_KEYWORDS.some((kw) => content.includes(kw));
-  });
+  return candidates.some((f) => !isPlainDtoOnlyModelFile(readFileContentSafe(projectPath, f)));
 }
 
 export function evaluateLayer04OrmParity(

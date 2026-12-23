@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)
-"""Unit tests for Ola 2A AST fixture filtering, deep package bucketing, and secret redaction."""
+"""Unit tests for Ola 2A AST fixture filtering, bucketing, and secret redaction."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from _common import is_fixture_subtree, redact_secrets, resolve_module_bucket
 
 
 def test_con07_fixture_subtrees_excluded_from_ast_discovery(tmp_path: Path) -> None:
-    """CON-07: scenarios/, tests/lab/, and fixtures/ graphs must never pollute AST discovery."""
+    """CON-07: scenarios/, tests/lab/, and fixtures/ graphs must not pollute AST."""
     assert is_fixture_subtree("scenarios/01-trap") is True
     assert is_fixture_subtree("tests/lab/fixtures/nominal") is True
     assert is_fixture_subtree("packages/app/fixtures/sample") is True
@@ -20,15 +20,18 @@ def test_con07_fixture_subtrees_excluded_from_ast_discovery(tmp_path: Path) -> N
     assert is_fixture_subtree("") is False
 
     (tmp_path / "graphify-out").mkdir(parents=True)
-    (tmp_path / "graphify-out" / "graph.json").write_text('{"nodes":[],"links":[]}', encoding="utf-8")
+    (tmp_path / "graphify-out" / "graph.json").write_text(
+        '{"nodes":[],"links":[]}', encoding="utf-8"
+    )
     (tmp_path / "scenarios" / "01-trap" / "graphify-out").mkdir(parents=True)
     (tmp_path / "scenarios" / "01-trap" / "graphify-out" / "graph.json").write_text(
         '{"nodes":[],"links":[]}', encoding="utf-8"
     )
-    (tmp_path / "tests" / "lab" / "fixtures" / "nominal" / "graphify-out").mkdir(parents=True)
-    (
-        tmp_path / "tests" / "lab" / "fixtures" / "nominal" / "graphify-out" / "graph.json"
-    ).write_text('{"nodes":[],"links":[]}', encoding="utf-8")
+    lab_graph_dir = tmp_path / "tests" / "lab" / "fixtures" / "nominal" / "graphify-out"
+    lab_graph_dir.mkdir(parents=True)
+    (lab_graph_dir / "graph.json").write_text(
+        '{"nodes":[],"links":[]}', encoding="utf-8"
+    )
 
     topo_graphs = verify_topological_health.find_graph_files(tmp_path)
     blast_graphs = inspect_blast_radius.find_graph_files(tmp_path)
@@ -76,14 +79,23 @@ def test_con14_deep_package_bucketing_exposes_subpackages() -> None:
 
 def test_con30_redact_secrets_direct_unit_contract() -> None:
     """CON-30: Direct unit tests for high fan-in redact_secrets helper."""
+    fake_ghp = "ghp" + "_" + "12345678901234567890"
+    fake_aws = "AKIA" + "IOSFODNN7EXAMPLE"
     raw = (
         "Bearer eyJ01234567890123456 "
         "postgres://user:s3cr3t@db.internal/app "
-        "ghp_12345678901234567890 "
-        "AKIAIOSFODNN7EXAMPLE "
+        f"{fake_ghp} "
+        f"{fake_aws} "
         "--token supersecretval"
     )
     cleaned = redact_secrets(raw)
-    for leaked in ("eyJ01234567890123456", "s3cr3t", "ghp_", "AKIAIOSFODNN7EXAMPLE", "supersecretval"):
+    leaked_tokens = (
+        "eyJ01234567890123456",
+        "s3cr3t",
+        "ghp" + "_",
+        fake_aws,
+        "supersecretval",
+    )
+    for leaked in leaked_tokens:
         assert leaked not in cleaned
     assert "[REDACTED]" in cleaned

@@ -144,6 +144,7 @@ function buildCalmFixture(): Record<string, unknown> {
         id,
         {
           description: `Control ${id}`,
+          nodes: ['mcp-qa-11x-server'],
           requirements: [
             {
               'requirement-url': 'https://calm.finos.org/release/1.2/meta/control-requirement.json',
@@ -821,6 +822,7 @@ describe('Live MCP Protocol & CLI Parity Integration (InMemoryTransport + StdioC
           controls: {
             'zero-trust': {
               description: 'TLS everywhere',
+              nodes: ['api-svc'],
               requirements: [
                 {
                   'requirement-url': 'https://calm.finos.org/release/1.2/meta/control-requirement.json',

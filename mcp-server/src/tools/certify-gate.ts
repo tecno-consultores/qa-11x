@@ -71,14 +71,21 @@ function appendOptionalRedGreenStatus(
  * Ejecuta todas las validaciones del estándar 11X sobre el proyecto destino
  * para certificar si cumple con la compuerta de cierre.
  */
+const ENTERPRISE_VERIFIED_EVIDENCE_KEYS: readonly string[] = [
+  'unit_evidence_verified',
+  'lint_evidence_verified',
+  'ast_topology_clean',
+  'documentation_synced',
+];
+
 function collectEnterpriseHollowBlockers(
   effectiveTier: string,
   checkStatuses: Readonly<Record<string, GateCheckStatus>>,
   skippedChecks: readonly string[]
 ): string[] {
-  const hasVerifiedEvidence =
-    checkStatuses.unit_evidence_verified === GATE_STATUS_PASSED ||
-    checkStatuses.lint_evidence_verified === GATE_STATUS_PASSED;
+  const hasVerifiedEvidence = ENTERPRISE_VERIFIED_EVIDENCE_KEYS.some(
+    (key) => checkStatuses[key] === GATE_STATUS_PASSED
+  );
   if (effectiveTier === 'enterprise' && skippedChecks.length > 5 && !hasVerifiedEvidence) {
     return [
       `ENTERPRISE_HOLLOW_GATE: ${skippedChecks.length} checks SKIPPED sin evidencia de pruebas/contratos verificados.`,

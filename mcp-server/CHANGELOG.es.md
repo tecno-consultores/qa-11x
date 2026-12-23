@@ -8,6 +8,11 @@ Todos los cambios notables en el paquete npm y servidor MCP `@sinfallas/mcp-qa-1
 
 ## [Unreleased]
 
+## [3.24.2] - 2026-12-23
+
+### Corregido
+- **Precisión de Paridad ORM L04, CALM Enterprise y Compuerta Hueca (`src/tools/test-pyramid/staticAndUnitLayers.ts`, `src/tools/certify/manifestAndCalm.ts`, `src/tools/certify-gate.ts`):** Sustituido el filtro exclusivo por palabras clave en L04 por `isPlainDtoOnlyModelFile` (más señales `__tablename__`, Laravel `Illuminate\Database` y Doctrine ORM) para que DTOs puros (`@dataclass`/`TypedDict`/`BaseModel`) sigan siendo `NOT_APPLICABLE` (`CON-26`) sin omitir modelos ORM reales ni migraciones; restaurado el bloqueo obligatorio de CALM en workspaces `enterprise` con código runtime o grafo AST incluso con `"architecture/calm.json": "declined"`; refinado `ENTERPRISE_HOLLOW_GATE` para reconocer contratos AST/documentación/evidencia verificados sin falsos positivos; y cerrada la cobertura de ramas del alcance de mutación L08 (`1099/1099` pruebas Vitest, cobertura global de ramas `>= 95%`; `20/20` tools MCP canónicas y `mcp_tools_catalog_sha256` intactos).
+
 ## [3.24.1] - 2026-12-22
 
 ### Corregido y Endurecido

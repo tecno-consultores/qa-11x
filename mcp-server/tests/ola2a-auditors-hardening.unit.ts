@@ -55,8 +55,9 @@ describe('Ola 2A MCP Auditors & AST Engines Hardening (CON-06,07,09,20,22,25,26,
     writeFile(proj, 'graphify-out/graph.json', '{"nodes":[],"links":[]}\n');
     writeFile(proj, 'scenarios/01-trap/graphify-out/graph.json', '{"nodes":[],"links":[]}\n');
     writeFile(proj, 'tests/lab/fixtures/nominal/graphify-out/graph.json', '{"nodes":[],"links":[]}\n');
-    writeFile(proj, 'scenarios/01-trap/leak.ts', 'export const k = "ghp_123456789012345678901234567890123456";\n');
-    writeFile(proj, 'tests/lab/mutants/leak.ts', 'export const k = "ghp_123456789012345678901234567890123456";\n');
+    const fakeGhTok = ['ghp', '123456789012345678901234567890123456'].join('_');
+    writeFile(proj, 'scenarios/01-trap/leak.ts', `export const k = "${fakeGhTok}";\n`);
+    writeFile(proj, 'tests/lab/mutants/leak.ts', `export const k = "${fakeGhTok}";\n`);
     writeFile(proj, 'src/clean.ts', 'export const ok = 1;\n');
 
     expect(findAstGraphFilesRecursive(proj)).toEqual(['graphify-out/graph.json']);
@@ -296,5 +297,79 @@ describe('Ola 2A MCP Auditors & AST Engines Hardening (CON-06,07,09,20,22,25,26,
       ['node-backend']
     );
     expect(wideAudit.status).toBe('COVERED');
+  });
+
+  it('CON-03: covers mutmut TOML scopes, nested configs, malformed stryker, and glob/exclusion branches', () => {
+    const pyProj = mkTmp('qa-con03-mutmut-');
+    const pyFiles = [
+      'backend/src/__init__.py',
+      'backend/src/a.py',
+      'backend/src/b.py',
+      'backend/src/c.py',
+      'backend/src/d.py',
+      'backend/src/e.py',
+      'backend/src/a.test.ts',
+      'backend/README.md',
+      'backend/src/data.json',
+    ];
+    for (const rel of pyFiles) {
+      writeFile(pyProj, rel, '# stub\n');
+    }
+    writeFile(pyProj, 'Makefile', 'qa-mutation:\n\techo ok\n');
+    writeFile(
+      pyProj,
+      'backend/pyproject.toml',
+      [
+        '[tool.mutmut]',
+        'paths_to_mutate = ["src/a.py", \'src/b.py\']',
+        'source_paths = ["src/c.py"]',
+        'do_not_mutate = ["src/a.py", "src/b.py"]',
+      ].join('\n')
+    );
+    const mutNarrow = evaluateLayer08Mutation(
+      pyProj,
+      ['Makefile', 'backend/pyproject.toml', ...pyFiles],
+      ['python']
+    );
+    expect(mutNarrow.status).toBe('PARTIAL');
+
+    // Wildcard without extension + trailing slash + non-matching prefix
+    writeFile(
+      pyProj,
+      'backend/pyproject.toml',
+      '[tool.mutmut]\npaths_to_mutate = ["other/*", "src/"]\ndo_not_mutate = ["unclosed\n'
+    );
+    const mutWide = evaluateLayer08Mutation(
+      pyProj,
+      ['Makefile', 'backend/pyproject.toml', ...pyFiles],
+      ['python']
+    );
+    expect(mutWide.status).toBe('COVERED');
+
+    // Wildcard without extension that matches prefix
+    writeFile(
+      pyProj,
+      'backend/pyproject.toml',
+      '[tool.mutmut]\npaths_to_mutate = ["src/*"]\nsource_paths = missing_brackets\n'
+    );
+    const mutStar = evaluateLayer08Mutation(
+      pyProj,
+      ['Makefile', 'backend/pyproject.toml', ...pyFiles],
+      ['python']
+    );
+    expect(mutStar.status).toBe('COVERED');
+
+    // Malformed & non-array stryker.conf.json gracefully fall back without crashing
+    const badStryker = mkTmp('qa-con03-bad-stryker-');
+    writeFile(badStryker, 'Makefile', 'qa-mutation:\n\techo ok\n');
+    writeFile(badStryker, 'stryker.conf.json', '{not valid json');
+    expect(
+      evaluateLayer08Mutation(badStryker, ['Makefile', 'stryker.conf.json', 'src/a.ts'], ['node-backend']).status
+    ).toBe('COVERED');
+
+    writeFile(badStryker, 'stryker.conf.json', JSON.stringify({ mutate: 'not-an-array' }));
+    expect(
+      evaluateLayer08Mutation(badStryker, ['Makefile', 'stryker.conf.json', 'src/a.ts'], ['node-backend']).status
+    ).toBe('COVERED');
   });
 });

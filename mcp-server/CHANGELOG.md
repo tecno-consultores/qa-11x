@@ -8,6 +8,11 @@ All notable changes to the `@sinfallas/mcp-qa-11x` npm package and MCP server ar
 
 ## [Unreleased]
 
+## [3.24.2] - 2026-12-23
+
+### Fixed
+- **L04 ORM Parity, Enterprise CALM & Hollow Gate Accuracy (`src/tools/test-pyramid/staticAndUnitLayers.ts`, `src/tools/certify/manifestAndCalm.ts`, `src/tools/certify-gate.ts`):** Replaced keyword-only L04 gating with `isPlainDtoOnlyModelFile` (plus `__tablename__`, Laravel `Illuminate\Database`, and Doctrine ORM signals) so pure `@dataclass`/`TypedDict`/`BaseModel` DTO files remain `NOT_APPLICABLE` (`CON-26`) while real ORM models and migrations stay evaluated; restored mandatory CALM enforcement for enterprise workspaces with runtime code or AST graphs even if `"architecture/calm.json": "declined"`; refined `ENTERPRISE_HOLLOW_GATE` to recognize verified AST/documentation/evidence contracts without false positives; and closed L08 mutation-scope branch coverage (`1099/1099` Vitest tests, `>= 95%` global branch coverage; `20/20` canonical MCP tools and `mcp_tools_catalog_sha256` untouched).
+
 ## [3.24.1] - 2026-12-22
 
 ### Fixed & Hardened

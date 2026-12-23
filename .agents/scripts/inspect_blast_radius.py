@@ -140,12 +140,14 @@ def _record_unique_graph(seen: dict[Path, Path], candidate: Path) -> None:
 
 
 def find_graph_files(workspace: Path | None = None) -> list[Path]:
-    """Busca graphify-out/graph.json podando directorios ignorados y fixtures de laboratorio."""
+    """Busca graphify-out/graph.json podando dirs ignorados y fixtures."""
     root = workspace.resolve() if workspace is not None else REPO_ROOT
     seen: dict[Path, Path] = {}
     for dirpath, dirnames, filenames in os.walk(root):
         current_dir = Path(dirpath)
-        rel_dir = current_dir.relative_to(root).as_posix() if current_dir != root else ""
+        rel_dir = (
+            current_dir.relative_to(root).as_posix() if current_dir != root else ""
+        )
         dirnames[:] = sorted(
             d
             for d in dirnames

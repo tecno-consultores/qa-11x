@@ -587,6 +587,7 @@ describe('QA-11X v3.9.0 — Compliance Audit, AST Auto-Build, OpenCode, Email Te
     fs.writeFileSync(path.join(envDir, 'sub', '.gitignore'), '*.env\n', 'utf-8');
     const fakeNpmTok = ['npm', '1234567890abcdefghij1234'].join('_'); // # qa-secret-fixture-ok
     fs.writeFileSync(path.join(envDir, '.env'), `NPM_TOKEN=${fakeNpmTok}\n`, 'utf-8'); // # qa-secret-fixture-ok
+    fs.chmodSync(path.join(envDir, '.env'), 0o600);
     fs.writeFileSync(path.join(envDir, '.env.local'), `API_SECRET=${fakeNpmTok}\n`, 'utf-8'); // # qa-secret-fixture-ok
     fs.writeFileSync(path.join(envDir, 'sub', '.env.prod'), `API_TOKEN=${fakeNpmTok}\n`, 'utf-8'); // # qa-secret-fixture-ok
     fs.writeFileSync(
@@ -741,6 +742,7 @@ describe('QA-11X v3.9.0 — Compliance Audit, AST Auto-Build, OpenCode, Email Te
     fs.writeFileSync(path.join(errGitDir, '.git'), 'gitdir: /nonexistent/corrupt-gitdir\n', 'utf-8');
     fs.writeFileSync(path.join(errGitDir, 'clean.ts'), 'export const ok = 1;\n', 'utf-8');
     fs.writeFileSync(path.join(errGitDir, '.env'), 'CLEAN_VAR=1\n', 'utf-8');
+    fs.chmodSync(path.join(errGitDir, '.env'), 0o600);
     const corruptGitRes = await auditSecurityStigOwasp(errGitDir);
     expect(corruptGitRes.passed).toBe(true);
 

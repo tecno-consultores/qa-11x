@@ -509,6 +509,7 @@ describe('Zero-Infra PromptGuard & MCP Interceptor (T2.4)', () => {
               id,
               {
                 description: `Control ${id}`,
+                nodes: ['mcp-qa-11x-server'],
                 requirements: [
                   {
                     'requirement-url': 'https://calm.finos.org/release/1.2/meta/control-requirement.json',

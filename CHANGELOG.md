@@ -8,6 +8,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+## [3.24.2] - 2026-12-23
+
+### Fixed
+- **CI Composite Action & Governance Checks (`.github/actions/qa-11x-pr-check/action.yml`, `.agents/scripts/{_common,inspect_blast_radius,verify_topological_health}.py`, `tests/{test_ola1b_cleanup_and_scripts,test_ola2a_ast_and_bucketing}.unit.py`):** Fixed YAML block-scalar indentation for the inline Python attestation verification snippet in `action.yml`, synced `H09_AUDIT_MATRIX_IMAGES` in `test_ola1b_cleanup_and_scripts.unit.py` to `qa-11x-hub-{api,web}:1.2.1` digests, and resolved 11 Ruff `E501` line-length findings across Ola 2A AST helpers and tests (`manifest.json` resynced).
+- **MCP Auditors & Certification Parity (`mcp-server/src/tools/{certify-gate,certify/manifestAndCalm,test-pyramid/staticAndUnitLayers}.ts`, `mcp-server/tests/*`):** Refined L04 ORM detection (`isPlainDtoOnlyModelFile`) to exclude plain DTO/dataclass models (`CON-26`) without suppressing SQLAlchemy `__tablename__`, Laravel/PHP, or Alembic models; restored mandatory enterprise CALM enforcement when runtime code or AST graphs exist despite `"architecture/calm.json": "declined"`; aligned `ENTERPRISE_HOLLOW_GATE` to avoid false positives on valid enterprise/docs-only repositories while still blocking hollow workspaces; updated synthetic CALM/`.env` test fixtures for `CON-09`/`CON-01`; and expanded L08 mutation-scope branch tests (`1099/1099` Vitest tests, `>= 95%` global branch coverage).
+
 ## [3.24.1] - 2026-12-22
 
 ### Security & Hardening (2026-12-22 Audit Remediation)
