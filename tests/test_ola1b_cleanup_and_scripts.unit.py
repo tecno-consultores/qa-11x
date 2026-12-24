@@ -29,12 +29,12 @@ H09_AUDIT_MATRIX_IMAGES = (
         "fbaad34a579ccaad932b2cbe191a2b5ab17050a9452ba09ee83cd226f8cd2770"
     ),
     (
-        "sinfallas/qa-11x-hub-api:1.2.1@sha256:"
-        "0954bfa0d13811d147894cea66f5d46b2ba77faefcbbb42a211ab674cab43f3b"
+        "sinfallas/qa-11x-hub-api:1.2.2@sha256:"
+        "9d521aa1f6069744e14d8a0acee731ec9367ab17103da143e3471b881be0dab0"
     ),
     (
-        "sinfallas/qa-11x-hub-web:1.2.1@sha256:"
-        "1c72f745f7327faac5fda074c3c556ad448e4948a7a908a57838371c5563e194"
+        "sinfallas/qa-11x-hub-web:1.2.2@sha256:"
+        "6cd349fa9161d327cbb1b6d7b8f69047489839e9f4be5d08dcee254f43616fd8"
     ),
 )
 SHA256_IMAGE_RE = re.compile(

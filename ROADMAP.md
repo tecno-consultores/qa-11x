@@ -10,13 +10,13 @@
 > **LIVING ROADMAP POLICY (Pattern A):**
 > 1. This file tracks **only active (`🚧 In Progress`) and planned (`⏳ Pending`) milestones** so AI agents and maintainers always see current priorities without historical token bloat.
 > 2. Once a milestone reaches `100%`, summarize user-facing deliverables under `## [Unreleased]` in [CHANGELOG.md](CHANGELOG.md) (and its Spanish mirror `CHANGELOG.es.md`) and graduate it out of `ROADMAP.{md,es.md}` via `.agents/scripts/verify_roadmap_consistency.py --graduate <N> --apply`.
-> 3. **Delivered History (`Milestones 1–49`, `v1.0.0–v3.22.0` + `Unreleased`):** Permanently preserved in [CHANGELOG.md](CHANGELOG.md), [docs/specs/README.md](docs/specs/README.md), and `git log -p ROADMAP.md`.
+> 3. **Delivered History (`Milestones 1–49` & `v3.24` Hardening, `v1.0.0–v3.24.2`):** Permanently preserved in [CHANGELOG.md](CHANGELOG.md), [docs/specs/README.md](docs/specs/README.md), and `git log -p ROADMAP.md`.
 
 ---
 
 ## 📊 Active & Planned Milestones
 
-> _No active or planned milestones are currently queued (`Milestones 1–49` delivered; see [CHANGELOG.md](CHANGELOG.md) and [`tecno-consultores/qa-11x-ecosystem`](https://github.com/tecno-consultores/qa-11x-ecosystem) for ecosystem wave status)._
+> _No active or planned milestones are currently queued (`Milestones 1–49` and `v3.24.0–v3.24.2` hardening delivered; see [CHANGELOG.md](CHANGELOG.md) and [`tecno-consultores/qa-11x-ecosystem`](https://github.com/tecno-consultores/qa-11x-ecosystem) for ecosystem wave status)._
 
 ---
 
@@ -24,7 +24,7 @@
 
 - **Primary Upstream Ground-Truth Testbed (`../qa-11x-lab`):** All core changes are validated strictly inside non-root ephemeral Docker (`--rm --restart=no --network none --cap-drop=ALL`, `QA_MAX_CONCURRENT_CONTAINERS=1`, zero `/var/run/docker.sock`) via `../qa-11x-lab/harness/run-lab.sh all` (`22` scenarios, `20/20` MCP tools, `13/13` resources, `14/14` CLI subcommands, `reverse-specs` negative-mutant self-test).
 - **Core Internal Contract & Schema Verification:** Offline schema validation tests in `tests/` and `mcp-server/tests/` exercise trimodal fixtures (**Virgin**: missing optional artifacts / consumer repo without `manifest.json`; **Nominal**: valid `.qa-11x.json` v3, `pr_verdict_attestation.json` v1 with `manifest_sha256: null`, `diagnose-session` v1.0.0 `case.json`, SARIF 2.1.0 with `partialFingerprints`; **Degraded**: duplicate JSON keys, missing required fields, malformed `schema_version`, `100644` script mode violating `QA-GIT-MODE-01`).
-- **Cross-Repo E2E Gate (Wave 3):** Dedicated immutable scenario `qa-11x-lab/scenarios/23-ecosystem-e2e-golden` (`:ro`) feeds `E2E-01` (`golden-chain-offline`, `< 90s`, 8 sequential host-orchestrated steps) and `E2E-02` (`adversarial-chain-fail-closed`), permanently guarding regressions `R1–R6` with Zero-Footprint verification across all `9` repositories.
+- **Cross-Repo E2E Gate (Wave 3+):** Dedicated immutable scenario `qa-11x-lab/scenarios/23-ecosystem-e2e-golden` (`:ro`) feeds `E2E-01` (`golden-chain-offline`, `< 90s`, 9 sequential host-orchestrated steps incl. Stage 9 `ops-11x`) and `E2E-02` (`adversarial-chain-fail-closed`), permanently guarding regressions `R1–R6` with Zero-Footprint verification across all `9` repositories.
 - **Execution Command (Rule Zero):** `make test-mcp test-py test-bats lint-docs certify` followed by `../qa-11x-lab/harness/run-lab.sh all` (and `ecosystem` in Wave 3) serialized 1 container at a time (`run_ephemeral_qa` / `Makefile`).
 
 ---
@@ -33,7 +33,7 @@
 
 - **Canonical Surface Invariants (Non-Negotiable):** Preserve exactly `20` canonical MCP tools (`CANONICAL_MCP_TOOLS`, `tools-catalog.json`, `manifest.json#mcp_tools_catalog_sha256`), `13` resources, `13` modular skills, and all `_budgets.py` cognitive caps (`SKILL_MAX_BYTES < 20480`, `ARCHITECT <= 12288`, `TACTICAL <= 2560`, `REPO_AGENTS_MD <= 8192`, `CONNECTOR <= 1536`, `RULES_TOTAL <= 36864`, `ACTIVE_TASK <= 40L`).
 - **Core-Owned Contracts Frozen for Satellites:**
-  - `.qa-11x.json` (`schemaVersion: 3`, additive; `governanceDocs` enum `enabled|declined|legacy_preserved`) → all `8` sibling repositories.
+  - `.qa-11x.json` (`schemaVersion: 3`, additive; `governanceDocs` enum `enabled|declined|legacy_preserved`) → all `9` sibling repositories.
   - `manifest.json` (`schema_version: "1.0.0"`, SHA-256 + `mcp_tools_catalog_sha256`, auto-tracking `.agents/schemas/*.schema.json`) → `qa-11x-website`, `qa-11x-lab`, `qa-11x-fleet-sync`, `qa-11x-ci-adapters`.
   - `pr_verdict_attestation.json` (`schema_version: 1` int, canonical JSON + HMAC-SHA256, `manifest_sha256: string | null`, frozen immutable root `I1` + optional detached `.cosign.bundle` sidecar via `.agents/scripts/cosign_sidecar.py`) + dedicated `.agents/.cache/mutation_summary.json` (`schema_version: "1.0"`, `mutation-summary.v1.schema.json`) → `qa-11x-hub`, `qa-11x-compliance-bundle`, `qa-11x-ui`, `qa-11x-ci-adapters`.
   - `*.sarif` under `.agents/{artifacts,.cache/sarif}` (`"2.1.0"`, zero source snippets via shared `_sarif_sanitizer.py`, `SEC-06` redacted, 4-level severity precedence, `partialFingerprints`, ignoring `status: "rejected"`, incl. `squawk-migrations.sarif` from Gate 7 and `opengrep.sarif` from `scripts/auditar-sast.sh`) + `.agents/sarif-baseline.json` (`schema_version: "1.0"`, TTL `<= 90d`, automatic ratchet, fail-closed `CRITICAL`/secret ban) → `qa-11x-ci-adapters`, `qa-11x-compliance-bundle`, `qa-11x-hub`, `qa-11x-ui`.

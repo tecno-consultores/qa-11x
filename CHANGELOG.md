@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Fixed
 - **Real Docker Scanners E2E & CI Step Ordering (`tests/e2e/{verify_real_docker_scanners_and_graphify.mjs,test_real_docker_scanners_and_graphify.sh}`, `.github/workflows/qa-11x-ci.yml`, `tests/test_ola1b_cleanup_and_scripts.unit.py`):** Aligned the Trivy offline DB fixture path in `verify_real_docker_scanners_and_graphify.mjs` with `externalScannerRunner.ts`'s default `.trivycache/db/trivy.db`, mapped the real Trivy container run in `test_real_docker_scanners_and_graphify.sh` to the shared `qa-11x-trivy` cache directory (hydrating `trivy.db` automatically only when absent), ordered `make audit && make sbom` ahead of `make test-real-scanners` in `qa-11x-ci.yml`, and added regression coverage.
+- **Hub `1.2.2` Multi-Arch Audit Matrix & Docs Sync (`.github/workflows/audit-base-images.yml`, `tests/test_ola1b_cleanup_and_scripts.unit.py`, `ROADMAP.{md,es.md}`, `mcp-server/example/CHANGELOG.{md,es.md}`):** Rotated `sinfallas/qa-11x-hub-{api,web}` audit-matrix pins to live multi-arch `1.2.2` digests (`9d521aa1...` / `6cd349fa...`), aligned `ROADMAP.{md,es.md}` delivered history (`v3.24.2`, 9-stage E2E), and folded `mcp-server/example` `1.0.0` entries out of `Unreleased`.
 
 ## [3.24.2] - 2026-12-23
 

@@ -10,6 +10,7 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 
 ### Corregido
 - **E2E de Escáneres Docker Reales y Orden de Pasos en CI (`tests/e2e/{verify_real_docker_scanners_and_graphify.mjs,test_real_docker_scanners_and_graphify.sh}`, `.github/workflows/qa-11x-ci.yml`, `tests/test_ola1b_cleanup_and_scripts.unit.py`):** Alineada la ruta del fixture offline de Trivy en `verify_real_docker_scanners_and_graphify.mjs` con el directorio por defecto `.trivycache/db/trivy.db` de `externalScannerRunner.ts`, mapeada la ejecución real de Trivy en `test_real_docker_scanners_and_graphify.sh` a la caché compartida `qa-11x-trivy` (hidratando `trivy.db` automáticamente solo cuando falta), ordenado `make audit && make sbom` antes de `make test-real-scanners` en `qa-11x-ci.yml`, y añadida prueba unitaria de regresión.
+- **Matriz de Auditoría Multi-Arch Hub `1.2.2` y Sincronización Documental (`.github/workflows/audit-base-images.yml`, `tests/test_ola1b_cleanup_and_scripts.unit.py`, `ROADMAP.{md,es.md}`, `mcp-server/example/CHANGELOG.{md,es.md}`):** Rotados los digests de `sinfallas/qa-11x-hub-{api,web}` en la matriz de auditoría a los digests multi-arch en vivo `1.2.2` (`9d521aa1...` / `6cd349fa...`), alineado el historial entregado de `ROADMAP.{md,es.md}` (`v3.24.2`, E2E de 9 etapas) y cerradas las entradas `1.0.0` de `mcp-server/example` fuera de `Unreleased`.
 
 ## [3.24.2] - 2026-12-23
 
