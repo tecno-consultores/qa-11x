@@ -399,6 +399,263 @@ def test_sarif_sanitizer_cvss_and_driver_helper_branches() -> None:
     assert san._rule_default_level({"defaultConfiguration": {"level": 5}}) is None
 
 
+def test_sarif_sanitizer_preserves_sanitized_code_flows_and_bounds(
+    tmp_path: Path,
+) -> None:
+    """REQ-001 (v3.25): preserve sanitized codeFlows with zero snippets and bounds."""
+    excessive_locs = [
+        {
+            "location": {
+                "physicalLocation": {
+                    "artifactLocation": {"uri": f"/src/app/step_{idx}.py"},
+                    "region": {
+                        "startLine": idx + 1,
+                        "snippet": {"text": "secret_code()"},
+                    },
+                    "contextRegion": {"snippet": {"text": "ctx"}},
+                },
+                "message": {"text": f"Step {idx} token ghp_ABCDEFGHIJKLMNOP1234"},
+            }
+        }
+        for idx in range(40)
+    ]
+    raw = {
+        "version": "2.1.0",
+        "runs": [
+            {
+                "tool": {"driver": {"name": "Opengrep", "semanticVersion": "2.2.0"}},
+                "results": [
+                    {
+                        "ruleId": "qa11x.taint.sql",
+                        "level": "error",
+                        "message": {"text": "SQL taint flow"},
+                        "locations": [
+                            {
+                                "physicalLocation": {
+                                    "artifactLocation": {"uri": "/src/app/sink.py"},
+                                    "region": {"startLine": 42},
+                                }
+                            }
+                        ],
+                        "codeFlows": [
+                            {
+                                "message": {
+                                    "text": f"Flow {flow_idx} ghp_ABCDEFGHIJKLMNOP1234"
+                                },
+                                "threadFlows": [
+                                    {
+                                        "message": {"text": f"Thread {tf_idx}"},
+                                        "locations": excessive_locs,
+                                    }
+                                    for tf_idx in range(5)
+                                ],
+                            }
+                            for flow_idx in range(7)
+                        ],
+                    },
+                    {
+                        "ruleId": "qa11x.plain.rule",
+                        "level": "warning",
+                        "message": {"text": "No code flows here"},
+                        "locations": [
+                            {
+                                "physicalLocation": {
+                                    "artifactLocation": {"uri": "app/plain.py"},
+                                    "region": {"startLine": 3},
+                                }
+                            }
+                        ],
+                    },
+                ],
+            }
+        ],
+    }
+    cleaned = san.sanitize_sarif_document(raw, tmp_path, tool_name="opengrep")
+    san.assert_zero_forbidden_keys(cleaned)
+    raw_dump = json.dumps(cleaned)
+    assert "ghp_ABCDEFGHIJKLMNOP1234" not in raw_dump
+    assert "secret_code" not in raw_dump
+
+    taint_res = cleaned["runs"][0]["results"][0]
+    flows = taint_res["codeFlows"]
+    assert len(flows) == san.MAX_CODE_FLOWS == 5
+    assert "ghp_" not in flows[0]["message"]["text"]
+    assert len(flows[0]["threadFlows"]) == san.MAX_THREAD_FLOWS == 3
+    assert flows[0]["threadFlows"][0]["message"] == {"text": "Thread 0"}
+    locs = flows[0]["threadFlows"][0]["locations"]
+    assert len(locs) == san.MAX_THREAD_FLOW_LOCATIONS == 32
+    assert locs[0]["location"]["physicalLocation"] == {
+        "artifactLocation": {"uri": "app/step_0.py"},
+        "region": {"startLine": 1},
+    }
+    assert "ghp_" not in locs[0]["location"]["message"]["text"]
+
+    plain_res = cleaned["runs"][0]["results"][1]
+    assert "codeFlows" not in plain_res
+
+
+def test_sarif_sanitizer_code_flows_edge_cases_and_traversal_rejection(
+    tmp_path: Path,
+) -> None:
+    """REQ-001 (v3.25): omit malformed codeFlows; fail closed on traversal URIs."""
+    malformed_doc = {
+        "version": "2.1.0",
+        "runs": [
+            {
+                "tool": {"driver": {"name": "Opengrep", "semanticVersion": "2.2.0"}},
+                "results": [
+                    {
+                        "ruleId": "qa11x.edge",
+                        "level": "warning",
+                        "message": {"text": "Malformed flows"},
+                        "locations": [
+                            {
+                                "physicalLocation": {
+                                    "artifactLocation": {"uri": "app/a.py"},
+                                    "region": {"startLine": True},
+                                }
+                            }
+                        ],
+                        "codeFlows": [
+                            "not-a-dict",
+                            {"threadFlows": "not-a-list"},
+                            {"threadFlows": ["bad", {"locations": "bad"}]},
+                            {
+                                "threadFlows": [
+                                    {
+                                        "locations": [
+                                            "bad-tfl",
+                                            {"location": "bad-loc"},
+                                            {"location": {"physicalLocation": "bad"}},
+                                            {
+                                                "location": {
+                                                    "physicalLocation": {
+                                                        "artifactLocation": {"uri": ""},
+                                                        "region": {"startLine": 0},
+                                                    }
+                                                }
+                                            },
+                                        ]
+                                    }
+                                ]
+                            },
+                        ],
+                    }
+                ],
+            }
+        ],
+    }
+    cleaned = san.sanitize_sarif_document(malformed_doc, tmp_path)
+    res = cleaned["runs"][0]["results"][0]
+    assert res["locations"][0]["physicalLocation"]["region"] == {"startLine": 1}
+    assert "codeFlows" not in res
+
+    traversal_doc = {
+        "version": "2.1.0",
+        "runs": [
+            {
+                "tool": {"driver": {"name": "Opengrep", "semanticVersion": "2.2.0"}},
+                "results": [
+                    {
+                        "ruleId": "qa11x.traversal",
+                        "level": "error",
+                        "message": {"text": "Traversal in flow"},
+                        "locations": [
+                            {
+                                "physicalLocation": {
+                                    "artifactLocation": {"uri": "app/ok.py"},
+                                    "region": {"startLine": 1},
+                                }
+                            }
+                        ],
+                        "codeFlows": [
+                            {
+                                "threadFlows": [
+                                    {
+                                        "locations": [
+                                            {
+                                                "location": {
+                                                    "physicalLocation": {
+                                                        "artifactLocation": {
+                                                            "uri": "../../etc/passwd"
+                                                        },
+                                                        "region": {"startLine": 1},
+                                                    }
+                                                }
+                                            }
+                                        ]
+                                    }
+                                ]
+                            }
+                        ],
+                    }
+                ],
+            }
+        ],
+    }
+    with pytest.raises(san.SarifSanitizerError):
+        san.sanitize_sarif_document(traversal_doc, tmp_path)
+
+
+def test_sarif_sanitizer_code_flows_optional_blank_message_omitted(
+    tmp_path: Path,
+) -> None:
+    """REQ-001 (v3.25): blank/non-string messages inside codeFlows are omitted."""
+    doc = {
+        "version": "2.1.0",
+        "runs": [
+            {
+                "tool": {"driver": {"name": "Opengrep", "semanticVersion": "2.2.0"}},
+                "results": [
+                    {
+                        "ruleId": "qa11x.blankmsg",
+                        "level": "note",
+                        "message": {"text": "Blank flow msg"},
+                        "locations": [
+                            {
+                                "physicalLocation": {
+                                    "artifactLocation": {"uri": "app/x.py"},
+                                    "region": {"startLine": 2},
+                                }
+                            }
+                        ],
+                        "codeFlows": [
+                            {
+                                "message": {"text": "   "},
+                                "threadFlows": [
+                                    {
+                                        "message": {"text": 123},
+                                        "locations": [
+                                            {
+                                                "location": {
+                                                    "physicalLocation": {
+                                                        "artifactLocation": {
+                                                            "uri": "app/x.py"
+                                                        },
+                                                        "region": {"startLine": -5},
+                                                    },
+                                                    "message": {"text": ""},
+                                                }
+                                            }
+                                        ],
+                                    }
+                                ],
+                            }
+                        ],
+                    }
+                ],
+            }
+        ],
+    }
+    cleaned = san.sanitize_sarif_document(doc, tmp_path)
+    cf = cleaned["runs"][0]["results"][0]["codeFlows"][0]
+    assert "message" not in cf
+    assert "message" not in cf["threadFlows"][0]
+    loc = cf["threadFlows"][0]["locations"][0]["location"]
+    assert "message" not in loc
+    assert loc["physicalLocation"]["region"] == {"startLine": 1}
+
+
 def test_cosign_sidecar_sign_blob_passes_non_interactive_yes(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

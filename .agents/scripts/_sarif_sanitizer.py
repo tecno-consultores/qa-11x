@@ -30,6 +30,9 @@ SARIF_SCHEMA = (
 FORBIDDEN_SARIF_KEYS: frozenset[str] = frozenset(
     {"snippet", "contextRegion", "contents", "rendered"}
 )
+MAX_CODE_FLOWS = 5
+MAX_THREAD_FLOWS = 3
+MAX_THREAD_FLOW_LOCATIONS = 32
 DEFAULT_STRIP_PREFIXES: tuple[str, ...] = ("/src/", "/workspace/", "/app/")
 _LEVEL_TO_R6: dict[str, tuple[str, str]] = {
     "critical": ("CRITICAL", "error"),
@@ -275,6 +278,109 @@ def _resolve_raw_severity(
     return next((item for item in candidates if item), None)
 
 
+def _coerce_start_line(region: Any) -> int:
+    raw_line = region.get("startLine") if isinstance(region, Mapping) else 1
+    if isinstance(raw_line, bool) or not isinstance(raw_line, int) or raw_line < 1:
+        return 1
+    return raw_line
+
+
+def _sanitize_optional_message(source: Mapping[str, Any]) -> dict[str, str] | None:
+    msg = source.get("message")
+    raw_text = msg.get("text") if isinstance(msg, Mapping) else None
+    if not isinstance(raw_text, str):
+        return None
+    safe = redact_secrets(raw_text).strip()
+    return {"text": safe} if safe else None
+
+
+def _with_optional_message(
+    target: dict[str, Any], source: Mapping[str, Any]
+) -> dict[str, Any]:
+    msg = _sanitize_optional_message(source)
+    if msg is not None:
+        target["message"] = msg
+    return target
+
+
+def _extract_flow_physical(
+    loc: Mapping[str, Any], workspace: Path, strip_prefixes: Sequence[str]
+) -> dict[str, Any] | None:
+    phys = loc.get("physicalLocation")
+    if not isinstance(phys, Mapping):
+        return None
+    art = phys.get("artifactLocation")
+    raw_uri = art.get("uri") if isinstance(art, Mapping) else None
+    if not isinstance(raw_uri, str) or not raw_uri.strip():
+        return None
+    uri = normalize_rel_posix_uri(raw_uri, workspace, strip_prefixes)
+    return {
+        "artifactLocation": {"uri": uri},
+        "region": {"startLine": _coerce_start_line(phys.get("region"))},
+    }
+
+
+def _sanitize_thread_flow_location(
+    tfl: Any, workspace: Path, strip_prefixes: Sequence[str]
+) -> dict[str, Any] | None:
+    loc = tfl.get("location") if isinstance(tfl, Mapping) else None
+    if not isinstance(loc, Mapping):
+        return None
+    phys = _extract_flow_physical(loc, workspace, strip_prefixes)
+    if phys is None:
+        return None
+    return {"location": _with_optional_message({"physicalLocation": phys}, loc)}
+
+
+def _sanitize_thread_flow(
+    tf: Any, workspace: Path, strip_prefixes: Sequence[str]
+) -> dict[str, Any] | None:
+    raw_locs = tf.get("locations") if isinstance(tf, Mapping) else None
+    if not isinstance(raw_locs, list):
+        return None
+    clean_locs = [
+        entry
+        for item in raw_locs
+        if (entry := _sanitize_thread_flow_location(item, workspace, strip_prefixes))
+        is not None
+    ][:MAX_THREAD_FLOW_LOCATIONS]
+    if not clean_locs:
+        return None
+    return _with_optional_message({"locations": clean_locs}, tf)
+
+
+def _sanitize_code_flow(
+    cf: Any, workspace: Path, strip_prefixes: Sequence[str]
+) -> dict[str, Any] | None:
+    raw_threads = cf.get("threadFlows") if isinstance(cf, Mapping) else None
+    if not isinstance(raw_threads, list):
+        return None
+    threads = [
+        entry
+        for item in raw_threads
+        if (entry := _sanitize_thread_flow(item, workspace, strip_prefixes))
+        is not None
+    ][:MAX_THREAD_FLOWS]
+    if not threads:
+        return None
+    return _with_optional_message({"threadFlows": threads}, cf)
+
+
+def _sanitize_code_flows(
+    result: Mapping[str, Any],
+    workspace: Path,
+    strip_prefixes: Sequence[str],
+) -> list[dict[str, Any]]:
+    raw_flows = result.get("codeFlows")
+    if not isinstance(raw_flows, list):
+        return []
+    return [
+        entry
+        for item in raw_flows
+        if (entry := _sanitize_code_flow(item, workspace, strip_prefixes)) is not None
+    ][:MAX_CODE_FLOWS]
+
+
 def _extract_location(
     result: Mapping[str, Any],
     workspace: Path,
@@ -296,10 +402,7 @@ def _extract_location(
         if raw_uri == "unknown"
         else normalize_rel_posix_uri(raw_uri, workspace, strip_prefixes)
     )
-    region = phys.get("region")
-    raw_line = region.get("startLine") if isinstance(region, Mapping) else 1
-    start_line = raw_line if isinstance(raw_line, int) and raw_line >= 1 else 1
-    return (uri, start_line)
+    return (uri, _coerce_start_line(phys.get("region")))
 
 
 def _sanitize_result_entry(
@@ -321,7 +424,7 @@ def _sanitize_result_entry(
     raw_msg = str(msg_obj.get("text") or "") if isinstance(msg_obj, Mapping) else ""
     safe_msg = redact_secrets(raw_msg).strip() or f"Security finding ({rule_id})."
     fp = compute_line_fingerprint(rule_id, uri, start_line)
-    return {
+    entry: dict[str, Any] = {
         "ruleId": rule_id,
         "level": sarif_level,
         "message": {"text": safe_msg},
@@ -336,6 +439,10 @@ def _sanitize_result_entry(
         "partialFingerprints": {"primaryLocationLineHash": fp},
         "properties": {"severity": r6_sev},
     }
+    code_flows = _sanitize_code_flows(result, workspace, strip_prefixes)
+    if code_flows:
+        entry["codeFlows"] = code_flows
+    return entry
 
 
 def _sanitize_single_rule(item: Mapping[str, Any]) -> dict[str, Any] | None:
