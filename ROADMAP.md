@@ -10,13 +10,13 @@
 > **LIVING ROADMAP POLICY (Pattern A):**
 > 1. This file tracks **only active (`🚧 In Progress`) and planned (`⏳ Pending`) milestones** so AI agents and maintainers always see current priorities without historical token bloat.
 > 2. Once a milestone reaches `100%`, summarize user-facing deliverables under `## [Unreleased]` in [CHANGELOG.md](CHANGELOG.md) (and its Spanish mirror `CHANGELOG.es.md`) and graduate it out of `ROADMAP.{md,es.md}` via `.agents/scripts/verify_roadmap_consistency.py --graduate <N> --apply`.
-> 3. **Delivered History (`Milestones 1–49` & `v3.24` Hardening, `v1.0.0–v3.24.2`):** Permanently preserved in [CHANGELOG.md](CHANGELOG.md), [docs/specs/README.md](docs/specs/README.md), and `git log -p ROADMAP.md`.
+> 3. **Delivered History (`Milestones 1–49` & `v3.24–v3.25` Hardening, `v1.0.0–v3.25.0`):** Permanently preserved in [CHANGELOG.md](CHANGELOG.md), [docs/specs/README.md](docs/specs/README.md), and `git log -p ROADMAP.md`.
 
 ---
 
 ## 📊 Active & Planned Milestones
 
-> _No active or planned milestones are currently queued (`Milestones 1–49` and `v3.24.0–v3.24.2` hardening delivered; see [CHANGELOG.md](CHANGELOG.md) and [`tecno-consultores/qa-11x-ecosystem`](https://github.com/tecno-consultores/qa-11x-ecosystem) for ecosystem wave status)._
+> _No active or planned milestones are currently queued (`Milestones 1–49` and `v3.24.0–v3.25.0` delivered; see [CHANGELOG.md](CHANGELOG.md) and [`tecno-consultores/qa-11x-ecosystem`](https://github.com/tecno-consultores/qa-11x-ecosystem) for ecosystem wave status)._
 
 ---
 

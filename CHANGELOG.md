@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+## [3.25.0] - 2026-12-24
+
 ### Added
 - **SARIF 2.1.0 Zero-Source `codeFlows`/`threadFlows` Sanitization (`.agents/scripts/_sarif_sanitizer.py`, `.agents/schemas/sarif-profile.v1.schema.json`, `docs/specs/features/v325-sarif-codeflows-sanitizer.spec.md`, `tests/test_wave5_sarif_squawk_cosign.unit.py`, `manifest.json`):** Preserved sanitized taint/dataflow chains (`codeFlows[].threadFlows[].locations[]`) with `SEC-PATH-01` workspace-contained relative POSIX URIs, `startLine >= 1`, `SEC-06` secret redaction on step messages, zero source-code leakage (`snippet`/`contextRegion`/`contents`/`rendered` stripped), deterministic bounds (`<= 5` flows, `<= 3` threadFlows, `<= 32` locations), and byte-identical baseline omission when absent (`manifest.json` resynced).
 

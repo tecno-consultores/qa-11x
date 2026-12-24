@@ -8,6 +8,11 @@ Todos los cambios notables en el paquete npm y servidor MCP `@sinfallas/mcp-qa-1
 
 ## [Unreleased]
 
+## [3.25.0] - 2026-12-24
+
+### Añadido
+- **Sanitización SARIF 2.1.0 Zero-Source de `codeFlows`/`threadFlows` y Edición `QA-11X v3.25`:** Empaquetado soporte sanitizado de `codeFlows`/`threadFlows` (`<= 5` flujos, `<= 3` threadFlows, `<= 32` ubicaciones, `SEC-PATH-01`, `SEC-06`/`I4` sin código fuente) en `.agents/scripts/_sarif_sanitizer.py`, `.agents/schemas/sarif-profile.v1.schema.json` y `manifest.json` (`321` artefactos verificados por SHA-256; `20/20` tools MCP canónicas y `mcp_tools_catalog_sha256` intactos).
+
 ## [3.24.2] - 2026-12-23
 
 ### Corregido

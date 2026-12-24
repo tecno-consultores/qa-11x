@@ -1,8 +1,8 @@
-# 🛡️ Quality Assurance Scoreboard (TESTING.md) — Corporate Standard `QA-11X v3.24` (`v3.24.2`)
+# 🛡️ Quality Assurance Scoreboard (TESTING.md) — Corporate Standard `QA-11X v3.25` (`v3.25.0`)
 
 > 🌐 **Language:** **English (Canonical)** · [🇪🇸 Leer en Español](TESTING.es.md)
 
-This document serves as the live certification scoreboard for Corporate Quality Standard Level 11X (`v3.24.2`) across the `qa-11x` repository blueprints (**15 hydratable stacks** `python`, `fastapi`, `node-backend`, `vue3`, `react-frontend`, `bash-scripts`, `php`, `mobile-appium`, `ai-evals`, `vibe-rescue`, `dotnet`, `java`, `go`, `flutter`, `rust` + `architecture/` + `mcp-server/` = **17 matrix environments**). All included ecosystems are evaluated under **Rule Zero**: strict, 100% isolated execution in ephemeral Docker containers with **Pass-Quiet / Fail-Verbose** output (one-line telemetry with metrics on success, full trace on failure to optimize AI agent context windows).
+This document serves as the live certification scoreboard for Corporate Quality Standard Level 11X (`v3.25.0`) across the `qa-11x` repository blueprints (**15 hydratable stacks** `python`, `fastapi`, `node-backend`, `vue3`, `react-frontend`, `bash-scripts`, `php`, `mobile-appium`, `ai-evals`, `vibe-rescue`, `dotnet`, `java`, `go`, `flutter`, `rust` + `architecture/` + `mcp-server/` = **17 matrix environments**). All included ecosystems are evaluated under **Rule Zero**: strict, 100% isolated execution in ephemeral Docker containers with **Pass-Quiet / Fail-Verbose** output (one-line telemetry with metrics on success, full trace on failure to optimize AI agent context windows).
 
 ---
 
@@ -185,9 +185,9 @@ Scope: **15 hydratable stacks** (`python`, `fastapi`, `node-backend`, `vue3`, `r
   # Rust (`rust/`): rustfmt/clippy/cargo-deny/cargo-llvm-cov (>= 95%), cargo-mutants, Karate BDD, ZAP DAST, k6
   ```
 
-### 🧠 MCP Server (`mcp-server/` — `@sinfallas/mcp-qa-11x` `v3.24.2`)
+### 🧠 MCP Server (`mcp-server/` — `@sinfallas/mcp-qa-11x` `v3.25.0`)
 * **Base Image:** `sinfallas/base-node-ionic:26` (Available tags: `22`, `24`, `26` and `latest`)
-* **Certified 11X Metrics (`v3.24.2` / `QA-11X v3.24`):**
+* **Certified 11X Metrics (`v3.25.0` / `QA-11X v3.25`):**
   * **Statements:** `99.04%` (`>= 95.0%`)
   * **Branches:** `95.07%` global (`>= 95.0%`)
   * **Functions:** `99.47%` (`>= 95.0%`)

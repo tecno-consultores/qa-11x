@@ -8,6 +8,11 @@ All notable changes to the `@sinfallas/mcp-qa-11x` npm package and MCP server ar
 
 ## [Unreleased]
 
+## [3.25.0] - 2026-12-24
+
+### Added
+- **SARIF 2.1.0 Zero-Source `codeFlows`/`threadFlows` Sanitization & Edition Bump (`QA-11X v3.25`):** Shipped sanitized `codeFlows`/`threadFlows` support (`<= 5` flows, `<= 3` threadFlows, `<= 32` locations, `SEC-PATH-01`, `SEC-06`/`I4` zero-snippet) in bundled `.agents/scripts/_sarif_sanitizer.py`, `.agents/schemas/sarif-profile.v1.schema.json`, and `manifest.json` (`321` SHA-256 verified artifacts; `20/20` canonical MCP tools and `mcp_tools_catalog_sha256` untouched).
+
 ## [3.24.2] - 2026-12-23
 
 ### Fixed

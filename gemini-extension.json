@@ -1,12 +1,12 @@
 {
   "name": "qa-11x",
-  "version": "3.24.2",
-  "description": "Enterprise QA & DevSecOps Standard (QA-11X v3.24): 13 Modular Skills & @sinfallas/mcp-qa-11x MCP Server.",
+  "version": "3.25.0",
+  "description": "Enterprise QA & DevSecOps Standard (QA-11X v3.25): 13 Modular Skills & @sinfallas/mcp-qa-11x MCP Server.",
   "contextFileName": "GEMINI_EXTENSION.md",
   "mcpServers": {
     "qa-11x": {
       "command": "npx",
-      "args": ["-y", "@sinfallas/mcp-qa-11x@3.24.2", "--stdio"]
+      "args": ["-y", "@sinfallas/mcp-qa-11x@3.25.0", "--stdio"]
     }
   }
 }
