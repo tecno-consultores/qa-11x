@@ -112,7 +112,7 @@ jobs:
           - 'sinfallas/base-rust:stable@sha256:fae4cb147fb81f50b771a59489153ca40ed5fd9c389ab44a51c70e100a1389a9'
           - 'sinfallas/base-opentofu:1.13@sha256:83c907560c762851105633bcf94ebb28cea4a70a3523c3f6c8372b7ba2c90845'
           - 'sinfallas/base-terraform:1.17@sha256:7fb28d03cf8bb93284398d5c160871993fddc46cf506896f8e9a300c7616a2bf'
-          - 'sinfallas/base-sast-opengrep:2.2.0@sha256:25f086e76bad41686d427da3420f4ca557b48133652f8eb22ba49fa0b1e1f7a4'
+          - 'sinfallas/base-sast-opengrep:2.2.0@sha256:759284e4b46faf12393d8308d470a32a73894bb957571e11a2992646f5608449'
           - 'sinfallas/base-ops-11x:1.0.1@sha256:fbaad34a579ccaad932b2cbe191a2b5ab17050a9452ba09ee83cd226f8cd2770'
           - 'sinfallas/qa-11x-hub-api:1.2.2@sha256:9d521aa1f6069744e14d8a0acee731ec9367ab17103da143e3471b881be0dab0'
           - 'sinfallas/qa-11x-hub-web:1.2.2@sha256:6cd349fa9161d327cbb1b6d7b8f69047489839e9f4be5d08dcee254f43616fd8'

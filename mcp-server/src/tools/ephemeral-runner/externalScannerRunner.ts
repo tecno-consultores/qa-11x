@@ -27,7 +27,7 @@ export const PINNED_TRIVY_SARIF_IMAGE =
 export const PINNED_SEMGREP_SARIF_IMAGE =
   'semgrep/semgrep:1.119.0@sha256:f552de9f1ad268552aaea0487a9c1694eb08071b01ff3e51fbdb02420ce828a6';
 export const PINNED_OPENGREP_SARIF_IMAGE =
-  'sinfallas/base-sast-opengrep:2.2.0@sha256:25f086e76bad41686d427da3420f4ca557b48133652f8eb22ba49fa0b1e1f7a4';
+  'sinfallas/base-sast-opengrep:2.2.0@sha256:759284e4b46faf12393d8308d470a32a73894bb957571e11a2992646f5608449';
 export const PINNED_CODEQL_SARIF_IMAGE =
   'mcr.microsoft.com/cstsectools/codeql-container@sha256:0fd52101e30652e0998be85f6e09ac59534c6f40cebb670acd77b78869c45bc2';
 

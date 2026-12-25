@@ -12,7 +12,7 @@ shopt -s inherit_errexit 2>/dev/null || true
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
-OPENGREP_IMAGE="${QA_SAST_IMAGE:-sinfallas/base-sast-opengrep:2.2.0@sha256:25f086e76bad41686d427da3420f4ca557b48133652f8eb22ba49fa0b1e1f7a4}"
+OPENGREP_IMAGE="${QA_SAST_IMAGE:-sinfallas/base-sast-opengrep:2.2.0@sha256:759284e4b46faf12393d8308d470a32a73894bb957571e11a2992646f5608449}"
 PY_IMAGE="${QA_PYTHON_IMAGE:-sinfallas/base-python-uv:3.15@sha256:b7b2fe03853e3e26229d3f61bb0a92ccfae3251b450eb402cd5f9c57e0e530f7}"
 QA_CPU_LIMIT="${QA_CPU_LIMIT:-2}"
 QA_MEM_LIMIT="${QA_MEM_LIMIT:-2g}"

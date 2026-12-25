@@ -11,6 +11,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 ### Added
 - **Unified IaC Stack #16 (`iac/` — Dual-Engine OpenTofu 1.13 & HashiCorp Terraform 1.17):** Added the 16th hydratable stack blueprint (`iac/docker-compose.qa.yml`, `Makefile.example`, `.tflint.hcl.example`, `policy/iac.rego.example`, `gitignore.example`, `limpieza.sh`, `README.{md,es.md}`) pinned to multi-arch non-root `sinfallas/base-opentofu:1.13` and `sinfallas/base-terraform:1.17` (`@sha256:`), added `.agents/skills/qa-11x-architect/references/19-stack-iac.md`, wired MCP stack detection/hydration/pyramid/HCL `SEC-03` security rules/quickstart/cleanup/ecosystem discovery without false positives on `docker-bake.hcl`, extended Graphify AST `.tf`/`.tofu`/`.hcl` tracking, and resynced `manifest.json` while preserving `20` MCP tools, `13` skills, and `13` resources.
 
+### Changed
+- **OpenGrep SAST HCL Digest Rotation (`scripts/auditar-sast.sh`, `mcp-server/src/tools/ephemeral-runner/externalScannerRunner.ts`, `.github/workflows/audit-base-images.yml`, `tests/test_ola1b_cleanup_and_scripts.unit.py`, `manifest.json`):** Rotated `sinfallas/base-sast-opengrep:2.2.0` to live multi-arch digest `sha256:759284e4b46faf12393d8308d470a32a73894bb957571e11a2992646f5608449` (`42` offline OWASP/ASVS rules across `11` packs incl. Terraform/OpenTofu HCL).
+
 ## [3.25.0] - 2026-12-24
 
 ### Added

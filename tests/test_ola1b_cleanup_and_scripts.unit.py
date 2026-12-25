@@ -22,7 +22,7 @@ PINNED_BASH_QA_IMAGE = (
 H09_AUDIT_MATRIX_IMAGES = (
     (
         "sinfallas/base-sast-opengrep:2.2.0@sha256:"
-        "25f086e76bad41686d427da3420f4ca557b48133652f8eb22ba49fa0b1e1f7a4"
+        "759284e4b46faf12393d8308d470a32a73894bb957571e11a2992646f5608449"
     ),
     (
         "sinfallas/base-ops-11x:1.0.1@sha256:"
