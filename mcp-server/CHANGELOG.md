@@ -8,6 +8,11 @@ All notable changes to the `@sinfallas/mcp-qa-11x` npm package and MCP server ar
 
 ## [Unreleased]
 
+## [3.26.0] - 2026-12-25
+
+### Added
+- **Unified IaC Stack #16 (`iac/` — OpenTofu 1.13 & Terraform 1.17) + Level-1 Polyglot Frameworks & First-Class Kotlin JVM (`QA-11X v3.26`):** Added the 16th hydratable stack (`iac/`) with HCL `SEC-03` rules and 42-rule OpenGrep HCL digest rotation, plus zero-new-image Dual-Consumer TS + Python parity for **Astro** (`src/pages/api/**`, `.astro`), **Remix / React Router v7** & **TanStack Start**, **Drizzle ORM & TypeORM** Gate 7 migration parity, **Litestar** async Python, **Blazor / Razor** (`@page`, `@code` `HttpClient`, `bUnit`), **Quarkus/JAX-RS**, **Micronaut**, **Ktor**, and **First-Class Kotlin JVM** inside the `java` stack (`java/detekt.yml.example`, JetBrains Exposed, Kotlin DTOs, Kotlin SQL template `SEC-03`), syncing `manifest.json` (`329` SHA-256 verified artifacts; `20/20` canonical MCP tools, `13/13` resources, `13/13` skills, and `mcp_tools_catalog_sha256` untouched).
+
 ## [3.25.0] - 2026-12-24
 
 ### Added

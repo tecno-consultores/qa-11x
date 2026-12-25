@@ -1,8 +1,8 @@
-# 🛡️ Cuadro de Mando de Aseguramiento de Calidad (TESTING.es.md) — Estándar Corporativo `QA-11X v3.25` (`v3.25.0`)
+# 🛡️ Cuadro de Mando de Aseguramiento de Calidad (TESTING.es.md) — Estándar Corporativo `QA-11X v3.26` (`v3.26.0`)
 
 > 🌐 **Idioma:** [🇺🇸 English (Canonical)](TESTING.md) · **Español (Espejo 1:1)**
 
-Este documento constituye la bitácora viva y certificación del estándar de calidad Nivel 11X (`v3.25.0`) para los blueprints del repositorio `qa-11x` (**16 stacks hidratables** `python`, `fastapi`, `node-backend`, `vue3`, `react-frontend`, `bash-scripts`, `php`, `mobile-appium`, `ai-evals`, `vibe-rescue`, `dotnet`, `java`, `go`, `flutter`, `rust`, `iac` + `architecture/` + `mcp-server/` = **18 entornos de matriz**). Todos los ecosistemas incluidos son evaluados bajo la **Regla Cero** (Rule Zero): ejecución estricta y 100% aislada en contenedores Docker efímeros con salida **Pass-Quiet / Fail-Verbose** (telemetría de 1 línea con métricas en éxito y traza completa en fallo para optimizar la ventana de contexto de los agentes IA).
+Este documento constituye la bitácora viva y certificación del estándar de calidad Nivel 11X (`v3.26.0`) para los blueprints del repositorio `qa-11x` (**16 stacks hidratables** `python`, `fastapi`, `node-backend`, `vue3`, `react-frontend`, `bash-scripts`, `php`, `mobile-appium`, `ai-evals`, `vibe-rescue`, `dotnet`, `java`, `go`, `flutter`, `rust`, `iac` + `architecture/` + `mcp-server/` = **18 entornos de matriz**). Todos los ecosistemas incluidos son evaluados bajo la **Regla Cero** (Rule Zero): ejecución estricta y 100% aislada en contenedores Docker efímeros con salida **Pass-Quiet / Fail-Verbose** (telemetría de 1 línea con métricas en éxito y traza completa en fallo para optimizar la ventana de contexto de los agentes IA).
 
 ---
 
@@ -186,9 +186,9 @@ Alcance: **16 stacks hidratables** (`python`, `fastapi`, `node-backend`, `vue3`,
   # IaC (`iac/`): OpenTofu 1.13 (`sinfallas/base-opentofu:1.13`) y Terraform 1.17 (`sinfallas/base-terraform:1.17`) — fmt/validate/tflint/conftest/trivy/test (`IAC_ENGINE=opentofu|terraform`)
   ```
 
-### 🧠 MCP Server (`mcp-server/` — `@sinfallas/mcp-qa-11x` `v3.25.0`)
+### 🧠 MCP Server (`mcp-server/` — `@sinfallas/mcp-qa-11x` `v3.26.0`)
 * **Imagen Base:** `sinfallas/base-node-ionic:26` (Tags disponibles: `22`, `24`, `26` y `latest`)
-* **Métricas 11X Certificadas (`v3.25.0` / `QA-11X v3.25`):**
+* **Métricas 11X Certificadas (`v3.26.0` / `QA-11X v3.26`):**
   * **Sentencias (Statements):** `98.99%` (`>= 95.0%`)
   * **Ramas (Branches):** `95.02%` global (`>= 95.0%`)
   * **Funciones (Functions):** `99.47%` (`>= 95.0%`)

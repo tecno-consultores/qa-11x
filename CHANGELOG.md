@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+## [3.26.0] - 2026-12-25
+
 ### Added
 - **Level-1 Frameworks & First-Class Kotlin JVM Backend (`0` New Docker Images, `16` Stacks Preserved, `SPEC-CORE-V326-POLYGLOT-FRAMEWORKS-KOTLIN`):**
   - **Astro (`src/pages/api/**`, `.astro`), Remix / React Router v7 (`app/routes/**` `loader`/`action`) & TanStack Start (`createAPIFileRoute` / `createFileRoute` server handlers)** on `sinfallas/base-node-ionic:26`: added stack/config/SSR detection (`stackDetectionMarkers.ts`, `inspect-project.ts`, `projectDiscovery.ts`, `security-auditor/shared.ts`), Dual-Consumer TS + Python API/UI parity (`certifyModernJsParity.ts`, `_api_parity_frameworks.py`, `uiOrphans.ts`, `verify_zero_orphan_vue_components.py`), L1 cache exclusions (`.astro`, `.react-router`, `.tanstack`), `ecosystem-specs` extraction, and `*.astro` Graphify AST tracking.
