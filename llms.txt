@@ -7,7 +7,7 @@
 - Subcommands (`14`): `quickstart`, `init-agents`, `install-skill`, `reconcile-agents`, `tms-sync`, `doctor` (`status`), `upgrade` (`cache-clean`), `certify`, `audit`, `blast-radius`, `mcp-config`, `completion`, `uninstall`, `diagnose-session`.
 - Dual UX & Token Economy (`QA-CLI-DUAL-UX-01`, `QA-AI-TOKEN-ECON-01`): `--help` + compact minified `--json` (`0` ANSI, Pass-Quiet `<= 2 KB`, Fail-Verbose `<= 8 KB` with `--limit` / `truncated: true`), `--lang auto|en|es`, `--toolset=core|auto|full`.
 - Exit codes: `0` PASS, `1` FAIL/BLOCKED, `2` CLI/config/path error, `20` SKIPPED/N/A, `42` BREAKER-42 anti-loop, `75` RAM/thermal pressure.
-- Key governance scripts (`13` scripts in `scripts/`, `39` files in `.agents/scripts/`, `58` files in `tests/`): `sarif_baseline.py`, `select_tests_by_blast_radius.py` (`--emit-mutation-targets`), `verify_pg_migration_safety.py`, `cosign_sidecar.py`, `certify_task_completion.sh`, `sync_governance.py`.
+- Key governance scripts (`13` scripts in `scripts/`, `39` files in `.agents/scripts/`, `60` files in `tests/`): `sarif_baseline.py`, `select_tests_by_blast_radius.py` (`--emit-mutation-targets`), `verify_pg_migration_safety.py`, `cosign_sidecar.py`, `certify_task_completion.sh`, `sync_governance.py`.
 
 ## MCP Surface (`@sinfallas/mcp-qa-11x@3.25.0` — 20 Tools, 13 Resources)
 

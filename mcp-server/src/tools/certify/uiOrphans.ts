@@ -5,6 +5,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {
   hasUnitTestForUiComponent,
+  isAstroLayoutFile,
   isMultiFrameworkUiComponent,
   isMultiFrameworkUiUnitFile,
 } from '../certifyFrameworkParity.js';
@@ -31,11 +32,16 @@ export function collectCandidateUiComponents(candidateRoots: readonly string[]):
       '.tsx',
       '.jsx',
       '.svelte',
+      '.astro',
       '.component.ts',
     ])) {
       if (visited.has(fullFile)) continue;
       visited.add(fullFile);
-      if (isMultiFrameworkUiComponent(path.basename(fullFile)) && !isNuxtLayoutVueFile(fullFile)) {
+      if (
+        isMultiFrameworkUiComponent(path.basename(fullFile)) &&
+        !isNuxtLayoutVueFile(fullFile) &&
+        !isAstroLayoutFile(fullFile)
+      ) {
         components.push(fullFile);
       }
     }
@@ -99,6 +105,50 @@ export function checkFlutterWidgetOrphans(projectPath: string): string[] | null 
     .map((wf) => `Widget Flutter huérfano sin prueba unitaria/widget: ${path.relative(projectPath, wf)}`);
 }
 
+const EXEMPT_RAZOR_UI_BASENAMES: ReadonlySet<string> = new Set([
+  '_imports.razor',
+  'app.razor',
+  'routes.razor',
+  'mainlayout.razor',
+  'navmenu.razor',
+  'error.razor',
+  'redirecttologin.razor',
+  '_host.cshtml',
+  '_layout.cshtml',
+  '_viewimports.cshtml',
+  '_viewstart.cshtml',
+]);
+
+export function checkBlazorRazorOrphans(projectPath: string): string[] | null {
+  let razorFiles: string[];
+  try {
+    razorFiles = collectFilesWithExtensions(projectPath, ['.razor']).filter(
+      (f) => !EXEMPT_RAZOR_UI_BASENAMES.has(path.basename(f).toLowerCase())
+    );
+  } catch {
+    return null;
+  }
+  if (razorFiles.length === 0) return null;
+  const csTestFiles = collectFilesWithExtensions(projectPath, ['.cs']).filter((f) =>
+    /Tests?\.cs$/i.test(path.basename(f))
+  );
+  const testText = csTestFiles.map((tf) => fs.readFileSync(tf, 'utf8')).join('\n');
+  return razorFiles
+    .filter((rf) => {
+      const stem = path.basename(rf, '.razor');
+      const hasNamedTest = csTestFiles.some((tf) => {
+        const low = path.basename(tf).toLowerCase();
+        return low === `${stem.toLowerCase()}test.cs` || low === `${stem.toLowerCase()}tests.cs`;
+      });
+      const hasBunitRef =
+        testText.includes(`RenderComponent<${stem}>`) || testText.includes(`Render<${stem}>`);
+      return !hasNamedTest && !hasBunitRef;
+    })
+    .map(
+      (rf) => `Componente Blazor/Razor huérfano sin prueba unitaria bUnit: ${path.relative(projectPath, rf)}`
+    );
+}
+
 export function checkOrphanUiComponents(projectPath: string): GateCheckOutcome {
   const candidateRoots = resolveUiCandidateRoots(projectPath);
   const testRoots = [
@@ -115,7 +165,8 @@ export function checkOrphanUiComponents(projectPath: string): GateCheckOutcome {
 
   const components = collectCandidateUiComponents(candidateRoots);
   const flutterBlockers = checkFlutterWidgetOrphans(projectPath);
-  if (components.length === 0 && flutterBlockers === null) {
+  const blazorBlockers = checkBlazorRazorOrphans(projectPath);
+  if (components.length === 0 && flutterBlockers === null && blazorBlockers === null) {
     return buildCheckOutcome(GATE_STATUS_SKIPPED);
   }
 
@@ -123,13 +174,13 @@ export function checkOrphanUiComponents(projectPath: string): GateCheckOutcome {
     new Set(
       testRoots
         .flatMap((r) =>
-          collectFilesWithExtensions(r, ['.ts', '.tsx', '.js', '.jsx', '.vue', '.svelte'])
+          collectFilesWithExtensions(r, ['.ts', '.tsx', '.js', '.jsx', '.vue', '.svelte', '.astro'])
         )
         .filter((f) => isMultiFrameworkUiUnitFile(path.basename(f)))
     )
   );
   const testContentsCache = new Map<string, string>();
-  const blockers: string[] = [...(flutterBlockers ?? [])];
+  const blockers: string[] = [...(flutterBlockers ?? []), ...(blazorBlockers ?? [])];
   for (const compFile of components) {
     if (!hasUnitTestForUiComponent(compFile, allTestFiles, testContentsCache)) {
       blockers.push(`Componente UI huérfano sin prueba unitaria: ${path.relative(projectPath, compFile)}`);

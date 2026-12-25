@@ -12,6 +12,7 @@ from pathlib import Path
 
 from _api_parity_frameworks import (
     RawRouteTuple,
+    _find_matching_delim,
     _iter_filtered_files,
     _normalize_fs_route_segment,
     _strip_js_comments_keep_lines,
@@ -867,4 +868,238 @@ def extract_fastify_routes_from_scope(
     scope_dirs: list[Path], repo_root: Path
 ) -> list[RawRouteTuple]:
     routes, _ = extract_fastify_routes_with_handled(scope_dirs, repo_root)
+    return routes
+
+
+_LITESTAR_HTTP_VERBS = frozenset({"GET", "POST", "PUT", "PATCH", "DELETE"})
+_LITESTAR_MARKERS = ("from litestar", "import litestar", "Litestar(")
+_LITESTAR_PARAM_RE = re.compile(r"\{([A-Za-z_]\w*):([A-Za-z_]\w*)\}")
+_LITESTAR_DECO_RE = re.compile(
+    r"^([ \t]*)@(get|post|put|patch|delete|route)\(", re.IGNORECASE | re.MULTILINE
+)
+_LITESTAR_CTRL_RE = re.compile(
+    r"^class\s+([A-Za-z_]\w*)\s*\([^)]*\bController\b[^)]*\)\s*:", re.MULTILINE
+)
+_LITESTAR_ROUTER_RE = re.compile(r"\b([A-Za-z_]\w*)\s*=\s*(?:litestar\.)?Router\(")
+_LITESTAR_APP_RE = re.compile(r"\b(?:litestar\.)?Litestar\(")
+_LITESTAR_FROM_IMPORT_RE = re.compile(
+    r"^[ \t]*from[ \t]+[A-Za-z0-9_.]+\s+import[ \t]+([^\r\n#]+)", re.MULTILINE
+)
+
+
+def _strip_py_comments_keep_lines(raw: str) -> str:
+    return "\n".join(re.sub(r"#.*$", "", ln) for ln in raw.split("\n"))
+
+
+def is_litestar_code(raw: str) -> bool:
+    cleaned = _strip_py_comments_keep_lines(raw)
+    return any(tok in cleaned for tok in _LITESTAR_MARKERS)
+
+
+def _norm_litestar_path(raw: str) -> str:
+    return _LITESTAR_PARAM_RE.sub(
+        lambda m: f"{{{m.group(1)}:path}}"
+        if m.group(2) == "path"
+        else f"{{{m.group(1)}}}",
+        raw,
+    )
+
+
+def _litestar_deco_paths(body: str) -> list[str]:
+    trimmed = body.lstrip()
+    if not trimmed:
+        return [""]
+    list_m = re.match(r"^(?:path\s*=\s*)?\[([^\]]+)\]", trimmed)
+    if list_m:
+        return re.findall(r"['\"]([^'\"]*)['\"]", list_m.group(1)) or [""]
+    pos_m = re.match(r"^['\"]([^'\"]*)['\"]", trimmed)
+    if pos_m:
+        return [pos_m.group(1)]
+    kw_m = re.search(r"\bpath\s*=\s*['\"]([^'\"]*)['\"]", body)
+    return [kw_m.group(1)] if kw_m else [""]
+
+
+def _litestar_route_verbs(attr: str, body: str) -> list[str]:
+    if attr != "route":
+        return [attr.upper()]
+    m = re.search(
+        r"\bhttp_method\s*=\s*(?:\[([^\]]+)\]|HttpMethod\.([A-Z]+)|['\"]([A-Za-z]+)['\"])",
+        body,
+        re.IGNORECASE,
+    )
+    if not m:
+        return ["GET"]
+    if m.group(2) or m.group(3):
+        v = (m.group(2) or m.group(3)).upper()
+        return [v] if v in _LITESTAR_HTTP_VERBS else ["GET"]
+    inner = m.group(1) or ""
+    verbs = [
+        v.upper()
+        for v in re.findall(
+            r"HttpMethod\.(GET|POST|PUT|PATCH|DELETE)\b", inner, re.IGNORECASE
+        )
+    ]
+    verbs.extend(
+        v.upper()
+        for v in re.findall(
+            r"['\"](GET|POST|PUT|PATCH|DELETE)['\"]", inner, re.IGNORECASE
+        )
+    )
+    return list(dict.fromkeys(verbs)) or ["GET"]
+
+
+def _litestar_imports(cleaned: str) -> dict[str, str]:
+    imp: dict[str, str] = {}
+    for m in _LITESTAR_FROM_IMPORT_RE.finditer(cleaned):
+        for item in m.group(1).split(","):
+            parts = item.strip().split(" as ")
+            orig = parts[0].strip()
+            local = (parts[1] if len(parts) > 1 else orig).strip()
+            if re.match(r"^[A-Za-z_]\w*$", orig) and re.match(r"^[A-Za-z_]\w*$", local):
+                imp[local] = orig
+    return imp
+
+
+def _litestar_controllers(cleaned: str) -> list[tuple[str, str, int, int]]:
+    out: list[tuple[str, str, int, int]] = []
+    for m in _LITESTAR_CTRL_RE.finditer(cleaned):
+        body_start = m.end()
+        nxt = re.search(r"\n(?=\S)", cleaned[body_start:])
+        end = body_start + nxt.start() if nxt else len(cleaned)
+        pm = re.search(
+            r"^[ \t]+path(?:\s*:\s*[^=]+)?\s*=\s*['\"]([^'\"]*)['\"]",
+            cleaned[body_start:end],
+            re.MULTILINE,
+        )
+        out.append((m.group(1), pm.group(1) if pm else "", m.start(), end))
+    return out
+
+
+def _litestar_handler_syms(body: str, imports: dict[str, str]) -> list[str]:
+    hm = re.search(r"\broute_handlers\s*=\s*[\[\(]([^\]\)]+)[\]\)]", body)
+    if not hm:
+        return []
+    syms: list[str] = []
+    for tok in hm.group(1).split(","):
+        clean = tok.strip().split(".")[-1]
+        if re.match(r"^[A-Za-z_]\w*$", clean):
+            syms.append(imports.get(clean, clean))
+    return syms
+
+
+_LITESTAR_PAREN_RE = re.compile(
+    r"\"(?:\\.|[^\"\\])*\"|'(?:\\.|[^'\\])*'|[()]"
+)
+
+
+def _litestar_routers(
+    cleaned: str, imports: dict[str, str]
+) -> list[tuple[str, str, list[str]]]:
+    out: list[tuple[str, str, list[str]]] = []
+    for m in _LITESTAR_ROUTER_RE.finditer(cleaned):
+        open_i = m.end() - 1
+        end_i = _find_matching_delim(cleaned, open_i, _LITESTAR_PAREN_RE, ("(", ")"))
+        body = cleaned[open_i + 1 : max(open_i + 1, end_i - 1)]
+        pm = re.search(r"\bpath\s*=\s*['\"]([^'\"]*)['\"]", body)
+        syms = _litestar_handler_syms(body, imports)
+        out.append((m.group(1), pm.group(1) if pm else "", syms))
+    for m in _LITESTAR_APP_RE.finditer(cleaned):
+        open_i = m.end() - 1
+        end_i = _find_matching_delim(cleaned, open_i, _LITESTAR_PAREN_RE, ("(", ")"))
+        body = cleaned[open_i + 1 : max(open_i + 1, end_i - 1)]
+        pm = re.search(r"\bpath\s*=\s*['\"]([^'\"]*)['\"]", body)
+        if pm:
+            syms = _litestar_handler_syms(body, imports)
+            out.append(("__litestar_app__", pm.group(1), syms))
+    return out
+
+
+def _walk_litestar_mount(
+    sym: str, depth: int, edges: dict[str, list[tuple[str, str]]]
+) -> list[str]:
+    if sym not in edges or depth > 8:
+        return [""]
+    res = [
+        join_url_paths(pp, pref)
+        for parent, pref in edges[sym]
+        for pp in _walk_litestar_mount(parent, depth + 1, edges)
+    ]
+    return list(dict.fromkeys(res))
+
+
+def _resolve_litestar_mounts(
+    routers: list[tuple[str, str, list[str]]],
+) -> dict[str, list[str]]:
+    edges: dict[str, list[tuple[str, str]]] = {}
+    for var_name, pref, children in routers:
+        for child in children:
+            edges.setdefault(child, []).append((var_name, pref))
+    return {sym: _walk_litestar_mount(sym, 0, edges) for sym in edges}
+
+
+def _emit_litestar_match_routes(
+    match: re.Match[str],
+    cleaned: str,
+    rel_file: str,
+    ctrls: list[tuple[str, str, int, int]],
+    mounts: dict[str, list[str]],
+) -> list[RawRouteTuple]:
+    open_i = match.end() - 1
+    end_i = _find_matching_delim(cleaned, open_i, _LITESTAR_PAREN_RE, ("(", ")"))
+    body = cleaned[open_i + 1 : max(open_i + 1, end_i - 1)]
+    ctrl = next(
+        (c for c in ctrls if len(match.group(1)) > 0 and c[2] < match.start() < c[3]),
+        None,
+    )
+    def_m = re.search(
+        r"\b(?:async\s+)?def\s+([A-Za-z_]\w*)\s*\(", cleaned[end_i + 1 : end_i + 260]
+    )
+    owner = ctrl[0] if ctrl else (def_m.group(1) if def_m else "")
+    ln = cleaned[: match.start()].count("\n") + 1
+    out: list[RawRouteTuple] = []
+    for mp in mounts.get(owner, [""]):
+        base = join_url_paths(mp, ctrl[1]) if ctrl else mp
+        for sub in _litestar_deco_paths(body):
+            full = join_url_paths(base, _norm_litestar_path(sub))
+            for verb in _litestar_route_verbs(match.group(2).lower(), body):
+                out.append((verb, full, rel_file, ln, ln))
+    return out
+
+
+def _collect_litestar_files(
+    scopes: list[Path], repo_root: Path
+) -> tuple[
+    list[tuple[str, str, list[tuple[str, str, int, int]]]],
+    list[tuple[str, str, list[str]]],
+]:
+    files: list[tuple[str, str, list[tuple[str, str, int, int]]]] = []
+    all_routers: list[tuple[str, str, list[str]]] = []
+    for fpath in _iter_filtered_files(scopes, (".py",)):
+        try:
+            raw = fpath.read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            continue
+        if not is_litestar_code(raw):
+            continue
+        cleaned = _strip_py_comments_keep_lines(raw)
+        imp = _litestar_imports(cleaned)
+        all_routers.extend(_litestar_routers(cleaned, imp))
+        rel = fpath.relative_to(repo_root).as_posix()
+        files.append((rel, cleaned, _litestar_controllers(cleaned)))
+    return files, all_routers
+
+
+def extract_litestar_routes_from_scope(
+    scopes: list[Path], repo_root: Path
+) -> list[RawRouteTuple]:
+    files, all_routers = _collect_litestar_files(scopes, repo_root)
+    if not files:
+        return []
+    mounts = _resolve_litestar_mounts(all_routers)
+    routes: list[RawRouteTuple] = []
+    for rel_file, cleaned, ctrls in files:
+        for m in _LITESTAR_DECO_RE.finditer(cleaned):
+            routes.extend(
+                _emit_litestar_match_routes(m, cleaned, rel_file, ctrls, mounts)
+            )
     return routes

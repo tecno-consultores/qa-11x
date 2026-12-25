@@ -18,7 +18,7 @@ MVN_FLAGS := -B -ntp $(if $(filter 1 true,$(QA_OFFLINE)),-o,)
 GRADLE_FLAGS := --no-daemon $(if $(filter 1 true,$(QA_OFFLINE)),--offline,)
 
 qa-lint:
-	@echo "🔍 [11X Java] Ejecutando Checkstyle, PMD (CC <= 5), SpotBugs + FindSecBugs (-exitcode) [Maven/Gradle]..."
+	@echo "🔍 [11X Java/Kotlin] Ejecutando Checkstyle, PMD, Detekt/ktlint (CC <= 5), SpotBugs + FindSecBugs (-exitcode) [Maven/Gradle]..."
 	@[ ! -x ./scripts/verificar-secretos.sh ] || ./scripts/verificar-secretos.sh
 	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) bash -euo pipefail -c '\
 		if [ -f pom.xml ]; then \
@@ -28,8 +28,16 @@ qa-lint:
 			mvn $(MVN_FLAGS) $$cs_flag $$pmd_flag test-compile checkstyle:check pmd:check spotbugs:check; \
 			[ ! -d target/classes ] || spotbugs -textui -exitcode target/classes; \
 		elif [ -f build.gradle ] || [ -f build.gradle.kts ]; then \
-			gradle $(GRADLE_FLAGS) compileJava compileTestJava check -x test; \
+			tasks_out="$$(gradle $(GRADLE_FLAGS) tasks --all)"; \
+			kt_tasks=""; \
+			if [ -d src/main/kotlin ]; then \
+				if printf "%s\n" "$$tasks_out" | grep -qE "(^|[[:space:]:])compileKotlin([[:space:]]|\$$)"; then kt_tasks="$$kt_tasks compileKotlin compileTestKotlin"; fi; \
+				if printf "%s\n" "$$tasks_out" | grep -qE "(^|[[:space:]:])detekt([[:space:]]|\$$)"; then kt_tasks="$$kt_tasks detekt"; fi; \
+				if printf "%s\n" "$$tasks_out" | grep -qE "(^|[[:space:]:])ktlintCheck([[:space:]]|\$$)"; then kt_tasks="$$kt_tasks ktlintCheck"; fi; \
+			fi; \
+			gradle $(GRADLE_FLAGS) compileJava compileTestJava check -x test $$kt_tasks; \
 			[ ! -d build/classes/java/main ] || spotbugs -textui -exitcode build/classes/java/main; \
+			[ ! -d build/classes/kotlin/main ] || spotbugs -textui -exitcode build/classes/kotlin/main; \
 		else \
 			echo "❌ No se encontró pom.xml ni build.gradle(.kts)" >&2; exit 1; \
 		fi'
@@ -101,8 +109,8 @@ qa-mutation:
 		if [ "$${QA_MUTATION_MODE:-full}" = "incremental" ] && [ -f .agents/scripts/select_tests_by_blast_radius.py ] && command -v python3 >/dev/null 2>&1; then \
 			plan="$$(python3 .agents/scripts/select_tests_by_blast_radius.py --emit-mutation-targets --base-ref "$${QA_BASE_REF:-main}" --write-summary .agents/.cache/mutation_summary.json --mutator pitest --json)"; \
 			mode="$$(python3 -c "import json,sys; print(json.loads(sys.argv[1])[\"mode\"])" "$$plan")"; \
-			classes="$$(python3 -c "import json,re,sys; fs=json.loads(sys.argv[1]).get(\"files\",[]); cls=[re.sub(r\"^.*src/main/java/\",\"\",f).removesuffix(\".java\").replace(\"/\",\".\") for f in fs if f.endswith(\".java\")]; print(\",\".join(cls))" "$$plan")"; \
-			if [ "$$mode" = "incremental" ] && [ -z "$$classes" ]; then echo "⚠️ [SKIPPED] Sin archivos Java modificados para mutación incremental."; exit 0; fi; \
+			classes="$$(python3 -c "import json,re,sys; fs=json.loads(sys.argv[1]).get(\"files\",[]); cls=[re.sub(r\"^.*src/main/(?:java|kotlin)/\",\"\",f).removesuffix(\".java\").removesuffix(\".kt\").replace(\"/\",\".\") for f in fs if f.endswith((\".java\",\".kt\"))]; print(\",\".join(cls))" "$$plan")"; \
+			if [ "$$mode" = "incremental" ] && [ -z "$$classes" ]; then echo "⚠️ [SKIPPED] Sin archivos Java/Kotlin modificados para mutación incremental."; exit 0; fi; \
 			if [ "$$mode" = "incremental" ]; then pit_extra=("-DtargetClasses=$$classes"); fi; \
 		fi; \
 		if [ -f pom.xml ]; then \

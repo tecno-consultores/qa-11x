@@ -2,9 +2,9 @@
 
 > 🌐 **Idioma:** [🇺🇸 English (Canonical)](README.md) · **Español (Espejo 1:1)**
 
-# Guía de Pruebas y Validación para API (FastAPI)
+# Guía de Pruebas y Validación para API (FastAPI y Litestar)
 
-Este documento contiene las instrucciones corporativas de Nivel 11X que DEBES seguir innegociablemente para generar, estructurar y ejecutar pruebas automatizadas en APIs construidas con FastAPI. El objetivo no es solo probar que el código funciona, sino garantizar su resiliencia bajo estrés extremo, auditar su complejidad y certificar su seguridad estática y dinámica.
+Este documento contiene las instrucciones corporativas de Nivel 11X que DEBES seguir innegociablemente para generar, estructurar y ejecutar pruebas automatizadas en APIs ASGI asíncronas de Python construidas con **FastAPI** o **Litestar** (autodetectado sobre `sinfallas/base-python-uv:3.15` compartiendo `ruff`, `mypy --strict`, `pytest`, `mutmut`, `alembic`, `squawk`, `karate` y paridad Dual-Consumer de `@get`/`Controller`/`Router`). El objetivo no es solo probar que el código funciona, sino garantizar su resiliencia bajo estrés extremo, auditar su complejidad y certificar su seguridad estática y dinámica.
 
 ## 1. Reglas Estrictas de Ejecución (Docker Efímero y Caché)
 **NUNCA** debes instruir la construcción de imágenes locales (`docker build`) ni construir comandos manuales de `docker compose run`. Todo se ejecuta de forma efímera y segura a través del `Makefile` proporcionado, utilizando los cachés de volumen persistentes:

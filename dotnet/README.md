@@ -2,7 +2,7 @@
 
 > 🌐 **Language:** **English (Canonical)** · [🇪🇸 Leer en Español](README.es.md)
 
-Enterprise QA-11X blueprint for **C# / .NET 10 (LTS) & .NET 11 (STS)** backends (`ASP.NET Core`, `EF Core`, `xUnit`, `Coverlet`, `Stryker.NET`, PostgreSQL 17 RLS, and KeyDB) running 100% under **Rule Zero** non-root ephemeral Docker.
+Enterprise QA-11X blueprint for **C# / .NET 10 (LTS) & .NET 11 (STS)** backends and web UIs (`ASP.NET Core`, `Blazor / Razor`, `EF Core`, `xUnit`, `bUnit`, `Coverlet`, `Stryker.NET`, PostgreSQL 17 RLS, and KeyDB) running 100% under **Rule Zero** non-root ephemeral Docker.
 
 ## Pinned Official Docker Images
 

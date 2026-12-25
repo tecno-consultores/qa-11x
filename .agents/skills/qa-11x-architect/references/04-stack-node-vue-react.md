@@ -2,7 +2,7 @@
 
 > **OUTPUT LANGUAGE & DYNAMIC MIRRORING:** Respond in **user's prompt language** (unless `AGENTS.md` fixes it); docs/commits match `README.md`/`CHANGELOG.md` (Spec 19; `.agents/**` English).
 
-This reference provides technical rules, testing conventions, and ephemeral Docker commands for Node.js backends (`Express.js`, `Fastify`, `NestJS`, `Koa`, `Hono HTTP/OpenAPI`) and modern frontend / full-stack web applications (`Vue 3`, `Nuxt 3–4 / Nitro`, `React 19+`, `Next.js App Router/RSC`, `Angular`, and `SvelteKit`) on `sinfallas/base-node-ionic:26`.
+This reference provides technical rules, testing conventions, and ephemeral Docker commands for Node.js backends (`Express.js`, `Fastify`, `NestJS`, `Koa`, `Hono HTTP/OpenAPI`; `Prisma`, `Drizzle ORM`, `TypeORM` Gate 7 migration parity) and modern frontend / full-stack web applications (`Vue 3`, `Nuxt 3–4 / Nitro`, `React 19+`, `Next.js App Router/RSC`, `Astro`, `Remix / React Router v7`, `TanStack Start`, `Angular`, and `SvelteKit`) on `sinfallas/base-node-ionic:26`.
 
 ---
 

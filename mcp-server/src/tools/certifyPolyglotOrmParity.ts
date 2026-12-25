@@ -5,6 +5,12 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { pickAt, reportDebugCatchError } from '../utils/diagnosticFormatter.js';
 import { CANONICAL_IGNORED_DIRS } from '../utils/ignoredDirs.js';
+import {
+  collectDrizzleOrmParity,
+  collectKotlinExposedParity,
+  collectTypeOrmParity,
+  type NodeOrmSharedHelpers,
+} from './certifyNodeOrmParity.js';
 
 const UTF8 = 'utf8' as const;
 
@@ -489,13 +495,31 @@ export function evaluatePolyglotOrmParity(projectPath: string): {
     '.yml',
     '.prisma',
     '.php',
+    '.ts',
+    '.tsx',
+    '.mts',
+    '.cts',
+    '.js',
+    '.jsx',
+    '.mjs',
+    '.cjs',
   ]);
+  const sharedHelpers: NodeOrmSharedHelpers = {
+    readTextSafe,
+    toSnakeLower,
+    applySqlDdlToSet,
+    collectSqlMigratedTables,
+    scopeMigrationToUpMethod,
+  };
   const outcomes = [
     collectEfCoreParity(allFiles),
     collectJpaParity(allFiles),
+    collectKotlinExposedParity(allFiles, sharedHelpers),
     collectGoSqlParity(projectPath, allFiles),
     collectRustDieselParity(allFiles),
     collectPrismaParity(allFiles),
+    collectDrizzleOrmParity(projectPath, allFiles, sharedHelpers),
+    collectTypeOrmParity(allFiles, sharedHelpers),
     collectPhpOrmParity(allFiles),
   ].filter((item): item is OrmParityOutcome => item !== null);
 

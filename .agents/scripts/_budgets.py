@@ -37,6 +37,7 @@ STRUCTURAL_AST_RELATIONS: frozenset[str] = frozenset(
 CANONICAL_IGNORED_DIRS: frozenset[str] = frozenset(
     {
         ".angular",
+        ".astro",
         ".cache",
         ".dart_tool",
         ".git",
@@ -52,10 +53,12 @@ CANONICAL_IGNORED_DIRS: frozenset[str] = frozenset(
         ".pnpm-store",
         ".pub-cache",
         ".pytest_cache",
+        ".react-router",
         ".ruff_cache",
         ".schemathesis",
         ".stryker-tmp",
         ".svelte-kit",
+        ".tanstack",
         ".terraform",
         ".tox",
         ".trivycache",

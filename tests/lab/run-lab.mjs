@@ -31,6 +31,11 @@ const { evaluateLayer07BddUiKarate, evaluateLayer08Mutation } = await import(
 const { evaluateLayer04OrmParity } = await import(
   path.join(DIST, 'tools/test-pyramid/staticAndUnitLayers.js')
 );
+const { inspectProjectConfig } = await import(path.join(DIST, 'tools/inspect-project.js'));
+const { evaluatePolyglotOrmParity } = await import(path.join(DIST, 'tools/certifyPolyglotOrmParity.js'));
+const { extractLitestarRoutesFromFiles } = await import(path.join(DIST, 'tools/certifyLitestarParity.js'));
+const { extractJavaSpringRoutes } = await import(path.join(DIST, 'tools/certifyFrameworkParity.js'));
+const { checkBlazorRazorOrphans } = await import(path.join(DIST, 'tools/certify/uiOrphans.js'));
 
 function snapshotDirSha256(dir) {
   const hash = crypto.createHash('sha256');
@@ -214,6 +219,40 @@ async function runScenario(sid, expected) {
       );
       if (strykerHits.length === 0) rules.add('STRYKER_EXPLICIT_LIST_ZERO_FP');
       for (const h of strykerHits) rules.add(h.rule_id);
+    } else if (sid === '07-polyglot-frameworks-and-kotlin-jvm') {
+      writeFile(tmp, 'package.json', JSON.stringify({ dependencies: { astro: '^5.0.0' } }));
+      writeFile(tmp, 'astro.config.mjs', 'export default {};\n');
+      writeFile(tmp, 'src/pages/api/health.ts', 'export const GET = async () => new Response("ok");\n');
+      const insp = await inspectProjectConfig(tmp);
+      if (insp.detected_stacks.includes('react-frontend') && insp.detected_stacks.includes('node-backend')) {
+        rules.add('ASTRO_STACK_AND_PARITY_OK');
+      }
+      writeFile(tmp, 'src/db/schema.ts', 'import { pgTable } from "drizzle-orm/pg-core"; export const u = pgTable("users", {});\n');
+      writeFile(tmp, 'drizzle/0001.sql', 'CREATE TABLE users (id int);\n');
+      writeFile(tmp, 'src/User.entity.ts', 'import { Entity } from "typeorm";\n@Entity("accounts")\nexport class Account {}\n');
+      writeFile(tmp, 'src/migrations/001.ts', 'export class M implements MigrationInterface { async up(q) { await q.query("CREATE TABLE accounts (id int)"); } }\n');
+      const orm = evaluatePolyglotOrmParity(tmp);
+      if (orm.detected && orm.blockers.length === 0) rules.add('DRIZZLE_TYPEORM_PARITY_OK');
+
+      writeFile(tmp, 'src/ls.py', 'from litestar import Router, get\n@get("/ping")\nasync def ping(): return {}\nr = Router(path="/api", route_handlers=[ping])\n');
+      const lsRoutes = extractLitestarRoutesFromFiles(tmp, [path.join(tmp, 'src/ls.py')]);
+      if (lsRoutes.some((r) => r.verb === 'GET' && r.path === '/api/ping')) rules.add('LITESTAR_ROUTES_OK');
+
+      writeFile(tmp, 'Pages/Orders.razor', '@page "/orders"\n<h1>Orders</h1>\n');
+      writeFile(tmp, 'Tests/OrdersTests.cs', 'class OrdersTests { void T() { RenderComponent<Orders>(); } }\n');
+      const blazorOrphans = checkBlazorRazorOrphans(tmp);
+      if (Array.isArray(blazorOrphans) && blazorOrphans.length === 0) rules.add('BLAZOR_RAZOR_BUNIT_OK');
+
+      writeFile(tmp, 'src/main/kotlin/App.kt', 'import io.ktor.server.routing.*\nimport org.jetbrains.exposed.dao.id.IntIdTable\nobject Items : IntIdTable("items")\nfun f() { routing { route("/api") { get("/items") {} } } }\n');
+      writeFile(tmp, 'src/main/resources/db/migration/V1__items.sql', 'CREATE TABLE items (id int);\n');
+      writeFile(tmp, 'src/main/kotlin/Unsafe.kt', 'fun q(s: Statement, id: String) = s.executeQuery("SELECT * FROM items WHERE id = $id")\n');
+      const ktRoutes = extractJavaSpringRoutes(fs.readFileSync(path.join(tmp, 'src/main/kotlin/App.kt'), 'utf8'), 'src/main/kotlin/App.kt');
+      const ormKt = evaluatePolyglotOrmParity(tmp);
+      if (ktRoutes.some((r) => r.verb === 'GET' && r.path === '/api/items') && ormKt.blockers.length === 0) {
+        rules.add('KOTLIN_JVM_KTOR_EXPOSED_OK');
+      }
+      const sec = await auditSecurityStigOwasp(tmp);
+      for (const f of sec.findings) rules.add(f.rule_id);
     } else {
       throw new Error(`Unknown scenario_id: ${sid}`);
     }

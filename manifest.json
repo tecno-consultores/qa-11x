@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0.0",
   "blueprint_version": "3.25.0",
-  "generated_at_utc": "2026-12-25T17:13:43Z",
+  "generated_at_utc": "2026-12-25T19:11:11Z",
   "repository": "tecno-consultores/qa-11x",
   "default_branch": "main",
   "raw_base_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main",
@@ -147,9 +147,9 @@
     "dotnet": {
       "description": "C# / .NET 10-11 Backend APIs (ASP.NET Core, EF Core, Roslyn latest-all, xUnit >= 95%, Stryker.NET, PostgreSQL 17 RLS)",
       "readme": "dotnet/README.md",
-      "readme_sha256": "8e5264f48275a453a81c481c3610945fd56bb72e23573cfc6482556939920e7f",
+      "readme_sha256": "43a0a489a993167e4108119cd4857b63b75aaca0373b11ffb095862e469af195",
       "readme_es": "dotnet/README.es.md",
-      "readme_es_sha256": "06dea5559e6c5581064b955f74ef38089ee5b9af80128b4771af09c583a6bd11",
+      "readme_es_sha256": "cda04af2c8d7b565dec63ae9ef84336c5d9b2fe288340e7fcb42ea8ab34df975",
       "files": [
         {
           "path": "dotnet/.editorconfig.example",
@@ -254,9 +254,9 @@
     "fastapi": {
       "description": "Async Python REST APIs (FastAPI + PostgreSQL 17 RLS + KeyDB + Alembic + Pact/k6)",
       "readme": "fastapi/README.md",
-      "readme_sha256": "f86442d491990fe8e5f04a071037b21b7878562cb99f749fed0f4122365bbafd",
+      "readme_sha256": "53e8ebf3ee88b7e7c01ef659623bef676dba7c3b1fc0371fe3d88576cbc8d9b2",
       "readme_es": "fastapi/README.es.md",
-      "readme_es_sha256": "b160e03cd3a9aebb47a6d9640ab9f6d7ccb8bd854cc6db52dc1d1a7053759cf0",
+      "readme_es_sha256": "6d686b1bda0d5cca981dad4ff7c47758873f8cf4c4e7f85008b75dc870758915",
       "files": [
         {
           "path": "fastapi/Makefile.example",
@@ -556,16 +556,16 @@
     "java": {
       "description": "Java 21/25 Spring Boot APIs — Maven & Gradle (Checkstyle/PMD CC <= 5, SpotBugs+FindSecBugs, JUnit 5, JaCoCo >= 95%, PITest, Flyway/Liquibase)",
       "readme": "java/README.md",
-      "readme_sha256": "bf66483fb041f1d3771d99740e988a41f9d3e7c54f87e44aa900363b65636d77",
+      "readme_sha256": "8a384183f9649370ab286cfcbacd15d3448617ab158a066d369b2865a1abb3ad",
       "readme_es": "java/README.es.md",
-      "readme_es_sha256": "75e31235b64ca9bc54b96116ac4827a3dac2a39cd273a48584a0d5692dec001f",
+      "readme_es_sha256": "da1dcbcddeebbf86de83f6596eea41559f2cb24f5a2866cd39a4ae8b12a1b21a",
       "files": [
         {
           "path": "java/Makefile.example",
           "target_name": "Makefile",
           "merge_strategy": "surgical_merge",
-          "sha256": "2085f9106155ffaf336415e78135b1906f01f1fde8a128641077cf6634c81d43",
-          "size_bytes": 13072
+          "sha256": "2f55f9b8c14c450404786fe89790c1856d8d50c80cd20107d0226ebe293f5f52",
+          "size_bytes": 13805
         },
         {
           "path": "java/checkstyle.xml.example",
@@ -573,6 +573,13 @@
           "merge_strategy": "copy_if_missing",
           "sha256": "6e573ee8264be739a3e602f9e3647443f67e73ed12fcfb8c3b654ec57275e878",
           "size_bytes": 773
+        },
+        {
+          "path": "java/detekt.yml.example",
+          "target_name": "detekt.yml",
+          "merge_strategy": "copy_if_missing",
+          "sha256": "8e7780413b4165d1d626e6e1dbd0f2d3371957a7c272168f37b886b94f8e5bb8",
+          "size_bytes": 1049
         },
         {
           "path": "java/docker-compose.qa.yml",
@@ -742,9 +749,9 @@
     "node-backend": {
       "description": "Node.js / TypeScript Backend Microservices (Express / Fastify + Vitest >= 95% + Pact/Artillery)",
       "readme": "node-backend/README.md",
-      "readme_sha256": "2f036b60aba2de17cb35eb4136af872373d77e0a78300a4eb0c8aa6dd62595ea",
+      "readme_sha256": "8ba4e11a05ef8713c7731152b5f9e9e0c2679cff51a5e001efcf0559091367f2",
       "readme_es": "node-backend/README.es.md",
-      "readme_es_sha256": "f0dc8f76c2a2b37940bcfa7e54a03fb6f54dec76c91608eac35fdc16967fde82",
+      "readme_es_sha256": "a877bef1416912d00af1d5fe419ef066077c154571a1d6a4b76ff9074b738ada",
       "files": [
         {
           "path": "node-backend/.prettierrc.example",
@@ -1098,9 +1105,9 @@
     "react-frontend": {
       "description": "React + TypeScript + Vite Frontend (Screenplay, RTL, Playwright, Axe-core, Lighthouse)",
       "readme": "react-frontend/README.md",
-      "readme_sha256": "7fbedd6e073529096b85a39309fbc2050ef6091fb31258893cee8e0870e46c73",
+      "readme_sha256": "d54bb1a66383fb47b3a2eea5a4fe5c853183e1db2b3b03f69e6f2ccbb746b5c6",
       "readme_es": "react-frontend/README.es.md",
-      "readme_es_sha256": "79304c5724e7274e19d900c9c80241bb5c2736bd4d186a7b38c5e4ecacbad6dc",
+      "readme_es_sha256": "53acecbe9c67ad608d95905c5b72462ef0004c331cf1337eba8cddb50a1a697b",
       "files": [
         {
           "path": "react-frontend/.browserslistrc.example",
@@ -1599,8 +1606,8 @@
       "path": "scripts/actualizar-grafos-graphify.sh",
       "target_name": "scripts/actualizar-grafos-graphify.sh",
       "merge_strategy": "overwrite_executable",
-      "sha256": "9a18176247544f53a195a30124143100b1b3c3e0969e3aad9f28a49f36142c1d",
-      "size_bytes": 12793
+      "sha256": "2dd2eb165f8db1fc456b1a30843086e03a6cabe5bd47189d3e88d277e43151b7",
+      "size_bytes": 12943
     },
     {
       "path": "scripts/audit-edge.sh.example",
@@ -1783,15 +1790,15 @@
       "path": ".agents/scripts/_api_parity_frameworks.py",
       "target_name": ".agents/scripts/_api_parity_frameworks.py",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "2a8794b23501b451d7146be808a7767a310810898ee766878899685a44a61535",
-      "size_bytes": 55906
+      "sha256": "dd0551a80b25182d7a934f8a931b419960e1c279d7a4a163d326743ba5361a17",
+      "size_bytes": 66372
     },
     {
       "path": ".agents/scripts/_api_parity_web_frameworks.py",
       "target_name": ".agents/scripts/_api_parity_web_frameworks.py",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "42975f50d65ea26a011c8624c8643b79d49d1607c6ce8d68e646bf6052dcb2d8",
-      "size_bytes": 29962
+      "sha256": "dbbbeb7ba74af30240186b163774b4457db8435349f797054c4bddaeccdb2bc7",
+      "size_bytes": 38329
     },
     {
       "path": ".agents/scripts/_bash_lexer.py",
@@ -1804,8 +1811,8 @@
       "path": ".agents/scripts/_budgets.py",
       "target_name": ".agents/scripts/_budgets.py",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "77849fb5147d3433ff11f78251ae10f853986e084837e2b6d6fc28b705ff33a0",
-      "size_bytes": 3083
+      "sha256": "f5e902713f721103dc5b3ad872221be8d7c8c178f3134d5cdcc50e4de9f6b214",
+      "size_bytes": 3147
     },
     {
       "path": ".agents/scripts/_common.py",
@@ -1986,8 +1993,8 @@
       "path": ".agents/scripts/verify_alembic_orm_parity.py",
       "target_name": ".agents/scripts/verify_alembic_orm_parity.py",
       "merge_strategy": "overwrite_executable",
-      "sha256": "2ac15c54c995cc986ac45939c1eac9db3919d3c97bc7a0e46ead6b4b55915694",
-      "size_bytes": 45322
+      "sha256": "1b61eadac4863ea40f1867406c4bea3c76a5f76966e20554c435fb75d053942a",
+      "size_bytes": 52713
     },
     {
       "path": ".agents/scripts/verify_diff_coverage.py",
@@ -2014,8 +2021,8 @@
       "path": ".agents/scripts/verify_no_orphan_api_endpoints.py",
       "target_name": ".agents/scripts/verify_no_orphan_api_endpoints.py",
       "merge_strategy": "overwrite_executable",
-      "sha256": "695035c2da805a3fa238276db540b9061d374ba45c78055f647c869739de161d",
-      "size_bytes": 59829
+      "sha256": "68dde875d6e5d408920c27b90aa55516a7aa3d72258473657ffff7c4f44e9a40",
+      "size_bytes": 61990
     },
     {
       "path": ".agents/scripts/verify_pg_migration_safety.py",
@@ -2049,8 +2056,8 @@
       "path": ".agents/scripts/verify_zero_orphan_vue_components.py",
       "target_name": ".agents/scripts/verify_zero_orphan_vue_components.py",
       "merge_strategy": "overwrite_executable",
-      "sha256": "53bc3352903a2e80f6245e3925ee1365f739681b09d316e837e5799c9c560abc",
-      "size_bytes": 18754
+      "sha256": "36a1e3f229fdfeb83bb71acfbef1ff24f4c944d83d187263986b4576a253b392",
+      "size_bytes": 20998
     },
     {
       "path": ".agents/skills/docker-trivy-keydb-hardening/SKILL.md",
@@ -2091,15 +2098,15 @@
       "path": ".agents/skills/qa-11x-architect/references/03-stack-python-fastapi.md",
       "target_name": ".agents/skills/qa-11x-architect/references/03-stack-python-fastapi.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "e92e379ff27772430516d57891c7b4bfe9590e7c22b8e2c50bb9933994f307e1",
-      "size_bytes": 24950
+      "sha256": "b8ee769448db9753e1e8eacfa2bbb1001e405ba4bee7a8548b90aef1414cc71c",
+      "size_bytes": 25520
     },
     {
       "path": ".agents/skills/qa-11x-architect/references/04-stack-node-vue-react.md",
       "target_name": ".agents/skills/qa-11x-architect/references/04-stack-node-vue-react.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "231a193d71a2d35cf97ddbad6ed9ba6342c85be19a99c0fffda323d5b0b509e3",
-      "size_bytes": 25881
+      "sha256": "979792fcab9702e28bead99c3328fcaad434d9a7d277e7388cd00cc56a0803c2",
+      "size_bytes": 25995
     },
     {
       "path": ".agents/skills/qa-11x-architect/references/05-stack-bash-devops.md",
@@ -2147,15 +2154,15 @@
       "path": ".agents/skills/qa-11x-architect/references/11-stack-dotnet.md",
       "target_name": ".agents/skills/qa-11x-architect/references/11-stack-dotnet.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "cbcc1cb4945445ae633b39125498e0aa56fb655d7546dca9ee330b760d33a86a",
-      "size_bytes": 3791
+      "sha256": "201ccec0365f152e13d5653962f16aa6a433b6f9f8a6110f9d3d2cc10701e465",
+      "size_bytes": 4101
     },
     {
       "path": ".agents/skills/qa-11x-architect/references/12-stack-java.md",
       "target_name": ".agents/skills/qa-11x-architect/references/12-stack-java.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "644a1795f1596b4617bb2156008ad68eeae355e0f05f2c5db8e5e78940c4c3fc",
-      "size_bytes": 3449
+      "sha256": "57e26475c77112536df0f0930fe7290b3d420d40084e937e389465f048cf277e",
+      "size_bytes": 4052
     },
     {
       "path": ".agents/skills/qa-11x-architect/references/13-stack-go.md",
@@ -2385,7 +2392,7 @@
       "path": "AGENTS.md",
       "target_name": "AGENTS.md",
       "merge_strategy": "surgical_merge",
-      "sha256": "539d3ff81ad4499e9406506923f528e801ff47af5b3580005a2cc4a9b8114857",
+      "sha256": "5040a11bca20d60c06f1e1e73289a8e46608a0498fcd8b6b715e8de50b7c031d",
       "size_bytes": 7287
     },
     {
@@ -2441,7 +2448,7 @@
       "path": "llms.txt",
       "target_name": "llms.txt",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "61528868f3ca3b6b5fc8122186abc910145215b04ef116a4d508153da324dcb3",
+      "sha256": "6bf69c636ce97736b94a439d4a5d48d9b0a94e1355c3962c348097d2008c7061",
       "size_bytes": 3813
     },
     {

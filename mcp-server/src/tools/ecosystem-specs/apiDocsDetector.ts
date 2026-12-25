@@ -73,6 +73,14 @@ const DOTNET_RUNTIME_SWAGGER_PKGS: readonly string[] = [
   'Scalar.AspNetCore',
 ];
 
+const JVM_RUNTIME_SWAGGER_PKGS: readonly string[] = [
+  'springdoc-openapi',
+  'quarkus-smallrye-openapi',
+  'micronaut-openapi',
+  'ktor-server-openapi',
+  'ktor-server-swagger',
+];
+
 const CODE_SCAN_EXTS: ReadonlySet<string> = new Set([
   '.ts',
   '.js',
@@ -325,6 +333,25 @@ function detectDotnetCsprojSwagger(projectAbs: string, col: ApiDocsCollector): v
   }
 }
 
+function detectJvmBuildSwagger(projectAbs: string, col: ApiDocsCollector): void {
+  const buildFiles = collectFilesByPredicate(
+    projectAbs,
+    4,
+    20,
+    (n) => n === 'pom.xml' || n === 'build.gradle' || n === 'build.gradle.kts'
+  );
+  for (const full of buildFiles) {
+    const lower = safeReadUtf8(full).toLowerCase();
+    const rel = toPosixRel(projectAbs, full);
+    for (const pkg of JVM_RUNTIME_SWAGGER_PKGS) {
+      if (lower.includes(pkg)) {
+        col.frameworks.add(pkg);
+        col.evidence.add(`${rel}:${pkg}`);
+      }
+    }
+  }
+}
+
 function detectCodeFallbackSwagger(
   projectAbs: string,
   codeFiles: readonly string[],
@@ -361,6 +388,7 @@ export function detectProjectApiDocs(projectAbs: string): ProjectApiDocsInfo {
   detectPythonManifestSwagger(projectAbs, pyFiles, col);
   detectPhpManifestSwagger(projectAbs, col);
   detectDotnetCsprojSwagger(projectAbs, col);
+  detectJvmBuildSwagger(projectAbs, col);
   detectCodeFallbackSwagger(projectAbs, codeFiles, col);
 
   const runtimeFrameworks = Array.from(col.frameworks).sort((a, b) => a.localeCompare(b));

@@ -2,7 +2,7 @@
 
 > 🌐 **Idioma:** [🇺🇸 English (Canonical)](README.md) · **Español (Espejo 1:1)**
 
-Plantilla corporativa QA-11X para backends **C# / .NET 10 (LTS) y .NET 11 (STS)** (`ASP.NET Core`, `EF Core`, `xUnit`, `Coverlet`, `Stryker.NET`, PostgreSQL 17 RLS y KeyDB) bajo **Regla Cero** en Docker efímero no-root.
+Plantilla corporativa QA-11X para backends e interfaces web **C# / .NET 10 (LTS) y .NET 11 (STS)** (`ASP.NET Core`, `Blazor / Razor`, `EF Core`, `xUnit`, `bUnit`, `Coverlet`, `Stryker.NET`, PostgreSQL 17 RLS y KeyDB) bajo **Regla Cero** en Docker efímero no-root.
 
 ## Imágenes Oficiales Pinneadas
 

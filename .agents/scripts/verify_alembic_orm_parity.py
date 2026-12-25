@@ -856,7 +856,7 @@ _EF_MIG_RENAME_RE = re.compile(
 )
 _JPA_ENTITY_RE = re.compile(r"@Entity\b")
 _JPA_TABLE_RE = re.compile(r'@Table\s*\([^)]*?name\s*=\s*"([^"]+)"')
-_JPA_CLASS_RE = re.compile(r"\bclass\s+([A-Za-z_]\w*)")
+_JPA_CLASS_RE = re.compile(r"\b(?:(?:data|open)\s+)?class\s+([A-Za-z_]\w*)")
 _LIQUIBASE_CREATE_RE = re.compile(
     r'(?:createTable\s+tableName\s*=\s*"([^"]+)"|tableName:\s*["\']?([A-Za-z0-9_]+))'
 )
@@ -1250,15 +1250,217 @@ def _report_single_polyglot_outcome(
     return True
 
 
+_NODE_CODE_EXTS = (".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs")
+_NODE_TEST_FILE_RE = re.compile(
+    r"\.(?:unit|spec|test|e2e)\.[cm]?[jt]sx?$", re.IGNORECASE
+)
+_DRIZZLE_TABLE_RE = re.compile(
+    r"\b(?:pgTable|mysqlTable|sqliteTable)\s*\(\s*['\"`]([A-Za-z_][\w$]*)['\"`]"
+)
+_DRIZZLE_SCHEMA_TABLE_RE = re.compile(
+    r"\b(?:pgSchema|mysqlSchema)\s*\([^)]*\)\s*\.table\s*\(\s*['\"`]([A-Za-z_][\w$]*)['\"`]"
+)
+_DRIZZLE_CONFIG_OUT_RE = re.compile(r"\bout\s*:\s*['\"`]([^'\"`\r\n]+)['\"`]")
+_TYPEORM_IMPORT_RE = re.compile(
+    r"\bfrom\s+['\"]typeorm['\"]|require\(\s*['\"]typeorm['\"]\s*\)"
+)
+_TYPEORM_ENTITY_RE = re.compile(r"@Entity\s*\(([^)]*)\)")
+_TYPEORM_ENTITY_OBJ_NAME_RE = re.compile(r"\bname\s*:\s*['\"`]([A-Za-z_][\w$]*)['\"`]")
+_TYPEORM_ENTITY_STR_NAME_RE = re.compile(r"^\s*['\"`]([A-Za-z_][\w$]*)['\"`]")
+_TYPEORM_CLASS_RE = re.compile(r"\bclass\s+([A-Za-z_]\w*)")
+_TYPEORM_UP_METHOD_RE = re.compile(
+    r"\b(?:public\s+)?(?:async\s+)?up\s*\([^)]{0,200}\)(?:\s*:\s*Promise<void>|\s*:\s*void)?"
+)
+_TYPEORM_NEW_TABLE_RE = re.compile(
+    r"new\s+Table\s*\(\s*\{[^}]{0,400}?\bname\s*:\s*['\"`]([A-Za-z_][\w$.]*)['\"`]",
+    re.DOTALL,
+)
+_TYPEORM_DROP_TABLE_RE = re.compile(
+    r"\.dropTable\s*\(\s*['\"`]([A-Za-z_][\w$.]*)['\"`]"
+)
+_TYPEORM_RENAME_TABLE_RE = re.compile(
+    r"\.renameTable\s*\(\s*['\"`]([A-Za-z_][\w$.]*)['\"`]\s*,\s*['\"`]([A-Za-z_][\w$.]*)['\"`]"
+)
+_EXPOSED_IMPORT_RE = re.compile(r"\borg\.jetbrains\.exposed\b")
+_EXPOSED_TABLE_RE = re.compile(
+    r"\b(?:object|class)\s+([A-Za-z_]\w*)\s*:\s*"
+    r"(?:IntIdTable|LongIdTable|UUIDTable|CompositeIdTable|IdTable|Table)"
+    r"(?:<[^>]+>)?\s*\(\s*(?:name\s*=\s*)?(?:\"([^\"]+)\")?\s*\)"
+)
+
+
+def _norm_leaf_table(raw_name: str) -> str:
+    return raw_name.split(".")[-1].strip("\"'`").lower()
+
+
+def _is_node_prod_path(fpath: Path) -> bool:
+    name = fpath.name
+    return not name.endswith(".d.ts") and not _NODE_TEST_FILE_RE.search(name)
+
+
+def _resolve_drizzle_out_dirs(root: Path, node_files: list[Path]) -> list[str]:
+    out_dirs: list[str] = []
+    root_resolved = root.resolve()
+    for fpath in node_files:
+        if not re.match(r"^drizzle\.config\.[cm]?[jt]s$", fpath.name, re.IGNORECASE):
+            continue
+        raw = _read_text_safe(fpath)
+        m = _DRIZZLE_CONFIG_OUT_RE.search(raw or "")
+        if not m:
+            continue
+        cand = (fpath.parent / m.group(1)).resolve()
+        if str(cand).startswith(str(root_resolved)):
+            out_dirs.append(cand.as_posix().lower())
+    return out_dirs
+
+
+def _is_drizzle_sql_mig(fpath: Path, out_dirs: list[str]) -> bool:
+    low = fpath.resolve().as_posix().lower()
+    if low.endswith(".down.sql"):
+        return False
+    if any(low.startswith(f"{d}/") for d in out_dirs):
+        return True
+    return "/drizzle/" in low or "/migrations/" in low
+
+
+def _collect_drizzle_parity(root: Path) -> tuple[str, set[str], set[str]] | None:
+    node_files = [
+        p for p in _iter_polyglot_files(root, _NODE_CODE_EXTS) if _is_node_prod_path(p)
+    ]
+    orm_tables: set[str] = set()
+    for fpath in node_files:
+        raw = _read_text_safe(fpath) or ""
+        for pat in (_DRIZZLE_TABLE_RE, _DRIZZLE_SCHEMA_TABLE_RE):
+            orm_tables.update(_norm_leaf_table(m.group(1)) for m in pat.finditer(raw))
+    if not orm_tables:
+        return None
+    out_dirs = _resolve_drizzle_out_dirs(root, node_files)
+    mig_files = [
+        p
+        for p in _iter_polyglot_files(root, (".sql",))
+        if _is_drizzle_sql_mig(p, out_dirs)
+    ]
+    return "Drizzle ORM (Node/TS)", orm_tables, _collect_sql_migrated_tables(mig_files)
+
+
+def _resolve_typeorm_entity_name(arg_inner: str, tail: str) -> str | None:
+    obj_m = _TYPEORM_ENTITY_OBJ_NAME_RE.search(arg_inner)
+    if obj_m:
+        return _norm_leaf_table(obj_m.group(1))
+    str_m = _TYPEORM_ENTITY_STR_NAME_RE.search(arg_inner)
+    if str_m:
+        return _norm_leaf_table(str_m.group(1))
+    cls_m = _TYPEORM_CLASS_RE.search(tail[:300])
+    return _CAMEL_BOUNDARY_RE.sub("_", cls_m.group(1)).lower() if cls_m else None
+
+
+def _extract_typeorm_entities(raw: str) -> set[str]:
+    if not _TYPEORM_IMPORT_RE.search(raw):
+        return set()
+    tables: set[str] = set()
+    for m in _TYPEORM_ENTITY_RE.finditer(raw):
+        tbl = _resolve_typeorm_entity_name(m.group(1), raw[m.end() :])
+        if tbl:
+            tables.add(tbl)
+    return tables
+
+
+def _apply_typeorm_migration(raw: str, mig_tables: set[str]) -> None:
+    scoped = _scope_to_up_method(raw, _TYPEORM_UP_METHOD_RE)
+    _apply_sql_ops_to_set(_extract_sql_ops(scoped), mig_tables)
+    ops: list[tuple[int, tuple[str, ...]]] = [
+        (m.start(), ("create", _norm_leaf_table(m.group(1))))
+        for m in _TYPEORM_NEW_TABLE_RE.finditer(scoped)
+    ]
+    ops.extend(
+        (m.start(), ("drop", _norm_leaf_table(m.group(1))))
+        for m in _TYPEORM_DROP_TABLE_RE.finditer(scoped)
+    )
+    ops.extend(
+        (
+            m.start(),
+            ("rename", _norm_leaf_table(m.group(1)), _norm_leaf_table(m.group(2))),
+        )
+        for m in _TYPEORM_RENAME_TABLE_RE.finditer(scoped)
+    )
+    ops.sort(key=lambda item: item[0])
+    _apply_sql_ops_to_set([op for _, op in ops], mig_tables)
+
+
+def _is_typeorm_migration(fpath: Path, raw: str) -> bool:
+    if "MigrationInterface" in raw:
+        return True
+    return "/migrations/" in f"/{fpath.as_posix().lower()}" and "queryRunner" in raw
+
+
+def _scan_typeorm_sources(
+    root: Path,
+) -> tuple[set[str], list[tuple[Path, str]]]:
+    orm_tables: set[str] = set()
+    mig_pairs: list[tuple[Path, str]] = []
+    prod_files = [
+        p for p in _iter_polyglot_files(root, _NODE_CODE_EXTS) if _is_node_prod_path(p)
+    ]
+    for fpath in prod_files:
+        raw = _read_text_safe(fpath) or ""
+        if _is_typeorm_migration(fpath, raw):
+            mig_pairs.append((fpath, raw))
+        elif "@Entity" in raw:
+            orm_tables.update(_extract_typeorm_entities(raw))
+    return orm_tables, mig_pairs
+
+
+def _collect_typeorm_parity(root: Path) -> tuple[str, set[str], set[str]] | None:
+    orm_tables, mig_pairs = _scan_typeorm_sources(root)
+    if not orm_tables:
+        return None
+    mig_tables: set[str] = set()
+    for _, raw in sorted(mig_pairs, key=lambda pair: pair[0].name):
+        _apply_typeorm_migration(raw, mig_tables)
+    return "TypeORM (Node/TS)", orm_tables, mig_tables
+
+
+def _collect_kotlin_exposed_parity(
+    root: Path,
+) -> tuple[str, set[str], set[str]] | None:
+    orm_tables: set[str] = set()
+    for fpath in _iter_polyglot_files(root, (".kt",)):
+        raw = _read_text_safe(fpath) or ""
+        if not _EXPOSED_IMPORT_RE.search(raw):
+            continue
+        for m in _EXPOSED_TABLE_RE.finditer(raw):
+            explicit = m.group(2)
+            orm_tables.add(
+                _norm_leaf_table(explicit)
+                if explicit
+                else _CAMEL_BOUNDARY_RE.sub("_", m.group(1)).lower()
+            )
+    if not orm_tables:
+        return None
+    sql_migs = [
+        p
+        for p in _iter_polyglot_files(root, (".sql",))
+        if "migration" in p.as_posix().lower() or "changelog" in p.as_posix().lower()
+    ]
+    return (
+        "Kotlin Exposed/Flyway-Liquibase",
+        orm_tables,
+        _collect_sql_migrated_tables(sql_migs),
+    )
+
+
 def _try_polyglot_orm_validation(root: Path | None) -> int | None:
     if root is None:
         return None
     collectors = (
         _collect_ef_core_parity,
         _collect_jpa_parity,
+        _collect_kotlin_exposed_parity,
         _collect_go_sql_parity,
         _collect_rust_diesel_parity,
         _collect_prisma_parity,
+        _collect_drizzle_parity,
+        _collect_typeorm_parity,
         _collect_php_orm_parity,
     )
     outcomes = [res for col in collectors if (res := col(root)) is not None]

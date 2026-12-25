@@ -26,7 +26,18 @@ import {
 
 const CS_EXTS: ReadonlySet<string> = new Set(['.cs']);
 const XAML_EXTS: ReadonlySet<string> = new Set(['.xaml']);
+const RAZOR_EXTS: ReadonlySet<string> = new Set(['.razor', '.cshtml']);
 const JSON_EXTS: ReadonlySet<string> = new Set(['.json']);
+const RAZOR_PAGE_DIRECTIVE_RE = /^\s*@page\s+"([^"]+)"/i;
+const EXEMPT_RAZOR_SHELLS: ReadonlySet<string> = new Set([
+  '_imports.razor',
+  'app.razor',
+  'routes.razor',
+  '_viewimports.cshtml',
+  '_viewstart.cshtml',
+  '_host.cshtml',
+  '_layout.cshtml',
+]);
 
 const FW_ASPNET_CORE = 'aspnet-core';
 const FW_ASPNET_MINIMAL = 'aspnet-minimal-api';
@@ -1138,6 +1149,43 @@ function scanCsharpConsumerFile(
   }
 }
 
+function extractRazorViews(project: DiscoveredProject): UiViewEntry[] {
+  const views: UiViewEntry[] = [];
+  const razorFiles = collectProjectSourceFiles(project.absPath, RAZOR_EXTS, false).filter(
+    (rel) => !BIN_BUILD_RE.test(rel)
+  );
+  for (const relFile of razorFiles) {
+    const base = path.basename(relFile);
+    if (EXEMPT_RAZOR_SHELLS.has(base.toLowerCase())) continue;
+    const stem = base.replace(/\.(?:razor|cshtml)$/i, '');
+    const lines = readFileLines(project.absPath, relFile);
+    let foundPage = false;
+    for (const [i, line] of lines.entries()) {
+      const pm = RAZOR_PAGE_DIRECTIVE_RE.exec(line);
+      if (pm?.[1]) {
+        foundPage = true;
+        views.push({
+          project_slug: project.slug,
+          name: `${stem} (${pm[1]})`,
+          kind: 'page',
+          file: relFile,
+          line: i + 1,
+        });
+      }
+    }
+    if (!foundPage) {
+      views.push({
+        project_slug: project.slug,
+        name: stem,
+        kind: 'view',
+        file: relFile,
+        line: 1,
+      });
+    }
+  }
+  return views;
+}
+
 export function extractDotnetConsumerArtifacts(
   project: DiscoveredProject,
   ctx: DotnetConsumerContext
@@ -1152,9 +1200,16 @@ export function extractDotnetConsumerArtifacts(
     const lines = readFileLines(project.absPath, relFile);
     scanCsharpConsumerFile(project.slug, relFile, lines, { ctx, basePrefixes, calls });
   }
+  const razorFiles = collectProjectSourceFiles(project.absPath, RAZOR_EXTS, false).filter(
+    (rel) => !BIN_BUILD_RE.test(rel)
+  );
+  for (const relFile of razorFiles) {
+    const lines = readFileLines(project.absPath, relFile);
+    scanCsharpConsumerFile(project.slug, relFile, lines, { ctx, basePrefixes, calls });
+  }
   return {
     calls,
-    views: extractMauiXamlViews(project),
+    views: [...extractMauiXamlViews(project), ...extractRazorViews(project)],
     basePrefixes: Array.from(basePrefixes).sort((a, b) => a.localeCompare(b)),
   };
 }

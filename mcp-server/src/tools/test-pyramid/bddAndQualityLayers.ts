@@ -79,6 +79,11 @@ const NODE_HTTP_SERVER_DEPS: readonly string[] = [
   '"restify"',
   '"next"',
   '"nuxt"',
+  '"astro"',
+  '"@remix-run/node"',
+  '"@react-router/node"',
+  '"@tanstack/react-start"',
+  '"@tanstack/start"',
   '"@sveltejs/kit"',
 ];
 

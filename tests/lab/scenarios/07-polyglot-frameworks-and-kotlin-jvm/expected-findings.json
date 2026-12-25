@@ -1,0 +1,25 @@
+{
+  "schema_version": "1.0.0",
+  "scenario_id": "07-polyglot-frameworks-and-kotlin-jvm",
+  "mode": "nominal",
+  "reference_date": "2026-12-25",
+  "clock_phase": "t_active",
+  "expected_exit": 0,
+  "required_rules": [
+    "ASTRO_STACK_AND_PARITY_OK",
+    "DRIZZLE_TYPEORM_PARITY_OK",
+    "LITESTAR_ROUTES_OK",
+    "BLAZOR_RAZOR_BUNIT_OK",
+    "KOTLIN_JVM_KTOR_EXPOSED_OK",
+    "SEC-03"
+  ],
+  "forbidden_rules": ["ENTERPRISE_HOLLOW_GATE"],
+  "runtime_assertions": {
+    "forbid_silent_skip": true,
+    "zero_footprint_sha256": true
+  },
+  "security_invariants": [
+    "REQ-001 REQ-002 REQ-003 REQ-004 REQ-005 REQ-006 REQ-007: polyglot frameworks & Kotlin JVM parity",
+    "zero_new_docker_images_16_stacks"
+  ]
+}

@@ -48,6 +48,7 @@ from _api_parity_frameworks import (  # noqa: E402
 from _api_parity_web_frameworks import (  # noqa: E402
     extract_fastify_routes_with_handled,
     extract_koa_hono_routes_from_scope,
+    extract_litestar_routes_from_scope,
     extract_nestjs_routes_from_scope,
     extract_nuxt_nitro_routes_from_scope,
     is_fastify_code,
@@ -1153,6 +1154,10 @@ def _collect_root_fe_dirs(repo_root: Path) -> list[Path]:
         found.append(root_src)
     if has_pkg and (repo_root / "app").is_dir():
         found.append(repo_root / "app")
+    for razor_dir in ("Pages", "Components", "Client", "Shared"):
+        cand = repo_root / razor_dir
+        if cand.is_dir():
+            found.append(cand)
     _append_nuxt_fe_dirs(repo_root, found)
     return found
 
@@ -1394,9 +1399,49 @@ def _collect_request_method_calls(
     return calls
 
 
+_BLAZOR_HTTP_HEAD_RE = re.compile(
+    r"\b[A-Za-z_]\w*\.(GetFromJsonAsync|PostAsJsonAsync|PutAsJsonAsync|"
+    r"PatchAsJsonAsync|GetAsync|GetStringAsync|PostAsync|PutAsync|PatchAsync|DeleteAsync)\b",
+    re.IGNORECASE,
+)
+
+
+def _blazor_method_to_verb(method_name: str) -> str:
+    low = method_name.lower()
+    for prefix, verb in (
+        ("post", "POST"),
+        ("put", "PUT"),
+        ("patch", "PATCH"),
+        ("delete", "DELETE"),
+    ):
+        if low.startswith(prefix):
+            return verb
+    return "GET"
+
+
+def _collect_blazor_http_calls(full_text: str, rel_file: str) -> list[_FrontendCall]:
+    calls: list[_FrontendCall] = []
+    for match in _BLAZOR_HTTP_HEAD_RE.finditer(full_text):
+        after_gen = _skip_balanced_generics(full_text, match.end())
+        if after_gen is None:
+            continue
+        arg_m = _FIRST_STRING_ARG_RE.match(full_text, after_gen)
+        if arg_m is None:
+            continue
+        ln = full_text[: match.start()].count("\n") + 1
+        call = _normalize_frontend_call(
+            _blazor_method_to_verb(match.group(1)), arg_m.group(2), rel_file, ln, ln
+        )
+        if call is not None:
+            calls.append(call)
+    return calls
+
+
 def _extract_file_frontend_calls(fpath: Path, repo_root: Path) -> list[_FrontendCall]:
     rel_file = str(fpath.relative_to(repo_root))
     full_text = _strip_js_comments(fpath.read_text(encoding="utf-8", errors="ignore"))
+    if fpath.suffix in (".razor", ".cshtml") or fpath.name.endswith(".razor.cs"):
+        return _collect_blazor_http_calls(full_text, rel_file)
     return [
         *_collect_client_calls(full_text, rel_file),
         *_collect_request_method_calls(full_text, rel_file),
@@ -1408,9 +1453,20 @@ def _extract_frontend_calls_from_dirs(
     frontend_dirs: list[Path], repo_root: Path
 ) -> list[_FrontendCall]:
     calls: list[_FrontendCall] = []
-    exts = (".ts", ".tsx", ".vue", ".svelte", ".js", ".jsx")
+    exts = (
+        ".ts",
+        ".tsx",
+        ".vue",
+        ".svelte",
+        ".astro",
+        ".js",
+        ".jsx",
+        ".razor",
+        ".cshtml",
+    )
     for fpath in _iter_source_files(frontend_dirs, exts):
-        if fpath.name in _SERVER_ROUTE_FILENAMES:
+        is_astro_api = "/src/pages/api/" in fpath.as_posix()
+        if fpath.name in _SERVER_ROUTE_FILENAMES or is_astro_api:
             continue
         calls.extend(_extract_file_frontend_calls(fpath, repo_root))
     return calls
@@ -1633,6 +1689,21 @@ def _collect_generic_framework_routes(repo_root: Path) -> list[_BackendRoute]:
     routes.extend(
         _to_backend_routes(extract_koa_hono_routes_from_scope(node_scopes, repo_root))
     )
+    py_scopes = [
+        d
+        for d in (
+            repo_root / "fastapi" / "src",
+            repo_root / "backend" / "src",
+            repo_root / "python" / "src",
+            repo_root / "src",
+            repo_root / "backend",
+        )
+        if d.is_dir()
+    ]
+    if py_scopes:
+        routes.extend(
+            _to_backend_routes(extract_litestar_routes_from_scope(py_scopes, repo_root))
+        )
     fastify_routes, _ = extract_fastify_routes_with_handled(node_scopes, repo_root)
     routes.extend(_to_backend_routes(fastify_routes))
     routes.extend(_collect_polyglot_backend_routes(repo_root))

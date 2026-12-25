@@ -168,12 +168,32 @@ export function collectTypedClientCalls(code: string, relFile: string): Frontend
   return calls;
 }
 
+function extractBlazorHttpClientCalls(code: string, relFile: string): FrontendApiCall[] {
+  const calls: FrontendApiCall[] = [];
+  const headRe =
+    /\b[a-z_]\w*\.(GetFromJsonAsync|PostAsJsonAsync|PutAsJsonAsync|PatchAsJsonAsync|GetAsync|GetStringAsync|PostAsync|PutAsync|PatchAsync|DeleteAsync)\b/gi;
+  let m: RegExpExecArray | null;
+  while ((m = headRe.exec(code)) !== null) {
+    const rawArg = readFirstQuotedCallArg(code, m.index + m[0].length);
+    const cleanUrl = rawArg !== null ? normalizeFrontendApiUrl(rawArg) : null;
+    if (!cleanUrl) continue;
+    const methodName = pickAt(m, 1).toLowerCase();
+    let verb = 'GET';
+    if (methodName.startsWith('post')) verb = 'POST';
+    else if (methodName.startsWith('put')) verb = 'PUT';
+    else if (methodName.startsWith('patch')) verb = 'PATCH';
+    else if (methodName.startsWith('delete')) verb = 'DELETE';
+    calls.push({ verb, url: cleanUrl, relFile });
+  }
+  return calls;
+}
+
 export function extractFrontendCallsFromFile(
   projectPath: string,
   filePath: string
 ): FrontendApiCall[] {
   if (
-    /\.(unit|spec|test|e2e)\.(ts|tsx|js|jsx|vue|svelte)$/.test(filePath) ||
+    /\.(unit|spec|test|e2e)\.(ts|tsx|js|jsx|vue|svelte|astro)$/.test(filePath) ||
     filePath.endsWith('_test.dart') ||
     isFullstackServerRouteFile(filePath)
   ) {
@@ -184,6 +204,9 @@ export function extractFrontendCallsFromFile(
     return extractFlutterHttpCalls(fs.readFileSync(filePath, 'utf8'), relFile);
   }
   const code = stripJsCommentsPreserveLines(fs.readFileSync(filePath, 'utf8'));
+  if (filePath.endsWith('.razor') || filePath.endsWith('.cshtml') || filePath.endsWith('.razor.cs')) {
+    return extractBlazorHttpClientCalls(code, relFile);
+  }
   return [...collectTypedClientCalls(code, relFile), ...extractFetchCallsFromCode(code, relFile)];
 }
 
@@ -213,6 +236,13 @@ export function matchesAnyRoute(
   return false;
 }
 
+function appendBlazorFrontendDirs(projectPath: string, base: string[]): void {
+  for (const razorDir of ['Pages', 'Components', 'Client', 'Shared']) {
+    const abs = path.join(projectPath, razorDir);
+    if (fs.existsSync(abs)) base.push(abs);
+  }
+}
+
 export function collectApiParityFrontendDirs(
   projectPath: string,
   hasSubstackBackend: boolean
@@ -237,6 +267,7 @@ export function collectApiParityFrontendDirs(
   if (fs.existsSync(path.join(projectPath, 'pubspec.yaml'))) {
     base.push(path.join(projectPath, 'lib'));
   }
+  appendBlazorFrontendDirs(projectPath, base);
   if (hasSubstackBackend || base.some((d) => fs.existsSync(d))) {
     return base;
   }

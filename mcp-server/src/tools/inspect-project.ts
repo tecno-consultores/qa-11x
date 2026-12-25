@@ -135,14 +135,25 @@ const SVELTE_OR_NEXT_CONFIG_FILES = [
   'next.config.js',
   'next.config.ts',
   'next.config.mjs',
+  'astro.config.mjs',
+  'astro.config.ts',
+  'astro.config.js',
+  'astro.config.cjs',
+  'react-router.config.ts',
+  'react-router.config.js',
+  'react-router.config.mjs',
 ] as const;
 const FRONTEND_NODE_DEPS = [...CANONICAL_FRONTEND_NODE_DEPS];
+
+function isAsyncPythonApiManifest(lowerContent: string): boolean {
+  return lowerContent.includes('fastapi') || lowerContent.includes('litestar');
+}
 
 function scanPythonRequirementsFiles(reqCandidates: readonly string[], detectedStacks: string[]): void {
   for (const reqPath of reqCandidates) {
     if (!fs.existsSync(reqPath)) continue;
     const content = fs.readFileSync(reqPath, UTF8_ENCODING).toLowerCase();
-    addDetectedStack(detectedStacks, content.includes('fastapi') ? 'fastapi' : 'python');
+    addDetectedStack(detectedStacks, isAsyncPythonApiManifest(content) ? 'fastapi' : 'python');
     if (AI_PYTHON_TOKENS.some((tok) => content.includes(tok))) {
       addDetectedStack(detectedStacks, AI_EVALS_STACK);
     }
@@ -201,7 +212,7 @@ function inspectPythonStack(
     checkedPyproject += 1;
     const content = fs.readFileSync(pyprojectPath, UTF8_ENCODING);
     const lower = content.toLowerCase();
-    addDetectedStack(detectedStacks, lower.includes('fastapi') ? 'fastapi' : 'python');
+    addDetectedStack(detectedStacks, isAsyncPythonApiManifest(lower) ? 'fastapi' : 'python');
     if (AI_PYTHON_TOKENS.some((tok) => lower.includes(tok))) {
       addDetectedStack(detectedStacks, AI_EVALS_STACK);
     }

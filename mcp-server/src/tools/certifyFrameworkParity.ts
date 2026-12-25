@@ -5,6 +5,13 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { pickAt, reportDebugCatchError } from '../utils/diagnosticFormatter.js';
 import { CANONICAL_IGNORED_DIRS } from '../utils/ignoredDirs.js';
+import {
+  extractModernJsFileRoutes,
+  isAstroLayoutFile,
+  isModernFullstackRouteFile,
+  isTanStackApiRouteCode,
+} from './certifyModernJsParity.js';
+import { extractAdditionalJvmRoutes } from './certifyJvmRoutesParity.js';
 
 export interface CertifyBackendRoute {
   readonly verb: string;
@@ -58,10 +65,20 @@ const EXEMPT_UI_BASENAMES = new Set([
   '+error.svelte',
   'app.vue',
   'error.vue',
+  'root.tsx',
+  'root.jsx',
+  '__root.tsx',
+  '__root.jsx',
+  'entry.client.tsx',
+  'entry.client.jsx',
+  'entry.server.tsx',
+  'entry.server.jsx',
+  '404.astro',
+  '500.astro',
 ]);
 const HOOK_FILE_RE = /^use[A-Z0-9_].*\.(tsx|jsx)$/;
-const UNIT_TEST_FILE_RE = /\.(unit|spec|test)\.(ts|tsx|js|jsx|vue|svelte)$/i;
-const ANY_UI_TEST_RE = /\.(unit|spec|test|e2e)\.(ts|tsx|js|jsx|vue|svelte)$/i;
+const UNIT_TEST_FILE_RE = /\.(unit|spec|test)\.(ts|tsx|js|jsx|vue|svelte|astro)$/i;
+const ANY_UI_TEST_RE = /\.(unit|spec|test|e2e)\.(ts|tsx|js|jsx|vue|svelte|astro)$/i;
 
 const API_RESOURCE_ACTIONS: ReadonlyArray<readonly [string, string, string]> = [
   ['index', 'GET', ''],
@@ -267,7 +284,8 @@ export function isMultiFrameworkUiComponent(fileName: string): boolean {
     fileName.endsWith('.vue') ||
     fileName.endsWith('.tsx') ||
     fileName.endsWith('.jsx') ||
-    fileName.endsWith('.svelte')
+    fileName.endsWith('.svelte') ||
+    fileName.endsWith('.astro')
   );
 }
 
@@ -867,8 +885,10 @@ export function extractSymfonyYamlRoutes(rawYaml: string, relFile: string): Cert
 // ============================================================================
 
 export function isFullstackServerRouteFile(filePath: string): boolean {
-  return SERVER_ROUTE_BASENAMES.has(path.basename(filePath));
+  return SERVER_ROUTE_BASENAMES.has(path.basename(filePath)) || isModernFullstackRouteFile(filePath);
 }
+
+export { isAstroLayoutFile, isTanStackApiRouteCode };
 
 function normalizeFsSegment(seg: string): string | null {
   if ((seg.startsWith('(') && seg.endsWith(')')) || seg.startsWith('@')) return null;
@@ -953,7 +973,12 @@ export function extractFullstackJsFileRoutes(
   relFile: string
 ): CertifyBackendRoute[] {
   const urlPath = resolveFsRouteUrlPath(relFile);
-  if (!urlPath) return [];
+  if (!urlPath) {
+    return extractModernJsFileRoutes(rawCode, relFile, {
+      stripComments: stripJsCommentsPreserveLines,
+      hasIgnoreNear: hasParityIgnoreNearIndex,
+    });
+  }
   const cleaned = stripJsCommentsPreserveLines(rawCode);
   const routes: CertifyBackendRoute[] = [];
   const seen = new Set<string>();
@@ -1691,6 +1716,12 @@ export function extractJavaSpringRoutes(rawCode: string, relFile: string): Certi
     });
   }
   routes.push(...extractSpringRequestMappingMethodRoutes(rawCode, cleaned, clsPref, relFile));
+  routes.push(
+    ...extractAdditionalJvmRoutes(rawCode, cleaned, relFile, {
+      joinUrlPaths,
+      hasIgnoreNear: hasParityIgnoreNearIndex,
+    })
+  );
   return routes;
 }
 

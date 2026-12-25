@@ -1,0 +1,52 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)
+# Detekt configuration aligned with QA-11X Standard (CC <= 5, Cognitive <= 15, params <= 4, depth <= 3)
+
+build:
+  maxIssues: 0
+  excludeCorrectable: false
+
+complexity:
+  active: true
+  CyclomaticComplexMethod:
+    active: true
+    threshold: 5
+  CognitiveComplexMethod:
+    active: true
+    threshold: 15
+  LongParameterList:
+    active: true
+    functionThreshold: 4
+    constructorThreshold: 6
+  NestedBlockDepth:
+    active: true
+    threshold: 3
+  TooManyFunctions:
+    active: true
+    thresholdInFiles: 20
+    thresholdInClasses: 15
+
+exceptions:
+  active: true
+  SwallowedException:
+    active: true
+  TooGenericExceptionCaught:
+    active: true
+
+potential-bugs:
+  active: true
+  UnsafeCallOnNullableType:
+    active: true
+  UnsafeCast:
+    active: true
+  IgnoredReturnValue:
+    active: true
+
+style:
+  active: true
+  WildcardImport:
+    active: true
+  MagicNumber:
+    active: false
+  UnusedPrivateMember:
+    active: true

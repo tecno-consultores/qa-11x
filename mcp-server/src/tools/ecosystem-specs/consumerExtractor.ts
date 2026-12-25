@@ -88,7 +88,7 @@ const LOCAL_API_HOSTNAMES: ReadonlySet<string> = new Set([
 ]);
 const EXTERNAL_HTTP_URL_RE = /^https?:\/\//i;
 const UI_VIEW_FOLDERS: ReadonlySet<string> = new Set(['views', 'pages', 'screens', 'components']);
-const UI_VIEW_EXTS: ReadonlySet<string> = new Set(['.vue', '.svelte', '.tsx', '.jsx', '.ts']);
+const UI_VIEW_EXTS: ReadonlySet<string> = new Set(['.vue', '.svelte', '.astro', '.tsx', '.jsx', '.ts']);
 const ANGULAR_COMP_RE = /(?:^|\/)([^/]+)\.component\.ts$/i;
 const NON_UI_TS_STEM_RE = /^(?:index|types|constants|utils|helpers)$/i;
 const ROUTER_PATH_RE = /\bpath\s*:\s*['"](\/[\w/:.-]*)['"]/;
@@ -97,6 +97,16 @@ interface ParsedCallUrl {
   readonly normalizedPath: string;
   readonly baseUrlVar?: string;
   readonly isExternal: boolean;
+}
+
+function extractRemixOrTanStackPageName(relFile: string, last: string): string | null {
+  const norm = relFile.replace(/\\/g, '/');
+  if (!/(?:^|\/)(?:app|src)\/routes\/.+\.(?:tsx|jsx)$/.test(norm)) return null;
+  const stem = last.replace(/\.(?:tsx|jsx)$/, '');
+  if (!stem || stem.startsWith('api.') || norm.includes('/routes/api/') || stem === '__root') {
+    return null;
+  }
+  return stem;
 }
 
 function extractNextOrSveltePageName(relFile: string): string | null {
@@ -114,7 +124,7 @@ function extractNextOrSveltePageName(relFile: string): string | null {
       return parts.slice(rIdx + 1, -1).join('/') || 'index';
     }
   }
-  return null;
+  return extractRemixOrTanStackPageName(relFile, last);
 }
 
 function resolveChannelForProject(project: DiscoveredProject): ConsumerChannel {
@@ -586,6 +596,9 @@ function matchUiFolderFile(
   relFile: string
 ): { readonly folder: string; readonly stem: string; readonly ext: string } | null {
   const norm = relFile.replace(/\\/g, '/');
+  if (/(?:^|\/)src\/pages\/api\//.test(norm) || /(?:^|\/)app\/routes\/api\./.test(norm)) {
+    return null;
+  }
   const ext = path.posix.extname(norm).toLowerCase();
   if (!UI_VIEW_EXTS.has(ext)) return null;
   const parts = norm.split('/');

@@ -2,9 +2,9 @@
 
 > 🌐 **Language:** **English (Canonical)** · [🇪🇸 Leer en Español](README.es.md)
 
-# Testing and Validation Guide for APIs (FastAPI)
+# Testing and Validation Guide for APIs (FastAPI & Litestar)
 
-This document contains the non-negotiable Level-11X corporate instructions you MUST follow to generate, structure, and execute automated tests on APIs built with FastAPI. The goal is not only to prove that the code works, but to guarantee its resilience under extreme stress, audit its complexity, and certify its static and dynamic security.
+This document contains the non-negotiable Level-11X corporate instructions you MUST follow to generate, structure, and execute automated tests on async Python ASGI APIs built with **FastAPI** or **Litestar** (auto-detected on `sinfallas/base-python-uv:3.15` sharing `ruff`, `mypy --strict`, `pytest`, `mutmut`, `alembic`, `squawk`, `karate`, and Dual-Consumer `@get`/`Controller`/`Router` parity). The goal is not only to prove that the code works, but to guarantee its resilience under extreme stress, audit its complexity, and certify its static and dynamic security.
 
 ## 1. Strict Execution Rules (Ephemeral Docker & Cache)
 **NEVER** instruct local image builds (`docker build`) or manual `docker compose run` commands. Everything runs ephemerally and securely through the provided `Makefile`, leveraging persistent cache volumes:

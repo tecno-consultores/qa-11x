@@ -97,6 +97,13 @@ const POLYGLOT_LINTER_PROBES: ReadonlyArray<
     (files) => files.some((f) => f.endsWith('checkstyle.xml') || f.endsWith('pmd-ruleset.xml')),
   ],
   [
+    'Kotlin Detekt/ktlint configurado',
+    (files, makefile) =>
+      files.some((f) => f.endsWith('detekt.yml') || f.endsWith('detekt-config.yml')) ||
+      makefile.includes('detekt') ||
+      makefile.includes('ktlint'),
+  ],
+  [
     'golangci-lint configurado',
     (files) => files.some((f) => f.endsWith('.golangci.yml') || f.endsWith('.golangci.yaml')),
   ],
@@ -282,6 +289,7 @@ function checkNodeTyping(
     pkgJson.includes('tsc --noEmit') ||
     pkgJson.includes('tsc --strict') ||
     pkgJson.includes('svelte-check') ||
+    pkgJson.includes('astro check') ||
     pkgJson.includes('nuxi typecheck') ||
     pkgJson.includes('ng build');
   const evidence: string[] = [];
@@ -335,12 +343,21 @@ function checkPolyglotTyping(
   const golangci = readMergedConfigFiles(projectPath, files, ['.golangci.yml', '.golangci.yaml']);
   const analysisOpt = readMergedConfigFiles(projectPath, files, ['analysis_options.yaml']);
   const pmd = readMergedConfigFiles(projectPath, files, ['pmd-ruleset.xml', 'checkstyle.xml']);
+  const detekt = readMergedConfigFiles(projectPath, files, ['detekt.yml', 'detekt-config.yml']);
+  const kotlinBuild = readMergedConfigFiles(projectPath, files, ['build.gradle.kts', 'build.gradle', 'pom.xml']);
   const cargo = readMergedConfigFiles(projectPath, files, ['Cargo.toml', MAKEFILE_NAME]);
   const checks: ReadonlyArray<readonly [boolean, string]> = [
     [buildProps.includes('Nullable') && buildProps.includes('AnalysisLevel'), '.NET Nullable + AnalysisLevel'],
     [golangci.includes('gocyclo') || golangci.includes('gocognit'), 'Go gocyclo/gocognit configurado'],
     [analysisOpt.includes('strict-casts') || analysisOpt.includes('strict-raw-types'), 'Dart strict-casts/raw-types'],
     [pmd.includes('CyclomaticComplexity') || pmd.includes('CognitiveComplexity'), 'Java Checkstyle/PMD complejidad'],
+    [
+      detekt.includes('CyclomaticComplexMethod') ||
+        detekt.includes('CognitiveComplexMethod') ||
+        kotlinBuild.includes('allWarningsAsErrors') ||
+        kotlinBuild.includes('-Werror'),
+      'Kotlin Detekt/-Werror configurado',
+    ],
     [cargo.includes('clippy') && (cargo.includes('-D warnings') || cargo.includes('deny')), 'Rust clippy -D warnings'],
   ];
   const evidence = checks.filter(([ok]) => ok).map(([, label]) => label);
@@ -848,10 +865,16 @@ const REAL_ORM_SIGNAL_KEYWORDS: readonly string[] = [
   'typeorm',
   'sequelize',
   'drizzle-orm',
+  'pgTable(',
+  'mysqlTable(',
+  'sqliteTable(',
   'Entity(',
   'DbContext',
   'javax.persistence',
   'jakarta.persistence',
+  'org.jetbrains.exposed',
+  'IntIdTable(',
+  'UUIDTable(',
   'gorm.io',
   'diesel::',
   'sea_orm',
@@ -887,12 +910,23 @@ function hasRealOrmModelFiles(projectPath: string, files: readonly string[]): bo
       f.endsWith('models.py') ||
       f.endsWith('schema.prisma') ||
       f.endsWith('schema.rs') ||
-      /(?:^|\/)(?:Entities|Entity|Models|Domain)\/[^/]+\.(?:cs|java|go|rs|php)$/i.test(f)
+      /(?:^|\/)drizzle\.config\.[cm]?[jt]s$/i.test(f) ||
+      /(?:^|\/)schema\.[cm]?[jt]s$/i.test(f) ||
+      /(?:^|\/)schema\/[^/]+\.[cm]?[jt]s$/i.test(f) ||
+      /\.entity\.[cm]?[jt]s$/i.test(f) ||
+      /(?:^|\/)(?:Entities|Entity|Models|Domain)\/[^/]+\.(?:cs|java|kt|go|rs|php|ts|js)$/i.test(f)
   );
   if (candidates.length === 0) {
     return false;
   }
-  if (candidates.some((f) => f.endsWith('schema.prisma') || f.endsWith('schema.rs'))) {
+  if (
+    candidates.some(
+      (f) =>
+        f.endsWith('schema.prisma') ||
+        f.endsWith('schema.rs') ||
+        /(?:^|\/)drizzle\.config\.[cm]?[jt]s$/i.test(f)
+    )
+  ) {
     return true;
   }
   return candidates.some((f) => !isPlainDtoOnlyModelFile(readFileContentSafe(projectPath, f)));

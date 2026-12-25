@@ -296,6 +296,13 @@ const POLYGLOT_SEC03_RULES: readonly PolyglotRuleSpec[] = [
     remediation: 'Usar PreparedStatement con parámetros enlazados (?).',
   },
   {
+    exts: ['.kt'],
+    pattern: /\.(?:executeQuery|executeUpdate|prepareStatement|createNativeQuery|exec)\(\s*"[^"\r\n]*(?:SELECT|INSERT|UPDATE|DELETE)[^"\r\n]*\$(?:\{[^}]+\}|[a-z_]\w*)/i,
+    severity: 'CRITICAL',
+    message: 'Interpolación de plantilla Kotlin ($var/${expr}) dentro de consulta SQL detectada.',
+    remediation: 'Usar consultas parametrizadas (PreparedStatement ? o DSL tipado de JetBrains Exposed / Spring Data).',
+  },
+  {
     exts: ['.go'],
     pattern: /\bexec\.Command\(\s*"(?:sh|bash)"\s*,\s*"-c"/,
     severity: 'CRITICAL',

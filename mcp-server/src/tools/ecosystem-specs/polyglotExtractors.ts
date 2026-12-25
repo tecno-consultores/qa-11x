@@ -9,6 +9,12 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { pickAt, reportDebugCatchError } from '../../utils/diagnosticFormatter.js';
+import {
+  extractJaxRsRoutes,
+  extractKtorRoutes,
+  extractMicronautRoutes,
+} from '../certifyJvmRoutesParity.js';
+import { stripJsCommentsPreserveLines } from '../certifyFrameworkParity.js';
 import { collectProjectSourceFiles, isSafeRegularFile } from './projectDiscovery.js';
 import {
   UTF8_ENCODING,
@@ -112,9 +118,29 @@ function addEnum(col: PolyglotProviderCollector, item: Omit<DomainEnumSymbol, 'p
 }
 
 const JAVA_METHOD_MAPPING_RE = /@(Get|Post|Put|Patch|Delete)Mapping\b/;
-const JAVA_ENTITY_CLASS_RE = /\b(?:class|record)\s+([A-Z]\w*)\b/;
+const JAVA_ENTITY_CLASS_RE = /\b(?:class|record|interface)\s+([A-Z]\w*)\b/;
 const JAVA_ENUM_RE = /\benum\s+([A-Z]\w*)\s*\{/;
+const KOTLIN_ENUM_RE = /\benum\s+class\s+([A-Z]\w*)\s*\{/;
 const JAVA_FIELD_BODY_RE = /^([A-Za-z0-9_<>?.,[\]]+)\s+([a-zA-Z_]\w*)\s*[;=]/;
+const KT_VAL_PARAM_RE = /\b(?:val|var)\s+([a-zA-Z_]\w*)\s*:\s*([A-Za-z0-9_<>?.,[\]]+)/g;
+
+function collectKotlinDataFields(lines: readonly string[], startIdx: number): DomainModelField[] {
+  const fields: DomainModelField[] = [];
+  const joined = lines.slice(startIdx, Math.min(lines.length, startIdx + 20)).join(' ');
+  const open = joined.indexOf('(');
+  if (open < 0) return fields;
+  const close = joined.indexOf(')', open + 1);
+  if (close < 0) return fields;
+  const inner = joined.slice(open + 1, close);
+  KT_VAL_PARAM_RE.lastIndex = 0;
+  let m: RegExpExecArray | null;
+  while ((m = KT_VAL_PARAM_RE.exec(inner)) !== null) {
+    const name = pickAt(m, 1);
+    const typeName = pickAt(m, 2);
+    fields.push({ name, type: typeName, required: !typeName.endsWith('?') });
+  }
+  return fields;
+}
 
 function collectJavaFields(lines: readonly string[], startIdx: number): DomainModelField[] {
   const fields: DomainModelField[] = [];
@@ -203,6 +229,23 @@ function scanJavaMappingLine(trimmed: string, lineNo: number, state: JavaFileSca
   });
 }
 
+function isJvmModelDeclaration(trimmed: string, className: string, sawEntity: boolean): boolean {
+  if (sawEntity || trimmed.includes('record ')) return true;
+  if (
+    trimmed.includes('data class ') ||
+    trimmed.includes('sealed class ') ||
+    trimmed.includes('sealed interface ')
+  ) {
+    return true;
+  }
+  return /(?:Dto|Request|Response)$/.test(className);
+}
+
+function resolveJvmModelKind(sawEntity: boolean, isKotlinFile: boolean): string {
+  if (sawEntity) return 'jpa-entity';
+  return isKotlinFile ? 'kotlin-dto' : 'java-dto';
+}
+
 function scanJavaTypeLine(
   lines: readonly string[],
   idx: number,
@@ -213,19 +256,18 @@ function scanJavaTypeLine(
   const tbl = parseJavaTableName(trimmed);
   if (tbl) state.pendingTable = tbl;
 
-  const enumM = JAVA_ENUM_RE.exec(trimmed);
+  const enumM = KOTLIN_ENUM_RE.exec(trimmed) ?? JAVA_ENUM_RE.exec(trimmed);
   if (enumM?.[1]) {
     addEnum(state.col, { name: enumM[1], values: collectEnumMembers(lines, idx), file: state.relFile, line: idx + 1 });
     return;
   }
   const clsM = JAVA_ENTITY_CLASS_RE.exec(trimmed);
-  if (!clsM?.[1]) return;
-  const isModel = state.sawEntity || trimmed.includes('record ') || /(?:Dto|Request|Response)$/.test(clsM[1]);
-  if (!isModel) return;
-  const fields = collectJavaFields(lines, idx);
+  if (!clsM?.[1] || !isJvmModelDeclaration(trimmed, clsM[1], state.sawEntity)) return;
+  const isKt = state.relFile.endsWith('.kt');
+  const fields = isKt ? collectKotlinDataFields(lines, idx) : collectJavaFields(lines, idx);
   addModel(state.col, {
     name: clsM[1],
-    kind: state.sawEntity ? 'jpa-entity' : 'java-dto',
+    kind: resolveJvmModelKind(state.sawEntity, isKt),
     file: state.relFile,
     line: idx + 1,
     ...(state.pendingTable ? { table_name: state.pendingTable } : {}),
@@ -233,6 +275,37 @@ function scanJavaTypeLine(
   });
   state.sawEntity = false;
   state.pendingTable = undefined;
+}
+
+function appendJvmFrameworkEndpoints(
+  rawCode: string,
+  relFile: string,
+  col: PolyglotProviderCollector
+): void {
+  const cleaned = stripJsCommentsPreserveLines(rawCode);
+  const jvmHelpers = {
+    joinUrlPaths: col.helpers.joinRoutePaths,
+    hasIgnoreNear: () => false,
+  };
+  const batches: ReadonlyArray<readonly [string, ReturnType<typeof extractJaxRsRoutes>]> = [
+    ['quarkus-jaxrs', extractJaxRsRoutes(rawCode, cleaned, relFile, jvmHelpers)],
+    ['micronaut', extractMicronautRoutes(rawCode, cleaned, relFile, jvmHelpers)],
+    ['ktor', extractKtorRoutes(rawCode, cleaned, relFile, jvmHelpers)],
+  ];
+  for (const [framework, routes] of batches) {
+    for (const r of routes) {
+      const verb = col.helpers.toHttpVerb(r.verb);
+      if (!verb) continue;
+      addEndpoint(col, {
+        method: verb,
+        path: r.path,
+        framework,
+        source_kind: 'code',
+        file: relFile,
+        line: 1,
+      });
+    }
+  }
 }
 
 function scanJavaFile(projectAbs: string, relFile: string, col: PolyglotProviderCollector): void {
@@ -244,6 +317,7 @@ function scanJavaFile(projectAbs: string, relFile: string, col: PolyglotProvider
     scanJavaMappingLine(trimmed, i + 1, state);
     scanJavaTypeLine(lines, i, trimmed, state);
   }
+  appendJvmFrameworkEndpoints(lines.join('\n'), relFile, col);
 }
 
 const GO_STD_HANDLE_RE = /\.HandleFunc\(\s*"(GET|POST|PUT|PATCH|DELETE) ([^"]+)"/;

@@ -4,6 +4,9 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { findMatchingDelimEnd } from '../certifyWebFrameworksParity.js';
+import { extractLitestarRoutesFromFiles } from '../certifyLitestarParity.js';
+import { extractModernJsFileRoutes } from '../certifyModernJsParity.js';
+import { hasParityIgnoreNearIndex, stripJsCommentsPreserveLines } from '../certifyFrameworkParity.js';
 import { pickAt, reportDebugCatchError } from '../../utils/diagnosticFormatter.js';
 import { STATIC_OPENAPI_FILENAMES, STATIC_OPENAPI_SUBDIRS } from './apiDocsDetector.js';
 import { extractDotnetProviderArtifacts } from './dotnetExtractor.js';
@@ -35,6 +38,7 @@ const PHP_EXTS: ReadonlySet<string> = new Set(['.php']);
 
 const HTTP_VERBS_SET: ReadonlySet<string> = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']);
 const FW_FASTAPI = 'fastapi';
+const FW_LITESTAR = 'litestar';
 const FW_FLASK = 'flask';
 const FW_DJANGO = 'django';
 const FW_NODE = 'node-http';
@@ -44,6 +48,9 @@ const FW_HONO = 'hono';
 const FW_NUXT = 'nuxt-nitro';
 const FW_NEXTJS = 'nextjs';
 const FW_SVELTEKIT = 'sveltekit';
+const FW_ASTRO = 'astro';
+const FW_REMIX = 'remix';
+const FW_TANSTACK = 'tanstack-start';
 const FW_NESTJS = 'nestjs';
 const FW_PHP = 'php';
 const FW_OPENAPI = 'openapi';
@@ -1437,6 +1444,64 @@ function scanNodeFile(
     if (!trimmed || trimmed.startsWith('//') || trimmed.startsWith('*')) continue;
     scanNodeLine(lines, i, relFile, state);
   }
+  appendModernJsProviderEndpoints(relFile, lines, collector);
+}
+
+function resolveModernJsFrameworkLabel(relFile: string): string {
+  const norm = relFile.replace(/\\/g, '/');
+  if (/(?:^|\/)src\/pages\/api\//.test(norm)) return FW_ASTRO;
+  if (/(?:^|\/)app\/routes\//.test(norm)) return FW_REMIX;
+  return FW_TANSTACK;
+}
+
+function appendModernJsProviderEndpoints(
+  relFile: string,
+  lines: readonly string[],
+  collector: ProviderCollector
+): void {
+  const rawCode = lines.join('\n');
+  const extracted = extractModernJsFileRoutes(rawCode, relFile, {
+    stripComments: stripJsCommentsPreserveLines,
+    hasIgnoreNear: hasParityIgnoreNearIndex,
+  });
+  if (extracted.length === 0) return;
+  const fw = resolveModernJsFrameworkLabel(relFile);
+  for (const r of extracted) {
+    const verbs = r.verb === '*' ? (['GET'] as const) : r.verb.split('|');
+    for (const v of verbs) {
+      const verb = toHttpVerb(v);
+      if (verb) {
+        pushEndpoint(collector, {
+          method: verb,
+          path: r.path,
+          framework: fw,
+          source_kind: 'code',
+          file: relFile,
+          line: 1,
+        });
+      }
+    }
+  }
+}
+
+function appendLitestarProviderEndpoints(
+  projectAbs: string,
+  pyRelFiles: readonly string[],
+  collector: ProviderCollector
+): void {
+  const absFiles = pyRelFiles.map((rel) => path.join(projectAbs, rel));
+  for (const r of extractLitestarRoutesFromFiles(projectAbs, absFiles)) {
+    const verb = toHttpVerb(r.verb);
+    if (!verb) continue;
+    pushEndpoint(collector, {
+      method: verb,
+      path: r.path,
+      framework: FW_LITESTAR,
+      source_kind: 'code',
+      file: r.relFile,
+      line: 1,
+    });
+  }
 }
 
 function expandLaravelApiResource(
@@ -1871,6 +1936,7 @@ export function extractProjectProviderArtifacts(project: DiscoveredProject): {
         collector,
       });
     }
+    appendLitestarProviderEndpoints(project.absPath, pyFiles, collector);
   }
 
   const hasNodeStack = ['node-backend', 'vue3', 'react-frontend', 'mobile-appium'].some((s) =>

@@ -31,6 +31,7 @@ export const SCANNABLE_EXTS = new Set([
   '.cjs',
   '.vue',
   '.svelte',
+  '.astro',
   '.html',
   '.sh',
   '.bash',
@@ -38,6 +39,8 @@ export const SCANNABLE_EXTS = new Set([
   '.php',
   '.go',
   '.cs',
+  '.razor',
+  '.cshtml',
   '.java',
   '.kt',
   '.dart',
@@ -170,10 +173,13 @@ export const SSR_NPM_DEPS = new Set([
   '@remix-run/node',
   '@remix-run/react',
   '@react-router/node',
+  '@react-router/dev',
+  '@tanstack/react-start',
+  '@tanstack/start',
   '@solidjs/start',
 ]);
 export const SSR_CONFIG_NAME_RE =
-  /(?:^|\/)(?:nuxt|astro|next|svelte)\.config\.(?:ts|js|mjs|cjs|mts)$|(?:^|\/)\.vitepress\/config\.(?:ts|js|mjs|mts)$/i;
+  /(?:^|\/)(?:nuxt|astro|next|svelte|react-router)\.config\.(?:ts|js|mjs|cjs|mts)$|(?:^|\/)\.vitepress\/config\.(?:ts|js|mjs|mts)$/i;
 export const SSR_THEME_MARKERS = [
   'prefers-color-scheme',
   'dataset.theme',

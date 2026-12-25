@@ -155,7 +155,7 @@ function isSourceCandidate(file: string, isUpstreamRepo = false): boolean {
     NON_SOURCE_MARKERS.some((m) => norm.includes(m)) ||
     NON_SOURCE_SUFFIXES.some((s) => norm.endsWith(s)) ||
     IGNORED_ENTRYPOINTS.has(path.basename(norm)) ||
-    /(?:^|\/)layouts\/[^/]+\.vue$/i.test(norm) ||
+    /(?:^|\/)layouts\/[^/]+\.(?:vue|astro)$/i.test(norm) ||
     (!isUpstreamRepo && VENDORED_CONSUMER_QA11X_SCRIPTS.has(norm))
   ) {
     return false;
@@ -357,7 +357,8 @@ function hasPolyglotUnitTest(files: string[], baseName: string, ext: string): bo
     return (
       fl.includes(`${lower}_test${ext}`) ||
       fl.includes(`${lower}test${ext}`) ||
-      fl.includes(`${lower}tests${ext}`)
+      fl.includes(`${lower}tests${ext}`) ||
+      (ext === '.kt' && fl.includes(`${lower}spec${ext}`))
     );
   });
 }
@@ -391,7 +392,7 @@ function resolveCandidateOrphan(
   if (file.endsWith('.py')) {
     return checkPythonOrphan(file, baseName, files, stacks);
   }
-  if (/\.(vue|svelte|ts|tsx|js|jsx)$/.test(file)) {
+  if (/\.(vue|svelte|astro|ts|tsx|js|jsx)$/.test(file)) {
     return checkNodeOrphan(file, baseName, files, stacks);
   }
   if (file.endsWith('.sh')) {

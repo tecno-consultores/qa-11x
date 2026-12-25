@@ -1,8 +1,8 @@
-# Java 21 / 25 Spring Boot QA Blueprint — Maven & Gradle (Standard 11X)
+# Java 21 / 25 & Kotlin JVM QA Blueprint — Maven & Gradle (Standard 11X)
 
 > 🌐 **Language:** **English (Canonical)** · [🇪🇸 Leer en Español](README.es.md)
 
-Enterprise QA-11X blueprint for **Java 21 (LTS) & Java 25 (LTS) / Spring Boot** services supporting **automatic detection of Maven (`pom.xml`) and Gradle (`build.gradle` / `build.gradle.kts`)** under **Rule Zero** non-root ephemeral Docker.
+Enterprise QA-11X blueprint for **Java 21 (LTS), Java 25 (LTS) & Kotlin JVM** services (**Spring Boot**, **Quarkus / JAX-RS**, **Micronaut**, and **Ktor**) supporting **automatic detection of Maven (`pom.xml`) and Gradle (`build.gradle` / `build.gradle.kts`)** under **Rule Zero** non-root ephemeral Docker.
 
 ## Pinned Official Docker Images
 
@@ -15,7 +15,7 @@ Enterprise QA-11X blueprint for **Java 21 (LTS) & Java 25 (LTS) / Spring Boot** 
 
 - `docker-compose.qa.yml` — Hardened non-root compose (`cap_drop: [ALL]`, `read_only: true`, isolated Maven `/m2/repository` and Gradle `/gradle/cache` volumes, `TZ=${TZ:-UTC}`).
 - `Makefile.example` — Unified Maven (`-o` offline) & Gradle (`--offline --no-daemon`) auto-detection for `qa-lint` (Checkstyle, PMD, SpotBugs + FindSecBugs `-exitcode`), `qa-unit` (JUnit 5 + JaCoCo `>= 95%`), `qa-migration` (Flyway/Liquibase), `qa-integration`, `qa-mutation` (PITest `MSI >= 80%`), `qa-bdd`, `qa-dast`, `qa-load`, `qa-sbom`, `clean` (preserves `target/site/jacoco`, `target/pit-reports`, `target/karate-reports`, `build/reports`), and `down-caches`.
-- `checkstyle.xml.example` & `pmd-ruleset.xml.example` — Enforces `CyclomaticComplexity <= 5`, `CognitiveComplexity <= 15`, `ParameterNumber <= 4`, and PMD security rules.
+- `checkstyle.xml.example`, `pmd-ruleset.xml.example` & `detekt.yml.example` — Enforces `CyclomaticComplexity <= 5`, `CognitiveComplexity <= 15`, `ParameterNumber <= 4`, `NestedBlockDepth <= 3`, and Java/Kotlin security rules (`Detekt`/`ktlint` + Kotlin SQL template `SEC-03` + JPA/Exposed ORM parity).
 - `gitignore.example` — Canonical `.gitignore` rules for Maven/Gradle outputs, coverage/SBOM artifacts, and the 13 `thin_repo_governance` `.agents/` entries.
 - `initdb/01-init-rls-role.sql.example` — Idempotent PostgreSQL 17 role provisioning for `app_runtime_user` (`NOBYPASSRLS`, `REVOKE ALL ON SCHEMA public FROM PUBLIC`).
 - `zap.yaml.example`, `test/api_test.feature` & `tests/load/smoke.k6.js` — OWASP ZAP Automation Framework DAST (`reports/zap-report.{html,json}`), Karate Labs BDD contract (`Idempotency-Key` UUIDv4), and declarative k6 SLO profiles (`smoke|load|stress`).

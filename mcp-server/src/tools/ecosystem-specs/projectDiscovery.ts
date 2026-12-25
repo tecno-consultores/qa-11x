@@ -64,6 +64,13 @@ const PROJECT_MANIFEST_FILES: readonly string[] = [
   'next.config.js',
   'next.config.ts',
   'next.config.mjs',
+  'astro.config.mjs',
+  'astro.config.ts',
+  'astro.config.js',
+  'astro.config.cjs',
+  'react-router.config.ts',
+  'react-router.config.js',
+  'react-router.config.mjs',
   'manage.py',
   'pom.xml',
   'build.gradle',
@@ -97,9 +104,12 @@ const CODE_MARKER_EXTS: ReadonlySet<string> = new Set([
   '.jsx',
   '.vue',
   '.svelte',
+  '.astro',
   '.php',
   '.sh',
   '.cs',
+  '.razor',
+  '.cshtml',
   '.xaml',
   '.java',
   '.kt',
@@ -262,7 +272,7 @@ function detectPythonStacks(projectAbs: string, stacks: EcosystemStack[]): boole
   const hasManagePy = fs.existsSync(path.join(projectAbs, 'manage.py'));
   if (!pyText.trim() && !hasManagePy) return false;
   const lower = pyText.toLowerCase();
-  addStack(stacks, lower.includes('fastapi') ? 'fastapi' : 'python');
+  addStack(stacks, lower.includes('fastapi') || lower.includes('litestar') ? 'fastapi' : 'python');
   if (AI_PYTHON_TOKENS.some((tok) => lower.includes(tok))) {
     addStack(stacks, 'ai-evals');
   }
@@ -270,7 +280,8 @@ function detectPythonStacks(projectAbs: string, stacks: EcosystemStack[]): boole
     hasManagePy ||
     lower.includes('django') ||
     lower.includes('djangorestframework') ||
-    lower.includes('flask')
+    lower.includes('flask') ||
+    lower.includes('litestar')
   );
 }
 
@@ -306,6 +317,13 @@ function hasModernWebFramework(projectAbs: string, deps: ReadonlySet<string>): b
     path.join(projectAbs, 'next.config.js'),
     path.join(projectAbs, 'next.config.ts'),
     path.join(projectAbs, 'next.config.mjs'),
+    path.join(projectAbs, 'astro.config.mjs'),
+    path.join(projectAbs, 'astro.config.ts'),
+    path.join(projectAbs, 'astro.config.js'),
+    path.join(projectAbs, 'astro.config.cjs'),
+    path.join(projectAbs, 'react-router.config.ts'),
+    path.join(projectAbs, 'react-router.config.js'),
+    path.join(projectAbs, 'react-router.config.mjs'),
   ].some((cfg) => fs.existsSync(cfg));
 }
 
@@ -355,6 +373,7 @@ function hasDirectExtension(dirPath: string, ext: string): boolean {
 
 const DOTNET_MAUI_RE = /<UseMaui>\s*true\s*<\/UseMaui>|Microsoft\.Maui/i;
 const DOTNET_ASPNET_RE = /Microsoft\.NET\.Sdk\.Web|Microsoft\.AspNetCore/i;
+const DOTNET_BLAZOR_RE = /Microsoft\.NET\.Sdk\.BlazorWebAssembly|Microsoft\.NET\.Sdk\.Razor|Microsoft\.AspNetCore\.Components/i;
 const CSPROJ_EXT = '.csproj';
 const SLN_EXT = '.sln';
 
@@ -391,23 +410,30 @@ function findDotnetCsprojPaths(projectAbs: string): string[] {
 function detectDotnetStack(
   projectAbs: string,
   stacks: EcosystemStack[]
-): { readonly hasMobile: boolean; readonly hasApi: boolean } {
+): { readonly hasMobile: boolean; readonly hasWeb: boolean; readonly hasApi: boolean } {
   const csprojs = findDotnetCsprojPaths(projectAbs);
   const hasSln = listDirectMatchingFiles(projectAbs, SLN_EXT).length > 0;
   const hasDirectCs = hasDirectExtension(projectAbs, '.cs');
   const hasDirectXaml = hasDirectExtension(projectAbs, '.xaml');
-  if (csprojs.length === 0 && !hasSln && !hasDirectCs && !hasDirectXaml) {
-    return { hasMobile: false, hasApi: false };
+  const hasDirectRazor =
+    hasDirectExtension(projectAbs, '.razor') || hasDirectExtension(projectAbs, '.cshtml');
+  if (csprojs.length === 0 && !hasSln && !hasDirectCs && !hasDirectXaml && !hasDirectRazor) {
+    return { hasMobile: false, hasWeb: false, hasApi: false };
   }
   addStack(stacks, 'dotnet');
   let hasMobile = hasDirectXaml;
+  let hasWeb = hasDirectRazor;
   let hasApi = false;
   for (const csproj of csprojs) {
     const raw = safeReadUtf8(csproj);
     if (DOTNET_MAUI_RE.test(raw)) hasMobile = true;
+    if (DOTNET_BLAZOR_RE.test(raw)) hasWeb = true;
     if (DOTNET_ASPNET_RE.test(raw)) hasApi = true;
   }
-  return { hasMobile, hasApi };
+  if (!hasWeb && collectProjectSourceFiles(projectAbs, new Set(['.razor', '.cshtml']), false).length > 0) {
+    hasWeb = true;
+  }
+  return { hasMobile, hasWeb, hasApi };
 }
 
 const GO_STDLIB_HTTP_RE = /\bhttp\.(?:HandleFunc|Handle|ListenAndServe|NewServeMux)\b/;
@@ -442,7 +468,7 @@ function detectPolyglotNativeStacks(
   const javaRaw = `${safeReadUtf8(path.join(projectAbs, 'pom.xml'))}\n${safeReadUtf8(path.join(projectAbs, 'build.gradle'))}\n${safeReadUtf8(path.join(projectAbs, 'build.gradle.kts'))}`;
   if (javaRaw.trim() || hasDirectExtension(projectAbs, '.java') || hasDirectExtension(projectAbs, '.kt')) {
     addStack(stacks, 'java');
-    if (/spring-boot-starter-web|webflux|quarkus|micronaut|jax-rs/i.test(javaRaw)) hasApi = true;
+    if (/spring-boot-starter-web|webflux|quarkus|micronaut|jax-rs|ktor-server|io\.ktor/i.test(javaRaw)) hasApi = true;
   }
   const goMod = safeReadUtf8(path.join(projectAbs, 'go.mod'));
   if (goMod || hasDirectExtension(projectAbs, '.go')) {
@@ -538,7 +564,7 @@ function buildDiscoveredProject(
     stacks,
     {
       hasMobile: nodeFlags.hasMobile || dotnetFlags.hasMobile || polyglotFlags.hasMobile,
-      hasWeb: nodeFlags.hasWeb,
+      hasWeb: nodeFlags.hasWeb || dotnetFlags.hasWeb,
       hasApi: nodeFlags.hasApi || dotnetFlags.hasApi || polyglotFlags.hasApi || pyHasApi,
     },
     openApi

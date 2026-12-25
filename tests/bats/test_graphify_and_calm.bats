@@ -719,3 +719,29 @@ EOF
   run grep -F '.nuxt' "${GRAPHIFY_SCRIPT}"
   assert_success
 }
+
+@test "actualizar-grafos-graphify.sh (Wave 6): detecta .astro/.razor/.cshtml y excluye caches .astro/.react-router/.tanstack" {
+  local work="${BATS_TEST_TMPDIR}/graph_wave6_ws"
+  local bin_dir="${BATS_TEST_TMPDIR}/graph_wave6_bin"
+  local docker_log="${BATS_TEST_TMPDIR}/graph_wave6_docker.log"
+  mkdir -p "${work}/scripts" "${work}/.astro" "${work}/.react-router" "${work}/.tanstack" "${work}/src/pages" "${work}/graphify-out"
+  cp "${GRAPHIFY_SCRIPT}" "${work}/scripts/actualizar-grafos-graphify.sh"
+  chmod +x "${work}/scripts/actualizar-grafos-graphify.sh"
+  printf '{"nodes":[],"links":[]}\n' >"${work}/graphify-out/graph.json"
+  printf 'export const gen = 1;\n' >"${work}/.astro/types.d.ts"
+  touch -t 202601010000 "${work}/scripts/actualizar-grafos-graphify.sh"
+  touch -t 202601010010 "${work}/graphify-out/graph.json"
+  touch -t 202601010020 "${work}/.astro/types.d.ts"
+  _populate_minimal_bin "${bin_dir}"
+  _setup_graphify_docker_stub "${bin_dir}" "${docker_log}"
+
+  run env PATH="${bin_dir}" LC_ALL=C bash "${work}/scripts/actualizar-grafos-graphify.sh"
+  assert_success
+  assert_output --partial "Omitidos sin cambios de código: 1 (root)"
+
+  printf -- '---\n---\n<h1>Astro</h1>\n' >"${work}/src/pages/index.astro"
+  touch -t 202601010030 "${work}/src/pages/index.astro"
+  run env PATH="${bin_dir}" LC_ALL=C bash "${work}/scripts/actualizar-grafos-graphify.sh"
+  assert_success
+  assert_output --partial "Actualizados: 1 (root)"
+}

@@ -16,6 +16,7 @@ import {
   extractRustRoutes,
   extractSymfonyYamlRoutes,
   isFullstackServerRouteFile,
+  isTanStackApiRouteCode,
 } from '../certifyFrameworkParity.js';
 import {
   extractFlaskRoutesFromFiles,
@@ -26,6 +27,10 @@ import {
   isKoaOrHonoPrefixedCode,
   isNuxtNitroRouteFile,
 } from '../certifyWebFrameworksParity.js';
+import {
+  extractLitestarRoutesFromFiles,
+  isLitestarPythonCode,
+} from '../certifyLitestarParity.js';
 import {
   collectApiParityFrontendDirs,
   extractFrontendCallsFromFile,
@@ -107,9 +112,11 @@ function extractSpecializedBackendRoutes(
   if (filePath.endsWith('.yaml') || filePath.endsWith('.yml')) {
     return path.basename(filePath).includes('routes') ? extractSymfonyYamlRoutes(code, relFile) : [];
   }
-  if (isFullstackServerRouteFile(filePath)) return extractFullstackJsFileRoutes(code, relFile);
+  if (isFullstackServerRouteFile(filePath) || isTanStackApiRouteCode(filePath, code)) {
+    return extractFullstackJsFileRoutes(code, relFile);
+  }
   if (isNuxtNitroRouteFile(filePath)) return [];
-  if (filePath.endsWith('.py') && isFlaskPythonCode(code)) return [];
+  if (filePath.endsWith('.py') && (isFlaskPythonCode(code) || isLitestarPythonCode(code))) return [];
   if (!filePath.endsWith('.py') && isKoaOrHonoPrefixedCode(code)) return [];
   return null;
 }
@@ -231,23 +238,29 @@ function collectExtraBackendScanDirs(projectPath: string): string[] {
     dirs.push(
       path.join(projectPath, 'src'),
       path.join(projectPath, 'app'),
+      path.join(projectPath, 'app', 'routes'),
       path.join(projectPath, 'src', 'app'),
       path.join(projectPath, 'src', 'routes'),
+      path.join(projectPath, 'src', 'pages', 'api'),
       path.join(projectPath, 'server', 'api'),
       path.join(projectPath, 'server', 'routes')
     );
   }
   dirs.push(
     path.join(projectPath, FRONTEND_DIR, 'app'),
+    path.join(projectPath, FRONTEND_DIR, 'app', 'routes'),
     path.join(projectPath, FRONTEND_DIR, 'src', 'app'),
     path.join(projectPath, FRONTEND_DIR, 'src', 'routes'),
+    path.join(projectPath, FRONTEND_DIR, 'src', 'pages', 'api'),
     path.join(projectPath, FRONTEND_DIR, 'server', 'api'),
     path.join(projectPath, FRONTEND_DIR, 'server', 'routes'),
     path.join(projectPath, 'vue3', 'server', 'api'),
     path.join(projectPath, 'vue3', 'server', 'routes'),
     path.join(projectPath, REACT_FRONTEND_DIR, 'app'),
+    path.join(projectPath, REACT_FRONTEND_DIR, 'app', 'routes'),
     path.join(projectPath, REACT_FRONTEND_DIR, 'src', 'app'),
     path.join(projectPath, REACT_FRONTEND_DIR, 'src', 'routes'),
+    path.join(projectPath, REACT_FRONTEND_DIR, 'src', 'pages', 'api'),
     path.join(projectPath, 'Controllers'),
     path.join(projectPath, 'src', 'main', 'java'),
     path.join(projectPath, 'src', 'main', 'kotlin'),
@@ -259,7 +272,11 @@ function collectExtraBackendScanDirs(projectPath: string): string[] {
     path.join(projectPath, 'go'),
     path.join(projectPath, 'rust', 'src')
   );
-  if (fs.existsSync(path.join(projectPath, 'Cargo.toml'))) {
+  if (
+    fs.existsSync(path.join(projectPath, 'Cargo.toml')) ||
+    fs.existsSync(path.join(projectPath, 'pyproject.toml')) ||
+    fs.existsSync(path.join(projectPath, 'requirements.txt'))
+  ) {
     dirs.push(path.join(projectPath, 'src'));
   }
   return Array.from(new Set(dirs));
@@ -285,6 +302,7 @@ function hasExtraBackendProjectMarker(projectPath: string): boolean {
     path.join(projectPath, 'manage.py'),
     path.join(projectPath, 'python', 'manage.py'),
     path.join(projectPath, 'backend', 'manage.py'),
+    path.join(projectPath, 'pyproject.toml'),
     path.join(projectPath, 'server', 'api'),
     path.join(projectPath, 'server', 'routes'),
   ];
@@ -356,7 +374,7 @@ export function checkZeroOrphanApiEndpoints(projectPath: string): GateCheckOutco
   const frontendFiles = Array.from(
     new Set(
       frontendDirs.flatMap((d) =>
-        collectFilesWithExtensions(d, ['.ts', '.tsx', '.vue', '.svelte', '.js', '.jsx', '.dart'])
+        collectFilesWithExtensions(d, ['.ts', '.tsx', '.vue', '.svelte', '.astro', '.js', '.jsx', '.dart', '.razor', '.cshtml'])
       )
     )
   );
@@ -367,6 +385,7 @@ export function checkZeroOrphanApiEndpoints(projectPath: string): GateCheckOutco
       .filter((f) => !fastifyParity.handledRelFiles.has(path.relative(projectPath, f)))
       .flatMap((f) => extractBackendRoutesFromFile(projectPath, f)),
     ...extractFlaskRoutesFromFiles(projectPath, backendFiles),
+    ...extractLitestarRoutesFromFiles(projectPath, backendFiles),
     ...extractNestJsRoutesFromFiles(projectPath, backendFiles),
     ...extractKoaHonoRoutesFromFiles(projectPath, backendFiles),
     ...fastifyParity.routes,
