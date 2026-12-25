@@ -356,9 +356,9 @@ strict=true
     });
   });
 
-  describe('15-stack detection (mobile-appium, ai-evals, vibe-rescue, polyglot) and StackNameSchema', () => {
-    it('exposes all 15 hydratable stacks in StackNameSchema and MCP input schemas', () => {
-      expect(StackNameSchema.options).toHaveLength(15);
+  describe('16-stack detection (mobile-appium, ai-evals, vibe-rescue, polyglot, iac) and StackNameSchema', () => {
+    it('exposes all 16 hydratable stacks in StackNameSchema and MCP input schemas', () => {
+      expect(StackNameSchema.options).toHaveLength(16);
       expect(StackNameSchema.options).toEqual([
         'python',
         'fastapi',
@@ -375,6 +375,7 @@ strict=true
         'go',
         'flutter',
         'rust',
+        'iac',
       ]);
       for (const stack of StackNameSchema.options) {
         expect(FetchBundleInputSchema.parse({ stack }).stack).toBe(stack);

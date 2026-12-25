@@ -66,8 +66,8 @@ describe('Wave 3 Polyglot Ecosystems (dotnet, java, go, flutter, rust)', () => {
   });
 
   describe('stackRegistry & dockerExec primitives', () => {
-    it('exposes all 15 digest-pinned stacks and primary QA services', () => {
-      expect(ALL_STACK_NAMES).toHaveLength(15);
+    it('exposes all 16 digest-pinned stacks and primary QA services', () => {
+      expect(ALL_STACK_NAMES).toHaveLength(16);
       for (const stack of ALL_STACK_NAMES) {
         expect(isRegisteredStack(stack)).toBe(true);
         const entry = getStackRegistryEntry(stack);
@@ -77,13 +77,13 @@ describe('Wave 3 Polyglot Ecosystems (dotnet, java, go, flutter, rust)', () => {
       }
       expect(isRegisteredStack('cobol')).toBe(false);
       expect(isRegisteredStack('__proto__')).toBe(false);
-      expect(Object.keys(STACK_REGISTRY)).toHaveLength(15);
+      expect(Object.keys(STACK_REGISTRY)).toHaveLength(16);
       for (const img of Object.values(PINNED_BASE_IMAGES)) {
         expect(img).toMatch(/@sha256:[0-9a-f]{64}$/);
       }
       const services = getAllPrimaryQaServices();
       expect(services).toEqual(
-        expect.arrayContaining(['qa-dotnet', 'qa-java', 'qa-go', 'qa-flutter', 'qa-rust'])
+        expect.arrayContaining(['qa-dotnet', 'qa-java', 'qa-go', 'qa-flutter', 'qa-rust', 'qa-opentofu'])
       );
     });
 
@@ -1472,14 +1472,116 @@ describe('Wave 3 Polyglot Ecosystems (dotnet, java, go, flutter, rust)', () => {
         else process.env.QA_OFFLINE = prevOff;
       }
 
-      // B-011: los 5 gitignore.example Wave 3 deben incluir las 13 entradas CANONICAL_GITIGNORE_ENTRIES
-      for (const w3Stack of ['dotnet', 'flutter', 'go', 'java', 'rust'] as const) {
+      // B-011: los 6 gitignore.example Wave 3 + IaC deben incluir las 13 entradas CANONICAL_GITIGNORE_ENTRIES
+      for (const w3Stack of ['dotnet', 'flutter', 'go', 'java', 'rust', 'iac'] as const) {
         const giPath = path.join(repoRoot, w3Stack, 'gitignore.example');
         const giLines = fs.readFileSync(giPath, 'utf8').split(/\r?\n/).map((l) => l.trim());
         for (const entry of CANONICAL_GITIGNORE_ENTRIES) {
           expect(giLines, `${w3Stack}/gitignore.example omite ${entry}`).toContain(entry);
         }
       }
+    });
+  });
+
+  describe('IaC Stack (OpenTofu 1.13 & HashiCorp Terraform 1.17)', () => {
+    it('detects iac via .tf/.tofu/.tflint.hcl without false positives on docker-bake.hcl', async () => {
+      const dockerOnly = path.join(tmpDir, 'docker-bake-only');
+      writeFile(dockerOnly, 'docker-bake.hcl', 'target "default" { dockerfile = "Dockerfile" }\n');
+      const dockerInspect = await inspectProjectConfig(dockerOnly);
+      expect(dockerInspect.detected_stacks).not.toContain('iac');
+      expect(detectProjectStackProfile(dockerOnly).stacks).not.toContain('iac');
+
+      const tfProj = path.join(tmpDir, 'tf-module');
+      writeFile(tfProj, 'main.tf', 'terraform {\n  required_version = ">= 1.13"\n}\n');
+      writeFile(tfProj, '.tflint.hcl', 'config { format = "compact" }\n');
+      const tfInspect = await inspectProjectConfig(tfProj);
+      expect(tfInspect.detected_stacks).toContain('iac');
+      expect(detectProjectStackProfile(tfProj).stacks).toContain('iac');
+
+      const tofuSub = path.join(tmpDir, 'mono-iac');
+      writeFile(tofuSub, 'iac/network.tofu', 'variable "vpc_cidr" { type = string }\n');
+      const tofuInspect = await inspectProjectConfig(tofuSub);
+      expect(tofuInspect.detected_stacks).toContain('iac');
+      expect(detectProjectStackProfile(tofuSub).stacks).toContain('iac');
+    });
+
+    it('resolves composeFallback commands for both qa-opentofu and qa-terraform', () => {
+      const tofuDir = path.join(tmpDir, 'iac-tofu-fb');
+      writeFile(tofuDir, 'main.tf', 'locals { env = "prod" }\n');
+      writeFile(tofuDir, 'docker-compose.qa.yml', 'services:\n  qa-opentofu:\n    image: x\n');
+      const tofuLint = resolveComposeDirectFallback(tofuDir, 'lint');
+      const tofuUnit = resolveComposeDirectFallback(tofuDir, 'unit');
+      expect(tofuLint?.[0]?.join(' ') ?? '').toContain('tofu fmt -check -recursive');
+      expect(tofuUnit?.[0]?.join(' ') ?? '').toContain('tofu test');
+
+      const tfDir = path.join(tmpDir, 'iac-tf-fb');
+      writeFile(tfDir, 'main.tf', 'locals { env = "prod" }\n');
+      writeFile(tfDir, 'docker-compose.qa.yml', 'services:\n  qa-terraform:\n    image: x\n');
+      const tfLint = resolveComposeDirectFallback(tfDir, 'lint');
+      const tfUnit = resolveComposeDirectFallback(tfDir, 'unit');
+      expect(tfLint?.[0]?.join(' ') ?? '').toContain('terraform fmt -check -recursive');
+      expect(tfUnit?.[0]?.join(' ') ?? '').toContain('terraform test');
+    });
+
+    it('audits L01/L03 pyramid, HCL SEC-03 security rules, .terraform cleanup, and ecosystem specs for iac', async () => {
+      const iacProj = path.join(tmpDir, 'iac-audit');
+      writeFile(
+        iacProj,
+        'main.tf',
+        'resource "aws_security_group" "web" {\n  ingress { cidr_blocks = ["10.0.0.0/8"] }\n}\n'
+      );
+      writeFile(iacProj, '.tflint.hcl', 'config { format = "compact" }\n');
+      writeFile(iacProj, 'policy/iac.rego', 'package main\nimport rego.v1\n');
+      writeFile(iacProj, 'tests/main.tftest.hcl', 'run "ok" { command = plan }\n');
+      writeFile(iacProj, 'Makefile', 'qa-lint:\n\t@tflint\nqa-unit:\n\t@tofu test\n');
+      writeFile(iacProj, 'docker-compose.qa.yml', 'services:\n  qa-opentofu:\n    image: x\n');
+      writeFile(iacProj, 'scripts/verificar-secretos.sh', '#!/usr/bin/env bash\nexit 0\n');
+      writeFile(iacProj, 'scripts/auditar-infra.sh', '#!/usr/bin/env bash\nexit 0\n');
+      writeFile(iacProj, '.terraform/providers/registry.txt', 'cached\n');
+
+      const pyramid = await auditTestPyramidGaps(iacProj);
+      const l01 = pyramid.layers_audit.find((l) => l.layer_id === 'L01_STATIC_SAST_IAC');
+      const l03 = pyramid.layers_audit.find((l) => l.layer_id === 'L03_UNIT_ISOLATED');
+      expect(l01?.status).toBe('COVERED');
+      expect(l01?.detected_evidence).toContain('TFLint/OPA Conftest IaC configurado');
+      expect(l03?.status).toBe('COVERED');
+
+      const cleanSec = await auditSecurityStigOwasp(iacProj);
+      expect(cleanSec.findings.filter((f) => f.rule_id === 'SEC-03')).toHaveLength(0);
+
+      writeFile(
+        iacProj,
+        'insecure.tf',
+        'resource "aws_security_group" "bad" {\n  cidr_blocks = ["0.0.0.0/0"]\n}\nresource "aws_ebs_volume" "vol" {\n  encrypted = false\n}\n'
+      );
+      const badSec = await auditSecurityStigOwasp(iacProj);
+      const sec03 = badSec.findings.filter((f) => f.rule_id === 'SEC-03');
+      expect(sec03.length).toBeGreaterThanOrEqual(2);
+
+      expect(CANONICAL_IGNORED_DIRS).toContain('.terraform');
+      const cleaned = await cleanWorkspace11x(iacProj, true, false, {
+        dockerContainerCleaner: () => ({ found: [], removed: [] }),
+      });
+      expect(cleaned.found_targets.some((p) => p.includes('.terraform'))).toBe(true);
+
+      const wsRoot = path.join(tmpDir, 'eco-ws');
+      writeFile(wsRoot, 'infra-core/.git/HEAD', 'ref: refs/heads/main\n');
+      writeFile(wsRoot, 'infra-core/main.tofu', 'locals { region = "us-east-1" }\n');
+      writeFile(wsRoot, 'infra-lint/.tflint.hcl', 'config { format = "compact" }\n');
+      const eco = await runAnalyzeEcosystemSpecs({
+        workspaceRoot: wsRoot,
+        outputDir: 'analisis',
+        buildGraphs: false,
+        generateSkeletons: false,
+        generateOpenApi: 'never',
+        generateImpactExplorer: false,
+      });
+      expect(
+        eco.projects_summary.some((p) => p.slug === 'infra-core' && p.stacks.includes('iac'))
+      ).toBe(true);
+      expect(
+        eco.projects_summary.some((p) => p.slug === 'infra-lint' && p.stacks.includes('iac'))
+      ).toBe(true);
     });
   });
 });

@@ -268,6 +268,8 @@ const SEC03_EXTS = [
   '.rs',
   '.cs',
   '.dart',
+  '.tf',
+  '.tofu',
 ] as const;
 
 interface PolyglotRuleSpec {
@@ -327,6 +329,20 @@ const POLYGLOT_SEC03_RULES: readonly PolyglotRuleSpec[] = [
     severity: 'CRITICAL',
     message: 'Invocación de Process.run con runInShell: true detectada en Dart/Flutter.',
     remediation: 'Mantener runInShell: false y pasar argumentos explícitos en lista.',
+  },
+  {
+    exts: ['.tf', '.tofu'],
+    pattern: /\b(?:cidr_blocks|ipv6_cidr_blocks)\s*=\s*\[[^\]]*["'](?:0\.0\.0\.0\/0|::\/0)["']/,
+    severity: 'HIGH',
+    message: 'Regla IaC (OpenTofu/Terraform) expone rango abierto 0.0.0.0/0 o ::/0 en cidr_blocks.',
+    remediation: 'Restringir CIDR a subredes privadas o bloques administrativos mínimos y auditar con Conftest/Trivy.',
+  },
+  {
+    exts: ['.tf', '.tofu'],
+    pattern: /\b(?:storage_encrypted|encrypted)\s*=\s*false\b|\bacl\s*=\s*["']public-read(?:-write)?["']/,
+    severity: 'HIGH',
+    message: 'Recurso IaC (OpenTofu/Terraform) desactiva cifrado en reposo o habilita ACL pública.',
+    remediation: 'Establecer encrypted/storage_encrypted = true y acl = "private" con bloqueo de acceso público.',
   },
 ];
 
@@ -760,7 +776,7 @@ export function checkSec03CommandAndDeserialization(relPath: string, lines: stri
   }
   const isPhp = relPath.endsWith('.php');
   const isRust = relPath.endsWith('.rs');
-  const isPolyglot = ['.java', '.kt', '.go', '.rs', '.cs', '.dart'].some((ext) =>
+  const isPolyglot = ['.java', '.kt', '.go', '.rs', '.cs', '.dart', '.tf', '.tofu'].some((ext) =>
     relPath.endsWith(ext)
   );
   const rustTestLines = isRust ? collectRustCfgTestLineIndices(lines) : null;

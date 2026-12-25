@@ -36,6 +36,7 @@ export const SUPPORTED_ECOSYSTEM_STACKS = [
   'go',
   'flutter',
   'rust',
+  'iac',
 ] as const;
 
 export type EcosystemStack = (typeof SUPPORTED_ECOSYSTEM_STACKS)[number];

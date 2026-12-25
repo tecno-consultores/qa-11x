@@ -4,9 +4,9 @@
 """
 test_stacks_hydration_smoke.unit.py — Smoke de Hidratación e Invariantes 11X.
 
-Valida determinísticamente que las 15 plantillas corporativas (vue3,
+Valida determinísticamente que las 16 plantillas corporativas (vue3,
 react-frontend, python, fastapi, php, node-backend, bash-scripts,
-mobile-appium, ai-evals, vibe-rescue, dotnet, java, go, flutter, rust),
+mobile-appium, ai-evals, vibe-rescue, dotnet, java, go, flutter, rust, iac),
 los scripts de automatización y manifest.json cumplan todos los contratos
 estructurales y de seguridad v3.19.
 """
@@ -60,6 +60,7 @@ EXPECTED_STACKS = (
     "go",
     "flutter",
     "rust",
+    "iac",
 )
 COMPOSE_ENABLED_STACKS = EXPECTED_STACKS
 
@@ -351,8 +352,8 @@ class TestStacksHydrationSmoke(unittest.TestCase):
                 )
                 self.assertRegex(vcfg, r"include:\s*\[\s*'src/", stack_name)
 
-    def test_all_fifteen_stacks_exist_and_hydrate_cleanly(self) -> None:
-        """Verifica que los 15 stacks indexados hidraten sin colisiones."""
+    def test_all_sixteen_stacks_exist_and_hydrate_cleanly(self) -> None:
+        """Verifica que los 16 stacks indexados hidraten sin colisiones."""
         stacks = self.manifest.get("stacks", {})
         self.assertEqual(set(stacks.keys()), set(EXPECTED_STACKS))
         for stack_name in EXPECTED_STACKS:

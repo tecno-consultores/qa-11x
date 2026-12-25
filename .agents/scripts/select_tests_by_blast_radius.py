@@ -390,6 +390,7 @@ def classify_suites(union_files: set[str]) -> dict[str, bool]:
                 "java/",
                 "go/",
                 "rust/",
+                "iac/",
             ),
         )
         or linter_touched

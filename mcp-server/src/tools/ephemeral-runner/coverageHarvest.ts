@@ -52,6 +52,8 @@ export const PREFERRED_QA_SERVICES = Array.from(
     'qa-go',
     'qa-flutter',
     'qa-rust',
+    'qa-opentofu',
+    'qa-terraform',
     'mcp-server',
     ...getAllPrimaryQaServices(),
   ])
@@ -80,6 +82,7 @@ const MONOREPO_COVERAGE_SUBDIRS = [
   'go',
   'flutter',
   'rust',
+  'iac',
   'backend',
   'mcp-server',
   'node-backend',

@@ -1,0 +1,130 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)
+
+services:
+  iac-cache-init:
+    image: sinfallas/base-opentofu:1.13@sha256:83c907560c762851105633bcf94ebb28cea4a70a3523c3f6c8372b7ba2c90845
+    pull_policy: if_not_present
+    mem_limit: 256m
+    restart: "no"
+    cpus: "${QA_INIT_CPU_LIMIT:-1.0}"
+    pids_limit: 64
+    network_mode: none
+    user: "0:0"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - FOWNER
+      - DAC_OVERRIDE
+    volumes:
+      - tofu-plugin-cache:/tofu/plugin-cache
+      - terraform-plugin-cache:/terraform/plugin-cache
+      - tflint-plugins:/tflint/plugins
+    command:
+      - sh
+      - -c
+      - chmod -R a+rwX /tofu/plugin-cache /terraform/plugin-cache /tflint/plugins && touch /tofu/plugin-cache/.qa11x-init /terraform/plugin-cache/.qa11x-init /tflint/plugins/.qa11x-init && chmod -R a+rwX /tofu/plugin-cache /terraform/plugin-cache /tflint/plugins
+
+  qa-opentofu:
+    image: sinfallas/base-opentofu:1.13@sha256:83c907560c762851105633bcf94ebb28cea4a70a3523c3f6c8372b7ba2c90845
+    hostname: opentofu_qa
+    pull_policy: if_not_present
+    mem_limit: 1g
+    restart: "no"
+    cpus: "${QA_CPU_LIMIT:-2.0}"
+    pids_limit: 256
+    user: "${QA_UID:-1000}:${QA_GID:-1000}"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev
+    depends_on:
+      iac-cache-init:
+        condition: service_completed_successfully
+    environment:
+      HOME: /tmp
+      TZ: '${TZ:-UTC}'
+      TF_IN_AUTOMATION: '1'
+      CHECKPOINT_DISABLE: '1'
+      OPENTOFU_TELEMETRY_OPT_OUT: '1'
+      TF_PLUGIN_CACHE_DIR: /tofu/plugin-cache
+      TFLINT_PLUGIN_DIR: /tflint/plugins
+    volumes:
+      - .:/workspace
+      - tofu-plugin-cache:/tofu/plugin-cache
+      - tflint-plugins:/tflint/plugins
+    working_dir: /workspace
+    command: ["bash", "-c", "echo 'Contenedor QA OpenTofu 1.13 listo. Usa docker compose run --rm -T qa-opentofu [comando]'"]
+
+  qa-terraform:
+    image: sinfallas/base-terraform:1.17@sha256:7fb28d03cf8bb93284398d5c160871993fddc46cf506896f8e9a300c7616a2bf
+    hostname: terraform_qa
+    pull_policy: if_not_present
+    mem_limit: 1g
+    restart: "no"
+    cpus: "${QA_CPU_LIMIT:-2.0}"
+    pids_limit: 256
+    user: "${QA_UID:-1000}:${QA_GID:-1000}"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev
+    depends_on:
+      iac-cache-init:
+        condition: service_completed_successfully
+    environment:
+      HOME: /tmp
+      TZ: '${TZ:-UTC}'
+      TF_IN_AUTOMATION: '1'
+      CHECKPOINT_DISABLE: '1'
+      TF_PLUGIN_CACHE_DIR: /terraform/plugin-cache
+      TFLINT_PLUGIN_DIR: /tflint/plugins
+    volumes:
+      - .:/workspace
+      - terraform-plugin-cache:/terraform/plugin-cache
+      - tflint-plugins:/tflint/plugins
+    working_dir: /workspace
+    command: ["bash", "-c", "echo 'Contenedor QA Terraform 1.17 listo. Usa docker compose run --rm -T qa-terraform [comando]'"]
+
+  trivy:
+    image: aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb
+    hostname: trivy_iac
+    pull_policy: if_not_present
+    mem_limit: 1g
+    restart: "no"
+    cpus: "${QA_CPU_LIMIT:-2.0}"
+    pids_limit: 256
+    user: "${QA_UID:-1000}:${QA_GID:-1000}"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev
+    environment:
+      HOME: /tmp
+      TRIVY_CACHE_DIR: /tmp/trivy-cache
+      TZ: '${TZ:-UTC}'
+    volumes:
+      - .:/workspace:ro
+    working_dir: /workspace
+    command: ["config", "--severity", "HIGH,CRITICAL", "--exit-code", "1", "."]
+
+volumes:
+  tofu-plugin-cache:
+  terraform-plugin-cache:
+  tflint-plugins:
+
+networks:
+  default:
+    driver: bridge

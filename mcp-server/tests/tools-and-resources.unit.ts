@@ -702,8 +702,8 @@ describe('Tools and Resources Integration Suite', () => {
       );
     });
 
-    it('serves blueprint://{stack}/readme for all 15 stacks including polyglot ecosystems with es fallback', async () => {
-      const allFifteenStacks = [
+    it('serves blueprint://{stack}/readme for all 16 stacks including polyglot and iac ecosystems with es fallback', async () => {
+      const allSixteenStacks = [
         'python',
         'fastapi',
         'node-backend',
@@ -719,9 +719,10 @@ describe('Tools and Resources Integration Suite', () => {
         'go',
         'flutter',
         'rust',
+        'iac',
       ];
-      const fifteenStacksRecord: Manifest['stacks'] = {};
-      for (const stack of allFifteenStacks) {
+      const sixteenStacksRecord: Manifest['stacks'] = {};
+      for (const stack of allSixteenStacks) {
         const enPath = `${stack}/README.md`;
         const enBody = `# ${stack} English Blueprint`;
         const esPath = `${stack}/README.es.md`;
@@ -745,7 +746,7 @@ describe('Tools and Resources Integration Suite', () => {
             readme_es_sha256: crypto.createHash('sha256').update(esBody).digest('hex'),
           };
         }
-        fifteenStacksRecord[stack] = {
+        sixteenStacksRecord[stack] = {
           description: `${stack} stack`,
           readme: enPath,
           readme_sha256: crypto.createHash('sha256').update(enBody).digest('hex'),
@@ -754,36 +755,39 @@ describe('Tools and Resources Integration Suite', () => {
         };
       }
 
-      const fullManifest: Manifest = { ...mockManifest, stacks: fifteenStacksRecord };
-      const fifteenFetcher = new GitHubFetcher({
-        cacheDir: path.join(tmpDir, 'cache-fifteen-stacks'),
+      const fullManifest: Manifest = { ...mockManifest, stacks: sixteenStacksRecord };
+      const sixteenFetcher = new GitHubFetcher({
+        cacheDir: path.join(tmpDir, 'cache-sixteen-stacks'),
         localOverridePath: localRepoDir,
       });
-      vi.spyOn(fifteenFetcher, 'fetchManifest').mockResolvedValue(fullManifest);
-      const fifteenResources = new BlueprintResources(fifteenFetcher);
+      vi.spyOn(sixteenFetcher, 'fetchManifest').mockResolvedValue(fullManifest);
+      const sixteenResources = new BlueprintResources(sixteenFetcher);
 
-      for (const stack of allFifteenStacks) {
-        const enRes = await fifteenResources.getStackReadmeResource(stack, 'en');
+      for (const stack of allSixteenStacks) {
+        const enRes = await sixteenResources.getStackReadmeResource(stack, 'en');
         expect(enRes.uri).toBe(`blueprint://${stack}/readme`);
         expect(enRes.text).toBe(`# ${stack} English Blueprint`);
       }
 
-      expect((await fifteenResources.getStackReadmeResource('ai-evals', 'es')).text).toBe(
+      expect((await sixteenResources.getStackReadmeResource('ai-evals', 'es')).text).toBe(
         '# ai-evals Blueprint Español'
       );
-      expect((await fifteenResources.getStackReadmeResource('vibe-rescue', 'es')).text).toBe(
+      expect((await sixteenResources.getStackReadmeResource('vibe-rescue', 'es')).text).toBe(
         '# vibe-rescue Blueprint Español'
       );
-      expect((await fifteenResources.getStackReadmeResource('rust', 'es')).text).toBe(
+      expect((await sixteenResources.getStackReadmeResource('rust', 'es')).text).toBe(
         '# rust Blueprint Español'
       );
+      expect((await sixteenResources.getStackReadmeResource('iac', 'es')).text).toBe(
+        '# iac Blueprint Español'
+      );
       // mobile-appium has no Spanish mirror in fixture -> falls back cleanly to English README
-      expect((await fifteenResources.getStackReadmeResource('mobile-appium', 'es')).text).toBe(
+      expect((await sixteenResources.getStackReadmeResource('mobile-appium', 'es')).text).toBe(
         '# mobile-appium English Blueprint'
       );
 
-      await expect(fifteenResources.getStackReadmeResource('non-existent')).rejects.toThrow(
-        `Opciones válidas: ${allFifteenStacks.join(', ')}`
+      await expect(sixteenResources.getStackReadmeResource('non-existent')).rejects.toThrow(
+        `Opciones válidas: ${allSixteenStacks.join(', ')}`
       );
     });
 

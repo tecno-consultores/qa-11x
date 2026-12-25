@@ -59,14 +59,14 @@
 
 ---
 
-## 3. Test Traceability Tagging Examples (Polyglot — All 15 Stacks)
+## 3. Test Traceability Tagging Examples (Polyglot — All 16 Stacks)
 
 Any literal occurrence of `REQ-NNN` inside the cited test file satisfies mechanical traceability:
 
 - **Python / Pytest:** `def test_req_005_rejects_idempotency_conflict():  # REQ-005`
 - **TypeScript / Vitest / Playwright:** `it('REQ-002: creates order within latency budget', () => { ... })`
 - **Karate BDD (`.feature`):** `@REQ-002` tag above `Scenario:`
-- **Go / Rust / Java / C# / PHP / Dart / BATS:** `// REQ-002` or `# REQ-002` comment or test method description containing `REQ-002`.
+- **Go / Rust / Java / C# / PHP / Dart / BATS / HCL IaC:** `// REQ-002` or `# REQ-002` comment or test method description containing `REQ-002`.
 
 ---
 

@@ -71,6 +71,7 @@ export const STACK_JAVA: StackName = 'java';
 export const STACK_GO: StackName = 'go';
 export const STACK_FLUTTER: StackName = 'flutter';
 export const STACK_RUST: StackName = 'rust';
+export const STACK_IAC: StackName = 'iac';
 
 export const COMPOSER_JSON = 'composer.json';
 export const PHPSTAN_NEON = 'phpstan.neon';
@@ -91,6 +92,7 @@ export const ALL_STACKS: StackName[] = [
   STACK_GO,
   STACK_FLUTTER,
   STACK_RUST,
+  STACK_IAC,
 ];
 
 export const CODE_STACKS: StackName[] = [
@@ -108,6 +110,7 @@ export const CODE_STACKS: StackName[] = [
   STACK_GO,
   STACK_FLUTTER,
   STACK_RUST,
+  STACK_IAC,
 ];
 
 export const BACKEND_STACKS: StackName[] = [

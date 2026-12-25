@@ -1,0 +1,78 @@
+.PHONY: qa-lint qa-unit qa-policy qa-sast qa-sbom qa-ci certify qa-all clean-cache down-caches clean qa-clean
+
+# ==============================================================================
+# MAKEFILE QA IaC — AUTODETECCIÓN OPENTOFU 1.13 + TERRAFORM 1.17 (ESTÁNDAR 11X)
+# ==============================================================================
+
+COMPOSE_FILE ?= docker-compose.qa.yml
+PROJECT_DIR ?= $(CURDIR)
+IAC_ENGINE ?= opentofu
+QA_UID ?= $(shell id -u)
+QA_GID ?= $(shell id -g)
+QA_OFFLINE ?= 1
+export QA_UID QA_GID QA_OFFLINE IAC_ENGINE
+
+SERVICE_NAME ?= $(if $(filter terraform tf,$(IAC_ENGINE)),qa-terraform,qa-opentofu)
+IAC_BIN := $(if $(filter terraform tf,$(IAC_ENGINE)),terraform,tofu)
+NET_FLAGS := $(if $(filter 1 true,$(QA_OFFLINE)),--network none,)
+
+qa-lint:
+	@echo "🔍 [11X IaC:$(IAC_ENGINE)] Ejecutando $(IAC_BIN) fmt/validate + tflint + secretos (Regla Cero)..."
+	@[ ! -x ./scripts/verificar-secretos.sh ] || ./scripts/verificar-secretos.sh
+	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T $(NET_FLAGS) -u "$(QA_UID):$(QA_GID)" $(SERVICE_NAME) bash -euo pipefail -c '\
+		$(IAC_BIN) fmt -check -recursive && \
+		$(IAC_BIN) init -backend=false -input=false >/dev/null && \
+		$(IAC_BIN) validate && \
+		tflint --recursive'
+
+qa-unit:
+	@echo "🧪 [11X IaC:$(IAC_ENGINE)] Ejecutando pruebas unitarias nativas ($(IAC_BIN) test offline)..."
+	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T $(NET_FLAGS) -u "$(QA_UID):$(QA_GID)" $(SERVICE_NAME) bash -euo pipefail -c '\
+		$(IAC_BIN) init -backend=false -input=false >/dev/null && \
+		if find . -maxdepth 4 \( -name "*.tftest.hcl" -o -name "*.tftest.json" \) -print -quit | grep -q .; then \
+			$(IAC_BIN) test; \
+		else \
+			echo "⚠️ [SKIPPED] Sin archivos *.tftest.hcl detectados."; \
+		fi'
+
+qa-policy:
+	@echo "🛡️ [11X IaC:$(IAC_ENGINE)] Ejecutando políticas OPA/Rego (conftest) + Trivy config..."
+	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T $(NET_FLAGS) -u "$(QA_UID):$(QA_GID)" $(SERVICE_NAME) bash -euo pipefail -c '\
+		if [ -d policy ] && find policy -name "*.rego" -print -quit | grep -q .; then \
+			conftest test --policy policy .; \
+		else \
+			echo "⚠️ [SKIPPED] Directorio policy/*.rego no encontrado."; \
+		fi'
+	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T --network none -u "$(QA_UID):$(QA_GID)" trivy config --skip-check-update --skip-version-check --severity HIGH,CRITICAL --exit-code 1 .
+
+qa-sast: qa-policy
+	@echo "🛡️ [11X IaC] Ejecutando SAST semántico offline (OpenGrep M48)..."
+	@if [ -x ./scripts/auditar-sast.sh ]; then ./scripts/auditar-sast.sh --workspace "$(PROJECT_DIR)"; else echo "⚠️ [SKIPPED] ./scripts/auditar-sast.sh no instalado en este repositorio."; fi
+
+qa-sbom:
+	@echo "📦 [11X IaC] Generando SBOM CycloneDX (Trivy fs offline)..."
+	@mkdir -p "$(PROJECT_DIR)/reports"
+	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T --network none -u "$(QA_UID):$(QA_GID)" \
+		-v "$(PROJECT_DIR)/reports:/reports:rw" trivy fs --format cyclonedx --output /reports/sbom.cdx.json .
+
+qa-ci: qa-lint qa-unit qa-policy
+
+certify: qa-ci
+	@if [ -x ./.agents/scripts/certify_task_completion.sh ]; then \
+		./.agents/scripts/certify_task_completion.sh; \
+	else \
+		echo "✅ [11X IaC] Suite local qa-ci aprobada."; \
+	fi
+
+qa-all: qa-ci qa-sast qa-sbom
+
+clean-cache:
+	@rm -rf .terraform/ .trivycache/
+
+down-caches:
+	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" down -v --remove-orphans
+
+clean:
+	@if [ -x ./limpieza.sh ]; then ./limpieza.sh; else rm -rf .terraform/ .trivycache/; fi
+
+qa-clean: clean

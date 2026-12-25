@@ -1,0 +1,37 @@
+# Standard 11X IaC (OpenTofu / Terraform) gitignore
+# Keep .terraform.lock.hcl committed for reproducible provider pinning!
+**/.terraform/*
+*.tfstate
+*.tfstate.*
+crash.log
+crash.*.log
+*.tfvars
+!*.tfvars.example
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+.terraformrc
+terraform.rc
+reports/
+.env
+.env.*
+!.env.example
+ACTIVE_TASK.md
+.task_scratchpad.md
+junit.xml
+sbom*.cdx.json
+.trivycache/
+graphify-out/
+.agents/ACTIVE_TASK.md
+.agents/.qa-evidence.json
+.agents/.qa-11x-version
+.agents/.cache/
+.agents/backups/
+.agents/proposals/
+.agents/artifacts/
+.agents/tmp/
+.agents/mcp_config.json
+*.11x-backup
+*.11x-incoming
+.agents/**/*.bak

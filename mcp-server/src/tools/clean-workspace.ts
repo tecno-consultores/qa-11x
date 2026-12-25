@@ -64,6 +64,7 @@ const TECHNICAL_CACHE_DIR_NAMES = [
   'mutants.out',
   '.gocache',
   '.golangci-cache',
+  '.terraform',
   '.agents/tmp',
   '.agents/.cache/tmp',
 ];

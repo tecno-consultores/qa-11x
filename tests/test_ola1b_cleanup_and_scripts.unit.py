@@ -74,13 +74,14 @@ def _find_unhardened_docker_runs(text: str) -> list[str]:
     ]
 
 
-ALL_15_STACKS = (
+ALL_16_STACKS = (
     "ai-evals",
     "bash-scripts",
     "dotnet",
     "fastapi",
     "flutter",
     "go",
+    "iac",
     "java",
     "mobile-appium",
     "node-backend",
@@ -94,13 +95,13 @@ ALL_15_STACKS = (
 
 
 class TestOla1bCleanupAndHardening(unittest.TestCase):
-    """Valida endurecimiento de scripts/limpieza.sh, 15 stacks, pumba y Makefiles."""
+    """Valida endurecimiento de scripts/limpieza.sh, 16 stacks, pumba y Makefiles."""
 
     def test_all_limpieza_scripts_enforce_strict_bash_caps_cgroups_and_no_global_bak(
         self,
     ) -> None:
         scripts = [REPO_ROOT / "scripts" / "limpieza.sh"] + [
-            REPO_ROOT / stack / "limpieza.sh" for stack in ALL_15_STACKS
+            REPO_ROOT / stack / "limpieza.sh" for stack in ALL_16_STACKS
         ]
         required_tokens = (
             "export LC_ALL=C",
@@ -145,6 +146,8 @@ class TestOla1bCleanupAndHardening(unittest.TestCase):
             "go",
             "flutter",
             "rust",
+            "iac",
+            ".terraform",
             ".dart_tool",
             ".pub-cache",
             ".gradle",
@@ -240,7 +243,7 @@ class TestOla1bCleanupAndHardening(unittest.TestCase):
             REPO_ROOT / "docker-compose.qa.yml",
             REPO_ROOT / "mcp-server" / "docker-compose.qa.yml",
             REPO_ROOT / "mcp-server" / "example" / "docker-compose.qa.yml",
-            *(REPO_ROOT / s / "docker-compose.qa.yml" for s in ALL_15_STACKS),
+            *(REPO_ROOT / s / "docker-compose.qa.yml" for s in ALL_16_STACKS),
         ]
         for qa_path in qa_compose_paths:
             compose = qa_path.read_text(encoding="utf-8")

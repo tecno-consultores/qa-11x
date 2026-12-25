@@ -42,6 +42,8 @@ const JAVA_STACK = 'java';
 const GO_STACK = 'go';
 const FLUTTER_STACK = 'flutter';
 const RUST_STACK = 'rust';
+const IAC_STACK = 'iac';
+const IAC_MANIFEST_NAMES = new Set(['.terraform.lock.hcl', '.tflint.hcl', '.tofurc']);
 const JAVA_MANIFEST_NAMES = new Set(['pom.xml', 'build.gradle', 'build.gradle.kts']);
 const WDIO_CONF_TS = 'wdio.conf.ts';
 const WDIO_CONF_JS = 'wdio.conf.js';
@@ -531,6 +533,18 @@ function isRustArtifact(relPath: string): boolean {
   return path.posix.basename(relPath) === 'Cargo.toml' || relPath.toLowerCase().endsWith('.rs');
 }
 
+function isIacArtifact(relPath: string): boolean {
+  const base = path.posix.basename(relPath);
+  const lower = relPath.toLowerCase();
+  return (
+    IAC_MANIFEST_NAMES.has(base) ||
+    lower.endsWith('.tf') ||
+    lower.endsWith('.tofu') ||
+    lower.endsWith('.tftest.hcl') ||
+    lower.endsWith('.tftest.json')
+  );
+}
+
 function isFlutterPubspec(projectPath: string, relPath: string): boolean {
   if (path.posix.basename(relPath) !== 'pubspec.yaml') {
     return false;
@@ -555,6 +569,7 @@ function inspectPolyglotEcosystemStacks(
     [GO_STACK, isGoArtifact],
     [FLUTTER_STACK, (f) => isFlutterPubspec(resolvedPath, f)],
     [RUST_STACK, isRustArtifact],
+    [IAC_STACK, isIacArtifact],
   ];
   for (const [stack, matcher] of detectors) {
     if (files.some(matcher)) {

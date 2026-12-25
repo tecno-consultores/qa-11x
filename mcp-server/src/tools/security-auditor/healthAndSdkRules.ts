@@ -94,6 +94,7 @@ function collectContainerHealthFiles(
     'java',
     'go',
     'rust',
+    'iac',
     'flutter',
     'mobile-appium',
     'ai-evals',

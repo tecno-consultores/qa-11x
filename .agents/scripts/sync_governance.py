@@ -177,6 +177,14 @@ STACK_METADATA: dict[str, dict[str, str]] = {
         ),
         "readme": "rust/README.md",
     },
+    "iac": {
+        "description": (
+            "IaC OpenTofu 1.13 & HashiCorp Terraform 1.17 "
+            "(dual-engine fmt/validate/test, TFLint, OPA Conftest Rego v1, "
+            "Trivy IaC, air-gapped non-root Docker)"
+        ),
+        "readme": "iac/README.md",
+    },
 }
 
 COMMON_FILE_PATHS: tuple[str, ...] = (

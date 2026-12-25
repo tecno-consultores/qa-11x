@@ -8,6 +8,9 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 
 ## [Unreleased]
 
+### Añadido
+- **Stack Unificado IaC #16 (`iac/` — Doble Motor OpenTofu 1.13 y HashiCorp Terraform 1.17):** Añadido el 16.º blueprint de stack hidratable (`iac/docker-compose.qa.yml`, `Makefile.example`, `.tflint.hcl.example`, `policy/iac.rego.example`, `gitignore.example`, `limpieza.sh`, `README.{md,es.md}`) fijado por digest `@sha256:` a `sinfallas/base-opentofu:1.13` y `sinfallas/base-terraform:1.17`, creada la referencia `.agents/skills/qa-11x-architect/references/19-stack-iac.md`, cableada la detección/hidratación/pirámide/reglas `SEC-03` HCL/quickstart/limpieza/descubrimiento de ecosistema en el servidor MCP sin falsos positivos sobre `docker-bake.hcl`, ampliado el rastreo AST Graphify (`.tf`/`.tofu`/`.hcl`) y resincronizado `manifest.json` preservando `20` herramientas MCP, `13` skills y `13` recursos.
+
 ## [3.25.0] - 2026-12-24
 
 ### Añadido

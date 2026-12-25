@@ -42,6 +42,7 @@ export const CANONICAL_IGNORED_DIRS: ReadonlySet<string> = new Set([
   'TestResults',
   'StrykerOutput',
   'mutants.out',
+  '.terraform',
 ]);
 
 export function isIgnoredScanDir(dirName: string): boolean {

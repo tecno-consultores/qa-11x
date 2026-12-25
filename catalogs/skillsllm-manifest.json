@@ -136,6 +136,11 @@
       "id": "rust",
       "path": "rust",
       "readme": "rust/README.md"
+    },
+    {
+      "id": "iac",
+      "path": "iac",
+      "readme": "iac/README.md"
     }
   ],
   "skills": [
@@ -144,8 +149,8 @@
       "name": "qa-11x-architect",
       "path": ".agents/skills/qa-11x-architect/SKILL.md",
       "upstream_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/.agents/skills/qa-11x-architect/SKILL.md",
-      "size_bytes": 11970,
-      "sha256": "5339a85a17192fb76dc5e4c51fee9089480141497792bed1ec633ceab2a68481",
+      "size_bytes": 12073,
+      "sha256": "2c6a1d6acecb16d81046ebc6048c78450b133d4dc20c6d7fd7f8ed0fe0842d7d",
       "description": "Master QA 11X & DevSecOps orchestrator (@sinfallas/mcp-qa-11x). Use whenever initializing or auditing QA in a repository, merging .example blueprints, writing or updating unit/BDD/mutation/E2E tests, enforcing STIG/OWASP controls, running ephemeral Docker QA, or certifying tasks before local commit."
     },
     {
@@ -162,8 +167,8 @@
       "name": "qa-11x-systematic-debugging",
       "path": ".agents/skills/qa-11x-systematic-debugging/SKILL.md",
       "upstream_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/.agents/skills/qa-11x-systematic-debugging/SKILL.md",
-      "size_bytes": 12980,
-      "sha256": "d7526f8bab39d59f1b036e8f541580ddf9f6f21f3482c42c6caa20484d35b5b1",
+      "size_bytes": 12988,
+      "sha256": "bcd739c4bb465b9ba1772faa855e93f66ed7216918b1b42e5557ca3e29141f94",
       "description": "Root-cause debugging and regression isolation sub-skill for Standard 11X. Use before applying any bug fix, test repair, flaky-test patch, Docker CrashLoop recovery, or BREAKER-42 circuit-breaker remediation."
     },
     {
@@ -198,8 +203,8 @@
       "name": "qa-11x-docker-certifier",
       "path": ".agents/skills/qa-11x-docker-certifier/SKILL.md",
       "upstream_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/.agents/skills/qa-11x-docker-certifier/SKILL.md",
-      "size_bytes": 19303,
-      "sha256": "befbdf38f0f47eb4269de6ea5af7357381171c75455cb5487b0a873bbcb10ffc",
+      "size_bytes": 19629,
+      "sha256": "c604ef64d633ee1aa256a3433bc0924a4865160e5bc63f2c2e68674f9c2e49b8",
       "description": "Ephemeral Docker QA execution and certification sub-skill for Standard 11X. Use whenever running linters, typecheckers, unit/integration/mutation/E2E suites, accessibility checks, external SARIF scanners, or workspace cleanups under mandatory non-root Docker Rule Zero."
     },
     {
@@ -216,8 +221,8 @@
       "name": "graphify-ast-navigator",
       "path": ".agents/skills/graphify-ast-navigator/SKILL.md",
       "upstream_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/.agents/skills/graphify-ast-navigator/SKILL.md",
-      "size_bytes": 9981,
-      "sha256": "a68ef34e4443c4ab81c22152e1b75de85b9932a3451aec62b3366835db93e2db",
+      "size_bytes": 9988,
+      "sha256": "8cf1661fdb1c2920de63ff7f1c65a9a7325412414dcf69bbe9194d748f98863c",
       "description": "AST knowledge graph navigation and topological boundary skill. Use whenever answering questions about project code or architecture (Code Q&A), tracing symbol callers/callees, computing pre-edit blast radius, or checking layer boundaries."
     },
     {
@@ -243,8 +248,8 @@
       "name": "qa-11x-reverse-specs",
       "path": ".agents/skills/qa-11x-reverse-specs/SKILL.md",
       "upstream_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/.agents/skills/qa-11x-reverse-specs/SKILL.md",
-      "size_bytes": 13136,
-      "sha256": "456de1fa14309749c5c010009332754862ad68054b6c5d83843db5812348a2ab",
+      "size_bytes": 13255,
+      "sha256": "b05fa8c76b11093debd31075d29a14ba1636d937636a0b7d3a7f2b0ec8cd182a",
       "description": "Multi-project reverse specifications, cross-project integration mapping, and functional/AST inconsistency reporting skill (@sinfallas/mcp-qa-11x). Use whenever documenting sibling client repositories (API, web, mobile) inside a container workspace into an isolated analysis folder without writing to source repos or running vulnerability audits."
     },
     {

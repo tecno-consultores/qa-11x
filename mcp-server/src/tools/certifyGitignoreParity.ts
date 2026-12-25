@@ -73,7 +73,7 @@ const BACKUP_SUFFIX_RE = /\.(?:bak|orig|rej|swp|swo|swn|tmp|log|11x-backup|11x-i
 const TEST_OR_SCRIPT_EXT_RE = /\.(?:bats|feature|sh)$/i;
 const TAGGED_TEST_FILE_RE = /\.(?:unit|int|spec|test|e2e)\.(?:py|ts|tsx|js|jsx|mjs|cjs|vue|svelte)$/i;
 const POLYGLOT_TEST_SUFFIX_RE =
-  /(?:_test\.(?:py|go|dart|rs)|Test\.php|(?:Test|Tests|IT|ITCase)\.(?:java|kt)|(?:Test|Tests)\.cs)$/;
+  /(?:_test\.(?:py|go|dart|rs|rego)|\.tftest\.(?:hcl|json)|Test\.php|(?:Test|Tests|IT|ITCase)\.(?:java|kt)|(?:Test|Tests)\.cs)$/;
 const PREFIX_TEST_FILE_RE = /^test_[^/]+\.(?:py|php)$/;
 
 function normalizeRelPosix(raw: string): string {

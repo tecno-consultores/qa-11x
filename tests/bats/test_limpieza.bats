@@ -332,7 +332,7 @@ EOF
   done
 }
 
-@test "limpieza.sh stacks poliglotas (dotnet, java, go, flutter, rust): 3 niveles, preservacion target/ L2 y --docker-prune --yes" {
+@test "limpieza.sh stacks poliglotas (dotnet, java, go, flutter, rust, iac): 3 niveles, preservacion target/ L2 y --docker-prune --yes" {
   local poly_docker_log="${BATS_TEST_TMPDIR}/poly_docker.log"
   cat >"${FAKE_BIN}/docker" <<EOF
 #!/usr/bin/env bash
@@ -340,11 +340,14 @@ printf '%s\n' "\$*" >>"${poly_docker_log}"
 if [ "\${1:-}" = "compose" ] && [ "\${2:-}" = "--profile" ]; then
   exit 1
 fi
+if [ "\${1:-}" = "run" ]; then
+  exit 1
+fi
 exit 0
 EOF
   chmod +x "${FAKE_BIN}/docker"
 
-  for stack in dotnet java go flutter rust; do
+  for stack in dotnet java go flutter rust iac; do
     stack_dir="${BATS_TEST_TMPDIR}/${stack}"
     mkdir -p "${stack_dir}/graphify-out/cache" "${stack_dir}/.trivycache" \
       "${stack_dir}/.agents/proposals" "${stack_dir}/.agents/backups" \
@@ -355,7 +358,7 @@ EOF
       "${stack_dir}/build/tmp" "${stack_dir}/build/reports" \
       "${stack_dir}/.gocache" "${stack_dir}/.golangci-cache" \
       "${stack_dir}/.dart_tool" "${stack_dir}/mutation-report" \
-      "${stack_dir}/mutants.out"
+      "${stack_dir}/mutants.out" "${stack_dir}/.terraform"
     cp "${REPO_ROOT}/${stack}/limpieza.sh" "${stack_dir}/limpieza.sh"
     chmod +x "${stack_dir}/limpieza.sh"
     echo "{}" >"${stack_dir}/graphify-out/graph.json"
@@ -410,6 +413,10 @@ EOF
         [ ! -d "${stack_dir}/target/classes" ]
         [ -d "${stack_dir}/target/karate-reports" ]
         [ -d "${stack_dir}/coverage" ]
+        ;;
+      iac)
+        [ ! -d "${stack_dir}/.terraform" ]
+        [ -d "${stack_dir}/reports" ]
         ;;
     esac
     run grep -F -- "--rmi local" "${poly_docker_log}"

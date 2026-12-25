@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0.0",
   "blueprint_version": "3.25.0",
-  "generated_at_utc": "2026-12-24T15:28:36Z",
+  "generated_at_utc": "2026-12-25T17:13:43Z",
   "repository": "tecno-consultores/qa-11x",
   "default_branch": "main",
   "raw_base_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main",
@@ -499,6 +499,57 @@
           "merge_strategy": "copy_if_missing",
           "sha256": "f5e36567531bfb0a39d798c9b8d89872169f3f1238fd95edbda9afafa7018c5e",
           "size_bytes": 2243
+        }
+      ]
+    },
+    "iac": {
+      "description": "IaC OpenTofu 1.13 & HashiCorp Terraform 1.17 (dual-engine fmt/validate/test, TFLint, OPA Conftest Rego v1, Trivy IaC, air-gapped non-root Docker)",
+      "readme": "iac/README.md",
+      "readme_sha256": "b705c626ba9f09e1726aa613a49c02d71f02c0bc5ef4196798f613470b056f6f",
+      "readme_es": "iac/README.es.md",
+      "readme_es_sha256": "ed313167a21deb2e519ecf8fa69ccaa0908e5f0ec9eacb0cdf2145947ac56bed",
+      "files": [
+        {
+          "path": "iac/.tflint.hcl.example",
+          "target_name": ".tflint.hcl",
+          "merge_strategy": "copy_if_missing",
+          "sha256": "a521f52ef495e2abfb9e1979f877c7ce315805299d69856c9ea7a78ee1a012b5",
+          "size_bytes": 448
+        },
+        {
+          "path": "iac/Makefile.example",
+          "target_name": "Makefile",
+          "merge_strategy": "surgical_merge",
+          "sha256": "da37f04ec173a5e049b81d91ffccdc4a88cfcce166c82ef7871dde4f6816ba9f",
+          "size_bytes": 3729
+        },
+        {
+          "path": "iac/docker-compose.qa.yml",
+          "target_name": "docker-compose.qa.yml",
+          "merge_strategy": "copy_if_missing_or_update_qa",
+          "sha256": "f17782b8725ac8d225f8fd1a9ae16e7e536ac140a1c4e7340f083c20c44607d9",
+          "size_bytes": 3921
+        },
+        {
+          "path": "iac/gitignore.example",
+          "target_name": ".gitignore",
+          "merge_strategy": "append_missing_lines",
+          "sha256": "8e005cda5fee80ea6ce62d3dbc48d65d8b5d4b5f82f2fef01dd783f99b9ffba6",
+          "size_bytes": 647
+        },
+        {
+          "path": "iac/limpieza.sh",
+          "target_name": "limpieza.sh",
+          "merge_strategy": "overwrite_executable",
+          "sha256": "bc63510919714d54784b1401dd2f7f4fb3c7efdcbfd1e6715a7c4f3fdeae19f1",
+          "size_bytes": 4422
+        },
+        {
+          "path": "iac/policy/iac.rego.example",
+          "target_name": "policy/iac.rego",
+          "merge_strategy": "copy_if_missing",
+          "sha256": "2f25f6e0db1a4b74bb4ff0f1042cc1e7dc2c7f84443fa8e4e318186c4b137d20",
+          "size_bytes": 396
         }
       ]
     },
@@ -1541,15 +1592,15 @@
       "path": "lefthook.yml",
       "target_name": "lefthook.yml",
       "merge_strategy": "copy_if_missing",
-      "sha256": "7a799582c1730b426ccffede37c8ce7f2abafbccdfc4645a39efc24b771db8a3",
-      "size_bytes": 30840
+      "sha256": "5b08d4ea2fb46bbb68e9f64d8e5a0737adfb82b24354268c2ddf24100c83a6e6",
+      "size_bytes": 31258
     },
     {
       "path": "scripts/actualizar-grafos-graphify.sh",
       "target_name": "scripts/actualizar-grafos-graphify.sh",
       "merge_strategy": "overwrite_executable",
-      "sha256": "83eba3e63d46da4795ba8c88d16c86480a8b5d332797762bc3a71a41669a7b8e",
-      "size_bytes": 12684
+      "sha256": "9a18176247544f53a195a30124143100b1b3c3e0969e3aad9f28a49f36142c1d",
+      "size_bytes": 12793
     },
     {
       "path": "scripts/audit-edge.sh.example",
@@ -1583,8 +1634,8 @@
       "path": "scripts/limpieza.sh",
       "target_name": "scripts/limpieza.sh",
       "merge_strategy": "overwrite_executable",
-      "sha256": "39f4a272860dfca1f246355b0cab8e6623a1e95982c76dbc5289cdba24289e67",
-      "size_bytes": 21446
+      "sha256": "e61c0caa83778377357abb7ae25569ae2162bbfa7e74580502f9f3f1bf424cad",
+      "size_bytes": 21496
     },
     {
       "path": "scripts/verificar-secretos.sh",
@@ -1606,7 +1657,7 @@
       "path": ".agents/README.md",
       "target_name": ".agents/README.md",
       "merge_strategy": "copy_if_missing",
-      "sha256": "83e8e3354a50576f9d3544596370970815c61751784a5c44b60d6218c402b4eb",
+      "sha256": "40f1168dd406bd5fc6b4bca193f245d560dd3832e59b2d2d5f3c32e1ebf56ee3",
       "size_bytes": 14457
     },
     {
@@ -1753,8 +1804,8 @@
       "path": ".agents/scripts/_budgets.py",
       "target_name": ".agents/scripts/_budgets.py",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "c3b2604cce2b230820ac7069a02d8ecdf73bd6bb20010e80a8971c779cd4c69d",
-      "size_bytes": 3042
+      "sha256": "77849fb5147d3433ff11f78251ae10f853986e084837e2b6d6fc28b705ff33a0",
+      "size_bytes": 3083
     },
     {
       "path": ".agents/scripts/_common.py",
@@ -1781,8 +1832,8 @@
       "path": ".agents/scripts/_docs_invariants_config.py",
       "target_name": ".agents/scripts/_docs_invariants_config.py",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "edd7d700972736f32d1dd9fa4c03c1839d0d2dc49c0afb7927128ced98a3f109",
-      "size_bytes": 20958
+      "sha256": "d8b105a93d444b9e627f0127b3e91453dc00102665274a2ac66f4f71aafbbaae",
+      "size_bytes": 21102
     },
     {
       "path": ".agents/scripts/_docs_invariants_counts.py",
@@ -1886,8 +1937,8 @@
       "path": ".agents/scripts/normalize_kcov_cobertura.py",
       "target_name": ".agents/scripts/normalize_kcov_cobertura.py",
       "merge_strategy": "overwrite_executable",
-      "sha256": "dd0d0de63f6e4fbc6a4ab6d6acf03812e996842cef23805be4cedbf5cdb9b2b1",
-      "size_bytes": 16718
+      "sha256": "ea00b1b91a881af8697a2f0fc00078598f0f1446acdfa0a2d0c89d8f578cdb38",
+      "size_bytes": 16729
     },
     {
       "path": ".agents/scripts/release_readiness_gate.py",
@@ -1907,15 +1958,15 @@
       "path": ".agents/scripts/select_tests_by_blast_radius.py",
       "target_name": ".agents/scripts/select_tests_by_blast_radius.py",
       "merge_strategy": "overwrite_executable",
-      "sha256": "954ca170859659dfd9dedfe72cc02f5fad5370398dbe3792dfa7247f69c69454",
-      "size_bytes": 36174
+      "sha256": "a9bb48215367e68a5ce0200d638f47bb9d497fd02df7f6f745d2a746e5aaefcf",
+      "size_bytes": 36198
     },
     {
       "path": ".agents/scripts/sync_governance.py",
       "target_name": ".agents/scripts/sync_governance.py",
       "merge_strategy": "overwrite_executable",
-      "sha256": "4e9b68a2592c8f67a3e1d897b459302183a5777b50650b4f14f80061d5ce4e9b",
-      "size_bytes": 48613
+      "sha256": "470e3a23275f976b4b1ba8fda9463da5de26a767da00e060a465b2e1d91a6489",
+      "size_bytes": 48894
     },
     {
       "path": ".agents/scripts/track_findings_state.py",
@@ -2012,15 +2063,15 @@
       "path": ".agents/skills/graphify-ast-navigator/SKILL.md",
       "target_name": ".agents/skills/graphify-ast-navigator/SKILL.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "a68ef34e4443c4ab81c22152e1b75de85b9932a3451aec62b3366835db93e2db",
-      "size_bytes": 9981
+      "sha256": "8cf1661fdb1c2920de63ff7f1c65a9a7325412414dcf69bbe9194d748f98863c",
+      "size_bytes": 9988
     },
     {
       "path": ".agents/skills/qa-11x-architect/SKILL.md",
       "target_name": ".agents/skills/qa-11x-architect/SKILL.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "5339a85a17192fb76dc5e4c51fee9089480141497792bed1ec633ceab2a68481",
-      "size_bytes": 11970
+      "sha256": "2c6a1d6acecb16d81046ebc6048c78450b133d4dc20c6d7fd7f8ed0fe0842d7d",
+      "size_bytes": 12073
     },
     {
       "path": ".agents/skills/qa-11x-architect/references/01-core-13-layers.md",
@@ -2149,6 +2200,13 @@
       "size_bytes": 7959
     },
     {
+      "path": ".agents/skills/qa-11x-architect/references/19-stack-iac.md",
+      "target_name": ".agents/skills/qa-11x-architect/references/19-stack-iac.md",
+      "merge_strategy": "copy_or_overwrite",
+      "sha256": "38a02d224f337480c6e398c6ca6f043d44f2d7fd48490a9383e2e955f5b68433",
+      "size_bytes": 2648
+    },
+    {
       "path": ".agents/skills/qa-11x-devsecops-hardener/SKILL.md",
       "target_name": ".agents/skills/qa-11x-devsecops-hardener/SKILL.md",
       "merge_strategy": "copy_or_overwrite",
@@ -2166,8 +2224,8 @@
       "path": ".agents/skills/qa-11x-docker-certifier/SKILL.md",
       "target_name": ".agents/skills/qa-11x-docker-certifier/SKILL.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "befbdf38f0f47eb4269de6ea5af7357381171c75455cb5487b0a873bbcb10ffc",
-      "size_bytes": 19303
+      "sha256": "c604ef64d633ee1aa256a3433bc0924a4865160e5bc63f2c2e68674f9c2e49b8",
+      "size_bytes": 19629
     },
     {
       "path": ".agents/skills/qa-11x-llm-evaluator/SKILL.md",
@@ -2187,8 +2245,8 @@
       "path": ".agents/skills/qa-11x-reverse-specs/SKILL.md",
       "target_name": ".agents/skills/qa-11x-reverse-specs/SKILL.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "456de1fa14309749c5c010009332754862ad68054b6c5d83843db5812348a2ab",
-      "size_bytes": 13136
+      "sha256": "b05fa8c76b11093debd31075d29a14ba1636d937636a0b7d3a7f2b0ec8cd182a",
+      "size_bytes": 13255
     },
     {
       "path": ".agents/skills/qa-11x-reverse-specs/references/deliverable-templates.md",
@@ -2215,8 +2273,8 @@
       "path": ".agents/skills/qa-11x-spec-driven/references/spec-template-and-matrix.md",
       "target_name": ".agents/skills/qa-11x-spec-driven/references/spec-template-and-matrix.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "b70789d28cb044d7c652849e523ea1176bd80936cf51087691b7437929b26328",
-      "size_bytes": 4497
+      "sha256": "93641e6964efe8beee7f34c5cec9c77bafb8db2b8f7cdaed2af6f5ecee403bc1",
+      "size_bytes": 4507
     },
     {
       "path": ".agents/skills/qa-11x-spec-driven/references/subagent-execution-and-review.md",
@@ -2229,8 +2287,8 @@
       "path": ".agents/skills/qa-11x-systematic-debugging/SKILL.md",
       "target_name": ".agents/skills/qa-11x-systematic-debugging/SKILL.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "d7526f8bab39d59f1b036e8f541580ddf9f6f21f3482c42c6caa20484d35b5b1",
-      "size_bytes": 12980
+      "sha256": "bcd739c4bb465b9ba1772faa855e93f66ed7216918b1b42e5557ca3e29141f94",
+      "size_bytes": 12988
     },
     {
       "path": ".agents/skills/qa-11x-systematic-debugging/references/test-pollution-and-waiting.md",
@@ -2327,7 +2385,7 @@
       "path": "AGENTS.md",
       "target_name": "AGENTS.md",
       "merge_strategy": "surgical_merge",
-      "sha256": "a70e48dbf0f7fb393535412e3d4e0cdb2b30e9d9ad9f22fdcdb65d3bf1af0074",
+      "sha256": "539d3ff81ad4499e9406506923f528e801ff47af5b3580005a2cc4a9b8114857",
       "size_bytes": 7287
     },
     {
@@ -2362,7 +2420,7 @@
       "path": "catalogs/agenticskills-submission.md",
       "target_name": "catalogs/agenticskills-submission.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "984d244905a17d01dcc22db3511346717edae4791151f8175a0135d276784ef8",
+      "sha256": "cb209010a61aa6710b2dc61f32a59405376b35cef300fd35937ed47ea1785ec0",
       "size_bytes": 18925
     },
     {
@@ -2376,15 +2434,15 @@
       "path": "catalogs/skillsllm-manifest.json",
       "target_name": "catalogs/skillsllm-manifest.json",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "80a967a89697ff83f4ba85f5c46cb702bc4969cee4b84ebd42d1f3049d1e4f24",
-      "size_bytes": 12976
+      "sha256": "a431c628c5fbb9ec1d19d6208baf61f31ba2ffc054da6ea1b9d2d717a0286b10",
+      "size_bytes": 13061
     },
     {
       "path": "llms.txt",
       "target_name": "llms.txt",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "ca8df84a8f6267d77434ec2b057b7317d0bec805ea5c5666f37471ca6a0ab40d",
-      "size_bytes": 3787
+      "sha256": "61528868f3ca3b6b5fc8122186abc910145215b04ef116a4d508153da324dcb3",
+      "size_bytes": 3813
     },
     {
       "path": "scripts/install-skill.sh",

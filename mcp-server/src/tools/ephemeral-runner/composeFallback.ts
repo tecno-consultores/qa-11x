@@ -344,6 +344,31 @@ function buildRustStageCommands(offline: boolean): Readonly<Record<string, strin
   };
 }
 
+function hasIacRootManifest(resolvedPath: string): boolean {
+  try {
+    return fs.readdirSync(resolvedPath).some((entry) => {
+      const lower = entry.toLowerCase();
+      return (
+        lower.endsWith('.tf') ||
+        lower.endsWith('.tofu') ||
+        lower === '.tflint.hcl' ||
+        lower === '.terraform.lock.hcl'
+      );
+    });
+  } catch (err: unknown) {
+    reportDebugCatchError('ephemeralRunner.hasIacRootManifest', err);
+    return false;
+  }
+}
+
+function buildIacStageCommands(primaryService: string): Readonly<Record<string, string>> {
+  const engine = primaryService === 'qa-terraform' ? 'terraform' : 'tofu';
+  return {
+    lint: `${engine} fmt -check -recursive && tflint --recursive && ([ ! -d policy ] || conftest test --policy policy .)`,
+    unit: `${engine} init -backend=false && ${engine} validate && ${engine} test`,
+  };
+}
+
 function resolvePolyglotDirectCommands(
   resolvedPath: string,
   primaryService: string,
@@ -361,6 +386,7 @@ function resolvePolyglotDirectCommands(
     [() => fs.existsSync(path.join(resolvedPath, 'go.mod')), () => buildGoStageCommands(offline)],
     [() => fs.existsSync(path.join(resolvedPath, 'pubspec.yaml')), () => buildFlutterStageCommands(offline)],
     [() => fs.existsSync(path.join(resolvedPath, 'Cargo.toml')), () => buildRustStageCommands(offline)],
+    [() => hasIacRootManifest(resolvedPath), () => buildIacStageCommands(primaryService)],
   ];
   const matched = stackTable.find(([check]) => check());
   return matched ? buildShellStageCommand(primaryService, uidGid, matched[1](), stage) : null;

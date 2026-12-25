@@ -17,6 +17,7 @@ import {
   STACK_FASTAPI,
   STACK_FLUTTER,
   STACK_GO,
+  STACK_IAC,
   STACK_JAVA,
   STACK_NODE_BACKEND,
   STACK_AI_EVALS,
@@ -42,7 +43,14 @@ const NON_SOURCE_MARKERS = [
   '.config.',
   'wdio.conf.',
 ] as const;
-const NON_SOURCE_SUFFIXES = ['.bats', '.d.ts', 'vite-env.d.ts'] as const;
+const NON_SOURCE_SUFFIXES = [
+  '.bats',
+  '.d.ts',
+  'vite-env.d.ts',
+  '.tftest.hcl',
+  '.tftest.json',
+  '_test.rego',
+] as const;
 const IGNORED_ENTRYPOINTS = new Set([
   '__init__.py',
   'main.py',
@@ -106,7 +114,8 @@ const UNIT_OR_BATS_TEST_PATTERNS: readonly RegExp[] = [
   /\.bats$/i,
   /(?:Test|(?:^|[/_-])test)\.php$/,
   /(?:^|\/)test_[^/]+\.php$/i,
-  /_test\.(?:py|go|dart|rs)$/i,
+  /_test\.(?:py|go|dart|rs|rego)$/i,
+  /\.tftest\.(?:hcl|json)$/i,
   /(?:^|\/)test_[^/]+\.py$/i,
   POLYGLOT_CS_JVM_TEST_RE,
 ];
@@ -221,6 +230,7 @@ const STACK_DIR_PREFIXES: ReadonlyArray<readonly [string, StackName]> = [
   ['go/', STACK_GO],
   ['flutter/', STACK_FLUTTER],
   ['rust/', STACK_RUST],
+  ['iac/', STACK_IAC],
 ];
 
 const PYTHON_STACK_PRIORITY: readonly StackName[] = [

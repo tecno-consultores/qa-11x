@@ -71,6 +71,8 @@ const PROJECT_MANIFEST_FILES: readonly string[] = [
   'go.mod',
   'pubspec.yaml',
   'Cargo.toml',
+  '.terraform.lock.hcl',
+  '.tflint.hcl',
   ...STATIC_OPENAPI_FILENAMES,
 ];
 
@@ -104,6 +106,8 @@ const CODE_MARKER_EXTS: ReadonlySet<string> = new Set([
   '.go',
   '.dart',
   '.rs',
+  '.tf',
+  '.tofu',
 ]);
 
 export function toPosixRel(baseDir: string, targetPath: string): string {
@@ -407,10 +411,26 @@ function detectDotnetStack(
 }
 
 const GO_STDLIB_HTTP_RE = /\bhttp\.(?:HandleFunc|Handle|ListenAndServe|NewServeMux)\b/;
+const IAC_MANIFEST_FILES = ['.terraform.lock.hcl', '.tflint.hcl'] as const;
+const IAC_SOURCE_EXTS = ['.tf', '.tofu'] as const;
 
 function hasGoStdlibHttpApi(projectAbs: string): boolean {
   const goFiles = collectProjectSourceFiles(projectAbs, new Set(['.go']), false).slice(0, 40);
   return goFiles.some((rel) => GO_STDLIB_HTTP_RE.test(safeReadUtf8(path.join(projectAbs, rel))));
+}
+
+function hasFlutterPubspec(projectAbs: string): boolean {
+  const pubspec = safeReadUtf8(path.join(projectAbs, 'pubspec.yaml'));
+  return pubspec
+    .split(/\r?\n/)
+    .some((ln) => /^\s*flutter\s*:/.test(ln) || /sdk\s*:\s*flutter/i.test(ln));
+}
+
+function hasIacIndicators(projectAbs: string): boolean {
+  return (
+    IAC_MANIFEST_FILES.some((f) => fs.existsSync(path.join(projectAbs, f))) ||
+    IAC_SOURCE_EXTS.some((ext) => hasDirectExtension(projectAbs, ext))
+  );
 }
 
 function detectPolyglotNativeStacks(
@@ -434,8 +454,7 @@ function detectPolyglotNativeStacks(
       hasApi = true;
     }
   }
-  const pubspec = safeReadUtf8(path.join(projectAbs, 'pubspec.yaml'));
-  if (pubspec.split(/\r?\n/).some((ln) => /^\s*flutter\s*:/.test(ln) || /sdk\s*:\s*flutter/i.test(ln))) {
+  if (hasFlutterPubspec(projectAbs)) {
     addStack(stacks, 'flutter');
     hasMobile = true;
   }
@@ -443,6 +462,9 @@ function detectPolyglotNativeStacks(
   if (cargoToml || hasDirectExtension(projectAbs, '.rs')) {
     addStack(stacks, 'rust');
     if (/\b(?:axum|actix-web|rocket|warp|tonic)\b/i.test(cargoToml)) hasApi = true;
+  }
+  if (hasIacIndicators(projectAbs)) {
+    addStack(stacks, 'iac');
   }
   return { hasMobile, hasApi };
 }

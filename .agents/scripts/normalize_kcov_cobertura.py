@@ -32,6 +32,7 @@ _STACKS: tuple[str, ...] = (
     "fastapi",
     "flutter",
     "go",
+    "iac",
     "java",
     "mobile-appium",
     "node-backend",

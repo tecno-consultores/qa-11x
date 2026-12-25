@@ -192,12 +192,13 @@ describe('T5.1: Quickstart CLI & PR-Aware Composite GitHub Action', () => {
       writeProjectFile(tmpDir, 'go/go.mod', 'module example.com/demo\ngo 1.27\n');
       writeProjectFile(tmpDir, 'flutter/pubspec.yaml', 'name: demo\ndependencies:\n  flutter:\n    sdk: flutter\n');
       writeProjectFile(tmpDir, 'rust/Cargo.toml', '[package]\nname = "demo"\nversion = "0.1.0"\n');
+      writeProjectFile(tmpDir, 'iac/main.tf', 'terraform {\n  required_version = ">= 1.13"\n}\n');
 
       const quickstartProfile = detectProjectStackProfile(tmpDir);
       expect(quickstartProfile.vibePrototypeDetected).toBe(true);
       const inspectResult = await inspectProjectConfig(tmpDir);
 
-      expect(StackNameSchema.options).toHaveLength(15);
+      expect(StackNameSchema.options).toHaveLength(16);
       for (const stack of StackNameSchema.options) {
         expect(inspectResult.detected_stacks).toContain(stack);
       }

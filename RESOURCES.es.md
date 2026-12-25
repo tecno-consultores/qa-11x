@@ -8,7 +8,7 @@
 
 ## 1. Portadas, Inicio Rápido y Guías Multi-Agente
 
-* **`README.md` (Portada Canónica EN):** Portada primaria *English-First* con `quickstart` en 30 segundos, niveles progresivos (`starter` / `standard` / `enterprise`), matriz de 15 columnas × 17 entornos de pruebas, matriz Docker y escudo AI Evals.
+* **`README.md` (Portada Canónica EN):** Portada primaria *English-First* con `quickstart` en 30 segundos, niveles progresivos (`starter` / `standard` / `enterprise`), matriz de 15 columnas × 18 entornos de pruebas, matriz Docker y escudo AI Evals.
 * **[`README.es.md`](README.es.md):** Espejo 1:1 en español con la matriz completa de herramientas y puntos de entrada bilingües.
 * **[`.github/actions/qa-11x-pr-check/action.yml`](.github/actions/qa-11x-pr-check/action.yml):** Composite Action endurecida para Pull Requests con selección por Blast Radius AST y perfiles progresivos.
 * **[`mcp-server/README.es.md`](mcp-server/README.es.md) (`mcp-server/README.md`):** Documentación oficial bilingüe del paquete npm `@sinfallas/mcp-qa-11x` v3.25.0 (**20 herramientas**, **13 recursos** públicos incluyendo `session_flight_recorder` + `blueprint://skills/tactical-patterns-11x` en **v3.1** y `analyze_ecosystem_specs`, y 13 subcomandos CLI: `quickstart`, `install-skill`, `init-agents`, `reconcile-agents`, `tms-sync`, `doctor`, `upgrade`, `certify`, `audit`, `blast-radius`, `mcp-config`, `completion`, `uninstall`, protegidos con `promptGuard`, `TaskStateGuard` y la compuerta criptográfica opt-in `RED -> GREEN`).
@@ -24,7 +24,7 @@
 
 | Skill | Especialidad | Archivo |
 | :--- | :--- | :--- |
-| **`qa-11x-architect`** | Orquestador maestro (`<= 12 KB`, `15` refs incl. SDD/EARS y stacks políglotas), 3 vías proporcionales y 11 leyes UAT | [`SKILL.md`](.agents/skills/qa-11x-architect/SKILL.md) |
+| **`qa-11x-architect`** | Orquestador maestro (`<= 12 KB`, `19` refs incl. SDD/EARS, stacks políglotas e IaC), 3 vías proporcionales y 11 leyes UAT | [`SKILL.md`](.agents/skills/qa-11x-architect/SKILL.md) |
 | **`qa-11x-devsecops-hardener`** | Controles DISA ASD STIG V6R5, OWASP ASVS 5.0, PostgreSQL 17 RLS + WORM | [`SKILL.md`](.agents/skills/qa-11x-devsecops-hardener/SKILL.md) |
 | **`qa-11x-systematic-debugging`** | Protocolo determinista de 4 fases para causa raíz y locks RED-to-GREEN | [`SKILL.md`](.agents/skills/qa-11x-systematic-debugging/SKILL.md) |
 | **`qa-11x-screenplay-builder`** | Patrón Screenplay multi-rol, Self-Healing DOM y aserciones temporales | [`SKILL.md`](.agents/skills/qa-11x-screenplay-builder/SKILL.md) |

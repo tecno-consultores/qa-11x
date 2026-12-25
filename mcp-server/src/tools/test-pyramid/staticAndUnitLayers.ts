@@ -33,6 +33,7 @@ import {
   STACK_FASTAPI,
   STACK_FLUTTER,
   STACK_GO,
+  STACK_IAC,
   STACK_JAVA,
   STACK_MOBILE_APPIUM,
   STACK_AI_EVALS,
@@ -84,24 +85,42 @@ function hasBashOrPhpLinterConfig(
 
 const DIRECTORY_BUILD_PROPS = 'Directory.Build.props';
 
+const POLYGLOT_LINTER_PROBES: ReadonlyArray<
+  readonly [string, (files: readonly string[], makefile: string) => boolean]
+> = [
+  [
+    'Roslyn analyzers (.NET Directory.Build.props / .editorconfig)',
+    (files) => files.some((f) => f.endsWith(DIRECTORY_BUILD_PROPS) || f.endsWith('.editorconfig')),
+  ],
+  [
+    'Checkstyle/PMD/SpotBugs configurado',
+    (files) => files.some((f) => f.endsWith('checkstyle.xml') || f.endsWith('pmd-ruleset.xml')),
+  ],
+  [
+    'golangci-lint configurado',
+    (files) => files.some((f) => f.endsWith('.golangci.yml') || f.endsWith('.golangci.yaml')),
+  ],
+  [
+    'Flutter/Dart analysis_options.yaml configurado',
+    (files) => files.some((f) => f.endsWith('analysis_options.yaml')),
+  ],
+  [
+    'Rust clippy/cargo-deny configurado',
+    (files, makefile) => files.some((f) => f.endsWith('deny.toml')) || makefile.includes('clippy'),
+  ],
+  [
+    'TFLint/OPA Conftest IaC configurado',
+    (files, makefile) =>
+      files.some((f) => f.endsWith('.tflint.hcl') || f.endsWith('.rego')) ||
+      makefile.includes('tflint') ||
+      makefile.includes('conftest'),
+  ],
+];
+
 function detectPolyglotLinters(files: readonly string[], makefile: string): string[] {
-  const out: string[] = [];
-  if (files.some((f) => f.endsWith(DIRECTORY_BUILD_PROPS) || f.endsWith('.editorconfig'))) {
-    out.push('Roslyn analyzers (.NET Directory.Build.props / .editorconfig)');
-  }
-  if (files.some((f) => f.endsWith('checkstyle.xml') || f.endsWith('pmd-ruleset.xml'))) {
-    out.push('Checkstyle/PMD/SpotBugs configurado');
-  }
-  if (files.some((f) => f.endsWith('.golangci.yml') || f.endsWith('.golangci.yaml'))) {
-    out.push('golangci-lint configurado');
-  }
-  if (files.some((f) => f.endsWith('analysis_options.yaml'))) {
-    out.push('Flutter/Dart analysis_options.yaml configurado');
-  }
-  if (files.some((f) => f.endsWith('deny.toml')) || makefile.includes('clippy')) {
-    out.push('Rust clippy/cargo-deny configurado');
-  }
-  return out;
+  return POLYGLOT_LINTER_PROBES.filter(([, match]) => match(files, makefile)).map(
+    ([label]) => label
+  );
 }
 
 function detectLinterCapabilities(
@@ -494,10 +513,20 @@ function isTestsDirUnitFile(file: string, stacks: readonly StackName[]): boolean
   );
 }
 
+function isIacUnitTestFile(file: string): boolean {
+  const lower = file.toLowerCase();
+  return (
+    lower.endsWith('.tftest.hcl') ||
+    lower.endsWith('.tftest.json') ||
+    lower.endsWith('_test.rego')
+  );
+}
+
 function isUnitTestCandidateFile(file: string, stacks: StackName[]): boolean {
   if (
     file.includes('.unit.') ||
     file.endsWith('.bats') ||
+    isIacUnitTestFile(file) ||
     POLYGLOT_CS_JVM_TEST_RE.test(file) ||
     POLYGLOT_SNAKE_TEST_RE.test(file)
   ) {
@@ -642,6 +671,21 @@ function hasCoverageThreshold95(cfg: CoverageConfigBundle): boolean {
   );
 }
 
+function hasPureIacTestGate(
+  applicable: readonly StackName[],
+  unitFiles: readonly string[],
+  makefile: string
+): boolean {
+  if (applicable.length !== 1 || applicable[0] !== STACK_IAC || unitFiles.length === 0) {
+    return false;
+  }
+  return (
+    makefile.includes('tofu test') ||
+    makefile.includes('terraform test') ||
+    makefile.includes('conftest')
+  );
+}
+
 export function evaluateLayer03UnitIsolated(
   projectPath: string,
   files: string[],
@@ -695,15 +739,17 @@ export function evaluateLayer03UnitIsolated(
 
   const unitFiles = files.filter((f) => isUnitTestCandidateFile(f, stacks));
 
-  const threshold95 = hasCoverageThreshold95({
-    pyproject,
-    makefile,
-    vitestConfig,
-    pkgJson,
-    composer,
-    phpunitXml,
-    polyglotBuild,
-  });
+  const threshold95 =
+    hasPureIacTestGate(applicable, unitFiles, makefile) ||
+    hasCoverageThreshold95({
+      pyproject,
+      makefile,
+      vitestConfig,
+      pkgJson,
+      composer,
+      phpunitXml,
+      polyglotBuild,
+    });
 
   const vitest4Audit = collectVitest4CoverageAudit(pkgJson, vitestOnlyConfig);
   const detected: string[] = [];

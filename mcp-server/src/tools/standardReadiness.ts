@@ -79,6 +79,8 @@ const ANALYZABLE_SOURCE_EXTS = new Set([
   '.go',
   '.dart',
   '.rs',
+  '.tf',
+  '.tofu',
 ]);
 
 const RUNTIME_APP_SOURCE_EXTS = new Set(

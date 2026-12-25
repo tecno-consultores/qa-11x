@@ -435,8 +435,8 @@ class TestGenerarManifiesto(unittest.TestCase):
         )
         self.assertEqual(exit_code_fail, 1)
 
-    def test_stack_metadata_includes_all_fifteen_stacks_and_sync_parity(self) -> None:
-        """Verifica los 15 stacks oficiales en inglés y paridad con sync_governance."""
+    def test_stack_metadata_includes_all_sixteen_stacks_and_sync_parity(self) -> None:
+        """Verifica los 16 stacks oficiales en inglés y paridad con sync_governance."""
         sg_spec = importlib.util.spec_from_file_location(
             "sync_governance_parity",
             REPO_ROOT / ".agents" / "scripts" / "sync_governance.py",
@@ -462,6 +462,7 @@ class TestGenerarManifiesto(unittest.TestCase):
             "go",
             "flutter",
             "rust",
+            "iac",
         }
         self.assertEqual(set(gm.STACK_METADATA.keys()), expected_stacks)
         self.assertEqual(gm.STACK_METADATA, sg_mod.STACK_METADATA)
@@ -485,6 +486,7 @@ class TestGenerarManifiesto(unittest.TestCase):
             "go": "golangci-lint",
             "flutter": "Flutter 3.50",
             "rust": "cargo-llvm-cov",
+            "iac": "OpenTofu 1.13",
         }
         for stack_name, keyword in expected_keywords.items():
             meta = gm.STACK_METADATA[stack_name]
@@ -558,7 +560,7 @@ class TestGenerarManifiesto(unittest.TestCase):
     def test_bilingual_stack_readme_hashes_and_es_governance_in_manifest(self) -> None:
         """Verifica readme_sha256, readme_es y gobernanza EN/ES en manifest."""
         manifest = gm.build_manifest(REPO_ROOT)
-        self.assertEqual(len(manifest["stacks"]), 15)
+        self.assertEqual(len(manifest["stacks"]), 16)
         for stack_name, stack_entry in manifest["stacks"].items():
             self.assertRegex(stack_entry["readme_sha256"], r"^[0-9a-f]{64}$")
             self.assertEqual(stack_entry["readme_es"], f"{stack_name}/README.es.md")

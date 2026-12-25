@@ -56,6 +56,7 @@ CANONICAL_IGNORED_DIRS: frozenset[str] = frozenset(
         ".schemathesis",
         ".stryker-tmp",
         ".svelte-kit",
+        ".terraform",
         ".tox",
         ".trivycache",
         ".turbo",
@@ -113,6 +114,7 @@ STACK_README_PATHS: frozenset[str] = frozenset(
             "go",
             "flutter",
             "rust",
+            "iac",
         )
         for name in ("README.md", "README.es.md")
     }

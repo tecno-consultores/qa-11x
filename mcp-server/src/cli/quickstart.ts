@@ -84,6 +84,7 @@ export type QuickstartStackName =
   | 'go'
   | 'flutter'
   | 'rust'
+  | 'iac'
   | 'generic';
 
 export type QuickstartTier = StandardTier;
@@ -185,6 +186,7 @@ const SCAN_SUBDIRS: readonly string[] = Object.freeze([
   'go',
   'flutter',
   'rust',
+  'iac',
   'scripts',
 ]);
 
@@ -507,6 +509,26 @@ function hasFlutterPubspecInDir(dirPath: string): boolean {
   return pubspec.split(/\r?\n/).some((ln) => /^\s*flutter\s*:/.test(ln) || /sdk\s*:\s*flutter/i.test(ln));
 }
 
+function hasIacManifestInDir(dirPath: string): boolean {
+  try {
+    return fs.readdirSync(dirPath).some((entry) => {
+      const lower = entry.toLowerCase();
+      return (
+        lower === '.terraform.lock.hcl' ||
+        lower === '.tflint.hcl' ||
+        lower === '.tofurc' ||
+        lower.endsWith('.tf') ||
+        lower.endsWith('.tofu') ||
+        lower.endsWith('.tftest.hcl') ||
+        lower.endsWith('.tftest.json')
+      );
+    });
+  } catch (err: unknown) {
+    reportDebugCatchError(`quickstart.hasIacManifestInDir(${dirPath})`, err);
+    return false;
+  }
+}
+
 function inspectPolyglotAtDir(dirPath: string, stacks: QuickstartStackName[]): void {
   const checks: ReadonlyArray<readonly [QuickstartStackName, () => boolean]> = [
     ['dotnet', () => hasDotnetManifestInDir(dirPath)],
@@ -514,6 +536,7 @@ function inspectPolyglotAtDir(dirPath: string, stacks: QuickstartStackName[]): v
     ['go', () => fs.existsSync(path.join(dirPath, 'go.mod'))],
     ['flutter', () => hasFlutterPubspecInDir(dirPath)],
     ['rust', () => fs.existsSync(path.join(dirPath, 'Cargo.toml'))],
+    ['iac', () => hasIacManifestInDir(dirPath)],
   ];
   for (const [stack, check] of checks) {
     if (check()) {

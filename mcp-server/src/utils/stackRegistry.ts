@@ -23,6 +23,7 @@ export const ALL_STACK_NAMES = [
   'go',
   'flutter',
   'rust',
+  'iac',
 ] as const;
 
 export type RegisteredStackName = (typeof ALL_STACK_NAMES)[number];
@@ -62,6 +63,10 @@ export const PINNED_BASE_IMAGES = {
     'sinfallas/base-flutter:3.50@sha256:5372025650d3328ecc34e8fe6390244411fe30c63e5db8a681513ebff90e7785',
   rust:
     'sinfallas/base-rust:stable@sha256:fae4cb147fb81f50b771a59489153ca40ed5fd9c389ab44a51c70e100a1389a9',
+  opentofu:
+    'sinfallas/base-opentofu:1.13@sha256:83c907560c762851105633bcf94ebb28cea4a70a3523c3f6c8372b7ba2c90845',
+  terraform:
+    'sinfallas/base-terraform:1.17@sha256:7fb28d03cf8bb93284398d5c160871993fddc46cf506896f8e9a300c7616a2bf',
 } as const;
 
 export interface StackRegistryEntry {
@@ -287,6 +292,19 @@ export const STACK_REGISTRY: Readonly<Record<RegisteredStackName, StackRegistryE
     level2ReportDirs: ['coverage', 'reports', REPORT_KARATE],
     supportsKarateBdd: true,
     stackReferenceFile: '.agents/skills/qa-11x-architect/references/15-stack-rust.md',
+  },
+  iac: {
+    id: 'iac',
+    label: 'IaC (OpenTofu 1.13 & Terraform 1.17, TFLint, OPA Conftest, Trivy config)',
+    pinnedImage: PINNED_BASE_IMAGES.opentofu,
+    primaryQaService: 'qa-opentofu',
+    sourceExtensions: ['.tf', '.tofu'],
+    testFileIndicators: ['*.tftest.hcl', '*.tftest.json', '*_test.rego'],
+    coverageFormat: 'cobertura',
+    level1CacheDirs: ['.terraform'],
+    level2ReportDirs: ['reports'],
+    supportsKarateBdd: false,
+    stackReferenceFile: '.agents/skills/qa-11x-architect/references/19-stack-iac.md',
   },
 };
 

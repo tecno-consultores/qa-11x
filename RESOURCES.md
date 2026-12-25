@@ -8,7 +8,7 @@ Verified corporate index of entrypoints, modular skills, active rules, stack blu
 
 ## 1. Entrypoints, Quickstart & Multi-Agent Guides
 
-* **[`README.md`](README.md):** Primary *English-First* landing page featuring the 30-second `quickstart`, progressive adoption tiers (`starter` / `standard` / `enterprise`), the 15-column × 17-environment testing tools matrix, the ephemeral Docker matrix, and the AI Evals shield.
+* **[`README.md`](README.md):** Primary *English-First* landing page featuring the 30-second `quickstart`, progressive adoption tiers (`starter` / `standard` / `enterprise`), the 15-column × 18-environment testing tools matrix, the ephemeral Docker matrix, and the AI Evals shield.
 * **[`README.es.md`](README.es.md):** 1:1 Spanish mirror with the full testing tools matrix and bilingual entrypoints.
 * **[`.github/actions/qa-11x-pr-check/action.yml`](.github/actions/qa-11x-pr-check/action.yml):** Hardened Composite Action for Pull Requests with AST Blast-Radius selection and progressive tiers.
 * **[`mcp-server/README.md`](mcp-server/README.md) / [`mcp-server/README.es.md`](mcp-server/README.es.md):** Official bilingual documentation for the `@sinfallas/mcp-qa-11x` v3.25.0 npm package (**20 Tools**, **13 Resources** including **v3.1** `session_flight_recorder` + `blueprint://skills/tactical-patterns-11x` and `analyze_ecosystem_specs`, and 13 CLI subcommands: `quickstart`, `install-skill`, `init-agents`, `reconcile-agents`, `tms-sync`, `doctor`, `upgrade`, `certify`, `audit`, `blast-radius`, `mcp-config`, `completion`, `uninstall`, protected by `promptGuard`, `TaskStateGuard`, and opt-in cryptographic `RED -> GREEN`).
@@ -24,7 +24,7 @@ Verified corporate index of entrypoints, modular skills, active rules, stack blu
 
 | Skill | Specialty | File |
 | :--- | :--- | :--- |
-| **`qa-11x-architect`** | Master orchestrator (`<= 12 KB`, `15` refs incl. SDD/EARS & polyglot stacks), 3 proportional paths & 11 UAT laws | [`SKILL.md`](.agents/skills/qa-11x-architect/SKILL.md) |
+| **`qa-11x-architect`** | Master orchestrator (`<= 12 KB`, `19` refs incl. SDD/EARS, polyglot stacks & IaC), 3 proportional paths & 11 UAT laws | [`SKILL.md`](.agents/skills/qa-11x-architect/SKILL.md) |
 | **`qa-11x-devsecops-hardener`** | DISA ASD STIG V6R5, OWASP ASVS 5.0, PostgreSQL 17 RLS + WORM controls | [`SKILL.md`](.agents/skills/qa-11x-devsecops-hardener/SKILL.md) |
 | **`qa-11x-systematic-debugging`** | 4-phase deterministic root-cause protocol & RED-to-GREEN locks | [`SKILL.md`](.agents/skills/qa-11x-systematic-debugging/SKILL.md) |
 | **`qa-11x-screenplay-builder`** | Multi-role Screenplay pattern, Self-Healing DOM & temporal assertions | [`SKILL.md`](.agents/skills/qa-11x-screenplay-builder/SKILL.md) |

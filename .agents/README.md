@@ -29,7 +29,7 @@ This directory implements the portable, open agent-governance layout across Goog
 │   ├── boundaries.schema.json                        # Formal JSON Schema for .agents/boundaries.json
 │   └── session_checkpoint.schema.json                # Strict 0600 schema for session_checkpoint.json (Flight Recorder)
 ├── skills/                                           # Domain playbooks & progressive-disclosure skills (13 modular skills)
-│   ├── qa-11x-architect/                             # Master orchestrator: 13 layers, 10 laws, 11 UAT Anti-Blindness rules & 15 references/
+│   ├── qa-11x-architect/                             # Master orchestrator: 13 layers, 10 laws, 11 UAT Anti-Blindness rules & 19 references/
 │   ├── qa-11x-docker-certifier/                      # Ephemeral Docker Rule Zero certification (>=95% coverage)
 │   ├── qa-11x-devsecops-hardener/                    # DISA ASD STIG V6R5 & OWASP ASVS 5.0 hardening (22 ref controls / 46 scanner rules)
 │   ├── qa-11x-systematic-debugging/                  # 4-phase deterministic root-cause debugging (Rule Zero + AST Blast Radius)
@@ -104,7 +104,7 @@ This directory implements the portable, open agent-governance layout across Goog
 
 1. **Google Antigravity:** Auto-loads `.agents/rules/` directives and hydrates `.agents/skills/` playbooks on demand.
 2. **Anthropic Claude Code / Claude Desktop:** Consumes `.agents/skills/` playbooks and `.agents/rules/` as contextual governance.
-3. **Nous Research Hermes Agent:** Natively compatible with terminal MCP workflows (`@sinfallas/mcp-qa-11x` exposing **20 MCP Tools** and **13 MCP Resources** across **15 stacks**).
+3. **Nous Research Hermes Agent:** Natively compatible with terminal MCP workflows (`@sinfallas/mcp-qa-11x` exposing **20 MCP Tools** and **13 MCP Resources** across **16 stacks**).
 4. **Cursor / Windsurf / Codex:** Reads root `AGENTS.md` and `.agents/rules/` automatically as contextual coding constraints.
 5. **Human Engineers:** Serves as a single auditable source of truth for test pyramids, security invariants, and release gates.
 

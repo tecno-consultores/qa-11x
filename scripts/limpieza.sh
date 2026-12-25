@@ -76,7 +76,7 @@ clean_scope_dir() {
     "${dir}/.eslintcache" "${dir}/.stylelintcache" \
     "${dir}/.dart_tool" "${dir}/.pub-cache" "${dir}/.gradle" \
     "${dir}/obj" "${dir}/StrykerOutput" "${dir}/mutants.out" \
-    "${dir}/.gocache" "${dir}/.golangci-cache" 2>/dev/null || true
+    "${dir}/.gocache" "${dir}/.golangci-cache" "${dir}/.terraform" 2>/dev/null || true
 
   if [ -n "${dir}" ] && [ -d "${dir}/bin" ] && [ ! -L "${dir}/bin" ]; then
     if [ -d "${dir}/obj" ] || compgen -G "${dir}/*.csproj" >/dev/null 2>&1 || compgen -G "${dir}/*.sln" >/dev/null 2>&1; then
@@ -229,7 +229,7 @@ rm -rf \
 rm -f ./ACTIVE_TASK.md 2>/dev/null || true
 clean_scope_dir "." "false"
 
-for sub in backend frontend fastapi vue3 react-frontend node-backend python php bash-scripts ai-evals mobile-appium vibe-rescue dotnet java go flutter rust mcp-server mcp-server/example mcp-server/example/backend mcp-server/example/frontend; do
+for sub in backend frontend fastapi vue3 react-frontend node-backend python php bash-scripts ai-evals mobile-appium vibe-rescue dotnet java go flutter rust iac mcp-server mcp-server/example mcp-server/example/backend mcp-server/example/frontend; do
   if [ -d "${sub}" ]; then
     if [ "${sub}" = "mcp-server" ]; then
       clean_scope_dir "${sub}" "true"
@@ -301,7 +301,7 @@ if command -v docker >/dev/null 2>&1; then
            /workspace/dotnet/obj /workspace/dotnet/StrykerOutput /workspace/java/.gradle \
            /workspace/go/.gocache /workspace/go/.golangci-cache \
            /workspace/flutter/.dart_tool /workspace/flutter/.pub-cache \
-           /workspace/rust/mutants.out 2>/dev/null || true
+           /workspace/rust/mutants.out /workspace/iac/.terraform 2>/dev/null || true
     for tdir in /workspace/target /workspace/java/target /workspace/rust/target; do
       if [ -d "${tdir}" ] && [ ! -L "${tdir}" ]; then
         find "${tdir}" -mindepth 1 -maxdepth 1 ! -name "site" ! -name "pit-reports" ! -name "karate-reports" -exec rm -rf {} + 2>/dev/null || true

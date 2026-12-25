@@ -172,7 +172,7 @@ describe('fetchBlueprintBundle Dedicated Unit Suite', () => {
     expect(vibeCompact.files[0]?.sha256_verified).toBe(true);
   });
 
-  it('accepts all 15 stacks in StackNameSchema, FetchBundleInputSchema, and BootstrapMergeInputSchema', () => {
+  it('accepts all 16 stacks in StackNameSchema, FetchBundleInputSchema, and BootstrapMergeInputSchema', () => {
     const expectedStacks = [
       'python',
       'fastapi',
@@ -189,8 +189,9 @@ describe('fetchBlueprintBundle Dedicated Unit Suite', () => {
       'go',
       'flutter',
       'rust',
+      'iac',
     ];
-    expect(StackNameSchema.options).toHaveLength(15);
+    expect(StackNameSchema.options).toHaveLength(16);
     expect(StackNameSchema.options).toEqual(expectedStacks);
     for (const stack of expectedStacks) {
       expect(FetchBundleInputSchema.parse({ stack }).stack).toBe(stack);

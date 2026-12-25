@@ -107,7 +107,7 @@ MAX_ACTIVE_TASK_RULE_LINES = ACTIVE_TASK_RULE_MAX_LINES
 EXPECTED_SKILLS_COUNT = 13
 EXPECTED_TOOLS_COUNT = 20
 EXPECTED_RESOURCES_COUNT = 13
-EXPECTED_BLUEPRINTS_COUNT = 15
+EXPECTED_BLUEPRINTS_COUNT = 16
 EXPECTED_CALM_CONTROLS = 7
 EXPECTED_REF_CONTROLS = 22
 EXPECTED_SCANNER_RULES = 45
@@ -128,6 +128,7 @@ KNOWN_BLUEPRINT_STACKS: tuple[str, ...] = (
     "go",
     "flutter",
     "rust",
+    "iac",
 )
 
 _NON_BLUEPRINT_TOP_DIRS = frozenset({
@@ -283,6 +284,7 @@ BILINGUAL_DOC_PAIRS: tuple[tuple[str, str], ...] = (
     ("go/README.md", "go/README.es.md"),
     ("flutter/README.md", "flutter/README.es.md"),
     ("rust/README.md", "rust/README.es.md"),
+    ("iac/README.md", "iac/README.es.md"),
 )
 
 DOC_TARGETS: tuple[str, ...] = (
@@ -378,6 +380,8 @@ DOC_TARGETS: tuple[str, ...] = (
     "flutter/README.es.md",
     "rust/README.md",
     "rust/README.es.md",
+    "iac/README.md",
+    "iac/README.es.md",
 )
 
 BILINGUAL_TRIGGER_DOCS: tuple[str, ...] = (
@@ -482,6 +486,8 @@ INTERNAL_LINK_AUDIT_TARGETS: tuple[str, ...] = (
     "flutter/README.es.md",
     "rust/README.md",
     "rust/README.es.md",
+    "iac/README.md",
+    "iac/README.es.md",
 )
 
 EXTERNAL_LINK_PREFIXES: tuple[str, ...] = (

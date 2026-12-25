@@ -45,7 +45,8 @@ This skill governs all tests, linters, audits, and cleanups in projects implemen
 | **Backend (`go/` 1.26/1.27)** | `golangci-lint` (`cyclop`/`gocognit`/`gosec`) + `go test -race` + `gremlins` (`sinfallas/base-go:1.27`) | **0 issues, `>= 95.0%` coverprofile, `-mod=readonly`, `MSI >= 80%`** | `make qa-lint` / `qa-unit` / `qa-mutation` |
 | **Mobile (`flutter/` 3.50)** | `dart format` + `dart analyze --fatal-infos --fatal-warnings` + `flutter test --coverage` + `mutation_test` (`sinfallas/base-flutter:3.50`) | **0 infos/warnings, `>= 95.0%` LCOV cov, `MSI >= 80%`, `flutter_secure_storage`** | `make qa-lint` / `qa-unit` / `qa-mutation` |
 | **Backend (`rust/` stable)** | `rustfmt` + `clippy -D warnings` + `cargo-llvm-cov` + `cargo-mutants` + `cargo-deny` (`sinfallas/base-rust:stable`) | **0 warnings, `>= 95.0%` Cobertura cov, `MSI >= 80%`, `--locked`** | `make qa-lint` / `qa-unit` / `qa-mutation` |
-| **Security & STIG (All 15 Stacks)** | `DISA ASD STIG V6R5` + `OWASP ASVS 5.0 / MASVS v2.1` + `Trivy` | Session timeouts (10m/15m), 3-fail lockout, KeyDB `user default off`, `NFKC`, anti-XXE, WORM, SBOM, Trivy `HIGH/CRITICAL = 0` | `make qa-unit` / `make qa-dast` |
+| **IaC (`iac/` OpenTofu 1.13 & Terraform 1.17)** | `tofu`/`terraform fmt -check` + `tflint` + `conftest` (OPA Rego v1) + `tofu`/`terraform test` (`sinfallas/base-opentofu:1.13` / `sinfallas/base-terraform:1.17`) | **0 fmt/TFLint/Conftest/Trivy IaC violations, dual-engine tests** | `make qa-lint` / `qa-unit` / `qa-policy` |
+| **Security & STIG (All 16 Stacks)** | `DISA ASD STIG V6R5` + `OWASP ASVS 5.0 / MASVS v2.1` + `Trivy` | Session timeouts (10m/15m), 3-fail lockout, KeyDB `user default off`, `NFKC`, anti-XXE, WORM, SBOM, Trivy `HIGH/CRITICAL = 0` | `make qa-unit` / `make qa-dast` |
 
 ---
 
