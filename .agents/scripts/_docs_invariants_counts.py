@@ -135,7 +135,7 @@ _ACTIVE_SECURITY_REGRESSION_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = 
     ),
     (
         re.compile(r"\b39\s+native\s+11X\s+invariants\b"),
-        "conteo obsoleto '39 native 11X invariants' (debe ser 45)",
+        "conteo obsoleto '39 native 11X invariants' (debe ser 47)",
     ),
     (
         re.compile(r"ghcr\.io/zaproxy/zaproxy:stable"),

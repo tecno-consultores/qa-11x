@@ -8,6 +8,9 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 
 ## [Unreleased]
 
+### Añadido
+- **Matriz de Telemetría/Capacidades `QA-MOCK-PARITY-01` y Regla Estática #47 `SEC-FAIL-CLOSED-HTTP` (`SPEC-CORE-QA-MOCK-PARITY-FAIL-CLOSED-HTTP`):** Ampliada `QA-MOCK-PARITY-01` en gobernanza IA (`.agents/skills/qa-11x-architect/`, `.agents/rules/ground_truth_fixtures_and_negative_invariants.md`) y manuales bilingües (`docs/01`, `docs/02`, `docs/04`, `SECURITY.{md,es.md}` §4.40) para exigir paridad real de telemetría de memoria SO/API (`MemAvailable`/`memory.available` vs. `MemFree`/`memory.free` vs. `used`) y pruebas de capacidades degradadas/no soportadas (p. ej. almacenamiento `dir`/`raw` sin snapshots); añadida la regla estática #47 `SEC-FAIL-CLOSED-HTTP` (`HIGH`, confianza `MEDIUM`, `mcp-server/src/tools/security-auditor/failClosedHttpRules.ts`) que detecta fallbacks reactivos y helpers de errores de autorización que solo comprueban códigos simbólicos (`PERMISSION_DENIED`) o degradan sobre `TRANSPORT_ERROR` sin proteger respuestas numéricas HTTP `401`/`403` envueltas ni errores `UPID_TIMEOUT`/timeout; alineados docs EN/ES, `tools-catalog.json`, `manifest.json` y suites de pruebas a `47` reglas estáticas del escáner.
+
 ## [3.26.0] - 2026-12-25
 
 ### Añadido

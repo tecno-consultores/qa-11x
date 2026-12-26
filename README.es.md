@@ -61,7 +61,7 @@ Verifica la autodetección sobre tu repositorio en 10 segundos con `npx -y @sinf
 * **Enterprise y Sistemas:** PHP 8.2–8.5 (Laravel y Symfony), C# / .NET 10–11 (ASP.NET Core + **Blazor/Razor** + EF Core), **Java 21/25 y Kotlin JVM** (Spring Boot, **Quarkus / JAX-RS**, **Micronaut**, **Ktor**, Maven y Gradle, Detekt/ktlint, JPA/Exposed), Go 1.26/1.27 y Rust Stable.
 * **Móvil, DevOps e IaC:** Flutter 3.50 / Dart, Móvil Nativo/Híbrido (Android/iOS/Ionic/RN vía Appium 3 + WDIO v9), Bash / POSIX (`BATS-core`, `ShellCheck`, `kcov`) e IaC (`OpenTofu 1.13` y `HashiCorp Terraform 1.17`, `TFLint`, `OPA Conftest` Rego v1).
 * **IA Agéntica y Rescate de Prototipos (`sinfallas/base-python-uv`):** Adaptadores offline de trazas a `$0` y reglas SAST (`SEC-03`/`SEC-07`) para LangChain, LangGraph, LlamaIndex, CrewAI y AutoGen (más red-teaming DeepEval / Promptfoo bajo demanda) y Vibe-Rescue en 5 etapas (Bolt.new, Lovable, v0, Replit).
-* **Cualquier Otro Stack (`--tier starter`):** Incluso sin blueprint dedicado, cualquier repositorio Git con Docker obtiene escaneo de secretos, Trivy IaC/FS, 45 reglas estáticas STIG/OWASP, Graphify AST blast-radius, validación FINOS CALM y `QA-GIT-GATE-01`. Consulta la [Matriz Completa de Herramientas de Pruebas (18 Entornos)](#-matriz-de-herramientas-de-pruebas) más abajo.
+* **Cualquier Otro Stack (`--tier starter`):** Incluso sin blueprint dedicado, cualquier repositorio Git con Docker obtiene escaneo de secretos, Trivy IaC/FS, 47 reglas estáticas STIG/OWASP, Graphify AST blast-radius, validación FINOS CALM y `QA-GIT-GATE-01`. Consulta la [Matriz Completa de Herramientas de Pruebas (18 Entornos)](#-matriz-de-herramientas-de-pruebas) más abajo.
 
 ### Compuerta Proporcional en Pull Requests (GitHub Actions)
 

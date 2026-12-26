@@ -70,7 +70,7 @@
   * [`docs/05_ARQUITECTURA_Y_GOBERNANZA_AGENTES_IA.es.md`](docs/05_ARQUITECTURA_Y_GOBERNANZA_AGENTES_IA.es.md) — Gobernanza multi-agente y economía de tokens.
   * [`docs/02_BUENAS_PRACTICAS_PROGRAMACION_11X.es.md`](docs/02_BUENAS_PRACTICAS_PROGRAMACION_11X.es.md) — Invariantes Anti-Silo y buenas prácticas de ingeniería.
   * [`docs/03_TIPOS_DE_PRUEBAS_Y_COMO_UTILIZARLOS.es.md`](docs/03_TIPOS_DE_PRUEBAS_Y_COMO_UTILIZARLOS.es.md) — Guía técnica operativa por capa de prueba.
-  * [`docs/04_GUIA_DESARROLLO_SEGURO_Y_MITIGACION_DE_VULNERABILIDADES.es.md`](docs/04_GUIA_DESARROLLO_SEGURO_Y_MITIGACION_DE_VULNERABILIDADES.es.md) — Recetario de los 22 controles de referencia DISA STIG V6R5 + OWASP ASVS 5.0 y 46 reglas estáticas del escáner.
+  * [`docs/04_GUIA_DESARROLLO_SEGURO_Y_MITIGACION_DE_VULNERABILIDADES.es.md`](docs/04_GUIA_DESARROLLO_SEGURO_Y_MITIGACION_DE_VULNERABILIDADES.es.md) — Recetario de los 22 controles de referencia DISA STIG V6R5 + OWASP ASVS 5.0 y 47 reglas estáticas del escáner.
   * [`docs/ARCHITECTURE_C4.es.md`](docs/ARCHITECTURE_C4.es.md) — Diagramas arquitectónicos C4 del ecosistema QA-11X.
   * [`docs/ci-cd-pipelines.es.md`](docs/ci-cd-pipelines.es.md) — Plantillas de pipelines CI/CD (`persist-credentials: false`, subida unificada de artefactos `reports/` y `coverage/`).
   * [`docs/qa-philosophy.es.md`](docs/qa-philosophy.es.md) — Filosofía de ingeniería QA-11X, fundamento de Regla Cero y principios anti-mock.

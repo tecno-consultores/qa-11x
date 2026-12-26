@@ -29,7 +29,7 @@ This reference provides the comprehensive compliance matrix and tactical impleme
 | **17** | Anti-XXE & Magic-Bytes Validation | `APSC-DV-002390/2485` | OWASP VSD/FV | `resolve_entities=False`; JSON+HMAC; verify file magic bytes; indexed paths. |
 | **18** | Immutable Audit & 75% Alert | `APSC-DV-000650..1370` | OWASP SL/SLD | Strip CR/LF; `seq_num BIGINT` + `pg_advisory_xact_lock` WORM hash-chain; 75% disk alert. |
 | **19** | FIPS 140-3 & Secret Zeroization | `APSC-DV-002010..2230` | OWASP MM 1-9 | AES-256-GCM; zero memory buffers (`bytearray`); scrub credentials on export. |
-| **20** | OSHP Headers & Fail-Secure Init | `APSC-DV-002310..2770` | OWASP OSHP/SC | HSTS, CSP, nosniff, DENY; drop Server headers; startup cryptographic self-test. |
+| **20** | OSHP Headers & Fail-Secure Init | `APSC-DV-002310..2770` | OWASP OSHP/SC | HSTS, CSP, nosniff, DENY; drop Server headers; startup crypto self-test; fail-closed HTTP `401`/`403` & timeout reactive fallbacks (`SEC-FAIL-CLOSED-HTTP`). |
 | **21** | OWASP API Top 10 & Anti-Mining | `APSC-DV-000450/460` | OWASP API 2023 | BOLA/BOPLA tenant guards; max 100/page; rate-limit datamining; 5s/64KB 3P API cap. |
 | **22** | CycloneDX SBOM & Code Threat Mod | `APSC-DV-001430/3230` | OWASP SBOM | Generate signed CycloneDX SBOM; maintain `pytm` threat models; pin `.github/workflows/*.yml` actions to 40-char SHA (`SEC-CI-ACTION-REF`). |
 

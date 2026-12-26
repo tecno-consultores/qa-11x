@@ -70,7 +70,7 @@ Verified corporate index of entrypoints, modular skills, active rules, stack blu
   * [`docs/05_ARQUITECTURA_Y_GOBERNANZA_AGENTES_IA.md`](docs/05_ARQUITECTURA_Y_GOBERNANZA_AGENTES_IA.md) — Multi-agent governance and token economy.
   * [`docs/02_BUENAS_PRACTICAS_PROGRAMACION_11X.md`](docs/02_BUENAS_PRACTICAS_PROGRAMACION_11X.md) — Anti-Silo invariants and engineering best practices.
   * [`docs/03_TIPOS_DE_PRUEBAS_Y_COMO_UTILIZARLOS.md`](docs/03_TIPOS_DE_PRUEBAS_Y_COMO_UTILIZARLOS.md) — Operational technical guide per testing layer.
-  * [`docs/04_GUIA_DESARROLLO_SEGURO_Y_MITIGACION_DE_VULNERABILIDADES.md`](docs/04_GUIA_DESARROLLO_SEGURO_Y_MITIGACION_DE_VULNERABILIDADES.md) — Handbook of 22 DISA STIG V6R5 + OWASP ASVS 5.0 reference controls and 45 static scanner rules.
+  * [`docs/04_GUIA_DESARROLLO_SEGURO_Y_MITIGACION_DE_VULNERABILIDADES.md`](docs/04_GUIA_DESARROLLO_SEGURO_Y_MITIGACION_DE_VULNERABILIDADES.md) — Handbook of 22 DISA STIG V6R5 + OWASP ASVS 5.0 reference controls and 47 static scanner rules.
   * [`docs/ARCHITECTURE_C4.md`](docs/ARCHITECTURE_C4.md) — C4 architectural diagrams for the QA-11X ecosystem.
   * [`docs/ci-cd-pipelines.md`](docs/ci-cd-pipelines.md) — Reference CI/CD templates (`persist-credentials: false`, unified `reports/` & `coverage/` uploads).
   * [`docs/qa-philosophy.md`](docs/qa-philosophy.md) — QA-11X engineering philosophy, Rule Zero rationale, and anti-mock principles.

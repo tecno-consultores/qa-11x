@@ -149,8 +149,8 @@
       "name": "qa-11x-architect",
       "path": ".agents/skills/qa-11x-architect/SKILL.md",
       "upstream_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/.agents/skills/qa-11x-architect/SKILL.md",
-      "size_bytes": 12073,
-      "sha256": "df2be7c6c0b4c7d5c9cd31c0d28c1c26eaae26941af1ada17dd8cc2b741cf2fd",
+      "size_bytes": 12160,
+      "sha256": "3dd7cd7be7947d9e44ad90859882e447059e6271e61467c355b290775bf6e2ee",
       "description": "Master QA 11X & DevSecOps orchestrator (@sinfallas/mcp-qa-11x). Use whenever initializing or auditing QA in a repository, merging .example blueprints, writing or updating unit/BDD/mutation/E2E tests, enforcing STIG/OWASP controls, running ephemeral Docker QA, or certifying tasks before local commit."
     },
     {
@@ -158,8 +158,8 @@
       "name": "qa-11x-devsecops-hardener",
       "path": ".agents/skills/qa-11x-devsecops-hardener/SKILL.md",
       "upstream_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/.agents/skills/qa-11x-devsecops-hardener/SKILL.md",
-      "size_bytes": 16569,
-      "sha256": "51187780f8166f135926836e5cc5ae7932e837333233f04bacaa22f071774ed5",
+      "size_bytes": 16737,
+      "sha256": "c4cb9c91eea31a983b0e95c8285a2db3babf1fc9e696a9dc2b3050791a5ce90b",
       "description": "Security-by-design hardening sub-skill for Standard 11X. Use whenever designing, auditing, or modifying multi-tenant PostgreSQL RLS schemas, authentication/MFA/session flows, secret vaults, WORM audit logs, mutating MCP/JSON-RPC tools, SARIF security findings, or non-root Docker containers."
     },
     {

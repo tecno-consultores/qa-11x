@@ -34,7 +34,7 @@
 * [Anexo PHP 8.2–8.5 (`sinfallas/basephpcomposer`): Recetario de Seguridad DISA ASD STIG V6R5 + OWASP ASVS 5.0](#anexo-php-8285-sinfallasbasephpcomposer-recetario-de-seguridad-disa-asd-stig-v6r5--owasp-asvs-50)
 * [Anexo Operativo: Prevención de Envenenamiento de Caché de Borde y Colisión MIME en Activos SPA (`UI-11X-03`)](#anexo-operativo-prevención-de-envenenamiento-de-caché-de-borde-y-colisión-mime-en-activos-spa-ui-11x-03)
 
-### 🧭 Mapa de Trazabilidad con el Auditor Estático (`audit_security_stig_owasp` — 46 Reglas: `SEC-01`..`SEC-17`, `SEC-CI-*`, `SEC-RSC-01`, `SEC-MOB-01`, `QA-*`, `UI-11X-*`)
+### 🧭 Mapa de Trazabilidad con el Auditor Estático (`audit_security_stig_owasp` — 47 Reglas: `SEC-01`..`SEC-17`, `SEC-CI-*`, `SEC-RSC-01`, `SEC-MOB-01`, `SEC-FAIL-CLOSED-HTTP`, `QA-*`, `UI-11X-*`)
 
 | Regla MCP | Control / Vector Mitigado | Patrón Humano de Referencia |
 | :--- | :--- | :--- |
@@ -80,6 +80,7 @@
 | `QA-SSR-HYDRATION-01` | Ramificación DOM pre-hidratación (`v-if` o JSX/TSX condicional fuera de `useEffect` sobre `localStorage`/`dataset.theme`), fugas de estado SSR `ref()`/`reactive()` a nivel de módulo entre peticiones o falta de barrido Playwright dual `'light'`/`'dark'` | `docs/02` §7 y `SECURITY.es.md` §4.30 |
 | `QA-STRYKER-CFG-01` | Ausencia de `"ignoreStatic": true`, exclusiones `!src/**/*.{unit,spec,test}.*` en `mutate` o `"concurrency" > 4` excesivo en `stryker.conf.json(.example)` provocando OOM en contenedores (con shim `/tmp/qa-bin/ps` en `Makefile.example`) | `docs/02` §7 (punto 8) y `SECURITY.es.md` §4.31 |
 | `SEC-WS-PUBSUB-01` | Canales PubSub Redis/KeyDB en WebSockets sin aislamiento por `tenant_id` u omisión de `pubsub.aclose()`/`close()` garantizado en `finally:` agotando el pool en suites E2E | Patrón 2 y `SECURITY.es.md` §4.32 |
+| `SEC-FAIL-CLOSED-HTTP` | Fallback reactivo (`catch`/`except` o helper de errores de autorización) que valida solo códigos simbólicos (`PERMISSION_DENIED`/`UNAUTHORIZED`) o degrada sobre `TRANSPORT_ERROR` sin proteger respuestas numéricas HTTP `401`/`403` envueltas ni errores `UPID_TIMEOUT`/timeout (`HIGH`, confianza `MEDIUM`) | Patrón 20, `docs/02` §1 (`QA-MOCK-PARITY-01`) y `SECURITY.es.md` §4.40 |
 | `QA-DOCKER-LOOP-01` | Políticas ilimitadas `restart: always|unless-stopped|on-failure` en Compose QA/test/deploy, `docker run` sin `--rm`, `up --wait` sin `--wait-timeout`, `compose build` paralelo sin `COMPOSE_PARALLEL_LIMIT=1` o `deploy*.sh` sin teardown de `docker-compose.qa.yml` | `docs/02` §5.1 y `SECURITY.es.md` §4.33 |
 | `QA-IGNORE-EXPIRED` | Supresión en línea `qa-11x-ignore` con fecha `expires=YYYY-MM-DD` inválida o expirada (`MEDIUM`, confianza `HIGH`) | Patrón 18 y `SECURITY.es.md` §4.35 |
 | `QA-IGNORE-NO-TRIGGER` | Supresión en línea `qa-11x-ignore` sin ticket/referencia (`ticket=...`/`ref=...`) ni expiración (`expires=YYYY-MM-DD`) cuando `--strict-ignore-triggers` / `strict_ignore_triggers` está activo (`LOW`, confianza `HIGH`) | Patrón 18 y `SECURITY.es.md` §4.35 |

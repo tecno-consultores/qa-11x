@@ -321,6 +321,11 @@ La integración entre aplicaciones SPA (Vue 3, React) y APIs REST/WebSockets (Fa
 - **Mitigación:**
   - Imponer transporte exclusivamente HTTPS, deshabilitar acceso a archivos locales desde WebView y persistir credenciales únicamente en almacenamiento respaldado por hardware (`Keychain` / `Keystore` / `Expo SecureStore` / `EncryptedSharedPreferences`, auditado estáticamente por `SEC-MOB-01`).
 
+### 4.40. Guardia Fail-Closed HTTP `401`/`403` y Timeouts en Fallbacks Reactivos (`SEC-FAIL-CLOSED-HTTP` — `DISA APSC-DV-002310`, `OWASP ASVS 5.0` y `CWE-636`)
+- **Riesgo:** Los fallbacks reactivos que capturan errores de APIs externas o transporte (como degradar capacidades de almacenamiento no soportadas en `dir`/`raw` sin snapshots) suelen validar únicamente códigos simbólicos (`err.code === 'PERMISSION_DENIED'`). Cuando el cliente HTTP envuelve un fallo de autenticación/autorización dentro de un error genérico de transporte (p. ej. `TRANSPORT_ERROR` conteniendo `'HTTP 403'`), la guardia basada solo en el código es eludida y el fallback falla en abierto (*fail-open*) en lugar de abortar; asimismo, omitir errores `UPID_TIMEOUT`/timeout puede clasificar erróneamente un timeout de tarea asíncrona como capacidad no soportada.
+- **Mitigación:**
+  - Auditado estáticamente por `audit_security_stig_owasp` (`SEC-FAIL-CLOSED-HTTP`, severidad `HIGH`, confianza `MEDIUM`): todo fallback reactivo o helper de errores de autorización DEBE comprobar los patrones numéricos HTTP `401` y `403` en estado y mensaje (`status === 401 || status === 403 || /\bHTTP\s*40[13]\b/i`) junto con errores `UPID_TIMEOUT`/timeout antes de degradar, y certificar el relanzamiento *fail-closed* con pruebas unitarias deterministas (`QA-MOCK-PARITY-01`).
+
 ---
 
 ## 5. Auditoría Preventiva de Vulnerabilidades y Seguridad Shift-Left

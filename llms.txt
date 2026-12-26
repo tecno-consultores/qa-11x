@@ -1,6 +1,6 @@
 # qa-11x (QA-11X v3.26 — @sinfallas/mcp-qa-11x v3.26.0)
 
-> Zero-Infra Agentic QA & DevSecOps blueprint (`MIT`, `https://github.com/tecno-consultores/qa-11x`) — QA-11X v3.26 standard enforcing serialized non-root ephemeral Docker (`Rule Zero`, `QA_MAX_CONCURRENT_CONTAINERS=1`, `--network none`), `>= 95%` coverage, `CC <= 5`, `22` DISA STIG V6R5 / OWASP ASVS 5.0 controls (`45` scanner rules), and `QA-GIT-GATE-01` (local `git commit` only). Full narrative catalog: `llms-full.txt`.
+> Zero-Infra Agentic QA & DevSecOps blueprint (`MIT`, `https://github.com/tecno-consultores/qa-11x`) — QA-11X v3.26 standard enforcing serialized non-root ephemeral Docker (`Rule Zero`, `QA_MAX_CONCURRENT_CONTAINERS=1`, `--network none`), `>= 95%` coverage, `CC <= 5`, `22` DISA STIG V6R5 / OWASP ASVS 5.0 controls (`47` scanner rules), and `QA-GIT-GATE-01` (local `git commit` only). Full narrative catalog: `llms-full.txt`.
 
 ## Quickstart & CLI (`npx -y @sinfallas/mcp-qa-11x <cmd>`)
 
@@ -21,5 +21,5 @@
 ## 16 Stacks & Anchors
 
 - Stacks: `python`, `fastapi`, `node-backend`, `vue3`, `react-frontend`, `php`, `bash-scripts`, `ai-evals`, `mobile-appium`, `vibe-rescue`, `dotnet`, `java`, `go`, `flutter`, `rust`, `iac`.
-- Anchors: `AGENTS.md` (`<= 8 KB`), `SECURITY.md` (`39 defense-in-depth requirements`), `manifest.json` (`blueprint_version: 3.26.0`), `architecture/qa-11x.calm.json`, `TESTING.md`, `RESOURCES.md`, `catalogs/{qaskills-pack,skillsllm-manifest}.json`, `llms-full.txt`.
+- Anchors: `AGENTS.md` (`<= 8 KB`), `SECURITY.md` (`40 defense-in-depth requirements`), `manifest.json` (`blueprint_version: 3.26.0`), `architecture/qa-11x.calm.json`, `TESTING.md`, `RESOURCES.md`, `catalogs/{qaskills-pack,skillsllm-manifest}.json`, `llms-full.txt`.
 - Unified Sibling Docs (`docs-11x` — QA-11X, Ops-11X, `mygit`, `QA↔Ops` contracts): `https://docs-11x.tecnoconsultores.net/llms.txt` (`<= 4 KB` index), `https://docs-11x.tecnoconsultores.net/` (EN), `/es/` (ES), `/llms-full.txt`.

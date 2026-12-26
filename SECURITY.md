@@ -321,6 +321,11 @@ Integrating SPAs (Vue 3, React) with REST/WebSocket APIs (FastAPI, Node.js) crea
 - **Mitigation:**
   - Enforce HTTPS-only transport, disable cross-origin WebView file access, and persist credentials exclusively in hardware-backed storage (`Keychain` / `Keystore` / `Expo SecureStore` / `EncryptedSharedPreferences`, statically audited via `SEC-MOB-01`).
 
+### 4.40. Fail-Closed HTTP `401`/`403` & Timeout Reactive Fallback Guard (`SEC-FAIL-CLOSED-HTTP` — `DISA APSC-DV-002310`, `OWASP ASVS 5.0` & `CWE-636`)
+- **Risk:** Reactive fallbacks catching external API/transport errors (such as degrading unsupported storage capabilities like `dir`/`raw` snapshots) frequently guard only symbolic domain error codes (`err.code === 'PERMISSION_DENIED'`). When the HTTP client wraps an authentication or authorization failure inside a generic transport wrapper (e.g., `TRANSPORT_ERROR` containing `'HTTP 403'`), the error-code-only guard is bypassed and the fallback fails open instead of aborting; similarly, ignoring `UPID_TIMEOUT`/timeout errors can misclassify transient async-job timeouts as unsupported capabilities.
+- **Mitigation:**
+  - Statically enforced via `audit_security_stig_owasp` (`SEC-FAIL-CLOSED-HTTP`, `HIGH`, `MEDIUM` confidence): every reactive fallback or auth error guard MUST check both numeric HTTP `401` and `403` status/message patterns (`status === 401 || status === 403 || /\bHTTP\s*40[13]\b/i`) alongside `UPID_TIMEOUT`/timeout errors before falling back, and lock fail-closed rethrow behavior with deterministic unit tests (`QA-MOCK-PARITY-01`).
+
 ---
 
 ## 5. Preventive Vulnerability Auditing and Shift-Left Security

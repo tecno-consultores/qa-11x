@@ -70,6 +70,7 @@ import {
   checkSec17MarkdownAndAiRules,
   checkSec17UnicodeAndMcp,
 } from './security-auditor/sec17UnicodeAndMcpRules.js';
+import { checkSecFailClosedHttp } from './security-auditor/failClosedHttpRules.js';
 
 export { isNonHttpNodeCliEntry, type AuditSecurityOptions };
 
@@ -398,6 +399,7 @@ function scanSingleFile(
     ...checkSec15EphemeralProdPipelineCreds(effectiveRel, lines),
     ...checkSec16PreAuthMultiStepContinuity(effectiveRel, lines),
     ...checkSec17UnicodeAndMcp(effectiveRel, lines),
+    ...checkSecFailClosedHttp(effectiveRel, lines),
     ...checkSecCiActionRef(effectiveRel, lines),
     ...checkSecCiZizmorRules(effectiveRel, lines),
     ...checkSecRsc01ServerActions(effectiveRel, lines),

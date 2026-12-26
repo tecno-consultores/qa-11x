@@ -1098,10 +1098,11 @@ Feature: Validación BDD Estática de Contratos Fuente del MCP Server y CLI (@si
     * assert secAuditor.contains('QA-SSR-HYDRATION-01')
     * assert secAuditor.contains('QA-STRYKER-CFG-01')
     * assert secAuditor.contains('SEC-WS-PUBSUB-01')
+    * assert secAuditor.contains('SEC-FAIL-CLOSED-HTTP')
     * assert secAuditor.contains('extractPythonTestBlocks')
     * assert secAuditor.contains('isUncheckedSupervisorWindow')
     * def serverTs = readModule(repoRoot + '/mcp-server/src/server.ts')
-    * assert serverTs.contains('22 DISA ASD STIG V6R5 / OWASP ASVS 5.0 reference controls + 45 static scanner rules')
+    * assert serverTs.contains('22 DISA ASD STIG V6R5 / OWASP ASVS 5.0 reference controls + 47 static scanner rules')
     * def toolsCatalog = read(mcpRoot + '/tools-catalog.json')
     * assert karate.filter(toolsCatalog, function(t) { return t.description.length > 160 }).length == 0
     * def screenplaySkill = karate.readAsString(repoRoot + '/.agents/skills/qa-11x-screenplay-builder/SKILL.md')
@@ -1461,20 +1462,20 @@ Feature: Validación BDD Estática de Contratos Fuente del MCP Server y CLI (@si
 
     * def serverTs43 = readModule(mcpRoot + '/src/server.ts')
     * assert serverTs43.contains('getRegisteredServerSurface')
-    * assert serverTs43.contains('22 DISA ASD STIG V6R5 / OWASP ASVS 5.0 reference controls + 45 static scanner rules')
+    * assert serverTs43.contains('22 DISA ASD STIG V6R5 / OWASP ASVS 5.0 reference controls + 47 static scanner rules')
 
     * def agentCardTs43 = karate.readAsString(mcpRoot + '/src/a2a/agentCard.ts')
     * assert agentCardTs43.contains('deriveStandardVersion')
     * assert !agentCardTs43.contains("DEFAULT_STANDARD_VERSION = 'QA-11X v3.0'")
 
     * def mcpReadmeEn43 = karate.readAsString(mcpRoot + '/README.md')
-    * assert mcpReadmeEn43.contains('22 DISA ASD STIG V6R5 / OWASP ASVS 5.0 reference controls + 45 static scanner rules')
+    * assert mcpReadmeEn43.contains('22 DISA ASD STIG V6R5 / OWASP ASVS 5.0 reference controls + 47 static scanner rules')
     * assert mcpReadmeEn43.contains('16 QA stages')
     * assert mcpReadmeEn43.contains('mutation`, `dast`, `e2e`, `perf`, `chaos`, `profile`, `all`')
     * assert mcpReadmeEn43.contains('`mobile-appium`, `ai-evals`, `vibe-rescue`, `dotnet`, `java`, `go`, `flutter`, `rust`, and `iac`')
 
     * def mcpReadmeEs43 = karate.readAsString(mcpRoot + '/README.es.md')
-    * assert mcpReadmeEs43.contains('22 controles de referencia DISA ASD STIG V6R5 / OWASP ASVS 5.0 + 46 reglas del escáner estático')
+    * assert mcpReadmeEs43.contains('22 controles de referencia DISA ASD STIG V6R5 / OWASP ASVS 5.0 + 47 reglas del escáner estático')
     * assert mcpReadmeEs43.contains('16 etapas QA')
     * assert mcpReadmeEs43.contains('mutation`, `dast`, `e2e`, `perf`, `chaos`, `profile`, `all`')
     * assert mcpReadmeEs43.contains('`mobile-appium`, `ai-evals`, `vibe-rescue`, `dotnet`, `java`, `go`, `flutter`, `rust` e `iac`')
@@ -2405,7 +2406,7 @@ Feature: Validación BDD Estática de Contratos Fuente del MCP Server y CLI (@si
     * assert spec70.contains('REQ-001')
     * assert spec70.contains('REQ-012')
     * def invCfg70 = karate.readAsString(repoRoot + '/.agents/scripts/_docs_invariants_config.py')
-    * assert invCfg70.contains('EXPECTED_SCANNER_RULES = 45')
+    * assert invCfg70.contains('EXPECTED_SCANNER_RULES = 47')
 
   Scenario: 71. Hito 44 (Wave 3 Step 12) — Verificación Offline qa-11x doctor --fleet-lock y Bloqueo de 20 Tools MCP
     * match manifest.mcp_tools_catalog_sha256 == '#regex ^[0-9a-f]{64}$'

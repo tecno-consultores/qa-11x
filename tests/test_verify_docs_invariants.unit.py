@@ -21,7 +21,7 @@ spec.loader.exec_module(verify_docs)
 
 class TestVerifyDocsInvariants(unittest.TestCase):
     def test_live_repository_passes_all_invariants(self) -> None:
-        """REQ-011 & REQ-012: Valida 45 reglas, 13 skills, 20 tools y presupuestos."""
+        """REQ-011 & REQ-012: Valida 47 reglas, 13 skills, 20 tools y presupuestos."""
         errors = verify_docs.validate_repository_docs(REPO_ROOT)
         self.assertEqual(errors, [])
         self.assertEqual(verify_docs.main([str(REPO_ROOT)]), 0)
@@ -368,7 +368,7 @@ class TestVerifyDocsInvariants(unittest.TestCase):
         self.assertEqual(counts.blueprints, 16)
         self.assertEqual(counts.calm_controls, 7)
         self.assertEqual(counts.ref_controls, 22)
-        self.assertEqual(counts.scanner_rules, 46)
+        self.assertEqual(counts.scanner_rules, 47)
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -415,13 +415,13 @@ class TestVerifyDocsInvariants(unittest.TestCase):
             (root / "docs" / "specs").mkdir(parents=True, exist_ok=True)
 
             # Casos válidos sin falsos positivos (sub-skills, 22 reference controls,
-            # 39+6=45, 18 environments, 16 stacks)
+            # 39+8=47, 18 environments, 16 stacks)
             (root / "README.md").write_text(
                 "# OK\n"
                 "Loads 11 specialized sub-skills and 10 sub-skills with "
                 "SHA-256 skills.\n"
                 "Enforces 22 reference controls, 22 controls, "
-                "39+6=45 scanner rules.\n"
+                "39+8=47 scanner rules.\n"
                 "Covers 18 environments, 7 controls (CALM), 16 stacks, "
                 "Top 5 blueprints.\n"
                 "Historical: `18` MCP tools and `12` MCP resources, "
@@ -2602,6 +2602,35 @@ class TestVerifyDocsInvariants(unittest.TestCase):
         live_kinds = {entry["kind"] for entry in live["rules_sets"]}
         self.assertTrue(live_kinds)
         self.assertTrue(live_kinds.issubset(allowed_kinds))
+
+    def test_req_002_and_req_003_qa_mock_parity_and_fail_closed_http(self) -> None:
+        """REQ-002 & REQ-003: Dual-Consumer QA-MOCK-PARITY-01 & SEC-FAIL-CLOSED-HTTP."""
+        ref01 = (
+            REPO_ROOT
+            / ".agents"
+            / "skills"
+            / "qa-11x-architect"
+            / "references"
+            / "01-core-13-layers.md"
+        ).read_text(encoding="utf-8")
+        rule_gt = (
+            REPO_ROOT
+            / ".agents"
+            / "rules"
+            / "ground_truth_fixtures_and_negative_invariants.md"
+        ).read_text(encoding="utf-8")
+        self.assertIn("MemAvailable", ref01)
+        self.assertIn("SEC-FAIL-CLOSED-HTTP", ref01)
+        self.assertIn("MemAvailable", rule_gt)
+        self.assertIn("SEC-FAIL-CLOSED-HTTP", rule_gt)
+        counts = verify_docs.derive_expected_counts(REPO_ROOT)
+        self.assertEqual(counts.scanner_rules, 47)
+        self.assertEqual(verify_docs.check_dual_consumer_parity(REPO_ROOT), [])
+        self.assertEqual(verify_docs.check_stale_surface_counts(REPO_ROOT), [])
+        sec_en = (REPO_ROOT / "SECURITY.md").read_text(encoding="utf-8")
+        sec_es = (REPO_ROOT / "SECURITY.es.md").read_text(encoding="utf-8")
+        self.assertIn("SEC-FAIL-CLOSED-HTTP", sec_en)
+        self.assertIn("SEC-FAIL-CLOSED-HTTP", sec_es)
 
 
 if __name__ == "__main__":

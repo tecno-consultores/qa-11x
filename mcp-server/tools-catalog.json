@@ -16,7 +16,7 @@
       "openWorldHint": false,
       "readOnlyHint": true
     },
-    "description": "Static audit: 22 DISA ASD STIG V6R5 / OWASP ASVS 5.0 reference controls + 45 static scanner rules, SARIF, baseline.",
+    "description": "Static audit: 22 DISA ASD STIG V6R5 / OWASP ASVS 5.0 reference controls + 47 static scanner rules, SARIF, baseline.",
     "name": "audit_security_stig_owasp"
   },
   {

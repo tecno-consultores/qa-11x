@@ -1,11 +1,11 @@
 {
   "schema_version": "1.0.0",
   "blueprint_version": "3.26.0",
-  "generated_at_utc": "2026-12-25T20:13:21Z",
+  "generated_at_utc": "2026-12-26T00:28:46Z",
   "repository": "tecno-consultores/qa-11x",
   "default_branch": "main",
   "raw_base_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main",
-  "mcp_tools_catalog_sha256": "c4ac7aa42d361e27f67421885c05e388ad17ad5b873f4a1ecddf8a603c7af3b9",
+  "mcp_tools_catalog_sha256": "3901d876d06d5d736282087e3e1b1cc079b1c044da3b17f09352732daf3975cb",
   "stacks": {
     "ai-evals": {
       "description": "Dual-Mode AI & Multimodal Evals (DeepEval, Promptfoo OWASP LLM Top 10, WebRTC voice latency, PDF/OCR Decimal)",
@@ -1664,7 +1664,7 @@
       "path": ".agents/README.md",
       "target_name": ".agents/README.md",
       "merge_strategy": "copy_if_missing",
-      "sha256": "40f1168dd406bd5fc6b4bca193f245d560dd3832e59b2d2d5f3c32e1ebf56ee3",
+      "sha256": "050c51304a9812b712eaabe8d0f1517b9aaa3ad654d2b73170cd363b379d0d32",
       "size_bytes": 14457
     },
     {
@@ -1706,8 +1706,8 @@
       "path": ".agents/rules/ground_truth_fixtures_and_negative_invariants.md",
       "target_name": ".agents/rules/ground_truth_fixtures_and_negative_invariants.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "1562da3ca237b30f3d5564c49c07ceefde7e6c9a5bb31b0d4cde8d664b589e84",
-      "size_bytes": 3916
+      "sha256": "6d35a840c93afec02f052d4a595ac9384c6257f3a6b0e5aa252583af94abbccf",
+      "size_bytes": 4462
     },
     {
       "path": ".agents/rules/mandatory_qa_pyramid_and_doc_sync.md",
@@ -1839,14 +1839,14 @@
       "path": ".agents/scripts/_docs_invariants_config.py",
       "target_name": ".agents/scripts/_docs_invariants_config.py",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "d8b105a93d444b9e627f0127b3e91453dc00102665274a2ac66f4f71aafbbaae",
+      "sha256": "3be5b068a85eb31ab99f3f6a1ebfa8091136f5c443da742a89e81c95920d74aa",
       "size_bytes": 21102
     },
     {
       "path": ".agents/scripts/_docs_invariants_counts.py",
       "target_name": ".agents/scripts/_docs_invariants_counts.py",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "60fee22e55f63e4adc295c62b6c619b45590d9f57e745e40b7bf7da3730887a8",
+      "sha256": "19e0824234c17ece3a516ed23d204dcd092ae7ea7437602df3948ddfaabf500e",
       "size_bytes": 26306
     },
     {
@@ -2077,22 +2077,22 @@
       "path": ".agents/skills/qa-11x-architect/SKILL.md",
       "target_name": ".agents/skills/qa-11x-architect/SKILL.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "df2be7c6c0b4c7d5c9cd31c0d28c1c26eaae26941af1ada17dd8cc2b741cf2fd",
-      "size_bytes": 12073
+      "sha256": "3dd7cd7be7947d9e44ad90859882e447059e6271e61467c355b290775bf6e2ee",
+      "size_bytes": 12160
     },
     {
       "path": ".agents/skills/qa-11x-architect/references/01-core-13-layers.md",
       "target_name": ".agents/skills/qa-11x-architect/references/01-core-13-layers.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "a4e2392072838ea412ffa53387eba767ca7a10305946a7b9eb4e865c0e8b5d83",
-      "size_bytes": 20881
+      "sha256": "3bc9c8a71a4798b0330b248b8e2edc3cfcbe0407d934939a19dfeee110763da7",
+      "size_bytes": 21654
     },
     {
       "path": ".agents/skills/qa-11x-architect/references/02-security-disa-owasp-22.md",
       "target_name": ".agents/skills/qa-11x-architect/references/02-security-disa-owasp-22.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "aecefb174495f4d33ed5209eadb00507ee9b21b7dfe3c089778064f02967823a",
-      "size_bytes": 22089
+      "sha256": "b5d2987395b0e2a78b479e2915d8847c1ecfc8b527e068457af6f03b67edf7fa",
+      "size_bytes": 22166
     },
     {
       "path": ".agents/skills/qa-11x-architect/references/03-stack-python-fastapi.md",
@@ -2217,8 +2217,8 @@
       "path": ".agents/skills/qa-11x-devsecops-hardener/SKILL.md",
       "target_name": ".agents/skills/qa-11x-devsecops-hardener/SKILL.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "51187780f8166f135926836e5cc5ae7932e837333233f04bacaa22f071774ed5",
-      "size_bytes": 16569
+      "sha256": "c4cb9c91eea31a983b0e95c8285a2db3babf1fc9e696a9dc2b3050791a5ce90b",
+      "size_bytes": 16737
     },
     {
       "path": ".agents/skills/qa-11x-devsecops-hardener/references/stig_rls_vault.md",
@@ -2392,7 +2392,7 @@
       "path": "AGENTS.md",
       "target_name": "AGENTS.md",
       "merge_strategy": "surgical_merge",
-      "sha256": "5040a11bca20d60c06f1e1e73289a8e46608a0498fcd8b6b715e8de50b7c031d",
+      "sha256": "c5581dc3b4067847ebaf578b76dfde62138c9d5d184a93cdb0ad15bd6eaf7716",
       "size_bytes": 7287
     },
     {
@@ -2413,22 +2413,22 @@
       "path": "SECURITY.es.md",
       "target_name": "SECURITY.es.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "f43a95fb5fc40d12d69463dd2cf64739d28c41e22568989e0cfe18e1a329405a",
-      "size_bytes": 50296
+      "sha256": "4d8dd849b72c2d2395ada7b1e204ef7128b83ca8b12206dbf15d6f071eb5a9ab",
+      "size_bytes": 51650
     },
     {
       "path": "SECURITY.md",
       "target_name": "SECURITY.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "0a148e7a22adb27edfea9c7442757c70fb30410d600db557e0bddb60d13c0c09",
-      "size_bytes": 46383
+      "sha256": "7f7ddbae962e65d888a002fcaed4032836a3ae9019890a7ccd76dda16853b6c3",
+      "size_bytes": 47598
     },
     {
       "path": "catalogs/agenticskills-submission.md",
       "target_name": "catalogs/agenticskills-submission.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "65594e3310d20266159c799501f491a16cceb6b0765fbebf12876e3759ccaa93",
-      "size_bytes": 18925
+      "sha256": "d13875efc8fc10d4c2024d0a89df4437b29a9c2a1ed21daa3d48125e9bd96637",
+      "size_bytes": 18949
     },
     {
       "path": "catalogs/qaskills-pack.json",
@@ -2441,14 +2441,14 @@
       "path": "catalogs/skillsllm-manifest.json",
       "target_name": "catalogs/skillsllm-manifest.json",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "420d31536ba3fb092a1b55f4b021f544adba35c7ba375cdb7285fd33ae5bfeda",
+      "sha256": "ef070a3fa8d6957051f1f49aea9ccc2acb44bd042092d5d1c10a67f517d2db58",
       "size_bytes": 13061
     },
     {
       "path": "llms.txt",
       "target_name": "llms.txt",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "f4ff01c44d08db1a3a9bd032faafadb3be3b93473c2ddbe8df24bc9aacd26fe8",
+      "sha256": "6682318209d9a87ac542bebec3d4384baa74de6b77905f4c308bd287b0071e03",
       "size_bytes": 3813
     },
     {

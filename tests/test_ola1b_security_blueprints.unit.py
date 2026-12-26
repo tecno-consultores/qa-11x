@@ -134,7 +134,7 @@ def test_r034_skills_cross_reference_consistency() -> None:
 
 
 def test_r036_active_surfaces_and_devsecops_v319_rules() -> None:
-    """Superficies activas migran a OWASP ASVS 5.0 / MASVS v2.1 / 45 reglas."""
+    """Superficies activas migran a OWASP ASVS 5.0 / MASVS v2.1 / 47 reglas."""
     hardener = (
         REPO_ROOT / ".agents" / "skills" / "qa-11x-devsecops-hardener" / "SKILL.md"
     ).read_text(encoding="utf-8")
@@ -161,7 +161,7 @@ def test_r036_active_surfaces_and_devsecops_v319_rules() -> None:
             assert token in text, f"Falta '{token}' en devsecops-hardener"
         assert "OWASP v4.2" not in text
     assert "39 native 11X invariants" not in hardener
-    assert "45 native 11X invariants" in hardener
+    assert "47 native 11X invariants" in hardener
 
     plugin_json = (REPO_ROOT / ".claude-plugin" / "plugin.json").read_text(
         encoding="utf-8"

@@ -61,7 +61,7 @@ Verify auto-detection on your repository in 10 seconds with `npx -y @sinfallas/m
 * **Enterprise & Systems:** PHP 8.2–8.5 (Laravel & Symfony), C# / .NET 10–11 (ASP.NET Core + **Blazor/Razor** + EF Core), **Java 21/25 & Kotlin JVM** (Spring Boot, **Quarkus / JAX-RS**, **Micronaut**, **Ktor**, Maven & Gradle, Detekt/ktlint, JPA/Exposed), Go 1.26/1.27, and Rust Stable.
 * **Mobile, DevOps & IaC:** Flutter 3.50 / Dart, Native/Hybrid Mobile (Android/iOS/Ionic/RN via Appium 3 + WDIO v9), Bash / POSIX (`BATS-core`, `ShellCheck`, `kcov`), and IaC (`OpenTofu 1.13` & `HashiCorp Terraform 1.17`, `TFLint`, `OPA Conftest` Rego v1).
 * **Agentic AI & Prototype Rescue (`sinfallas/base-python-uv`):** Offline `$0` trace adapters & SAST guardrails (`SEC-03`/`SEC-07`) for LangChain, LangGraph, LlamaIndex, CrewAI, and AutoGen (plus on-demand DeepEval / Promptfoo red-teaming), and 5-stage Vibe-Rescue (Bolt.new, Lovable, v0, Replit).
-* **Any Other Stack (`--tier starter`):** Even without a dedicated stack blueprint, any Git repository with Docker gets secret scanning, Trivy IaC/FS, 45 static STIG/OWASP rules, Graphify AST blast-radius, FINOS CALM validation, and `QA-GIT-GATE-01`. See the full [18-Environment Testing Tools Matrix](#-testing-tools-matrix) below.
+* **Any Other Stack (`--tier starter`):** Even without a dedicated stack blueprint, any Git repository with Docker gets secret scanning, Trivy IaC/FS, 47 static STIG/OWASP rules, Graphify AST blast-radius, FINOS CALM validation, and `QA-GIT-GATE-01`. See the full [18-Environment Testing Tools Matrix](#-testing-tools-matrix) below.
 
 ### Add Proportional PR Protection to GitHub Actions
 
