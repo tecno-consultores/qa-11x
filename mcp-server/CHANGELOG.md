@@ -8,6 +8,11 @@ All notable changes to the `@sinfallas/mcp-qa-11x` npm package and MCP server ar
 
 ## [Unreleased]
 
+## [3.27.0] - 2026-12-26
+
+### Added
+- **`QA-MOCK-PARITY-01` Telemetry/Capability Matrix & Static Rule #47 `SEC-FAIL-CLOSED-HTTP` (`QA-11X v3.27`, `SPEC-CORE-QA-MOCK-PARITY-FAIL-CLOSED-HTTP`):** Added static rule #47 `SEC-FAIL-CLOSED-HTTP` (`HIGH`, `MEDIUM` confidence, `src/tools/security-auditor/failClosedHttpRules.ts`) flagging reactive fallbacks and auth error helpers that check only symbolic codes (`PERMISSION_DENIED`) or degrade on `TRANSPORT_ERROR` without guarding wrapped numeric HTTP `401`/`403` status/message patterns and `UPID_TIMEOUT`/timeout errors; expanded `QA-MOCK-PARITY-01` across bundled skills/rules/docs for Linux memory telemetry parity (`MemAvailable`/`memory.available` vs. `MemFree`/`memory.free`) and unsupported backend capability paths (e.g., `dir`/`raw` storage without snapshots); aligned `tools-catalog.json`, CLI/readiness/resource strings, and `manifest.json` (`329` SHA-256 verified artifacts and refreshed `mcp_tools_catalog_sha256`; `20/20` canonical MCP tools, `13/13` resources, and `13/13` skills preserved).
+
 ## [3.26.0] - 2026-12-25
 
 ### Added

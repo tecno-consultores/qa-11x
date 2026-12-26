@@ -2804,18 +2804,34 @@ def test_m42_plugin_mounts_and_hooks_parity_arq_03() -> None:
     makefile = (repo_root / "Makefile").read_text(encoding="utf-8")
     lefthook = (repo_root / "lefthook.yml").read_text(encoding="utf-8")
     publish = (repo_root / "scripts" / "publicar-mcp.sh").read_text(encoding="utf-8")
-    plugins = (
+    required_mounts = (
         ".claude-plugin",
         ".antigravity-plugin",
         ".cursor-plugin",
         ".codex-plugin",
         ".devin-plugin",
         ".hermes-plugin",
+        "fastapi",
+        "python",
+        "node-backend",
+        "vue3",
+        "react-frontend",
+        "php",
+        "bash-scripts",
+        "mobile-appium",
+        "ai-evals",
+        "vibe-rescue",
+        "dotnet",
+        "java",
+        "go",
+        "flutter",
+        "rust",
+        "iac",
     )
-    for plugin in plugins:
-        assert plugin in makefile, f"Makefile omite {plugin}"
-        assert plugin in lefthook, f"lefthook.yml omite {plugin}"
-        assert plugin in publish, f"publicar-mcp.sh omite {plugin}"
+    for mount in required_mounts:
+        assert mount in makefile, f"Makefile omite {mount}"
+        assert mount in lefthook, f"lefthook.yml omite {mount}"
+        assert mount in publish, f"publicar-mcp.sh omite {mount}"
     assert "qa-11x-session-start.test.cjs" in makefile
     assert "qa-11x-session-start.test.cjs" in lefthook
     assert "sinfallas/base-bash-qa:latest\"" not in lefthook

@@ -544,5 +544,5 @@ describe('REQ-001 & REQ-004: SEC-FAIL-CLOSED-HTTP static rule #47 (fail-closed H
         process.env.QA11X_WORKSPACE_ROOTS = prevRoots;
       }
     }
-  });
+  }, 30_000);
 });

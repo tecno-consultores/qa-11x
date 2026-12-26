@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)
-"""Compactador determinista de contexto Zero-LLM en 2 niveles para QA-11X v3.26."""
+"""Compactador determinista de contexto Zero-LLM en 2 niveles para QA-11X v3.27."""
 
 from __future__ import annotations
 
@@ -416,7 +416,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description=(
             "Compactador determinista de contexto Zero-LLM en 2 niveles "
-            "(QA-11X v3.26)."
+            "(QA-11X v3.27)."
         )
     )
     parser.add_argument(

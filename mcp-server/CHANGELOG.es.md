@@ -8,6 +8,11 @@ Todos los cambios notables en el paquete npm y servidor MCP `@sinfallas/mcp-qa-1
 
 ## [Unreleased]
 
+## [3.27.0] - 2026-12-26
+
+### Añadido
+- **Matriz de Telemetría/Capacidades `QA-MOCK-PARITY-01` y Regla Estática #47 `SEC-FAIL-CLOSED-HTTP` (`QA-11X v3.27`, `SPEC-CORE-QA-MOCK-PARITY-FAIL-CLOSED-HTTP`):** Añadida la regla estática #47 `SEC-FAIL-CLOSED-HTTP` (`HIGH`, confianza `MEDIUM`, `src/tools/security-auditor/failClosedHttpRules.ts`) que detecta fallbacks reactivos y helpers de autorización que solo comprueban códigos simbólicos (`PERMISSION_DENIED`) o degradan sobre `TRANSPORT_ERROR` sin proteger patrones numéricos HTTP `401`/`403` envueltos ni errores `UPID_TIMEOUT`/timeout; ampliada `QA-MOCK-PARITY-01` en skills/reglas/docs empaquetadas para paridad de telemetría de memoria Linux (`MemAvailable`/`memory.available` vs. `MemFree`/`memory.free`) y rutas de capacidades no soportadas (p. ej. almacenamiento `dir`/`raw` sin snapshots); alineados `tools-catalog.json`, cadenas de CLI/readiness/recursos y `manifest.json` (`329` artefactos verificados por SHA-256 y `mcp_tools_catalog_sha256` actualizado; `20/20` tools MCP canónicas, `13/13` recursos y `13/13` skills preservados).
+
 ## [3.26.0] - 2026-12-25
 
 ### Añadido

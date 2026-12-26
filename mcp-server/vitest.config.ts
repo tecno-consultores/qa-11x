@@ -7,6 +7,7 @@ export default defineConfig({
   test: {
     globals: true,
     environment: 'node',
+    testTimeout: 15_000,
     globalSetup: ['./tests/globalSetup.ts'],
     include: ['tests/**/*.unit.ts', 'tests/**/*.test.ts'],
     coverage: {

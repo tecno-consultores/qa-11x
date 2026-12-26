@@ -8,8 +8,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+## [3.27.0] - 2026-12-26
+
 ### Added
 - **`QA-MOCK-PARITY-01` Telemetry/Capability Matrix & Static Rule #47 `SEC-FAIL-CLOSED-HTTP` (`SPEC-CORE-QA-MOCK-PARITY-FAIL-CLOSED-HTTP`):** Extended `QA-MOCK-PARITY-01` across AI governance (`.agents/skills/qa-11x-architect/`, `.agents/rules/ground_truth_fixtures_and_negative_invariants.md`) and bilingual manuals (`docs/01`, `docs/02`, `docs/04`, `SECURITY.{md,es.md}` §4.40) to enforce real OS/API memory telemetry field parity (`MemAvailable`/`memory.available` vs. `MemFree`/`memory.free` vs. `used`) and degraded/unsupported backend capability testing (e.g., `dir`/`raw` storage lacking snapshots); added static rule #47 `SEC-FAIL-CLOSED-HTTP` (`HIGH`, `MEDIUM` confidence, `mcp-server/src/tools/security-auditor/failClosedHttpRules.ts`) flagging reactive fallbacks and auth error helpers that check only symbolic codes (`PERMISSION_DENIED`) or degrade on `TRANSPORT_ERROR` without guarding wrapped numeric HTTP `401`/`403` status/message patterns and `UPID_TIMEOUT`/timeout errors; aligned EN/ES docs, `tools-catalog.json`, `manifest.json`, and test suites to `47` static scanner rules.
+
+### Fixed
+- **MCP Publish Pre-Flight Volume Mount Parity (`scripts/publicar-mcp.sh`, `tests/meta_qa/test_governance_scripts.py`):** Mounted stack #16 (`iac/`) in `MCP_EXTRA_VOLS` inside `scripts/publicar-mcp.sh` to match `Makefile` and `lefthook.yml` so Step 3 (`test:unit`) verifies all 16 stacks cleanly before packaging/publishing, and added Meta-QA mount parity assertions for all 16 stacks.
 
 ## [3.26.0] - 2026-12-25
 
