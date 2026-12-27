@@ -74,7 +74,8 @@ describe('Companion MCPs, Federated SARIF, Rule Zero Blocker, expect_red & --too
     const emptyReport = detectCompanionMcps(homeDir, 'linux');
     expect(emptyReport.detected_any).toBe(false);
     expect(emptyReport.delegation_directives).toEqual([]);
-    expect(emptyReport.capabilities).toHaveLength(5);
+    expect(emptyReport.capabilities).toHaveLength(6);
+    expect(emptyReport.advisories?.map((a) => a.code)).toEqual(['COMPANION_MEMORY_INSTALL']);
 
     writeText(
       path.join(homeDir, '.gemini', 'antigravity', 'mcp_config.json'),
@@ -82,6 +83,10 @@ describe('Companion MCPs, Federated SARIF, Rule Zero Blocker, expect_red & --too
         mcpServers: {
           playwright: { command: 'npx', args: ['-y', '@playwright/mcp'] },
           semgrep: { command: 'uvx', args: ['semgrep-mcp'] },
+          engram: {
+            command: 'engram',
+            args: ['mcp', '--tools=core,mem_session_summary,mem_session_start'],
+          },
         },
       })
     );
@@ -99,7 +104,8 @@ describe('Companion MCPs, Federated SARIF, Rule Zero Blocker, expect_red & --too
     const detected = detectCompanionMcps(homeDir, 'linux');
     expect(detected.detected_any).toBe(true);
     expect(detected.capabilities.every((c) => c.detected)).toBe(true);
-    expect(detected.delegation_directives).toHaveLength(5);
+    expect(detected.delegation_directives).toHaveLength(6);
+    expect(detected.advisories).toEqual([]);
 
     writeText(path.join(projDir, 'pyproject.toml'), '[project]\nname = "demo"\n');
     const projInspection = await inspectProjectConfig(projDir, homeDir, {

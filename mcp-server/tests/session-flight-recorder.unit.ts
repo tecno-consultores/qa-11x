@@ -146,13 +146,14 @@ describe('Flight Recorder Atómico (Tool #19 session_flight_recorder & Resource 
     expect(over140.isError).toBe(true);
     expect((over140.content[0] as { text: string }).text).toContain('140');
 
-    // Clear sin checkpoint previo funciona limpio
+    // Clear sin checkpoint previo funciona limpio y omite memory_handoff_hint (REQ-003)
     const earlyClear = await runSessionFlightRecorder(
       { project_path: wsDir, action: 'clear' },
       { execFileSyncFn: fakeGitExec }
     );
     expect(earlyClear.status).toBe('PASSED');
     expect(earlyClear.checkpoint).toBeNull();
+    expect(earlyClear.memory_handoff_hint).toBeUndefined();
 
     // Recover sin checkpoint falla con claridad
     const noStateRecover = await runSessionFlightRecorder(
@@ -216,7 +217,7 @@ describe('Flight Recorder Atómico (Tool #19 session_flight_recorder & Resource 
     expect(recovered.git_live?.dirty_files_excluding_cache).toEqual(['src/app.ts', 'src/new.ts']);
     expect(recovered.git_live?.diff_stat).toContain('1 file changed');
 
-    // Clear cierra estado a CERTIFIED_CLEAN y proyecta CERTIFIED_CLEAN
+    // Clear cierra estado a CERTIFIED_CLEAN, proyecta CERTIFIED_CLEAN y devuelve memory_handoff_hint (REQ-003)
     const cleared = await runSessionFlightRecorder(
       { project_path: wsDir, action: 'clear', reason: 'Cerrado 10/10' },
       { execFileSyncFn: fakeGitExec, preferPythonCtl: false }
@@ -225,6 +226,9 @@ describe('Flight Recorder Atómico (Tool #19 session_flight_recorder & Resource 
     expect(cleared.checkpoint?.status).toBe('CERTIFIED_CLEAN');
     expect(cleared.active_task_markdown).toContain('**Estado:** CERTIFIED_CLEAN');
     expect(cleared.active_task_markdown).not.toContain('- [ ] ');
+    expect(cleared.memory_handoff_hint?.recommended_tool).toBe('mem_session_summary');
+    expect(cleared.memory_handoff_hint?.reason).toBe('Cerrado 10/10');
+    expect(cleared.memory_handoff_hint?.summary_text.length).toBeLessThanOrEqual(500);
   });
 
   it('auto-hidrata desde ACTIVE_TASK.md previo, soporta modo nogit y rechaza symlinks / traversal', async () => {
@@ -934,7 +938,7 @@ describe('Flight Recorder Atómico (Tool #19 session_flight_recorder & Resource 
     );
     expect(recNonStr.checkpoint?.spec_path).toBeUndefined();
 
-    // Re-save valid spec_path and verify native clear removes it
+    // Re-save valid spec_path and verify native clear removes it from disk but captures it in memory_handoff_hint (REQ-003)
     await runSessionFlightRecorder(
       {
         project_path: wsDir,
@@ -953,5 +957,6 @@ describe('Flight Recorder Atómico (Tool #19 session_flight_recorder & Resource 
     expect(cleared.status).toBe('PASSED');
     expect(cleared.checkpoint?.spec_path).toBeUndefined();
     expect(cleared.active_task_markdown).not.toContain('**Spec Activa:**');
+    expect(cleared.memory_handoff_hint?.spec_path).toBe('docs/specs/features/orders.spec.md');
   });
 });

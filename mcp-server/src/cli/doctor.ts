@@ -34,7 +34,12 @@ import {
   verifyMcpToolsCatalogIntegrity,
 } from '../services/toolsCatalogDigest.js';
 import { inspectProjectConfig } from '../tools/inspect-project.js';
-import type { CompanionMcpDiscoverySummary, ProjectAuditResult, StandardTier } from '../types.js';
+import type {
+  CompanionMcpAdvisory,
+  CompanionMcpDiscoverySummary,
+  ProjectAuditResult,
+  StandardTier,
+} from '../types.js';
 import { detectCompanionMcps } from '../utils/companionMcpDetector.js';
 import { pickAt, reportDebugCatchError } from '../utils/diagnosticFormatter.js';
 import {
@@ -780,6 +785,36 @@ function formatDoctorHeaderLines(
   ];
 }
 
+function formatCompanionAdvisoryTip(
+  advisory: CompanionMcpAdvisory,
+  lang: ResolvedCliLang
+): string {
+  if (advisory.code === 'COMPANION_MEMORY_INSTALL') {
+    return lang === 'en'
+      ? `Optional persistent memory MCP (Engram) not detected; configure lean profile: ${advisory.recommended_command}`
+      : `MCP opcional de memoria persistente (Engram) no detectado; configura perfil compacto: ${advisory.recommended_command}`;
+  }
+  return lang === 'en'
+    ? `Engram MCP uses a broad tool profile; trim to lean profile to save context tokens: ${advisory.recommended_command}`
+    : `Engram MCP usa un perfil amplio de tools; recórtalo al perfil compacto para ahorrar tokens: ${advisory.recommended_command}`;
+}
+
+function appendCompanionAdvisoryTips(
+  lines: string[],
+  advisories: readonly CompanionMcpAdvisory[] | undefined,
+  lang: ResolvedCliLang
+): void {
+  if (!advisories || advisories.length === 0) {
+    return;
+  }
+  lines.push(
+    lang === 'en' ? '  Optional Companion MCP tips:' : '  Consejos opcionales de Companion MCP:'
+  );
+  for (const advisory of advisories) {
+    lines.push(`    - 💡 [${advisory.code}] ${formatCompanionAdvisoryTip(advisory, lang)}`);
+  }
+}
+
 function formatDoctorText(
   report: DoctorReport,
   options: { readonly verbose: boolean; readonly lang: ResolvedCliLang } = {
@@ -808,6 +843,7 @@ function formatDoctorText(
     lines.push(`    - ${skill.dir}: ${skill.version ?? unstampedLabel}`);
   }
   appendDoctorConnectorAndIdeLines(lines, report, options);
+  appendCompanionAdvisoryTips(lines, report.companion_mcps.advisories, lang);
   if (report.project_inspection.update_available?.agent_notice) {
     const updateLabel = lang === 'en' ? '  Update:' : '  Actualización:';
     lines.push(`${updateLabel} ${report.project_inspection.update_available.agent_notice}`);

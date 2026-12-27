@@ -196,8 +196,28 @@ export interface GlobalSkillAutoSyncResult {
   updated_files_count: number;
 }
 
+export type CompanionMcpCategory =
+  | 'browser_live'
+  | 'sast_taint'
+  | 'sca_container'
+  | 'lsp_symbolic'
+  | 'mobile_live'
+  | 'persistent_memory';
+
+export type CompanionMcpAdvisoryCode =
+  | 'COMPANION_MEMORY_INSTALL'
+  | 'COMPANION_MEMORY_TRIM_PROFILE';
+
+export interface CompanionMcpAdvisory {
+  readonly code: CompanionMcpAdvisoryCode;
+  readonly category: CompanionMcpCategory;
+  readonly severity: 'info';
+  readonly message: string;
+  readonly recommended_command: string;
+}
+
 export interface CompanionMcpCapabilitySummary {
-  category: 'browser_live' | 'sast_taint' | 'sca_container' | 'lsp_symbolic' | 'mobile_live';
+  category: CompanionMcpCategory;
   detected: boolean;
   matched_servers: readonly string[];
   config_files: readonly string[];
@@ -208,6 +228,7 @@ export interface CompanionMcpDiscoverySummary {
   detected_any: boolean;
   capabilities: readonly CompanionMcpCapabilitySummary[];
   delegation_directives: readonly string[];
+  advisories?: readonly CompanionMcpAdvisory[];
 }
 
 export type StandardTier = 'starter' | 'standard' | 'enterprise';

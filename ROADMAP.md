@@ -18,21 +18,7 @@
 
 | Milestone | Milestone Name | Spec & Scope | Status | Progress |
 | :--- | :--- | :--- | :---: | :---: |
-| **Milestone 50** | Engram Persistent Memory Companion MCP & `SEC-06` Flight-Recorder Handoff | [`engram-companion-mcp-and-handoff.spec.md`](docs/specs/features/engram-companion-mcp-and-handoff.spec.md) (`REQ-001`–`REQ-005`, `0` new MCP tools) | ⏳ Pending | 0% |
 | **Milestone 51** | Modular Skill #15 `qa-11x-curia` — Multi-Perspective Advisory Panel & Deterministic Tie-Break Engine | [`qa-11x-curia.spec.md`](docs/specs/features/qa-11x-curia.spec.md) (`REQ-001`–`REQ-008`, `0` new MCP tools, `14 -> 15` skills) | ⏳ Pending | 0% |
-
----
-
-## ⏳ Milestone 50: Engram Persistent Memory Companion MCP & `SEC-06` Flight-Recorder Handoff
-
-**Priority:** P1 | **Spec:** [`docs/specs/features/engram-companion-mcp-and-handoff.spec.md`](docs/specs/features/engram-companion-mcp-and-handoff.spec.md) (`SPEC-CORE-ENGRAM-COMPANION-HANDOFF`, design ratified `2026-12-27`; flip `DRAFT -> APPROVED` at implementation start) | **Dependencies:** None (`0` new MCP tools, `0` new npm runtime deps, frozen `session_checkpoint.schema.json` `"1.0"` untouched).  
-**Verifiable Exit Criteria:** `make build`, `make sync-governance`, `make lint-docs`, `make test-mcp` (`>= 95%` coverage, `100%` diff coverage, `CC <= 5`, `20/20` canonical tools & `14/14` skills unchanged), `make test-py`, Graphify AST refresh (`./scripts/actualizar-grafos-graphify.sh`), `../qa-11x-lab/harness/run-lab.sh all`, and `./.agents/scripts/certify_task_completion.sh` (`10/10`) all exit `0` inside non-root ephemeral Docker (Rule Zero), stopping at certified local `git commit` (`QA-GIT-GATE-01`).
-
-- [ ] (`REQ-001`) Add 6th Companion MCP category `persistent_memory` (`engram`) in `mcp-server/src/types.ts` and `mcp-server/src/utils/companionMcpDetector.ts` (JSON/JSONC/TOML/YAML, ignoring `#` comments and disabled servers), inspecting strictly non-secret `--tools` args / `ENGRAM_PROFILE` (zero raw `env` disclosure, `SEC-06`) to emit optional `info` advisories (`COMPANION_MEMORY_INSTALL` when absent, `COMPANION_MEMORY_TRIM_PROFILE` when unconstrained/`all`/`agent`/`> 8` tools, recommending `engram mcp --tools=core,mem_session_summary,mem_session_start`, and `0` advisories on lean profiles `<= 8` tools).
-- [ ] (`REQ-002`) Surface `persistent_memory` (`engram`) and optional localized (`EN`/`ES`) `companion_mcps.advisories` in `inspect_project_config` and `mcp-qa-11x doctor` (text + `--json`) without ever setting `exitCode = 1`, adding blockers, or displacing the `<= 3` critical items in `collectDoctorNextSteps`.
-- [ ] (`REQ-003`) Emit additive `SEC-06`-redacted `memory_handoff_hint` (`recommended_tool: "mem_session_summary"`, `task_id`, `branch`, `intent_140chars`, `completed_steps`, pre-clear `spec_path`, `reason`, `summary_text <= 500` chars via `sanitizeCommandSecrets`) on `session_flight_recorder(action="clear")` across both `native-ts` and `python-ctl` backends when a prior checkpoint existed, omitting it on `save`/`recover`/empty `clear` and keeping on-disk `session_checkpoint.json` (`"1.0"`) unchanged.
-- [ ] (`REQ-004`) Synchronize Layer 1/3 bilingual docs (`.agents/skills/qa-11x-architect/SKILL.md` `<= 12,288` B, `README.{md,es.md}`, `TESTING.{md,es.md}`, `mcp-server/README.{md,es.md}`, `CHANGELOG.{md,es.md}` under `## [Unreleased]`) and `manifest.json` (`make sync-governance` + `make lint-docs`), preserving `20/20` tools, `13/13` resources, `14/14` skills, and `mcp_tools_catalog_sha256`.
-- [ ] (`REQ-005`) Co-evolve `companion-sarif-toolset.unit.ts`, `session-flight-recorder.unit.ts`, and dedicated `engram-companion-handoff.unit.ts` tagged with `REQ-001`–`REQ-005` (trimodal fixtures, `SEC-06`, EN/ES `doctor`, both flight-recorder backends), refresh Graphify AST, pass `../qa-11x-lab/harness/run-lab.sh all` + `10/10` `certify_task_completion.sh`, clean L1 caches, and update local `~/.gemini/config/mcp_config.json` Engram args to `--tools=core,mem_session_summary,mem_session_start`.
 
 ---
 

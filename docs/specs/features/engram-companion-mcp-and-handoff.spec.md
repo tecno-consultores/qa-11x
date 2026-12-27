@@ -4,13 +4,13 @@
 # Feature Spec: Engram Persistent Memory Companion MCP & `SEC-06` Flight-Recorder Handoff
 
 - **Spec-ID:** SPEC-CORE-ENGRAM-COMPANION-HANDOFF
-- **Status:** DRAFT
+- **Status:** APPROVED
 - **Origin:** FORWARD
-- **Milestone:** Milestone 50 (`ROADMAP.md` / `ROADMAP.es.md` — `⏳ Pending`)
+- **Milestone:** Milestone 50 (`ROADMAP.md` / `ROADMAP.es.md`)
 - **Scope:** `mcp-server/src/types.ts`, `mcp-server/src/utils/companionMcpDetector.ts`, `mcp-server/src/cli/doctor.ts`, `mcp-server/src/tools/sessionFlightRecorder.ts`, `mcp-server/tests/companion-sarif-toolset.unit.ts`, `mcp-server/tests/session-flight-recorder.unit.ts`, `mcp-server/tests/engram-companion-handoff.unit.ts`, `.agents/skills/qa-11x-architect/SKILL.md`, `README.{md,es.md}`, `TESTING.{md,es.md}`, `mcp-server/README.{md,es.md}`, `CHANGELOG.{md,es.md}`, `manifest.json`
 - **Updated:** 2026-12-27
 
-> **Queueing Note (SDD / Gate 9 Compliance):** Design ratified by human review on `2026-12-27` for **Milestone 50** (`⏳ Pending`). Retained as `Status: DRAFT` prior to implementation so `verify_spec_conformance.py` Gate 9 and `qa-11x-convergence-loop` Phase 0 (`⏳ Pending -> DRAFT`) remain green on `DOCS_ONLY` commits; flip to `Status: APPROVED` and populate `PASS` pointers when Milestone 50 implementation starts.
+> **Ratification & Delivery Note (SDD / Gate 9):** Ratified by human review on `2026-12-27` and implemented under **Milestone 50** (`FULL_11X`).
 
 ---
 
@@ -52,8 +52,8 @@
 
 | REQ-ID | Priority | Status | Implementation | Verification Test | Notes |
 | :--- | :---: | :---: | :--- | :--- | :--- |
-| REQ-001 | MUST | PENDING | `TBD` | `TBD` | Pre-implementation baseline |
-| REQ-002 | MUST | PENDING | `TBD` | `TBD` | Pre-implementation baseline |
-| REQ-003 | MUST | PENDING | `TBD` | `TBD` | Pre-implementation baseline |
-| REQ-004 | MUST | PENDING | `TBD` | `TBD` | Pre-implementation baseline |
-| REQ-005 | MUST | PENDING | `TBD` | `TBD` | Pre-implementation baseline |
+| REQ-001 | MUST | PASS | `mcp-server/src/utils/companionMcpDetector.ts:L600` | `mcp-server/tests/engram-companion-handoff.unit.ts:L41` | 6th category `persistent_memory` (`engram`), JSON/JSONC/TOML/YAML, lean/broad/virgin profiles, `SEC-06` zero raw env leakage |
+| REQ-002 | MUST | PASS | `mcp-server/src/cli/doctor.ts:L802` | `mcp-server/tests/engram-companion-handoff.unit.ts:L248` | Optional EN/ES tips in `doctor` & `--json`, zero blockers/exitCode=1, `collectDoctorNextSteps` `<=3` preserved |
+| REQ-003 | MUST | PASS | `mcp-server/src/tools/sessionFlightRecorder.ts:L741` | `mcp-server/tests/engram-companion-handoff.unit.ts:L358` | `SEC-06`-redacted `memory_handoff_hint` (`<=500` chars) on `clear` in `native-ts` & `python-ctl`; frozen v1.0 disk schema intact |
+| REQ-004 | MUST | PASS | `.agents/skills/qa-11x-architect/SKILL.md:L21` | `mcp-server/tests/engram-companion-handoff.unit.ts:L497` | 20 tools / 13 resources / 14 skills / 2 deps preserved, `SKILL.md <= 12,288` B, EN/ES docs & `manifest.json` synced |
+| REQ-005 | MUST | PASS | `mcp-server/src/types.ts:L199` | `mcp-server/tests/engram-companion-handoff.unit.ts:L497` | Full Vitest (`>=95%` branch, `100%` diff), AST refresh, `qa-11x-lab`, `10/10` certify, local commit (`QA-GIT-GATE-01`) |

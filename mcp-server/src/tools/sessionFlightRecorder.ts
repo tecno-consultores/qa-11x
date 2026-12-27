@@ -6,6 +6,7 @@ import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { CallToolResult, Tool } from '@modelcontextprotocol/sdk/types.js';
+import { sanitizeCommandSecrets } from '../security/secretRedactor.js';
 import { pickAt, reportDebugCatchError } from '../utils/diagnosticFormatter.js';
 import { PINNED_BASE_IMAGES } from '../utils/stackRegistry.js';
 import {
@@ -55,6 +56,17 @@ export interface SessionCheckpointDocument {
   spec_path?: string;
 }
 
+export interface MemoryHandoffHint {
+  readonly recommended_tool: 'mem_session_summary';
+  readonly task_id: string;
+  readonly branch: string;
+  readonly intent_140chars: string;
+  readonly completed_steps: readonly string[];
+  readonly spec_path?: string;
+  readonly reason?: string;
+  readonly summary_text: string;
+}
+
 export interface FlightRecorderResult {
   readonly status: 'PASSED' | 'FAILED';
   readonly action: string;
@@ -71,6 +83,7 @@ export interface FlightRecorderResult {
     readonly diff_stat: string;
   };
   readonly active_task_markdown?: string;
+  readonly memory_handoff_hint?: MemoryHandoffHint;
   readonly error?: string;
 }
 
@@ -98,6 +111,7 @@ const BACKEND_PYTHON_CTL = 'python-ctl' as const;
 const WORKSPACE_FLAG = '--workspace' as const;
 const MAX_INTENT_CHARS = 140;
 const MAX_ACTIVE_TASK_LINES = 40;
+const MAX_HANDOFF_SUMMARY_CHARS = 500;
 const UTF8_ENCODING = 'utf8' as const;
 const EXEC_TIMEOUT_MS = 10_000;
 
@@ -685,6 +699,79 @@ function executeNativeRecover(
   };
 }
 
+function redactHandoffField(raw: string): string {
+  return sanitizeSingleLineSec06(sanitizeCommandSecrets(raw));
+}
+
+function redactOptionalHandoffField(raw?: string): string | undefined {
+  if (!raw || !raw.trim()) {
+    return undefined;
+  }
+  const clean = redactHandoffField(raw);
+  return clean.length > 0 ? clean : undefined;
+}
+
+function clampHandoffSummary(text: string): string {
+  return text.length <= MAX_HANDOFF_SUMMARY_CHARS
+    ? text
+    : `${text.slice(0, MAX_HANDOFF_SUMMARY_CHARS - 3).trimEnd()}...`;
+}
+
+function formatHandoffSummaryText(input: {
+  readonly taskId: string;
+  readonly branch: string;
+  readonly intent: string;
+  readonly completedSteps: readonly string[];
+  readonly specPath?: string;
+  readonly reason?: string;
+}): string {
+  const parts = [`Task ${input.taskId} (${input.branch}): ${input.intent}.`];
+  if (input.completedSteps.length > 0) {
+    parts.push(`Steps: ${input.completedSteps.join(', ')}.`);
+  }
+  if (input.specPath) {
+    parts.push(`Spec: ${input.specPath}.`);
+  }
+  if (input.reason) {
+    parts.push(`Reason: ${input.reason}.`);
+  }
+  return clampHandoffSummary(redactHandoffField(parts.join(' ')));
+}
+
+function buildMemoryHandoffHint(
+  priorDoc: SessionCheckpointDocument,
+  closedDoc: SessionCheckpointDocument | null,
+  rawReason?: string
+): MemoryHandoffHint {
+  const sourceDoc = closedDoc ?? priorDoc;
+  const taskId = redactHandoffField(sourceDoc.task_id);
+  const branch = redactHandoffField(sourceDoc.branch);
+  const intent = redactHandoffField(sourceDoc.intent_140chars);
+  const completedSteps = sourceDoc.completed_steps.map(redactHandoffField).filter(Boolean);
+  const specPath = redactOptionalHandoffField(priorDoc.spec_path);
+  const reason = redactOptionalHandoffField(rawReason);
+  const baseHint: MemoryHandoffHint = {
+    recommended_tool: 'mem_session_summary',
+    task_id: taskId,
+    branch,
+    intent_140chars: intent,
+    completed_steps: completedSteps,
+    summary_text: formatHandoffSummaryText({
+      taskId,
+      branch,
+      intent,
+      completedSteps,
+      specPath,
+      reason,
+    }),
+  };
+  return {
+    ...baseHint,
+    ...(specPath !== undefined ? { spec_path: specPath } : {}),
+    ...(reason !== undefined ? { reason } : {}),
+  };
+}
+
 function executeNativeClear(
   args: SessionFlightRecorderArgs,
   ctx: NativeActionContext
@@ -726,6 +813,7 @@ function executeNativeClear(
   };
   delete closedDoc.spec_path;
   const projected = persistCheckpointAndProjection(ctx.checkpointPath, ctx.activeTaskPath, closedDoc);
+  const memoryHandoffHint = buildMemoryHandoffHint(existing, closedDoc, args.reason);
   return {
     status: 'PASSED',
     action: ACTION_CLEAR,
@@ -736,6 +824,7 @@ function executeNativeClear(
     checkpoint: closedDoc,
     git_live: gitLive,
     active_task_markdown: projected,
+    memory_handoff_hint: memoryHandoffHint,
   };
 }
 
@@ -941,14 +1030,27 @@ function buildPythonCtlFailure(
   };
 }
 
+function resolvePythonClearHandoffHint(
+  action: FlightRecorderAction,
+  priorClearDoc: SessionCheckpointDocument | null,
+  closedDoc: SessionCheckpointDocument | null,
+  rawReason?: string
+): { readonly memory_handoff_hint?: MemoryHandoffHint } {
+  if (action !== ACTION_CLEAR || !priorClearDoc) {
+    return {};
+  }
+  return { memory_handoff_hint: buildMemoryHandoffHint(priorClearDoc, closedDoc, rawReason) };
+}
+
 function finalizePythonCtlSuccess(input: {
   readonly action: FlightRecorderAction;
   readonly ctx: NativeActionContext;
   readonly resStdout: string;
   readonly gitLive: FlightRecorderResult['git_live'];
   readonly priorClearDoc: SessionCheckpointDocument | null;
+  readonly rawReason?: string;
 }): FlightRecorderResult {
-  const { action, ctx, resStdout, gitLive, priorClearDoc } = input;
+  const { action, ctx, resStdout, gitLive, priorClearDoc, rawReason } = input;
   const projected = fs.existsSync(ctx.activeTaskPath)
     ? fs.readFileSync(ctx.activeTaskPath, UTF8_ENCODING)
     : undefined;
@@ -979,6 +1081,7 @@ function finalizePythonCtlSuccess(input: {
     checkpoint: closedDoc,
     git_live: gitLive,
     active_task_markdown: projected,
+    ...resolvePythonClearHandoffHint(action, priorClearDoc, closedDoc, rawReason),
   };
 }
 
@@ -1065,7 +1168,14 @@ async function tryPythonCheckpointCtl(
   if (res.exitCode !== 0) {
     return buildPythonCtlFailure(action, ctx, sanitizeSingleLineSec06(res.stderr || res.stdout));
   }
-  return finalizePythonCtlSuccess({ action, ctx, resStdout: res.stdout, gitLive, priorClearDoc });
+  return finalizePythonCtlSuccess({
+    action,
+    ctx,
+    resStdout: res.stdout,
+    gitLive,
+    priorClearDoc,
+    rawReason: args.reason,
+  });
 }
 
 const VALID_ACTIONS = new Set<FlightRecorderAction>([ACTION_SAVE, ACTION_RECOVER, ACTION_CLEAR]);

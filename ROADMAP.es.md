@@ -18,21 +18,7 @@
 
 | Hito | Nombre del Hito | Especificación y Alcance | Estado | Progreso |
 | :--- | :--- | :--- | :---: | :---: |
-| **Hito 50** | Companion MCP de Memoria Persistente Engram y Handoff `SEC-06` del Flight Recorder | [`engram-companion-mcp-and-handoff.spec.md`](docs/specs/features/engram-companion-mcp-and-handoff.spec.md) (`REQ-001`–`REQ-005`, `0` tools MCP nuevas) | ⏳ Pendiente | 0% |
 | **Hito 51** | Skill Modular #15 `qa-11x-curia` — Panel Asesor Multiperspectiva y Motor Determinista de Desempate | [`qa-11x-curia.spec.md`](docs/specs/features/qa-11x-curia.spec.md) (`REQ-001`–`REQ-008`, `0` tools MCP nuevas, `14 -> 15` skills) | ⏳ Pendiente | 0% |
-
----
-
-## ⏳ Hito 50: Companion MCP de Memoria Persistente Engram y Handoff `SEC-06` del Flight Recorder
-
-**Prioridad:** P1 | **Spec:** [`docs/specs/features/engram-companion-mcp-and-handoff.spec.md`](docs/specs/features/engram-companion-mcp-and-handoff.spec.md) (`SPEC-CORE-ENGRAM-COMPANION-HANDOFF`, diseño ratificado `2026-12-27`; cambiar `DRAFT -> APPROVED` al iniciar implementación) | **Dependencias:** Ninguna (`0` tools MCP nuevas, `0` deps runtime npm nuevas, esquema congelado `session_checkpoint.schema.json` `"1.0"` intacto).  
-**Criterios Verificables de Salida:** `make build`, `make sync-governance`, `make lint-docs`, `make test-mcp` (`>= 95%` cobertura, `100%` cobertura diferencial, `CC <= 5`, `20/20` tools canónicas y `14/14` skills intactas), `make test-py`, actualización de grafo AST Graphify (`./scripts/actualizar-grafos-graphify.sh`), `../qa-11x-lab/harness/run-lab.sh all` y `./.agents/scripts/certify_task_completion.sh` (`10/10`) finalizan todos con código `0` dentro de Docker efímero no-root (Regla Cero), deteniéndose en commit local certificado (`QA-GIT-GATE-01`).
-
-- [ ] (`REQ-001`) Añadir la 6.ª categoría Companion MCP `persistent_memory` (`engram`) en `mcp-server/src/types.ts` y `mcp-server/src/utils/companionMcpDetector.ts` (JSON/JSONC/TOML/YAML, ignorando comentarios `#` y servidores deshabilitados), inspeccionando únicamente argumentos no secretos `--tools` / `ENGRAM_PROFILE` (cero exposición de `env`, `SEC-06`) para emitir avisos `info` opcionales (`COMPANION_MEMORY_INSTALL` si falta, `COMPANION_MEMORY_TRIM_PROFILE` si usa perfil sin restricción/`all`/`agent`/`> 8` tools, recomendando `engram mcp --tools=core,mem_session_summary,mem_session_start`, y `0` avisos con perfiles livianos `<= 8` tools).
-- [ ] (`REQ-002`) Exponer `persistent_memory` (`engram`) y los `companion_mcps.advisories` opcionales localizados (`EN`/`ES`) en `inspect_project_config` y `mcp-qa-11x doctor` (texto + `--json`) sin poner nunca `exitCode = 1`, sin añadir bloqueadores ni desplazar los `<= 3` pasos críticos de `collectDoctorNextSteps`.
-- [ ] (`REQ-003`) Emitir el campo aditivo `memory_handoff_hint` redactado (`SEC-06`: `recommended_tool: "mem_session_summary"`, `task_id`, `branch`, `intent_140chars`, `completed_steps`, `spec_path` capturado antes de limpiar, `reason` y `summary_text <= 500` chars vía `sanitizeCommandSecrets`) en `session_flight_recorder(action="clear")` en ambos backends (`native-ts` y `python-ctl`) cuando existía checkpoint previo, omitiéndolo en `save`/`recover`/`clear` vacío y manteniendo intacto `session_checkpoint.json` (`"1.0"`) en disco.
-- [ ] (`REQ-004`) Sincronizar la documentación bilingüe de Capas 1/3 (`.agents/skills/qa-11x-architect/SKILL.md` `<= 12,288` B, `README.{md,es.md}`, `TESTING.{md,es.md}`, `mcp-server/README.{md,es.md}`, `CHANGELOG.{md,es.md}` bajo `## [Unreleased]`) y `manifest.json` (`make sync-governance` + `make lint-docs`), preservando `20/20` tools, `13/13` recursos, `14/14` skills y `mcp_tools_catalog_sha256`.
-- [ ] (`REQ-005`) Co-evolucionar `companion-sarif-toolset.unit.ts`, `session-flight-recorder.unit.ts` y la suite dedicada `engram-companion-handoff.unit.ts` etiquetada con `REQ-001`–`REQ-005` (fixtures trimodales, `SEC-06`, `doctor` EN/ES, ambos backends del flight recorder), actualizar el grafo AST Graphify, pasar `../qa-11x-lab/harness/run-lab.sh all` + `certify_task_completion.sh` (`10/10`), limpiar cachés L1 y actualizar localmente los argumentos de Engram en `~/.gemini/config/mcp_config.json` a `--tools=core,mem_session_summary,mem_session_start`.
 
 ---
 
