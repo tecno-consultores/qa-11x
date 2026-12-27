@@ -342,6 +342,7 @@ class TestOla1bCleanupAndHardening(unittest.TestCase):
         )
         self.assertIn("qa-11x-spec-driven", install_sh)
         self.assertIn("qa-11x-convergence-loop", install_sh)
+        self.assertIn("qa-11x-curia", install_sh)
         self.assertIn("*/_*.py", install_sh)
         help_block = install_sh.split("--help | -h)", 1)[1].split("exit 0", 1)[0]
         for target in ("gemini-cli", "opencode", "copilot", "agents"):

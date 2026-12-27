@@ -14,7 +14,7 @@ flowchart TD
     Human["Desarrollador / QA Staff"]
     Agent["Agente de IA (Antigravity, Claude, Cursor, Hermes)"]
     MCP["Servidor MCP Node.js/TS (@sinfallas/mcp-qa-11x v3.27.0)"]
-    Skill["Skills Zero-Clone (14 Skills Modulares < 20 KB)"]
+    Skill["Skills Zero-Clone (15 Skills Modulares < 20 KB)"]
     Gate["Compuerta de Certificación 11X (certify_task_completion.sh - 10 Etapas)"]
     QA["qa-11x (16 Stacks Hidratables + architecture/ + mcp-server/ = 18 Entornos de Matriz / Docker Efímero)"]
     Host["Máquina Host (Docker Engine)"]

@@ -60,7 +60,7 @@ Structured submission bundle ready for `https://agenticskills.io/submit` and `ht
 
 ---
 
-## Section 2 — 13 Individual `SKILL.md` Listings
+## Section 2 — 15 Individual `SKILL.md` Listings
 
 > **Fast-Entry Standalone Skills:** Developers seeking immediate high-ROI entry points before adopting the full 13-layer pyramid can start directly with **`qa-11x-vibe-rescue`** (harden Bolt.new/Lovable/v0/Replit prototypes without breaking UX) or **`qa-11x-reverse-specs`** (zero-footprint multi-repo reverse specs and contract mapping).
 
@@ -80,13 +80,14 @@ Structured submission bundle ready for `https://agenticskills.io/submit` and `ht
 | 12 | `qa-11x-reverse-specs` | `architecture` | [`SKILL.md`](../.agents/skills/qa-11x-reverse-specs/SKILL.md) | Zero-footprint multi-project reverse specs, cross-project HTTP/.env contracts & AST findings (no vuln audit). |
 | 13 | `qa-11x-spec-driven` | `architecture` | [`SKILL.md`](../.agents/skills/qa-11x-spec-driven/SKILL.md) | SDD/EARS lifecycle: chat-to-spec authoring (`REQ-NNN`), spec-vs-code conformance audits & `DRAFT` as-built backfill. |
 | 14 | `qa-11x-convergence-loop` | `testing` | [`SKILL.md`](../.agents/skills/qa-11x-convergence-loop/SKILL.md) | Sequential 8-axis full-repo convergence audit loop, real-world proof, Phase 0 triad, 4-layer anti-cycle & `curia` ledger. |
+| 15 | `qa-11x-curia` | `governance` | [`SKILL.md`](../.agents/skills/qa-11x-curia/SKILL.md) | Multi-perspective odd-sized advisory panel (3/5 seats), IRV tally, single `curia-arbiter` tie-breaker & `DRAFT`-only guard. |
 
 ### Individual Submission Cards
 
 1. **`qa-11x-architect`** (`architecture`)
    - **Upstream Path:** [`.agents/skills/qa-11x-architect/SKILL.md`](../.agents/skills/qa-11x-architect/SKILL.md) (`https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/.agents/skills/qa-11x-architect/SKILL.md`)
    - **Summary:** Master 11X orchestrator (<= 12 KB): 3-path routing, 13-layer pyramid, Rule Zero, and DISA/OWASP governance.
-   - **Key Capabilities:** Proportional execution (`DOCS_ONLY`, `MICRO_CHANGE`, `FULL_11X`), lazy hydration of 13 sub-skills, 11 Anti-Blindness UAT rules, and `QA-TEST-SYNC-01`.
+   - **Key Capabilities:** Proportional execution (`DOCS_ONLY`, `MICRO_CHANGE`, `FULL_11X`), lazy hydration of 14 sub-skills, 11 Anti-Blindness UAT rules, and `QA-TEST-SYNC-01`.
 2. **`qa-11x-devsecops-hardener`** (`security`)
    - **Upstream Path:** [`.agents/skills/qa-11x-devsecops-hardener/SKILL.md`](../.agents/skills/qa-11x-devsecops-hardener/SKILL.md) (`https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/.agents/skills/qa-11x-devsecops-hardener/SKILL.md`)
    - **Summary:** Hardens PostgreSQL 17 RLS, AES-GCM vaults, WORM audit chains, and mutating MCP tools to STIG V6R5.
@@ -139,12 +140,16 @@ Structured submission bundle ready for `https://agenticskills.io/submit` and `ht
     - **Upstream Path:** [`.agents/skills/qa-11x-convergence-loop/SKILL.md`](../.agents/skills/qa-11x-convergence-loop/SKILL.md) (`https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/.agents/skills/qa-11x-convergence-loop/SKILL.md`)
     - **Summary:** Sequential 8-axis full-repo convergence audit loop with real-world behavioral proof, Phase 0 triad alignment, and 4-layer anti-ping-pong circuit breaker.
     - **Key Capabilities:** Dedicated branch `qa-11x/converge-<run-id>`, severity-wave remediation, serialized Rule Zero Docker turns, `convergence_loop_ctl.py` (`tree_sha`/`blob_sha`/`hunk_reversal`/oscillation `rc=42`), and decoupled `curia` `LOCKED` decision ledger.
+15. **`qa-11x-curia`** (`governance`)
+    - **Upstream Path:** [`.agents/skills/qa-11x-curia/SKILL.md`](../.agents/skills/qa-11x-curia/SKILL.md) (`https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/.agents/skills/qa-11x-curia/SKILL.md`)
+    - **Summary:** Odd-sized isolated read-only advisory panel (3/5 seats) with deterministic IRV tally, single anonymized `curia-arbiter`, and `DRAFT`-only spec guard.
+    - **Key Capabilities:** Automatic Loop Mode (`qa-11x-convergence-loop`) + explicit Manual Advisory Mode, zero single-context persona simulation (`FALLBACK_ASK_USER`), `curia_tally.py` (`rc=0/10/2/42`), `acta.md` (`SEC-06`), and 1:1 `curia-decision.v1.schema.json` ledger export.
 
 ---
 
 ## Section 3 — Workflow Bundle (`QA-11X Zero-Infra Agentic Quality Gate`)
 
-Combines **Knowledge** (the 14 modular `SKILL.md` files under `< 20 KB`) with **Access** (all 20 tools — 12 v1 + 6 v2.0 + v3.1 `session_flight_recorder` + `analyze_ecosystem_specs` — and 13 `blueprint://*` resources — including v3.1 `blueprint://skills/tactical-patterns-11x` — in `@sinfallas/mcp-qa-11x` v3.27.0) into a deterministic, auditable engineering workflow:
+Combines **Knowledge** (the 15 modular `SKILL.md` files under `< 20 KB`) with **Access** (all 20 tools — 12 v1 + 6 v2.0 + v3.1 `session_flight_recorder` + `analyze_ecosystem_specs` — and 13 `blueprint://*` resources — including v3.1 `blueprint://skills/tactical-patterns-11x` — in `@sinfallas/mcp-qa-11x` v3.27.0) into a deterministic, auditable engineering workflow:
 
 1. **Onboard (`30s`):** Run `npx -y @sinfallas/mcp-qa-11x@latest quickstart` to detect stack/vibe markers, generate `.qa-11x.json`, inject the `AGENTS.md` connector across 28 AI agents, and scaffold PR-aware CI.
 2. **Route & Inspect (`Knowledge + AST`):** Load `qa-11x-architect` and `graphify-ast-navigator`, then call `inspect_project_config` and `inspect_ast_blast_radius` before modifying code.

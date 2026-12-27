@@ -997,7 +997,7 @@ class TestStacksHydrationSmoke(unittest.TestCase):
             and str(entry.get("path", "")).startswith(".agents/skills/")
             and str(entry.get("path", "")).endswith("/SKILL.md")
         )
-        self.assertEqual(len(skill_paths), 14)
+        self.assertEqual(len(skill_paths), 15)
 
         feature_text = (
             REPO_ROOT / "mcp-server" / "test" / "mcp_cli_test.feature"

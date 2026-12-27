@@ -3,7 +3,7 @@
 > 🌐 **Language:** **English (Canonical)** · [🇪🇸 Leer en Español](ROADMAP.es.md)
 
 **Project:** qa-11x (`tecno-consultores/qa-11x`)  
-**Target Architecture:** Zero-Clone Distribution in Node.js (`npx -y @sinfallas/mcp-qa-11x@latest`) + Modular Cognitive Skills (`14` skills) + On-Demand Hydration from GitHub with SHA-256 Verification (`manifest.json`)  
+**Target Architecture:** Zero-Clone Distribution in Node.js (`npx -y @sinfallas/mcp-qa-11x@latest`) + Modular Cognitive Skills (`15` skills) + On-Demand Hydration from GitHub with SHA-256 Verification (`manifest.json`)  
 **Target Executor Model:** Frontier Coding Model (Gemini / Claude / Antigravity)  
 **Ecosystem Control Tower:** [`tecno-consultores/qa-11x-ecosystem`](https://github.com/tecno-consultores/qa-11x-ecosystem) (global 12-step wave order, contracts registry & suite changelog across all `10` repos)
 
@@ -18,23 +18,6 @@
 
 | Milestone | Milestone Name | Spec & Scope | Status | Progress |
 | :--- | :--- | :--- | :---: | :---: |
-| **Milestone 51** | Modular Skill #15 `qa-11x-curia` — Multi-Perspective Advisory Panel & Deterministic Tie-Break Engine | [`qa-11x-curia.spec.md`](docs/specs/features/qa-11x-curia.spec.md) (`REQ-001`–`REQ-008`, `0` new MCP tools, `14 -> 15` skills) | ⏳ Pending | 0% |
-
----
-
-## ⏳ Milestone 51: Modular Skill #15 `qa-11x-curia` — Multi-Perspective Advisory Panel & Deterministic Tie-Break Engine
-
-**Priority:** P1 | **Spec:** [`docs/specs/features/qa-11x-curia.spec.md`](docs/specs/features/qa-11x-curia.spec.md) (`SPEC-QA-11X-CURIA`, design ratified `2026-12-27`; flip `DRAFT -> APPROVED` at implementation start) | **Dependencies:** Skill #14 `qa-11x-convergence-loop` & `.agents/schemas/curia-decision.v1.schema.json` (already delivered in `0bda8ec8`; independent of Milestone 50; `0` new MCP tools, `0` new Docker base images).  
-**Verifiable Exit Criteria:** `make build`, `make sync-governance`, `make lint-docs`, `make test-mcp`, `make test-py`, `make test-bats`, `make test-karate`, `make test-meta-qa`, `make diff-cov` (`>= 95%` coverage, `100%` diff coverage, `CC <= 5`, `20/20` canonical tools, `13/13` resources, `15/15` modular skills), Graphify AST refresh (`./scripts/actualizar-grafos-graphify.sh`), synchronized `../qa-11x-lab/harness/verify-cli.mjs` (`14 -> 15` skills) passing `../qa-11x-lab/harness/run-lab.sh all`, and `./.agents/scripts/certify_task_completion.sh` (`10/10`) all exit `0` inside non-root ephemeral Docker (Rule Zero), stopping at certified local `git commit` (`QA-GIT-GATE-01`).
-
-- [ ] (`REQ-001`) Author canonical skill #15 `.agents/skills/qa-11x-curia/SKILL.md` (`<= 20,480` B) and progressive-disclosure references (`panel-seats-and-rubric.md`, `docket-verdict-and-acta.md`) supporting Automatic Loop Mode (only inside `qa-11x-convergence-loop`) and Manual Advisory Mode (explicit user invocation only, awaiting confirmation before any edits).
-- [ ] (`REQ-002`) Enforce real isolated read-only subagent compatibility verification (`0` writes, `0` Docker per advisor, `QA_MAX_CONCURRENT_CONTAINERS=1`), strictly forbidding single-context multi-persona simulation and returning `FALLBACK_ASK_USER` (or `DEFERRED_HUMAN` in unattended loops) when isolated subagents are unavailable or quorum `< 3`.
-- [ ] (`REQ-003`) Define blind neutral batch docket framing (`D-01..D-k`, anonymous `OPT-A/B/...`, objective evidence) and odd-sized parallel panels (`3` seats default: `spec-guardian`, `security-skeptic`, `pragmatic-maintainer`; `5` seats high-impact adding `real-world-qa` and bounded-catalog `domain-specialist`) with strict JSON ballots (`rank_order`, `confidence`, `evidence_refs`, `strongest_counterargument`, optional `blocking_objection`).
-- [ ] (`REQ-004`) Implement pure Python 3.15 stdlib executable `.agents/scripts/curia_tally.py` (`100755`, `+x`) and `.agents/schemas/curia-verdict.v1.schema.json` (`0600` `.agents/.cache/curia/<session-id>/`, `.agents/artifacts/curia/<session-id>/acta.md`, `SEC-06` redacted) supporting `prepare-docket`, `tally` (deterministic IRV), `record-arbiter` (single anonymized `curia-arbiter` on `rc=10` `TIE_BREAKER_REQUIRED`, capped at `<= 1`), `render-acta`, and `export-ledger`.
-- [ ] (`REQ-005`) Enforce fail-closed `ESCALATE_TO_HUMAN` on evidence-backed security/data-loss vetoes, `>= 2` escalation votes, mean winning confidence `< 0.60`, non-delegable human boundaries (`QA-GIT-GATE-01`, breaking public contracts, dependencies/licenses), and the Spec `DRAFT`-Only invariant (keeping new specs, `BACKFILL_AS_BUILT`, `PHASE0_RATIFICATION`, and `DELTA_SPEC` strictly `Status: DRAFT` / `DEFERRED_HUMAN`, harmonizing `qa-11x-convergence-loop/references/01-phase0-triad-and-curia-contract.md`).
-- [ ] (`REQ-006`) Wire 1:1 `.agents/schemas/curia-decision.v1.schema.json` (`"1.0"`) `DecisionRequest` intake and `DecisionVerdict` export (`resolver: "curia" | "deferred_human"`, `status: "LOCKED" | "DEFERRED_HUMAN" | "OVERRIDDEN_WITH_POC"`) directly into `convergence_loop_ctl.py record-decision --decision-file`, blocking `LOCKED` topic reopen without `override_poc` (`rc=42`).
-- [ ] (`REQ-007`) Register `qa-11x-curia` as skill #15 (`14 -> 15`) across `_docs_invariants_config.py`, `agents-connector.ts`, `agentCard.ts`, `scripts/install-skill.sh`, `qa-11x-architect/SKILL.md`, `AGENTS.md`, `manifest.json` (`make sync-governance`), `../qa-11x-lab/harness/verify-cli.mjs` (`14 -> 15`), and all bilingual EN/ES docs and catalogs (`20` tools / `13` resources preserved).
-- [ ] (`REQ-008`) Add and co-evolve offline trimodal unit, skill-adherence, BATS, and Karate BDD suites (`test_curia_tally.unit.py`, `test_skill_adherence.py`, `promptfoo_skills_matrix.yaml`, `test_verify_docs_invariants.unit.py`, `test_install_skill.bats`, `mcp-server/tests/**`, `mcp_cli_test.feature`), refresh Graphify AST, pass `../qa-11x-lab/harness/run-lab.sh all` and `10/10` `certify_task_completion.sh`, and clean L1 caches.
 
 ---
 
@@ -49,7 +32,7 @@
 
 ## 🔗 Integration Contracts & Non-Regression
 
-- **Canonical Surface Invariants (Non-Negotiable):** Preserve exactly `20` canonical MCP tools (`CANONICAL_MCP_TOOLS`, `tools-catalog.json`, `manifest.json#mcp_tools_catalog_sha256`), `13` resources, `14` modular skills, and all `_budgets.py` cognitive caps (`SKILL_MAX_BYTES < 20480`, `ARCHITECT <= 12288`, `TACTICAL <= 2560`, `REPO_AGENTS_MD <= 8192`, `CONNECTOR <= 1536`, `RULES_TOTAL <= 36864`, `ACTIVE_TASK <= 40L`).
+- **Canonical Surface Invariants (Non-Negotiable):** Preserve exactly `20` canonical MCP tools (`CANONICAL_MCP_TOOLS`, `tools-catalog.json`, `manifest.json#mcp_tools_catalog_sha256`), `13` resources, `15` modular skills, and all `_budgets.py` cognitive caps (`SKILL_MAX_BYTES < 20480`, `ARCHITECT <= 12288`, `TACTICAL <= 2560`, `REPO_AGENTS_MD <= 8192`, `CONNECTOR <= 1536`, `RULES_TOTAL <= 36864`, `ACTIVE_TASK <= 40L`).
 - **Core-Owned Contracts Frozen for Satellites:**
   - `.qa-11x.json` (`schemaVersion: 3`, additive; `governanceDocs` enum `enabled|declined|legacy_preserved`) → all `9` sibling repositories.
   - `manifest.json` (`schema_version: "1.0.0"`, SHA-256 + `mcp_tools_catalog_sha256`, auto-tracking `.agents/schemas/*.schema.json`) → `qa-11x-website`, `qa-11x-lab`, `qa-11x-fleet-sync`, `qa-11x-ci-adapters`.
@@ -68,3 +51,5 @@
 - **No New Dedicated Docker Image for CI Adapters:** All CI adapter flows reuse existing pinned `sinfallas/*` images (`base-bash-qa`, `base-python-uv:3.15`, `base-node-ionic:26`, `remote-graphify`).
 - **No Automated Publish/Deploy CI (`QA-GIT-GATE-01`):** GitHub Actions runs verification-only gates; npm publishing, Git tagging, and `git push` stay 100% manual and local.
 - **No Runtime External Dependencies in Core Python Governance Scripts:** `.agents/scripts/` remains pure Python 3.15 stdlib for deterministic offline container execution.
+
+> ✅ *No active or planned milestones right now. For delivered history, see [`CHANGELOG.md`](CHANGELOG.md).*

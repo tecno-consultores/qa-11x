@@ -149,8 +149,8 @@
       "name": "qa-11x-architect",
       "path": ".agents/skills/qa-11x-architect/SKILL.md",
       "upstream_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/.agents/skills/qa-11x-architect/SKILL.md",
-      "size_bytes": 12238,
-      "sha256": "dfb10a767e9df52c8815a379b30dc94cc68966ef7de7e6e674c8bce63e92b7be",
+      "size_bytes": 12241,
+      "sha256": "4ced06a54f698b3e623fb44727e680ee32cd96caa81438a1f1baf4f0cc046369",
       "description": "Master QA 11X & DevSecOps orchestrator (@sinfallas/mcp-qa-11x). Use whenever initializing or auditing QA in a repository, merging .example blueprints, writing or updating unit/BDD/mutation/E2E tests, enforcing STIG/OWASP controls, running ephemeral Docker QA, or certifying tasks before local commit."
     },
     {
@@ -269,6 +269,15 @@
       "size_bytes": 11242,
       "sha256": "b519101026410531837bb619a5ae29783c14036f75e2b983e76daed996d63068",
       "description": "Sequential full-repository convergence audit, remediation, documentation, and local-commit loop (@sinfallas/mcp-qa-11x). Use whenever running iterative 8-axis forensic audits with real-world behavioral test proof, Phase 0 CHANGELOG/Specs/ROADMAP alignment, 4-layer anti-ping-pong cycle detection, and decoupled curia decision ledgers until the repository reaches a stable state."
+    },
+    {
+      "id": "qa-11x-curia",
+      "name": "qa-11x-curia",
+      "path": ".agents/skills/qa-11x-curia/SKILL.md",
+      "upstream_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/.agents/skills/qa-11x-curia/SKILL.md",
+      "size_bytes": 7567,
+      "sha256": "e02e4301b1631e9c5409b0b290bf8b745ce303dfd0ca92d8d579f05f2150a897",
+      "description": "Multi-perspective advisory panel and deterministic IRV + single tie-breaker (curia-arbiter) decision skill (@sinfallas/mcp-qa-11x). Use whenever resolving unresolved ambiguities inside qa-11x-convergence-loop (Automatic Mode) or when explicitly requested by the user in Manual Advisory Mode."
     }
   ]
 }

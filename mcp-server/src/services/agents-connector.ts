@@ -32,6 +32,7 @@ export const CANONICAL_GLOBAL_SKILL_DIRS: ReadonlySet<string> = new Set([
   'qa-11x-reverse-specs',
   'qa-11x-spec-driven',
   'qa-11x-convergence-loop',
+  'qa-11x-curia',
 ]);
 
 export interface GlobalConnectorTargetSpec {

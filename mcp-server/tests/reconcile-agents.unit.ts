@@ -255,6 +255,7 @@ describe('reconcile-agents (Hito 13: Governance Reconciliation & Deduplication)'
         'qa-11x-reverse-specs',
         'qa-11x-spec-driven',
         'qa-11x-convergence-loop',
+        'qa-11x-curia',
       ]) {
         expect(CANONICAL_GLOBAL_SKILL_DIRS.has(expectedSkill)).toBe(true);
       }

@@ -221,6 +221,21 @@
         "real-world-proof"
       ],
       "description": "Sequential full-repository convergence audit, remediation, documentation, and local-commit loop (@sinfallas/mcp-qa-11x). Use whenever running iterative 8-axis forensic audits with real-world behavioral test proof, Phase 0 CHANGELOG/Specs/ROADMAP alignment, 4-layer anti-ping-pong cycle detection, and decoupled curia decision ledgers until the repository reaches a stable state."
+    },
+    {
+      "id": "qa-11x-curia",
+      "name": "qa-11x-curia",
+      "path": ".agents/skills/qa-11x-curia/SKILL.md",
+      "max_size_kb": 20,
+      "tags": [
+        "governance",
+        "architecture",
+        "curia",
+        "advisory-panel",
+        "irv",
+        "tie-breaker"
+      ],
+      "description": "Multi-perspective advisory panel and deterministic IRV + single tie-breaker (curia-arbiter) decision skill (@sinfallas/mcp-qa-11x). Use whenever resolving unresolved ambiguities inside qa-11x-convergence-loop (Automatic Mode) or when explicitly requested by the user in Manual Advisory Mode."
     }
   ]
 }

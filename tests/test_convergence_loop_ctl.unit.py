@@ -27,9 +27,7 @@ SCRIPT_PATH = REPO_ROOT / ".agents" / "scripts" / "convergence_loop_ctl.py"
 STATE_SCHEMA_PATH = (
     REPO_ROOT / ".agents" / "schemas" / "convergence-state.v1.schema.json"
 )
-CURIA_SCHEMA_PATH = (
-    REPO_ROOT / ".agents" / "schemas" / "curia-decision.v1.schema.json"
-)
+CURIA_SCHEMA_PATH = REPO_ROOT / ".agents" / "schemas" / "curia-decision.v1.schema.json"
 
 
 def _load_ctl() -> Any:
@@ -57,10 +55,13 @@ def _init_git_repo(root: Path) -> None:
     _git(root, "config", "user.name", "QA 11X")
     (root / "src").mkdir(parents=True, exist_ok=True)
     (root / "src" / "crypto.py").write_text(
-        '# cipher module\nALGO = "AES-256-GCM"\ndef encrypt(data: bytes) -> bytes:\n    return data\n',
+        '# cipher module\nALGO = "AES-256-GCM"\n'
+        "def encrypt(data: bytes) -> bytes:\n    return data\n",
         encoding="utf-8",
     )
-    (root / "CHANGELOG.md").write_text("# Changelog\n\n## [Unreleased]\n", encoding="utf-8")
+    (root / "CHANGELOG.md").write_text(
+        "# Changelog\n\n## [Unreleased]\n", encoding="utf-8"
+    )
     (root / "manifest.json").write_text('{"version": "1.0.0"}\n', encoding="utf-8")
     _git(root, "add", "-A")
     _git(root, "commit", "-q", "-m", "chore: initial baseline")
@@ -84,7 +85,9 @@ def _run_cli(ctl: Any, argv: list[str]) -> tuple[int, str, str]:
 
 
 class TestConvergenceLoopCtl(unittest.TestCase):
-    """Suite determinista trimodal para convergence_loop_ctl.py (REQ-004, REQ-005, REQ-007)."""
+    """Suite trimodal para convergence_loop_ctl.py (REQ-004, REQ-005, REQ-007)."""
+
+    ctl: Any
 
     @classmethod
     def setUpClass(cls) -> None:
@@ -100,7 +103,9 @@ class TestConvergenceLoopCtl(unittest.TestCase):
         self.assertIn("DecisionVerdict", curia_schema["$defs"])
         self.assertTrue(os.access(SCRIPT_PATH, os.X_OK))
 
-    def test_virgin_dirty_tree_rejected_unless_audit_only(self) -> None:  # REQ-001 REQ-004 REQ-007
+    def test_virgin_dirty_tree_rejected_unless_audit_only(
+        self,
+    ) -> None:  # REQ-001 REQ-004 REQ-007
         with tempfile.TemporaryDirectory() as tmp:
             repo = Path(tmp)
             _init_git_repo(repo)
@@ -115,7 +120,15 @@ class TestConvergenceLoopCtl(unittest.TestCase):
 
             rc_ro, out_ro, _ = _run_cli(
                 self.ctl,
-                ["init", "--workspace", str(repo), "--run-id", "run-ro", "--audit-only", "--json"],
+                [
+                    "init",
+                    "--workspace",
+                    str(repo),
+                    "--run-id",
+                    "run-ro",
+                    "--audit-only",
+                    "--json",
+                ],
             )
             self.assertEqual(rc_ro, 0)
             self.assertTrue(json.loads(out_ro)["state"]["audit_only"])
@@ -141,11 +154,20 @@ class TestConvergenceLoopCtl(unittest.TestCase):
             )
             rc_r, out_r, _ = _run_cli(
                 self.ctl,
-                ["record-round", "--workspace", str(repo), "--findings-file", str(list_f), "--json"],
+                [
+                    "record-round",
+                    "--workspace",
+                    str(repo),
+                    "--findings-file",
+                    str(list_f),
+                    "--json",
+                ],
             )
             self.assertEqual(rc_r, 0)
             self.assertEqual(json.loads(out_r)["status"], "AUDIT_ONLY")
-            rc_d, out_d, _ = _run_cli(self.ctl, ["decide", "--workspace", str(repo), "--json"])
+            rc_d, out_d, _ = _run_cli(
+                self.ctl, ["decide", "--workspace", str(repo), "--json"]
+            )
             self.assertEqual(rc_d, 0)
             self.assertEqual(json.loads(out_d)["decision"], "AUDIT_ONLY_COMPLETE")
 
@@ -155,25 +177,41 @@ class TestConvergenceLoopCtl(unittest.TestCase):
             repo = base / "repo"
             repo.mkdir()
             self.assertEqual(
-                _run_cli(self.ctl, ["init", "--workspace", str(repo), "--max-rounds", "99"])[0], 2
+                _run_cli(
+                    self.ctl, ["init", "--workspace", str(repo), "--max-rounds", "99"]
+                )[0],
+                2,
             )
             self.assertEqual(
-                _run_cli(self.ctl, ["init", "--workspace", str(repo), "--run-id", "../bad"])[0], 2
+                _run_cli(
+                    self.ctl, ["init", "--workspace", str(repo), "--run-id", "../bad"]
+                )[0],
+                2,
             )
             self.assertEqual(
                 _run_cli(self.ctl, ["init", "--workspace", str(base / "missing")])[0], 2
             )
             sym_ws = base / "sym_ws"
             os.symlink(repo, sym_ws)
-            self.assertEqual(_run_cli(self.ctl, ["init", "--workspace", str(sym_ws)])[0], 2)
+            self.assertEqual(
+                _run_cli(self.ctl, ["init", "--workspace", str(sym_ws)])[0], 2
+            )
             self.assertEqual(
                 _run_cli(
                     self.ctl,
-                    ["init", "--workspace", str(repo), "--state-path", str(base / "outside.json")],
+                    [
+                        "init",
+                        "--workspace",
+                        str(repo),
+                        "--state-path",
+                        str(base / "outside.json"),
+                    ],
                 )[0],
                 2,
             )
-            self.assertEqual(_run_cli(self.ctl, ["status", "--workspace", str(repo)])[0], 2)
+            self.assertEqual(
+                _run_cli(self.ctl, ["status", "--workspace", str(repo)])[0], 2
+            )
 
             rc_ok, out_ok, _ = _run_cli(
                 self.ctl,
@@ -185,23 +223,37 @@ class TestConvergenceLoopCtl(unittest.TestCase):
             self.assertEqual(data["state"]["work_branch"], "qa-11x/converge-nogit-1")
 
             # decide before any rounds returns CONTINUE / CRITICAL_HIGH
-            rc_d, out_d, _ = _run_cli(self.ctl, ["decide", "--workspace", str(repo), "--json"])
+            rc_d, out_d, _ = _run_cli(
+                self.ctl, ["decide", "--workspace", str(repo), "--json"]
+            )
             self.assertEqual(rc_d, 0)
             self.assertEqual(json.loads(out_d)["next_wave"], "CRITICAL_HIGH")
 
             # status nominal
-            rc_st, out_st, _ = _run_cli(self.ctl, ["status", "--workspace", str(repo), "--json"])
+            rc_st, out_st, _ = _run_cli(
+                self.ctl, ["status", "--workspace", str(repo), "--json"]
+            )
             self.assertEqual(rc_st, 0)
             self.assertEqual(json.loads(out_st)["run_id"], "nogit-1")
 
-    def test_baseline_and_severity_wave_convergence_to_converged(self) -> None:  # REQ-002 REQ-004 REQ-007
+    def test_baseline_and_severity_wave_convergence_to_converged(
+        self,
+    ) -> None:  # REQ-002 REQ-004 REQ-007
         with tempfile.TemporaryDirectory() as tmp:
             repo = Path(tmp)
             _init_git_repo(repo)
             self.assertEqual(
                 _run_cli(
                     self.ctl,
-                    ["init", "--workspace", str(repo), "--run-id", "wave-run", "--max-rounds", "5"],
+                    [
+                        "init",
+                        "--workspace",
+                        str(repo),
+                        "--run-id",
+                        "wave-run",
+                        "--max-rounds",
+                        "5",
+                    ],
                 )[0],
                 0,
             )
@@ -249,7 +301,13 @@ class TestConvergenceLoopCtl(unittest.TestCase):
             self.assertEqual(
                 _run_cli(
                     self.ctl,
-                    ["record-baseline", "--workspace", str(repo), "--input", "baseline.json"],
+                    [
+                        "record-baseline",
+                        "--workspace",
+                        str(repo),
+                        "--input",
+                        "baseline.json",
+                    ],
                 )[0],
                 0,
             )
@@ -258,14 +316,26 @@ class TestConvergenceLoopCtl(unittest.TestCase):
             self.assertEqual(
                 _run_cli(
                     self.ctl,
-                    ["record-baseline", "--workspace", str(repo), "--input", str(bad_b)],
+                    [
+                        "record-baseline",
+                        "--workspace",
+                        str(repo),
+                        "--input",
+                        str(bad_b),
+                    ],
                 )[0],
                 2,
             )
             self.assertEqual(
                 _run_cli(
                     self.ctl,
-                    ["record-baseline", "--workspace", str(repo), "--roadmap-status", "INVALID"],
+                    [
+                        "record-baseline",
+                        "--workspace",
+                        str(repo),
+                        "--roadmap-status",
+                        "INVALID",
+                    ],
                 )[0],
                 2,
             )
@@ -274,7 +344,8 @@ class TestConvergenceLoopCtl(unittest.TestCase):
             c1 = _commit_file(
                 repo,
                 "src/crypto.py",
-                '# updated\nALGO = "AES-256-GCM"\ndef encrypt(data: bytes) -> bytes:\n    return data + b"!"\n',
+                '# updated\nALGO = "AES-256-GCM"\n'
+                'def encrypt(data: bytes) -> bytes:\n    return data + b"!"\n',
                 "fix: wave 1 critical",
             )
             f1 = repo / "r1.json"
@@ -314,16 +385,29 @@ class TestConvergenceLoopCtl(unittest.TestCase):
                 encoding="utf-8",
             )
             self.assertEqual(
-                _run_cli(self.ctl, ["record-round", "--workspace", str(repo), "--findings-file", str(f1)])[0],
+                _run_cli(
+                    self.ctl,
+                    [
+                        "record-round",
+                        "--workspace",
+                        str(repo),
+                        "--findings-file",
+                        str(f1),
+                    ],
+                )[0],
                 0,
             )
             self.assertEqual(
-                json.loads(_run_cli(self.ctl, ["decide", "--workspace", str(repo)])[1])["next_wave"],
+                json.loads(_run_cli(self.ctl, ["decide", "--workspace", str(repo)])[1])[
+                    "next_wave"
+                ],
                 "MEDIUM",
             )
 
             # Wave 2: MEDIUM fixed, LOW remains OPEN -> next_wave LOW
-            c2 = _commit_file(repo, "src/helper.py", "TIMEOUT = 180\n", "fix: wave 2 medium")
+            c2 = _commit_file(
+                repo, "src/helper.py", "TIMEOUT = 180\n", "fix: wave 2 medium"
+            )
             f2 = repo / "r2.json"
             f2.write_text(
                 json.dumps(
@@ -353,16 +437,29 @@ class TestConvergenceLoopCtl(unittest.TestCase):
                 encoding="utf-8",
             )
             self.assertEqual(
-                _run_cli(self.ctl, ["record-round", "--workspace", str(repo), "--findings-file", str(f2)])[0],
+                _run_cli(
+                    self.ctl,
+                    [
+                        "record-round",
+                        "--workspace",
+                        str(repo),
+                        "--findings-file",
+                        str(f2),
+                    ],
+                )[0],
                 0,
             )
             self.assertEqual(
-                json.loads(_run_cli(self.ctl, ["decide", "--workspace", str(repo)])[1])["next_wave"],
+                json.loads(_run_cli(self.ctl, ["decide", "--workspace", str(repo)])[1])[
+                    "next_wave"
+                ],
                 "LOW",
             )
 
             # Wave 3: LOW fixed -> CONVERGED
-            c3 = _commit_file(repo, "src/style.py", 'MSG = "clear"\n', "chore: wave 3 low")
+            c3 = _commit_file(
+                repo, "src/style.py", 'MSG = "clear"\n', "chore: wave 3 low"
+            )
             f3 = repo / "r3.json"
             f3.write_text(
                 json.dumps(
@@ -384,7 +481,16 @@ class TestConvergenceLoopCtl(unittest.TestCase):
                 encoding="utf-8",
             )
             self.assertEqual(
-                _run_cli(self.ctl, ["record-round", "--workspace", str(repo), "--findings-file", str(f3)])[0],
+                _run_cli(
+                    self.ctl,
+                    [
+                        "record-round",
+                        "--workspace",
+                        str(repo),
+                        "--findings-file",
+                        str(f3),
+                    ],
+                )[0],
                 0,
             )
             rc_d3, out_d3, _ = _run_cli(self.ctl, ["decide", "--workspace", str(repo)])
@@ -396,26 +502,48 @@ class TestConvergenceLoopCtl(unittest.TestCase):
                 self.ctl, ["render-report", "--workspace", str(repo), "--round", "1"]
             )
             self.assertEqual(rc_rr, 0)
-            self.assertIn("Round 1", Path(json.loads(out_rr)["report_path"]).read_text(encoding="utf-8"))
+            self.assertIn(
+                "Round 1",
+                Path(json.loads(out_rr)["report_path"]).read_text(encoding="utf-8"),
+            )
 
             rc_rf, out_rf, _ = _run_cli(
                 self.ctl, ["render-report", "--workspace", str(repo), "--final"]
             )
             self.assertEqual(rc_rf, 0)
-            final_text = Path(json.loads(out_rf)["report_path"]).read_text(encoding="utf-8")
+            final_text = Path(json.loads(out_rf)["report_path"]).read_text(
+                encoding="utf-8"
+            )
             self.assertIn("CONVERGED", final_text)
             self.assertIn("No ledger decisions recorded", final_text)
 
-            self.assertEqual(_run_cli(self.ctl, ["render-report", "--workspace", str(repo)])[0], 2)
             self.assertEqual(
-                _run_cli(self.ctl, ["render-report", "--workspace", str(repo), "--round", "99"])[0], 2
+                _run_cli(self.ctl, ["render-report", "--workspace", str(repo)])[0], 2
+            )
+            self.assertEqual(
+                _run_cli(
+                    self.ctl,
+                    ["render-report", "--workspace", str(repo), "--round", "99"],
+                )[0],
+                2,
             )
 
     def test_max_rounds_and_low_pass_cap(self) -> None:  # REQ-001 REQ-004 REQ-007
         with tempfile.TemporaryDirectory() as tmp:
             repo = Path(tmp)
             _init_git_repo(repo)
-            _run_cli(self.ctl, ["init", "--workspace", str(repo), "--run-id", "max-1", "--max-rounds", "1"])
+            _run_cli(
+                self.ctl,
+                [
+                    "init",
+                    "--workspace",
+                    str(repo),
+                    "--run-id",
+                    "max-1",
+                    "--max-rounds",
+                    "1",
+                ],
+            )
             c1 = _commit_file(repo, "src/a.py", "A = 1\n", "fix: partial")
             f1 = repo / "r1.json"
             f1.write_text(
@@ -438,7 +566,16 @@ class TestConvergenceLoopCtl(unittest.TestCase):
                 encoding="utf-8",
             )
             self.assertEqual(
-                _run_cli(self.ctl, ["record-round", "--workspace", str(repo), "--findings-file", str(f1)])[0],
+                _run_cli(
+                    self.ctl,
+                    [
+                        "record-round",
+                        "--workspace",
+                        str(repo),
+                        "--findings-file",
+                        str(f1),
+                    ],
+                )[0],
                 0,
             )
             rc_d, out_d, _ = _run_cli(self.ctl, ["decide", "--workspace", str(repo)])
@@ -448,7 +585,9 @@ class TestConvergenceLoopCtl(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp2:
             repo2 = Path(tmp2)
             _init_git_repo(repo2)
-            _run_cli(self.ctl, ["init", "--workspace", str(repo2), "--run-id", "low-cap"])
+            _run_cli(
+                self.ctl, ["init", "--workspace", str(repo2), "--run-id", "low-cap"]
+            )
             c2 = _commit_file(repo2, "src/style.py", 'X = "ok"\n', "chore: low pass")
             f2 = repo2 / "r1.json"
             f2.write_text(
@@ -471,42 +610,83 @@ class TestConvergenceLoopCtl(unittest.TestCase):
                 encoding="utf-8",
             )
             self.assertEqual(
-                _run_cli(self.ctl, ["record-round", "--workspace", str(repo2), "--findings-file", str(f2)])[0],
+                _run_cli(
+                    self.ctl,
+                    [
+                        "record-round",
+                        "--workspace",
+                        str(repo2),
+                        "--findings-file",
+                        str(f2),
+                    ],
+                )[0],
                 0,
             )
             rc_d2, out_d2, _ = _run_cli(self.ctl, ["decide", "--workspace", str(repo2)])
             self.assertEqual(rc_d2, 0)
             self.assertEqual(json.loads(out_d2)["decision"], "STABLE_RESIDUAL")
 
-    def test_degraded_cycles_tree_blob_hunk_and_override_poc(self) -> None:  # REQ-004 REQ-007
+    def test_degraded_cycles_tree_blob_hunk_and_override_poc(
+        self,
+    ) -> None:  # REQ-004 REQ-007
         # 1) Tree SHA cycle (exact revert to initial tree)
         with tempfile.TemporaryDirectory() as tmp:
             repo = Path(tmp)
             _init_git_repo(repo)
-            _run_cli(self.ctl, ["init", "--workspace", str(repo), "--run-id", "tree-cycle"])
+            _run_cli(
+                self.ctl, ["init", "--workspace", str(repo), "--run-id", "tree-cycle"]
+            )
             orig = (repo / "src" / "crypto.py").read_text(encoding="utf-8")
             c1 = _commit_file(
                 repo,
                 "src/crypto.py",
-                'ALGO = "CHACHA20"\ndef encrypt(data: bytes) -> bytes:\n    return data\n',
+                'ALGO = "CHACHA20"\n'
+                "def encrypt(data: bytes) -> bytes:\n    return data\n",
                 "refactor: switch to chacha20",
             )
             f1 = repo / "r1.json"
-            f1.write_text(json.dumps({"wave": "MEDIUM", "commit_sha": c1, "findings": []}), encoding="utf-8")
+            f1.write_text(
+                json.dumps({"wave": "MEDIUM", "commit_sha": c1, "findings": []}),
+                encoding="utf-8",
+            )
             self.assertEqual(
-                _run_cli(self.ctl, ["record-round", "--workspace", str(repo), "--findings-file", str(f1)])[0],
+                _run_cli(
+                    self.ctl,
+                    [
+                        "record-round",
+                        "--workspace",
+                        str(repo),
+                        "--findings-file",
+                        str(f1),
+                    ],
+                )[0],
                 0,
             )
             # Same commit recorded again (no new commit) does not false-positive
             self.assertEqual(
-                _run_cli(self.ctl, ["record-round", "--workspace", str(repo), "--findings-file", str(f1)])[0],
+                _run_cli(
+                    self.ctl,
+                    [
+                        "record-round",
+                        "--workspace",
+                        str(repo),
+                        "--findings-file",
+                        str(f1),
+                    ],
+                )[0],
                 0,
             )
-            c2 = _commit_file(repo, "src/crypto.py", orig, "refactor: revert to AES-256-GCM")
+            c2 = _commit_file(
+                repo, "src/crypto.py", orig, "refactor: revert to AES-256-GCM"
+            )
             f2 = repo / "r2.json"
-            f2.write_text(json.dumps({"wave": "MEDIUM", "commit_sha": c2, "findings": []}), encoding="utf-8")
+            f2.write_text(
+                json.dumps({"wave": "MEDIUM", "commit_sha": c2, "findings": []}),
+                encoding="utf-8",
+            )
             rc2, out2, _ = _run_cli(
-                self.ctl, ["record-round", "--workspace", str(repo), "--findings-file", str(f2)]
+                self.ctl,
+                ["record-round", "--workspace", str(repo), "--findings-file", str(f2)],
             )
             self.assertEqual(rc2, 42)
             self.assertIn("TREE_SHA_CYCLE", json.loads(out2)["breaker_reason"])
@@ -514,17 +694,31 @@ class TestConvergenceLoopCtl(unittest.TestCase):
                 _run_cli(self.ctl, ["decide", "--workspace", str(repo)])[0], 42
             )
 
-        # 2) Blob SHA cycle (tree differs due to extra file, but crypto.py blob reverts to initial)
+        # 2) Blob SHA cycle (extra file changes tree, crypto.py reverts)
         with tempfile.TemporaryDirectory() as tmp2:
             repo2 = Path(tmp2)
             _init_git_repo(repo2)
-            _run_cli(self.ctl, ["init", "--workspace", str(repo2), "--run-id", "blob-cycle"])
+            _run_cli(
+                self.ctl, ["init", "--workspace", str(repo2), "--run-id", "blob-cycle"]
+            )
             orig = (repo2 / "src" / "crypto.py").read_text(encoding="utf-8")
             c1 = _commit_file(repo2, "src/crypto.py", 'ALGO = "CHACHA20"\n', "r1")
             f1 = repo2 / "r1.json"
-            f1.write_text(json.dumps({"wave": "MEDIUM", "commit_sha": c1, "findings": []}), encoding="utf-8")
+            f1.write_text(
+                json.dumps({"wave": "MEDIUM", "commit_sha": c1, "findings": []}),
+                encoding="utf-8",
+            )
             self.assertEqual(
-                _run_cli(self.ctl, ["record-round", "--workspace", str(repo2), "--findings-file", str(f1)])[0],
+                _run_cli(
+                    self.ctl,
+                    [
+                        "record-round",
+                        "--workspace",
+                        str(repo2),
+                        "--findings-file",
+                        str(f1),
+                    ],
+                )[0],
                 0,
             )
             (repo2 / "src" / "crypto.py").write_text(orig, encoding="utf-8")
@@ -533,9 +727,13 @@ class TestConvergenceLoopCtl(unittest.TestCase):
             _git(repo2, "commit", "-q", "-m", "r2 revert crypto + extra")
             c2 = _git(repo2, "rev-parse", "HEAD")
             f2 = repo2 / "r2.json"
-            f2.write_text(json.dumps({"wave": "MEDIUM", "commit_sha": c2, "findings": []}), encoding="utf-8")
+            f2.write_text(
+                json.dumps({"wave": "MEDIUM", "commit_sha": c2, "findings": []}),
+                encoding="utf-8",
+            )
             rc2, out2, _ = _run_cli(
-                self.ctl, ["record-round", "--workspace", str(repo2), "--findings-file", str(f2)]
+                self.ctl,
+                ["record-round", "--workspace", str(repo2), "--findings-file", str(f2)],
             )
             self.assertEqual(rc2, 42)
             self.assertIn("BLOB_SHA_CYCLE", json.loads(out2)["breaker_reason"])
@@ -544,23 +742,39 @@ class TestConvergenceLoopCtl(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp3:
             repo3 = Path(tmp3)
             _init_git_repo(repo3)
-            _run_cli(self.ctl, ["init", "--workspace", str(repo3), "--run-id", "hunk-cycle"])
+            _run_cli(
+                self.ctl, ["init", "--workspace", str(repo3), "--run-id", "hunk-cycle"]
+            )
             c1 = _commit_file(
                 repo3,
                 "src/crypto.py",
-                'ALGO = "CHACHA20"\nVERSION = 1\ndef encrypt(data: bytes) -> bytes:\n    return data\n',
+                'ALGO = "CHACHA20"\nVERSION = 1\n'
+                "def encrypt(data: bytes) -> bytes:\n    return data\n",
                 "r1 algo+version",
             )
             f1 = repo3 / "r1.json"
-            f1.write_text(json.dumps({"wave": "MEDIUM", "commit_sha": c1, "findings": []}), encoding="utf-8")
+            f1.write_text(
+                json.dumps({"wave": "MEDIUM", "commit_sha": c1, "findings": []}),
+                encoding="utf-8",
+            )
             self.assertEqual(
-                _run_cli(self.ctl, ["record-round", "--workspace", str(repo3), "--findings-file", str(f1)])[0],
+                _run_cli(
+                    self.ctl,
+                    [
+                        "record-round",
+                        "--workspace",
+                        str(repo3),
+                        "--findings-file",
+                        str(f1),
+                    ],
+                )[0],
                 0,
             )
             c2 = _commit_file(
                 repo3,
                 "src/crypto.py",
-                'ALGO = "AES-256-GCM"\nVERSION = 2\ndef encrypt(data: bytes) -> bytes:\n    return data\n',
+                'ALGO = "AES-256-GCM"\nVERSION = 2\n'
+                "def encrypt(data: bytes) -> bytes:\n    return data\n",
                 "r2 partial flip",
             )
             f2_ovr = repo3 / "r2_ovr.json"
@@ -578,7 +792,14 @@ class TestConvergenceLoopCtl(unittest.TestCase):
             # With override_poc it succeeds
             self.assertEqual(
                 _run_cli(
-                    self.ctl, ["record-round", "--workspace", str(repo3), "--findings-file", str(f2_ovr)]
+                    self.ctl,
+                    [
+                        "record-round",
+                        "--workspace",
+                        str(repo3),
+                        "--findings-file",
+                        str(f2_ovr),
+                    ],
                 )[0],
                 0,
             )
@@ -586,24 +807,36 @@ class TestConvergenceLoopCtl(unittest.TestCase):
             c3 = _commit_file(
                 repo3,
                 "src/crypto.py",
-                'ALGO = "CHACHA20"\nVERSION = 3\ndef encrypt(data: bytes) -> bytes:\n    return data\n',
+                'ALGO = "CHACHA20"\nVERSION = 3\n'
+                "def encrypt(data: bytes) -> bytes:\n    return data\n",
                 "r3 flip again",
             )
             f3 = repo3 / "r3.json"
-            f3.write_text(json.dumps({"wave": "MEDIUM", "commit_sha": c3, "findings": []}), encoding="utf-8")
+            f3.write_text(
+                json.dumps({"wave": "MEDIUM", "commit_sha": c3, "findings": []}),
+                encoding="utf-8",
+            )
             rc3, out3, _ = _run_cli(
-                self.ctl, ["record-round", "--workspace", str(repo3), "--findings-file", str(f3)]
+                self.ctl,
+                ["record-round", "--workspace", str(repo3), "--findings-file", str(f3)],
             )
             self.assertEqual(rc3, 42)
             self.assertIn("HUNK_REVERSAL", json.loads(out3)["breaker_reason"])
 
-    def test_zero_false_positives_on_docs_and_finding_oscillation(self) -> None:  # REQ-004 REQ-007
+    def test_zero_false_positives_on_docs_and_finding_oscillation(
+        self,
+    ) -> None:  # REQ-004 REQ-007
         with tempfile.TemporaryDirectory() as tmp:
             repo = Path(tmp)
             _init_git_repo(repo)
             _run_cli(self.ctl, ["init", "--workspace", str(repo), "--run-id", "osc"])
 
-            c1 = _commit_file(repo, "CHANGELOG.md", "# Changelog\n\n## [Unreleased]\n- A\n", "docs: r1")
+            c1 = _commit_file(
+                repo,
+                "CHANGELOG.md",
+                "# Changelog\n\n## [Unreleased]\n- A\n",
+                "docs: r1",
+            )
             finding = {
                 "axis": "error",
                 "severity": "HIGH",
@@ -613,23 +846,47 @@ class TestConvergenceLoopCtl(unittest.TestCase):
             }
             f1 = repo / "r1.json"
             f1.write_text(
-                json.dumps({"wave": "CRITICAL_HIGH", "commit_sha": c1, "findings": [{**finding, "status": "OPEN"}]}),
+                json.dumps(
+                    {
+                        "wave": "CRITICAL_HIGH",
+                        "commit_sha": c1,
+                        "findings": [{**finding, "status": "OPEN"}],
+                    }
+                ),
                 encoding="utf-8",
             )
             self.assertEqual(
-                _run_cli(self.ctl, ["record-round", "--workspace", str(repo), "--findings-file", str(f1)])[0],
+                _run_cli(
+                    self.ctl,
+                    [
+                        "record-round",
+                        "--workspace",
+                        str(repo),
+                        "--findings-file",
+                        str(f1),
+                    ],
+                )[0],
                 0,
             )
             # Record a failed round in between (ignored by oscillation tracker)
             self.assertEqual(
                 _run_cli(
-                    self.ctl, ["record-failed-round", "--workspace", str(repo), "--reason", "flake"]
+                    self.ctl,
+                    [
+                        "record-failed-round",
+                        "--workspace",
+                        str(repo),
+                        "--reason",
+                        "flake",
+                    ],
                 )[0],
                 0,
             )
 
             # Round 2: doc churn + FIXED finding
-            (repo / "CHANGELOG.md").write_text("# Changelog\n\n## [Unreleased]\n", encoding="utf-8")
+            (repo / "CHANGELOG.md").write_text(
+                "# Changelog\n\n## [Unreleased]\n", encoding="utf-8"
+            )
             (repo / "docs").mkdir(exist_ok=True)
             (repo / "docs" / "note.md").write_text("note\n", encoding="utf-8")
             (repo / "NOTES.md").write_text("root md\n", encoding="utf-8")
@@ -639,11 +896,26 @@ class TestConvergenceLoopCtl(unittest.TestCase):
             c2 = _git(repo, "rev-parse", "HEAD")
             f2 = repo / "r2.json"
             f2.write_text(
-                json.dumps({"wave": "CRITICAL_HIGH", "commit_sha": c2, "findings": [{**finding, "status": "FIXED"}]}),
+                json.dumps(
+                    {
+                        "wave": "CRITICAL_HIGH",
+                        "commit_sha": c2,
+                        "findings": [{**finding, "status": "FIXED"}],
+                    }
+                ),
                 encoding="utf-8",
             )
             self.assertEqual(
-                _run_cli(self.ctl, ["record-round", "--workspace", str(repo), "--findings-file", str(f2)])[0],
+                _run_cli(
+                    self.ctl,
+                    [
+                        "record-round",
+                        "--workspace",
+                        str(repo),
+                        "--findings-file",
+                        str(f2),
+                    ],
+                )[0],
                 0,
             )
 
@@ -651,22 +923,31 @@ class TestConvergenceLoopCtl(unittest.TestCase):
             c3 = _commit_file(repo, "src/new_mod.py", "VALUE = 2\n", "chore: r3")
             f3 = repo / "r3.json"
             f3.write_text(
-                json.dumps({"wave": "CRITICAL_HIGH", "commit_sha": c3, "findings": [{**finding, "status": "OPEN"}]}),
+                json.dumps(
+                    {
+                        "wave": "CRITICAL_HIGH",
+                        "commit_sha": c3,
+                        "findings": [{**finding, "status": "OPEN"}],
+                    }
+                ),
                 encoding="utf-8",
             )
             rc3, out3, _ = _run_cli(
-                self.ctl, ["record-round", "--workspace", str(repo), "--findings-file", str(f3)]
+                self.ctl,
+                ["record-round", "--workspace", str(repo), "--findings-file", str(f3)],
             )
             self.assertEqual(rc3, 42)
             self.assertIn("FINDING_OSCILLATION", json.loads(out3)["breaker_reason"])
 
-    def test_curia_decision_ledger_authority_json_input_and_waivers(self) -> None:  # REQ-005 REQ-007
+    def test_curia_decision_ledger_authority_json_input_and_waivers(
+        self,
+    ) -> None:  # REQ-005 REQ-007
         with tempfile.TemporaryDirectory() as tmp:
             repo = Path(tmp)
             _init_git_repo(repo)
             _run_cli(self.ctl, ["init", "--workspace", str(repo), "--run-id", "ledger"])
 
-            # Wrapped curia-decision.v1.schema.json verdict for SECURITY_CRITICAL_WAIVER -> forced DEFERRED_HUMAN
+            # Wrapped curia-decision.v1 verdict -> forced DEFERRED_HUMAN
             verdict_file = repo / "verdict.json"
             verdict_file.write_text(
                 json.dumps(
@@ -691,7 +972,13 @@ class TestConvergenceLoopCtl(unittest.TestCase):
             )
             rc_sec, out_sec, _ = _run_cli(
                 self.ctl,
-                ["record-decision", "--workspace", str(repo), "--input", str(verdict_file)],
+                [
+                    "record-decision",
+                    "--workspace",
+                    str(repo),
+                    "--input",
+                    str(verdict_file),
+                ],
             )
             self.assertEqual(rc_sec, 0)
             sec_entry = json.loads(out_sec)["decision"]
@@ -718,9 +1005,11 @@ class TestConvergenceLoopCtl(unittest.TestCase):
                 ],
             )
             self.assertEqual(rc_def, 0)
-            self.assertEqual(json.loads(out_def)["decision"]["status"], "DEFERRED_HUMAN")
+            self.assertEqual(
+                json.loads(out_def)["decision"]["status"], "DEFERRED_HUMAN"
+            )
 
-            # Lock DESIGN_TRADEOFF via curia + idempotent repeat + conflict rc=42 + override_poc ok
+            # Lock DESIGN_TRADEOFF via curia, repeat, conflict rc=42, PoC ok
             dec_args = [
                 "record-decision",
                 "--workspace",
@@ -739,7 +1028,9 @@ class TestConvergenceLoopCtl(unittest.TestCase):
                 "src/crypto.py",
             ]
             self.assertEqual(_run_cli(self.ctl, dec_args)[0], 0)
-            self.assertEqual(_run_cli(self.ctl, dec_args)[0], 0)  # idempotent same decision
+            self.assertEqual(
+                _run_cli(self.ctl, dec_args)[0], 0
+            )  # idempotent same decision
 
             rc_rev, out_rev, _ = _run_cli(
                 self.ctl,
@@ -788,7 +1079,16 @@ class TestConvergenceLoopCtl(unittest.TestCase):
             bad_d = repo / "bad_d.json"
             bad_d.write_text("[]", encoding="utf-8")
             self.assertEqual(
-                _run_cli(self.ctl, ["record-decision", "--workspace", str(repo), "--input", str(bad_d)])[0],
+                _run_cli(
+                    self.ctl,
+                    [
+                        "record-decision",
+                        "--workspace",
+                        str(repo),
+                        "--input",
+                        str(bad_d),
+                    ],
+                )[0],
                 2,
             )
             self.assertEqual(
@@ -843,7 +1143,16 @@ class TestConvergenceLoopCtl(unittest.TestCase):
                 encoding="utf-8",
             )
             self.assertEqual(
-                _run_cli(self.ctl, ["record-decision", "--workspace", str(repo), "--input", str(raw_bad_res)])[0],
+                _run_cli(
+                    self.ctl,
+                    [
+                        "record-decision",
+                        "--workspace",
+                        str(repo),
+                        "--input",
+                        str(raw_bad_res),
+                    ],
+                )[0],
                 2,
             )
 
@@ -870,11 +1179,20 @@ class TestConvergenceLoopCtl(unittest.TestCase):
                 encoding="utf-8",
             )
             self.assertEqual(
-                _run_cli(self.ctl, ["record-round", "--workspace", str(repo), "--findings-file", str(f_bad)])[0],
+                _run_cli(
+                    self.ctl,
+                    [
+                        "record-round",
+                        "--workspace",
+                        str(repo),
+                        "--findings-file",
+                        str(f_bad),
+                    ],
+                )[0],
                 2,
             )
 
-            # Lock waiver -> UNFIXABLE_ACCEPTED + DEFERRED_HUMAN -> STABLE_RESIDUAL + final report lists ledger
+            # Lock waiver -> UNFIXABLE_ACCEPTED + DEFERRED_HUMAN -> STABLE_RESIDUAL
             self.assertEqual(
                 _run_cli(
                     self.ctl,
@@ -927,38 +1245,75 @@ class TestConvergenceLoopCtl(unittest.TestCase):
                 encoding="utf-8",
             )
             self.assertEqual(
-                _run_cli(self.ctl, ["record-round", "--workspace", str(repo), "--findings-file", str(f_ok)])[0],
+                _run_cli(
+                    self.ctl,
+                    [
+                        "record-round",
+                        "--workspace",
+                        str(repo),
+                        "--findings-file",
+                        str(f_ok),
+                    ],
+                )[0],
                 0,
             )
             rc_d, out_d, _ = _run_cli(self.ctl, ["decide", "--workspace", str(repo)])
             self.assertEqual(rc_d, 0)
             self.assertEqual(json.loads(out_d)["decision"], "STABLE_RESIDUAL")
-            rc_f, out_f, _ = _run_cli(self.ctl, ["render-report", "--workspace", str(repo), "--final"])
+            rc_f, out_f, _ = _run_cli(
+                self.ctl, ["render-report", "--workspace", str(repo), "--final"]
+            )
             self.assertEqual(rc_f, 0)
-            self.assertIn("hw.sfp-unfixable", Path(json.loads(out_f)["report_path"]).read_text(encoding="utf-8"))
+            self.assertIn(
+                "hw.sfp-unfixable",
+                Path(json.loads(out_f)["report_path"]).read_text(encoding="utf-8"),
+            )
 
-    def test_failed_round_retry_validation_and_stdin_degraded_cases(self) -> None:  # REQ-004 REQ-007
+    def test_failed_round_retry_validation_and_stdin_degraded_cases(
+        self,
+    ) -> None:  # REQ-004 REQ-007
         with tempfile.TemporaryDirectory() as tmp:
             repo = Path(tmp)
             _init_git_repo(repo)
-            _run_cli(self.ctl, ["init", "--workspace", str(repo), "--run-id", "fail-retry"])
+            _run_cli(
+                self.ctl, ["init", "--workspace", str(repo), "--run-id", "fail-retry"]
+            )
 
             self.assertEqual(
-                _run_cli(self.ctl, ["record-failed-round", "--workspace", str(repo), "--reason", "  "])[0],
+                _run_cli(
+                    self.ctl,
+                    ["record-failed-round", "--workspace", str(repo), "--reason", "  "],
+                )[0],
                 2,
             )
             rc1, out1, _ = _run_cli(
-                self.ctl, ["record-failed-round", "--workspace", str(repo), "--reason", "certify failed"]
+                self.ctl,
+                [
+                    "record-failed-round",
+                    "--workspace",
+                    str(repo),
+                    "--reason",
+                    "certify failed",
+                ],
             )
             self.assertEqual(rc1, 0)
             self.assertTrue(json.loads(out1)["retry_allowed"])
 
             rc2, out2, _ = _run_cli(
-                self.ctl, ["record-failed-round", "--workspace", str(repo), "--reason", "certify failed 2"]
+                self.ctl,
+                [
+                    "record-failed-round",
+                    "--workspace",
+                    str(repo),
+                    "--reason",
+                    "certify failed 2",
+                ],
             )
             self.assertEqual(rc2, 1)
             self.assertEqual(json.loads(out2)["status"], "STOP_FAILED")
-            self.assertEqual(_run_cli(self.ctl, ["decide", "--workspace", str(repo)])[0], 1)
+            self.assertEqual(
+                _run_cli(self.ctl, ["decide", "--workspace", str(repo)])[0], 1
+            )
 
             # Render empty findings round
             rc_r, out_r, _ = _run_cli(
@@ -970,66 +1325,157 @@ class TestConvergenceLoopCtl(unittest.TestCase):
                 Path(json.loads(out_r)["report_path"]).read_text(encoding="utf-8"),
             )
 
-            # Invalid round inputs, missing JSON file, invalid git refs, stdin duplicate JSON
+            # Invalid round inputs, missing JSON, bad git refs, dup stdin JSON
             self.assertEqual(
-                _run_cli(self.ctl, ["record-round", "--workspace", str(repo), "--findings-file", "missing.json"])[0],
+                _run_cli(
+                    self.ctl,
+                    [
+                        "record-round",
+                        "--workspace",
+                        str(repo),
+                        "--findings-file",
+                        "missing.json",
+                    ],
+                )[0],
                 2,
             )
             with patch.object(sys, "stdin", io.StringIO('{"a":1,"a":2}')):
                 self.assertEqual(
-                    _run_cli(self.ctl, ["record-round", "--workspace", str(repo), "--findings-file", "-"])[0],
+                    _run_cli(
+                        self.ctl,
+                        [
+                            "record-round",
+                            "--workspace",
+                            str(repo),
+                            "--findings-file",
+                            "-",
+                        ],
+                    )[0],
                     2,
                 )
             with patch.object(sys, "stdin", io.StringIO('"not-a-dict"')):
                 self.assertEqual(
-                    _run_cli(self.ctl, ["record-round", "--workspace", str(repo), "--findings-file", "-"])[0],
+                    _run_cli(
+                        self.ctl,
+                        [
+                            "record-round",
+                            "--workspace",
+                            str(repo),
+                            "--findings-file",
+                            "-",
+                        ],
+                    )[0],
                     2,
                 )
-            with patch.object(sys, "stdin", io.StringIO('{"wave":"BAD","findings":[]}')):
+            with patch.object(
+                sys, "stdin", io.StringIO('{"wave":"BAD","findings":[]}')
+            ):
                 self.assertEqual(
-                    _run_cli(self.ctl, ["record-round", "--workspace", str(repo), "--findings-file", "-"])[0],
+                    _run_cli(
+                        self.ctl,
+                        [
+                            "record-round",
+                            "--workspace",
+                            str(repo),
+                            "--findings-file",
+                            "-",
+                        ],
+                    )[0],
                     2,
                 )
-            with patch.object(sys, "stdin", io.StringIO('{"wave":"LOW","findings":["bad"]}')):
+            with patch.object(
+                sys, "stdin", io.StringIO('{"wave":"LOW","findings":["bad"]}')
+            ):
                 self.assertEqual(
-                    _run_cli(self.ctl, ["record-round", "--workspace", str(repo), "--findings-file", "-"])[0],
+                    _run_cli(
+                        self.ctl,
+                        [
+                            "record-round",
+                            "--workspace",
+                            str(repo),
+                            "--findings-file",
+                            "-",
+                        ],
+                    )[0],
                     2,
                 )
             with patch.object(
                 sys,
                 "stdin",
-                io.StringIO('{"wave":"LOW","findings":[{"axis":"bad","severity":"LOW","file":"a","summary":"b"}]}'),
+                io.StringIO(
+                    '{"wave":"LOW","findings":[{"axis":"bad","severity":"LOW","file":"a","summary":"b"}]}'
+                ),
             ):
                 self.assertEqual(
-                    _run_cli(self.ctl, ["record-round", "--workspace", str(repo), "--findings-file", "-"])[0],
+                    _run_cli(
+                        self.ctl,
+                        [
+                            "record-round",
+                            "--workspace",
+                            str(repo),
+                            "--findings-file",
+                            "-",
+                        ],
+                    )[0],
                     2,
                 )
             with patch.object(
                 sys,
                 "stdin",
-                io.StringIO('{"wave":"LOW","findings":[{"axis":"error","severity":"LOW","status":"BAD","file":"a","summary":"b"}]}'),
+                io.StringIO(
+                    '{"wave":"LOW","findings":[{"axis":"error","severity":"LOW","status":"BAD","file":"a","summary":"b"}]}'
+                ),
             ):
                 self.assertEqual(
-                    _run_cli(self.ctl, ["record-round", "--workspace", str(repo), "--findings-file", "-"])[0],
+                    _run_cli(
+                        self.ctl,
+                        [
+                            "record-round",
+                            "--workspace",
+                            str(repo),
+                            "--findings-file",
+                            "-",
+                        ],
+                    )[0],
                     2,
                 )
             with patch.object(
                 sys,
                 "stdin",
-                io.StringIO('{"wave":"LOW","findings":[{"axis":"error","severity":"LOW","file":"","summary":"b"}]}'),
+                io.StringIO(
+                    '{"wave":"LOW","findings":[{"axis":"error","severity":"LOW","file":"","summary":"b"}]}'
+                ),
             ):
                 self.assertEqual(
-                    _run_cli(self.ctl, ["record-round", "--workspace", str(repo), "--findings-file", "-"])[0],
+                    _run_cli(
+                        self.ctl,
+                        [
+                            "record-round",
+                            "--workspace",
+                            str(repo),
+                            "--findings-file",
+                            "-",
+                        ],
+                    )[0],
                     2,
                 )
             with patch.object(sys, "stdin", io.StringIO('{"wave":"LOW"}')):
                 self.assertEqual(
-                    _run_cli(self.ctl, ["record-round", "--workspace", str(repo), "--findings-file", "-"])[0],
+                    _run_cli(
+                        self.ctl,
+                        [
+                            "record-round",
+                            "--workspace",
+                            str(repo),
+                            "--findings-file",
+                            "-",
+                        ],
+                    )[0],
                     2,
                 )
-            empty_sha = _git(repo, "commit", "--allow-empty", "-q", "-m", "chore: empty") or _git(
-                repo, "rev-parse", "HEAD"
-            )
+            empty_sha = _git(
+                repo, "commit", "--allow-empty", "-q", "-m", "chore: empty"
+            ) or _git(repo, "rev-parse", "HEAD")
             with patch.object(
                 sys,
                 "stdin",
@@ -1045,7 +1491,16 @@ class TestConvergenceLoopCtl(unittest.TestCase):
                 ),
             ):
                 self.assertEqual(
-                    _run_cli(self.ctl, ["record-round", "--workspace", str(repo), "--findings-file", "-"])[0],
+                    _run_cli(
+                        self.ctl,
+                        [
+                            "record-round",
+                            "--workspace",
+                            str(repo),
+                            "--findings-file",
+                            "-",
+                        ],
+                    )[0],
                     0,
                 )
             cli_proc = subprocess.run(
@@ -1057,40 +1512,74 @@ class TestConvergenceLoopCtl(unittest.TestCase):
             self.assertEqual(cli_proc.returncode, 0)
             self.assertEqual(json.loads(cli_proc.stdout)["run_id"], "fail-retry")
 
-            # Also exercise __main__ and sys.path bootstrap in-process for 100% diff coverage
+            # Exercise __main__ and sys.path bootstrap in-process for diff cov
             scripts_dir = str(SCRIPT_PATH.parent)
             filtered_path = [p for p in sys.path if p != scripts_dir]
             with (
                 patch.object(sys, "path", filtered_path),
-                patch.object(sys, "argv", [str(SCRIPT_PATH), "status", "--workspace", str(repo)]),
+                patch.object(
+                    sys, "argv", [str(SCRIPT_PATH), "status", "--workspace", str(repo)]
+                ),
                 redirect_stdout(io.StringIO()),
                 self.assertRaises(SystemExit) as main_exit,
             ):
                 runpy.run_path(str(SCRIPT_PATH), run_name="__main__")
             self.assertEqual(main_exit.exception.code, 0)
-            with patch.object(sys, "stdin", io.StringIO('{"wave":"LOW","findings":[],"commit_sha":"--evil"}')):
+            with patch.object(
+                sys,
+                "stdin",
+                io.StringIO('{"wave":"LOW","findings":[],"commit_sha":"--evil"}'),
+            ):
                 self.assertEqual(
-                    _run_cli(self.ctl, ["record-round", "--workspace", str(repo), "--findings-file", "-"])[0],
+                    _run_cli(
+                        self.ctl,
+                        [
+                            "record-round",
+                            "--workspace",
+                            str(repo),
+                            "--findings-file",
+                            "-",
+                        ],
+                    )[0],
                     2,
                 )
-            with patch.object(sys, "stdin", io.StringIO('{"wave":"LOW","findings":[],"commit_sha":"deadbeef1234"}')):
+            with patch.object(
+                sys,
+                "stdin",
+                io.StringIO('{"wave":"LOW","findings":[],"commit_sha":"deadbeef1234"}'),
+            ):
                 self.assertEqual(
-                    _run_cli(self.ctl, ["record-round", "--workspace", str(repo), "--findings-file", "-"])[0],
+                    _run_cli(
+                        self.ctl,
+                        [
+                            "record-round",
+                            "--workspace",
+                            str(repo),
+                            "--findings-file",
+                            "-",
+                        ],
+                    )[0],
                     2,
                 )
 
             # Corrupt state JSON & invalid schema_version & symlink state file
             state_file = repo / ".agents" / ".cache" / "convergence_state.json"
             state_file.write_text('{"schema_version":"9.9"}', encoding="utf-8")
-            self.assertEqual(_run_cli(self.ctl, ["status", "--workspace", str(repo)])[0], 2)
+            self.assertEqual(
+                _run_cli(self.ctl, ["status", "--workspace", str(repo)])[0], 2
+            )
             state_file.write_text("{broken", encoding="utf-8")
-            self.assertEqual(_run_cli(self.ctl, ["status", "--workspace", str(repo)])[0], 2)
+            self.assertEqual(
+                _run_cli(self.ctl, ["status", "--workspace", str(repo)])[0], 2
+            )
 
             outside = Path(tmp) / "outside.json"
             outside.write_text("{}", encoding="utf-8")
             state_file.unlink()
             os.symlink(outside, state_file)
-            self.assertEqual(_run_cli(self.ctl, ["status", "--workspace", str(repo)])[0], 2)
+            self.assertEqual(
+                _run_cli(self.ctl, ["status", "--workspace", str(repo)])[0], 2
+            )
 
 
 if __name__ == "__main__":

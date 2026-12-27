@@ -19,11 +19,11 @@ Before auditing Round 1, establish the repository's intended direction from thre
 
 | Detected State | Mandatory Action |
 | :--- | :--- |
-| `🚧 In Progress` milestone in `ROADMAP.md` has no `.spec.md` | Author spec via `qa-11x-spec-driven` (`author`), ratify (`APPROVED`) via `curia`/human, add to `active_specs`. |
+| `🚧 In Progress` milestone in `ROADMAP.md` has no `.spec.md` | Author spec via `qa-11x-spec-driven` (`author`) as `Status: DRAFT`, queue `PHASE0_RATIFICATION` (`DEFERRED_HUMAN` for explicit human approval — `qa-11x-curia` never self-promotes `DRAFT -> APPROVED`), and move to `active_specs` once human-approved. |
 | `⏳ Pending` milestone in `ROADMAP.md` has no `.spec.md` | Author spec as **`Status: DRAFT`**, register in `draft_pending_specs`, do **NOT** schedule implementation unless `--include-pending-roadmap` is active. |
 | Milestone in `ROADMAP.md` is `100%` implemented but ungraduated | Verify real-world tests first; if complete, graduate via `verify_roadmap_consistency.py`; if incomplete, emit Round 1 finding. |
 | Code violates `APPROVED` spec, `ROADMAP.md` `Non-Goals`, or `CHANGELOG.md` contract | **NEVER** rewrite the spec or delete the changelog entry; inject as `CRITICAL`/`HIGH` finding in Round 1. |
-| Existing code/changelog feature lacks any spec | Draft `Origin: BACKFILL_AS_BUILT`, `Status: DRAFT`, tagging suspected bugs as `DEFECT_CANDIDATE`; ratify via `curia`/human before Round 1. |
+| Existing code/changelog feature lacks any spec | Draft `Origin: BACKFILL_AS_BUILT`, `Status: DRAFT`, tagging suspected bugs as `DEFECT_CANDIDATE`; hold strictly as `Status: DRAFT` (`DEFERRED_HUMAN`) pending explicit human review. |
 
 Persist the compact snapshot via:
 ```bash
@@ -44,11 +44,12 @@ All design ambiguities, trade-offs, `Delta Specs`, Phase 0 ratifications, and `U
 
 ### Authority Matrix
 
-| Category | `curia` Authority | When `curia` Is Absent (`--on-missing-curia`) |
+| Category | `qa-11x-curia` Authority | When `curia` Is Absent (`--on-missing-curia`) |
 | :--- | :--- | :--- |
-| `DESIGN_TRADEOFF`, `AMBIGUITY`, `DELTA_SPEC`, `PHASE0_RATIFICATION`, `UNFIXABLE_WAIVER` | Authorized to emit `status: "LOCKED"` verdict (`resolver: "curia"`). | Default `defer` -> `DEFERRED_HUMAN` (loop continues autonomously); `ask` -> pause for human decision. |
-| **`SECURITY_CRITICAL_WAIVER`** | **FORBIDDEN** — `convergence_loop_ctl.py` forcibly routes to `DEFERRED_HUMAN`. | Always `DEFERRED_HUMAN` (human sign-off required). |
-| **`DESTRUCTIVE_BREAKING_CHANGE`** | **FORBIDDEN** — `convergence_loop_ctl.py` forcibly routes to `DEFERRED_HUMAN`. | Always `DEFERRED_HUMAN` (human sign-off required). |
+| `DESIGN_TRADEOFF`, `AMBIGUITY`, `UNFIXABLE_WAIVER` | Authorized to emit `status: "LOCKED"` verdict (`resolver: "curia"`) via `.agents/scripts/curia_tally.py` when quorum `>= 3` passes without veto/low confidence. | Default `defer` -> `DEFERRED_HUMAN` (loop continues autonomously); `ask` -> pause for human decision. |
+| **`DELTA_SPEC`**, **`PHASE0_RATIFICATION`** | **SPEC `DRAFT`-ONLY INVARIANT** — `qa-11x-curia` may deliberate and attach advisory `acta.md`, but **NEVER** promotes `DRAFT -> APPROVED`; `curia_tally.py` emits `resolver: "deferred_human"`, `status: "DEFERRED_HUMAN"` pending explicit human approval. | Always `DEFERRED_HUMAN` (explicit human spec ratification required). |
+| **`SECURITY_CRITICAL_WAIVER`** | **FORBIDDEN** — `curia_tally.py` and `convergence_loop_ctl.py` forcibly route to `DEFERRED_HUMAN`. | Always `DEFERRED_HUMAN` (human sign-off required). |
+| **`DESTRUCTIVE_BREAKING_CHANGE`** | **FORBIDDEN** — `curia_tally.py` and `convergence_loop_ctl.py` forcibly route to `DEFERRED_HUMAN`. | Always `DEFERRED_HUMAN` (human sign-off required). |
 
 ### Immutable `LOCKED` Ledger Anti-Ping-Pong Rule
 

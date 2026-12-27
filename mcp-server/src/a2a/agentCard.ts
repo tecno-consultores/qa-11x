@@ -223,6 +223,13 @@ export const QA_11X_SKILLS: readonly AgentSkillDescriptor[] = [
       'Sequential 8-axis full-repo forensic audit, real-world behavioral test proof, Phase 0 triad alignment, 4-layer anti-ping-pong cycle detection, and decoupled curia decision ledgers.',
     tags: [TAG_GOVERNANCE, TAG_TESTING, 'convergence', 'audit-loop'],
   },
+  {
+    id: 'qa-11x-curia',
+    name: 'QA 11X Curia Multi-Perspective Advisory Panel',
+    description:
+      'Odd-sized isolated read-only advisory panel (3/5 seats), deterministic IRV tally, single anonymized curia-arbiter tie-breaker, DRAFT-only spec guard, and loop ledger export.',
+    tags: [TAG_GOVERNANCE, TAG_ARCHITECTURE, 'curia', 'advisory-panel'],
+  },
 ] as const;
 
 export const QA_11X_V2_SKILLS = QA_11X_SKILLS;

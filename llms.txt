@@ -7,16 +7,16 @@
 - Subcommands (`14`): `quickstart`, `init-agents`, `install-skill`, `reconcile-agents`, `tms-sync`, `doctor` (`status`), `upgrade` (`cache-clean`), `certify`, `audit`, `blast-radius`, `mcp-config`, `completion`, `uninstall`, `diagnose-session`.
 - Dual UX & Token Economy (`QA-CLI-DUAL-UX-01`, `QA-AI-TOKEN-ECON-01`): `--help` + compact minified `--json` (`0` ANSI, Pass-Quiet `<= 2 KB`, Fail-Verbose `<= 8 KB` with `--limit` / `truncated: true`), `--lang auto|en|es`, `--toolset=core|auto|full`.
 - Exit codes: `0` PASS, `1` FAIL/BLOCKED, `2` CLI/config/path error, `20` SKIPPED/N/A, `42` BREAKER-42 anti-loop, `75` RAM/thermal pressure.
-- Key governance scripts (`13` scripts in `scripts/`, `40` files in `.agents/scripts/`, `61` files in `tests/`): `convergence_loop_ctl.py`, `sarif_baseline.py`, `select_tests_by_blast_radius.py` (`--emit-mutation-targets`), `verify_pg_migration_safety.py`, `cosign_sidecar.py`, `certify_task_completion.sh`, `sync_governance.py`.
+- Key governance scripts (`13` scripts in `scripts/`, `41` files in `.agents/scripts/`, `62` files in `tests/`): `convergence_loop_ctl.py`, `curia_tally.py`, `sarif_baseline.py`, `select_tests_by_blast_radius.py` (`--emit-mutation-targets`), `verify_pg_migration_safety.py`, `cosign_sidecar.py`, `certify_task_completion.sh`, `sync_governance.py`.
 
 ## MCP Surface (`@sinfallas/mcp-qa-11x@3.27.0` — 20 Tools, 13 Resources)
 
 - **20 MCP Tools (`tools/list`):** `inspect_project_config`, `fetch_blueprint_bundle`, `bootstrap_or_merge_11x`, `inspect_ast_blast_radius`, `clean_workspace_11x`, `audit_security_stig_owasp`, `run_ephemeral_qa`, `certify_11x_gate`, `audit_test_pyramid_gaps`, `init_or_append_agents_md`, `propose_skill_evolution_pr`, `reconcile_agents_governance`, `validate_calm_architecture`, `evaluate_release_gate`, `evaluate_agent_trajectory`, `run_llm_red_team`, `audit_vibe_prototype`, `sync_enterprise_tms`, `session_flight_recorder`, `analyze_ecosystem_specs`.
 - **13 MCP Resources (`blueprint://*`):** `blueprint://manifest`, `blueprint://core/philosophy`, `blueprint://security/disa-owasp-22`, `blueprint://database/postgres-rls-worm`, `blueprint://{stack}/readme`, `blueprint://ui/refactoring-ui/{topic}`, `blueprint://core/active-task-template`, `blueprint://core/cleanup-script`, `blueprint://core/roadmap-validator`, `blueprint://ai/evals-redteam`, `blueprint://mobile-appium/readme`, `blueprint://vibe-rescue/readme`, `blueprint://skills/tactical-patterns-11x`.
 
-## 14 Modular Skills (`.agents/skills/*/SKILL.md`)
+## 15 Modular Skills (`.agents/skills/*/SKILL.md`)
 
-- `qa-11x-architect` (`<= 12 KB`, 19 refs incl. `18-ai-token-economy.md`, `19-stack-iac.md`), `qa-11x-devsecops-hardener`, `qa-11x-systematic-debugging`, `qa-11x-screenplay-builder`, `qa-11x-llm-evaluator`, `qa-11x-vibe-rescue`, `qa-11x-docker-certifier`, `docker-trivy-keydb-hardening`, `graphify-ast-navigator`, `refactoring-ui`, `tactical-patterns-11x` (`<= 2.5 KB`), `qa-11x-reverse-specs`, `qa-11x-spec-driven`, `qa-11x-convergence-loop`.
+- `qa-11x-architect` (`<= 12 KB`, 19 refs incl. `18-ai-token-economy.md`, `19-stack-iac.md`), `qa-11x-devsecops-hardener`, `qa-11x-systematic-debugging`, `qa-11x-screenplay-builder`, `qa-11x-llm-evaluator`, `qa-11x-vibe-rescue`, `qa-11x-docker-certifier`, `docker-trivy-keydb-hardening`, `graphify-ast-navigator`, `refactoring-ui`, `tactical-patterns-11x` (`<= 2.5 KB`), `qa-11x-reverse-specs`, `qa-11x-spec-driven`, `qa-11x-convergence-loop`, `qa-11x-curia`.
 
 ## 16 Stacks & Anchors
 

@@ -248,7 +248,7 @@ Feature: Validación BDD Estática de Contratos Fuente del MCP Server y CLI (@si
   Scenario: 6. El catálogo de gobernanza indexa las 13 skills corporativas y soporta autodetección
     * def isSkill = function(item) { return item.path.startsWith('.agents/skills/') && item.path.endsWith('/SKILL.md') }
     * def skillFiles = karate.filter(manifest.agent_governance_files, isSkill)
-    * match skillFiles == '#[14]'
+    * match skillFiles == '#[15]'
 
     # Verificar que las 13 skills corporativas y sub-skills modulares estén presentes
     * def skillPaths = karate.map(skillFiles, function(x) { return x.path })
@@ -266,6 +266,7 @@ Feature: Validación BDD Estática de Contratos Fuente del MCP Server y CLI (@si
     * match skillPaths contains '.agents/skills/qa-11x-reverse-specs/SKILL.md'
     * match skillPaths contains '.agents/skills/qa-11x-spec-driven/SKILL.md'
     * match skillPaths contains '.agents/skills/qa-11x-convergence-loop/SKILL.md'
+    * match skillPaths contains '.agents/skills/qa-11x-curia/SKILL.md'
 
     # Contrato real de opciones CLI de install-skill
     * def installSkillSrc6 = karate.readAsString(mcpRoot + '/src/cli/install-skill.ts')
@@ -1009,7 +1010,7 @@ Feature: Validación BDD Estática de Contratos Fuente del MCP Server y CLI (@si
     * json qaskills = qaskillsRaw
     * match qaskills.version == pkg.version
     * match qaskills.license == 'MIT'
-    * match qaskills.skills == '#[14]'
+    * match qaskills.skills == '#[15]'
     * string skillsllmRaw = karate.readAsString(repoRoot + '/catalogs/skillsllm-manifest.json')
     * json skillsllm = skillsllmRaw
     * match skillsllm.version == pkg.version
@@ -1019,7 +1020,7 @@ Feature: Validación BDD Estática de Contratos Fuente del MCP Server y CLI (@si
     * match skillsllm.mcp_capabilities.tools == '#[20]'
     * match skillsllm.mcp_capabilities.resources == '#[13]'
     * match skillsllm.blueprints == '#[16]'
-    * match skillsllm.skills == '#[14]'
+    * match skillsllm.skills == '#[15]'
     * def agenticskills = karate.readAsString(repoRoot + '/catalogs/agenticskills-submission.md')
     * assert agenticskills.contains(pkg.version)
     * assert agenticskills.contains('qa-11x-architect')
@@ -2072,7 +2073,7 @@ Feature: Validación BDD Estática de Contratos Fuente del MCP Server y CLI (@si
     * assert invCfg58.contains('"analyze_ecosystem_specs"')
     * assert invCfg58.contains('"qa-11x-reverse-specs"')
     * assert invCfg58.contains('EXPECTED_TOOLS_COUNT = 20')
-    * assert invCfg58.contains('EXPECTED_SKILLS_COUNT = 14')
+    * assert invCfg58.contains('EXPECTED_SKILLS_COUNT = 15')
 
   Scenario: 59. Hito 35 (v3.12.0) — Motor profundo analyze_ecosystem_specs v2.0.0 (.skeletons/ + 6 entregables + 8 categorías), projectContextDetector y preservación SECURITY
     * def findEntry59 = function(list, pathStr) { return karate.filter(list, function(x) { return x.path == pathStr })[0] }
@@ -2561,6 +2562,26 @@ Feature: Validación BDD Estática de Contratos Fuente del MCP Server y CLI (@si
     * def spec78 = karate.readAsString(repoRoot + '/docs/specs/features/qa-11x-convergence-loop.spec.md')
     * assert spec78.contains('REQ-001')
     * assert spec78.contains('REQ-007')
+
+  @REQ-001 @REQ-002 @REQ-003 @REQ-004 @REQ-005 @REQ-006 @REQ-007 @REQ-008
+  Scenario: 79. Skill #15 qa-11x-curia — Panel Asesor Impar, Motor IRV Determinista, Arbitro Unico y Contrato DRAFT-Only
+    * def findEntry79 = function(list, pathStr) { return karate.filter(list, function(x) { return x.path == pathStr })[0] }
+    * def curiaSkillEntry79 = findEntry79(manifest.agent_governance_files, '.agents/skills/qa-11x-curia/SKILL.md')
+    * match curiaSkillEntry79.sha256 == '#regex ^[0-9a-f]{64}$'
+    * def curiaTallyEntry79 = findEntry79(manifest.agent_governance_files, '.agents/scripts/curia_tally.py')
+    * match curiaTallyEntry79.sha256 == '#regex ^[0-9a-f]{64}$'
+    * def curiaVerdictSchema79 = findEntry79(manifest.agent_governance_files, '.agents/schemas/curia-verdict.v1.schema.json')
+    * match curiaVerdictSchema79.sha256 == '#regex ^[0-9a-f]{64}$'
+    * def curiaSkillMd79 = karate.readAsString(repoRoot + '/.agents/skills/qa-11x-curia/SKILL.md')
+    * assert curiaSkillMd79.contains('curia_tally.py')
+    * assert curiaSkillMd79.contains('FALLBACK_ASK_USER')
+    * assert curiaSkillMd79.contains('curia-arbiter')
+    * assert curiaSkillMd79.contains('DRAFT')
+    * def a2a79 = karate.readAsString(mcpRoot + '/src/a2a/agentCard.ts')
+    * assert a2a79.contains('qa-11x-curia')
+    * def spec79 = karate.readAsString(repoRoot + '/docs/specs/features/qa-11x-curia.spec.md')
+    * assert spec79.contains('REQ-001')
+    * assert spec79.contains('REQ-008')
 
 
 

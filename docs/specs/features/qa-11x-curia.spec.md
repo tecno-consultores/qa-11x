@@ -4,13 +4,13 @@
 # Feature Spec: Modular Skill #15 `qa-11x-curia` — Multi-Perspective Advisory Panel & Deterministic Tie-Break Engine
 
 - **Spec-ID:** SPEC-QA-11X-CURIA
-- **Status:** DRAFT
+- **Status:** APPROVED
 - **Origin:** FORWARD
-- **Milestone:** Milestone 51 (`ROADMAP.md` / `ROADMAP.es.md` — `⏳ Pending`)
+- **Milestone:** Milestone 51 (`ROADMAP.md` / `ROADMAP.es.md`)
 - **Scope:** `.agents/skills/qa-11x-curia/**`, `.agents/scripts/curia_tally.py`, `.agents/schemas/curia-verdict.v1.schema.json`, `.agents/schemas/curia-decision.v1.schema.json`, `.agents/skills/qa-11x-convergence-loop/references/01-phase0-triad-and-curia-contract.md`, `.agents/skills/qa-11x-architect/SKILL.md`, `.agents/scripts/_docs_invariants_config.py`, `.agents/scripts/_docs_invariants_counts.py`, `.agents/README.md`, `AGENTS.md`, `mcp-server/src/services/agents-connector.ts`, `mcp-server/src/a2a/agentCard.ts`, `scripts/install-skill.sh`, `tests/test_curia_tally.unit.py`, `tests/evals/test_skill_adherence.py`, `tests/evals/promptfoo_skills_matrix.yaml`, `tests/test_verify_docs_invariants.unit.py`, `mcp-server/tests/**`, `mcp-server/test/mcp_cli_test.feature`, `docs/**`, `README.{md,es.md}`, `TESTING.{md,es.md}`, `ROADMAP.{md,es.md}`, `RESOURCES.{md,es.md}`, `FAQ.{md,es.md}`, `CHANGELOG.{md,es.md}`, `mcp-server/README.{md,es.md}`, `catalogs/**`, `llms.txt`, `llms-full.txt`, `manifest.json`, `../qa-11x-lab/harness/verify-cli.mjs`
 - **Updated:** 2026-12-27
 
-> **Queueing Note (SDD / Gate 9 Compliance):** Design ratified by human review on `2026-12-27` for **Milestone 51** (`⏳ Pending`). Retained as `Status: DRAFT` prior to implementation so `verify_spec_conformance.py` Gate 9 and `qa-11x-convergence-loop` Phase 0 (`⏳ Pending -> DRAFT`) remain green on `DOCS_ONLY` commits; flip to `Status: APPROVED` and populate `PASS` pointers when Milestone 51 implementation starts.
+> **Ratification & Delivery Note (SDD / Gate 9):** Ratified by human review on `2026-12-27` and implemented under **Milestone 51** (`FULL_11X`).
 
 ---
 
@@ -69,11 +69,11 @@
 
 | REQ-ID | Priority | Status | Implementation | Verification Test | Notes |
 | :--- | :---: | :---: | :--- | :--- | :--- |
-| REQ-001 | MUST | PENDING | `TBD` | `TBD` | Pre-implementation baseline |
-| REQ-002 | MUST | PENDING | `TBD` | `TBD` | Pre-implementation baseline |
-| REQ-003 | MUST | PENDING | `TBD` | `TBD` | Pre-implementation baseline |
-| REQ-004 | MUST | PENDING | `TBD` | `TBD` | Pre-implementation baseline |
-| REQ-005 | MUST | PENDING | `TBD` | `TBD` | Pre-implementation baseline |
-| REQ-006 | MUST | PENDING | `TBD` | `TBD` | Pre-implementation baseline |
-| REQ-007 | MUST | PENDING | `TBD` | `TBD` | Pre-implementation baseline |
-| REQ-008 | MUST | PENDING | `TBD` | `TBD` | Pre-implementation baseline |
+| REQ-001 | MUST | PASS | `.agents/skills/qa-11x-curia/SKILL.md:L1` | `tests/test_curia_tally.unit.py:L118` | Skill #15 (`<=20KB`), 2 progressive references, Loop + Manual Advisory modes |
+| REQ-002 | MUST | PASS | `.agents/scripts/curia_tally.py:L772` | `tests/test_curia_tally.unit.py:L156` | Real isolated read-only subagent check + quorum `<3` -> `FALLBACK_ASK_USER` (zero fake personas) |
+| REQ-003 | MUST | PASS | `.agents/scripts/curia_tally.py:L387` | `tests/test_curia_tally.unit.py:L156` | Blind neutral batch docket (`OPT-A/B/...`), bias strip, odd `{3,5}` seats & strict JSON ballots |
+| REQ-004 | MUST | PASS | `.agents/scripts/curia_tally.py:L734` | `tests/test_curia_tally.unit.py:L295` | Pure Python 3.15 stdlib `curia_tally.py` (`100755`), IRV `2-2-1`, `rc=10` anonymized single `curia-arbiter` |
+| REQ-005 | MUST | PASS | `.agents/scripts/curia_tally.py:L528` | `tests/test_curia_tally.unit.py:L554` | Fail-closed `ESCALATE_TO_HUMAN` on vetoes, `<0.60`, `>=2` votes, non-delegable & `DRAFT`-Only spec guard |
+| REQ-006 | MUST | PASS | `.agents/scripts/curia_tally.py:L1034` | `tests/test_curia_tally.unit.py:L735` | 1:1 `curia-decision.v1.schema.json` round-trip into `convergence_loop_ctl.py --decision-file` & `rc=42` |
+| REQ-007 | MUST | PASS | `.agents/scripts/_docs_invariants_config.py:L76` | `tests/test_curia_tally.unit.py:L118` | Registered `14 -> 15` skills across config, MCP connector/A2A, installer, catalogs, EN/ES docs & `qa-11x-lab` |
+| REQ-008 | MUST | PASS | `.agents/scripts/curia_tally.py:L983` | `tests/test_curia_tally.unit.py:L874` | Trimodal Virgin/Nominal/Degraded suites, `SEC-06`/`SEC-PATH-01`, `>=95%` cov, `100%` diff, lab & `10/10` certify |

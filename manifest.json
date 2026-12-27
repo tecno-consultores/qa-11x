@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0.0",
   "blueprint_version": "3.27.0",
-  "generated_at_utc": "2026-12-27T18:00:34Z",
+  "generated_at_utc": "2026-12-27T18:36:01Z",
   "repository": "tecno-consultores/qa-11x",
   "default_branch": "main",
   "raw_base_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main",
@@ -1664,8 +1664,8 @@
       "path": ".agents/README.md",
       "target_name": ".agents/README.md",
       "merge_strategy": "copy_if_missing",
-      "sha256": "54525b60e0c40c965f601fe4d134a23aa50b356500c9708cfba1bcad0fc400f0",
-      "size_bytes": 15040
+      "sha256": "d3049849cb042f2e20eb6a2c9efe7f90f27a49c5ff803c6838a7a0a6540bc85b",
+      "size_bytes": 15500
     },
     {
       "path": ".agents/rules/active_task_and_planning_resilience.md",
@@ -1685,7 +1685,7 @@
       "path": ".agents/rules/continuous_agent_evolution.md",
       "target_name": ".agents/rules/continuous_agent_evolution.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "b82532507809aa95834f33f4448fb887e8587a010d15d7809ac447ea5372d411",
+      "sha256": "e73341176f939e40b6884cf30ac988b3d595c5da7e6eb3115e808991c387142d",
       "size_bytes": 3459
     },
     {
@@ -1743,6 +1743,13 @@
       "merge_strategy": "copy_or_overwrite",
       "sha256": "5b554e97a077787b2b3be0075a82ee32cae5c848152e6fd6e8eaa01bd7fda948",
       "size_bytes": 5027
+    },
+    {
+      "path": ".agents/schemas/curia-verdict.v1.schema.json",
+      "target_name": ".agents/schemas/curia-verdict.v1.schema.json",
+      "merge_strategy": "copy_or_overwrite",
+      "sha256": "1ce244efda4c14ba946fa9af2f7bfc614fb1205d188121174d6d8ce6b0102498",
+      "size_bytes": 11457
     },
     {
       "path": ".agents/schemas/mutation-summary.v1.schema.json",
@@ -1853,8 +1860,8 @@
       "path": ".agents/scripts/_docs_invariants_config.py",
       "target_name": ".agents/scripts/_docs_invariants_config.py",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "f41e27c840ac0be8b9223ad56fe3d9c5a59f68c1071d839570408fd13e1f028a",
-      "size_bytes": 21133
+      "sha256": "b6ff040d9907a7bf4b80e8a53fff9e144ff817c2bfa997e50c121b2576da3ff6",
+      "size_bytes": 21153
     },
     {
       "path": ".agents/scripts/_docs_invariants_counts.py",
@@ -1909,8 +1916,8 @@
       "path": ".agents/scripts/convergence_loop_ctl.py",
       "target_name": ".agents/scripts/convergence_loop_ctl.py",
       "merge_strategy": "overwrite_executable",
-      "sha256": "b91d7a2f311a82c13775c5e85f4c31206f60044ecac377ea775771b4b22633cc",
-      "size_bytes": 44206
+      "sha256": "26615a2e89f8fa36469c326f01ee3c2f805f25a35bcbd685da53e58a73cc221d",
+      "size_bytes": 45124
     },
     {
       "path": ".agents/scripts/cosign_sidecar.py",
@@ -1918,6 +1925,13 @@
       "merge_strategy": "overwrite_executable",
       "sha256": "4b92401b6c48b5abffdf468b6721c0fc636ba9c0a489921335b0b45a0ecae6d3",
       "size_bytes": 15392
+    },
+    {
+      "path": ".agents/scripts/curia_tally.py",
+      "target_name": ".agents/scripts/curia_tally.py",
+      "merge_strategy": "overwrite_executable",
+      "sha256": "cc650a70450476e0b422a61414192ec401776253710446bf8adeed602605ed91",
+      "size_bytes": 41036
     },
     {
       "path": ".agents/scripts/find_test_polluter.py",
@@ -2098,8 +2112,8 @@
       "path": ".agents/skills/qa-11x-architect/SKILL.md",
       "target_name": ".agents/skills/qa-11x-architect/SKILL.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "dfb10a767e9df52c8815a379b30dc94cc68966ef7de7e6e674c8bce63e92b7be",
-      "size_bytes": 12238
+      "sha256": "4ced06a54f698b3e623fb44727e680ee32cd96caa81438a1f1baf4f0cc046369",
+      "size_bytes": 12241
     },
     {
       "path": ".agents/skills/qa-11x-architect/references/01-core-13-layers.md",
@@ -2245,8 +2259,8 @@
       "path": ".agents/skills/qa-11x-convergence-loop/references/01-phase0-triad-and-curia-contract.md",
       "target_name": ".agents/skills/qa-11x-convergence-loop/references/01-phase0-triad-and-curia-contract.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "653114261834bae9bd09102c89c5be903ef4595edd313b67dca84db6d4e98361",
-      "size_bytes": 4467
+      "sha256": "05d6dd58d04f4888ed5ae7c537f0c99a08c7980ba5b3022874d23d0891c0578d",
+      "size_bytes": 5125
     },
     {
       "path": ".agents/skills/qa-11x-convergence-loop/references/02-real-world-behavioral-proof-matrix.md",
@@ -2261,6 +2275,27 @@
       "merge_strategy": "copy_or_overwrite",
       "sha256": "31205ee2db00b70ae336314d9e4fbdeb43afc4e5fbfb80d46a294b7dd0435f00",
       "size_bytes": 5547
+    },
+    {
+      "path": ".agents/skills/qa-11x-curia/SKILL.md",
+      "target_name": ".agents/skills/qa-11x-curia/SKILL.md",
+      "merge_strategy": "copy_or_overwrite",
+      "sha256": "e02e4301b1631e9c5409b0b290bf8b745ce303dfd0ca92d8d579f05f2150a897",
+      "size_bytes": 7567
+    },
+    {
+      "path": ".agents/skills/qa-11x-curia/references/docket-verdict-and-acta.md",
+      "target_name": ".agents/skills/qa-11x-curia/references/docket-verdict-and-acta.md",
+      "merge_strategy": "copy_or_overwrite",
+      "sha256": "e7a9c1f39284a8ab4109863fba47dc9ba501854679f914545771e84a8f646c24",
+      "size_bytes": 3733
+    },
+    {
+      "path": ".agents/skills/qa-11x-curia/references/panel-seats-and-rubric.md",
+      "target_name": ".agents/skills/qa-11x-curia/references/panel-seats-and-rubric.md",
+      "merge_strategy": "copy_or_overwrite",
+      "sha256": "6d09995a496d5d6601461f04e5513fed44359c20c38e39ac5c295056264f7675",
+      "size_bytes": 6199
     },
     {
       "path": ".agents/skills/qa-11x-devsecops-hardener/SKILL.md",
@@ -2441,22 +2476,22 @@
       "path": "AGENTS.md",
       "target_name": "AGENTS.md",
       "merge_strategy": "surgical_merge",
-      "sha256": "598578ffac047c6427458158819f9201b632d05de8292a1a5fe6c91b6926009a",
-      "size_bytes": 7492
+      "sha256": "ff9abc0b6c8f233ddce8c2122abdbc7e668692e22b097e4afc9f36c72505f984",
+      "size_bytes": 7708
     },
     {
       "path": "AI_MASTER_PROMPT.es.md",
       "target_name": "AI_MASTER_PROMPT.es.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "52d90ad95a8ad4d6c2c4a38877b7540314ded32350b2bb710fb7cb97bcc153fd",
-      "size_bytes": 20369
+      "sha256": "842d463a70a95bded35a5ba1f0e2b02a376d953414742305a6c85782df854825",
+      "size_bytes": 20430
     },
     {
       "path": "AI_MASTER_PROMPT.md",
       "target_name": "AI_MASTER_PROMPT.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "b72c1ae3af6504da0be79e7ace20b04dd4c3884505878d79acd4003c3b21faa8",
-      "size_bytes": 19173
+      "sha256": "059c4744c439539fc73ce6a44136ac6f30ea6a29ba0a3c074f6622a8f27c85ac",
+      "size_bytes": 19234
     },
     {
       "path": "SECURITY.es.md",
@@ -2476,36 +2511,36 @@
       "path": "catalogs/agenticskills-submission.md",
       "target_name": "catalogs/agenticskills-submission.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "218159baafa15a02ee3d97aff4cb1ebb54e724405e76ec92bfcd0646e421fd4a",
-      "size_bytes": 19921
+      "sha256": "bb356fe1c4c25545ffa998d948c083c6dfa74f8b3b93586e825064095db21b2a",
+      "size_bytes": 20844
     },
     {
       "path": "catalogs/qaskills-pack.json",
       "target_name": "catalogs/qaskills-pack.json",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "fdb267c3b12fc359c7cfbe1292b227498ad6728c381d2d830146c6786cb46630",
-      "size_bytes": 9255
+      "sha256": "98a461fcf76a891d4b1b4472f78822e4b79ab01ee650fccc5d5649da708e7bdd",
+      "size_bytes": 9871
     },
     {
       "path": "catalogs/skillsllm-manifest.json",
       "target_name": "catalogs/skillsllm-manifest.json",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "c367fd41ebdb1facbe9054b2a62b961294ccddf995af5bfc6c2df6f2722951b2",
-      "size_bytes": 13869
+      "sha256": "49949be6977a79441e6eb9b771b8a4fbd4a26547159567831df67c7dc291782f",
+      "size_bytes": 14545
     },
     {
       "path": "llms.txt",
       "target_name": "llms.txt",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "bc2e0e25ace5bbdecbb5464b97f31fe8b91fcca6485049401706bce7f7ff4c15",
-      "size_bytes": 3867
+      "sha256": "ef392fe453a8af131168897ed09f7cd7536d172e2839a13f67d35079e0861353",
+      "size_bytes": 3901
     },
     {
       "path": "scripts/install-skill.sh",
       "target_name": "scripts/install-skill.sh",
       "merge_strategy": "overwrite_executable",
-      "sha256": "1ee88c5993c82b8467982ea5894f5d2a4ecb62777a0d836f34e5fc0f8d095878",
-      "size_bytes": 43319
+      "sha256": "fef66192d501ec87850e67507b77cb77b79314e3fd7ede0fd80caeec13125a8f",
+      "size_bytes": 43354
     }
   ]
 }

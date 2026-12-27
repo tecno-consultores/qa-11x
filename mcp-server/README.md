@@ -130,10 +130,10 @@ See the full 28 client setup matrix in [`docs/agent-setup.md`](https://github.co
 
 ---
 
-## 🤖 14 Modular Skills (`< 20 KB` Token Budget)
+## 🤖 15 Modular Skills (`< 20 KB` Token Budget)
 
-Led by `qa-11x-architect` (`< 12 KB`), loading 13 specialized sub-skills on demand (standalone fast-entry points: **`qa-11x-vibe-rescue`** for AI prototype hardening, **`qa-11x-reverse-specs`** for zero-footprint multi-repo reverse specs, **`qa-11x-spec-driven`** for chat-to-spec `REQ-NNN` authoring & conformance, and **`qa-11x-convergence-loop`** for sequential 8-axis full-repo convergence audits):
-`qa-11x-architect`, `qa-11x-docker-certifier`, `qa-11x-devsecops-hardener`, `qa-11x-systematic-debugging`, `qa-11x-screenplay-builder`, `qa-11x-llm-evaluator`, `qa-11x-vibe-rescue`, `docker-trivy-keydb-hardening`, `graphify-ast-navigator`, `refactoring-ui`, JIT `tactical-patterns-11x` (`<= 2.5 KB`), `qa-11x-reverse-specs`, `qa-11x-spec-driven` (SDD/EARS forward authoring, deterministic spec-vs-code verification & `DRAFT` as-built backfill), and `qa-11x-convergence-loop` (sequential 8-axis audit loop, real-world proof, Phase 0 triad, 4-layer anti-cycle & `curia` ledger).
+Led by `qa-11x-architect` (`< 12 KB`), loading 14 specialized sub-skills on demand (standalone fast-entry points: **`qa-11x-vibe-rescue`** for AI prototype hardening, **`qa-11x-reverse-specs`** for zero-footprint multi-repo reverse specs, **`qa-11x-spec-driven`** for chat-to-spec `REQ-NNN` authoring & conformance, **`qa-11x-convergence-loop`** for sequential 8-axis full-repo convergence audits, and **`qa-11x-curia`** for multi-perspective odd-sized advisory panels with deterministic IRV + single `curia-arbiter` tie-breaking):
+`qa-11x-architect`, `qa-11x-docker-certifier`, `qa-11x-devsecops-hardener`, `qa-11x-systematic-debugging`, `qa-11x-screenplay-builder`, `qa-11x-llm-evaluator`, `qa-11x-vibe-rescue`, `docker-trivy-keydb-hardening`, `graphify-ast-navigator`, `refactoring-ui`, JIT `tactical-patterns-11x` (`<= 2.5 KB`), `qa-11x-reverse-specs`, `qa-11x-spec-driven` (SDD/EARS forward authoring, deterministic spec-vs-code verification & `DRAFT` as-built backfill), `qa-11x-convergence-loop` (sequential 8-axis audit loop, real-world proof, Phase 0 triad, 4-layer anti-cycle & `curia` ledger), and `qa-11x-curia` (`3`/`5`-seat isolated read-only advisory panel, IRV tally, single anonymized `curia-arbiter`, `DRAFT`-only spec guard & loop ledger export).
 
 ---
 

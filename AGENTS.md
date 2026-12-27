@@ -28,7 +28,7 @@ Docker Engine is a **mandatory prerequisite** (`mcp-qa-11x doctor` fails if abse
 
 ---
 
-## 3. Skills Catalog in `.agents/skills/` (14 Modular Skills)
+## 3. Skills Catalog in `.agents/skills/` (15 Modular Skills)
 
 1. `qa-11x-architect` (`<=12 KB` + 19 refs): 13-layer pyramid, 10 laws, 11 UAT rules, 22 STIG/ASVS 5.0 controls, 47 scanner rules, Token Economy.
 2. `qa-11x-docker-certifier`: Ephemeral Docker QA (`>=95%` cov, SonarJS, Karate, Stryker/Mutmut).
@@ -44,14 +44,15 @@ Docker Engine is a **mandatory prerequisite** (`mcp-qa-11x doctor` fails if abse
 12. `qa-11x-reverse-specs`: Zero-footprint multi-repo reverse specs & `00..05` deliverables (no vuln audit).
 13. `qa-11x-spec-driven`: SDD/EARS (`author` -> approval -> `spec_path` -> `verify` -> `backfill` `DRAFT`).
 14. `qa-11x-convergence-loop`: Sequential 8-axis full-repo audit loop, real-world proof, Phase 0 triad, 4-layer anti-cycle (`convergence_loop_ctl.py`), decoupled `curia` ledger.
+15. `qa-11x-curia`: Multi-perspective odd-sized advisory panel (`3`/`5` isolated read-only seats), deterministic IRV + single anonymized `curia-arbiter` (`curia_tally.py`), `DRAFT`-only spec guard.
 
 ---
 
-## 4. Automation Scripts in `.agents/scripts/` (40 Gates & Utilities)
+## 4. Automation Scripts in `.agents/scripts/` (41 Gates & Utilities)
 
-> **Surface Inventory:** `13` scripts in `scripts/`, `40` files in `.agents/scripts/` (`39` Python total incl. `scripts/generar-manifiesto.py`), `61` files in `tests/`.
+> **Surface Inventory:** `13` scripts in `scripts/`, `41` files in `.agents/scripts/` (`40` Python total incl. `scripts/generar-manifiesto.py`), `62` files in `tests/`.
 
-`_budgets.py`, `_common.py`, `_bash_lexer.py`, `_sarif_sanitizer.py`, `_api_parity_frameworks.py`, `_api_parity_web_frameworks.py`, `checkpoint_ctl.py`, `convergence_loop_ctl.py`, `certify_task_completion.sh`, `bump_version_11x.py`, `sync_governance.py`, `verify_roadmap_consistency.py`, `verify_spec_conformance.py`, `verify_docs_invariants.py` (+ `_docs_invariants_{config,counts,bilingual,catalogs}.py`), `verify_alembic_orm_parity.py`, `verify_pg_migration_safety.py`, `verify_zero_orphan_vue_components.py`, `verify_no_orphan_api_endpoints.py`, `verify_json_no_duplicate_keys.py`, `inspect_blast_radius.py`, `select_tests_by_blast_radius.py`, `verify_topological_health.py`, `verify_diff_coverage.py`, `track_findings_state.py`, `sarif_baseline.py`, `cosign_sidecar.py`, `generate_pr_verdict.py`, `lint_test_antipatterns.py`, `lint_workflows.py`, `lint_docs_gate.py`, `normalize_kcov_cobertura.py`, `compact_context_11x.py`, `release_readiness_gate.py`, `audit_pagespeed_insights.py`, `find_test_polluter.py`, `validate_calm_architecture.sh`.
+`_budgets.py`, `_common.py`, `_bash_lexer.py`, `_sarif_sanitizer.py`, `_api_parity_frameworks.py`, `_api_parity_web_frameworks.py`, `checkpoint_ctl.py`, `convergence_loop_ctl.py`, `curia_tally.py`, `certify_task_completion.sh`, `bump_version_11x.py`, `sync_governance.py`, `verify_roadmap_consistency.py`, `verify_spec_conformance.py`, `verify_docs_invariants.py` (+ `_docs_invariants_{config,counts,bilingual,catalogs}.py`), `verify_alembic_orm_parity.py`, `verify_pg_migration_safety.py`, `verify_zero_orphan_vue_components.py`, `verify_no_orphan_api_endpoints.py`, `verify_json_no_duplicate_keys.py`, `inspect_blast_radius.py`, `select_tests_by_blast_radius.py`, `verify_topological_health.py`, `verify_diff_coverage.py`, `track_findings_state.py`, `sarif_baseline.py`, `cosign_sidecar.py`, `generate_pr_verdict.py`, `lint_test_antipatterns.py`, `lint_workflows.py`, `lint_docs_gate.py`, `normalize_kcov_cobertura.py`, `compact_context_11x.py`, `release_readiness_gate.py`, `audit_pagespeed_insights.py`, `find_test_polluter.py`, `validate_calm_architecture.sh`.
 
 ---
 

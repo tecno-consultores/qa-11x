@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)
-"""Motor determinista de estado, anti-ping-pong y Decision Ledger para qa-11x-convergence-loop."""
+"""Motor determinista de estado y ledger para qa-11x-convergence-loop."""
 
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ _SCRIPTS_DIR = str(Path(__file__).resolve().parent)
 if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
 
-from _common import (
+from _common import (  # noqa: E402
     atomic_write_json,
     atomic_write_text,
     build_git_command,
@@ -160,25 +160,35 @@ def _assert_no_symlink_under(base: Path, target: Path) -> None:
     base_abs = Path(os.path.abspath(base))
     target_abs = Path(os.path.abspath(target))
     if not target_abs.is_relative_to(base_abs):
-        raise ConvergenceInputError("PATH_ESCAPE", f"Ruta fuera del workspace: {target}")
+        raise ConvergenceInputError(
+            "PATH_ESCAPE", f"Ruta fuera del workspace: {target}"
+        )
     cursor = base_abs
     for part in target_abs.relative_to(base_abs).parts:
         cursor = cursor / part
         if cursor.is_symlink():
-            raise ConvergenceInputError("SYMLINK_REJECTED", f"Symlink rechazado: {cursor}")
+            raise ConvergenceInputError(
+                "SYMLINK_REJECTED", f"Symlink rechazado: {cursor}"
+            )
 
 
 def _resolve_workspace(raw_ws: str) -> Path:
     ws = Path(raw_ws)
     if ws.is_symlink():
-        raise ConvergenceInputError("SYMLINK_REJECTED", f"Workspace symlink rechazado: {raw_ws}")
+        raise ConvergenceInputError(
+            "SYMLINK_REJECTED", f"Workspace symlink rechazado: {raw_ws}"
+        )
     resolved = ws.resolve()
     if not resolved.is_dir():
-        raise ConvergenceInputError("INVALID_WORKSPACE", f"Workspace inexistente: {raw_ws}")
+        raise ConvergenceInputError(
+            "INVALID_WORKSPACE", f"Workspace inexistente: {raw_ws}"
+        )
     return resolved
 
 
-def _resolve_workspace_child(workspace: Path, raw_path: str | None, default_rel: Path) -> Path:
+def _resolve_workspace_child(
+    workspace: Path, raw_path: str | None, default_rel: Path
+) -> Path:
     target = workspace / default_rel if raw_path is None else Path(raw_path)
     resolved = target if target.is_absolute() else workspace / target
     _assert_no_symlink_under(workspace, resolved)
@@ -208,13 +218,17 @@ def _is_working_tree_dirty(workspace: Path) -> bool:
 def _load_state(workspace: Path, raw_state: str | None) -> tuple[Path, dict[str, Any]]:
     state_path = _resolve_workspace_child(workspace, raw_state, STATE_REL_PATH)
     if not state_path.is_file():
-        raise ConvergenceInputError("STATE_NOT_FOUND", f"Estado no inicializado: {state_path}")
+        raise ConvergenceInputError(
+            "STATE_NOT_FOUND", f"Estado no inicializado: {state_path}"
+        )
     try:
         data = load_json_no_duplicate_keys(state_path)
     except (OSError, ValueError) as exc:
         raise ConvergenceInputError("INVALID_STATE_JSON", str(exc)) from exc
     if not isinstance(data, dict) or data.get("schema_version") != STATE_SCHEMA_VERSION:
-        raise ConvergenceInputError("INVALID_STATE_SCHEMA", "Esquema de estado inválido.")
+        raise ConvergenceInputError(
+            "INVALID_STATE_SCHEMA", "Esquema de estado inválido."
+        )
     return state_path, data
 
 
@@ -268,7 +282,8 @@ def _capture_git_init_context(
     if not audit_only and _is_working_tree_dirty(workspace):
         raise ConvergenceInputError(
             "DIRTY_WORKING_TREE",
-            "El árbol Git debe estar limpio antes de iniciar el loop (o use --audit-only).",
+            "El árbol Git debe estar limpio antes de iniciar el loop "
+            "(o use --audit-only).",
         )
     branch = _run_git(workspace, "rev-parse", "--abbrev-ref", "HEAD") or "nogit"
     initial_tree = _run_git(workspace, "rev-parse", "HEAD^{tree}")
@@ -276,12 +291,14 @@ def _capture_git_init_context(
 
 
 def cmd_init(args: argparse.Namespace) -> tuple[int, dict[str, Any]]:
-    """Inicializa el estado 0600 de la corrida exigiendo árbol limpio salvo --audit-only."""
+    """Inicializa el estado 0600 exigiendo árbol limpio salvo --audit-only."""
     workspace = _resolve_workspace(args.workspace)
     run_id = _validate_run_id(args.run_id)
     max_rounds = _validate_max_rounds(args.max_rounds)
     state_path = _resolve_workspace_child(workspace, args.state_path, STATE_REL_PATH)
-    branch_name, initial_tree = _capture_git_init_context(workspace, bool(args.audit_only))
+    branch_name, initial_tree = _capture_git_init_context(
+        workspace, bool(args.audit_only)
+    )
     work_branch = branch_name if args.audit_only else f"qa-11x/converge-{run_id}"
     now = _utc_now()
     state: dict[str, Any] = {
@@ -310,11 +327,15 @@ def cmd_init(args: argparse.Namespace) -> tuple[int, dict[str, Any]]:
     return EXIT_OK, {"ok": True, "state_path": str(state_path), "state": state}
 
 
-def _build_baseline_payload(args: argparse.Namespace, workspace: Path) -> dict[str, Any]:
+def _build_baseline_payload(
+    args: argparse.Namespace, workspace: Path
+) -> dict[str, Any]:
     if args.input:
         raw = _load_json_input(workspace, args.input)
         if not isinstance(raw, dict):
-            raise ConvergenceInputError("INVALID_BASELINE", "El baseline debe ser objeto JSON.")
+            raise ConvergenceInputError(
+                "INVALID_BASELINE", "El baseline debe ser objeto JSON."
+            )
         return raw
     return {
         "changelog_scope": args.changelog_scope or "Unreleased + last 3 releases",
@@ -334,7 +355,7 @@ def _clean_list_texts(raw_items: Any) -> list[str]:
 
 
 def cmd_record_baseline(args: argparse.Namespace) -> tuple[int, dict[str, Any]]:
-    """Persiste el snapshot compacto de la tríada Fase 0 (CHANGELOG + Specs + ROADMAP)."""
+    """Persiste snapshot compacto de la tríada Fase 0 (CHANGELOG + Specs + ROADMAP)."""
     workspace = _resolve_workspace(args.workspace)
     state_path, state = _load_state(workspace, args.state_path)
     raw = _build_baseline_payload(args, workspace)
@@ -344,7 +365,9 @@ def cmd_record_baseline(args: argparse.Namespace) -> tuple[int, dict[str, Any]]:
             "INVALID_ROADMAP_STATUS", f"roadmap_status inválido: {roadmap_status}"
         )
     baseline = {
-        "changelog_scope": _clean_text(str(raw.get("changelog_scope", "")), max_len=512),
+        "changelog_scope": _clean_text(
+            str(raw.get("changelog_scope", "")), max_len=512
+        ),
         "active_specs": _clean_list_paths(raw.get("active_specs", [])),
         "draft_pending_specs": _clean_list_paths(raw.get("draft_pending_specs", [])),
         "out_of_scope_guards": _clean_list_texts(raw.get("out_of_scope_guards", [])),
@@ -356,7 +379,9 @@ def cmd_record_baseline(args: argparse.Namespace) -> tuple[int, dict[str, Any]]:
     return EXIT_OK, {"ok": True, "baseline_intent": baseline}
 
 
-def _extract_decision_payload(args: argparse.Namespace, workspace: Path) -> dict[str, Any]:
+def _extract_decision_payload(
+    args: argparse.Namespace, workspace: Path
+) -> dict[str, Any]:
     if not args.input:
         return {
             "topic_key": args.topic_key,
@@ -371,13 +396,19 @@ def _extract_decision_payload(args: argparse.Namespace, workspace: Path) -> dict
     if not isinstance(raw, dict):
         raise ConvergenceInputError("INVALID_DECISION", "Decisión JSON inválida.")
     payload = raw.get("payload")
-    return dict(payload) if raw.get("kind") == "verdict" and isinstance(payload, dict) else dict(raw)
+    return (
+        dict(payload)
+        if raw.get("kind") == "verdict" and isinstance(payload, dict)
+        else dict(raw)
+    )
 
 
 def _require_non_empty_text(raw: Any, label: str, max_len: int) -> str:
     cleaned = _clean_text(str(raw or ""), max_len=max_len)
     if not cleaned:
-        raise ConvergenceInputError("INVALID_DECISION", f"Campo requerido vacío: {label}")
+        raise ConvergenceInputError(
+            "INVALID_DECISION", f"Campo requerido vacío: {label}"
+        )
     return cleaned
 
 
@@ -387,9 +418,13 @@ def _require_opt_str(raw: Any, max_len: int) -> str | None:
 
 def _validate_decision_enums(topic_key: str, category: str, resolver: str) -> None:
     if not TOPIC_KEY_RE.match(topic_key) or category not in VALID_DECISION_CATEGORIES:
-        raise ConvergenceInputError("INVALID_DECISION", "topic_key o category inválido.")
+        raise ConvergenceInputError(
+            "INVALID_DECISION", "topic_key o category inválido."
+        )
     if resolver not in VALID_RESOLVERS:
-        raise ConvergenceInputError("INVALID_DECISION", f"resolver inválido: {resolver}")
+        raise ConvergenceInputError(
+            "INVALID_DECISION", f"resolver inválido: {resolver}"
+        )
 
 
 def _validate_decision_fields(raw: dict[str, Any]) -> dict[str, Any]:
@@ -416,7 +451,9 @@ def _apply_curia_authority_guard(category: str, resolver: str) -> tuple[str, str
     return resolver, "LOCKED"
 
 
-def _find_latest_locked(decisions: list[dict[str, Any]], topic_key: str) -> dict[str, Any] | None:
+def _find_latest_locked(
+    decisions: list[dict[str, Any]], topic_key: str
+) -> dict[str, Any] | None:
     for entry in reversed(decisions):
         if entry["topic_key"] == topic_key and entry["status"] == "LOCKED":
             return cast(dict[str, Any], entry)
@@ -441,11 +478,13 @@ def _check_locked_decision_conflict(
 
 
 def cmd_record_decision(args: argparse.Namespace) -> tuple[int, dict[str, Any]]:
-    """Registra una decisión en el Decision Ledger aplicando límites de autoridad de curia."""
+    """Registra una decisión en el Decision Ledger con límites de autoridad curia."""
     workspace = _resolve_workspace(args.workspace)
     state_path, state = _load_state(workspace, args.state_path)
     fields = _validate_decision_fields(_extract_decision_payload(args, workspace))
-    resolver, status = _apply_curia_authority_guard(fields["category"], fields["resolver"])
+    resolver, status = _apply_curia_authority_guard(
+        fields["category"], fields["resolver"]
+    )
     _check_locked_decision_conflict(
         state["decisions"],
         fields["topic_key"],
@@ -470,19 +509,25 @@ def cmd_record_decision(args: argparse.Namespace) -> tuple[int, dict[str, Any]]:
 
 
 def _locked_topic_keys(state: dict[str, Any]) -> set[str]:
-    return {str(d["topic_key"]) for d in state["decisions"] if d.get("status") == "LOCKED"}
+    return {
+        str(d["topic_key"]) for d in state["decisions"] if d.get("status") == "LOCKED"
+    }
 
 
 def _validate_finding_enums(axis: str, severity: str, status: str) -> None:
     if axis not in VALID_AXES or severity not in VALID_SEVERITIES:
-        raise ConvergenceInputError("INVALID_FINDING", f"axis/severity inválidos: {axis}/{severity}")
+        raise ConvergenceInputError(
+            "INVALID_FINDING", f"axis/severity inválidos: {axis}/{severity}"
+        )
     if status not in VALID_FINDING_STATUSES:
         raise ConvergenceInputError("INVALID_FINDING", f"status inválido: {status}")
 
 
 def _validate_finding_core(raw: Any) -> tuple[str, str, str, str, str]:
     if not isinstance(raw, dict):
-        raise ConvergenceInputError("INVALID_FINDING", "Cada hallazgo debe ser objeto JSON.")
+        raise ConvergenceInputError(
+            "INVALID_FINDING", "Cada hallazgo debe ser objeto JSON."
+        )
     axis = str(raw.get("axis", "")).strip().lower()
     severity = str(raw.get("severity", "")).strip().upper()
     status = str(raw.get("status", "OPEN")).strip().upper()
@@ -500,7 +545,7 @@ def _assert_unfixable_authorized(
     if status == "UNFIXABLE_ACCEPTED" and (decision_ref or "") not in locked_topics:
         raise ConvergenceInputError(
             "UNVERIFIED_UNFIXABLE_WAIVER",
-            "UNFIXABLE_ACCEPTED exige decision_ref con estado LOCKED en Decision Ledger.",
+            "UNFIXABLE_ACCEPTED exige decision_ref LOCKED en Decision Ledger.",
         )
 
 
@@ -548,7 +593,9 @@ def _parse_diff_lines(diff_text: str) -> dict[str, list[str]]:
 def _validate_git_ref(raw_ref: str | None) -> str:
     ref = raw_ref or "HEAD"
     if not SAFE_GIT_REF_RE.match(ref) or ref.startswith("-"):
-        raise ConvergenceInputError("INVALID_GIT_REF", f"Referencia Git insegura: {ref!r}")
+        raise ConvergenceInputError(
+            "INVALID_GIT_REF", f"Referencia Git insegura: {ref!r}"
+        )
     return ref
 
 
@@ -579,7 +626,10 @@ def _capture_single_file_git_meta(
 ) -> tuple[str | None, dict[str, list[str]] | None]:
     _ensure_baseline_blob(workspace, commit_sha, rel, baseline_blobs)
     cur_blob = _run_git(workspace, "rev-parse", "--verify", f"{commit_sha}:{rel}")
-    diff_txt = _run_git(workspace, "show", "--format=", "--unified=0", commit_sha, "--", rel) or ""
+    diff_txt = (
+        _run_git(workspace, "show", "--format=", "--unified=0", commit_sha, "--", rel)
+        or ""
+    )
     hunks = _parse_diff_lines(diff_txt)
     return cur_blob, (hunks if hunks["added"] or hunks["removed"] else None)
 
@@ -590,7 +640,11 @@ def _list_tracked_code_changes(workspace: Path, commit_sha: str) -> list[str]:
     )
     if not changed_raw:
         return []
-    return [_normalize_rel_path(f) for f in changed_raw.splitlines() if not _is_churn_excluded(f)]
+    return [
+        _normalize_rel_path(f)
+        for f in changed_raw.splitlines()
+        if not _is_churn_excluded(f)
+    ]
 
 
 def _append_file_git_meta(
@@ -628,7 +682,9 @@ def _committed_rounds(state: dict[str, Any]) -> list[dict[str, Any]]:
     return [r for r in rounds if r["status"] == "COMMITTED"]
 
 
-def _prior_tree_shas(state: dict[str, Any], committed: list[dict[str, Any]]) -> set[str]:
+def _prior_tree_shas(
+    state: dict[str, Any], committed: list[dict[str, Any]]
+) -> set[str]:
     trees: set[str] = set()
     initial = state.get("initial_tree_sha")
     if initial:
@@ -690,7 +746,11 @@ def _has_reversed_hunks(
     if set(current["added"]).intersection(prior.get("removed", [])):
         return True
     removed = set(current["removed"])
-    return bool(removed) and not current["added"] and removed.issubset(set(prior.get("added", [])))
+    return (
+        bool(removed)
+        and not current["added"]
+        and removed.issubset(set(prior.get("added", [])))
+    )
 
 
 def _find_hunk_reversal_for_file(
@@ -725,7 +785,9 @@ def _collect_prior_finding_statuses(state: dict[str, Any]) -> dict[str, list[str
 
 
 def _is_oscillating_history(hist: list[str]) -> bool:
-    return "OPEN" in hist and "FIXED" in hist and hist.index("OPEN") < hist.index("FIXED")
+    return (
+        "OPEN" in hist and "FIXED" in hist and hist.index("OPEN") < hist.index("FIXED")
+    )
 
 
 def _detect_finding_oscillation(
@@ -742,7 +804,9 @@ def _detect_finding_oscillation(
 
 def _detect_any_cycle(
     state: dict[str, Any],
-    snapshot: tuple[str | None, str | None, dict[str, str], dict[str, dict[str, list[str]]]],
+    snapshot: tuple[
+        str | None, str | None, dict[str, str], dict[str, dict[str, list[str]]]
+    ],
     findings: list[dict[str, Any]],
     override_poc: str | None,
 ) -> str | None:
@@ -766,7 +830,9 @@ def _extract_dict_round_input(
 ) -> tuple[list[Any], str, str | None, str | None]:
     findings = raw.get("findings")
     if not isinstance(findings, list):
-        raise ConvergenceInputError("INVALID_ROUND_INPUT", "Dict de ronda sin lista 'findings'.")
+        raise ConvergenceInputError(
+            "INVALID_ROUND_INPUT", "Dict de ronda sin lista 'findings'."
+        )
     wave = (_pick_opt(args.wave, raw.get("wave")) or "NONE").upper()
     return (
         findings,
@@ -781,22 +847,33 @@ def _extract_round_input(
 ) -> tuple[list[Any], str, str | None, str | None]:
     raw = _load_json_input(workspace, args.findings_file)
     if isinstance(raw, list):
-        return raw, (args.wave or "AUDIT_ONLY").upper(), args.commit_sha, args.override_poc
+        return (
+            raw,
+            (args.wave or "AUDIT_ONLY").upper(),
+            args.commit_sha,
+            args.override_poc,
+        )
     if not isinstance(raw, dict):
-        raise ConvergenceInputError("INVALID_ROUND_INPUT", "Se esperaba lista o dict con 'findings'.")
+        raise ConvergenceInputError(
+            "INVALID_ROUND_INPUT", "Se esperaba lista o dict con 'findings'."
+        )
     return _extract_dict_round_input(raw, args)
 
 
 def _build_round_entry(
     state: dict[str, Any],
     wave: str,
-    snapshot: tuple[str | None, str | None, dict[str, str], dict[str, dict[str, list[str]]]],
+    snapshot: tuple[
+        str | None, str | None, dict[str, str], dict[str, dict[str, list[str]]]
+    ],
     findings: list[dict[str, Any]],
     breaker: str | None,
 ) -> dict[str, Any]:
     commit_sha, tree_sha, file_blobs, file_hunks = snapshot
     round_status = (
-        "CYCLE_DETECTED" if breaker else ("AUDIT_ONLY" if state["audit_only"] else "COMMITTED")
+        "CYCLE_DETECTED"
+        if breaker
+        else ("AUDIT_ONLY" if state["audit_only"] else "COMMITTED")
     )
     return {
         "round_number": len(state["rounds"]) + 1,
@@ -814,7 +891,7 @@ def _build_round_entry(
 
 
 def cmd_record_round(args: argparse.Namespace) -> tuple[int, dict[str, Any]]:
-    """Registra una ronda, extrae hashes/hunks Git y ejecuta detección anti-ping-pong."""
+    """Registra una ronda, extrae hashes/hunks Git y verifica anti-ping-pong."""
     workspace = _resolve_workspace(args.workspace)
     state_path, state = _load_state(workspace, args.state_path)
     raw_findings, wave, commit_ref, override_poc = _extract_round_input(args, workspace)
@@ -875,7 +952,9 @@ def cmd_record_failed_round(args: argparse.Namespace) -> tuple[int, dict[str, An
     reason, wave = _validate_failed_round_args(args)
     state["failed_rounds_count"] += 1
     state["consecutive_failed_rounds"] += 1
-    state["rounds"].append(_build_failed_round_entry(len(state["rounds"]) + 1, wave, reason))
+    state["rounds"].append(
+        _build_failed_round_entry(len(state["rounds"]) + 1, wave, reason)
+    )
     retry_allowed = state["consecutive_failed_rounds"] <= 1
     if not retry_allowed:
         state["status"] = "STOP_FAILED"
@@ -941,7 +1020,9 @@ def _evaluate_active_rounds(
         return EXIT_OK, "AUDIT_ONLY_COMPLETE", "NONE", counts
     next_wave = _select_next_wave(counts, bool(state["low_pass_done"]))
     if next_wave == "NONE":
-        final_status = "STABLE_RESIDUAL" if _has_residual_findings(counts) else "CONVERGED"
+        final_status = (
+            "STABLE_RESIDUAL" if _has_residual_findings(counts) else "CONVERGED"
+        )
         return EXIT_OK, final_status, "NONE", counts
     if len(valid_rounds) >= int(state["max_rounds"]):
         return EXIT_OK, "MAX_ROUNDS", "NONE", counts
@@ -952,7 +1033,9 @@ def _evaluate_decision(state: dict[str, Any]) -> tuple[int, str, str, dict[str, 
     blocker = _evaluate_terminal_blocker(state)
     if blocker is not None:
         return blocker[0], blocker[1], "NONE", {}
-    valid_rounds = [r for r in state["rounds"] if r["status"] in ("COMMITTED", "AUDIT_ONLY")]
+    valid_rounds = [
+        r for r in state["rounds"] if r["status"] in ("COMMITTED", "AUDIT_ONLY")
+    ]
     if not valid_rounds:
         return EXIT_OK, "CONTINUE", "CRITICAL_HIGH", {}
     return _evaluate_active_rounds(state, valid_rounds)
@@ -971,7 +1054,9 @@ def cmd_decide(args: argparse.Namespace) -> tuple[int, dict[str, Any]]:
         "decision": decision,
         "next_wave": next_wave,
         "counts": counts,
-        "rounds_completed": len([r for r in state["rounds"] if r["status"] == "COMMITTED"]),
+        "rounds_completed": len(
+            [r for r in state["rounds"] if r["status"] == "COMMITTED"]
+        ),
         "max_rounds": state["max_rounds"],
         "breaker_reason": state["breaker_reason"],
     }
@@ -979,10 +1064,13 @@ def cmd_decide(args: argparse.Namespace) -> tuple[int, dict[str, Any]]:
 
 def _render_round_markdown(state: dict[str, Any], rnd: dict[str, Any]) -> str:
     lines = [
-        f"# Convergence Loop Report — Round {rnd['round_number']} (`{state['run_id']}`)",
+        f"# Convergence Loop Report — Round {rnd['round_number']} "
+        f"(`{state['run_id']}`)",
         "",
-        f"- **Branch:** `{state['work_branch']}` | **Wave:** `{rnd['wave']}` | **Status:** `{rnd['status']}`",
-        f"- **Commit:** `{rnd['commit_sha'] or 'N/A'}` | **Tree:** `{rnd['tree_sha'] or 'N/A'}`",
+        f"- **Branch:** `{state['work_branch']}` | **Wave:** `{rnd['wave']}` "
+        f"| **Status:** `{rnd['status']}`",
+        f"- **Commit:** `{rnd['commit_sha'] or 'N/A'}` "
+        f"| **Tree:** `{rnd['tree_sha'] or 'N/A'}`",
         "",
         "## Findings",
         "",
@@ -1002,8 +1090,10 @@ def _render_final_markdown(state: dict[str, Any]) -> str:
     lines = [
         f"# Convergence Loop Final Report (`{state['run_id']}`)",
         "",
-        f"- **Final Status:** `{state['status']}` | **Work Branch:** `{state['work_branch']}`",
-        f"- **Rounds Recorded:** `{len(state['rounds'])}` / `{state['max_rounds']}` | **Failed Rounds:** `{state['failed_rounds_count']}`",
+        f"- **Final Status:** `{state['status']}` "
+        f"| **Work Branch:** `{state['work_branch']}`",
+        f"- **Rounds Recorded:** `{len(state['rounds'])}` / `{state['max_rounds']}` "
+        f"| **Failed Rounds:** `{state['failed_rounds_count']}`",
         f"- **Breaker Reason:** `{state['breaker_reason'] or 'None'}`",
         "",
         "## Decision Ledger",
@@ -1022,7 +1112,9 @@ def _render_final_markdown(state: dict[str, Any]) -> str:
 
 def _find_round_or_fail(state: dict[str, Any], round_num: int | None) -> dict[str, Any]:
     if round_num is None:
-        raise ConvergenceInputError("MISSING_TARGET", "Especifique --round N o --final.")
+        raise ConvergenceInputError(
+            "MISSING_TARGET", "Especifique --round N o --final."
+        )
     rounds: list[dict[str, Any]] = state["rounds"]
     for rnd in rounds:
         if rnd["round_number"] == round_num:
@@ -1031,7 +1123,7 @@ def _find_round_or_fail(state: dict[str, Any], round_num: int | None) -> dict[st
 
 
 def cmd_render_report(args: argparse.Namespace) -> tuple[int, dict[str, Any]]:
-    """Genera informe Markdown redactado (SEC-06) en .agents/artifacts/convergence/<run-id>/."""
+    """Genera informe Markdown redactado en .agents/artifacts/convergence/<run-id>/."""
     workspace = _resolve_workspace(args.workspace)
     state_path, state = _load_state(workspace, args.state_path)
     out_dir = workspace / REPORTS_REL_DIR / state["run_id"]
@@ -1068,12 +1160,16 @@ def cmd_status(args: argparse.Namespace) -> tuple[int, dict[str, Any]]:
 
 def _add_common_args(sub: argparse.ArgumentParser) -> None:
     sub.add_argument("--workspace", default=".", help="Ruta raíz del repositorio.")
-    sub.add_argument("--state-path", default=None, help="Ruta opcional del estado JSON.")
+    sub.add_argument(
+        "--state-path", default=None, help="Ruta opcional del estado JSON."
+    )
     sub.add_argument("--json", action="store_true", help="Salida estructurada JSON.")
 
 
 def _build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="QA-11X Convergence Loop State Controller")
+    parser = argparse.ArgumentParser(
+        description="QA-11X Convergence Loop State Controller"
+    )
     subparsers = parser.add_subparsers(dest="command", required=True)
 
     p_init = subparsers.add_parser("init")
@@ -1095,7 +1191,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
     p_dec = subparsers.add_parser("record-decision")
     _add_common_args(p_dec)
-    p_dec.add_argument("--input", default=None)
+    p_dec.add_argument("--input", "--decision-file", dest="input", default=None)
     p_dec.add_argument("--topic-key", default=None)
     p_dec.add_argument("--category", default=None)
     p_dec.add_argument("--decision", default=None)
@@ -1148,9 +1244,15 @@ def main(argv: list[str] | None = None) -> int:
     try:
         rc, payload = _DISPATCH[args.command](args)
     except ConvergenceBreakerError as exc:
-        rc, payload = EXIT_BREAKER_42, {"ok": False, "error": exc.code, "message": exc.message}
+        rc, payload = (
+            EXIT_BREAKER_42,
+            {"ok": False, "error": exc.code, "message": exc.message},
+        )
     except ConvergenceInputError as exc:
-        rc, payload = EXIT_CLI_ERROR, {"ok": False, "error": exc.code, "message": exc.message}
+        rc, payload = (
+            EXIT_CLI_ERROR,
+            {"ok": False, "error": exc.code, "message": exc.message},
+        )
     print(json.dumps(payload, ensure_ascii=False))
     return rc
 

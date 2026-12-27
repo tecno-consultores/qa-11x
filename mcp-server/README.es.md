@@ -130,10 +130,10 @@ Consulta la matriz completa de 28 clientes en [`docs/agent-setup.es.md`](https:/
 
 ---
 
-## 🤖 14 Skills Modulares (Presupuesto Cognitivo `< 20 KB`)
+## 🤖 15 Skills Modulares (Presupuesto Cognitivo `< 20 KB`)
 
-Lideradas por `qa-11x-architect` (`< 12 KB`), cargando 13 sub-skills especializadas bajo demanda (puertas de entrada rápidas: **`qa-11x-vibe-rescue`** para endurecer prototipos IA, **`qa-11x-reverse-specs`** para especificaciones inversas multiproyecto con huella cero, **`qa-11x-spec-driven`** para redacción *forward* `REQ-NNN` y conformidad, y **`qa-11x-convergence-loop`** para bucles secuenciales de auditoría de convergencia en 8 ejes):
-`qa-11x-architect`, `qa-11x-docker-certifier`, `qa-11x-devsecops-hardener`, `qa-11x-systematic-debugging`, `qa-11x-screenplay-builder`, `qa-11x-llm-evaluator`, `qa-11x-vibe-rescue`, `docker-trivy-keydb-hardening`, `graphify-ast-navigator`, `refactoring-ui`, `tactical-patterns-11x` (`<= 2.5 KB` JIT), `qa-11x-reverse-specs`, `qa-11x-spec-driven` (ciclo SDD/EARS, verificación determinista spec-vs-código y `backfill` `DRAFT`) y `qa-11x-convergence-loop` (bucle secuencial de 8 ejes, prueba real, tríada Fase 0, anti-ciclos en 4 capas y ledger `curia`).
+Lideradas por `qa-11x-architect` (`< 12 KB`), cargando 14 sub-skills especializadas bajo demanda (puertas de entrada rápidas: **`qa-11x-vibe-rescue`** para endurecer prototipos IA, **`qa-11x-reverse-specs`** para especificaciones inversas multiproyecto con huella cero, **`qa-11x-spec-driven`** para redacción *forward* `REQ-NNN` y conformidad, **`qa-11x-convergence-loop`** para bucles secuenciales de auditoría de convergencia en 8 ejes y **`qa-11x-curia`** para paneles asesores impares multiperspectiva con IRV determinista y árbitro único `curia-arbiter`):
+`qa-11x-architect`, `qa-11x-docker-certifier`, `qa-11x-devsecops-hardener`, `qa-11x-systematic-debugging`, `qa-11x-screenplay-builder`, `qa-11x-llm-evaluator`, `qa-11x-vibe-rescue`, `docker-trivy-keydb-hardening`, `graphify-ast-navigator`, `refactoring-ui`, `tactical-patterns-11x` (`<= 2.5 KB` JIT), `qa-11x-reverse-specs`, `qa-11x-spec-driven` (ciclo SDD/EARS, verificación determinista spec-vs-código y `backfill` `DRAFT`), `qa-11x-convergence-loop` (bucle secuencial de 8 ejes, prueba real, tríada Fase 0, anti-ciclos en 4 capas y ledger `curia`) y `qa-11x-curia` (panel asesor impar `3`/`5` de solo lectura, IRV, árbitro único anonimizado `curia-arbiter`, resguardo `DRAFT`-only y exportación al ledger).
 
 ---
 
