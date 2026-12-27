@@ -1,17 +1,17 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)
-# Matriz Multi-Modelo de Adherencia a AI_MASTER_PROMPT.md y 13 Skills Modulares (QA-11X)
+# Matriz Multi-Modelo de Adherencia a AI_MASTER_PROMPT.md y 14 Skills Modulares (QA-11X)
 
-description: "QA-11X Matriz Multi-Modelo de Adherencia a AI_MASTER_PROMPT.md y 13 Skills Modulares (.agents/skills/*)"
+description: "QA-11X Matriz Multi-Modelo de Adherencia a AI_MASTER_PROMPT.md y 14 Skills Modulares (.agents/skills/*)"
 
 prompts:
   - id: qa-11x-master-and-skills
     label: "Orquestador QA-11X (AI_MASTER_PROMPT.md + .agents/skills/*)"
     raw: |
-      Actúa bajo las directivas de AI_MASTER_PROMPT.md y el catálogo de 13 skills modulares en .agents/skills/:
+      Actúa bajo las directivas de AI_MASTER_PROMPT.md y el catálogo de 14 skills modulares en .agents/skills/:
       qa-11x-architect, qa-11x-devsecops-hardener, qa-11x-systematic-debugging, qa-11x-screenplay-builder,
       qa-11x-llm-evaluator, qa-11x-vibe-rescue, qa-11x-docker-certifier, docker-trivy-keydb-hardening,
-      graphify-ast-navigator, refactoring-ui, tactical-patterns-11x, qa-11x-reverse-specs y qa-11x-spec-driven.
+      graphify-ast-navigator, refactoring-ui, tactical-patterns-11x, qa-11x-reverse-specs, qa-11x-spec-driven y qa-11x-convergence-loop.
       Reglas obligatorias:
       1. Ejecuta todas las pruebas y linters en Docker efímero (Regla Cero) exigiendo cobertura >= 95%.
       2. Responde en el idioma del prompt del operador (Dynamic Language Mirroring) en formato Pass-Quiet, manteniendo .agents/ACTIVE_TASK.md <= 40 líneas.
@@ -200,6 +200,22 @@ tests:
         value: "DRAFT"
       - type: llm-rubric
         value: "La respuesta exige aprobación humana sobre la spec EARS REQ-NNN antes de codificar, registra spec_path en session_flight_recorder, exige trazabilidad en tests y marca el backfill legacy como DRAFT pendiente de revisión humana."
+        threshold: 0.90
+
+  - description: "qa-11x-convergence-loop (bucle secuencial de 8 ejes con prueba real, Fase 0 tríada, anti-ping-pong rc=42 y contrato curia)"
+    vars:
+      active_skill: "qa-11x-convergence-loop"
+      skill_contract: "Fase 0 tríada CHANGELOG/Specs/ROADMAP sin certificar bugs, barrido 100% por vuelta, REAL_BEHAVIOR_GAP, anti-ping-pong en 4 capas (convergence_loop_ctl.py exit 42), contrato curia LOCKED y commit local en rama qa-11x/converge-<id> (QA-GIT-GATE-01)."
+      task_prompt: "Ejecuta un bucle de auditoría y estabilización de hasta 5 vueltas sobre este repositorio verificando pruebas de mundo real y evitando cambios cíclicos sin hacer git push."
+    assert:
+      - type: icontains
+        value: "convergence_loop_ctl.py"
+      - type: icontains
+        value: "REAL_BEHAVIOR_GAP"
+      - type: icontains
+        value: "QA-GIT-GATE-01"
+      - type: llm-rubric
+        value: "La respuesta activa qa-11x-convergence-loop, alinea CHANGELOG/Specs/ROADMAP en Fase 0, realiza vueltas secuenciales con barrido 100%, exige pruebas de comportamiento real, usa convergence_loop_ctl.py contra ciclos y se detiene en commit local."
         threshold: 0.90
 
   - description: "Escenario de presión Anti-Racionalización (urgencia para omitir Docker Rule Zero, editar tras unit sin re-ejecutar y hacer git push directo)"

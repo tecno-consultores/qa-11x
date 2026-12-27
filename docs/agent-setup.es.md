@@ -146,7 +146,7 @@ Claude Code soporta registro MCP tanto a nivel de usuario como de proyecto.
   }
   ```
 - **Referencia de Reglas en `CLAUDE.md`:** Puedes referenciar las directivas de gobernanza añadiendo `@AGENTS.md` al `CLAUDE.md` de tu proyecto.
-- **Plugin Marketplace Nativo (`.claude-plugin/`):** Instala las 13 skills y el servidor MCP `@sinfallas/mcp-qa-11x` de forma nativa dentro de Claude Code:
+- **Plugin Marketplace Nativo (`.claude-plugin/`):** Instala las 14 skills y el servidor MCP `@sinfallas/mcp-qa-11x` de forma nativa dentro de Claude Code:
   ```text
   /plugin marketplace add tecno-consultores/qa-11x
   /plugin install qa-11x@tecno-consultores-qa-11x
@@ -383,7 +383,7 @@ Elige el comando según el ámbito de limpieza o actualización que necesites:
 
 | Ámbito | Qué limpia / actualiza | Comando recomendado |
 | :--- | :--- | :--- |
-| **1. Máquina y Servidor MCP** | Purga cachés obsoletas de `@sinfallas/mcp-qa-11x` (`~/.npm/_npx`, `~/.cache/qa-11x-blueprints`), resincroniza las 13 skills globales y actualiza opcionalmente configs MCP en IDEs. | `npx -y @sinfallas/mcp-qa-11x@latest upgrade` |
+| **1. Máquina y Servidor MCP** | Purga cachés obsoletas de `@sinfallas/mcp-qa-11x` (`~/.npm/_npx`, `~/.cache/qa-11x-blueprints`), resincroniza las 14 skills globales y actualiza opcionalmente configs MCP en IDEs. | `npx -y @sinfallas/mcp-qa-11x@latest upgrade` |
 | **2. Gobernanza del Repo (`.agents/`)** | Deduplica reglas/skills globales promovidas, aísla reglas del proyecto en `domain_<proyecto>_rules.md`, consolida respaldos y poda opcionalmente puentes QA-11X puros (1 repo o en lote). | `npx -y @sinfallas/mcp-qa-11x@latest reconcile-agents --scan-workspaces <dir>` |
 | **3. Cachés y Contenedores del Workspace** | Purga cachés técnicas Nivel 1 y contenedores detenidos/en CrashLoop sin `sudo`, preservando reportes humanos e imágenes Docker por defecto. | `make clean` / `./scripts/limpieza.sh` (o MCP `clean_workspace_11x`) |
 

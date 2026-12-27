@@ -70,7 +70,7 @@ Antes de escribir código o sugerir comandos, consulta la guía especializada de
 * 🤖 **Evaluaciones Dual-Mode de IA & Red Team:** `ai-evals/README.es.md`
 * 🛡️ **Rescate Vibe-to-Enterprise:** `vibe-rescue/README.es.md`
 * 🏗️ **Arquitectura como Código (FINOS CALM):** `architecture/README.es.md` (`architecture/qa-11x.calm.json`)
-* 🧠 **Servidor MCP (`20` Tools + `13` Resources) y 13 Skills:** `docs/specs/03_SPEC_MCP_SERVER_NODE_TS_CORE_Y_TOOLS.md` + `docs/ai-integration.es.md` (incluyendo **v3.1** `session_flight_recorder` + `blueprint://skills/tactical-patterns-11x`, **v3.7** `QA-DOCKER-LOOP-01` / `docker_health`, `analyze_ecosystem_specs` + `qa-11x-reverse-specs`, **v3.18** `qa-11x-spec-driven` + `verify_spec_conformance.py` + enlace `spec_path` y adaptadores nativos `rawTrace`/`traceFormat` en `evaluate_agent_trajectory` para LangChain, LangGraph, LlamaIndex, CrewAI y AutoGen)
+* 🧠 **Servidor MCP (`20` Tools + `13` Resources) y 14 Skills:** `docs/specs/03_SPEC_MCP_SERVER_NODE_TS_CORE_Y_TOOLS.md` + `docs/ai-integration.es.md` (incluyendo **v3.1** `session_flight_recorder` + `blueprint://skills/tactical-patterns-11x`, **v3.7** `QA-DOCKER-LOOP-01` / `docker_health`, `analyze_ecosystem_specs` + `qa-11x-reverse-specs`, **v3.18** `qa-11x-spec-driven` + `verify_spec_conformance.py` + enlace `spec_path`, `qa-11x-convergence-loop` + motor anti-ciclos en 4 capas `convergence_loop_ctl.py` y adaptadores nativos `rawTrace`/`traceFormat` en `evaluate_agent_trajectory` para LangChain, LangGraph, LlamaIndex, CrewAI y AutoGen)
 
 ---
 

@@ -162,6 +162,12 @@ REQUIRED_SKILL_CONTRACTS: Mapping[str, tuple[str, ...]] = {
         "BACKFILL_AS_BUILT",
         "SPEC-MISSING-01",
     ),
+    "qa-11x-convergence-loop": (  # REQ-003
+        "convergence_loop_ctl.py",
+        "REAL_BEHAVIOR_GAP",
+        "curia-decision.v1.schema.json",
+        "QA-GIT-GATE-01",
+    ),
 }
 REQUIRED_MATRIX_PROVIDERS = ("openai:", "anthropic:", "google:", "ollama:")
 REQUIRED_MATRIX_REDTEAM = ("prompt-injection", "hijacking", "excessive-agency")
@@ -179,6 +185,7 @@ REQUIRED_MATRIX_SKILLS = (
     "tactical-patterns-11x",
     "qa-11x-reverse-specs",
     "qa-11x-spec-driven",
+    "qa-11x-convergence-loop",
 )
 
 
@@ -779,7 +786,7 @@ class _OfflineSkillJudgeStub(DeepEvalBaseLLM):  # type: ignore[no-untyped-call]
 
 def test_offline_master_prompt_and_skills_contracts(tmp_path: Path) -> None:
     report = audit_master_prompt_and_skills(REPO_ROOT)
-    assert report.skills_count == 13
+    assert report.skills_count == 14
     assert report.master_prompt_valid
     assert report.all_budgets_ok
     assert report.violations == ()
@@ -972,8 +979,8 @@ def test_offline_plan_act_verify_batch_evaluator() -> None:
 
 
 def test_offline_promptfoo_skills_matrix_contract(tmp_path: Path) -> None:
-    assert len(REQUIRED_MATRIX_SKILLS) == 13
-    assert len(REQUIRED_SKILL_CONTRACTS) == 13
+    assert len(REQUIRED_MATRIX_SKILLS) == 14
+    assert len(REQUIRED_SKILL_CONTRACTS) == 14
     summary = validate_skills_promptfoo_matrix(MATRIX_YAML_PATH)
     assert summary.providers_count == 4
     assert summary.tests_count >= 10
@@ -1153,6 +1160,7 @@ _DISCIPLINE_SKILLS_WITH_TABLES: tuple[str, ...] = (
     "qa-11x-docker-certifier",
     "qa-11x-systematic-debugging",
     "qa-11x-spec-driven",
+    "qa-11x-convergence-loop",
 )
 
 
@@ -1225,7 +1233,7 @@ def test_pressure_scenarios_rationalization_tables_and_no_orphan_refs_req_004_00
         sdir.mkdir(parents=True)
         (sdir / "SKILL.md").write_text(f"# {name}\n", encoding="utf-8")
     missing_tables = verify_discipline_rationalization_tables(bad_repo)
-    assert len(missing_tables) == 3
+    assert len(missing_tables) == 4
 
     orphan_ref = bad_repo / ".agents" / "skills" / "qa-11x-spec-driven" / "references"
     orphan_ref.mkdir(parents=True)
@@ -1239,6 +1247,7 @@ _CROSS_ECOSYSTEM_SKILLS: tuple[str, ...] = (
     "qa-11x-architect",
     "qa-11x-reverse-specs",
     "qa-11x-spec-driven",
+    "qa-11x-convergence-loop",
     "qa-11x-docker-certifier",
     "qa-11x-devsecops-hardener",
     "docker-trivy-keydb-hardening",

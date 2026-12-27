@@ -5,12 +5,12 @@
 # ==============================================================================
 # 🧠 scripts/install-skill.sh — Instalador Universal de Skills QA 11X
 #
-# Descarga e instala el catálogo completo de 13 skills QA-11X modulares
+# Descarga e instala el catálogo completo de 14 skills QA-11X modulares
 # ('qa-11x-architect', 'qa-11x-devsecops-hardener', 'qa-11x-systematic-debugging',
 # 'qa-11x-screenplay-builder', 'qa-11x-llm-evaluator', 'qa-11x-vibe-rescue',
 # 'qa-11x-docker-certifier', 'docker-trivy-keydb-hardening',
 # 'graphify-ast-navigator', 'refactoring-ui', 'tactical-patterns-11x',
-# 'qa-11x-reverse-specs' y 'qa-11x-spec-driven') con verificación criptográfica SHA-256
+# 'qa-11x-reverse-specs', 'qa-11x-spec-driven' y 'qa-11x-convergence-loop') con verificación criptográfica SHA-256
 # (DISA ASD STIG V6R5 V-222513 / APSC-DV-001430) sin necesidad de clonar el
 # repositorio completo (Arquitectura Zero-Clone).
 #
@@ -829,7 +829,8 @@ prune_retired_canonical_skill_files() {
     refactoring-ui \
     tactical-patterns-11x \
     qa-11x-reverse-specs \
-    qa-11x-spec-driven; do
+    qa-11x-spec-driven \
+    qa-11x-convergence-loop; do
     _cdir="${_dest_skills}/${_cskill}"
     [ -d "${_cdir}" ] && [ ! -L "${_cdir}" ] || continue
     find "${_cdir}" -type f | while IFS= read -r _existing_f; do

@@ -90,7 +90,7 @@ El paquete oficial de Node.js **`@sinfallas/mcp-qa-11x`** permite a cualquier Ag
 # Adopción rápida en 30 segundos (`quickstart`, soporta `--tier`/`-T`, `--lang`, `--agents`):
 npx -y @sinfallas/mcp-qa-11x@latest quickstart -T standard --lang es --agents auto
 
-# Instalación completa recomendada en un repositorio (instala las 13 Skills modulares, scripts .agents/scripts/* e inyecta el conector en AGENTS.md; alias: `install`):
+# Instalación completa recomendada en un repositorio (instala las 14 Skills modulares, scripts .agents/scripts/* e inyecta el conector en AGENTS.md; alias: `install`):
 npx -y @sinfallas/mcp-qa-11x@latest install-skill --init-agents --include-scripts --reconcile
 
 # Instalación con todas las opciones explícitas (especificando entorno de destino):
@@ -121,10 +121,10 @@ npx -y @sinfallas/mcp-qa-11x@latest [--stdio]
 ```
 
 #### Parámetros del instalador `install-skill`:
-* **`--target, -t <entorno>`:** Destino de instalación de las 13 skills modulares (`auto` por defecto — instala en los directorios globales de agentes IA detectados en `$HOME`, usando `$HOME/.agents/skills` como fallback cuando no hay directorios IDE presentes —, `workspace`, `antigravity`, `gemini-cli`, `claude`, `cursor`, `windsurf`, `codex`, `hermes`, `opencode`, `copilot`, `agents` o `all`).
+* **`--target, -t <entorno>`:** Destino de instalación de las 14 skills modulares (`auto` por defecto — instala en los directorios globales de agentes IA detectados en `$HOME`, usando `$HOME/.agents/skills` como fallback cuando no hay directorios IDE presentes —, `workspace`, `antigravity`, `gemini-cli`, `claude`, `cursor`, `windsurf`, `codex`, `hermes`, `opencode`, `copilot`, `agents` o `all`).
 * **`--init-agents`:** Crea `AGENTS.md` o agrega al final del existente el bloque conector canónico de QA 11X sin sobrescribir reglas previas (y sincroniza `~/.gemini/GEMINI.md` junto con conectores Thin-Repo si se indica `--agents`).
 * **`--include-scripts`:** Descarga en el directorio actual únicamente los scripts ejecutables de certificación (`.agents/scripts/*` y `scripts/*`), `.agents/schemas/*.json`, archivos comunes de CI/hooks y `.agents/ACTIVE_TASK.md.example` (`0o755`), sin duplicar `.agents/rules/*.md`.
-* **`--reconcile`:** Reconcilia la gobernanza Thin-Repo del proyecto consumidor, eliminando copias locales de las 8 reglas canónicas y las 13 skills en `<proyecto>/.agents/`, y extrayendo reglas de negocio propias hacia `.agents/rules/domain_<project>_rules.md` con respaldo en `.agents/backups/`.
+* **`--reconcile`:** Reconcilia la gobernanza Thin-Repo del proyecto consumidor, eliminando copias locales de las 8 reglas canónicas y las 14 skills en `<proyecto>/.agents/`, y extrayendo reglas de negocio propias hacia `.agents/rules/domain_<project>_rules.md` con respaldo en `.agents/backups/`.
 
 ### 6.2. Configuración en Clientes de IA
 
@@ -252,7 +252,7 @@ rm -rf ~/.npm/_npx ~/.cache/qa-11x-blueprints && npx -y @sinfallas/mcp-qa-11x@la
 * **Cursor / Claude Desktop:** Ejecuta `Developer: Reload Window` o reinicia la aplicación para levantar el nuevo proceso `npx`.
 
 #### 3. Comandos de Validación de Versión e Integridad SHA-256 (`DISA STIG V-222513`)
-Para auditar que tanto el binario del servidor MCP como los archivos de las 13 Skills modulares y la documentación en caché corresponden a la última versión publicada:
+Para auditar que tanto el binario del servidor MCP como los archivos de las 14 Skills modulares y la documentación en caché corresponden a la última versión publicada:
 
 ```bash
 # 1. Comparar versión publicada en npmjs contra la instalada en la caché de npx:

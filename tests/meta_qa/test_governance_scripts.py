@@ -1760,6 +1760,7 @@ def _seed_nominal_catalog_repo(root: Path) -> tuple[dict[str, Any], dict[str, An
         "tactical-patterns-11x",
         "qa-11x-reverse-specs",
         "qa-11x-spec-driven",
+        "qa-11x-convergence-loop",
     )
     tools = [f"tool_{i:02d}" for i in range(20)]
     resources = [f"blueprint://res/{i:02d}" for i in range(13)]

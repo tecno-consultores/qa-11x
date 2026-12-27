@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+### Added
+- **Skill #14 `qa-11x-convergence-loop` & Deterministic Convergence Engine (`SPEC-QA-11X-CONVERGENCE-LOOP`):** Added modular skill #14 `.agents/skills/qa-11x-convergence-loop/SKILL.md` (`11.2 KB`, 3 progressive references) orchestrating strictly sequential 8-axis full-repo audits with Real-World Behavioral Proof (`REAL_BEHAVIOR_GAP`), Phase 0 `CHANGELOG`/`Specs`/`ROADMAP` triad alignment (`🚧 In Progress -> APPROVED`, `⏳ Pending -> DRAFT`), severity-wave remediation, serialized Rule Zero Docker turns, dedicated branch `qa-11x/converge-<run-id>` with local-only commits (`QA-GIT-GATE-01`), and decoupled `curia` contract (`.agents/schemas/curia-decision.v1.schema.json`); added pure Python 3.15 stdlib controller `.agents/scripts/convergence_loop_ctl.py` + `.agents/schemas/convergence-state.v1.schema.json` (`0600` protected in `clean_workspace_11x`, 4-layer anti-ping-pong `tree_sha`/`blob_sha`/`hunk_reversal`/oscillation `exit 42`, immutable `LOCKED` Decision Ledger, and gitignored `SEC-06`-redacted reports under `.agents/artifacts/convergence/<run-id>/`) while keeping `20` MCP tools, `13` resources, and `14` CLI subcommands unchanged.
+
 ## [3.27.0] - 2026-12-26
 
 ### Added

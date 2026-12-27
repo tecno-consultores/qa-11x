@@ -185,6 +185,7 @@ describe('Milestone 33 Wave 1 — Config v3, Hygiene, Gate Parity & Tier Enforce
     writeFile(tmpDir, '.agents/.cache/sarif/scan.sarif', '{}');
     writeFile(tmpDir, '.agents/.cache/certify_state.json', '{"sessions":{}}');
     writeFile(tmpDir, '.agents/.cache/session_checkpoint.json', '{"status":"IN_PROGRESS"}');
+    writeFile(tmpDir, '.agents/.cache/convergence_state.json', '{"schema_version":"1.0","status":"IN_PROGRESS"}'); // REQ-004
     writeFile(tmpDir, '.agents/.cache/qa-11x-last-failure.json', '{"status":"failed"}');
     writeFile(tmpDir, '.agents/.qa-evidence.json', '{"lint":true}');
     writeFile(tmpDir, '.agents/proposals/p1.md', '# prop');
@@ -199,6 +200,7 @@ describe('Milestone 33 Wave 1 — Config v3, Hygiene, Gate Parity & Tier Enforce
     expect(fs.existsSync(path.join(tmpDir, 'playwright-report/index.html'))).toBe(true);
     expect(fs.existsSync(path.join(tmpDir, '.agents/.cache/coverage/py.xml'))).toBe(true);
     expect(fs.existsSync(path.join(tmpDir, '.agents/.cache/certify_state.json'))).toBe(true);
+    expect(fs.existsSync(path.join(tmpDir, '.agents/.cache/convergence_state.json'))).toBe(true);
     expect(fs.existsSync(path.join(tmpDir, '.agents/.cache/qa-11x-last-failure.json'))).toBe(true);
     expect(fs.existsSync(path.join(tmpDir, '.agents/.qa-evidence.json'))).toBe(true);
     expect(fs.existsSync(path.join(tmpDir, '.agents/proposals/p1.md'))).toBe(true);
@@ -213,6 +215,7 @@ describe('Milestone 33 Wave 1 — Config v3, Hygiene, Gate Parity & Tier Enforce
     expect(fs.existsSync(path.join(tmpDir, '.agents/.cache/sarif'))).toBe(false);
     expect(fs.existsSync(path.join(tmpDir, '.agents/.cache/certify_state.json'))).toBe(true);
     expect(fs.existsSync(path.join(tmpDir, '.agents/.cache/session_checkpoint.json'))).toBe(true);
+    expect(fs.existsSync(path.join(tmpDir, '.agents/.cache/convergence_state.json'))).toBe(true);
     expect(fs.existsSync(path.join(tmpDir, '.agents/.cache/qa-11x-last-failure.json'))).toBe(true);
   });
 

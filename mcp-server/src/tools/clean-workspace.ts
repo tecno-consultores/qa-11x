@@ -118,6 +118,7 @@ const PROTECTED_BREAKER_REL_PATHS = new Set<string>([
   '.agents/.cache/certify_state.json',
   '.agents/.cache/session_checkpoint.json',
   '.agents/.cache/qa-11x-last-failure.json',
+  '.agents/.cache/convergence_state.json',
 ]);
 
 const TECHNICAL_CACHE_FILE_PATTERNS = [

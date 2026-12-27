@@ -27,8 +27,10 @@ This directory implements the portable, open agent-governance layout across Goog
 ├── boundaries.json                                   # Declarative architectural layer & independence boundary contracts
 ├── schemas/                                          # JSON Schema Draft 2020-12 state & telemetry schemas
 │   ├── boundaries.schema.json                        # Formal JSON Schema for .agents/boundaries.json
+│   ├── convergence-state.v1.schema.json              # Strict 0600 schema for convergence_state.json (Convergence Loop)
+│   ├── curia-decision.v1.schema.json                 # Versioned DecisionRequest/DecisionVerdict schema for decoupled curia contract
 │   └── session_checkpoint.schema.json                # Strict 0600 schema for session_checkpoint.json (Flight Recorder)
-├── skills/                                           # Domain playbooks & progressive-disclosure skills (13 modular skills)
+├── skills/                                           # Domain playbooks & progressive-disclosure skills (14 modular skills)
 │   ├── qa-11x-architect/                             # Master orchestrator: 13 layers, 10 laws, 11 UAT Anti-Blindness rules & 19 references/
 │   ├── qa-11x-docker-certifier/                      # Ephemeral Docker Rule Zero certification (>=95% coverage)
 │   ├── qa-11x-devsecops-hardener/                    # DISA ASD STIG V6R5 & OWASP ASVS 5.0 hardening (22 ref controls / 47 scanner rules)
@@ -41,8 +43,9 @@ This directory implements the portable, open agent-governance layout across Goog
 │   ├── refactoring-ui/                               # Visual hierarchy, discrete scales, OKLCH contrast, tabular-nums & WCAG 2.1 AA (SKILL.md + 9 references/)
 │   ├── tactical-patterns-11x/                        # Ultra-compact JIT tactical patterns <= 2.5 KB (CC <= 5, max-params: 4, Port/Adapter, Outbox)
 │   ├── qa-11x-reverse-specs/                         # Zero-footprint multi-project reverse specs, HTTP/.env integration contracts & AST findings (no vuln audit)
-│   └── qa-11x-spec-driven/                           # SDD/EARS lifecycle: chat-to-spec authoring (REQ-NNN), spec-vs-code conformance & DRAFT as-built backfill
-└── scripts/                                          # Deterministic automation gates & utilities (34 files: 9 internal _*.py helpers + 25 CLI scripts)
+│   ├── qa-11x-spec-driven/                           # SDD/EARS lifecycle: chat-to-spec authoring (REQ-NNN), spec-vs-code conformance & DRAFT as-built backfill
+│   └── qa-11x-convergence-loop/                      # Sequential 8-axis full-repo convergence audit loop, real-world proof, Phase 0 triad, 4-layer anti-cycle & curia ledger
+└── scripts/                                          # Deterministic automation gates & utilities (40 files)
     ├── _budgets.py                                   # Single-source cognitive budgets (incl. 36 KB rules cap) & AST blast-radius thresholds
     ├── _common.py                                    # Shared CANONICAL_IGNORED_DIRS, SECRET_PATTERNS, private-leak guards, atomic writes & safe.directory
     ├── _bash_lexer.py                                # Shared POSIX/Bash script lexer used by kcov normalization & diff coverage
@@ -50,6 +53,7 @@ This directory implements the portable, open agent-governance layout across Goog
     ├── _api_parity_web_frameworks.py                 # Web framework route extractors (Flask/Fastify/NestJS/Koa/Hono/Nuxt 3-4 Nitro)
     ├── _docs_invariants_{config,counts,bilingual,catalogs}.py # Modular Spec 19, catalog, parity & leak-guard submodules for verify_docs_invariants.py
     ├── checkpoint_ctl.py                             # Atomic Flight Recorder controller (0600 JSON -> ACTIVE_TASK.md + live Git check)
+    ├── convergence_loop_ctl.py                       # Deterministic convergence loop controller (0600 state, 4-layer anti-ping-pong rc=42 & LOCKED Decision Ledger)
     ├── verify_alembic_orm_parity.py                  # Strict ORM model vs. migration parity auditor (revision <= 32 chars)
     ├── verify_json_no_duplicate_keys.py              # Strict duplicate-key validator for i18n JSON locale files
     ├── verify_topological_health.py                  # AST directed cycle (DFS) & layer-boundary validator (services/domain -> api/views)

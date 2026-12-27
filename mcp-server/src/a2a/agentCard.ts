@@ -216,6 +216,13 @@ export const QA_11X_SKILLS: readonly AgentSkillDescriptor[] = [
       'Forward REQ-NNN EARS spec authoring with human approval, bidirectional spec-vs-code conformance audits, and Just-In-Time as-built DRAFT backfills.',
     tags: [TAG_ARCHITECTURE, TAG_GOVERNANCE, 'sdd', 'ears'],
   },
+  {
+    id: 'qa-11x-convergence-loop',
+    name: 'QA 11X Sequential Convergence Audit Loop',
+    description:
+      'Sequential 8-axis full-repo forensic audit, real-world behavioral test proof, Phase 0 triad alignment, 4-layer anti-ping-pong cycle detection, and decoupled curia decision ledgers.',
+    tags: [TAG_GOVERNANCE, TAG_TESTING, 'convergence', 'audit-loop'],
+  },
 ] as const;
 
 export const QA_11X_V2_SKILLS = QA_11X_SKILLS;
