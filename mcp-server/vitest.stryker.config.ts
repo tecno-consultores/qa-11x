@@ -18,6 +18,9 @@ export default defineConfig({
       'tests/red-green-evidence.unit.ts',
       'tests/ola0-remediations.unit.ts',
       'tests/ola1b-diff-and-branch-closure.unit.ts',
+      'tests/ola1b-gates-cli-gov-junit.unit.ts',
+      'tests/ola2a-auditors-hardening.unit.ts',
+      'tests/ola2b-high-fanin.unit.ts',
       'tests/ola3-core-remediations.unit.ts',
       'tests/ola3-review-and-guards.unit.ts',
       'tests/security-auditor.unit.ts',
@@ -30,6 +33,7 @@ export default defineConfig({
       'tests/docker-guardrails.unit.ts',
       'tests/tmsSyncCli.test.ts',
       'tests/github-fetcher.unit.ts',
+      'tests/stryker-calm-ci-config-hardening.unit.ts',
     ],
   },
 });

@@ -9,6 +9,7 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 ## [Unreleased]
 
 ### Corregido
+- **Cobertura del Gate de Mutación Stryker en el Servidor MCP (`mcp-server/vitest.stryker.config.ts`, `mcp-server/tests/stryker-calm-ci-config-hardening.unit.ts`):** Incorporadas las suites unitarias rápidas existentes (`ola1b-gates-cli-gov-junit`, `ola2a-auditors-hardening`, `ola2b-high-fanin`) y añadida una suite pura en TypeScript sin subprocesos (`stryker-calm-ci-config-hardening.unit.ts`, ~95 ms) para endurecer la cobertura de mutación de `ciStrykerWsRules.ts` (37.08% -> 86.57%), `validateCalmArchitecture.ts` (37.55% -> 81.23%), `qa11xConfig.ts` (50.65% -> 88.06%) y `certifyExecModeParity.ts` (78.28% -> 81.31%), superando el umbral `>= 80%` MSI en `ci-tiered-qa.yml` (`make test-mcp-mutation`) sin degradar el tiempo de CI.
 - **Conteo Dinámico de Skills en Banner TTY Interactivo y Etiqueta de Stacks en `verify-v2.sh` (`mcp-server/src/index.ts`, `mcp-server/example/verify-v2.sh`):** Derivado el conteo de skills globales en el aviso TTY interactivo directamente desde `CANONICAL_GLOBAL_SKILL_DIRS.size` (`15` skills en EN/ES) en lugar de un literal `13`, y alineada la etiqueta final de `mcp-server/example/verify-v2.sh` a `16 stacks`.
 
 ## [3.28.0] - 2026-12-27
