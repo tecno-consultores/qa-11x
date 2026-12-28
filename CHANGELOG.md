@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+### Fixed
+- **Dynamic Skill Count in Interactive TTY Banner & `verify-v2.sh` Stack Label (`mcp-server/src/index.ts`, `mcp-server/example/verify-v2.sh`):** Derived the interactive TTY global skills count directly from `CANONICAL_GLOBAL_SKILL_DIRS.size` (`15` skills in EN/ES) instead of a hardcoded `13`, and aligned `mcp-server/example/verify-v2.sh`'s summary label to `16 stacks`.
+
 ## [3.28.0] - 2026-12-27
 
 ### Added

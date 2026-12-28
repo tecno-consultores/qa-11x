@@ -602,10 +602,12 @@ describe('Live MCP Protocol & CLI Parity Integration (InMemoryTransport + StdioC
       `(${EXPECTED_TOOLS_COUNT} tools, ${EXPECTED_RESOURCES_COUNT} resources)`
     );
     expect(INTERACTIVE_TTY_NOTICE).toContain('Step A — Global machine setup');
+    expect(INTERACTIVE_TTY_NOTICE).toContain('Install the 15 global skills in $HOME');
     expect(INTERACTIVE_TTY_NOTICE).toContain('Step B — Per repository (Thin-Repo)');
     expect(INTERACTIVE_TTY_NOTICE).toContain('mcp-config --client auto --install');
     const esTtyNotice = getInteractiveTtyNotice(undefined, 'es');
     expect(esTtyNotice).toContain('Paso A — Setup global');
+    expect(esTtyNotice).toContain('Instalar las 15 skills globales en $HOME');
     expect(esTtyNotice).toContain('Paso B — En cada repositorio (Thin-Repo)');
     expect(await dispatchCliArgs(['--lang=es', '--stdio'])).toBe('stdio-forced');
     const esLogs: string[] = [];

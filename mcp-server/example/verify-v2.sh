@@ -674,4 +674,4 @@ EOF
 
 END_TS="$(date +%s)"
 ELAPSED_S=$((END_TS - START_TS))
-echo "✔ [verify-v2] Tarball ${TARBALL_NAME} | 20 tools / 13 resources (11 static + 2 templates) / 15 stacks / quickstart / TTY PASS (${ELAPSED_S}s)"
+echo "✔ [verify-v2] Tarball ${TARBALL_NAME} | 20 tools / 13 resources (11 static + 2 templates) / 16 stacks / quickstart / TTY PASS (${ELAPSED_S}s)"

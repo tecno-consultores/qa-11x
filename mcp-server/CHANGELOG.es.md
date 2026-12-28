@@ -8,6 +8,9 @@ Todos los cambios notables en el paquete npm y servidor MCP `@sinfallas/mcp-qa-1
 
 ## [Unreleased]
 
+### Corregido
+- **Conteo Dinámico de Skills en Banner TTY Interactivo y Etiqueta `verify-v2.sh` (`src/index.ts`, `example/verify-v2.sh`):** Sustituido el literal `13` en `getInteractiveTtyNotice` (EN/ES) por `CANONICAL_GLOBAL_SKILL_DIRS.size` (`15`) y alineada la etiqueta final de `example/verify-v2.sh` a `16 stacks`.
+
 ## [3.28.0] - 2026-12-27
 
 ### Añadido
@@ -228,6 +231,9 @@ Todos los cambios notables en el paquete npm y servidor MCP `@sinfallas/mcp-qa-1
 - **Tiers Explícitos (`.qa-11x.json` v3), Detección No Destructiva de Gobernanza y Plantillas Contextuales (Hito 33 — Oleadas 1–2):**
   - Añadido `src/services/qa11xConfig.ts` (esquema `.qa-11x.json` v3 con valor por defecto unificado `standard`, `tierConfirmedByUser`, persistencia `governanceDocs` y banner de estado `[QA-11X | Tier: <tier> | Path: <DOCS_ONLY|MICRO_CHANGE|FULL_11X>]`), selección interactiva TTY de tier en `qa-11x quickstart`, enforcement proporcional por tier en `certify_11x_gate` y `audit_test_pyramid_gaps`, y alineación de `CORE_TOOLSET_NAMES` (`13` entradas núcleo de `19` herramientas MCP).
   - Añadidos `src/services/governanceDetector.ts` (conectado en `inspect_project_config` mediante `standard_11x_readiness.governance_files` y `governance_onboarding_needed`, clasificando 8 archivos de gobernanza core/contextuales en 5 estados de forma no destructiva) y `src/services/governanceTemplates.ts` (generando `CHANGELOG.md`, `ROADMAP.md`, `TESTING.md`, `SECURITY.md`, `.agents/boundaries.json`, `architecture/calm.json`, ADR-0001 y `.github/CODEOWNERS` contextuales con inserción quirúrgica de `## [Unreleased]
+
+### Corregido
+- **Conteo Dinámico de Skills en Banner TTY Interactivo y Etiqueta `verify-v2.sh` (`src/index.ts`, `example/verify-v2.sh`):** Sustituido el literal `13` en `getInteractiveTtyNotice` (EN/ES) por `CANONICAL_GLOBAL_SKILL_DIRS.size` (`15`) y alineada la etiqueta final de `example/verify-v2.sh` a `16 stacks`.
 
 ## [3.28.0] - 2026-12-27
 

@@ -32,6 +32,7 @@ import {
   renderRootHelpText,
   resolveCliHelpLang,
 } from './cli/commandCatalog.js';
+import { CANONICAL_GLOBAL_SKILL_DIRS } from './services/agents-connector.js';
 import { GitHubFetcher, MCP_SERVER_VERSION } from './services/github-fetcher.js';
 import { SessionUpdateNotifier } from './services/session-update-notifier.js';
 import { syncGlobalSkillsInBackground } from './services/version-manager.js';
@@ -311,7 +312,7 @@ Ejecutar sin argumentos inicia el servidor MCP JSON-RPC (${counts.tools} herrami
      npx -y @sinfallas/mcp-qa-11x@latest mcp-config --client auto --install
      • Claude Code:  claude mcp add -s user qa-11x -- npx -y @sinfallas/mcp-qa-11x@latest
      • VS Code:      code --add-mcp '{"name":"qa-11x","command":"npx","args":["-y","@sinfallas/mcp-qa-11x@latest"]}'
-  2. Instalar las 13 skills globales en $HOME (auto-sincronizadas al arrancar el MCP):
+  2. Instalar las ${CANONICAL_GLOBAL_SKILL_DIRS.size} skills globales en $HOME (auto-sincronizadas al arrancar el MCP):
      npx -y @sinfallas/mcp-qa-11x@latest install-skill
 
 👉 Paso B — En cada repositorio (Thin-Repo):
@@ -334,7 +335,7 @@ Running without arguments starts the JSON-RPC MCP server (${formatSurfaceSummary
      npx -y @sinfallas/mcp-qa-11x@latest mcp-config --client auto --install
      • Claude Code:  claude mcp add -s user qa-11x -- npx -y @sinfallas/mcp-qa-11x@latest
      • VS Code:      code --add-mcp '{"name":"qa-11x","command":"npx","args":["-y","@sinfallas/mcp-qa-11x@latest"]}'
-  2. Install the 13 global skills in $HOME (auto-synced on MCP startup):
+  2. Install the ${CANONICAL_GLOBAL_SKILL_DIRS.size} global skills in $HOME (auto-synced on MCP startup):
      npx -y @sinfallas/mcp-qa-11x@latest install-skill
 
 👉 Step B — Per repository (Thin-Repo):
