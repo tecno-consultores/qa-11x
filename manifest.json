@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0.0",
   "blueprint_version": "3.28.0",
-  "generated_at_utc": "2026-12-27T19:33:31Z",
+  "generated_at_utc": "2026-12-28T20:21:17Z",
   "repository": "tecno-consultores/qa-11x",
   "default_branch": "main",
   "raw_base_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main",
@@ -2035,8 +2035,8 @@
       "path": ".agents/scripts/verify_diff_coverage.py",
       "target_name": ".agents/scripts/verify_diff_coverage.py",
       "merge_strategy": "overwrite_executable",
-      "sha256": "257daaceddfba776a3f2068c01e8f08911abfecfd05260d69ae33d48debb0fa2",
-      "size_bytes": 58922
+      "sha256": "d26be03cba12f20a3e5ce5630f70071cedbe4a009b4e11757c15b7fd6b5086fc",
+      "size_bytes": 58963
     },
     {
       "path": ".agents/scripts/verify_docs_invariants.py",

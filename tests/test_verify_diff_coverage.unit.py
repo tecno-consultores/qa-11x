@@ -1427,3 +1427,17 @@ def test_vendored_qa11x_paths_match_manifest_and_exclude_audit_edge_in_consumers
     ]
 
 
+def test_profile_qualified_vitest_and_stryker_configs_are_non_productive() -> None:
+    """Excluye configs con perfil (vitest.stryker.config.ts, stryker.conf.*)."""
+    for rel in (
+        "mcp-server/vitest.config.ts",
+        "mcp-server/vitest.stryker.config.ts",
+        "mcp-server/stryker.conf.mjs",
+        "frontend/playwright.ci.config.ts",
+    ):
+        assert vdc.is_test_file(rel) is True
+        assert vdc.is_productive_source_file(rel) is False
+    assert vdc.is_productive_source_file("mcp-server/src/index.ts") is True
+
+
+

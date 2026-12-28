@@ -113,7 +113,8 @@ NON_PRODUCTIVE_BASENAME_RE = re.compile(
     r"^(?:test_.*\.py|.*_test\.py|.*\.(?:unit|test|spec|e2e)\.[^.]+|conftest\.py|"
     r".*Test\.php|.*Tests?\.cs|.*(?:Test|Tests|IT)\.java|.*_test\.go|.*_test\.dart|"
     r".*_test\.rs|"
-    r"(?:vitest|vite|next|svelte|playwright|eslint)\.config\.[^.]+|wdio\.conf\.[^.]+)$"
+    r"(?:vitest|vite|next|svelte|playwright|eslint)(?:\.[A-Za-z0-9_-]+)?\.config\.[^.]+|"
+    r"(?:wdio|stryker)\.conf\.[^.]+)$"
 )
 STANDARD_WORKSPACE_COVERAGE_REPORTS: tuple[str, ...] = (
     "coverage.xml",
