@@ -235,13 +235,101 @@ def find_polluter(
     )
 
 
+def _bisect_victim_binary(
+    candidates: list[str],
+    victim: str,
+    runner: RunBatchFn,
+) -> tuple[str | None, int]:
+    runs = 0
+    if runner([*candidates, victim]) == 0:
+        return None, 1
+    runs = 1
+    lo, hi = 0, len(candidates) - 1
+    while lo < hi:
+        mid = (lo + hi) // 2
+        left = candidates[lo : mid + 1]
+        runs += 1
+        if runner([*left, victim]) != 0:
+            hi = mid
+        else:
+            lo = mid + 1
+    return candidates[lo], runs
+
+
+def _scan_victim_linear(
+    candidates: list[str], victim_rel: str, runner: RunBatchFn
+) -> tuple[str | None, int]:
+    runs = 0
+    for candidate in candidates:
+        runs += 1
+        if runner([candidate, victim_rel]) != 0:
+            return candidate, runs
+    return None, runs
+
+
+def find_victim_polluter(
+    root: Path,
+    victim_rel: str,
+    test_files: list[str],
+    runner: RunBatchFn,
+    *,
+    linear: bool = False,
+) -> PolluterResult:
+    """Aísla en O(log N) qué test contamina en memoria/BD al test --victim."""
+    mode = "victim-linear" if linear else "victim-binary"
+    validate_confined_relative_path(root, victim_rel, "victim")
+    candidates = [t for t in test_files if t != victim_rel]
+    if not candidates:
+        return PolluterResult(
+            "NO_TESTS", victim_rel, None, 0, 0, mode, "Sin archivos candidatos."
+        )
+    if runner([victim_rel]) != 0:
+        return PolluterResult(
+            "PREEXISTING",
+            victim_rel,
+            None,
+            len(candidates),
+            1,
+            mode,
+            f"El test víctima '{victim_rel}' ya falla de forma aislada.",
+        )
+    finder = _scan_victim_linear if linear else _bisect_victim_binary
+    polluter, search_runs = finder(candidates, victim_rel, runner)
+    total_runs = 1 + search_runs
+    if polluter is not None:
+        return PolluterResult(
+            "FOUND",
+            victim_rel,
+            polluter,
+            len(candidates),
+            total_runs,
+            mode,
+            f"Contaminante en memoria/BD aislado: {polluter} ({total_runs} runs).",
+        )
+    return PolluterResult(
+        "CLEAN",
+        victim_rel,
+        None,
+        len(candidates),
+        total_runs,
+        mode,
+        f"Sin contaminantes para '{victim_rel}' ({total_runs} ejecuciones).",
+    )
+
+
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="Bisección O(log N) de tests contaminantes (QA-11X Rule Zero)."
     )
     parser.add_argument("--root", default=".", help="Raíz del workspace.")
-    parser.add_argument(
-        "--artifact", required=True, help="Ruta relativa del archivo/dir no deseado."
+    target_group = parser.add_mutually_exclusive_group(required=True)
+    target_group.add_argument(
+        "--artifact", default=None, help="Ruta relativa del archivo/dir no deseado."
+    )
+    target_group.add_argument(
+        "--victim",
+        default=None,
+        help="Ruta relativa del test víctima por contaminación en memoria/BD.",
     )
     parser.add_argument(
         "--glob", required=True, help="Patrón glob de archivos de prueba."
@@ -274,19 +362,25 @@ def main(argv: list[str] | None = None) -> int:
     """Punto de entrada CLI determinista para ejecución dentro de Docker."""
     args = _build_parser().parse_args(argv)
     root = Path(args.root).resolve()
+    target_label = str(args.artifact or args.victim or "")
     try:
         test_files = discover_test_files(root, args.glob)
         runner = _make_subprocess_runner(root, args.cmd_template)
-        result = find_polluter(
-            root,
-            args.artifact,
-            test_files,
-            runner,
-            linear=args.linear,
-            clean_between_runs=args.clean_between_runs,
-        )
+        if args.victim:
+            result = find_victim_polluter(
+                root, args.victim, test_files, runner, linear=args.linear
+            )
+        else:
+            result = find_polluter(
+                root,
+                args.artifact,
+                test_files,
+                runner,
+                linear=args.linear,
+                clean_between_runs=args.clean_between_runs,
+            )
     except ValueError as exc:
-        err = PolluterResult("ERROR", args.artifact, None, 0, 0, "error", str(exc))
+        err = PolluterResult("ERROR", target_label, None, 0, 0, "error", str(exc))
         _emit_result(err, as_json=args.json)
         return 2
     _emit_result(result, as_json=args.json)

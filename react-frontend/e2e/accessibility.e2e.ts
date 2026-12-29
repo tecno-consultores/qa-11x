@@ -7,6 +7,7 @@ import AxeBuilder from '@axe-core/playwright';
 // Rutas críticas de la aplicación para garantizar cobertura de accesibilidad y regresión visual
 const CRITICAL_ROUTES = ['/', '/dashboard', '/login'] as const;
 const VIEWPORTS = [
+  { width: 320, height: 568 }, // WCAG 2.2 SC 1.4.10 Reflow (equivalente 200%-400%)
   { width: 375, height: 667 },
   { width: 768, height: 1024 },
   { width: 1440, height: 900 },
@@ -91,17 +92,43 @@ async function assertWcagAndSnapshot(
   for (const vp of AUDIT_VIEWPORTS) {
     await page.setViewportSize({ width: vp.width, height: vp.height });
     const results = await new AxeBuilder({ page })
-      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
       .analyze();
     expect(results.violations).toEqual([]);
     const snapName = `snapshot-${slug}-${colorScheme}-${vp.label}.png`;
-    await expect(page).toHaveScreenshot(snapName, { fullPage: true });
+    await expect(page).toHaveScreenshot(snapName, {
+      fullPage: true,
+      animations: 'disabled',
+      caret: 'hide',
+    });
   }
 }
 
-test.describe('Auditoria WCAG 2.1 AA y Regresion Visual del DOM', () => {
+async function assertConditionalRtlAndForcedColors(page: Page): Promise<void> {
+  await page.emulateMedia({ forcedColors: 'active', reducedMotion: 'reduce' });
+  const forcedResults = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
+    .analyze();
+  expect(forcedResults.violations).toEqual([]);
+  await page.emulateMedia({ forcedColors: 'none', reducedMotion: 'reduce' });
+
+  if (process.env.QA_TEST_RTL === '1') {
+    await page.evaluate(() => {
+      document.documentElement.setAttribute('dir', 'rtl');
+    });
+    const rtlOverflowPx = await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth,
+    );
+    expect(rtlOverflowPx).toBeLessThanOrEqual(0);
+    await page.evaluate(() => {
+      document.documentElement.setAttribute('dir', 'ltr');
+    });
+  }
+}
+
+test.describe('Auditoria WCAG 2.2 AA, Reflow y Regresion Visual del DOM', () => {
   for (const route of CRITICAL_ROUTES) {
-    test(`Ruta "${route}" cumple WCAG 2.1 AA sin desbordamiento ni footer fijo`, async ({
+    test(`Ruta "${route}" cumple WCAG 2.2 AA sin desbordamiento ni footer fijo`, async ({
       page,
     }) => {
       const hydrationErrors: string[] = [];
@@ -119,7 +146,7 @@ test.describe('Auditoria WCAG 2.1 AA y Regresion Visual del DOM', () => {
       await setupDeterministicRoutes(page);
       for (const scheme of COLOR_SCHEMES) {
         hydrationErrors.length = 0;
-        await page.emulateMedia({ colorScheme: scheme });
+        await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
         await page.goto(route);
         await expect(page.locator('main, [role="main"]').first()).toBeVisible();
         await page.evaluate(() => document.fonts.ready);
@@ -127,6 +154,7 @@ test.describe('Auditoria WCAG 2.1 AA y Regresion Visual del DOM', () => {
         await assertResponsiveAndInFlowFooter(page);
         await assertWcagAndSnapshot(page, route, scheme);
       }
+      await assertConditionalRtlAndForcedColors(page);
     });
   }
 });

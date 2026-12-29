@@ -352,39 +352,34 @@ services:
     restart: "no"
     cpus: "${QA_CPU_LIMIT:-2.0}"
     pids_limit: 256
-    user: "0:0"
-    pid: "service:api"
+    user: "${QA_UID:-1000}:${QA_GID:-1000}"
+    read_only: true
     cap_drop:
       - ALL
-    cap_add:
-      - SYS_PTRACE
-      - DAC_OVERRIDE
-      - CHOWN
     security_opt:
       - no-new-privileges:true
-      - seccomp:unconfined
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev
+      - /var/tmp/qa-exec:rw,exec,nosuid,nodev,size=512m
     profiles:
       - profile
     depends_on:
       uv-cache-init:
         condition: service_completed_successfully
-      api:
-        condition: service_healthy
     environment:
       HOME: /tmp
       UV_PYTHON_DOWNLOADS: 'false'
       UV_CACHE_DIR: /tmp/uv-cache
-      UV_PROJECT_ENVIRONMENT: /tmp/qa-venv
+      UV_PROJECT_ENVIRONMENT: /var/tmp/qa-exec/qa-venv
       QA_OFFLINE: '${QA_OFFLINE:-0}'
       PYTHONDONTWRITEBYTECODE: '1'
-      QA_UID: ${QA_UID:-1000}
-      QA_GID: ${QA_GID:-1000}
+      PYTHONPATH: /app/src
     volumes:
       - .:/app:ro
       - ./reports:/reports:rw
       - uv-cache:/tmp/uv-cache
     working_dir: /app
-    command: bash -c 'UV_OFF=""; if [ "$${QA_OFFLINE:-0}" = "1" ] || [ "$${QA_OFFLINE:-0}" = "true" ]; then UV_OFF="--offline"; fi; uv sync --frozen --all-extras --no-install-project $$UV_OFF -q && test -x /tmp/qa-venv/bin/py-spy && pid=$$(python3 -c '\''import os, pathlib; me=str(os.getpid()); p=[d.name for d in pathlib.Path("/proc").iterdir() if d.name.isdigit() and d.name!=me and "uvicorn" in (d/"cmdline").read_bytes().decode(errors="ignore")]; print(p[0] if p else 1)'\'') && /tmp/qa-venv/bin/py-spy record --idle -o /reports/flamegraph.svg --subprocesses --duration 15 --pid "$$pid" && chown "$${QA_UID}:$${QA_GID}" /reports/flamegraph.svg'
+    command: bash -c 'UV_OFF=""; if [ "$${QA_OFFLINE:-0}" = "1" ] || [ "$${QA_OFFLINE:-0}" = "true" ]; then UV_OFF="--offline"; fi; uv sync --frozen --all-extras --no-install-project $$UV_OFF -q && /var/tmp/qa-exec/qa-venv/bin/python -m cProfile -o /reports/profile.pstats -m pytest -q tests/ && /var/tmp/qa-exec/qa-venv/bin/python -c "import pstats; p=pstats.Stats(\"/reports/profile.pstats\"); p.sort_stats(\"cumulative\").print_stats(25)" > /reports/profile-summary.txt'
 
 networks:
   default:

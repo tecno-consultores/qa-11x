@@ -2547,7 +2547,7 @@ describe('Tools and Resources Integration Suite', () => {
         expect(secMeta?.uri).toBe('blueprint://security/disa-owasp-22');
         expect(secMeta?.description).toContain('22 DISA ASD STIG V6R5');
         expect(secMeta?.description).toContain('OWASP ASVS 5.0 reference controls');
-        expect(secMeta?.description).toContain('+ 47 static scanner rules');
+        expect(secMeta?.description).toContain('+ 48 static scanner rules');
         const listToolsRes = await client.listTools();
         const runnerTool = listToolsRes.tools.find((t) => t.name === 'run_ephemeral_qa');
         const cleanTool = listToolsRes.tools.find((t) => t.name === 'clean_workspace_11x');

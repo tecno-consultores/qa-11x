@@ -12,7 +12,7 @@
 
 **Stop AI Slop, Broken Mocks & Host Pollution — Ephemeral Docker QA, AST Blast-Radius & DevSecOps Shield for 28 AI Coding Agents.**
 
-Official Model Context Protocol (**MCP**) server and zero-friction CLI installer for [**qa-11x (QA-11X v3.28 — v3.28.0)**](https://github.com/tecno-consultores/qa-11x).
+Official Model Context Protocol (**MCP**) server and zero-friction CLI installer for [**qa-11x (QA-11X v3.29 — v3.29.0)**](https://github.com/tecno-consultores/qa-11x).
 
 Designed for AI coding agents (**Google Antigravity**, **Claude Code / Desktop**, **Cursor**, **Windsurf**, **OpenAI Codex CLI**, **VS Code Copilot**, **Hermes Agent**, **OpenCode**, and **28 agents**) to onboard repositories in **< 30 seconds**, audit **20 MCP tools**, query **13 cryptographic `blueprint://*` resources** (11 static URIs + 2 URI templates), and enforce **Rule Zero** (zero host contamination via pre-baked non-root ephemeral Docker containers serialized under `QA_MAX_CONCURRENT_CONTAINERS=1`), **DISA ASD STIG V6R5**, **OWASP ASVS 5.0**, **FINOS CALM**, and **Dual-Mode AI Evals** without cloning the full blueprints repository.
 
@@ -120,13 +120,13 @@ See the full 28 client setup matrix in [`docs/agent-setup.md`](https://github.co
 
 ---
 
-## 🛡️ Security & Lifecycle Runtime Guards (v3.28.0)
+## 🛡️ Security & Lifecycle Runtime Guards (v3.29.0)
 
 * **Fail-Closed `promptGuard` Interceptor:** Wraps `tools/call` across all 20 tools with Unicode `NFKC` canonicalization, zero-width / Trojan Source stripping, prompt-injection & `QA-GIT-GATE-01` (`git push` / `npm publish`) bypass blocking, and PII / secret redaction before dispatching handlers.
 * **`SEC-PATH-01` Workspace Path Confinement (`QA11X_WORKSPACE_ROOTS`):** Validates `project_path`, `workspaceRoot`, `targetDir`, `outputDir`, and `projects` via `resolveSafeProjectPath`, blocking directory traversal (`..`), NUL bytes, symlinks outside allowed roots, critical system paths (`/`, `/etc`, `/usr`, ...), `$HOME`, and bare `os.tmpdir()`. Set `QA11X_WORKSPACE_ROOTS` (delimiter-separated paths) to authorize additional workspace roots outside `process.cwd()`.
 * **Docker Anti-Saturation & CrashLoop Guardrails (`QA-DOCKER-LOOP-01`):** `run_ephemeral_qa` enforces an atomic cross-process FIFO slot lock (`QA_MAX_CONCURRENT_CONTAINERS=1`, `COMPOSE_PARALLEL_LIMIT=1`), passive Linux RAM (`< 12%`) and ACPI thermal (`>= 85°C`) guardrails (`exit_code = 75`, exempt from `BREAKER-42`), pre-flight CrashLoop detection (auto-stops workspace `restarting` containers; fails fast on foreign CrashLoops), and guaranteed Compose teardown on timeout/abort. `mcp-qa-11x doctor` reports `docker_health` (CrashLoops, custom bridge networks, NetworkManager `veth*` rule, temp/RAM).
 * **`TaskStateGuard` & `Fail-Verbose` Diagnostics:** Bounds concurrent MCP tool execution capacity, isolates hung/broken tasks with explicit timeouts (`60s` standard / `>= 180s` heavy transfers), purges 0-byte failed transfer artifacts, bounds interactive TTY skill auto-sync (`< 5s` fail-open to `stderr`), and formats actionable Allure-ready `Fail-Verbose` reports (`diagnosticFormatter.ts`).
-* **Offline & Local LLM A2A Card (`@sinfallas/mcp-qa-11x/agent-card`):** Supports air-gapped Ollama / vLLM evaluators and exposes the public ESM subpath export `@sinfallas/mcp-qa-11x/agent-card` (`package.json#exports` -> `dist/a2a/agentCard.js`, implemented in [`src/a2a/agentCard.ts`](https://github.com/tecno-consultores/qa-11x/blob/main/mcp-server/src/a2a/agentCard.ts), `v3.28.0`) as a **programmatic library module** (not exposed as a public MCP tool or resource over `stdio`).
+* **Offline & Local LLM A2A Card (`@sinfallas/mcp-qa-11x/agent-card`):** Supports air-gapped Ollama / vLLM evaluators and exposes the public ESM subpath export `@sinfallas/mcp-qa-11x/agent-card` (`package.json#exports` -> `dist/a2a/agentCard.js`, implemented in [`src/a2a/agentCard.ts`](https://github.com/tecno-consultores/qa-11x/blob/main/mcp-server/src/a2a/agentCard.ts), `v3.29.0`) as a **programmatic library module** (not exposed as a public MCP tool or resource over `stdio`).
 
 ---
 
@@ -137,17 +137,17 @@ Led by `qa-11x-architect` (`< 12 KB`), loading 14 specialized sub-skills on dema
 
 ---
 
-## 🛠️ MCP Tools (20 Tools — QA-11X v3.28)
+## 🛠️ MCP Tools (20 Tools — QA-11X v3.29)
 
 1. **`inspect_project_config`:** Inspects stack markers (`pyproject.toml`, `manage.py`, `package.json`, `angular.json`, `next.config.*`, `nuxt.config.*`, `svelte.config.*`, `composer.json`), `.qa-11x.json` v3 active tier & `tierConfirmedByUser`, `docker-compose.qa.yml`, `docker_daemon_required`, IDE `companion_mcps` discovery (including optional `persistent_memory` `engram` & non-blocking lean-profile advisories), test pyramid status, Graphify AST graph health, and non-destructive `standard_11x_readiness.governance_files` (8 core/contextual governance docs + `governance_onboarding_needed`).
 2. **`fetch_blueprint_bundle`:** Streams requested blueprint files from GitHub/local mirror verifying SHA-256 checksums against `manifest.json`.
 3. **`bootstrap_or_merge_11x`:** Scaffolds or merges `.example` QA configs, Dockerfiles, Make targets, and workflows safely with `.11x-backup` (`dry_run` defaults to `true`; pass `dry_run: false` to apply disk writes).
 4. **`inspect_ast_blast_radius`:** Bidirectional and differential AST dependency lookup (`declaring_files`, callers, callees, `changed_since_ref` blast scope, risk level `LOW`/`MODERATE`/`HIGH`/`CRITICAL`) with optional Graphify rebuild (`auto_build_if_missing`).
 5. **`clean_workspace_11x`:** 3-level safe sanitization using Alpine ephemeral fallback without `sudo`: purges Level-1 technical caches (`.pytest_cache`, `.angular`, `.svelte-kit`, `.next`, `.nuxt`, etc.), stops workspace `status=restarting` CrashLoop containers (`found_containers`/`removed_containers`), and prunes orphan Compose networks while **preserving human reports & Docker images by default** (`include_reports: true` / `deep_prune: true` for Levels 2–3).
-6. **`audit_security_stig_owasp`:** Scans target files across **22 DISA ASD STIG V6R5 / OWASP ASVS 5.0 reference controls + 47 static scanner rules** (`SEC-01..SEC-17`, `SEC-CI-ACTION-REF`, `SEC-CI-INJECT-01`, `SEC-CI-PR-TARGET-01`, `SEC-CI-ARTIPACKED-01`, `SEC-RSC-01`, `SEC-MOB-01`, `SEC-WS-PUBSUB-01`, `SEC-FAIL-CLOSED-HTTP`, `QA-*`, `QA-DOCKER-LOOP-01`, `QA-CONTRACT-SDK-01`, `QA-DOCKER-LOCK-01`, `QA-PLAYWRIGHT-PIN-01`, `QA-SSR-HYDRATION-01`, `QA-STRYKER-CFG-01`, `QA-IGNORE-EXPIRED`, `QA-IGNORE-NO-TRIGGER`, `UI-11X-01..03`) with `confidence` (`HIGH`/`MEDIUM`/`HEURISTIC`), auditable line-scoped `qa-11x-ignore` (`VALID`/`NO_TRIGGER`/`EXPIRED` debt tracking), federated SARIF `2.1.0` ingestion (`.agents/.cache/sarif/*.sarif`), configurable `max_findings`, `strict_ignore_triggers`, and optional `include_examples: true`.
+6. **`audit_security_stig_owasp`:** Scans target files across **22 DISA ASD STIG V6R5 / OWASP ASVS 5.0 reference controls + 48 static scanner rules** (`SEC-01..SEC-17`, `SEC-CI-ACTION-REF`, `SEC-CI-INJECT-01`, `SEC-CI-PR-TARGET-01`, `SEC-CI-ARTIPACKED-01`, `SEC-RSC-01`, `SEC-MOB-01`, `SEC-WS-PUBSUB-01`, `SEC-FAIL-CLOSED-HTTP`, `QA-*`, `QA-DOCKER-LOOP-01`, `QA-CONTRACT-SDK-01`, `QA-DOCKER-LOCK-01`, `QA-PLAYWRIGHT-PIN-01`, `QA-SSR-HYDRATION-01`, `QA-STRYKER-CFG-01`, `QA-IGNORE-EXPIRED`, `QA-IGNORE-NO-TRIGGER`, `QA-IGNORE-FORBIDDEN`, `QA-UI-I18N-01`, `UI-11X-01..03`) with `confidence` (`HIGH`/`MEDIUM`/`HEURISTIC`), auditable line-scoped `qa-11x-ignore` (`VALID`/`NO_TRIGGER`/`EXPIRED` debt tracking), federated SARIF `2.1.0` ingestion (`.agents/.cache/sarif/*.sarif`), configurable `max_findings`, `strict_ignore_triggers`, and optional `include_examples: true`.
 7. **`run_ephemeral_qa`:** Executes any of the **16 QA stages** (`lint`, `unit`, `migration`, `integration`, `ci`, `parity`, `orphans`, `contracts`, `bdd`, `mutation`, `dast`, `e2e`, `perf`, `chaos`, `profile`, `all`) strictly inside serialized ephemeral Docker containers (`Rule Zero`, `QA_MAX_CONCURRENT_CONTAINERS=1`, `COMPOSE_PARALLEL_LIMIT=1`), supporting TDD `expect_red`, auto-cleaning Level-1 caches on `PASSED` (`auto_clean_caches: true`, preserving human reports & Docker images), thermal/RAM (`exit_code=75`), CrashLoop pre-flight, Compose abort teardown, and `DOCS_ONLY` fast-path.
 8. **`certify_11x_gate`:** Runs the **12 core checks + 13th opt-in cryptographic `RED -> GREEN` transition check** (`require_red_green_evidence` / `.qa-11x.json`) covering unmerged `.example`, secrets, JSON integrity, zero ignored test suites (`QA-GITIGNORE-TEST-01`), orphan UI/API (including Express.js, Fastify, NestJS, Koa, Hono HTTP/OpenAPI, Nuxt 3–4 / Nitro, Angular, Next.js App Router/RSC, SvelteKit, Django/DRF, Flask, Laravel, and Symfony), ORM/Alembic & Django migrations parity, AST topology, dual `lint`+`unit` evidence, STIG/OWASP + external SARIF, docs/manifest/Living Roadmap (`roadmapPolicy: "living"`)/active spec conformance (`verify_spec_conformance`, `SPEC-MISSING-01`, `requireFeatureSpecs`), plus version update checks, `strict` mode, and `allow_unmerged_examples` opt-in.
-9. **`audit_test_pyramid_gaps`:** Audits projects against the 13 layers of the 11X pyramid (`L01`–`L13`), detecting 3-phase temporal gaps, dual refresh omissions, and informational feature spec coverage (`spec_coverage`, Just-In-Time `DRAFT` backfill recommendations without affecting `pyramid_score_pct`).
+9. **`audit_test_pyramid_gaps`:** Audits projects against the 14 layers of the 11X pyramid (`L01`–`L14`, incl. `L14` Property/Stateful/Metamorphic/Fuzzing + `MG-05`/`MG-06` meta-gates), detecting 3-phase temporal gaps, dual refresh omissions, and informational feature spec coverage (`spec_coverage`, Just-In-Time `DRAFT` backfill recommendations without affecting `pyramid_score_pct`).
 10. **`init_or_append_agents_md`:** Injects or updates idempotently bounded `AGENTS.md` / IDE connector blocks using `start/end` HTML markers, persists explicit `tier` and `governanceDocs` (`enabled` / `declined` / `legacy_preserved`) in `.qa-11x.json` v3, and scaffolds contextual governance templates (`governance_docs`, `decline_governance_docs`, `bilingual_mirrors`) non-destructively (`dry_run` defaults to `true`; pass `dry_run: false` to apply writes).
 11. **`propose_skill_evolution_pr`:** Generates Dual-Consumer QA-escape evolution proposals (AI rules + MCP + EN/ES docs in `docs/01..05_*.md`), adhering to `QA-GIT-GATE-01` (`dry_run` and `prefer_offline_fallback` default to `true`).
 12. **`reconcile_agents_governance`:** Deduplicates promoted global skills/rules out of consumer `.agents/` and isolates domain rules into `.agents/rules/domain_<project>_rules.md` (`dry_run` defaults to `true`; pass `dry_run: false` to apply changes).
@@ -162,13 +162,13 @@ Led by `qa-11x-architect` (`< 12 KB`), loading 14 specialized sub-skills on dema
 
 ---
 
-## 📚 MCP Resources (13 Resources: 11 Static URIs + 2 URI Templates — QA-11X v3.28)
+## 📚 MCP Resources (13 Resources: 11 Static URIs + 2 URI Templates — QA-11X v3.29)
 
 > **Surface Breakdown:** **11 static URIs** returned by `resources/list` + **2 URI templates** (`blueprint://{stack}/readme`, `blueprint://ui/refactoring-ui/{topic}`) returned by `resources/templates/list`.
 
 1. **`blueprint://manifest`:** Real-time SHA-256 index (`manifest.json`) tracking blueprint artifacts across all supported stacks.
-2. **`blueprint://core/philosophy`:** Level-11X 13-layer pyramid specification, Rule Zero, 10 Laws, and 11 Anti-Blindness UAT Rules.
-3. **`blueprint://security/disa-owasp-22`:** Catalog of 22 DISA ASD STIG V6R5 and OWASP ASVS 5.0 reference controls + 47 static scanner rules.
+2. **`blueprint://core/philosophy`:** Level-11X 14-layer pyramid specification, Rule Zero, 10 Laws, and 11 Anti-Blindness UAT Rules.
+3. **`blueprint://security/disa-owasp-22`:** Catalog of 22 DISA ASD STIG V6R5 and OWASP ASVS 5.0 reference controls + 48 static scanner rules.
 4. **`blueprint://database/postgres-rls-worm`:** PostgreSQL 17 multi-transaction RLS (`after_begin`) + deterministic WORM audit chain (`seq_num` + `pg_advisory_xact_lock`).
 5. **`blueprint://{stack}/readme` *(URI Template)*:** Operational QA guides across all **16 stacks**: `python`, `fastapi`, `node-backend`, `vue3`, `react-frontend`, `bash-scripts`, `php`, `mobile-appium`, `ai-evals`, `vibe-rescue`, `dotnet`, `java`, `go`, `flutter`, `rust`, and `iac`.
 6. **`blueprint://ui/refactoring-ui/{topic}` *(URI Template)*:** Tactical UI design, `tabular-nums`, OKLCH WCAG 2.1 AA, dark mode, and Anti-JSDOM geometry guides.

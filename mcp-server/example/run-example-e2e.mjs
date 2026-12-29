@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)
 //
-// Arnés End-to-End (E2E) sobre stdio real para @sinfallas/mcp-qa-11x v3.28.0.
+// Arnés End-to-End (E2E) sobre stdio real para @sinfallas/mcp-qa-11x v3.29.0.
 // Conecta un cliente MCP oficial (@modelcontextprotocol/sdk) contra el binario
 // compilado dist/index.js y certifica empíricamente los 13 recursos, las 20 tools
 // (en escenarios negativos y limpios) y los 13 subcomandos CLI sobre una copia
@@ -352,7 +352,7 @@ async function verifyAllTwentyTools(client, ctx) {
     stack: 'vue3',
     max_items: 25,
   });
-  assert.equal(pyramidWithOrphan.layers_audit.length, 13);
+  assert.equal(pyramidWithOrphan.layers_audit.length, 14);
   const hasOrphanDetected =
     pyramidWithOrphan.missing_test_inventory.orphan_source_files.some((o) =>
       o.source_file.includes('OrphanPanel.vue')
@@ -374,7 +374,7 @@ async function verifyAllTwentyTools(client, ctx) {
     ),
     false
   );
-  logStep('Tool 5/20 audit_test_pyramid_gaps: 13 capas evaluadas y detección real de vista .vue huérfana');
+  logStep('Tool 5/20 audit_test_pyramid_gaps: 14 capas evaluadas y detección real de vista .vue huérfana');
 
   // 6. audit_security_stig_owasp (inyección de defectos reales UI-11X-01 + QA-KARATE-IDEMP + QA-DOCKER-LOOP-01 y limpieza posterior)
   const badVueFooter = path.join(projectDir, 'frontend', 'src', 'views', 'FloatingFooterBad.vue');

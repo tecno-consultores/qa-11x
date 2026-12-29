@@ -1,23 +1,23 @@
 > 🌐 **Idioma:** [🇺🇸 English (Canonical)](01_ARQUITECTURA_PIRAMIDE_11X.md) · **Español (Espejo 1:1)**
 
-# 🏛️ Arquitectura de la Pirámide de Calidad QA-11X v3.28 (13 Capas + Transversales Agénticos)
+# 🏛️ Arquitectura de la Pirámide de Calidad QA-11X v3.29 (14 Capas + Transversales Agénticos)
 
-> **PROPÓSITO:** Documento arquitectónico maestro en español corporativo que define las **13 capas de calidad**, los **planos transversales agénticos y de seguridad** de **QA-11X v3.28**, los **3 niveles progresivos de adopción** (`starter`, `standard`, `enterprise`) y las **3 vías proporcionales de ejecución** (`DOCS_ONLY`, `MICRO_CHANGE`, `FULL_11X`).
+> **PROPÓSITO:** Documento arquitectónico maestro en español corporativo que define las **14 capas de calidad** (`L01`–`L14`), las **6 meta-compuertas transversales** (`MG-01`–`MG-06`) de **QA-11X v3.29**, los **3 niveles progresivos de adopción** (`starter`, `standard`, `enterprise`) y las **3 vías proporcionales de ejecución** (`DOCS_ONLY`, `MICRO_CHANGE`, `FULL_11X`).
 
 ---
 
 ## 1. Adopción Proporcional en 3 Vías y 3 Perfiles
 
-Para evitar sobreingeniería en tareas pequeñas sin relajar los controles en sistemas críticos, QA-11X v3.28 separa el **nivel de adopción del repositorio** de la **vía de ejecución por cambio**:
+Para evitar sobreingeniería en tareas pequeñas sin relajar los controles en sistemas críticos, QA-11X v3.29 separa el **nivel de adopción del repositorio** de la **vía de ejecución por cambio**:
 
 | Dimensión | Clasificación | Criterio de Activación | Alcance de Validación |
 | :--- | :--- | :--- | :--- |
 | **Perfil** | **`starter`** | Inicio rápido en 30s (`quickstart`) | Secretos = 0, contenedores no-root (`Rule Zero`), `.qa-11x.json`, conector `AGENTS.md` (28 agentes) |
 | **Perfil** | **`standard`** | PRs diarios de equipos productivos | `starter` + cobertura `>= 95%`, tipado estricto (`mypy --strict`, `tsc`, `PHPStan max`), partición AST CI (`40%–60%` ahorro) y linter de antipatrones UI |
-| **Perfil** | **`enterprise`** | Sistemas regulados o multi-tenant | Pirámide completa de 13 capas + FINOS CALM, PostgreSQL 17 RLS + WORM, DISA STIG V6R5, Pact + k6, AI Evals y Release Readiness Gate |
+| **Perfil** | **`enterprise`** | Sistemas regulados o multi-tenant | Pirámide completa de 14 capas (`L01`–`L14`) + `MG-05`/`MG-06`, FINOS CALM, PostgreSQL 17 RLS + WORM, DISA STIG V6R5 (`48` reglas), Pact + k6, AI Evals y Release Readiness Gate |
 | **Vía** | **`DOCS_ONLY`** | Cambios exclusivos en documentación humana `*.md` o `docs/` (excluye `.agents/{skills,rules,schemas}/`) | `0` contenedores QA, `0` reconstrucciones AST; sincroniza manifiesto/docs y certifica `make lint-docs && make certify` |
 | **Vía** | **`MICRO_CHANGE`** | `<= 3` archivos, `0` rutas/ORM nuevos, Blast Radius `LOW` (`< 5` llamadores) | Suite unitaria/contrato focalizada del stack + co-evolución `QA-TEST-SYNC-01` + actualización incremental AST |
-| **Vía** | **`FULL_11X`** | `> 3` archivos, nuevas APIs/Vistas, ORM, seguridad o Blast Radius `MEDIUM/HIGH` | Flujo integral de 11 pasos y 13 capas con cierre obligatorio en compuerta 10/10 |
+| **Vía** | **`FULL_11X`** | `> 3` archivos, nuevas APIs/Vistas, ORM, seguridad o Blast Radius `MEDIUM/HIGH` | Flujo integral de 11 pasos y 14 capas con cierre obligatorio en compuerta 10/10 |
 
 ### Regla Proporcional de BDD: Karate Labs vs. Runners Nativos sin JVM
 
@@ -26,20 +26,20 @@ Para evitar sobreingeniería en tareas pequeñas sin relajar los controles en si
 
 ---
 
-## 2. Topología de la Pirámide QA-11X v3.28 (13 Capas + Transversales)
+## 2. Topología de la Pirámide QA-11X v3.29 (14 Capas + Transversales)
 
 ```mermaid
 flowchart TD
-    L01["L01-L02: Estático/SAST/Trivy + Tipado Estricto y CC <= 5"] --> L03["L03-L04: Unitarias >= 95% + Paridad DB/ORM"]
-    L03 --> L05["L05-L07: Pact V4/OpenAPI + Karate API + Karate UI/OSHP"]
-    L05 --> L08["L08-L09: Mutación MSI >= 80% + Playwright WCAG/Geometría/Lighthouse"]
-    L08 --> L10["L10-L12: Carga k6/Locust + DAST ZAP + Caos Pumba/Prometheus RED"]
-    L10 --> L13["L13: Fixtures Trimodales + Ciclo 3 Fases + Invariantes Negativos"]
-    L13 --> Transversal["Meta-Compuertas Transversales: AST/CALM + AI Evals + Vibe-Rescue + TMS/Release Gate"]
+    L01["L01-L02: Estático/SAST/Trivy/FinOps + Tipado Estricto y CC <= 5"] --> L03["L03-L04: Unitarias >= 95%/Shuffle + Paridad DB/ORM/Downgrade"]
+    L03 --> L05["L05-L07: Pact V4/Breaking-Diff + Karate API + Karate UI/Resiliencia"]
+    L05 --> L08["L08-L09: Mutación MSI >= 80% + Playwright WCAG 2.2/VRT/i18n-RTL"]
+    L08 --> L10["L10-L12: Carga k6/Perfil No-Root + DAST ZAP + Caos sin docker.sock/OTel"]
+    L10 --> L13["L13-L14: Trimodal/3 Fases/DST + PBT/Stateful/Metamorphic/Fuzz"]
+    L13 --> Transversal["Meta-Compuertas Transversales: AST/CALM + AI Evals + Vibe-Rescue + TMS/Release Gate + MG-05/MG-06"]
     Transversal --> Closure["Compuerta 10/10 + Commit Local QA-GIT-GATE-01"]
 ```
 
-### Desglose de las 13 Capas y Meta-Compuertas Transversales
+### Desglose de las 14 Capas y Meta-Compuertas Transversales
 
 | Capa / Meta-Compuerta | Responsabilidad Principal | Artefactos e Implementación en el Monorepo |
 | :--- | :--- | :--- |
@@ -51,11 +51,13 @@ flowchart TD
 | **L06** | Contratos BDD API de caja negra (**Karate Labs API** con `Idempotency-Key` dinámico o runners nativos autorizados) | [`fastapi/test/api_test.feature`](../fastapi/test/api_test.feature), [`node-backend/test/node_api.feature`](../node-backend/test/node_api.feature), [`mcp-server/test/mcp_cli_test.feature`](../mcp-server/test/mcp_cli_test.feature) |
 | **L07** | Contratos BDD UI HTTP/OSHP/SSG de caja negra (**Karate Labs UI** sin navegador headless + Refresco Dual) | [`vue3/test/ui_business_flow.feature`](../vue3/test/ui_business_flow.feature), [`react-frontend/test/ui_business_flow.feature`](../react-frontend/test/ui_business_flow.feature) |
 | **L08** | Pruebas de mutación (`MSI >= 80%`, anti-falsos positivos) | `Mutmut`, `Stryker`, `Infection` |
-| **L09** | **Playwright** Screenplay multi-rol + Self-Healing DOM, WCAG 2.1 AA, Lighthouse CI, cero UI huérfanos (Vue 3, Nuxt 3–4, React, Next.js App Router/RSC, Angular, SvelteKit) y linter UI (`QA-UI-ANTI-001..005`) | [`vue3/tests/screenplay/Actor.ts`](../vue3/tests/screenplay/Actor.ts), [`react-frontend/tests/utils/semanticLocator.ts`](../react-frontend/tests/utils/semanticLocator.ts), [`mobile-appium/tests/screenplay/MobileActor.ts`](../mobile-appium/tests/screenplay/MobileActor.ts), [`.agents/scripts/verify_zero_orphan_vue_components.py`](../.agents/scripts/verify_zero_orphan_vue_components.py), [`.agents/scripts/lint_test_antipatterns.py`](../.agents/scripts/lint_test_antipatterns.py) |
-| **L10** | Pruebas de rendimiento, concurrencia y estrés (`grafana/k6:2.4.0` / `Locust` / `Artillery`) | [`fastapi/tests/load/smoke.k6.js`](../fastapi/tests/load/smoke.k6.js), [`docs/03_TIPOS_DE_PRUEBAS_Y_COMO_UTILIZARLOS.es.md`](03_TIPOS_DE_PRUEBAS_Y_COMO_UTILIZARLOS.es.md) |
+| **L09** | **Playwright** Screenplay multi-rol + Self-Healing DOM, WCAG 2.2 AA / Reflow 200%, VRT offline `$0`, i18n/RTL condicional (`QA-UI-I18N-01`), Lighthouse CI, cero UI huérfanos y linter UI (`QA-UI-ANTI-001..007`) | [`vue3/tests/screenplay/Actor.ts`](../vue3/tests/screenplay/Actor.ts), [`vue3/e2e/accessibility.e2e.ts`](../vue3/e2e/accessibility.e2e.ts), [`vue3/e2e/resilience.e2e.ts`](../vue3/e2e/resilience.e2e.ts), [`mobile-appium/tests/screenplay/MobileActor.ts`](../mobile-appium/tests/screenplay/MobileActor.ts), [`.agents/scripts/verify_zero_orphan_vue_components.py`](../.agents/scripts/verify_zero_orphan_vue_components.py), [`.agents/scripts/lint_test_antipatterns.py`](../.agents/scripts/lint_test_antipatterns.py) |
+| **L10** | Pruebas de rendimiento, concurrencia, estrés (`grafana/k6:2.4.0` / `Locust` / `Artillery`) y perfilado in-process no-root (`cProfile`, `--heap-prof`; `0` `SYS_PTRACE`) | [`fastapi/tests/load/smoke.k6.js`](../fastapi/tests/load/smoke.k6.js), [`docs/03_TIPOS_DE_PRUEBAS_Y_COMO_UTILIZARLOS.es.md`](03_TIPOS_DE_PRUEBAS_Y_COMO_UTILIZARLOS.es.md) |
 | **L11** | Seguridad dinámica DAST (`OWASP ZAP`), cabeceras OSHP y pruebas Fail-Secure | [`docs/03_TIPOS_DE_PRUEBAS_Y_COMO_UTILIZARLOS.es.md`](03_TIPOS_DE_PRUEBAS_Y_COMO_UTILIZARLOS.es.md), [`SECURITY.es.md`](../SECURITY.es.md) |
-| **L12** | Ingeniería del caos (`Pumba`) y telemetría RED pre-caos (`/metrics` en `Prometheus`) | [`docs/03_TIPOS_DE_PRUEBAS_Y_COMO_UTILIZARLOS.es.md`](03_TIPOS_DE_PRUEBAS_Y_COMO_UTILIZARLOS.es.md), [`fastapi/docker-compose.qa.yml`](../fastapi/docker-compose.qa.yml) |
-| **L13** | Fixtures trimodales (`Virgin`/`Nominal`/`Degraded`), paridad de telemetría real OS/API y matriz de capacidades (`QA-MOCK-PARITY-01`), fallbacks reactivos fail-closed ante HTTP `401`/`403` y timeouts (`SEC-FAIL-CLOSED-HTTP`), ciclo temporal de 3 fases, 10 Leyes Innegociables + 11 Reglas UAT Anti-Ceguera | [`.agents/rules/ground_truth_fixtures_and_negative_invariants.md`](../.agents/rules/ground_truth_fixtures_and_negative_invariants.md), [`docs/02_BUENAS_PRACTICAS_PROGRAMACION_11X.es.md`](02_BUENAS_PRACTICAS_PROGRAMACION_11X.es.md) |
+| **L12** | Ingeniería del caos sin `docker.sock` (proxy no-root [`socketless_chaos_proxy.py`](../.agents/scripts/socketless_chaos_proxy.py) / Toxiproxy), telemetría RED pre-caos (`/metrics`) y aserciones de trazas OpenTelemetry | [`.agents/scripts/socketless_chaos_proxy.py`](../.agents/scripts/socketless_chaos_proxy.py), [`fastapi/docker-compose.chaos.yml.example`](../fastapi/docker-compose.chaos.yml.example) |
+| **L13** | Fixtures trimodales (`Virgin`/`Nominal`/`Degraded`), paridad de telemetría real OS/API y matriz de capacidades (`QA-MOCK-PARITY-01`), fallbacks reactivos fail-closed ante HTTP `401`/`403` y timeouts (`SEC-FAIL-CLOSED-HTTP`), ciclo temporal de 3 fases + DST/zona horaria, 10 Leyes Innegociables + 11 Reglas UAT Anti-Ceguera | [`.agents/rules/ground_truth_fixtures_and_negative_invariants.md`](../.agents/rules/ground_truth_fixtures_and_negative_invariants.md), [`docs/02_BUENAS_PRACTICAS_PROGRAMACION_11X.es.md`](02_BUENAS_PRACTICAS_PROGRAMACION_11X.es.md) |
+| **L14** | **Pruebas Basadas en Propiedades, Máquinas de Estado, Metamórficas y Fuzzing Acotado** (solo `enterprise`, semillas deterministas con Hypothesis/`fast-check`/`proptest`/Go `Fuzz*`/jqwik, `NOT_APPLICABLE` en IaC puro) | [`.agents/skills/qa-11x-architect/references/20-property-stateful-fuzz-determinism.md`](../.agents/skills/qa-11x-architect/references/20-property-stateful-fuzz-determinism.md), [`ai-evals/tests/test_metamorphic_rag_and_guard.unit.py`](../ai-evals/tests/test_metamorphic_rag_and_guard.unit.py) |
+| **Transversal: Meta-Compuertas `MG-05` y `MG-06`** | **`MG-05`** Evolución de releases (`N-1 -> N`), seguridad Alembic `downgrade()` + `lock_timeout` y simulacro DR (`RTO`/`RPO`); **`MG-06`** Supply-Chain SLSA/OpenVEX/Reproducibilidad, guardia sintética PII real y fijación Anti-Rug-Pull `tools-schemas.json` | [`.agents/scripts/verify_pg_migration_safety.py`](../.agents/scripts/verify_pg_migration_safety.py), [`.agents/scripts/cosign_sidecar.py`](../.agents/scripts/cosign_sidecar.py), [`mcp-server/src/tools/standardReadiness.ts`](../mcp-server/src/tools/standardReadiness.ts) |
 | **Transversal: AST, CALM y Compuerta 10/10** | **Arquitectura como Código FINOS CALM**, salud topológica AST, partición CI por Blast Radius y compuerta de 10 etapas | [`architecture/qa-11x.calm.json`](../architecture/qa-11x.calm.json), [`.agents/scripts/validate_calm_architecture.sh`](../.agents/scripts/validate_calm_architecture.sh), [`.agents/scripts/select_tests_by_blast_radius.py`](../.agents/scripts/select_tests_by_blast_radius.py), [`.github/workflows/ci-tiered-qa.yml`](../.github/workflows/ci-tiered-qa.yml) |
 | **Transversal: AI Evals & Shield** | Modo 1 offline `$0` (`make test-ai-offline`, adaptadores de trazas 5 frameworks: LangChain, LangGraph, LlamaIndex, CrewAI, AutoGen), Modo 2 `DeepEval` + `Promptfoo` OWASP LLM Top 10 (`make audit-llm`), voz WebRTC, PDF/OCR `Decimal`, `promptGuard` y perfiles Ollama/vLLM | [`ai-evals/README.es.md`](../ai-evals/README.es.md), [`mcp-server/src/security/promptGuard.ts`](../mcp-server/src/security/promptGuard.ts), [`specs/14_LOCAL_LLM_AND_A2A_PROFILES.md`](specs/14_LOCAL_LLM_AND_A2A_PROFILES.md) |
 | **Transversal: Vibe-Rescue** | Rescate en 5 etapas para apps generadas por IA sin destruir UX | [`vibe-rescue/README.es.md`](../vibe-rescue/README.es.md), [`vibe-rescue/audit_vibe_prototype.py`](../vibe-rescue/audit_vibe_prototype.py) |
@@ -65,7 +67,7 @@ flowchart TD
 
 ## 3. Superficie MCP, Economía de Tokens y Cierre Humano (`QA-GIT-GATE-01`)
 
-* **Servidor MCP `@sinfallas/mcp-qa-11x` v3.28.0:** Expone públicamente **20 Tools** (12 núcleo v1 + 6 evaluadores v2.0 + `session_flight_recorder` en **v3.1** + `analyze_ecosystem_specs`) y **13 Resources** (`blueprint://*`, incluyendo `blueprint://skills/tactical-patterns-11x` en **v3.1**) protegidos sobre `stdio` con `promptGuard` y `TaskStateGuard`.
+* **Servidor MCP `@sinfallas/mcp-qa-11x` v3.29.0:** Expone públicamente **20 Tools** (12 núcleo v1 + 6 evaluadores v2.0 + `session_flight_recorder` en **v3.1** + `analyze_ecosystem_specs`) y **13 Resources** (`blueprint://*`, incluyendo `blueprint://skills/tactical-patterns-11x` en **v3.1**) protegidos sobre `stdio` con `promptGuard` y `TaskStateGuard`.
 * **Economía de Tokens (`<= 12 KB` / `< 20 KB` / `<= 40` líneas):** La skill orquestadora [`.agents/skills/qa-11x-architect/SKILL.md`](../.agents/skills/qa-11x-architect/SKILL.md) (`<= 12 KB`) hidrata 12 sub-skills modulares bajo demanda (incluyendo `tactical-patterns-11x` `<= 2.5 KB` JIT, `qa-11x-reverse-specs` y `qa-11x-spec-driven`), proyecta determinísticamente `.agents/ACTIVE_TASK.md` vía `checkpoint_ctl.py` (con `spec_path`) y usa [`.agents/scripts/compact_context_11x.py`](../.agents/scripts/compact_context_11x.py) + formato `Pass-Quiet / Fail-Verbose` (`.agents/.cache/qa-11x-last-failure.json`).
 * **Guardia Humana de Cierre (`QA-GIT-GATE-01`):** Toda tarea `FULL_11X` completa el protocolo de cierre en 11 pasos (`AGENTS.md` §5), supera las 10 etapas de la compuerta de certificación ([`.agents/scripts/certify_task_completion.sh`](../.agents/scripts/certify_task_completion.sh)), registra `CERTIFIED_CLEAN` vía `checkpoint_ctl.py` y realiza un `git commit` local. Según [`.agents/rules/git_closure_gate.md`](../.agents/rules/git_closure_gate.md), ningún agente puede ejecutar `git push` o `npm publish` sin autorización humana explícita.
 

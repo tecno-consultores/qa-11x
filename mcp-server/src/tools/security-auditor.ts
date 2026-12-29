@@ -71,6 +71,11 @@ import {
   checkSec17UnicodeAndMcp,
 } from './security-auditor/sec17UnicodeAndMcpRules.js';
 import { checkSecFailClosedHttp } from './security-auditor/failClosedHttpRules.js';
+import {
+  QA_UI_I18N_01_RULE,
+  checkFrontendI18nLogicalCss,
+  projectHasI18nOrRtlEnabled,
+} from './security-auditor/frontendI18nRules.js';
 
 export { isNonHttpNodeCliEntry, type AuditSecurityOptions };
 
@@ -153,6 +158,7 @@ const HIGH_CONFIDENCE_RULES = new Set([
   'QA-CI-ESCAPE-01',
   'QA-STRYKER-CFG-01',
   'UI-11X-03',
+  QA_UI_I18N_01_RULE,
   QA_IGNORE_EXPIRED_RULE,
   QA_IGNORE_NO_TRIGGER_RULE,
 ]);
@@ -365,12 +371,18 @@ function partitionProjectLevelSuppressions(
   return state;
 }
 
+interface SingleFileScanContext {
+  readonly options?: AuditSecurityOptions;
+  readonly fileLinesCache?: Map<string, readonly string[]>;
+  readonly i18nEnabled: boolean;
+}
+
 function scanSingleFile(
   absPath: string,
   relPath: string,
-  options?: AuditSecurityOptions,
-  fileLinesCache?: Map<string, readonly string[]>
+  ctx: SingleFileScanContext
 ): PartitionedSuppressions {
+  const { options, fileLinesCache, i18nEnabled } = ctx;
   let content: string;
   try {
     content = fs.readFileSync(absPath, 'utf8');
@@ -416,6 +428,7 @@ function scanSingleFile(
     ...checkQaKarateStaticIdempotency(effectiveRel, lines),
     ...checkUi11x01VisualGeometry(effectiveRel, lines),
     ...checkUi11x02DualRefreshAndSemanticElse(effectiveRel, lines),
+    ...checkFrontendI18nLogicalCss(effectiveRel, lines, i18nEnabled),
     ...checkQaStrykerCfg01(effectiveRel, lines),
     ...checkSecWsPubsub01(effectiveRel, lines),
   ];
@@ -599,8 +612,15 @@ export async function auditSecurityStigOwasp(
     let withoutTriggerCount = 0;
     let expiredCount = 0;
 
+    const i18nEnabled = projectHasI18nOrRtlEnabled(resolvedPath);
+    const fileScanCtx: SingleFileScanContext = {
+      options: auditOptions,
+      fileLinesCache,
+      i18nEnabled,
+    };
+
     for (const [i, absPath] of allAbsoluteFiles.entries()) {
-      const scanned = scanSingleFile(absPath, pickAt(allRelFiles, i), auditOptions, fileLinesCache);
+      const scanned = scanSingleFile(absPath, pickAt(allRelFiles, i), fileScanCtx);
       rawFindings.push(...scanned.active);
       suppressedFindings.push(...scanned.suppressed);
       withoutTriggerCount += scanned.withoutTriggerCount;

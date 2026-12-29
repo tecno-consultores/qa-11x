@@ -31,6 +31,9 @@ import {
   buildPrioritizedActionPlan, detectThreePhaseTemporalTests,
   evaluateLayer13TrimodalFixtures, projectHasTemporalEntities,
 } from './test-pyramid/temporalAndPlan.js';
+import {
+  evaluateLayer14PropertyStatefulFuzz,
+} from './test-pyramid/propertyAndEvolutionLayers.js';
 
 export {
   buildPrioritizedActionPlan, checkOperationalViewsDualRefresh, collectProjectFiles,
@@ -38,8 +41,8 @@ export {
   evaluateLayer03UnitIsolated, evaluateLayer04OrmParity, evaluateLayer05ContractFuzzing,
   evaluateLayer06BddApiKarate, evaluateLayer07BddUiKarate, evaluateLayer08Mutation,
   evaluateLayer09A11yLighthouse, evaluateLayer10PerfLoad, evaluateLayer11DastZap,
-  evaluateLayer12ChaosRed, evaluateLayer13TrimodalFixtures, findOrphanSourceFiles,
-  findUntestedApiEndpoints, findUntestedUiViews, projectHasTemporalEntities,
+  evaluateLayer12ChaosRed, evaluateLayer13TrimodalFixtures, evaluateLayer14PropertyStatefulFuzz,
+  findOrphanSourceFiles, findUntestedApiEndpoints, findUntestedUiViews, projectHasTemporalEntities,
 };
 
 // ============================================================================
@@ -129,6 +132,9 @@ export async function auditTestPyramidGaps(
     untested_ui_views: untestedViews,
   };
 
+  const standardReadiness =
+    precomputedReadiness ?? evaluateStandard11xReadiness(resolvedPath, detectedStacks, files);
+
   const layersAudit: PyramidLayerAudit[] = [
     evaluateLayer01StaticSast(resolvedPath, files, detectedStacks),
     evaluateLayer02StrictTyping(resolvedPath, files, detectedStacks),
@@ -143,10 +149,14 @@ export async function auditTestPyramidGaps(
     evaluateLayer11DastZap(resolvedPath, files, detectedStacks),
     evaluateLayer12ChaosRed(resolvedPath, files, detectedStacks),
     evaluateLayer13TrimodalFixtures(resolvedPath, files, detectedStacks),
+    evaluateLayer14PropertyStatefulFuzz(
+      resolvedPath,
+      files,
+      detectedStacks,
+      standardReadiness.effective_tier
+    ),
   ];
 
-  const standardReadiness =
-    precomputedReadiness ?? evaluateStandard11xReadiness(resolvedPath, detectedStacks, files);
   const tieredLayersAudit = applyTierRequirementsToLayers(
     layersAudit,
     standardReadiness.effective_tier

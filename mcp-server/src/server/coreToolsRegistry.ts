@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)
 
+import { z } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { reconcileAgentsGovernance } from '../cli/reconcile-agents.js';
 import { resolveSafeProjectPath } from '../security/workspacePathValidator.js';
@@ -36,6 +37,7 @@ import {
   CanonicalToolCatalogEntry,
   getCanonicalToolDescription,
   registerLiveCoreCatalogProvider,
+  registerLiveCoreSchemaProvider,
 } from '../services/toolsCatalogDigest.js';
 
 export const CORE_REGISTERED_TOOL_NAMES = [
@@ -71,6 +73,28 @@ export const CORE_TOOL_CATALOG_DESCRIPTORS: CanonicalToolCatalogEntry[] =
   CORE_REGISTERED_TOOL_NAMES.map((name) => CORE_TOOL_DESCRIPTORS_BY_NAME[name]);
 
 registerLiveCoreCatalogProvider(() => CORE_TOOL_CATALOG_DESCRIPTORS);
+
+const CORE_TOOL_ZOD_SCHEMAS: ReadonlyArray<readonly [CoreRegisteredToolName, z.ZodType]> = [
+  ['inspect_project_config', InspectProjectInputSchema],
+  ['fetch_blueprint_bundle', FetchBundleInputSchema],
+  ['bootstrap_or_merge_11x', BootstrapMergeInputSchema],
+  ['inspect_ast_blast_radius', BlastRadiusInputSchema],
+  ['clean_workspace_11x', CleanWorkspaceInputSchema],
+  ['audit_security_stig_owasp', AuditSecurityInputSchema],
+  ['run_ephemeral_qa', RunEphemeralQaInputSchema],
+  ['certify_11x_gate', CertifyGateInputSchema],
+  ['audit_test_pyramid_gaps', AuditTestPyramidInputSchema],
+  ['init_or_append_agents_md', InitAgentsMdInputSchema],
+  ['propose_skill_evolution_pr', ProposeEvolutionPrInputSchema],
+  ['reconcile_agents_governance', ReconcileAgentsInputSchema],
+];
+
+registerLiveCoreSchemaProvider(() =>
+  CORE_TOOL_ZOD_SCHEMAS.map(([name, schema]) => ({
+    name,
+    inputSchema: z.toJSONSchema(schema),
+  }))
+);
 
 function buildCoreToolRegistrationSpec<TSchema>(
   name: CoreRegisteredToolName,

@@ -121,10 +121,14 @@ function isTemporalCandidateTestFile(file: string): boolean {
   return (
     file.includes('.unit.') ||
     file.includes('.spec.') ||
+    file.includes('.e2e.') ||
     file.includes('test_') ||
     file.endsWith('Test.php')
   );
 }
+
+const DST_OR_TIMEZONE_RE =
+  /timezoneId|page\.clock|America\/New_York|Intl\.(?:DateTimeFormat|NumberFormat)|spring[-_ ]?forward|fall[-_ ]?back/i;
 
 const TEMPORAL_CLOCK_CONTEXT_RE =
   /\b(?:starts_at|ends_at|freeze|freezegun|clock|usefaketimers|setsystemtime|temporal|schedule|window|programada|en curso|ttl|datetime|expires_at|valid_until)\b/;
@@ -170,10 +174,17 @@ function applyTemporalLifecycleToLayer13(ctx: LayerAugmentContext): PyramidLayer
   if (!projectHasTemporalEntities(projectPath, files)) {
     return currentStatus;
   }
+  const hasDstTimezoneTests = files
+    .filter(isTemporalCandidateTestFile)
+    .slice(0, 60)
+    .some((f) => DST_OR_TIMEZONE_RE.test(readFileContentSafe(projectPath, f)));
   if (detectThreePhaseTemporalTests(projectPath, files)) {
     detected.push(
       'Ciclo temporal de 3 fases verificado (Programada, En Curso, Expirada/Cancelada)'
     );
+    if (hasDstTimezoneTests) {
+      detected.push('Determinismo cliente Timezone/DST/Intl verificado (L13)');
+    }
     return currentStatus;
   }
   missingReqs.push(
@@ -414,18 +425,27 @@ const MEDIUM_ACTION_SPECS = [
   {
     layerId: 'L12_CHAOS_RED_OBSERVABILITY',
     layerNumber: 12,
-    title: 'Instrumentar telemetría RED y perfiles de caos Pumba',
-    action: `Exponer métricas Prometheus /metrics y configurar inyección de fallos de red con Pumba en ${DOCKER_COMPOSE_CHAOS_EXAMPLE}.`,
+    title: 'Instrumentar telemetría RED, trazas OTel y caos Socketless',
+    action: `Exponer métricas RED/OTel y configurar chaos-proxy socketless en ${DOCKER_COMPOSE_CHAOS_EXAMPLE}.`,
     targetFiles: [DOCKER_COMPOSE_CHAOS_EXAMPLE],
     cmd: MAKE_QA_CHAOS,
   },
   {
     layerId: 'L13_TRIMODAL_FIXTURES_NEGATIVE',
     layerNumber: 13,
-    title: 'Incorporar fixtures trimodales e invariantes negativos',
+    title: 'Incorporar fixtures trimodales, reloj 3 fases/DST e invariantes negativos',
     action:
-      'Crear fixtures para estados virgen, nominal y degradado, además de test de blindaje sin dependencias dev.',
+      'Crear fixtures para estados virgen, nominal y degradado, reloj de 3 fases/DST y test sin dependencias dev.',
     targetFiles: ['tests/fixtures/trimodal_fixtures.py'],
+    cmd: MAKE_QA_UNIT,
+  },
+  {
+    layerId: 'L14_PROPERTY_STATEFUL_METAMORPHIC',
+    layerNumber: 14,
+    title: 'Incorporar pruebas Property-Based, Stateful MBT y fuzzing acotado (L14)',
+    action:
+      'Añadir pruebas deterministas con semilla (Hypothesis/fast-check/proptest/jqwik/go fuzz) y propiedades metamórficas.',
+    targetFiles: ['tests/test_properties.unit.py'],
     cmd: MAKE_QA_UNIT,
   },
 ] as const;

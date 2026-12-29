@@ -8,8 +8,12 @@ All notable changes to the `@sinfallas/mcp-qa-11x` npm package and MCP server ar
 
 ## [Unreleased]
 
-### Fixed
-- **Dynamic Skill Count in Interactive TTY Banner & `verify-v2.sh` Label (`src/index.ts`, `example/verify-v2.sh`):** Replaced hardcoded `13` global skills in EN/ES `getInteractiveTtyNotice` with `CANONICAL_GLOBAL_SKILL_DIRS.size` (`15`) and aligned `example/verify-v2.sh`'s summary label to `16 stacks`.
+## [3.29.0] - 2026-12-29
+
+### Added
+- **14-Layer Quality Pyramid (`L14`), Transversal Meta-Gates `MG-05`/`MG-06`, Rule #48 `QA-UI-I18N-01` & Additive `mcp_tools_schema_sha256` (`QA-11X v3.29`, `SPEC-V329-P0-HARDENING-L14-METAGATES`):**
+  - Added `enterprise`-only Layer 14 (`L14_PROPERTY_STATEFUL_METAMORPHIC`, `src/tools/test-pyramid/propertyAndEvolutionLayers.ts`) and enriched `L03`/`L05`/`L07`/`L09`/`L12`/`L13` detectors in `audit_test_pyramid_gaps`, added `MG-05` (`release_evolution_dr`) and `MG-06` (`supply_chain_privacy_mcp`) in `standardReadiness.ts` + optional additive `evolution_dr`/`supply_chain_compliance` signals in `evaluate_release_gate`, and added conditional static rule #48 `QA-UI-I18N-01` (`src/tools/security-auditor/frontendI18nRules.ts`).
+  - Added global MCP output sanitization (`src/security/outputSanitizer.ts`), upgraded `promptGuard.ts` (byte-capped Base64 up to 512 tokens / 16 KiB, 5-line sliding exfiltration window, URL/hex decoding, cross-script confusables), added IBAN mod-97 / Spanish NIF-NIE mod-23 / session cookie redaction & synthetic allowlists in `secretRedactor.ts`, pinned `tools-schemas.json` (`mcp_tools_schema_sha256`) alongside frozen `mcp_tools_catalog_sha256`, extended `SEC-17` (`uvx`/`bunx`/`pnpx`/`docker run`/SSE/shadowing/TOML + RTL-safe catalogs), hardened `failClosedHttpRules.ts`, `suppressionDebt.ts` (required `expires=`), and `sarifBaseline.ts`, and aligned interactive TTY skill count (`15`) & `verify-v2.sh` (`16 stacks`) while preserving `20/20` canonical MCP tools and `13/13` resources.
 
 ## [3.28.0] - 2026-12-27
 
@@ -232,8 +236,12 @@ All notable changes to the `@sinfallas/mcp-qa-11x` npm package and MCP server ar
   - Added `src/services/qa11xConfig.ts` (`.qa-11x.json` schema v3 with unified default `standard`, `tierConfirmedByUser`, `governanceDocs` persistence, and status banner `[QA-11X | Tier: <tier> | Path: <DOCS_ONLY|MICRO_CHANGE|FULL_11X>]`), interactive TTY tier selection in `qa-11x quickstart`, proportional tier enforcement in `certify_11x_gate` and `audit_test_pyramid_gaps`, and aligned `CORE_TOOLSET_NAMES` (`13` core entries out of `19` MCP tools).
   - Added `src/services/governanceDetector.ts` (wired into `inspect_project_config` via `standard_11x_readiness.governance_files` and `governance_onboarding_needed`, classifying 8 core/contextual governance files across 5 states non-destructively) and `src/services/governanceTemplates.ts` (generating project-contextual `CHANGELOG.md`, `ROADMAP.md`, `TESTING.md`, `SECURITY.md`, `.agents/boundaries.json`, `architecture/calm.json`, ADR-0001, and `.github/CODEOWNERS` with surgical `## [Unreleased]
 
-### Fixed
-- **Dynamic Skill Count in Interactive TTY Banner & `verify-v2.sh` Label (`src/index.ts`, `example/verify-v2.sh`):** Replaced hardcoded `13` global skills in EN/ES `getInteractiveTtyNotice` with `CANONICAL_GLOBAL_SKILL_DIRS.size` (`15`) and aligned `example/verify-v2.sh`'s summary label to `16 stacks`.
+## [3.29.0] - 2026-12-29
+
+### Added
+- **14-Layer Quality Pyramid (`L14`), Transversal Meta-Gates `MG-05`/`MG-06`, Rule #48 `QA-UI-I18N-01` & Additive `mcp_tools_schema_sha256` (`QA-11X v3.29`, `SPEC-V329-P0-HARDENING-L14-METAGATES`):**
+  - Added `enterprise`-only Layer 14 (`L14_PROPERTY_STATEFUL_METAMORPHIC`, `src/tools/test-pyramid/propertyAndEvolutionLayers.ts`) and enriched `L03`/`L05`/`L07`/`L09`/`L12`/`L13` detectors in `audit_test_pyramid_gaps`, added `MG-05` (`release_evolution_dr`) and `MG-06` (`supply_chain_privacy_mcp`) in `standardReadiness.ts` + optional additive `evolution_dr`/`supply_chain_compliance` signals in `evaluate_release_gate`, and added conditional static rule #48 `QA-UI-I18N-01` (`src/tools/security-auditor/frontendI18nRules.ts`).
+  - Added global MCP output sanitization (`src/security/outputSanitizer.ts`), upgraded `promptGuard.ts` (byte-capped Base64 up to 512 tokens / 16 KiB, 5-line sliding exfiltration window, URL/hex decoding, cross-script confusables), added IBAN mod-97 / Spanish NIF-NIE mod-23 / session cookie redaction & synthetic allowlists in `secretRedactor.ts`, pinned `tools-schemas.json` (`mcp_tools_schema_sha256`) alongside frozen `mcp_tools_catalog_sha256`, extended `SEC-17` (`uvx`/`bunx`/`pnpx`/`docker run`/SSE/shadowing/TOML + RTL-safe catalogs), hardened `failClosedHttpRules.ts`, `suppressionDebt.ts` (required `expires=`), and `sarifBaseline.ts`, and aligned interactive TTY skill count (`15`) & `verify-v2.sh` (`16 stacks`) while preserving `20/20` canonical MCP tools and `13/13` resources.
 
 ## [3.28.0] - 2026-12-27
 

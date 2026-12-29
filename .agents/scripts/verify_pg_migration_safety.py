@@ -66,6 +66,22 @@ HIGH_LOCK_RULES: frozenset[str] = frozenset(
         "renaming-column",
         "renaming-table",
         "disallowed-unique-constraint",
+        "missing-downgrade-implementation",
+    }
+)
+_IRREVERSIBLE_PRAGMA = "qa-11x-irreversible-ok:"
+_LOCK_TIMEOUT_RE = re.compile(
+    r"\bSET\s+(?:LOCAL\s+)?(?:lock_timeout|statement_timeout)\b", re.IGNORECASE
+)
+_LOCKING_DDL_OPS: frozenset[str] = frozenset(
+    {
+        "add_column",
+        "alter_column",
+        "create_foreign_key",
+        "create_index",
+        "drop_column",
+        "drop_index",
+        "drop_table",
     }
 )
 
@@ -409,6 +425,80 @@ def _iter_upgrade_calls(tree: ast.Module) -> list[ast.Call]:
     return calls
 
 
+def _find_top_level_func(tree: ast.Module, name: str) -> ast.FunctionDef | None:
+    for node in tree.body:
+        if isinstance(node, ast.FunctionDef) and node.name == name:
+            return node
+    return None
+
+
+def _is_empty_or_pass_body(fn: ast.FunctionDef) -> bool:
+    meaningful = [
+        stmt
+        for stmt in fn.body
+        if not (
+            isinstance(stmt, ast.Expr)
+            and isinstance(stmt.value, ast.Constant)
+            and isinstance(stmt.value.value, str)
+        )
+    ]
+    return not meaningful or all(isinstance(stmt, ast.Pass) for stmt in meaningful)
+
+
+def _check_alembic_downgrade_and_timeouts(
+    tree: ast.Module,
+    source: str,
+    rel_posix: str,
+    workspace: Path,
+    upgrade_calls: Sequence[ast.Call],
+) -> list[SanitizedFinding]:
+    findings: list[SanitizedFinding] = []
+    down_fn = _find_top_level_func(tree, "downgrade")
+    if (
+        down_fn is not None
+        and _is_empty_or_pass_body(down_fn)
+        and _IRREVERSIBLE_PRAGMA not in source
+    ):
+        findings.append(
+            make_finding(
+                rule_id="missing-downgrade-implementation",
+                raw_uri=rel_posix,
+                start_line=getattr(down_fn, "lineno", 1),
+                message=(
+                    "Alembic downgrade() is empty/pass without explicit "
+                    "'# qa-11x-irreversible-ok: <reason>' justification."
+                ),
+                workspace=workspace,
+                raw_level="error",
+                high_rules=HIGH_LOCK_RULES,
+            )
+        )
+    has_ddl = any(
+        isinstance(c.func, ast.Attribute)
+        and isinstance(c.func.value, ast.Name)
+        and c.func.value.id == "op"
+        and c.func.attr in _LOCKING_DDL_OPS
+        for c in upgrade_calls
+    )
+    if has_ddl and not _LOCK_TIMEOUT_RE.search(source):
+        up_fn = _find_top_level_func(tree, "upgrade")
+        findings.append(
+            make_finding(
+                rule_id="missing-lock-timeout",
+                raw_uri=rel_posix,
+                start_line=getattr(up_fn, "lineno", 1) if up_fn else 1,
+                message=(
+                    "Locking Alembic DDL omits SET LOCAL lock_timeout / "
+                    "statement_timeout guard."
+                ),
+                workspace=workspace,
+                raw_level="warning",
+                high_rules=HIGH_LOCK_RULES,
+            )
+        )
+    return findings
+
+
 def _inspect_alembic_ast(
     py_path: Path,
     rel_posix: str,
@@ -423,7 +513,13 @@ def _inspect_alembic_ast(
     except SyntaxError as exc:
         raise MigrationGuardError(f"SyntaxError in {rel_posix}: {exc}") from exc
     findings: list[SanitizedFinding] = []
-    for call in _iter_upgrade_calls(tree):
+    upgrade_calls = _iter_upgrade_calls(tree)
+    findings.extend(
+        _check_alembic_downgrade_and_timeouts(
+            tree, source, rel_posix, workspace, upgrade_calls
+        )
+    )
+    for call in upgrade_calls:
         hit = _inspect_op_call(call)
         if hit is not None:
             findings.append(

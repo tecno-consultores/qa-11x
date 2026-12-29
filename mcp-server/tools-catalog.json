@@ -16,7 +16,7 @@
       "openWorldHint": false,
       "readOnlyHint": true
     },
-    "description": "Static audit: 22 DISA ASD STIG V6R5 / OWASP ASVS 5.0 reference controls + 47 static scanner rules, SARIF, baseline.",
+    "description": "Static audit: 22 DISA ASD STIG V6R5 / OWASP ASVS 5.0 reference controls + 48 static scanner rules, SARIF, baseline.",
     "name": "audit_security_stig_owasp"
   },
   {
@@ -26,7 +26,7 @@
       "openWorldHint": false,
       "readOnlyHint": true
     },
-    "description": "Audit project against 13 QA-11X pyramid layers, reporting uncovered files/APIs and rescue plan.",
+    "description": "Audit project against 14 QA-11X pyramid layers, reporting uncovered files/APIs and rescue plan.",
     "name": "audit_test_pyramid_gaps"
   },
   {

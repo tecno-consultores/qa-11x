@@ -129,6 +129,7 @@
         "seats": { "type": "array", "minItems": 3, "maxItems": 5, "items": { "$ref": "#/$defs/SeatId" } },
         "subagent_capable": { "type": "boolean" },
         "dilemmas": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/CuriaDilemma" } },
+        "docket_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
         "created_at": { "type": "string", "minLength": 20, "maxLength": 40 }
       }
     },
@@ -152,7 +153,8 @@
         "rationale": { "type": "string", "minLength": 1, "maxLength": 2000 },
         "blocking_objection": {
           "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/BlockingObjection" }]
-        }
+        },
+        "ballot_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
       }
     },
     "CuriaBallotSet": {
@@ -165,6 +167,7 @@
         "session_id": { "type": "string", "pattern": "^[A-Za-z0-9._-]{1,64}$" },
         "dilemma_id": { "type": "string", "pattern": "^[A-Za-z0-9._-]{1,64}$" },
         "panel_size": { "type": "integer", "enum": [3, 5] },
+        "docket_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
         "ballots": { "type": "array", "items": { "$ref": "#/$defs/AdvisorBallot" } }
       }
     },
@@ -277,6 +280,8 @@
         "spec_draft_only_enforced": { "type": "boolean" },
         "affected_files": { "type": "array", "items": { "type": "string" } },
         "override_poc": { "oneOf": [{ "type": "null" }, { "type": "string", "minLength": 1, "maxLength": 2000 }] },
+        "docket_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "session_integrity_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
         "recorded_at": { "type": "string", "minLength": 20, "maxLength": 40 }
       }
     }

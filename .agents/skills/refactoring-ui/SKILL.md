@@ -102,10 +102,11 @@ strictly enforce these 5 test-certified invariants:
    - Reserve explicit space (`aspect-ratio`, skeleton dimensions, `content-visibility: auto` on long lists) and keep main-thread event handlers lightweight so **Interaction to Next Paint (`INP`) stays `< 200ms`**.
 4. **WCAG 2.1 / 2.2 AA First-Try Pass (`@axe-core/playwright`) & AI-Agent DOM Readiness:**
    - Never use translucent text (`text-white/70` or `opacity: 0.5`) to create hierarchy; pick a solid shade (`OKLCH` / palette step) that clears `4.5:1` (normal text) or `3:1` (large text).
-   - Enforce **WCAG 2.2 SC 2.5.8 Target Size** ($\ge 24\times24\text{px}$ desktop, $\ge 44\times44\text{px}$ touch) and **SC 2.4.11 Focus Not Obscured** (`scroll-padding-top` on scroll containers so sticky headers/toolbars never cover focused inputs).
+   - Enforce **WCAG 2.2 SC 2.5.8 Target Size** ($\ge 24\times24\text{px}$ desktop, $\ge 44\times44\text{px}$ touch), **SC 2.4.11 Focus Not Obscured** (`scroll-padding-top` on scroll containers so sticky headers/toolbars never cover focused inputs), **SC 1.4.10 Reflow** (`320px` width without horizontal scroll), and `@media (prefers-reduced-motion: reduce)` / `forced-colors` fallbacks.
    - Pair semantic colors with geometric/text indicators (`▲`/`●`/`■`/`✕`) so colorblind and `forced-colors` users never rely on hue alone.
    - Keep `role="list"` on unbulleted `<ul>` elements, use `outline-hidden` instead of `outline-none` so keyboard focus rings remain visible in high-contrast modes, and maintain clean semantic ARIA landmarks (`<main>`, `<nav>`, `<label for>`, `aria-live="polite"`) so browser automation agents (Playwright, Karate UI) parse the Accessibility Tree deterministically.
-5. **Zero Orphan Theme Tokens:**
+5. **Logical CSS Properties (i18n/RTL) & Zero Orphan Theme Tokens:**
+   - In i18n/RTL-enabled apps, use CSS logical properties (`margin-inline-start/end`, `padding-inline-start/end`, `inset-inline-*`, `text-align: start/end`, Tailwind `ms-*`/`me-*`/`ps-*`/`pe-*`) instead of physical `left`/`right` properties (`QA-UI-I18N-01`) so `dir="rtl"` mirrors layouts cleanly without overflow.
    - Define semantic role variables (`:root`, `.dark`, `[data-theme="light"]`, `[data-theme="high-contrast"]`) with 100% parity across all themes; never leave a custom property undefined in any theme.
 
 ## Reference

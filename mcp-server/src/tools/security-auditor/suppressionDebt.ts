@@ -142,7 +142,7 @@ export function parseSuppressionMetadata(
     };
   }
   if (triggerRef !== undefined) {
-    return { triggerStatus: 'VALID', triggerRef };
+    return { triggerStatus: 'NO_TRIGGER', triggerRef };
   }
   return { triggerStatus: 'NO_TRIGGER' };
 }

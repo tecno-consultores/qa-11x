@@ -96,8 +96,8 @@ export class BlueprintResources {
     } else {
       content =
         resolvedLang === 'es'
-          ? '# Filosofía QA 11X\n\nEstándar corporativo de calidad, 13 capas y Rule Zero.'
-          : '# QA 11X Philosophy\n\nCorporate quality standard, 13 layers, and Rule Zero.';
+          ? '# Filosofía QA 11X\n\nEstándar corporativo de calidad, 14 capas y Rule Zero.'
+          : '# QA 11X Philosophy\n\nCorporate quality standard, 14 layers, and Rule Zero.';
     }
     return {
       uri: 'blueprint://core/philosophy',

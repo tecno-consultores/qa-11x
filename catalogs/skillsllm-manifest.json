@@ -1,9 +1,9 @@
 {
   "schema_version": "1.0.0",
-  "name": "qa-11x (QA-11X v3.28)",
+  "name": "qa-11x (QA-11X v3.29)",
   "slug": "qa-11x",
-  "version": "3.28.0",
-  "standard_edition": "QA-11X v3.28",
+  "version": "3.29.0",
+  "standard_edition": "QA-11X v3.29",
   "license": "MIT",
   "author": "Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)",
   "homepage": "https://github.com/tecno-consultores/qa-11x",
@@ -149,8 +149,8 @@
       "name": "qa-11x-architect",
       "path": ".agents/skills/qa-11x-architect/SKILL.md",
       "upstream_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/.agents/skills/qa-11x-architect/SKILL.md",
-      "size_bytes": 12241,
-      "sha256": "507a3bff0d57dba7967df9a1f9f6a1686967d94bd8efc2b06095fcdc370a328f",
+      "size_bytes": 12073,
+      "sha256": "171f24dcc3fe2d5f46bbcb4987d789947a974022676703ad15fa2d78fc6585bf",
       "description": "Master QA 11X & DevSecOps orchestrator (@sinfallas/mcp-qa-11x). Use whenever initializing or auditing QA in a repository, merging .example blueprints, writing or updating unit/BDD/mutation/E2E tests, enforcing STIG/OWASP controls, running ephemeral Docker QA, or certifying tasks before local commit."
     },
     {
@@ -230,8 +230,8 @@
       "name": "refactoring-ui",
       "path": ".agents/skills/refactoring-ui/SKILL.md",
       "upstream_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/.agents/skills/refactoring-ui/SKILL.md",
-      "size_bytes": 8795,
-      "sha256": "50a142ee7ca8140579fe1baa70a362c2afeeb16c35d9bbad70f89b8da9e173a0",
+      "size_bytes": 9283,
+      "sha256": "3791af8e5f2661e7c6957a69c26dcaff5653e172ada26fa254b6d7eeb3db41dd",
       "description": "Frontend visual design, hierarchy, and WCAG 2.1 AA layout skill. Use when building or restyling UI components, diagnosing cluttered or unpolished interfaces, preventing fixed-footer viewport collisions, or selecting spacing, typography, color, and dark-mode tokens."
     },
     {

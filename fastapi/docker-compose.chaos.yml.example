@@ -1,33 +1,46 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)
-# Opt-in Chaos Engineering overlay — isolated local/CI lab use ONLY (never enable in production).
-# Pumba netem requires direct Docker Engine socket access to spawn tc/iproute2 sidecars;
-# isolating this service outside docker-compose.qa.yml keeps all default QA manifests free
-# of /var/run/docker.sock mounts.
+# Opt-in Socketless Chaos Engineering overlay — 100% Rule Zero compliant (0 Docker daemon socket mounts).
+# Uses pure-stdlib deterministic TCP/HTTP chaos proxy inside pinned sinfallas/base-python-uv:3.15
+# (optional external equivalent: Toxiproxy). Never enable in production.
 # Usage:
 #   make qa-chaos
-#   docker compose -f docker-compose.qa.yml -f docker-compose.chaos.yml.example --profile chaos up -d --wait --wait-timeout 60 pumba prometheus
+#   docker compose -f docker-compose.qa.yml -f docker-compose.chaos.yml.example --profile chaos up -d chaos-proxy prometheus
 
 services:
-  pumba:
-    image: gaiaadm/pumba:0.10.1@sha256:07f89803f5ce89d2ae0bf0b67d0fc3e094324626afd2e2402bcd9dc62ff409f5
-    hostname: fastapi_pumba
+  chaos-proxy:
+    image: sinfallas/base-python-uv:3.15@sha256:b7b2fe03853e3e26229d3f61bb0a92ccfae3251b450eb402cd5f9c57e0e530f7
+    hostname: fastapi_chaos_proxy
     pull_policy: if_not_present
     mem_limit: 512m
     restart: "no"
     cpus: "${QA_CPU_LIMIT:-2.0}"
     pids_limit: 256
+    user: "${QA_UID:-1000}:${QA_GID:-1000}"
     read_only: true
     cap_drop:
       - ALL
     security_opt:
       - no-new-privileges:true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev
     profiles:
       - chaos
+    environment:
+      HOME: /tmp
+      PYTHONDONTWRITEBYTECODE: "1"
+      CHAOS_LISTEN_HOST: "0.0.0.0"
+      CHAOS_LISTEN_PORT: "18000"
+      CHAOS_UPSTREAM_HOST: "api"
+      CHAOS_UPSTREAM_PORT: "8000"
+      CHAOS_DELAY_MS: "${CHAOS_DELAY_MS:-500}"
+      CHAOS_JITTER_MS: "${CHAOS_JITTER_MS:-50}"
+      CHAOS_DROP_RATE: "${CHAOS_DROP_RATE:-0.0}"
+      CHAOS_DURATION_SEC: "${CHAOS_DURATION_SEC:-120}"
+      CHAOS_SEED: "${CHAOS_SEED:-11}"
     volumes:
-      # WARNING: Docker socket grants effective Engine API control; ':ro' does NOT restrict HTTP API calls.
-      - /var/run/docker.sock:/var/run/docker.sock
+      - ../.agents/scripts/socketless_chaos_proxy.py:/opt/socketless_chaos_proxy.py:ro
     depends_on:
       api:
         condition: service_healthy
-    command: netem --tc-image gaiadocker/iproute2@sha256:d0cd5819fbeaf2e7501dcb223bb5bad4fda7c1e76ff9877baba6e559c70b6d1e --duration ${PUMBA_DURATION:-2m} delay --time 500 --jitter 50 re2:.*[-_]api[-_][0-9]+$
+    command: ["python3", "/opt/socketless_chaos_proxy.py"]

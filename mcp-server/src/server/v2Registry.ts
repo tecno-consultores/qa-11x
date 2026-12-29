@@ -4,7 +4,7 @@
 import * as path from 'node:path';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult, Tool, ToolAnnotations } from '@modelcontextprotocol/sdk/types.js';
-import type { z } from 'zod';
+import { z } from 'zod';
 import { SYNC_ENTERPRISE_TMS_TOOL, handleSyncEnterpriseTms } from '../integrations/tmsSyncCli.js';
 import {
   WorkspacePathValidationError,
@@ -40,6 +40,7 @@ import { ensureStructuredToolResult, getToolAnnotations } from './toolResults.js
 import {
   getCanonicalToolDescription,
   registerLiveV2CatalogProvider,
+  registerLiveV2SchemaProvider,
 } from '../services/toolsCatalogDigest.js';
 import {
   AnalyzeEcosystemSpecsInputSchema,
@@ -153,6 +154,13 @@ registerLiveV2CatalogProvider(() =>
     name: entry.definition.name,
     description: entry.definition.description ?? '',
     annotations: entry.annotations,
+  }))
+);
+
+registerLiveV2SchemaProvider(() =>
+  V2_TOOL_REGISTRATIONS.map((entry) => ({
+    name: entry.definition.name,
+    inputSchema: z.toJSONSchema(entry.inputSchema),
   }))
 );
 

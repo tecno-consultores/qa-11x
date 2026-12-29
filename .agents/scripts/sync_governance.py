@@ -57,7 +57,7 @@ from _common import (  # noqa: E402
 )
 
 SCHEMA_VERSION = "1.0.0"
-DEFAULT_BLUEPRINT_VERSION = "3.28.0"
+DEFAULT_BLUEPRINT_VERSION = "3.29.0"
 REPOSITORY = "tecno-consultores/qa-11x"
 DEFAULT_BRANCH = "main"
 RAW_BASE_URL = f"https://raw.githubusercontent.com/{REPOSITORY}/{DEFAULT_BRANCH}"
@@ -663,6 +663,33 @@ def compute_mcp_tools_catalog_sha256(repo_root: Path) -> str | None:
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
+def compute_mcp_tools_schema_sha256(repo_root: Path) -> str | None:
+    """Calcula el digest SHA-256 canónico aditivo de inputSchema de las 20 tools MCP."""
+    schemas_path = repo_root / "mcp-server" / "tools-schemas.json"
+    if not schemas_path.is_file() or schemas_path.is_symlink():
+        return None
+    raw = json.loads(
+        schemas_path.read_text(encoding="utf-8"),
+        object_pairs_hook=reject_duplicate_json_keys,
+    )
+    if not isinstance(raw, list):
+        raise ValueError("mcp-server/tools-schemas.json debe ser un arreglo JSON.")
+    canonical: list[dict[str, Any]] = []
+    for item in raw:
+        if (
+            not isinstance(item, dict)
+            or not isinstance(item.get("name"), str)
+            or not isinstance(item.get("inputSchema"), dict)
+        ):
+            raise ValueError("Entrada inválida en mcp-server/tools-schemas.json.")
+        canonical.append({"inputSchema": item["inputSchema"], "name": item["name"]})
+    canonical.sort(key=lambda entry: entry["name"])
+    payload = json.dumps(
+        canonical, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    )
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
 def build_expected_manifest(
     repo_root: Path, existing_manifest: dict[str, Any], generated_at_utc: str
 ) -> dict[str, Any]:
@@ -695,6 +722,13 @@ def build_expected_manifest(
     elif isinstance(existing_manifest.get("mcp_tools_catalog_sha256"), str):
         manifest_out["mcp_tools_catalog_sha256"] = existing_manifest[
             "mcp_tools_catalog_sha256"
+        ]
+    schemas_digest = compute_mcp_tools_schema_sha256(repo_root)
+    if schemas_digest is not None:
+        manifest_out["mcp_tools_schema_sha256"] = schemas_digest
+    elif isinstance(existing_manifest.get("mcp_tools_schema_sha256"), str):
+        manifest_out["mcp_tools_schema_sha256"] = existing_manifest[
+            "mcp_tools_schema_sha256"
         ]
     manifest_out["stacks"] = _build_stacks_dict(repo_root, existing_manifest)
     manifest_out["common_files"] = scan_common_files(repo_root, common_list)
@@ -782,6 +816,7 @@ def _compare_root_metadata(
         "default_branch",
         "raw_base_url",
         "mcp_tools_catalog_sha256",
+        "mcp_tools_schema_sha256",
     ):
         exp_val = existing_manifest.get(field)
         act_val = actual_manifest.get(field)

@@ -256,7 +256,7 @@ describe('Live MCP Protocol & CLI Parity Integration (InMemoryTransport + StdioC
       expect(toolsList.tools).toHaveLength(runtimeCounts.tools);
       const secTool = toolsList.tools.find((t) => t.name === 'audit_security_stig_owasp');
       expect(secTool?.description).toContain(
-        '22 DISA ASD STIG V6R5 / OWASP ASVS 5.0 reference controls + 47 static scanner rules'
+        '22 DISA ASD STIG V6R5 / OWASP ASVS 5.0 reference controls + 48 static scanner rules'
       );
 
       // REQ-003: Live tools/list canonical catalog SHA-256 parity with mcp-server/tools-catalog.json
@@ -582,7 +582,7 @@ describe('Live MCP Protocol & CLI Parity Integration (InMemoryTransport + StdioC
     const card = buildAgentCard();
     expect(card.version).toBe(MCP_SERVER_VERSION);
     expect(DEFAULT_STANDARD_VERSION).toBe(MCP_STANDARD_EDITION);
-    expect(card.standardVersion).toBe('QA-11X v3.28');
+    expect(card.standardVersion).toBe('QA-11X v3.29');
     expect(card.standardVersion).toBe(DEFAULT_STANDARD_VERSION);
     expect(card.standardVersion).toBe(deriveStandardVersion(MCP_SERVER_VERSION));
     expect(deriveStandardVersion('3.1.0')).toBe('QA-11X v3.1');

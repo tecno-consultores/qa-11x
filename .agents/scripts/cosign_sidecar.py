@@ -343,6 +343,198 @@ def verify_artifact_detached(
     )
 
 
+SLSA_V1_PREDICATE_TYPE = "https://slsa.dev/provenance/v1"
+INTOTO_STATEMENT_TYPE = "https://in-toto.io/Statement/v1"
+
+
+def _load_json_strict(path: Path, label: str, workspace: Path | None) -> Any:
+    _assert_not_symlink(path, label)
+    resolved = path.resolve()
+    if workspace is not None:
+        ws = workspace.resolve()
+        if not resolved.is_relative_to(ws):
+            raise CosignSidecarError(
+                f"SEC-PATH-01 {label} escapes workspace: {resolved}"
+            )
+    if not resolved.is_file():
+        raise CosignSidecarError(f"{label} not found: {resolved}")
+    return json.loads(
+        resolved.read_text(encoding="utf-8"),
+        object_pairs_hook=reject_duplicate_json_keys,
+    )
+
+
+def _assert_workspace_file(path: Path, label: str, workspace: Path | None) -> None:
+    _assert_not_symlink(path, label)
+    if workspace is not None and not path.resolve().is_relative_to(workspace.resolve()):
+        raise CosignSidecarError(f"SEC-PATH-01 {label} escapes workspace: {path}")
+    if not path.is_file():
+        raise CosignSidecarError(f"{label} not found: {path}")
+
+
+def _as_dict(value: Any) -> dict[str, Any]:
+    return value if isinstance(value, dict) else {}
+
+
+def _as_list(value: Any) -> list[Any]:
+    return value if isinstance(value, list) else []
+
+
+def verify_reproducible_builds(
+    build_a: Path, build_b: Path, *, workspace: Path | None = None
+) -> tuple[int, dict[str, Any]]:
+    """Verify two builds produce identical SHA-256 digests (SOURCE_DATE_EPOCH)."""
+    _assert_workspace_file(build_a, "build_a", workspace)
+    _assert_workspace_file(build_b, "build_b", workspace)
+    sha_a = _sha256_file(build_a)
+    sha_b = _sha256_file(build_b)
+    ok = sha_a == sha_b
+    return (
+        EXIT_OK if ok else EXIT_FAIL,
+        {
+            "status": "REPRODUCIBLE_OK" if ok else "REPRODUCIBLE_MISMATCH",
+            "verified": ok,
+            "build_a_sha256": sha_a,
+            "build_b_sha256": sha_b,
+        },
+    )
+
+
+def verify_slsa_provenance_offline(
+    artifact: Path,
+    provenance_path: Path,
+    *,
+    allowed_builders: Sequence[str] = (),
+    workspace: Path | None = None,
+) -> tuple[int, dict[str, Any]]:
+    """Verify an offline in-toto SLSA v1.0 Provenance statement against an artifact."""
+    _assert_workspace_file(artifact, "artifact", workspace)
+    stmt = _load_json_strict(provenance_path, "provenance", workspace)
+    if not isinstance(stmt, dict):
+        return EXIT_FAIL, {
+            "status": "INVALID_PROVENANCE",
+            "verified": False,
+            "error": "not an object",
+        }
+    actual_hex = _sha256_file(artifact).removeprefix("sha256:")
+    subjects = _as_list(stmt.get("subject"))
+    digest_ok = any(
+        isinstance(s, dict)
+        and isinstance(s.get("digest"), dict)
+        and str(s["digest"].get("sha256", "")).lower() == actual_hex
+        for s in subjects
+    )
+    pred = _as_dict(stmt.get("predicate"))
+    run_details = _as_dict(pred.get("runDetails"))
+    builder = _as_dict(run_details.get("builder"))
+    builder_id = str(builder.get("id") or "").strip()
+    builder_ok = bool(builder_id) and (
+        not allowed_builders or builder_id in allowed_builders
+    )
+    type_ok = (
+        stmt.get("_type") == INTOTO_STATEMENT_TYPE
+        and stmt.get("predicateType") == SLSA_V1_PREDICATE_TYPE
+    )
+    ok = type_ok and digest_ok and builder_ok
+    return (
+        EXIT_OK if ok else EXIT_FAIL,
+        {
+            "status": "SLSA_VERIFIED" if ok else "SLSA_VERIFY_FAILED",
+            "verified": ok,
+            "artifact_sha256": f"sha256:{actual_hex}",
+            "builder_id": builder_id,
+            "checks": {
+                "statement_type_ok": type_ok,
+                "subject_digest_ok": digest_ok,
+                "builder_allowed": builder_ok,
+            },
+        },
+    )
+
+
+def _extract_graph_tokens(graph_obj: dict[str, Any]) -> set[str]:
+    tokens: set[str] = set()
+    for node in _as_list(graph_obj.get("nodes")):
+        if not isinstance(node, dict):
+            continue
+        for key in ("id", "label", "name", "source_file", "file"):
+            val = node.get(key)
+            if isinstance(val, str) and val.strip():
+                tokens.add(val.strip().lower())
+    return tokens
+
+
+def _extract_product_targets(prod: Any) -> list[str]:
+    if isinstance(prod, str) and prod.strip():
+        return [prod.strip()]
+    if not isinstance(prod, dict):
+        return []
+    return [
+        val.strip()
+        for key in ("@id", "id", "name", "purl", "symbol")
+        if isinstance((val := prod.get(key)), str) and val.strip()
+    ]
+
+
+def _extract_vex_targets(stmt: dict[str, Any]) -> list[str]:
+    targets = [
+        t
+        for prod in _as_list(stmt.get("products"))
+        for t in _extract_product_targets(prod)
+    ]
+    targets.extend(
+        val.strip()
+        for key in ("symbol", "package", "component")
+        if isinstance((val := stmt.get(key)), str) and val.strip()
+    )
+    return targets
+
+
+def _find_stmt_vex_violations(
+    stmt: dict[str, Any], graph_tokens: set[str]
+) -> list[dict[str, str]]:
+    if str(stmt.get("status", "")).lower() != "not_affected":
+        return []
+    vuln_raw = stmt.get("vulnerability")
+    vuln = str(
+        vuln_raw.get("name")
+        if isinstance(vuln_raw, dict)
+        else vuln_raw or "UNKNOWN-CVE"
+    )
+    out: list[dict[str, str]] = []
+    for target in _extract_vex_targets(stmt):
+        needle = target.split("@")[-1].split("/")[-1].lower()
+        if needle and any(needle in tok for tok in graph_tokens):
+            out.append({"vulnerability": vuln, "reachable_target": target})
+    return out
+
+
+def verify_openvex_reachability(
+    vex_path: Path, graph_path: Path, *, workspace: Path | None = None
+) -> tuple[int, dict[str, Any]]:
+    """Fail closed if an OpenVEX not_affected claim targets a reachable graph symbol."""
+    vex = _load_json_strict(vex_path, "openvex", workspace)
+    graph = _load_json_strict(graph_path, "graph", workspace)
+    if not isinstance(vex, dict) or not isinstance(graph, dict):
+        raise CosignSidecarError("OpenVEX and graph.json must be JSON objects.")
+    graph_tokens = _extract_graph_tokens(graph)
+    violations = [
+        v
+        for stmt in _as_list(vex.get("statements"))
+        if isinstance(stmt, dict)
+        for v in _find_stmt_vex_violations(stmt, graph_tokens)
+    ]
+    ok = len(violations) == 0
+    return (
+        EXIT_OK if ok else EXIT_FAIL,
+        {
+            "status": "VEX_REACHABILITY_OK" if ok else "VEX_REACHABLE_VIOLATION",
+            "verified": ok,
+            "violations": violations,
+        },
+    )
+
+
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="Offline Cosign v3 .cosign.bundle sidecar signer/verifier (M49).",
@@ -391,6 +583,32 @@ def _build_parser() -> argparse.ArgumentParser:
     p_ver.add_argument(
         "--json", action="store_true", help="Emit deterministic JSON output."
     )
+
+    p_prov = sub.add_parser(
+        "verify-provenance", help="Verify offline in-toto SLSA v1.0 Provenance."
+    )
+    p_prov.add_argument("--artifact", required=True)
+    p_prov.add_argument("--provenance", required=True)
+    p_prov.add_argument("--allowed-builder", action="append", default=[])
+    p_prov.add_argument("--workspace", default=None)
+    p_prov.add_argument("--json", action="store_true")
+
+    p_rep = sub.add_parser(
+        "verify-reproducible", help="Verify two builds match SHA-256 bit-for-bit."
+    )
+    p_rep.add_argument("--build-a", required=True)
+    p_rep.add_argument("--build-b", required=True)
+    p_rep.add_argument("--workspace", default=None)
+    p_rep.add_argument("--json", action="store_true")
+
+    p_vex = sub.add_parser(
+        "verify-vex-reachability",
+        help="Verify OpenVEX not_affected claims against graphify-out/graph.json.",
+    )
+    p_vex.add_argument("--vex", required=True)
+    p_vex.add_argument("--graph", required=True)
+    p_vex.add_argument("--workspace", default=None)
+    p_vex.add_argument("--json", action="store_true")
     return parser
 
 
@@ -413,12 +631,42 @@ def _print_outcome(res: CosignResult, as_json: bool) -> None:
         print(f"  - {redact_secrets(res.error)}", file=sys.stderr)
 
 
+def _dispatch_supply_chain_cmd(
+    args: argparse.Namespace, ws: Path | None
+) -> int | None:
+    if args.command == "verify-provenance":
+        rc, payload = verify_slsa_provenance_offline(
+            Path(args.artifact),
+            Path(args.provenance),
+            allowed_builders=args.allowed_builder,
+            workspace=ws,
+        )
+        print(compact_json_dumps(payload))
+        return rc
+    if args.command == "verify-reproducible":
+        rc, payload = verify_reproducible_builds(
+            Path(args.build_a), Path(args.build_b), workspace=ws
+        )
+        print(compact_json_dumps(payload))
+        return rc
+    if args.command == "verify-vex-reachability":
+        rc, payload = verify_openvex_reachability(
+            Path(args.vex), Path(args.graph), workspace=ws
+        )
+        print(compact_json_dumps(payload))
+        return rc
+    return None
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """CLI entrypoint returning 0 (ok), 1 (failed), 2 (error), or 20 (skipped)."""
     args = _build_parser().parse_args(argv)
     ws = Path(args.workspace) if args.workspace else None
-    bundle = Path(args.bundle) if args.bundle else None
     try:
+        sc_rc = _dispatch_supply_chain_cmd(args, ws)
+        if sc_rc is not None:
+            return sc_rc
+        bundle = Path(args.bundle) if args.bundle else None
         if args.command == "sign":
             res = sign_artifact_detached(
                 Path(args.artifact), Path(args.key), bundle=bundle, workspace=ws

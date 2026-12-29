@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -377,6 +378,72 @@ def _resolve_panel_size(cli_val: int | None, raw_dict: dict[str, Any]) -> int:
     return val
 
 
+def _sha256_canonical(obj: Any) -> str:
+    payload = json.dumps(
+        obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    )
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def _compute_docket_sha256(docket: dict[str, Any]) -> str:
+    return _sha256_canonical(
+        {
+            "session_id": docket.get("session_id"),
+            "mode": docket.get("mode"),
+            "panel_size": docket.get("panel_size"),
+            "seats": docket.get("seats"),
+            "subagent_capable": docket.get("subagent_capable"),
+            "dilemmas": docket.get("dilemmas"),
+        }
+    )
+
+
+def _compute_ballot_sha256(ballot: dict[str, Any]) -> str:
+    return _sha256_canonical(
+        {k: v for k, v in ballot.items() if k != "ballot_sha256"}
+    )
+
+
+def _compute_verdict_integrity_sha256(verdict: dict[str, Any]) -> str:
+    return _sha256_canonical(
+        {
+            "session_id": verdict.get("session_id"),
+            "dilemma_id": verdict.get("dilemma_id"),
+            "topic_key": verdict.get("topic_key"),
+            "category": verdict.get("category"),
+            "status": verdict.get("status"),
+            "chosen_option_id": verdict.get("chosen_option_id"),
+            "decision": verdict.get("decision"),
+            "confidence": verdict.get("confidence"),
+            "arbiter_count": verdict.get("arbiter_count"),
+            "arbiter_verdict": verdict.get("arbiter_verdict"),
+            "docket_sha256": verdict.get("docket_sha256"),
+        }
+    )
+
+
+def _verify_docket_integrity(docket: dict[str, Any]) -> str:
+    computed = _compute_docket_sha256(docket)
+    stored = docket.get("docket_sha256")
+    if stored is not None and stored != computed:
+        raise CuriaInputError(
+            "DOCKET_TAMPERED",
+            "Integridad SHA-256 de docket.json comprometida (posible manipulacion).",
+        )
+    return computed
+
+
+def _verify_verdict_integrity(verdict: dict[str, Any]) -> None:
+    stored = verdict.get("session_integrity_sha256")
+    if stored is None:
+        return
+    if stored != _compute_verdict_integrity_sha256(verdict):
+        raise CuriaInputError(
+            "VERDICT_TAMPERED",
+            "Integridad SHA-256 de verdict.json comprometida (posible manipulacion).",
+        )
+
+
 def cmd_prepare_docket(args: argparse.Namespace) -> tuple[int, dict[str, Any]]:
     """Normaliza un docket ciego (DecisionRequest o lote) y valida ledger LOCKED."""
     workspace = _resolve_workspace(args.workspace)
@@ -404,6 +471,7 @@ def cmd_prepare_docket(args: argparse.Namespace) -> tuple[int, dict[str, Any]]:
         "dilemmas": dilemmas,
         "created_at": _utc_now(),
     }
+    docket["docket_sha256"] = _compute_docket_sha256(docket)
     docket_path = session_dir / "docket.json"
     atomic_write_json(docket_path, docket, mode=0o600)
     return EXIT_OK, {"ok": True, "docket_path": str(docket_path), "docket": docket}
@@ -665,17 +733,21 @@ def _make_verdict_base(
     }
 
 
-def _load_ballots_payload(
-    workspace: Path, raw_path: str, expected_panel_size: int
+def _validate_ballots_envelope(
+    raw: dict[str, Any],
+    expected_panel_size: int,
+    expected_docket_sha256: str | None,
 ) -> list[Any]:
-    raw = _load_strict_json(workspace, raw_path)
-    if isinstance(raw, list):
-        return raw
-    if not isinstance(raw, dict):
-        raise CuriaInputError(
-            "INVALID_BALLOTS", "ballots debe ser lista o objeto JSON."
-        )
     _check_policy_bypass_fields(raw)
+    if (
+        expected_docket_sha256 is not None
+        and raw.get("docket_sha256") is not None
+        and str(raw.get("docket_sha256")) != expected_docket_sha256
+    ):
+        raise CuriaInputError(
+            "BALLOT_DOCKET_MISMATCH",
+            "docket_sha256 en ballots no coincide con la sesion curia activa.",
+        )
     if "panel_size" in raw and raw["panel_size"] != expected_panel_size:
         raise CuriaInputError(
             "PANEL_SIZE_MISMATCH",
@@ -685,6 +757,24 @@ def _load_ballots_payload(
     if not isinstance(ballots, list):
         raise CuriaInputError("INVALID_BALLOTS", "Objeto ballots sin lista 'ballots'.")
     return ballots
+
+
+def _load_ballots_payload(
+    workspace: Path,
+    raw_path: str,
+    expected_panel_size: int,
+    expected_docket_sha256: str | None = None,
+) -> list[Any]:
+    raw = _load_strict_json(workspace, raw_path)
+    if isinstance(raw, list):
+        return raw
+    if not isinstance(raw, dict):
+        raise CuriaInputError(
+            "INVALID_BALLOTS", "ballots debe ser lista o objeto JSON."
+        )
+    return _validate_ballots_envelope(
+        raw, expected_panel_size, expected_docket_sha256
+    )
 
 
 def _finalize_irv_outcome(
@@ -729,17 +819,20 @@ def cmd_tally(args: argparse.Namespace) -> tuple[int, dict[str, Any]]:
     workspace = _resolve_workspace(args.workspace)
     session_dir = _session_cache_dir(workspace, args.session_id)
     docket = _load_strict_json(workspace, str(session_dir / "docket.json"))
+    docket_sha256 = _verify_docket_integrity(docket)
     dilemma = _select_dilemma(docket, args.dilemma_id)
     _check_locked_topics([dilemma], _load_locked_topics(workspace, args.ledger))
     subagent_capable = _parse_bool_flag(
         args.subagent_capable, bool(docket["subagent_capable"])
     )
     raw_ballots = _load_ballots_payload(
-        workspace, args.ballots, int(docket["panel_size"])
+        workspace, args.ballots, int(docket["panel_size"]), docket_sha256
     )
     option_ids = {opt["id"] for opt in dilemma["options"]}
     valid, excluded = _partition_ballots(raw_ballots, list(docket["seats"]), option_ids)
+    stamped_ballots = [{**b, "ballot_sha256": _compute_ballot_sha256(b)} for b in valid]
     verdict = _make_verdict_base(docket, dilemma, len(valid), excluded)
+    verdict["docket_sha256"] = docket_sha256
     atomic_write_json(
         session_dir / "ballots.json",
         {
@@ -748,11 +841,13 @@ def cmd_tally(args: argparse.Namespace) -> tuple[int, dict[str, Any]]:
             "session_id": docket["session_id"],
             "dilemma_id": dilemma["dilemma_id"],
             "panel_size": docket["panel_size"],
-            "ballots": valid,
+            "docket_sha256": docket_sha256,
+            "ballots": stamped_ballots,
         },
         mode=0o600,
     )
     rc = _compute_tally_verdict(verdict, dilemma, valid, subagent_capable)
+    verdict["session_integrity_sha256"] = _compute_verdict_integrity_sha256(verdict)
     verdict_path = session_dir / "verdict.json"
     atomic_write_json(verdict_path, verdict, mode=0o600)
     return rc, {
@@ -865,8 +960,10 @@ def cmd_record_arbiter(args: argparse.Namespace) -> tuple[int, dict[str, Any]]:
     workspace = _resolve_workspace(args.workspace)
     session_dir = _session_cache_dir(workspace, args.session_id)
     docket = _load_strict_json(workspace, str(session_dir / "docket.json"))
+    _verify_docket_integrity(docket)
     verdict_path = session_dir / "verdict.json"
     verdict = _load_strict_json(workspace, str(verdict_path))
+    _verify_verdict_integrity(verdict)
     if int(verdict.get("arbiter_count", 0)) >= MAX_ARBITER_COUNT:
         raise CuriaInputError(
             "ARBITER_LIMIT_EXCEEDED", "Maximo 1 invocacion de curia-arbiter permitida."
@@ -883,6 +980,7 @@ def cmd_record_arbiter(args: argparse.Namespace) -> tuple[int, dict[str, Any]]:
     )
     _apply_arbiter_resolution(verdict, dilemma, arbiter)
     verdict["recorded_at"] = _utc_now()
+    verdict["session_integrity_sha256"] = _compute_verdict_integrity_sha256(verdict)
     atomic_write_json(verdict_path, verdict, mode=0o600)
     return EXIT_OK, {"ok": True, "verdict_path": str(verdict_path), "verdict": verdict}
 
@@ -978,7 +1076,9 @@ def cmd_render_acta(args: argparse.Namespace) -> tuple[int, dict[str, Any]]:
     workspace = _resolve_workspace(args.workspace)
     session_dir = _session_cache_dir(workspace, args.session_id)
     docket = _load_strict_json(workspace, str(session_dir / "docket.json"))
+    _verify_docket_integrity(docket)
     verdict = _load_strict_json(workspace, str(session_dir / "verdict.json"))
+    _verify_verdict_integrity(verdict)
     ballots_file = session_dir / "ballots.json"
     ballots = (
         list(_load_strict_json(workspace, str(ballots_file)).get("ballots", []))
@@ -1029,6 +1129,7 @@ def cmd_export_ledger(args: argparse.Namespace) -> tuple[int, dict[str, Any]]:
     workspace = _resolve_workspace(args.workspace)
     session_dir = _session_cache_dir(workspace, args.session_id)
     verdict = _load_strict_json(workspace, str(session_dir / "verdict.json"))
+    _verify_verdict_integrity(verdict)
     if verdict["status"] == "TIE_BREAKER_REQUIRED":
         raise CuriaInputError(
             "UNRESOLVED_TIE", "No se puede exportar ledger con empate pendiente."

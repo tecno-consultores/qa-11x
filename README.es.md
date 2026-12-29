@@ -4,7 +4,7 @@
   <img src="assets/qa-logo.jpeg" alt="Logo de qa-11x" width="320" />
 </p>
 
-# qa-11x (`QA-11X v3.28` — Estándar Corporativo Nivel 11X)
+# qa-11x (`QA-11X v3.29` — Estándar Corporativo Nivel 11X)
 
 **Elimina el AI Slop, los Mocks Rotos y la Contaminación del Host — QA en Docker Efímero, AST Blast-Radius y Escudo DevSecOps para 28 Agentes de IA.**
 
@@ -16,7 +16,7 @@
 [![FINOS CALM](https://img.shields.io/badge/Architecture-FINOS%20CALM-orange)](architecture/qa-11x.calm.json)
 [![QA-11X MCP server](https://mcprush.com/badge/qa-testing-blueprints-qa-11x-mcp/compact.svg)](https://mcprush.com/to/qa-testing-blueprints-qa-11x-mcp?ref=badge)
 
-**QA-11X v3.28** transforma a **28 Agentes de IA** (Google Antigravity, Claude Code, Cursor, Windsurf, Codex, Copilot, Hermes Agent, OpenCode y 20 clientes más) y a **equipos humanos de ingeniería** en operadores deterministas de QA y DevSecOps nivel Staff — imponiendo cobertura `>= 95%`, paridad real con bases de datos/contratos, evaluaciones de IA en modo dual y controles **DISA ASD STIG V6R5 + OWASP ASVS 5.0** desde el día uno.
+**QA-11X v3.29** transforma a **28 Agentes de IA** (Google Antigravity, Claude Code, Cursor, Windsurf, Codex, Copilot, Hermes Agent, OpenCode y 20 clientes más) y a **equipos humanos de ingeniería** en operadores deterministas de QA y DevSecOps nivel Staff — imponiendo cobertura `>= 95%`, paridad real con bases de datos/contratos, evaluaciones de IA en modo dual y controles **DISA ASD STIG V6R5 + OWASP ASVS 5.0** desde el día uno.
 
 ---
 
@@ -61,7 +61,7 @@ Verifica la autodetección sobre tu repositorio en 10 segundos con `npx -y @sinf
 * **Enterprise y Sistemas:** PHP 8.2–8.5 (Laravel y Symfony), C# / .NET 10–11 (ASP.NET Core + **Blazor/Razor** + EF Core), **Java 21/25 y Kotlin JVM** (Spring Boot, **Quarkus / JAX-RS**, **Micronaut**, **Ktor**, Maven y Gradle, Detekt/ktlint, JPA/Exposed), Go 1.26/1.27 y Rust Stable.
 * **Móvil, DevOps e IaC:** Flutter 3.50 / Dart, Móvil Nativo/Híbrido (Android/iOS/Ionic/RN vía Appium 3 + WDIO v9), Bash / POSIX (`BATS-core`, `ShellCheck`, `kcov`) e IaC (`OpenTofu 1.13` y `HashiCorp Terraform 1.17`, `TFLint`, `OPA Conftest` Rego v1).
 * **IA Agéntica y Rescate de Prototipos (`sinfallas/base-python-uv`):** Adaptadores offline de trazas a `$0` y reglas SAST (`SEC-03`/`SEC-07`) para LangChain, LangGraph, LlamaIndex, CrewAI y AutoGen (más red-teaming DeepEval / Promptfoo bajo demanda) y Vibe-Rescue en 5 etapas (Bolt.new, Lovable, v0, Replit).
-* **Cualquier Otro Stack (`--tier starter`):** Incluso sin blueprint dedicado, cualquier repositorio Git con Docker obtiene escaneo de secretos, Trivy IaC/FS, 47 reglas estáticas STIG/OWASP, Graphify AST blast-radius, validación FINOS CALM y `QA-GIT-GATE-01`. Consulta la [Matriz Completa de Herramientas de Pruebas (18 Entornos)](#-matriz-de-herramientas-de-pruebas) más abajo.
+* **Cualquier Otro Stack (`--tier starter`):** Incluso sin blueprint dedicado, cualquier repositorio Git con Docker obtiene escaneo de secretos, Trivy IaC/FS, 48 reglas estáticas STIG/OWASP, Graphify AST blast-radius, validación FINOS CALM y `QA-GIT-GATE-01`. Consulta la [Matriz Completa de Herramientas de Pruebas (18 Entornos)](#-matriz-de-herramientas-de-pruebas) más abajo.
 
 ### Compuerta Proporcional en Pull Requests (GitHub Actions)
 
@@ -106,11 +106,11 @@ jobs:
 * **Cero Amnesia de Contexto (`session_flight_recorder` + Companion MCP opcional `engram`):** Checkpoints atómicos JSON (`0600`) y compactación determinista (`compact_context_11x.py`) preservan el estado vivo del repo en `.agents/ACTIVE_TASK.md`, emiten `memory_handoff_hint` redactado (`SEC-06`) en `clear` y detectan el Companion MCP opcional `persistent_memory` (`engram`) con consejos no bloqueantes de perfil compacto (`engram mcp --tools=core,mem_session_summary,mem_session_start`) en `doctor`.
 * **Reverse Specs Multiproyecto con Huella Cero (`qa-11x-reverse-specs` / `analyze_ecosystem_specs`):** Mapea contratos HTTP/`.env`, esquemas y flujos AST E2E entre repositorios hermanos sin escribir en los repositorios fuente ni mezclar auditorías de vulnerabilidades.
 
-> **Puertas de Entrada Independientes:** ¿No quieres implantar toda la pirámide de 13 capas el día uno? Empieza directo con **`qa-11x-vibe-rescue`** o **`qa-11x-reverse-specs`** vía `npx -y @sinfallas/mcp-qa-11x@latest install-skill`.
+> **Puertas de Entrada Independientes:** ¿No quieres implantar toda la pirámide de 14 capas el día uno? Empieza directo con **`qa-11x-vibe-rescue`** o **`qa-11x-reverse-specs`** vía `npx -y @sinfallas/mcp-qa-11x@latest install-skill`.
 
 ---
 
-## 🧭 Arquitectura Diferencial (`QA-11X v3.28`)
+## 🧭 Arquitectura Diferencial (`QA-11X v3.29`)
 
 ```mermaid
 flowchart TD
@@ -118,7 +118,7 @@ flowchart TD
     Quickstart --> Router{"3 Vías y Perfiles Progresivos"}
     Router -->|"DOCS_ONLY"| FastDocs["make sync-governance + make lint-docs"]
     Router -->|"MICRO_CHANGE / standard"| BlastAST["Blast Radius AST y CI Escalonado"]
-    Router -->|"FULL_11X / enterprise"| FullPyramid["Pirámide 13 Capas + FINOS CALM"]
+    Router -->|"FULL_11X / enterprise"| FullPyramid["Pirámide 14 Capas + FINOS CALM"]
     BlastAST --> RuleZero["Regla Cero Docker No-Root sinfallas/*"]
     FullPyramid --> RuleZero
     RuleZero --> Shields["AI Evals Modo Dual + DISA/OWASP + Release Gate"]
@@ -133,14 +133,14 @@ flowchart TD
 | Perfil | Caso de Uso | Compuertas y Garantías Incluidas |
 | :--- | :--- | :--- |
 | **`starter`** | Día 1 en 30 segundos | Escaneo de secretos en texto plano, higiene de contenedores `Rule Zero`, `.qa-11x.json` v3, conector `AGENTS.md` en 28 agentes IA, plantillas asistidas de gobernanza y vía rápida `DOCS_ONLY` |
-| **`standard`** *(por defecto)* | Pull Requests diarios | Todo lo de `starter` + cobertura unitaria `>= 95%`, tipado estricto (`mypy --strict`, `tsc`, `PHPStan max`), partición CI por Blast Radius AST (ahorro de `40%–60%`) y linter de antipatrones UI (`QA-UI-ANTI-001..005`) |
-| **`enterprise`** | Producción regulada | Pirámide completa `FULL_11X` de 13 capas, Arquitectura como Código bloqueante FINOS CALM, PostgreSQL 17 RLS + cadenas WORM `seq_num`, DISA STIG V6R5 / OWASP ASVS 5.0, aserciones temporales de 3 fases (`t < starts_at`, `starts_at <= t <= ends_at`, `t > ends_at`), contratos Pact + carga k6 y Release Readiness Gate (`GO` / `NO_GO` / `SKIPPED`) |
+| **`standard`** *(por defecto)* | Pull Requests diarios | Todo lo de `starter` + cobertura unitaria `>= 95%`, tipado estricto (`mypy --strict`, `tsc`, `PHPStan max`), partición CI por Blast Radius AST (ahorro de `40%–60%`) y linter de antipatrones UI (`QA-UI-ANTI-001..007`) |
+| **`enterprise`** | Producción regulada | Pirámide completa `FULL_11X` de 14 capas (`L01`–`L14` incl. Property/Stateful/Metamorphic/Fuzzing + Meta-Compuertas `MG-05`/`MG-06`), Arquitectura como Código bloqueante FINOS CALM, PostgreSQL 17 RLS + cadenas WORM `seq_num`, DISA STIG V6R5 / OWASP ASVS 5.0 (`48` reglas estáticas), aserciones temporales de 3 fases (`t < starts_at`, `starts_at <= t <= ends_at`, `t > ends_at`), contratos Pact + carga k6 y Release Readiness Gate (`GO` / `NO_GO` / `SKIPPED`) |
 
 ### Matriz Docker Efímera Zero-Infra (`sinfallas/*`)
 
 Todas las suites de análisis, mutación, contratos y BDD se ejecutan en contenedores no-root (`-u "$(id -u):$(id -g)" -e HOME=/tmp`) con **`Trivy HIGH/CRITICAL = 0`**:
 
-| Imagen Efímera | Rol en QA-11X v3.28 | Tags Certificados y Herramientas Preinstaladas |
+| Imagen Efímera | Rol en QA-11X v3.29 | Tags Certificados y Herramientas Preinstaladas |
 | :--- | :--- | :--- |
 | **[sinfallas/base-python-uv](https://hub.docker.com/r/sinfallas/base-python-uv)** | Python (Pytest, Django/DRF, Flask), FastAPI, Litestar, AI Evals (LangChain/LangGraph/LlamaIndex/CrewAI/AutoGen) y Vibe-Rescue | `3.11`, `3.12`, `3.13`, `3.14`, `3.15` y `latest` (`uv`, `ruff`, `mypy`, `pytest`, `bandit`, `radon`, `mutmut`, `deepeval`, `pact-python`, `tesseract-ocr`) |
 | **[sinfallas/base-python-poetry](https://hub.docker.com/r/sinfallas/base-python-poetry)** | Proyectos Python con Poetry (Legado / Enterprise) | `3.15` y `latest` (`poetry`, `ruff`, `mypy`, `pytest`, `bandit`, no-root `USER 10001:10001`) |
@@ -163,7 +163,7 @@ Todas las suites de análisis, mutación, contratos y BDD se ejecutan en contene
 
 La matriz abarca **16 stacks hidratables** (`python`, `fastapi`, `node-backend`, `vue3`, `react-frontend`, `bash-scripts`, `php`, `mobile-appium`, `ai-evals`, `vibe-rescue`, `dotnet`, `java`, `go`, `flutter`, `rust`, `iac`) más **`architecture/`** (topología FINOS CALM) y **`mcp-server/`** (`@sinfallas/mcp-qa-11x`), conformando los **18 entornos de matriz**:
 
-| Carpeta | Ecosistema | Capacidades Clave (QA-11X v3.28) |
+| Carpeta | Ecosistema | Capacidades Clave (QA-11X v3.29) |
 | :--- | :--- | :--- |
 | **[`fastapi/`](fastapi/README.es.md)** | APIs Asíncronas Python (FastAPI y Litestar) | Ruff, Mypy strict, paridad Litestar `@get`/`Controller`/`Router`, paridad PostgreSQL 17 RLS + Alembic, consumidor Pact V4 ([`test_pact_consumer.py`](fastapi/tests/contracts/test_pact_consumer.py)), carga k6 ([`smoke.k6.js`](fastapi/tests/load/smoke.k6.js)), Karate BDD |
 | **[`python/`](python/README.es.md)** | Librerías, CLIs Python, Pytest, Django / DRF y Flask | UV, Ruff (`CC <= 5`), Mypy strict, Pytest / `pytest-django` `>= 95%`, paridad ORM Django/DRF y Blueprints Flask, Hypothesis, Mutmut (`MSI >= 80%`), Bandit |
@@ -227,7 +227,7 @@ A continuación se resume el stack de validación corporativo a lo largo de los 
 ## 🤖 15 Skills Modulares (`< 20 KB`), Servidor MCP y 28 Agentes de IA
 
 * **Enrutamiento Progresivo de Skills (`< 20 KB`):** Liderado por [`.agents/skills/qa-11x-architect/SKILL.md`](.agents/skills/qa-11x-architect/SKILL.md) (`<= 12 KB`, `19` referencias bajo demanda incl. SDD/EARS, mapa de herramientas por harness/worktrees, `.NET`/Java/Go/Flutter/Rust e IaC OpenTofu/Terraform), hidratando bajo demanda 14 sub-skills especializadas (`qa-11x-devsecops-hardener`, `qa-11x-systematic-debugging`, `qa-11x-screenplay-builder`, `qa-11x-llm-evaluator`, `qa-11x-vibe-rescue`, `qa-11x-docker-certifier`, `docker-trivy-keydb-hardening`, `graphify-ast-navigator`, `refactoring-ui`, [`tactical-patterns-11x`](.agents/skills/tactical-patterns-11x/SKILL.md) `<= 2.5 KB` inyectada vía `[DIRECTIVE-11X]`, [`qa-11x-reverse-specs`](.agents/skills/qa-11x-reverse-specs/SKILL.md) para especificaciones inversas multiproyecto y mapeo de integración con huella cero sin auditoría de vulnerabilidades, [`qa-11x-spec-driven`](.agents/skills/qa-11x-spec-driven/SKILL.md) para redacción *forward* de specs EARS `REQ-NNN`, revisión acotada de subagentes, conformidad determinista spec-vs-código vía `verify_spec_conformance.py` y borradores `DRAFT` *as-built* Just-In-Time, [`qa-11x-convergence-loop`](.agents/skills/qa-11x-convergence-loop/SKILL.md) para bucles secuenciales de auditoría de convergencia de 8 ejes con prueba comportamental real, alineación de tríada Fase 0 `CHANGELOG`/`Specs`/`ROADMAP`, detector anti-ping-pong en 4 capas vía `convergence_loop_ctl.py` y ledger desacoplado `curia`, y [`qa-11x-curia`](.agents/skills/qa-11x-curia/SKILL.md) para paneles asesores impares de `3`/`5` subagentes aislados de solo lectura con conteo IRV determinista, árbitro único anonimizado `curia-arbiter` (`curia_tally.py`) y resguardo `DRAFT`-only de specs), junto al CLI forense offline `diagnose-session` y manifiestos nativos multi-marketplace ([`.claude-plugin/`](.claude-plugin/plugin.json), [`.antigravity-plugin/`](.antigravity-plugin/plugin.json), [`.cursor-plugin/`](.cursor-plugin/plugin.json), [`.codex-plugin/`](.codex-plugin/plugin.json), [`.devin-plugin/`](.devin-plugin/plugin.json), [`.hermes-plugin/`](.hermes-plugin/plugin.yaml)) más hooks Node `SessionStart`/`SubagentStart`.
-* **Superficie Pública MCP (`@sinfallas/mcp-qa-11x` v3.28.0):** Expone **20 herramientas** y **13 recursos `blueprint://*`** (incluyendo `blueprint://{stack}/readme` para los **16 stacks hidratables**: `python`, `fastapi`, `node-backend`, `vue3`, `react-frontend`, `bash-scripts`, `php`, `mobile-appium`, `ai-evals`, `vibe-rescue`, `dotnet`, `java`, `go`, `flutter`, `rust`, `iac`) sobre `stdio` — combinando 12 núcleo v1 + 6 evaluadores v2.0 + Flight Recorder atómico **v3.1** `session_flight_recorder` (`session_checkpoint.json` `0600` + `spec_path` -> `.agents/ACTIVE_TASK.md`) + `analyze_ecosystem_specs` (especificaciones inversas multiproyecto con huella cero, cruce de contratos HTTP/`.env` y hallazgos estructurales AST) y recurso **v3.1** `blueprint://skills/tactical-patterns-11x` (`15` skills modulares en total), blindados de extremo a extremo por `promptGuard`, `TaskStateGuard` y los guardrails anti-saturación Docker **v3.7** (`QA_MAX_CONCURRENT_CONTAINERS=1`, `COMPOSE_PARALLEL_LIMIT=1`, guardia pasiva Linux térmica/RAM `exit_code=75`, remediación pre-flight de CrashLoops, regla estática #37 `QA-DOCKER-LOOP-01` y telemetría `docker_health` en `qa-11x doctor`).
+* **Superficie Pública MCP (`@sinfallas/mcp-qa-11x` v3.29.0):** Expone **20 herramientas** y **13 recursos `blueprint://*`** (incluyendo `blueprint://{stack}/readme` para los **16 stacks hidratables**: `python`, `fastapi`, `node-backend`, `vue3`, `react-frontend`, `bash-scripts`, `php`, `mobile-appium`, `ai-evals`, `vibe-rescue`, `dotnet`, `java`, `go`, `flutter`, `rust`, `iac`) sobre `stdio` — combinando 12 núcleo v1 + 6 evaluadores v2.0 + Flight Recorder atómico **v3.1** `session_flight_recorder` (`session_checkpoint.json` `0600` + `spec_path` -> `.agents/ACTIVE_TASK.md`) + `analyze_ecosystem_specs` (especificaciones inversas multiproyecto con huella cero, cruce de contratos HTTP/`.env` y hallazgos estructurales AST) y recurso **v3.1** `blueprint://skills/tactical-patterns-11x` (`15` skills modulares en total), blindados de extremo a extremo por `promptGuard`, `TaskStateGuard` y los guardrails anti-saturación Docker **v3.7** (`QA_MAX_CONCURRENT_CONTAINERS=1`, `COMPOSE_PARALLEL_LIMIT=1`, guardia pasiva Linux térmica/RAM `exit_code=75`, remediación pre-flight de CrashLoops, regla estática #37 `QA-DOCKER-LOOP-01` y telemetría `docker_health` en `qa-11x doctor`).
 * **Guardia Humana de Cierre Git (`QA-GIT-GATE-01`):** Impuesta por [`.agents/rules/git_closure_gate.md`](.agents/rules/git_closure_gate.md) — los agentes certifican localmente vía `make certify` y se detienen en `git commit` local; cualquier `git push` o `npm publish` automático queda estrictamente prohibido.
 * **Guías y Catálogos:** Consulta [`docs/agent-setup.es.md`](docs/agent-setup.es.md) (Español; versión en inglés en `docs/agent-setup.md`), [`server.json`](server.json) (MCP Registry oficial: `io.github.tecno-consultores/mcp-qa-11x`), [`RESOURCES.es.md`](RESOURCES.es.md), [`llms.txt`](llms.txt) (índice GEO), [`catalogs/`](catalogs/agenticskills-submission.md) ([QASkills](catalogs/qaskills-pack.json), [SkillsLLM](catalogs/skillsllm-manifest.json)), [`docs/01_ARQUITECTURA_PIRAMIDE_11X.es.md`](docs/01_ARQUITECTURA_PIRAMIDE_11X.es.md), [`TESTING.es.md`](TESTING.es.md), [`SECURITY.es.md`](SECURITY.es.md) y [`ROADMAP.es.md`](ROADMAP.es.md).
 

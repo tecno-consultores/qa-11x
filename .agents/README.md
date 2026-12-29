@@ -32,9 +32,9 @@ This directory implements the portable, open agent-governance layout across Goog
 │   ├── curia-verdict.v1.schema.json                  # Strict 0600 schema for curia docket, ballots & IRV/arbiter verdict
 │   └── session_checkpoint.schema.json                # Strict 0600 schema for session_checkpoint.json (Flight Recorder)
 ├── skills/                                           # Domain playbooks & progressive-disclosure skills (15 modular skills)
-│   ├── qa-11x-architect/                             # Master orchestrator: 13 layers, 10 laws, 11 UAT Anti-Blindness rules & 19 references/
+│   ├── qa-11x-architect/                             # Master orchestrator: 14 layers, 10 laws, 11 UAT Anti-Blindness rules & 20 references/
 │   ├── qa-11x-docker-certifier/                      # Ephemeral Docker Rule Zero certification (>=95% coverage)
-│   ├── qa-11x-devsecops-hardener/                    # DISA ASD STIG V6R5 & OWASP ASVS 5.0 hardening (22 ref controls / 47 scanner rules)
+│   ├── qa-11x-devsecops-hardener/                    # DISA ASD STIG V6R5 & OWASP ASVS 5.0 hardening (22 ref controls / 48 scanner rules)
 │   ├── qa-11x-systematic-debugging/                  # 4-phase deterministic root-cause debugging (Rule Zero + AST Blast Radius)
 │   ├── qa-11x-screenplay-builder/                    # Proportional Screenplay E2E pattern, Anti-JSDOM & 3-phase temporal assertions
 │   ├── qa-11x-llm-evaluator/                         # Dual-mode LLM, RAG, voice & OWASP LLM Top 10 red-team evaluation
@@ -47,7 +47,7 @@ This directory implements the portable, open agent-governance layout across Goog
 │   ├── qa-11x-spec-driven/                           # SDD/EARS lifecycle: chat-to-spec authoring (REQ-NNN), spec-vs-code conformance & DRAFT as-built backfill
 │   ├── qa-11x-convergence-loop/                      # Sequential 8-axis full-repo convergence audit loop, real-world proof, Phase 0 triad, 4-layer anti-cycle & curia ledger
 │   └── qa-11x-curia/                                 # Multi-perspective odd-sized advisory panel (3/5 seats), IRV tally, single curia-arbiter & DRAFT-only guard
-└── scripts/                                          # Deterministic automation gates & utilities (41 files)
+└── scripts/                                          # Deterministic automation gates & utilities (42 files)
     ├── _budgets.py                                   # Single-source cognitive budgets (incl. 36 KB rules cap) & AST blast-radius thresholds
     ├── _common.py                                    # Shared CANONICAL_IGNORED_DIRS, SECRET_PATTERNS, private-leak guards, atomic writes & safe.directory
     ├── _bash_lexer.py                                # Shared POSIX/Bash script lexer used by kcov normalization & diff coverage

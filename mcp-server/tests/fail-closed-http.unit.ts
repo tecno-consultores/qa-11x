@@ -415,10 +415,12 @@ describe('REQ-001 & REQ-004: SEC-FAIL-CLOSED-HTTP static rule #47 (fail-closed H
     const res = await auditSecurityStigOwasp(dir, {
       referenceDate: new Date('2026-12-25T00:00:00Z'),
     });
-    expect(res.findings.filter((f) => f.rule_id === 'SEC-FAIL-CLOSED-HTTP')).toHaveLength(0);
+    // v3.29 REQ-003: SEC-FAIL-CLOSED-HTTP is non-suppressible (QA-IGNORE-FORBIDDEN) and ad-hoc sec-fail-closed-http-ok pragma is ignored.
+    expect(res.findings.filter((f) => f.rule_id === 'SEC-FAIL-CLOSED-HTTP')).toHaveLength(2);
+    expect(res.findings.some((f) => f.rule_id === 'QA-IGNORE-FORBIDDEN')).toBe(true);
     expect(
       (res.suppressed_findings ?? []).some((s) => s.rule_id === 'SEC-FAIL-CLOSED-HTTP')
-    ).toBe(true);
+    ).toBe(false);
   });
 
   it('REQ-001: flags error-code-only Go auth helper/method while passing Go guards covering HTTP 401 and 403', async () => {

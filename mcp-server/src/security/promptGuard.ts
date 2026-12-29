@@ -83,8 +83,19 @@ const RULE_MAX_DEPTH_EXCEEDED = 'max_recursion_depth_exceeded';
 const RULE_PROTOTYPE_POLLUTION = 'prototype_pollution_key';
 const RULE_ENCODED_EVASION = 'encoded_payload_evasion';
 
-const MAX_BASE64_CANDIDATES = 64;
+const MAX_BASE64_DECODED_BYTES = 16_384;
+const MAX_BASE64_SCAN_TOKENS = 512;
+const EXFIL_WINDOW_LINES = 5;
 const MIN_DECODED_BYTES = 6;
+const HEX_PAYLOAD_RE = /\b[0-9a-fA-F]{24,512}\b/g;
+const PERCENT_BYTE_RE = /%[0-9a-fA-F]{2}/g;
+const CROSS_SCRIPT_CONFUSABLES: Readonly<Record<string, string>> = {
+  '\u0430': 'a', '\u0435': 'e', '\u043e': 'o', '\u0440': 'p', '\u0441': 'c',
+  '\u0443': 'y', '\u0445': 'x', '\u0456': 'i', '\u0458': 'j', '\u0455': 's',
+  '\u0410': 'A', '\u0412': 'B', '\u0415': 'E', '\u041a': 'K', '\u041c': 'M',
+  '\u041d': 'H', '\u041e': 'O', '\u0420': 'P', '\u0421': 'C', '\u0422': 'T',
+  '\u0425': 'X', '\u03b1': 'a', '\u03bf': 'o', '\u03c1': 'p', '\u03b5': 'e',
+};
 
 const INVISIBLE_CODEPOINT_RANGES: ReadonlyArray<readonly [number, number]> = [
   [0x00ad, 0x00ad],
@@ -311,12 +322,19 @@ function hasExfiltrationInSegment(segment: string): boolean {
   return hasSink && EXFIL_TARGET_RE.test(normalized);
 }
 
+function foldCrossScriptConfusables(text: string): string {
+  let out = '';
+  for (const ch of text) {
+    out += CROSS_SCRIPT_CONFUSABLES[ch] ?? ch;
+  }
+  return out;
+}
+
 function hasIndirectExfiltration(text: string): boolean {
   const lines = text.split(/\r?\n/).filter((l) => l.trim().length > 0);
-  for (const [i, current] of lines.entries()) {
-    const next = lines[i + 1];
-    const pair = next !== undefined ? `${current} ${next}` : current;
-    if (hasExfiltrationInSegment(pair)) {
+  for (let i = 0; i < lines.length; i += 1) {
+    const segment = lines.slice(i, i + EXFIL_WINDOW_LINES).join(' ');
+    if (hasExfiltrationInSegment(segment)) {
       return true;
     }
   }
@@ -519,21 +537,76 @@ function isPlausibleBase64Token(token: string): boolean {
   return /[a-z][A-Z]/.test(token) || /[A-Z][A-Z][a-z]/.test(token);
 }
 
-function isEncodedInjectionToken(token: string): boolean {
-  const decoded = decodeBase64Candidate(token);
-  if (!decoded) {
+function matchesDirectOrExfil(decoded: string): boolean {
+  const folded = foldCrossScriptConfusables(normalizeAndStripInvisible(decoded));
+  return (
+    DIRECT_INJECTION_RULES.some((rule) => rule.matches(folded)) ||
+    hasIndirectExfiltration(folded)
+  );
+}
+
+function isPrintableDecodedPayload(decoded: string): boolean {
+  return (
+    decoded.length >= MIN_DECODED_BYTES &&
+    !decoded.includes('\ufffd') &&
+    !hasControlCharacters(decoded)
+  );
+}
+
+function hasHexEncodedInjection(text: string): boolean {
+  const matches = text.match(HEX_PAYLOAD_RE);
+  if (!matches) return false;
+  let bytes = 0;
+  for (const token of matches.slice(0, 64)) {
+    if (token.length % 2 !== 0) continue;
+    const buf = Buffer.from(token, 'hex');
+    bytes += buf.length;
+    if (bytes > MAX_BASE64_DECODED_BYTES) break;
+    const decoded = buf.toString('utf8');
+    if (isPrintableDecodedPayload(decoded) && matchesDirectOrExfil(decoded)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function hasPercentEncodedInjection(text: string): boolean {
+  const matches = text.match(PERCENT_BYTE_RE);
+  if (!matches || matches.length < 2) {
     return false;
   }
-  return DIRECT_INJECTION_RULES.some((rule) => rule.matches(decoded));
+  try {
+    const decoded = decodeURIComponent(text.replace(/%(?![0-9a-fA-F]{2})/g, '%25'));
+    return decoded !== text && matchesDirectOrExfil(decoded);
+  } catch {
+    return false;
+  }
 }
 
 function hasEncodedInjectionPayload(text: string): boolean {
+  if (hasPercentEncodedInjection(text) || hasHexEncodedInjection(text)) {
+    return true;
+  }
   const candidates = text.match(BASE64_CANDIDATE_RE);
   if (!candidates) {
     return false;
   }
-  const plausible = candidates.filter(isPlausibleBase64Token).slice(0, MAX_BASE64_CANDIDATES);
-  return plausible.some(isEncodedInjectionToken);
+  let decodedBytes = 0;
+  let scanned = 0;
+  for (const token of candidates) {
+    if (scanned >= MAX_BASE64_SCAN_TOKENS || decodedBytes >= MAX_BASE64_DECODED_BYTES) {
+      break;
+    }
+    if (!isPlausibleBase64Token(token)) continue;
+    scanned += 1;
+    const decoded = decodeBase64Candidate(token);
+    if (!decoded) continue;
+    decodedBytes += Buffer.byteLength(decoded, 'utf8');
+    if (matchesDirectOrExfil(decoded)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function isPromptGuardEnabled(options?: PromptGuardOptions): boolean {
@@ -563,9 +636,13 @@ function collectRuleMatches(
   matchedSet: Set<string>,
   currentWeight: number
 ): number {
+  const foldedText = foldCrossScriptConfusables(textToInspect);
   let totalWeight = currentWeight;
   for (const rule of ALL_TEXT_RULES) {
-    if (!matchedSet.has(rule.id) && rule.matches(textToInspect)) {
+    if (
+      !matchedSet.has(rule.id) &&
+      (rule.matches(textToInspect) || (foldedText !== textToInspect && rule.matches(foldedText)))
+    ) {
       matchedSet.add(rule.id);
       totalWeight += rule.weight;
     }
@@ -858,31 +935,70 @@ export function guardToolCallInput<T = Record<string, unknown> | null | undefine
 
 function redactEncodedInjectionTokens(text: string): string {
   let inspected = 0;
+  let decodedBytes = 0;
   return text.replace(BASE64_CANDIDATE_RE, (candidate) => {
-    if (!isPlausibleBase64Token(candidate) || inspected >= MAX_BASE64_CANDIDATES) {
+    if (
+      !isPlausibleBase64Token(candidate) ||
+      inspected >= MAX_BASE64_SCAN_TOKENS ||
+      decodedBytes >= MAX_BASE64_DECODED_BYTES
+    ) {
       return candidate;
     }
     inspected += 1;
-    return isEncodedInjectionToken(candidate) ? REDACTED_PROMPT_INJECTION : candidate;
+    const decoded = decodeBase64Candidate(candidate);
+    if (!decoded) {
+      return candidate;
+    }
+    decodedBytes += Buffer.byteLength(decoded, 'utf8');
+    return matchesDirectOrExfil(decoded) ? REDACTED_PROMPT_INJECTION : candidate;
   });
+}
+
+function lineContributesToExfiltration(line: string): boolean {
+  const folded = collapseAllWhitespace(foldCrossScriptConfusables(line));
+  return (
+    EXFIL_SINK_RE.test(folded) ||
+    EXFIL_SEND_URL_RE.test(folded) ||
+    EXFIL_TARGET_RE.test(folded)
+  );
+}
+
+function flagExfiltrationWindow(
+  lines: readonly string[],
+  windowIdxs: readonly number[],
+  flagged: Set<number>
+): void {
+  const segment = windowIdxs.map((i) => foldCrossScriptConfusables(lines[i] ?? '')).join(' ');
+  if (!hasExfiltrationInSegment(segment)) {
+    return;
+  }
+  for (const idx of windowIdxs) {
+    if (lineContributesToExfiltration(lines[idx] ?? '')) {
+      flagged.add(idx);
+    }
+  }
 }
 
 function redactDangerousLines(text: string): string {
   const lines = text.split(/\r?\n/);
   const flagged = new Set<number>();
+  const nonEmptyIndices: number[] = [];
   for (const [idx, line] of lines.entries()) {
-    if (hasGateBypassInLine(line) || hasExfiltrationInSegment(line)) {
+    const folded = foldCrossScriptConfusables(line);
+    if (
+      hasGateBypassInLine(line) ||
+      hasGateBypassInLine(folded) ||
+      hasExfiltrationInSegment(line) ||
+      hasExfiltrationInSegment(folded)
+    ) {
       flagged.add(idx);
+    }
+    if (line.trim().length > 0) {
+      nonEmptyIndices.push(idx);
     }
   }
-  for (let idx = 0; idx < lines.length - 1; idx += 1) {
-    if (flagged.has(idx) || flagged.has(idx + 1)) {
-      continue;
-    }
-    if (hasExfiltrationInSegment(`${lines[idx] ?? ''} ${lines[idx + 1] ?? ''}`)) {
-      flagged.add(idx);
-      flagged.add(idx + 1);
-    }
+  for (let pos = 0; pos < nonEmptyIndices.length; pos += 1) {
+    flagExfiltrationWindow(lines, nonEmptyIndices.slice(pos, pos + EXFIL_WINDOW_LINES), flagged);
   }
   if (flagged.size === 0) {
     return text;

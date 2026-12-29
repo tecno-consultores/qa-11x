@@ -31,6 +31,7 @@ export interface Manifest {
   default_branch: string;
   raw_base_url: string;
   mcp_tools_catalog_sha256?: string;
+  mcp_tools_schema_sha256?: string;
   stacks: Record<string, StackDefinition>;
   common_files: ManifestFileEntry[];
   agent_governance_files: ManifestFileEntry[];
@@ -766,7 +767,7 @@ export interface TestPyramidGapResult {
     missing: number;
     not_applicable: number;
   };
-  layers_audit: PyramidLayerAudit[]; // Las 13 capas evaluadas
+  layers_audit: PyramidLayerAudit[]; // Las 14 capas evaluadas
   meta_gates_audit?: TestPyramidMetaGateAudit[];
   spec_coverage?: SpecCoverageSummary;
   missing_test_inventory: MissingTestInventory;

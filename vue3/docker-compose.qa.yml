@@ -104,14 +104,13 @@ services:
       pnpm_config_store_dir: /pnpm/store
       pnpm_config_engine_strict: 'false'
       pnpm_config_manage_package_manager_versions: 'false'
-      PATH: /tmp/.corepack-bin:/pnpm:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+      PATH: /pnpm:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
       COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
     volumes:
       - .:/app
       - pnpm-store:/pnpm
     working_dir: /app
-    entrypoint: ["bash", "-c", "mkdir -p /tmp/.corepack-bin && corepack enable --install-directory /tmp/.corepack-bin >/dev/null 2>&1 || true; exec \"$@\"", "--"]
-    command: bash -c "echo 'Contenedor E2E listo. Usa docker compose run --rm -T ui-e2e [comando]'; sleep infinity"
+    command: bash -c "echo 'Contenedor E2E listo. Usa docker compose run --rm -T ui-e2e ./node_modules/.bin/playwright test'; sleep infinity"
 
   karatelabs:
     image: sinfallas/karatelabs:2.1.4@sha256:8b224c40e73342ace55800c91f50a5d325342911997ea99dbf8587bbc2d4bf9a

@@ -24,6 +24,7 @@ import {
 } from './shared.js';
 
 const NON_RUNTIME_APP_STACKS = new Set<string>(['bash-scripts']);
+const MANIFEST_JSON_FILE = 'manifest.json';
 
 function isDocsOnlyControlPlaneRepo(
   projectPath: string,
@@ -138,25 +139,40 @@ function checkMcpToolsCatalogPin(projectPath: string, isUpstreamRepo: boolean): 
     undefined,
     buildLiveCanonicalToolsCatalog()
   );
+  const blockers: string[] = [];
   if (toolsCheck.status === 'MISMATCH') {
-    return [
-      `[MCP-ANTI-RUG-PULL] Desfase mcp_tools_catalog_sha256 en ${toolsCheck.manifest_source ?? 'manifest.json'} (esperado=${toolsCheck.expected_sha256}, vivo=${toolsCheck.live_sha256}). Ejecute .agents/scripts/sync_governance.py.`,
-    ];
+    blockers.push(
+      `[MCP-ANTI-RUG-PULL] Desfase mcp_tools_catalog_sha256 en ${toolsCheck.manifest_source ?? MANIFEST_JSON_FILE} (esperado=${toolsCheck.expected_sha256}, vivo=${toolsCheck.live_sha256}). Ejecute .agents/scripts/sync_governance.py.`
+    );
+  }
+  if (toolsCheck.schema_status === 'MISMATCH') {
+    blockers.push(
+      `[MCP-ANTI-RUG-PULL] Desfase mcp_tools_schema_sha256 en ${String(toolsCheck.manifest_source)} (esperado=${toolsCheck.expected_schema_sha256}, vivo=${toolsCheck.live_schema_sha256}). Ejecute .agents/scripts/sync_governance.py.`
+    );
   }
   if (
     isUpstreamRepo &&
     toolsCheck.status === 'MISSING_PIN' &&
     fs.existsSync(path.join(projectPath, 'mcp-server', 'tools-catalog.json'))
   ) {
-    return [
-      '[MCP-ANTI-RUG-PULL] Falta mcp_tools_catalog_sha256 en manifest.json. Ejecute .agents/scripts/sync_governance.py.',
-    ];
+    blockers.push(
+      '[MCP-ANTI-RUG-PULL] Falta mcp_tools_catalog_sha256 en manifest.json. Ejecute .agents/scripts/sync_governance.py.'
+    );
   }
-  return [];
+  if (
+    isUpstreamRepo &&
+    toolsCheck.schema_status === 'MISSING_PIN' &&
+    fs.existsSync(path.join(projectPath, 'mcp-server', 'tools-schemas.json'))
+  ) {
+    blockers.push(
+      '[MCP-ANTI-RUG-PULL] Falta mcp_tools_schema_sha256 en manifest.json. Ejecute .agents/scripts/sync_governance.py.'
+    );
+  }
+  return blockers;
 }
 
 export function checkManifestCryptographicParity(projectPath: string): string[] {
-  const manifestPath = path.join(projectPath, 'manifest.json');
+  const manifestPath = path.join(projectPath, MANIFEST_JSON_FILE);
   const genScript = path.join(projectPath, 'scripts', 'generar-manifiesto.py');
   const syncGovScript = path.join(projectPath, '.agents', 'scripts', 'sync_governance.py');
   const isUpstreamRepo =

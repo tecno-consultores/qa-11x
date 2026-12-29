@@ -517,12 +517,18 @@ services:
     fs.writeFileSync(path.join(projectDir, '.github', 'workflows', 'qa-11x-pr.yml'), 'name: QA\n', 'utf-8');
     fs.mkdirSync(path.join(projectDir, 'architecture'), { recursive: true });
     fs.writeFileSync(path.join(projectDir, 'architecture', 'qa-11x.calm.json'), '{"nodes":[]}\n', 'utf-8');
+    fs.mkdirSync(path.join(projectDir, 'tests'), { recursive: true });
+    fs.writeFileSync(
+      path.join(projectDir, 'tests', 'test_properties.unit.py'),
+      'from hypothesis import given, seed, strategies as st\n@seed(42)\n@given(st.integers())\ndef test_prop(x): assert x == x\n',
+      'utf-8'
+    );
 
     const result = await auditTestPyramidGaps(projectDir, 'fastapi');
 
     expect(result.pyramid_score_pct).toBe(100);
     expect(result.summary_counts.missing).toBe(0);
-    expect(result.summary_counts.covered).toBe(11); // 11 capas aplicables a fastapi (sin UI L07 ni A11y L09)
+    expect(result.summary_counts.covered).toBe(12); // 12 capas aplicables a fastapi enterprise (sin UI L07 ni A11y L09)
     expect(result.summary_counts.not_applicable).toBe(2);
     expect(result.missing_test_inventory.orphan_source_files).toHaveLength(0);
     expect(result.missing_test_inventory.untested_api_endpoints).toHaveLength(0);
@@ -938,7 +944,7 @@ def create_item(): pass
     );
     expect(coveredExample.status).toBe('COVERED');
     expect(coveredExample.detected_evidence).toContain(
-      'Servicio Pumba en docker-compose.chaos.yml.example'
+      'Inyección de caos Socketless/Proxy en docker-compose.chaos.yml.example'
     );
 
     fs.unlinkSync(path.join(chaosDir, 'docker-compose.chaos.yml.example'));
@@ -971,7 +977,7 @@ def create_item(): pass
     fs.writeFileSync(path.join(emptyDir, 'README.md'), '# Empty project\n', 'utf-8');
     const result = await auditTestPyramidGaps(emptyDir);
     expect(result.pyramid_score_pct).toBe(0);
-    expect(result.summary_counts.not_applicable).toBe(13);
+    expect(result.summary_counts.not_applicable).toBe(14);
 
     const vueDir = path.join(tmpDir, 'vue-only-project');
     fs.mkdirSync(vueDir, { recursive: true });

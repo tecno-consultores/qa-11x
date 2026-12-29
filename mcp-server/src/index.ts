@@ -25,6 +25,7 @@ import {
   type ToolsetMode,
 } from './server.js';
 import { guardToolCallInput, type PromptGuardOptions } from './security/promptGuard.js';
+import { sanitizeProtectedToolResult } from './security/outputSanitizer.js';
 import { resolveSubcommandHelpText, runCli } from './cli.js';
 import { extractValidatedLangFlag } from './cli/cliArgHelpers.js';
 import {
@@ -518,13 +519,14 @@ async function executeProtectedTool(
       executionOptions
     );
     const structured = ensureStructuredToolResult(rawResult);
+    const sanitized = sanitizeProtectedToolResult(toolName, structured);
     return context.sessionNotifier
       ? context.sessionNotifier.decorateToolResult(
           toolName,
           nextRequest.params.arguments,
-          structured
+          sanitized
         )
-      : structured;
+      : sanitized;
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     const verboseReport = formatFailVerboseReport({

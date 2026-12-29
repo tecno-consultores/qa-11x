@@ -412,8 +412,31 @@ def _require_non_empty_text(raw: Any, label: str, max_len: int) -> str:
     return cleaned
 
 
+MIN_OVERRIDE_POC_LENGTH = 12
+MIN_HUMAN_ATTESTATION_LENGTH = 8
+_TRIVIAL_OVERRIDE_POCS: frozenset[str] = frozenset(
+    {"ok", "yes", "true", "test", "override", "bypass", "none", "n/a", "todo", "fix"}
+)
+
+
 def _require_opt_str(raw: Any, max_len: int) -> str | None:
     return _clean_text(str(raw), max_len=max_len) if raw else None
+
+
+def _validate_override_poc(override_poc: str | None) -> str | None:
+    if override_poc is None:
+        return None
+    stripped = override_poc.strip()
+    if (
+        len(stripped) < MIN_OVERRIDE_POC_LENGTH
+        or stripped.lower() in _TRIVIAL_OVERRIDE_POCS
+    ):
+        raise ConvergenceInputError(
+            "TRIVIAL_OVERRIDE_POC",
+            "override_poc debe aportar evidencia verificable "
+            "(>= 12 caracteres no triviales).",
+        )
+    return stripped
 
 
 def _validate_decision_enums(topic_key: str, category: str, resolver: str) -> None:
@@ -432,6 +455,9 @@ def _validate_decision_fields(raw: dict[str, Any]) -> dict[str, Any]:
     category = str(raw.get("category") or "").strip()
     resolver = str(raw.get("resolver") or "").strip()
     _validate_decision_enums(topic_key, category, resolver)
+    raw_poc = _require_opt_str(raw.get("override_poc"), 2000)
+    override_poc = _validate_override_poc(raw_poc)
+    attestation = _require_opt_str(raw.get("human_attestation"), 512)
     return {
         "topic_key": topic_key,
         "category": category,
@@ -439,15 +465,29 @@ def _validate_decision_fields(raw: dict[str, Any]) -> dict[str, Any]:
         "rationale": _require_non_empty_text(raw.get("rationale"), "rationale", 2000),
         "resolver": resolver,
         "affected_files": _clean_list_paths(raw.get("affected_files", [])),
-        "override_poc": _require_opt_str(raw.get("override_poc"), 2000),
+        "override_poc": override_poc,
+        "human_attestation": attestation,
     }
 
 
-def _apply_curia_authority_guard(category: str, resolver: str) -> tuple[str, str]:
+def _apply_curia_authority_guard(
+    category: str, resolver: str, human_attestation: str | None = None
+) -> tuple[str, str]:
     if resolver == "deferred_human":
         return "deferred_human", "DEFERRED_HUMAN"
     if category in HUMAN_ONLY_CATEGORIES and resolver == "curia":
         return "deferred_human", "DEFERRED_HUMAN"
+    if category in HUMAN_ONLY_CATEGORIES and resolver == "human":
+        att = (human_attestation or "").strip()
+        if (
+            len(att) < MIN_HUMAN_ATTESTATION_LENGTH
+            or att.lower() in _TRIVIAL_OVERRIDE_POCS
+        ):
+            raise ConvergenceInputError(
+                "UNVERIFIED_HUMAN_OVERRIDE",
+                f"category '{category}' con resolver=human exige "
+                "--human-attestation verificable (>= 8 chars).",
+            )
     return resolver, "LOCKED"
 
 
@@ -481,9 +521,13 @@ def cmd_record_decision(args: argparse.Namespace) -> tuple[int, dict[str, Any]]:
     """Registra una decisión en el Decision Ledger con límites de autoridad curia."""
     workspace = _resolve_workspace(args.workspace)
     state_path, state = _load_state(workspace, args.state_path)
-    fields = _validate_decision_fields(_extract_decision_payload(args, workspace))
+    raw_payload = _extract_decision_payload(args, workspace)
+    cli_attestation = getattr(args, "human_attestation", None)
+    if cli_attestation and not raw_payload.get("human_attestation"):
+        raw_payload = {**raw_payload, "human_attestation": cli_attestation}
+    fields = _validate_decision_fields(raw_payload)
     resolver, status = _apply_curia_authority_guard(
-        fields["category"], fields["resolver"]
+        fields["category"], fields["resolver"], fields["human_attestation"]
     )
     _check_locked_decision_conflict(
         state["decisions"],
@@ -1199,6 +1243,7 @@ def _build_parser() -> argparse.ArgumentParser:
     p_dec.add_argument("--resolver", default="curia")
     p_dec.add_argument("--affected-file", action="append", default=[])
     p_dec.add_argument("--override-poc", default=None)
+    p_dec.add_argument("--human-attestation", default=None)
 
     p_rnd = subparsers.add_parser("record-round")
     _add_common_args(p_rnd)

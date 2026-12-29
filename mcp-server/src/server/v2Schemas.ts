@@ -30,6 +30,14 @@ export const EvaluateReleaseGateInputSchema = z
     telemetry: z.record(z.string(), z.unknown()).optional().describe('Telemetry JSON.'),
     defectsJsonPath: z.string().optional().describe('Defects path.'),
     defects: z.record(z.string(), z.unknown()).optional().describe('Defects JSON.'),
+    evolution_dr: z
+      .record(z.string(), z.unknown())
+      .optional()
+      .describe('MG-05 N-1/DR.'),
+    supply_chain_compliance: z
+      .record(z.string(), z.unknown())
+      .optional()
+      .describe('MG-06 SC/PII.'),
     thresholds: z
       .object({
         minPassRatePct: z.number().optional().describe('Min pass %.'),

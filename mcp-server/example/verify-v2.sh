@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)
-# Verificador Clean-Room del tarball v3.28.0 de @sinfallas/mcp-qa-11x fuera del monorepo.
+# Verificador Clean-Room del tarball v3.29.0 de @sinfallas/mcp-qa-11x fuera del monorepo.
 
 export LC_ALL=C
 set -euo pipefail
@@ -44,6 +44,7 @@ for expected_entry in \
   "package/CHANGELOG.md" \
   "package/CHANGELOG.es.md" \
   "package/tools-catalog.json" \
+  "package/tools-schemas.json" \
   "package/dist/index.js" \
   "package/dist/a2a/agentCard.js" \
   "package/dist/a2a/agentCard.d.ts"; do

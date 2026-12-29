@@ -838,19 +838,22 @@ def test_pg_migration_guard_alembic_ast_and_baseline_integration(
     )
     assert "QA-BASELINE-EXPIRED" in capsys.readouterr().err
 
-    # Safe Alembic revision passes cleanly without baseline
+    # Safe Alembic revision passes cleanly without baseline (downgrade + lock_timeout)
     baseline_file.unlink()
     rev.write_text(
         "from alembic import op\n"
         "import sqlalchemy as sa\n"
         "def upgrade() -> None:\n"
+        "    op.execute(\"SET lock_timeout = '5s'\")\n"
         "    op.create_index('ix_x', 't', ['c'], postgresql_concurrently=True)\n"
         "    op.add_column(\n"
         "        't', sa.Column('x', sa.Text(), nullable=False, server_default='ok')\n"
         "    )\n"
         "    op.create_foreign_key(\n"
         "        'fk_a', 't', 'u', ['u_id'], ['id'], postgresql_not_valid=True\n"
-        "    )\n",
+        "    )\n"
+        "def downgrade() -> None:\n"
+        "    op.drop_index('ix_x', table_name='t')\n",
         encoding="utf-8",
     )
     assert pgm.main(["--workspace", str(tmp_path), "--all"]) == pgm.EXIT_PASS
@@ -1215,7 +1218,12 @@ def test_wave5_edge_cases_for_full_branch_coverage(
     capsys.readouterr()
 
     bad_py.write_text(
-        "def upgrade():\n    helper(1)\n    op.add_column('t')\n    op.execute(123)\n",
+        "def upgrade():\n"
+        "    helper(1)\n"
+        "    op.add_column('t')\n"
+        "    op.execute(123)\n"
+        "def downgrade():\n"
+        "    op.drop_column('t', 'c')\n",
         encoding="utf-8",
     )
     assert pgm.main(["--workspace", str(repo), "--all"]) == pgm.EXIT_PASS
@@ -1419,6 +1427,7 @@ def test_wave5_edge_cases_for_full_branch_coverage(
     alembic_edge.parent.mkdir(parents=True, exist_ok=True)
     alembic_edge.write_text(
         "def upgrade():\n"
+        "    op.execute(\"SET lock_timeout = '5s'\")\n"
         "    op.add_column('t', sa.Column('x', sa.Integer()))\n"
         "    other.execute('SELECT 1')\n",
         encoding="utf-8",

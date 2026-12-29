@@ -368,7 +368,7 @@ class TestVerifyDocsInvariants(unittest.TestCase):
         self.assertEqual(counts.blueprints, 16)
         self.assertEqual(counts.calm_controls, 7)
         self.assertEqual(counts.ref_controls, 22)
-        self.assertEqual(counts.scanner_rules, 47)
+        self.assertEqual(counts.scanner_rules, 48)
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -415,13 +415,13 @@ class TestVerifyDocsInvariants(unittest.TestCase):
             (root / "docs" / "specs").mkdir(parents=True, exist_ok=True)
 
             # Casos válidos sin falsos positivos (sub-skills, 22 reference controls,
-            # 39+8=47, 18 environments, 16 stacks)
+            # 39+9=48, 18 environments, 16 stacks)
             (root / "README.md").write_text(
                 "# OK\n"
                 "Loads 11 specialized sub-skills and 10 sub-skills with "
                 "SHA-256 skills.\n"
                 "Enforces 22 reference controls, 22 controls, "
-                "39+8=47 scanner rules.\n"
+                "39+9=48 scanner rules.\n"
                 "Covers 18 environments, 7 controls (CALM), 16 stacks, "
                 "Top 5 blueprints.\n"
                 "Historical: `18` MCP tools and `12` MCP resources, "
@@ -2624,7 +2624,7 @@ class TestVerifyDocsInvariants(unittest.TestCase):
         self.assertIn("MemAvailable", rule_gt)
         self.assertIn("SEC-FAIL-CLOSED-HTTP", rule_gt)
         counts = verify_docs.derive_expected_counts(REPO_ROOT)
-        self.assertEqual(counts.scanner_rules, 47)
+        self.assertEqual(counts.scanner_rules, 48)
         self.assertEqual(verify_docs.check_dual_consumer_parity(REPO_ROOT), [])
         self.assertEqual(verify_docs.check_stale_surface_counts(REPO_ROOT), [])
         sec_en = (REPO_ROOT / "SECURITY.md").read_text(encoding="utf-8")

@@ -25,11 +25,19 @@ const SEC_17_UNICODE_REMEDIATION =
 const SEC_17_MCP_SECRET_REMEDIATION =
   'Reemplazar tokens en texto plano en .mcp.json / mcp_config.json por referencias a variables de entorno (${VAR_NAME}) inyectadas fuera del repositorio.';
 const SEC_17_MCP_NPX_REMEDIATION =
-  'Fijar versión exacta SemVer en argumentos npx de .mcp.json / mcp_config.json (ej. @scope/pkg@1.2.3) en lugar de paquetes sin pin o @latest.';
+  'Fijar versión exacta SemVer o digest @sha256: en lanzadores MCP (npx/uvx/bunx/pnpx/docker run) y evitar endpoints HTTP/SSE remotos sin pin.';
+const SEC_17_MCP_SHADOW_REMEDIATION =
+  'Eliminar nombres duplicados o colisiones de servidores/herramientas MCP (anti-Tool-Shadowing) en el manifiesto MCP.';
 const SEC_17_MCP_POISON_REMEDIATION =
   'Auditar y purgar directivas sospechosas de tool poisoning o inyección de prompt en .mcp.json / mcp_config.json.';
 
 const MCP_CONFIG_BASENAMES = new Set(['.mcp.json', 'mcp.json', 'mcp_config.json']);
+const MCP_SCOPED_CONFIG_SUFFIXES = [
+  '/.gemini/settings.json',
+  '/.codex/config.toml',
+] as const;
+const I18N_DATA_CATALOG_RE =
+  /(?:^|\/)(?:locales?|i18n|translations?|messages)\/[^/]+\.json$|\.(?:po|arb|ftl)$/i;
 const AI_RULE_DIRS = new Set([
   '.agents',
   '.cursor',
@@ -39,6 +47,8 @@ const AI_RULE_DIRS = new Set([
   '.roo',
   '.vscode',
   '.gemini',
+  '.codex',
+  '.github',
 ]);
 const AI_RULE_ROOT_FILES = new Set([
   'AGENTS.md',
@@ -48,7 +58,30 @@ const AI_RULE_ROOT_FILES = new Set([
   '.windsurfrules',
   '.clinerules',
 ]);
-const AI_RULE_EXTS = new Set(['.md', '.mdc', '.txt', '.json']);
+const AI_RULE_EXTS = new Set(['.md', '.mdc', '.txt', '.json', '.toml']);
+const PACKAGE_LAUNCHER_CMDS = new Set([
+  'npx',
+  'npx.cmd',
+  'uvx',
+  'uvx.exe',
+  'bunx',
+  'bunx.exe',
+  'pnpx',
+  'pnpx.cmd',
+]);
+const DOCKER_PINNED_DIGEST_RE = /@sha256:[0-9a-f]{64}$/i;
+const PY_PINNED_SPEC_RE = /==\d+\.\d+[0-9A-Za-z.+-]{0,24}$/;
+
+function isLoopbackHttpUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
+    const host = parsed.hostname.toLowerCase();
+    return host === '127.0.0.1' || host === 'localhost' || host === '::1' || host === '[::1]';
+  } catch {
+    return false;
+  }
+}
 const NPX_SKIP_FLAGS = new Set(['-y', '--yes', '-q', '--quiet', '--no-install', '--offline']);
 const NPX_PKG_VALUE_FLAGS = new Set(['-p', '--package']);
 const NPX_OTHER_VALUE_FLAGS = new Set(['-c', '--call', '--node-arg']);
@@ -77,7 +110,11 @@ const PINNED_SEMVER_EXACT_RE = /@\d+\.\d+\.\d+$/;
 const PINNED_SEMVER_PRERELEASE_RE = /@\d+\.\d+\.\d+-[0-9A-Za-z.-]{1,40}$/;
 
 function isPinnedSemverPackage(pkg: string): boolean {
-  return PINNED_SEMVER_EXACT_RE.test(pkg) || PINNED_SEMVER_PRERELEASE_RE.test(pkg);
+  return (
+    PINNED_SEMVER_EXACT_RE.test(pkg) ||
+    PINNED_SEMVER_PRERELEASE_RE.test(pkg) ||
+    PY_PINNED_SPEC_RE.test(pkg)
+  );
 }
 const BLACK_FLAG_CP = 0x1f3f4;
 const CANCEL_TAG_CP = 0xe007f;
@@ -117,8 +154,34 @@ function buildSec17Finding(
   };
 }
 
+function isBidiOverrideCodePoint(cp: number): boolean {
+  return cp >= 0x202a && cp <= 0x202e;
+}
+
+function isBidiIsolateStart(cp: number): boolean {
+  return cp >= 0x2066 && cp <= 0x2068;
+}
+
 function isBidiTrojanCodePoint(cp: number): boolean {
-  return (cp >= 0x202a && cp <= 0x202e) || (cp >= 0x2066 && cp <= 0x2069);
+  return isBidiOverrideCodePoint(cp) || (cp >= 0x2066 && cp <= 0x2069);
+}
+
+function isI18nDataCatalogPath(relPath: string): boolean {
+  return I18N_DATA_CATALOG_RE.test(relPath.replace(/\\/g, '/'));
+}
+
+function hasUnsafeBidiInCatalog(cps: readonly number[]): boolean {
+  let depth = 0;
+  for (const cp of cps) {
+    if (isBidiOverrideCodePoint(cp)) return true;
+    if (isBidiIsolateStart(cp)) {
+      depth += 1;
+    } else if (cp === 0x2069) {
+      if (depth === 0) return true;
+      depth -= 1;
+    }
+  }
+  return depth !== 0;
 }
 
 function isTagCodePoint(cp: number): boolean {
@@ -191,10 +254,12 @@ function hasHiddenUnicodeTagRun(cps: readonly number[]): boolean {
   return false;
 }
 
-function inspectLineUnicodeAnomalies(line: string): UnicodeLineFlags {
+function inspectLineUnicodeAnomalies(line: string, isI18nCatalog: boolean): UnicodeLineFlags {
   const cps = toCodePoints(line);
   return {
-    hasBidi: cps.some((cp) => isBidiTrojanCodePoint(cp)),
+    hasBidi: isI18nCatalog
+      ? hasUnsafeBidiInCatalog(cps)
+      : cps.some((cp) => isBidiTrojanCodePoint(cp)),
     hasHiddenTags: hasHiddenUnicodeTagRun(cps),
     hasVsSupplement: cps.some((cp) => cp >= 0xe0100 && cp <= 0xe01ef),
     hasConsecutiveVs: hasConsecutiveVariationSelectors(cps),
@@ -203,9 +268,10 @@ function inspectLineUnicodeAnomalies(line: string): UnicodeLineFlags {
 
 function scanUnicodeLines(relPath: string, lines: readonly string[]): SecurityFinding[] {
   const findings: SecurityFinding[] = [];
+  const isI18nCatalog = isI18nDataCatalogPath(relPath);
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i] ?? '';
-    const flags = inspectLineUnicodeAnomalies(line);
+    const flags = inspectLineUnicodeAnomalies(line, isI18nCatalog);
     const lineNo = i + 1;
     if (flags.hasBidi) {
       findings.push(
@@ -239,6 +305,13 @@ function scanUnicodeLines(relPath: string, lines: readonly string[]): SecurityFi
     }
   }
   return findings;
+}
+
+function isMcpConfigPath(relPath: string): boolean {
+  const norm = `/${relPath.replace(/\\/g, '/').toLowerCase()}`;
+  const base = path.basename(norm);
+  if (MCP_CONFIG_BASENAMES.has(base)) return true;
+  return MCP_SCOPED_CONFIG_SUFFIXES.some((suffix) => norm.endsWith(suffix));
 }
 
 function isMcpConfigBasename(baseName: string): boolean {
@@ -314,10 +387,77 @@ function extractNpxPackageArgs(args: readonly unknown[]): string[] {
   return state.packages;
 }
 
-function isNpxCommand(command: unknown): boolean {
+function getPackageLauncherName(command: unknown): string | null {
+  if (typeof command !== 'string') return null;
+  const base = path.basename(command.trim()).toLowerCase();
+  return PACKAGE_LAUNCHER_CMDS.has(base) ? base : null;
+}
+
+function isDockerCommand(command: unknown): boolean {
   if (typeof command !== 'string') return false;
   const base = path.basename(command.trim()).toLowerCase();
-  return base === 'npx' || base === 'npx.cmd';
+  return base === 'docker' || base === 'docker.exe' || base === 'podman';
+}
+
+function extractDockerRunImage(args: readonly unknown[]): string | null {
+  const tokens = args.filter((a): a is string => typeof a === 'string').map((s) => s.trim());
+  const runIdx = tokens.indexOf('run');
+  if (runIdx < 0) return null;
+  let skipNext = false;
+  for (const tok of tokens.slice(runIdx + 1)) {
+    if (skipNext) {
+      skipNext = false;
+      continue;
+    }
+    if (tok === '-v' || tok === '-e' || tok === '-u' || tok === '-w' || tok === '--name' || tok === '--network') {
+      skipNext = true;
+      continue;
+    }
+    if (tok.startsWith('-')) continue;
+    return tok;
+  }
+  return null;
+}
+
+function checkRemoteMcpEndpoint(
+  relPath: string,
+  rawText: string,
+  serverName: string,
+  obj: Record<string, unknown>
+): SecurityFinding[] {
+  const rawUrl = obj.url ?? obj.serverUrl ?? obj.httpUrl ?? obj.sseUrl;
+  if (typeof rawUrl !== 'string' || rawUrl.trim().length === 0) return [];
+  const trimmed = rawUrl.trim();
+  if (isLoopbackHttpUrl(trimmed)) return [];
+  const isHttp = trimmed.toLowerCase().startsWith('http://');
+  const isRemoteSse = trimmed.toLowerCase().startsWith('https://') && !obj.pinned_sha256;
+  if (!isHttp && !isRemoteSse) return [];
+  return [
+    buildSec17Finding(
+      relPath,
+      findLineNumberContaining(rawText, trimmed),
+      `Servidor MCP '${serverName}' apunta a endpoint HTTP/SSE remoto sin pin verificable ('${trimmed}').`,
+      SEC_17_MCP_NPX_REMEDIATION
+    ),
+  ];
+}
+
+function checkDockerMcpLauncher(
+  relPath: string,
+  rawText: string,
+  serverName: string,
+  rawArgs: readonly unknown[]
+): SecurityFinding[] {
+  const image = extractDockerRunImage(rawArgs);
+  if (!image || DOCKER_PINNED_DIGEST_RE.test(image)) return [];
+  return [
+    buildSec17Finding(
+      relPath,
+      findLineNumberContaining(rawText, image),
+      `Servidor MCP '${serverName}' ejecuta docker run sin digest @sha256: inmutable ('${image}').`,
+      SEC_17_MCP_NPX_REMEDIATION
+    ),
+  ];
 }
 
 function checkMcpServerSecretRecord(
@@ -355,6 +495,65 @@ function checkMcpServerSecretRecord(
   return findings;
 }
 
+function checkPackageLauncherArgs(
+  relPath: string,
+  rawText: string,
+  serverName: string,
+  obj: Record<string, unknown>
+): SecurityFinding[] {
+  const launcher = getPackageLauncherName(obj.command);
+  if (!launcher) return [];
+  const rawArgs = Array.isArray(obj.args) ? obj.args : [];
+  const findings: SecurityFinding[] = [];
+  for (const pkg of extractNpxPackageArgs(rawArgs)) {
+    if (!isPinnedSemverPackage(pkg)) {
+      findings.push(
+        buildSec17Finding(
+          relPath,
+          findLineNumberContaining(rawText, pkg),
+          `Servidor MCP '${serverName}' ejecuta ${launcher} sin fijar versión SemVer exacta ('${pkg}').`,
+          SEC_17_MCP_NPX_REMEDIATION
+        )
+      );
+    }
+  }
+  return findings;
+}
+
+function checkMcpStringArgs(
+  relPath: string,
+  rawText: string,
+  serverName: string,
+  rawArgs: readonly unknown[]
+): SecurityFinding[] {
+  const findings: SecurityFinding[] = [];
+  const line = findLineNumberContaining(rawText, serverName);
+  for (const arg of rawArgs) {
+    if (typeof arg !== 'string') continue;
+    if (matchesAnySecretToken(arg)) {
+      findings.push(
+        buildSec17Finding(
+          relPath,
+          line,
+          `Token en texto plano incrustado en args del servidor MCP '${serverName}'.`,
+          SEC_17_MCP_SECRET_REMEDIATION
+        )
+      );
+    }
+    if (hasPoisonDirective(arg)) {
+      findings.push(
+        buildSec17Finding(
+          relPath,
+          line,
+          `Directiva sospechosa de tool poisoning en args del servidor MCP '${serverName}'.`,
+          SEC_17_MCP_POISON_REMEDIATION
+        )
+      );
+    }
+  }
+  return findings;
+}
+
 function auditSingleMcpServerEntry(
   relPath: string,
   rawText: string,
@@ -365,56 +564,143 @@ function auditSingleMcpServerEntry(
     return [];
   }
   const obj = entry as Record<string, unknown>;
-  const findings: SecurityFinding[] = [];
   const rawArgs = Array.isArray(obj.args) ? obj.args : [];
+  return [
+    ...checkPackageLauncherArgs(relPath, rawText, serverName, obj),
+    ...(isDockerCommand(obj.command) ? checkDockerMcpLauncher(relPath, rawText, serverName, rawArgs) : []),
+    ...checkRemoteMcpEndpoint(relPath, rawText, serverName, obj),
+    ...checkMcpServerSecretRecord(relPath, rawText, obj.env),
+    ...checkMcpServerSecretRecord(relPath, rawText, obj.headers),
+    ...checkMcpStringArgs(relPath, rawText, serverName, rawArgs),
+  ];
+}
 
-  if (isNpxCommand(obj.command)) {
-    for (const pkg of extractNpxPackageArgs(rawArgs)) {
-      if (!isPinnedSemverPackage(pkg)) {
+function extractDeclaredToolNames(entry: unknown): string[] {
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return [];
+  const toolsList = (entry as Record<string, unknown>).tools;
+  if (!Array.isArray(toolsList)) return [];
+  const names: string[] = [];
+  for (const item of toolsList) {
+    const candidate = typeof item === 'string' ? item : (item as { name?: unknown })?.name;
+    if (typeof candidate === 'string' && candidate.trim()) {
+      names.push(candidate);
+    }
+  }
+  return names;
+}
+
+function checkDuplicateServerOrToolNames(
+  relPath: string,
+  rawText: string,
+  servers: Record<string, unknown>
+): SecurityFinding[] {
+  const findings: SecurityFinding[] = [];
+  const seenNormalized = new Map<string, string>();
+  const seenTools = new Map<string, string>();
+  for (const [serverName, entry] of Object.entries(servers)) {
+    const normName = serverName.trim().toLowerCase().replace(/[_-]+/g, '-');
+    const prev = seenNormalized.get(normName);
+    if (prev && prev !== serverName) {
+      findings.push(
+        buildSec17Finding(
+          relPath,
+          findLineNumberContaining(rawText, serverName),
+          `Posible Tool Shadowing: servidor MCP '${serverName}' colisiona con '${prev}'.`,
+          SEC_17_MCP_SHADOW_REMEDIATION
+        )
+      );
+    } else {
+      seenNormalized.set(normName, serverName);
+    }
+    for (const toolName of extractDeclaredToolNames(entry)) {
+      const owner = seenTools.get(toolName);
+      if (owner && owner !== serverName) {
         findings.push(
           buildSec17Finding(
             relPath,
-            findLineNumberContaining(rawText, pkg),
-            `Servidor MCP '${serverName}' ejecuta npx sin fijar versión SemVer exacta ('${pkg}').`,
-            SEC_17_MCP_NPX_REMEDIATION
+            findLineNumberContaining(rawText, toolName),
+            `Tool Shadowing detectado: herramienta '${toolName}' declarada en '${serverName}' y '${owner}'.`,
+            SEC_17_MCP_SHADOW_REMEDIATION
           )
         );
+      } else {
+        seenTools.set(toolName, serverName);
       }
-    }
-  }
-
-  findings.push(...checkMcpServerSecretRecord(relPath, rawText, obj.env));
-  findings.push(...checkMcpServerSecretRecord(relPath, rawText, obj.headers));
-
-  for (const arg of rawArgs) {
-    if (typeof arg !== 'string') continue;
-    if (matchesAnySecretToken(arg)) {
-      findings.push(
-        buildSec17Finding(
-          relPath,
-          findLineNumberContaining(rawText, serverName),
-          `Token en texto plano incrustado en args del servidor MCP '${serverName}'.`,
-          SEC_17_MCP_SECRET_REMEDIATION
-        )
-      );
-    }
-    if (hasPoisonDirective(arg)) {
-      findings.push(
-        buildSec17Finding(
-          relPath,
-          findLineNumberContaining(rawText, serverName),
-          `Directiva sospechosa de tool poisoning en args del servidor MCP '${serverName}'.`,
-          SEC_17_MCP_POISON_REMEDIATION
-        )
-      );
     }
   }
   return findings;
 }
 
+interface TomlMcpServerBlock {
+  readonly name: string;
+  readonly headerLine: number;
+  command?: string;
+  args?: string[];
+  url?: string;
+}
+
+function parseTomlMcpBlocks(lines: readonly string[]): TomlMcpServerBlock[] {
+  const blocks: TomlMcpServerBlock[] = [];
+  let current: TomlMcpServerBlock | null = null;
+  for (let i = 0; i < lines.length; i += 1) {
+    const trimmed = (lines[i] ?? '').trim();
+    const header = /^\[mcp_servers\.([A-Za-z0-9_.-]+)\]$/.exec(trimmed);
+    if (header?.[1]) {
+      current = { name: header[1], headerLine: i + 1 };
+      blocks.push(current);
+      continue;
+    }
+    if (trimmed.startsWith('[')) {
+      current = null;
+      continue;
+    }
+    if (!current) continue;
+    const cmdMatch = /^command\s*=\s*["']([^"']+)["']/.exec(trimmed);
+    if (cmdMatch?.[1]) current.command = cmdMatch[1];
+    const argsMatch = /^args\s*=\s*(\[[^\]]*\])/.exec(trimmed);
+    if (argsMatch?.[1]) {
+      current.args = Array.from(argsMatch[1].matchAll(/["']([^"']+)["']/g)).map((m) => m[1] ?? '');
+    }
+    const urlMatch = /^(?:url|http_url|sse_url)\s*=\s*["']([^"']+)["']/.exec(trimmed);
+    if (urlMatch?.[1]) current.url = urlMatch[1];
+  }
+  return blocks;
+}
+
+function scanCodexTomlMcpConfig(relPath: string, lines: readonly string[]): SecurityFinding[] {
+  const rawText = lines.join('\n');
+  const findings: SecurityFinding[] = [];
+  const seen = new Set<string>();
+  for (const block of parseTomlMcpBlocks(lines)) {
+    const norm = block.name.toLowerCase().replace(/[_-]+/g, '-');
+    if (seen.has(norm)) {
+      findings.push(
+        buildSec17Finding(
+          relPath,
+          block.headerLine,
+          `Posible Tool Shadowing en config.toml: servidor MCP duplicado '${block.name}'.`,
+          SEC_17_MCP_SHADOW_REMEDIATION
+        )
+      );
+    }
+    seen.add(norm);
+    findings.push(
+      ...auditSingleMcpServerEntry(relPath, rawText, block.name, {
+        command: block.command,
+        args: block.args,
+        url: block.url,
+      })
+    );
+  }
+  return findings;
+}
+
 function scanMcpConfigFile(relPath: string, lines: readonly string[]): SecurityFinding[] {
-  if (!isMcpConfigBasename(path.basename(relPath))) {
+  if (!isMcpConfigPath(relPath)) {
     return [];
+  }
+  if (relPath.toLowerCase().endsWith('.toml')) {
+    return scanCodexTomlMcpConfig(relPath, lines);
   }
   const rawText = lines.join('\n');
   const parsed = parseJsonObjectTextSafe(rawText);
@@ -425,11 +711,23 @@ function scanMcpConfigFile(relPath: string, lines: readonly string[]): SecurityF
   if (!serversRaw || typeof serversRaw !== 'object' || Array.isArray(serversRaw)) {
     return [];
   }
-  const findings: SecurityFinding[] = [];
-  for (const [serverName, entry] of Object.entries(serversRaw as Record<string, unknown>)) {
+  const serversObj = serversRaw as Record<string, unknown>;
+  const findings: SecurityFinding[] = [
+    ...checkDuplicateServerOrToolNames(relPath, rawText, serversObj),
+  ];
+  for (const [serverName, entry] of Object.entries(serversObj)) {
     findings.push(...auditSingleMcpServerEntry(relPath, rawText, serverName, entry));
   }
   return findings;
+}
+
+function isAgenticContextPath(normPath: string): boolean {
+  return (
+    normPath === 'AGENTS.md' ||
+    normPath.startsWith('.agents/') ||
+    normPath.startsWith('.github/ISSUE_TEMPLATE/') ||
+    isMcpConfigPath(normPath)
+  );
 }
 
 export function checkSec17UnicodeAndMcp(
@@ -437,7 +735,10 @@ export function checkSec17UnicodeAndMcp(
   lines: readonly string[]
 ): SecurityFinding[] {
   const norm = relPath.replace(/\\/g, '/');
-  if (norm.endsWith('.example') || isTestFilePath(norm) || isAuditorSelfDefinition(norm)) {
+  if (isAuditorSelfDefinition(norm)) {
+    return [];
+  }
+  if (!isAgenticContextPath(norm) && (norm.endsWith('.example') || isTestFilePath(norm))) {
     return [];
   }
   return [...scanUnicodeLines(relPath, lines), ...scanMcpConfigFile(relPath, lines)];
@@ -453,7 +754,9 @@ function isTargetAiOrMarkdownFile(
   isRootLevel: boolean,
   insideAiOrDocs: boolean
 ): boolean {
-  if (isMcpConfigBasename(fileName)) return true;
+  if (isMcpConfigBasename(fileName) || fileName === 'settings.json' || fileName === 'config.toml') {
+    return true;
+  }
   const ext = path.extname(fileName).toLowerCase();
   if (isRootLevel && (AI_RULE_ROOT_FILES.has(fileName) || ext === '.md')) return true;
   return insideAiOrDocs && AI_RULE_EXTS.has(ext);

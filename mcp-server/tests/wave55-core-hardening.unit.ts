@@ -759,9 +759,12 @@ describe('Wave 5.5 Step 22 (H-01, H-02, H-03) Core Hardening', () => {
         path.join(repoRoot, stack, 'docker-compose.chaos.yml.example'),
         'utf-8'
       );
-      expect(overlay, stack).toContain('gaiaadm/pumba:0.10.1@sha256:');
+      expect(overlay, stack).toContain('chaos-proxy:');
+      expect(overlay, stack).toContain('sinfallas/base-python-uv:3.15@sha256:');
+      expect(overlay, stack).toContain('socketless_chaos_proxy.py');
       expect(overlay, stack).toContain('profiles:\n      - chaos');
       expect(overlay, stack).toContain('read_only: true');
+      expect(overlay, stack).not.toContain('/var/run/docker.sock');
       expect(overlay, stack).not.toContain('docker-socket-proxy');
 
       const auditDir = path.join(tmpDir, `m02-${stack}`);

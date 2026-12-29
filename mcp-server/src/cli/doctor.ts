@@ -953,6 +953,14 @@ function buildDoctorBlockers(
         : `[MCP-ANTI-RUG-PULL] Desfase mcp_tools_catalog_sha256 contra ${manifestLabel} (esperado=${String(mcpCatalog.expected_sha256)}, vivo=${mcpCatalog.live_sha256}).`
     );
   }
+  if (mcpCatalog.schema_status === 'MISMATCH') {
+    const manifestLabel = String(mcpCatalog.manifest_source);
+    blockers.push(
+      lang === 'en'
+        ? `[MCP-ANTI-RUG-PULL] mcp_tools_schema_sha256 mismatch against ${manifestLabel} (expected=${String(mcpCatalog.expected_schema_sha256)}, live=${String(mcpCatalog.live_schema_sha256)}).`
+        : `[MCP-ANTI-RUG-PULL] Desfase mcp_tools_schema_sha256 contra ${manifestLabel} (esperado=${String(mcpCatalog.expected_schema_sha256)}, vivo=${String(mcpCatalog.live_schema_sha256)}).`
+    );
+  }
   if (fleetLock) {
     const fleetBlocker = formatFleetLockBlocker(fleetLock, lang);
     if (fleetBlocker !== null) {

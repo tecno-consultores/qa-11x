@@ -1240,9 +1240,80 @@ def _audit_single_file(
             )
         extractor = _extract_py_page_classes if is_python else _extract_ts_page_classes
         page_records.extend(extractor(rel_file, clean_text))
+        if not is_python and RE_TEST_FILE.search(rel_file):
+            violations.extend(
+                _check_vrt_and_live_clock_antipatterns(rel_file, clean_text)
+            )
     if is_python:
         violations.extend(_check_python_ast_antipatterns(rel_file, raw_text))
     return violations
+
+
+RE_VRT_SCREENSHOT = re.compile(r"\btoHaveScreenshot\s*\(")
+RE_VRT_ANIMATIONS_DISABLED = re.compile(r"""animations\s*:\s*['"]disabled['"]""")
+RE_LIVE_DATE_CALL = re.compile(r"\b(?:new\s+Date\s*\(\s*\)|Date\.now\s*\(\s*\))")
+RE_FAKE_CLOCK_GUARD = re.compile(
+    r"\b(?:page\.clock|useFakeTimers|setSystemTime|freeze|freezegun|QA11X_REFERENCE_DATE)\b"
+)
+RE_TEMPORAL_SPEC_HINT = re.compile(
+    r"\b(?:starts_at|ends_at|timezoneId|dst|spring_forward|fall_back|expires_at|ttl)\b",
+    re.IGNORECASE,
+)
+
+
+def _first_matching_line(clean_text: str, pattern: re.Pattern[str]) -> int | None:
+    for idx, line in enumerate(clean_text.splitlines(), start=1):
+        if pattern.search(line):
+            return idx
+    return None
+
+
+def _check_vrt_and_live_clock_antipatterns(
+    rel_file: str, clean_text: str
+) -> list[Violation]:
+    """Detecta QA-UI-ANTI-006 (VRT sin animations) y QA-UI-ANTI-007 (reloj vivo)."""
+    found: list[Violation] = []
+    if RE_VRT_SCREENSHOT.search(clean_text) and not RE_VRT_ANIMATIONS_DISABLED.search(
+        clean_text
+    ):
+        line_no = _first_matching_line(clean_text, RE_VRT_SCREENSHOT) or 1
+        found.append(
+            Violation(
+                rule_id="QA-UI-ANTI-006",
+                file=rel_file,
+                line=line_no,
+                message=(
+                    "toHaveScreenshot() sin animations: 'disabled' provoca "
+                    "flakiness visual en CI."
+                ),
+                remediation=(
+                    "Pasa { animations: 'disabled', caret: 'hide' } a "
+                    "toHaveScreenshot() o fíjalo en playwright.config.ts."
+                ),
+            )
+        )
+    if (
+        RE_TEMPORAL_SPEC_HINT.search(clean_text)
+        and RE_LIVE_DATE_CALL.search(clean_text)
+        and not RE_FAKE_CLOCK_GUARD.search(clean_text)
+    ):
+        line_no = _first_matching_line(clean_text, RE_LIVE_DATE_CALL) or 1
+        found.append(
+            Violation(
+                rule_id="QA-UI-ANTI-007",
+                file=rel_file,
+                line=line_no,
+                message=(
+                    "Uso de new Date()/Date.now() vivo en spec temporal/DST "
+                    "sin reloj congelado."
+                ),
+                remediation=(
+                    "Inyecta reloj determinista con page.clock.install() / "
+                    "vi.useFakeTimers() / QA11X_REFERENCE_DATE."
+                ),
+            )
+        )
+    return found
 
 
 def audit_paths(

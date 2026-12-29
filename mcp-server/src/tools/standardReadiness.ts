@@ -564,24 +564,69 @@ function buildCalmPillar(snap: ReadinessSnapshot): StandardReadinessPillar {
   };
 }
 
+function buildEvolutionDrPillar(snap: ReadinessSnapshot): StandardReadinessPillar {
+  const hasStatefulStack = snap.detectedStacks.some((s) =>
+    ['fastapi', 'node-backend', 'php', 'dotnet', 'java', 'go', 'rust'].includes(s)
+  );
+  const hasMigrationOrCompat = snap.files.some((f) =>
+    /(?:alembic|migrations\/|compat-fixtures|openapi\.(?:ya?ml|json)|\.proto$)/i.test(f)
+  );
+  const status = !hasStatefulStack || hasMigrationOrCompat ? STATUS_PRESENT : STATUS_MISSING;
+  return {
+    id: 'release_evolution_dr',
+    name: 'MG-05: Compatibilidad Evolutiva N-1, Rollback & DR (Backup/Restore + WORM)',
+    status,
+    required_for_tier: snap.effectiveTier === TIER_ENTERPRISE && hasStatefulStack,
+    min_tier: TIER_ENTERPRISE,
+    missing_items:
+      status === STATUS_PRESENT
+        ? []
+        : ['Contratos de compatibilidad N-1, pruebas downgrade -1 y simulacro pg_dump/pg_restore DR'],
+    remediation:
+      'Ejecuta verify_pg_migration_safety.py (downgrade + lock_timeout), breaking-diff en L05 y señal evolution_dr en evaluate_release_gate.',
+  };
+}
+
+function buildSupplyChainPrivacyMcpPillar(snap: ReadinessSnapshot): StandardReadinessPillar {
+  const hasSupplySignals = snap.files.some((f) =>
+    /(?:sbom.*\.cdx\.json|sbom\.cyclonedx\.json|\.openvex\.json|provenance\.intoto|cosign\.bundle|manifest\.json)$/i.test(
+      f
+    )
+  );
+  const status = hasSupplySignals || snap.hasCalmArchitecture ? STATUS_PRESENT : STATUS_PARTIAL;
+  return {
+    id: 'supply_chain_privacy_mcp',
+    name: 'MG-06: Supply-Chain Verificable (SLSA/Reproducible/OpenVEX), Privacidad PII & Integridad MCP',
+    status,
+    required_for_tier: snap.effectiveTier === TIER_ENTERPRISE,
+    min_tier: TIER_ENTERPRISE,
+    missing_items:
+      status === STATUS_PRESENT
+        ? []
+        : ['SBOM CycloneDX + OpenVEX reachability + SLSA provenance offline / SOURCE_DATE_EPOCH'],
+    remediation:
+      'Genera SBOM CycloneDX, verifica SLSA/reproducible/OpenVEX con cosign_sidecar.py y audita PII/MCP con audit_security_stig_owasp.',
+  };
+}
+
 function buildDynamicVerificationPillars(snap: ReadinessSnapshot): StandardReadinessPillar[] {
   const pillars: StandardReadinessPillar[] = [
     {
       id: 'test_pyramid_13_layers',
-      name: 'Pirámide de Pruebas 11X (13 Capas, >=95% cov, Mutación, BDD)',
+      name: 'Pirámide de Pruebas 11X (14 Capas, >=95% cov, Mutación, BDD, PBT/MBT)',
       status: STATUS_PENDING,
       required_for_tier: isTierAtLeast(snap.effectiveTier, TIER_STANDARD),
       min_tier: TIER_STANDARD,
-      missing_items: ['Ejecutar audit_test_pyramid_gaps para evaluar L01..L13 y archivos huérfanos'],
-      remediation: 'Invoca audit_test_pyramid_gaps(project_path) para auditar las 13 capas.',
+      missing_items: ['Ejecutar audit_test_pyramid_gaps para evaluar L01..L14 y archivos huérfanos'],
+      remediation: 'Invoca audit_test_pyramid_gaps(project_path) para auditar las 14 capas.',
     },
     {
       id: 'security_stig_owasp',
-      name: 'Seguridad Estática DISA STIG V6R5 / OWASP ASVS 5.0 (22 controles / 47 reglas + SARIF)',
+      name: 'Seguridad Estática DISA STIG V6R5 / OWASP ASVS 5.0 (22 controles / 48 reglas + SARIF)',
       status: STATUS_PENDING,
       required_for_tier: true,
       min_tier: TIER_STARTER,
-      missing_items: ['Ejecutar audit_security_stig_owasp para validar las 47 reglas estáticas y SARIF'],
+      missing_items: ['Ejecutar audit_security_stig_owasp para validar las 48 reglas estáticas y SARIF'],
       remediation: 'Invoca audit_security_stig_owasp(project_path) y certifica con certify_11x_gate.',
     },
   ];
@@ -639,6 +684,8 @@ export function evaluateStandard11xReadiness(
     buildCiHooksPillar(snap),
     buildDocsPillar(snap),
     buildCalmPillar(snap),
+    buildEvolutionDrPillar(snap),
+    buildSupplyChainPrivacyMcpPillar(snap),
     ...buildDynamicVerificationPillars(snap),
   ];
 
@@ -695,6 +742,8 @@ export function buildPyramidMetaGatesAudit(
     'ci_hooks_automation',
     'calm_architecture',
     'documentation_traceability',
+    'release_evolution_dr',
+    'supply_chain_privacy_mcp',
   ]);
   return readiness.pillars
     .filter((p) => targetIds.has(p.id))

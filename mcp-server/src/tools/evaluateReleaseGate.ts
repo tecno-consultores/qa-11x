@@ -15,6 +15,8 @@ const SIGNAL_SECURITY = 'security' as const;
 const SIGNAL_JUNIT = 'junit' as const;
 const SIGNAL_TELEMETRY = 'telemetry' as const;
 const SIGNAL_DEFECTS = 'defects' as const;
+const SIGNAL_EVOLUTION_DR = 'evolution_dr' as const;
+const SIGNAL_SUPPLY_CHAIN = 'supply_chain_compliance' as const;
 
 const CODE_XXE = 'XXE_DETECTED' as const;
 const CODE_PATH_TRAVERSAL = 'PATH_TRAVERSAL' as const;
@@ -33,6 +35,15 @@ const CODE_INCIDENTS = 'ACTIVE_INCIDENTS_EXCEEDED' as const;
 const CODE_BLOCKERS = 'OPEN_BLOCKERS_EXCEEDED' as const;
 const CODE_CRITICALS = 'OPEN_CRITICALS_EXCEEDED' as const;
 const CODE_ESCAPES = 'QA_ESCAPES_EXCEEDED' as const;
+const CODE_N1_INCOMPATIBLE = 'N_MINUS_1_INCOMPATIBLE' as const;
+const CODE_ROLLBACK_FAILED = 'ROLLBACK_NOT_VERIFIED' as const;
+const CODE_DR_RTO = 'DR_RTO_EXCEEDED' as const;
+const CODE_DR_RPO = 'DR_RPO_VIOLATION' as const;
+const CODE_WORM_RESTORE = 'WORM_POST_RESTORE_FAILED' as const;
+const CODE_REPRODUCIBLE_FAILED = 'REPRODUCIBLE_BUILD_FAILED' as const;
+const CODE_SLSA_FAILED = 'SLSA_PROVENANCE_FAILED' as const;
+const CODE_VEX_REACHABLE = 'REACHABLE_VEX_VIOLATION' as const;
+const CODE_PII_LEAK = 'PII_LEAKAGE_DETECTED' as const;
 
 const MAX_FAILED_TESTS_REPORTED = 20;
 const MCP_SERVER_DIR_SUFFIX = `${path.sep}mcp-server`;
@@ -46,7 +57,9 @@ export type ReleaseGateSignal =
   | typeof SIGNAL_SECURITY
   | typeof SIGNAL_JUNIT
   | typeof SIGNAL_TELEMETRY
-  | typeof SIGNAL_DEFECTS;
+  | typeof SIGNAL_DEFECTS
+  | typeof SIGNAL_EVOLUTION_DR
+  | typeof SIGNAL_SUPPLY_CHAIN;
 
 export type BlockingReasonCode =
   | typeof CODE_XXE
@@ -65,7 +78,16 @@ export type BlockingReasonCode =
   | typeof CODE_INCIDENTS
   | typeof CODE_BLOCKERS
   | typeof CODE_CRITICALS
-  | typeof CODE_ESCAPES;
+  | typeof CODE_ESCAPES
+  | typeof CODE_N1_INCOMPATIBLE
+  | typeof CODE_ROLLBACK_FAILED
+  | typeof CODE_DR_RTO
+  | typeof CODE_DR_RPO
+  | typeof CODE_WORM_RESTORE
+  | typeof CODE_REPRODUCIBLE_FAILED
+  | typeof CODE_SLSA_FAILED
+  | typeof CODE_VEX_REACHABLE
+  | typeof CODE_PII_LEAK;
 
 export interface ReleaseGateThresholds {
   minPassRatePct: number;
@@ -124,6 +146,22 @@ export interface NormalizedDefects {
   qaEscapes: number;
 }
 
+export interface EvolutionDrSignalInput {
+  n_minus_1_compatible?: boolean;
+  rollback_verified?: boolean;
+  rto_seconds?: number;
+  max_rto_seconds?: number;
+  rpo_zero?: boolean;
+  worm_verified_post_restore?: boolean;
+}
+
+export interface SupplyChainComplianceSignalInput {
+  reproducible_build_verified?: boolean;
+  slsa_provenance_verified?: boolean;
+  reachable_vex_violations?: number;
+  pii_leakage_findings?: number;
+}
+
 export interface EvaluateReleaseGateArgs {
   workspaceRoot?: string;
   scope?: ReleaseGateScope;
@@ -136,6 +174,8 @@ export interface EvaluateReleaseGateArgs {
   telemetry?: Record<string, unknown>;
   defectsJsonPath?: string;
   defects?: Record<string, unknown>;
+  evolution_dr?: EvolutionDrSignalInput;
+  supply_chain_compliance?: SupplyChainComplianceSignalInput;
   thresholds?: Partial<ReleaseGateThresholds>;
   minPassRatePct?: number;
   maxErrorRatePct?: number;
@@ -1148,6 +1188,111 @@ function formatVerboseFailure(input: VerboseFailureSummaryInput): string {
   return [header, ...details].join('\n');
 }
 
+function evaluateEvolutionDrSignal(
+  ev: EvolutionDrSignalInput | undefined,
+  reasons: BlockingReason[]
+): void {
+  if (!ev) return;
+  if (ev.n_minus_1_compatible === false) {
+    reasons.push({
+      code: CODE_N1_INCOMPATIBLE,
+      signal: SIGNAL_EVOLUTION_DR,
+      metric: 'evolution_dr.n_minus_1_compatible',
+      actual: 'false',
+      threshold: 'true',
+      message: 'Compatibilidad evolutiva N-1 fallida (MG-05).',
+    });
+  }
+  if (ev.rollback_verified === false) {
+    reasons.push({
+      code: CODE_ROLLBACK_FAILED,
+      signal: SIGNAL_EVOLUTION_DR,
+      metric: 'evolution_dr.rollback_verified',
+      actual: 'false',
+      threshold: 'true',
+      message: 'Reversibilidad de migración downgrade -1 no verificada (MG-05).',
+    });
+  }
+  const maxRto = ev.max_rto_seconds ?? 30;
+  if (typeof ev.rto_seconds === 'number' && ev.rto_seconds > maxRto) {
+    reasons.push({
+      code: CODE_DR_RTO,
+      signal: SIGNAL_EVOLUTION_DR,
+      metric: 'evolution_dr.rto_seconds',
+      actual: ev.rto_seconds,
+      threshold: maxRto,
+      message: `RTO de restauración DR (${ev.rto_seconds}s) excede umbral (${maxRto}s).`,
+    });
+  }
+  if (ev.rpo_zero === false) {
+    reasons.push({
+      code: CODE_DR_RPO,
+      signal: SIGNAL_EVOLUTION_DR,
+      metric: 'evolution_dr.rpo_zero',
+      actual: 'false',
+      threshold: 'true',
+      message: 'Simulacro DR incumple RPO = 0 (MG-05).',
+    });
+  }
+  if (ev.worm_verified_post_restore === false) {
+    reasons.push({
+      code: CODE_WORM_RESTORE,
+      signal: SIGNAL_EVOLUTION_DR,
+      metric: 'evolution_dr.worm_verified_post_restore',
+      actual: 'false',
+      threshold: 'true',
+      message: 'Integridad de cadena WORM o FORCE RLS falló tras restauración DR.',
+    });
+  }
+}
+
+function evaluateSupplyChainSignal(
+  sc: SupplyChainComplianceSignalInput | undefined,
+  reasons: BlockingReason[]
+): void {
+  if (!sc) return;
+  if (sc.reproducible_build_verified === false) {
+    reasons.push({
+      code: CODE_REPRODUCIBLE_FAILED,
+      signal: SIGNAL_SUPPLY_CHAIN,
+      metric: 'supply_chain_compliance.reproducible_build_verified',
+      actual: 'false',
+      threshold: 'true',
+      message: 'Doble build reproducible bit-for-bit falló (MG-06).',
+    });
+  }
+  if (sc.slsa_provenance_verified === false) {
+    reasons.push({
+      code: CODE_SLSA_FAILED,
+      signal: SIGNAL_SUPPLY_CHAIN,
+      metric: 'supply_chain_compliance.slsa_provenance_verified',
+      actual: 'false',
+      threshold: 'true',
+      message: 'Verificación offline de SLSA Provenance v1.0 falló (MG-06).',
+    });
+  }
+  if (typeof sc.reachable_vex_violations === 'number' && sc.reachable_vex_violations > 0) {
+    reasons.push({
+      code: CODE_VEX_REACHABLE,
+      signal: SIGNAL_SUPPLY_CHAIN,
+      metric: 'supply_chain_compliance.reachable_vex_violations',
+      actual: sc.reachable_vex_violations,
+      threshold: 0,
+      message: 'Declaración OpenVEX not_affected contradice alcanzabilidad real en graph.json (MG-06).',
+    });
+  }
+  if (typeof sc.pii_leakage_findings === 'number' && sc.pii_leakage_findings > 0) {
+    reasons.push({
+      code: CODE_PII_LEAK,
+      signal: SIGNAL_SUPPLY_CHAIN,
+      metric: 'supply_chain_compliance.pii_leakage_findings',
+      actual: sc.pii_leakage_findings,
+      threshold: 0,
+      message: 'Fuga de PII real detectada en logs/salidas/fixtures TDM (MG-06).',
+    });
+  }
+}
+
 export function evaluateReleaseReadiness(
   args: EvaluateReleaseGateArgs = {}
 ): ReleaseGateEvaluationResult {
@@ -1223,6 +1368,8 @@ export function evaluateReleaseReadiness(
   evaluateJunitSignal(junit, thresholds, gateReasons);
   evaluateTelemetrySignal(telemetry, thresholds, gateReasons);
   evaluateDefectsSignal(defects, thresholds, gateReasons);
+  evaluateEvolutionDrSignal(args.evolution_dr, gateReasons);
+  evaluateSupplyChainSignal(args.supply_chain_compliance, gateReasons);
 
   if (gateReasons.length === 0) {
     const p95Text = telemetry.provided ? `${telemetry.p95Ms}ms` : 'N/A';

@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)
+# Offline FinOps Cost-Regression Guardrails (OPA Rego v1 — 100% --network none, $0)
+# Evaluates `tofu show -json tfplan` / `terraform show -json tfplan` without external Pricing APIs.
+
+package main
+
+import rego.v1
+
+disallowed_instance_prefixes := {
+	"p4", "p5", "x2", "u-", "m7i.24xlarge", "m7i.48xlarge",
+	"Standard_ND", "Standard_M", "a2-", "a3-",
+}
+
+deny contains msg if {
+	some rc in input.resource_changes
+	rc.change.actions[_] == "create"
+	itype := object.get(rc.change.after, "instance_type", "")
+	some prefix in disallowed_instance_prefixes
+	startswith(itype, prefix)
+	msg := sprintf("FINOPS-01: resource '%s' uses high-cost instance_type '%s' without FinOps waiver", [rc.address, itype])
+}
+
+deny contains msg if {
+	some rc in input.resource_changes
+	rc.type == "aws_cloudwatch_log_group"
+	retention := object.get(rc.change.after, "retention_in_days", 0)
+	retention == 0
+	msg := sprintf("FINOPS-02: log group '%s' lacks bounded retention_in_days (infinite storage growth)", [rc.address])
+}
+
+deny contains msg if {
+	some rc in input.resource_changes
+	rc.type == "aws_autoscaling_group"
+	max_size := object.get(rc.change.after, "max_size", 0)
+	max_size > 20
+	msg := sprintf("FINOPS-03: autoscaling group '%s' max_size=%d exceeds bounded PR cap (20)", [rc.address, max_size])
+}

@@ -358,10 +358,14 @@ export function evaluateLayer07BddUiKarate(
   const hasSpaPlaywrightEquiv = !hasUiFeature && hasPlaywrightSpaL07Equivalence(projectPath, files);
   const hasBddUiCoverage = hasUiFeature || hasSpaPlaywrightEquiv;
 
+  const hasResilienceE2e = files.some((f) => /resilience\.(?:e2e|spec)\.[cm]?[jt]sx?$/i.test(f));
   const detected: string[] = [];
   if (hasUiFeature) detected.push(`Escenarios BDD UI en ${UI_BUSINESS_FLOW_FEATURE}`);
   if (hasSpaPlaywrightEquiv) {
     detected.push('Equivalencia SPA L07: Playwright Screenplay multi-viewport + @axe-core/playwright');
+  }
+  if (hasResilienceE2e) {
+    detected.push('Resiliencia cliente/offline y red degradada 503 (resilience.e2e.ts)');
   }
 
   let status: PyramidLayerStatus = STATUS_MISSING;
@@ -675,6 +679,42 @@ export function evaluateLayer08Mutation(
   };
 }
 
+function collectLayer09Signals(
+  projectPath: string,
+  prodFiles: readonly string[]
+): { hasA11yTest: boolean; hasLighthouserc: boolean; hasAxe: boolean; detected: string[] } {
+  const a11yFilePaths = prodFiles.filter(
+    (f) => f.includes(ACCESSIBILITY_E2E) || (f.includes('e2e/') && f.includes('accessibility'))
+  );
+  const hasA11yTest = a11yFilePaths.length > 0;
+  const hasLighthouserc = prodFiles.some(
+    (f) => f.includes(LIGHTHOUSERC_JS) || f.includes(LIGHTHOUSERC_LEGACY_JS) || f.includes('lighthouserc.json')
+  );
+  const pkgJson = readMergedConfigFiles(projectPath, [...prodFiles], [PACKAGE_JSON]);
+  const hasAxe = pkgJson.includes('@axe-core/playwright');
+  const a11yMerged = a11yFilePaths
+    .slice(0, 6)
+    .map((f) => readFileContentSafe(projectPath, f))
+    .join('\n');
+  const detected: string[] = [];
+  if (hasA11yTest) detected.push(`Suite de accesibilidad ${ACCESSIBILITY_E2E}`);
+  if (hasLighthouserc) detected.push(`Configuración ${LIGHTHOUSERC_JS}`);
+  if (hasAxe) detected.push('Dependencia @axe-core/playwright instalada');
+  if (/toHaveScreenshot\s*\(/.test(a11yMerged) && /animations\s*:\s*['"]disabled['"]/.test(a11yMerged)) {
+    detected.push('VRT determinista offline ($0 toHaveScreenshot + animations:disabled)');
+  }
+  if (/wcag22aa|reducedMotion|forcedColors|320/.test(a11yMerged)) {
+    detected.push('WCAG 2.2 AA / Reflow 200% / reducedMotion verificados');
+  }
+  if (
+    /vue-i18n|i18next|react-intl|next-intl|@nuxtjs\/i18n|@angular\/localize/i.test(pkgJson) &&
+    /qps-ploc|dir\s*=\s*['"]rtl['"]|ar-SA|he-IL/i.test(a11yMerged)
+  ) {
+    detected.push('Cobertura condicional i18n/pseudo-loc (qps-ploc)/RTL verificada');
+  }
+  return { hasA11yTest, hasLighthouserc, hasAxe, detected };
+}
+
 export function evaluateLayer09A11yLighthouse(
   projectPath: string,
   files: string[],
@@ -696,19 +736,10 @@ export function evaluateLayer09A11yLighthouse(
   }
 
   const prodFiles = files.filter((f) => !isNestedExamplePath(f));
-  const hasA11yTest = prodFiles.some(
-    (f) => f.includes(ACCESSIBILITY_E2E) || (f.includes('e2e/') && f.includes('accessibility'))
+  const { hasA11yTest, hasLighthouserc, hasAxe, detected } = collectLayer09Signals(
+    projectPath,
+    prodFiles
   );
-  const hasLighthouserc = prodFiles.some(
-    (f) => f.includes(LIGHTHOUSERC_JS) || f.includes(LIGHTHOUSERC_LEGACY_JS) || f.includes('lighthouserc.json')
-  );
-  const pkgJson = readMergedConfigFiles(projectPath, prodFiles, [PACKAGE_JSON]);
-  const hasAxe = pkgJson.includes('@axe-core/playwright');
-
-  const detected: string[] = [];
-  if (hasA11yTest) detected.push(`Suite de accesibilidad ${ACCESSIBILITY_E2E}`);
-  if (hasLighthouserc) detected.push(`Configuración ${LIGHTHOUSERC_JS}`);
-  if (hasAxe) detected.push('Dependencia @axe-core/playwright instalada');
 
   let status: PyramidLayerStatus = STATUS_MISSING;
   const missingReqs: string[] = [];
@@ -957,21 +988,31 @@ export function evaluateLayer12ChaosRed(
   ]);
   const makefile = readMergedConfigFiles(projectPath, files, [MAKEFILE_NAME]);
 
-  const hasPumba = dockerCompose.includes('pumba') || chaosCompose.includes('pumba');
+  const hasChaosProxy =
+    /chaos-proxy|socketless_chaos_proxy|toxiproxy|pumba/i.test(
+      `${dockerCompose}\n${chaosCompose}`
+    );
   const hasMakeTarget = makefile.includes('qa-chaos');
   const hasMetrics = detectMetricsInstrumentation(projectPath, files);
+  const hasOtelSpans = files
+    .filter((f) => /(?:tests?|spec)\//i.test(f))
+    .slice(0, 60)
+    .some((f) =>
+      /InMemorySpanExporter|traceparent|opentelemetry/i.test(readFileContentSafe(projectPath, f))
+    );
 
   const detected: string[] = [];
   if (hasMetrics) detected.push('Instrumentación de métricas RED (Prometheus/Pushgateway)');
-  if (hasPumba) detected.push(`Servicio Pumba en ${DOCKER_COMPOSE_CHAOS_EXAMPLE}`);
+  if (hasChaosProxy) detected.push(`Inyección de caos Socketless/Proxy en ${DOCKER_COMPOSE_CHAOS_EXAMPLE}`);
+  if (hasOtelSpans) detected.push('Aserciones OpenTelemetry Trace-Based (InMemorySpanExporter/traceparent)');
   if (hasMakeTarget) detected.push('Target qa-chaos en Makefile');
 
-  const { status, missingReqs } = determineChaosStatus(hasMetrics, hasPumba, hasMakeTarget);
+  const { status, missingReqs } = determineChaosStatus(hasMetrics, hasChaosProxy, hasMakeTarget);
 
   return {
     layer_number: 12,
     layer_id: 'L12_CHAOS_RED_OBSERVABILITY',
-    layer_name: 'Ingeniería del Caos y Telemetría RED Pre-Caos (Pumba + Prometheus)',
+    layer_name: 'Ingeniería del Caos Socketless, Telemetría RED y Trazas OTel (L12)',
     status,
     applicable_stacks: ALL_STACKS.filter((s) => stacks.includes(s)),
     detected_evidence: detected,

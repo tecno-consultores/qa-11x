@@ -1627,7 +1627,8 @@ docker exec -e APP_ADMIN_PASSWORD="\${LOCAL_ADMIN_PASS}" api pytest tests/contra
         referenceDate: refDate,
       });
       expect(defaultRes.expired_suppressions_count).toBe(3);
-      expect(defaultRes.suppressed_without_trigger_count).toBe(2);
+      // v3.29 REQ-003: trigger/ticket without explicit expires= is classified as NO_TRIGGER (6 total without expires=).
+      expect(defaultRes.suppressed_without_trigger_count).toBe(6);
       expect(defaultRes.suppressed_findings_count).toBe(7);
 
       const expiredFindings = defaultRes.findings.filter((f) => f.rule_id === 'QA-IGNORE-EXPIRED');
@@ -1663,7 +1664,7 @@ docker exec -e APP_ADMIN_PASSWORD="\${LOCAL_ADMIN_PASS}" api pytest tests/contra
       const noTriggerFindings = strictRes.findings.filter(
         (f) => f.rule_id === 'QA-IGNORE-NO-TRIGGER'
       );
-      expect(noTriggerFindings).toHaveLength(2);
+      expect(noTriggerFindings).toHaveLength(6);
       expect(noTriggerFindings[0]?.severity).toBe('LOW');
       expect(noTriggerFindings[0]?.confidence).toBe('HIGH');
 
@@ -2049,9 +2050,15 @@ docker exec -e APP_ADMIN_PASSWORD="\${LOCAL_ADMIN_PASS}" api pytest tests/contra
       expect(parseSuppressionMetadata('trigger=abcdefg', ref)).toEqual({
         triggerStatus: 'NO_TRIGGER',
       });
+      // v3.29 REQ-003: trigger/ticket without explicit expires=YYYY-MM-DD is NO_TRIGGER (no indefinite VALID).
       expect(parseSuppressionMetadata('trigger=abcdefgh', ref)).toEqual({
+        triggerStatus: 'NO_TRIGGER',
+        triggerRef: 'trigger=abcdefgh',
+      });
+      expect(parseSuppressionMetadata('expires=2026-07-01 trigger=abcdefgh', ref)).toEqual({
         triggerStatus: 'VALID',
         triggerRef: 'trigger=abcdefgh',
+        expiresAt: '2026-07-01',
       });
       expect(parseSuppressionMetadata('ref=xx', ref)).toEqual({
         triggerStatus: 'NO_TRIGGER',
@@ -2061,15 +2068,15 @@ docker exec -e APP_ADMIN_PASSWORD="\${LOCAL_ADMIN_PASS}" api pytest tests/contra
         expiryInvalid: true,
       });
       expect(parseSuppressionMetadata('ticket=OPS-12', ref)).toEqual({
-        triggerStatus: 'VALID',
+        triggerStatus: 'NO_TRIGGER',
         triggerRef: 'OPS-12',
       });
       expect(parseSuppressionMetadata('see ADR-009 for rationale', ref)).toEqual({
-        triggerStatus: 'VALID',
+        triggerStatus: 'NO_TRIGGER',
         triggerRef: 'ADR-009',
       });
       expect(parseSuppressionMetadata('tracking (#77)', ref)).toEqual({
-        triggerStatus: 'VALID',
+        triggerStatus: 'NO_TRIGGER',
         triggerRef: '#77',
       });
       expect(parseSuppressionMetadata('SEC-03 CWE-78 note only', ref)).toEqual({

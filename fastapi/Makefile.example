@@ -31,16 +31,19 @@ qa-unit:
 	@echo "🧪 [11X] Ejecutando Pruebas Unitarias Aisladas y Cobertura Innegociable >= 95% (Pytest + coverage.xml)..."
 	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" -e COVERAGE_FILE=/tmp/.coverage -e PYTHONPATH=/app/src $(SERVICE_NAME) bash -euo pipefail -c '\
 		$(UV_SYNC_CMD) && \
-		uv run pytest -q --tb=short -m "not integration" --cov-report=xml:coverage.xml --cov-report=term-missing:skip-covered'
+		shuffle_args=(); if [ -n "$${PYTEST_SHUFFLE_SEED:-}" ]; then shuffle_args=(--randomly-seed="$${PYTEST_SHUFFLE_SEED}"); fi; \
+		uv run pytest -q --tb=short -m "not integration" "$${shuffle_args[@]}" --cov-report=xml:coverage.xml --cov-report=term-missing:skip-covered'
 
 qa-migration:
-	@echo "🗄️ [11X] Verificando paridad ORM vs Migraciones Alembic en Docker (Rule Zero)..."
+	@echo "🗄️ [11X] Verificando paridad ORM vs Migraciones Alembic y reversibilidad downgrade -1 en Docker (Rule Zero)..."
 	@if [ -f .agents/scripts/verify_alembic_orm_parity.py ]; then docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" $(SERVICE_NAME) python3 .agents/scripts/verify_alembic_orm_parity.py; fi
 	@if [ -f .agents/scripts/verify_pg_migration_safety.py ]; then docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" $(SERVICE_NAME) python3 .agents/scripts/verify_pg_migration_safety.py --workspace /app --exit-skipped-code 0; fi
 	@bash -c 'trap "docker compose --project-directory \"$(PROJECT_DIR)\" -f \"$(COMPOSE_FILE)\" down --remove-orphans >/dev/null 2>&1 || true" EXIT; \
 		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" up -d --wait --wait-timeout 60 postgres && \
 		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) bash -c "\
 			$(UV_SYNC_CMD) && \
+			DATABASE_URL=\"\$$MIGRATION_DATABASE_URL\" uv run alembic upgrade head && \
+			DATABASE_URL=\"\$$MIGRATION_DATABASE_URL\" uv run alembic downgrade -1 && \
 			DATABASE_URL=\"\$$MIGRATION_DATABASE_URL\" uv run alembic upgrade head && \
 			DATABASE_URL=\"\$$MIGRATION_DATABASE_URL\" uv run alembic check"'
 
@@ -106,18 +109,17 @@ qa-dast:
 		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e HOME=/tmp -e _JAVA_OPTIONS="-Duser.home=/tmp" zap sh -c "if [ -f /zap/wrk/zap.yaml ]; then zap.sh -dir /tmp/.ZAP -cmd -autorun /zap/wrk/zap.yaml; else zap.sh -dir /tmp/.ZAP -cmd -quickurl http://api:8000 -quickout /reports/zap-report.html; fi"'
 
 qa-profile:
-	@echo "🔥 [11X] Capturando Flamegraph py-spy sobre proceso uvicorn (reports/flamegraph.svg)..."
+	@echo "🔥 [11X] Ejecutando profiling in-process no-root (cProfile/pstats, 0 SYS_PTRACE)..."
 	@mkdir -p "$(PROJECT_DIR)/reports"
 	@sh -c 'set -eu; trap "docker compose --project-directory \"$(PROJECT_DIR)\" -f \"$(COMPOSE_FILE)\" --profile profile down --remove-orphans >/dev/null 2>&1 || true" EXIT; \
-		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" --profile profile up -d --wait --wait-timeout 60 postgres keydb api; \
 		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" --profile profile run --rm -T profiler'
 
 qa-chaos:
-	@echo "💥 [11X] Ejecutando Ingeniería del Caos (Pumba + Prometheus + Locust)..."
+	@echo "💥 [11X] Ejecutando Ingeniería del Caos Socketless (chaos-proxy + Prometheus + Locust, 0 docker.sock)..."
 	@mkdir -p "$(PROJECT_DIR)/reports"
 	@bash -c 'trap "docker compose --project-directory \"$(PROJECT_DIR)\" -f \"$(COMPOSE_FILE)\" -f \"$(CHAOS_COMPOSE_FILE)\" --profile chaos down --remove-orphans >/dev/null 2>&1 || true" EXIT; \
 		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" up -d --wait --wait-timeout 60 postgres keydb api && \
-		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" -f "$(CHAOS_COMPOSE_FILE)" --profile chaos up -d --wait --wait-timeout 60 pumba prometheus && \
+		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" -f "$(CHAOS_COMPOSE_FILE)" --profile chaos up -d chaos-proxy prometheus && \
 		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" -f "$(CHAOS_COMPOSE_FILE)" --profile chaos run --rm -T -u "$(QA_UID):$(QA_GID)" stress_test'
 
 qa-observability:

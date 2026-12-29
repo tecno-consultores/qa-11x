@@ -838,7 +838,7 @@ Feature: Validación BDD Estática de Contratos Fuente del MCP Server y CLI (@si
   Scenario: 26. Contrato v3.x — Arnés E2E Real sobre stdio (mcp-server/example/) + Clean-Room Tarball verify-v2.sh y 4 Barreras
     * match pkg.version == expectedSemver3x
     * match pkg.scripts['test:example'] == 'node example/run-example-e2e.mjs'
-    * match pkg.files == ['dist/**/*', 'tools-catalog.json', 'LICENSE', 'README.md', 'README.es.md', 'CHANGELOG.md', 'CHANGELOG.es.md']
+    * match pkg.files == ['dist/**/*', 'tools-catalog.json', 'tools-schemas.json', 'LICENSE', 'README.md', 'README.es.md', 'CHANGELOG.md', 'CHANGELOG.es.md']
 
     * def e2eRunner = karate.readAsString(mcpRoot + '/example/run-example-e2e.mjs')
     * assert e2eRunner.contains('StdioClientTransport')
@@ -1104,7 +1104,7 @@ Feature: Validación BDD Estática de Contratos Fuente del MCP Server y CLI (@si
     * assert secAuditor.contains('extractPythonTestBlocks')
     * assert secAuditor.contains('isUncheckedSupervisorWindow')
     * def serverTs = readModule(repoRoot + '/mcp-server/src/server.ts')
-    * assert serverTs.contains('22 DISA ASD STIG V6R5 / OWASP ASVS 5.0 reference controls + 47 static scanner rules')
+    * assert serverTs.contains('22 DISA ASD STIG V6R5 / OWASP ASVS 5.0 reference controls + 48 static scanner rules')
     * def toolsCatalog = read(mcpRoot + '/tools-catalog.json')
     * assert karate.filter(toolsCatalog, function(t) { return t.description.length > 160 }).length == 0
     * def screenplaySkill = karate.readAsString(repoRoot + '/.agents/skills/qa-11x-screenplay-builder/SKILL.md')
@@ -1464,20 +1464,20 @@ Feature: Validación BDD Estática de Contratos Fuente del MCP Server y CLI (@si
 
     * def serverTs43 = readModule(mcpRoot + '/src/server.ts')
     * assert serverTs43.contains('getRegisteredServerSurface')
-    * assert serverTs43.contains('22 DISA ASD STIG V6R5 / OWASP ASVS 5.0 reference controls + 47 static scanner rules')
+    * assert serverTs43.contains('22 DISA ASD STIG V6R5 / OWASP ASVS 5.0 reference controls + 48 static scanner rules')
 
     * def agentCardTs43 = karate.readAsString(mcpRoot + '/src/a2a/agentCard.ts')
     * assert agentCardTs43.contains('deriveStandardVersion')
     * assert !agentCardTs43.contains("DEFAULT_STANDARD_VERSION = 'QA-11X v3.0'")
 
     * def mcpReadmeEn43 = karate.readAsString(mcpRoot + '/README.md')
-    * assert mcpReadmeEn43.contains('22 DISA ASD STIG V6R5 / OWASP ASVS 5.0 reference controls + 47 static scanner rules')
+    * assert mcpReadmeEn43.contains('22 DISA ASD STIG V6R5 / OWASP ASVS 5.0 reference controls + 48 static scanner rules')
     * assert mcpReadmeEn43.contains('16 QA stages')
     * assert mcpReadmeEn43.contains('mutation`, `dast`, `e2e`, `perf`, `chaos`, `profile`, `all`')
     * assert mcpReadmeEn43.contains('`mobile-appium`, `ai-evals`, `vibe-rescue`, `dotnet`, `java`, `go`, `flutter`, `rust`, and `iac`')
 
     * def mcpReadmeEs43 = karate.readAsString(mcpRoot + '/README.es.md')
-    * assert mcpReadmeEs43.contains('22 controles de referencia DISA ASD STIG V6R5 / OWASP ASVS 5.0 + 47 reglas del escáner estático')
+    * assert mcpReadmeEs43.contains('22 controles de referencia DISA ASD STIG V6R5 / OWASP ASVS 5.0 + 48 reglas del escáner estático')
     * assert mcpReadmeEs43.contains('16 etapas QA')
     * assert mcpReadmeEs43.contains('mutation`, `dast`, `e2e`, `perf`, `chaos`, `profile`, `all`')
     * assert mcpReadmeEs43.contains('`mobile-appium`, `ai-evals`, `vibe-rescue`, `dotnet`, `java`, `go`, `flutter`, `rust` e `iac`')
@@ -1617,7 +1617,7 @@ Feature: Validación BDD Estática de Contratos Fuente del MCP Server y CLI (@si
     * match pkg.dependencies['@modelcontextprotocol/sdk'] == '^1.32.2'
     * match pkg.engines.node == '>=24.0.0'
     * match pkg.packageManager == 'pnpm@12.18.0'
-    * match pkg.files == ['dist/**/*', 'tools-catalog.json', 'LICENSE', 'README.md', 'README.es.md', 'CHANGELOG.md', 'CHANGELOG.es.md']
+    * match pkg.files == ['dist/**/*', 'tools-catalog.json', 'tools-schemas.json', 'LICENSE', 'README.md', 'README.es.md', 'CHANGELOG.md', 'CHANGELOG.es.md']
 
     * def syncGov46 = karate.readAsString(repoRoot + '/.agents/scripts/sync_governance.py')
     * assert !syncGov46.contains('commitlint.config.js')
@@ -2408,7 +2408,7 @@ Feature: Validación BDD Estática de Contratos Fuente del MCP Server y CLI (@si
     * assert spec70.contains('REQ-001')
     * assert spec70.contains('REQ-012')
     * def invCfg70 = karate.readAsString(repoRoot + '/.agents/scripts/_docs_invariants_config.py')
-    * assert invCfg70.contains('EXPECTED_SCANNER_RULES = 47')
+    * assert invCfg70.contains('EXPECTED_SCANNER_RULES = 48')
 
   Scenario: 71. Hito 44 (Wave 3 Step 12) — Verificación Offline qa-11x doctor --fleet-lock y Bloqueo de 20 Tools MCP
     * match manifest.mcp_tools_catalog_sha256 == '#regex ^[0-9a-f]{64}$'
@@ -2582,6 +2582,29 @@ Feature: Validación BDD Estática de Contratos Fuente del MCP Server y CLI (@si
     * def spec79 = karate.readAsString(repoRoot + '/docs/specs/features/qa-11x-curia.spec.md')
     * assert spec79.contains('REQ-001')
     * assert spec79.contains('REQ-008')
+
+  @REQ-001 @REQ-002 @REQ-003 @REQ-004 @REQ-005 @REQ-006 @REQ-008 @REQ-009 @REQ-010 @REQ-011
+  Scenario: 80. QA-11X v3.29.0 — Endurecimiento P0, Piramide de 14 Capas (L14), Meta-Compuertas MG-05/MG-06, Regla #48 QA-UI-I18N-01 y mcp_tools_schema_sha256
+    * match manifest.mcp_tools_catalog_sha256 == '#regex ^[0-9a-f]{64}$'
+    * match manifest.mcp_tools_schema_sha256 == '#regex ^[0-9a-f]{64}$'
+    * def toolsSchemas80 = karate.read(mcpRoot + '/tools-schemas.json')
+    * match toolsSchemas80 == '#[20]'
+    * def outSan80 = karate.readAsString(mcpRoot + '/src/security/outputSanitizer.ts')
+    * assert outSan80.contains('sanitizeProtectedToolResult')
+    * def l14Src80 = karate.readAsString(mcpRoot + '/src/tools/test-pyramid/propertyAndEvolutionLayers.ts')
+    * assert l14Src80.contains('L14_PROPERTY_STATEFUL_METAMORPHIC')
+    * def readi80 = karate.readAsString(mcpRoot + '/src/tools/standardReadiness.ts')
+    * assert readi80.contains('release_evolution_dr')
+    * assert readi80.contains('supply_chain_privacy_mcp')
+    * def i18nRule80 = karate.readAsString(mcpRoot + '/src/tools/security-auditor/frontendI18nRules.ts')
+    * assert i18nRule80.contains('QA-UI-I18N-01')
+    * def chaosProxy80 = karate.readAsString(repoRoot + '/.agents/scripts/socketless_chaos_proxy.py')
+    * assert chaosProxy80.contains('Socketless TCP/HTTP Chaos Proxy')
+    * def ref20 = karate.readAsString(repoRoot + '/.agents/skills/qa-11x-architect/references/20-property-stateful-fuzz-determinism.md')
+    * assert ref20.contains('L14_PROPERTY_STATEFUL_METAMORPHIC')
+    * def spec80 = karate.readAsString(repoRoot + '/docs/specs/features/v329-p0-hardening-l14-metagates.spec.md')
+    * assert spec80.contains('**Status:** APPROVED')
+    * assert spec80.contains('REQ-011')
 
 
 

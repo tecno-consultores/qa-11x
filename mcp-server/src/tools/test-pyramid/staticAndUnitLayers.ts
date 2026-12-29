@@ -768,10 +768,15 @@ export function evaluateLayer03UnitIsolated(
       polyglotBuild,
     });
 
+  const hasOrderShuffle =
+    /pytest-randomly|--randomly-seed|PYTEST_SHUFFLE_SEED|--sequence\.shuffle|-shuffle=on|nondex/i.test(
+      `${pyproject}\n${vitestConfig}\n${pkgJson}\n${makefile}\n${polyglotBuild}`
+    );
   const vitest4Audit = collectVitest4CoverageAudit(pkgJson, vitestOnlyConfig);
   const detected: string[] = [];
   if (unitFiles.length > 0) detected.push(`${unitFiles.length} archivos de pruebas unitarias`);
   if (threshold95) detected.push('Umbral de cobertura >= 95% configurado');
+  if (hasOrderShuffle) detected.push('Aleatorización determinista de orden de tests configurada (L03 anti-flakiness)');
   detected.push(...vitest4Audit.evidence);
 
   const unitEval = determineUnitStatus(
@@ -1077,10 +1082,16 @@ export function evaluateLayer05ContractFuzzing(
   const hasContractFiles = files.some((f) => f.includes('.spec.') || f.includes('contracts/'));
   const pyproject = readMergedConfigFiles(projectPath, files, [PYPROJECT_TOML]);
   const dockerCompose = readMergedConfigFiles(projectPath, files, [DOCKER_COMPOSE_QA]);
+  const makefile = readMergedConfigFiles(projectPath, files, [MAKEFILE_NAME]);
+  const pkgJson = readMergedConfigFiles(projectPath, files, [PACKAGE_JSON]);
   const hasSchemathesis =
     pyproject.includes('schemathesis') ||
     pyproject.includes('drf-spectacular') ||
     dockerCompose.includes('schemathesis');
+  const hasBreakingDiff =
+    /\boasdiff\b|\bbuf\s+breaking\b|graphql-inspector|\basyncapi\b/i.test(
+      `${pyproject}\n${makefile}\n${pkgJson}\n${dockerCompose}`
+    ) || files.some((f) => /asyncapi\.(?:ya?ml|json)$/i.test(f));
   const parityEvidence = resolveParityScriptEvidence(projectPath, files, {
     scriptName: VERIFY_NO_ORPHAN_API,
     localLabel: VERIFY_NO_ORPHAN_API,
@@ -1090,10 +1101,11 @@ export function evaluateLayer05ContractFuzzing(
   const detected: string[] = [];
   if (hasContractFiles) detected.push('Archivos de contrato (*.spec.*)');
   if (hasSchemathesis) detected.push('Schemathesis OpenAPI fuzzing configurado');
+  if (hasBreakingDiff) detected.push('Detección offline de breaking changes (oasdiff/buf/graphql-inspector/AsyncAPI)');
   if (parityEvidence.evidenceLabel) detected.push(parityEvidence.evidenceLabel);
 
   const { status, missingReqs } = determineLayer05Status(
-    hasContractFiles || hasSchemathesis,
+    hasContractFiles || hasSchemathesis || hasBreakingDiff,
     parityEvidence.satisfied
   );
 

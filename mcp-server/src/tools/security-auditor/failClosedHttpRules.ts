@@ -10,7 +10,6 @@ export const SEC_FAIL_CLOSED_HTTP_RULE = 'SEC-FAIL-CLOSED-HTTP';
 export const SEC_FAIL_CLOSED_HTTP_REF =
   'DISA STIG V6R5 APSC-DV-002310 / OWASP ASVS 5.0 / CWE-636 (Fail-Closed HTTP 401/403 & Timeout Reactive Fallback)';
 
-const SEC_FAIL_CLOSED_HTTP_OK_PRAGMA = 'sec-fail-closed-http-ok';
 const SEC_FAIL_CLOSED_HTTP_REMEDIATION =
   'Proteger todo fallback reactivo en modo fail-closed frente a respuestas HTTP 401/403 envueltas en errores de transporte (status === 401 || status === 403 || /\\bHTTP\\s*40[13]\\b/i) y errores de timeout/UPID_TIMEOUT (no solo códigos simbólicos como PERMISSION_DENIED), y cubrirlo con pruebas unitarias.';
 
@@ -87,10 +86,64 @@ function isCommentOrEmpty(line: string): boolean {
   );
 }
 
+function advanceStringLiteral(text: string, start: number, quote: string): number {
+  let i = start + 1;
+  while (i < text.length) {
+    const ch = text[i];
+    if (ch === '\\') {
+      i += 2;
+      continue;
+    }
+    if (ch === quote) {
+      return i + 1;
+    }
+    i += 1;
+  }
+  return text.length;
+}
+
+function advanceCommentSpan(text: string, start: number): number | null {
+  const ch = text[start];
+  const next = text[start + 1];
+  if (ch === '/' && next === '*') {
+    const end = text.indexOf('*/', start + 2);
+    return end === -1 ? text.length : end + 2;
+  }
+  if ((ch === '/' && next === '/') || ch === '#') {
+    const nl = text.indexOf('\n', start);
+    return nl === -1 ? text.length : nl;
+  }
+  return null;
+}
+
+function stripCommentsForGuardCheck(text: string): string {
+  const parts: string[] = [];
+  let i = 0;
+  while (i < text.length) {
+    const ch = text[i] ?? '';
+    if (ch === '"' || ch === "'" || ch === '`') {
+      const end = advanceStringLiteral(text, i, ch);
+      parts.push(text.slice(i, end));
+      i = end;
+      continue;
+    }
+    const commentEnd = advanceCommentSpan(text, i);
+    if (commentEnd !== null) {
+      parts.push(' ');
+      i = commentEnd;
+      continue;
+    }
+    parts.push(ch);
+    i += 1;
+  }
+  return parts.join('');
+}
+
 function hasBothHttp401And403Guard(text: string): boolean {
+  const codeOnly = stripCommentsForGuardCheck(text);
   return (
-    HTTP_401_403_COMBINED_RE.test(text) ||
-    (HTTP_401_RE.test(text) && HTTP_403_RE.test(text))
+    HTTP_401_403_COMBINED_RE.test(codeOnly) ||
+    (HTTP_401_RE.test(codeOnly) && HTTP_403_RE.test(codeOnly))
   );
 }
 
@@ -374,12 +427,7 @@ function evaluateTransportFallback(
 
 function inspectLineForFailClosed(ctx: LineScanCtx, lineIdx: number): SecurityFinding | null {
   const line = pickAt(ctx.lines, lineIdx);
-  if (
-    isCommentOrEmpty(line) ||
-    line.includes(SEC_FAIL_CLOSED_HTTP_OK_PRAGMA) ||
-    pickAt(ctx.lines, lineIdx - 1).includes(SEC_FAIL_CLOSED_HTTP_OK_PRAGMA) ||
-    !hasErrorCodeCheckContext(ctx.lines, lineIdx)
-  ) {
+  if (isCommentOrEmpty(line) || !hasErrorCodeCheckContext(ctx.lines, lineIdx)) {
     return null;
   }
   if (SYMBOLIC_AUTH_CODE_RE.test(line)) {
@@ -399,8 +447,7 @@ export function checkSecFailClosedHttp(
   if (
     !FAIL_CLOSED_CODE_EXTS.has(ext) ||
     isTestFilePath(relPath) ||
-    isAuditorSelfDefinition(relPath) ||
-    lines.slice(0, 5).some((l) => l.includes(SEC_FAIL_CLOSED_HTTP_OK_PRAGMA))
+    isAuditorSelfDefinition(relPath)
   ) {
     return [];
   }

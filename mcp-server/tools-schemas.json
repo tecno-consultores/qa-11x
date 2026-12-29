@@ -1,0 +1,1210 @@
+[
+  {
+    "name": "analyze_ecosystem_specs",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "workspaceRoot": {
+          "description": "Workspace root.",
+          "type": "string"
+        },
+        "outputDir": {
+          "description": "Output dir.",
+          "type": "string"
+        },
+        "projects": {
+          "description": "Project paths.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "buildGraphs": {
+          "description": "Build :ro ASTs.",
+          "type": "boolean"
+        },
+        "refreshGraphs": {
+          "description": "Rebuild ASTs.",
+          "type": "boolean"
+        },
+        "maxFindingsPerCategory": {
+          "description": "Max findings.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 500
+        },
+        "detailLevel": {
+          "description": "Detail level.",
+          "type": "string",
+          "enum": [
+            "standard",
+            "deep",
+            "exhaustive"
+          ]
+        },
+        "generateSkeletons": {
+          "description": "Render skeletons.",
+          "type": "boolean"
+        },
+        "generateOpenApi": {
+          "description": "OpenAPI mode.",
+          "type": "string",
+          "enum": [
+            "auto",
+            "always",
+            "never"
+          ]
+        },
+        "generateImpactExplorer": {
+          "description": "Build explorer.",
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "audit_security_stig_owasp",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "project_path": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Project path."
+        },
+        "max_findings": {
+          "default": 25,
+          "description": "Max findings.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 500
+        },
+        "include_examples": {
+          "default": false,
+          "description": "Include *.example.",
+          "type": "boolean"
+        },
+        "ingest_external_sarif": {
+          "default": true,
+          "description": "Ingest external SARIF.",
+          "type": "boolean"
+        },
+        "strict_ignore_triggers": {
+          "default": false,
+          "description": "Flag weak ignores.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "project_path",
+        "max_findings",
+        "include_examples",
+        "ingest_external_sarif",
+        "strict_ignore_triggers"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "audit_test_pyramid_gaps",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "project_path": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Project path."
+        },
+        "stack": {
+          "description": "Optional stack.",
+          "type": "string",
+          "enum": [
+            "python",
+            "fastapi",
+            "node-backend",
+            "vue3",
+            "react-frontend",
+            "bash-scripts",
+            "php",
+            "mobile-appium",
+            "ai-evals",
+            "vibe-rescue",
+            "dotnet",
+            "java",
+            "go",
+            "flutter",
+            "rust",
+            "iac"
+          ]
+        },
+        "max_items": {
+          "default": 20,
+          "description": "Max items.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200
+        }
+      },
+      "required": [
+        "project_path",
+        "max_items"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "audit_vibe_prototype",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "targetDir": {
+          "description": "Prototype dir.",
+          "type": "string"
+        },
+        "workspaceRoot": {
+          "description": "Workspace root.",
+          "type": "string"
+        },
+        "dryRun": {
+          "description": "Dry-run mode.",
+          "type": "boolean"
+        },
+        "remediationSubdir": {
+          "description": "Output subdir.",
+          "type": "string"
+        },
+        "maxLines": {
+          "description": "Max module lines.",
+          "type": "number"
+        },
+        "enforce": {
+          "description": "Error on RESCUE.",
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "bootstrap_or_merge_11x",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "project_path": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Project path."
+        },
+        "stack": {
+          "type": "string",
+          "enum": [
+            "python",
+            "fastapi",
+            "node-backend",
+            "vue3",
+            "react-frontend",
+            "bash-scripts",
+            "php",
+            "mobile-appium",
+            "ai-evals",
+            "vibe-rescue",
+            "dotnet",
+            "java",
+            "go",
+            "flutter",
+            "rust",
+            "iac"
+          ]
+        },
+        "dry_run": {
+          "default": true,
+          "description": "Dry-run (default true).",
+          "type": "boolean"
+        },
+        "create_backup": {
+          "default": true,
+          "description": "Create .11x-backup.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "project_path",
+        "stack",
+        "dry_run",
+        "create_backup"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "certify_11x_gate",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "project_path": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Project path."
+        },
+        "require_lint_evidence": {
+          "default": true,
+          "description": "Require lint evidence.",
+          "type": "boolean"
+        },
+        "require_unit_evidence": {
+          "default": true,
+          "description": "Require unit evidence.",
+          "type": "boolean"
+        },
+        "require_red_green_evidence": {
+          "description": "Require RED->GREEN.",
+          "type": "boolean"
+        },
+        "strict": {
+          "default": false,
+          "description": "Fail on SKIPPED.",
+          "type": "boolean"
+        },
+        "allow_unmerged_examples": {
+          "default": false,
+          "description": "Allow *.example files.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "project_path",
+        "require_lint_evidence",
+        "require_unit_evidence",
+        "strict",
+        "allow_unmerged_examples"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "clean_workspace_11x",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "project_path": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Project path."
+        },
+        "dry_run": {
+          "default": true,
+          "description": "Dry-run (default true).",
+          "type": "boolean"
+        },
+        "include_reports": {
+          "default": false,
+          "description": "Purge reports (target/{site/jacoco,pit-reports,karate-reports}).",
+          "type": "boolean"
+        },
+        "deep_prune": {
+          "default": false,
+          "description": "Purge L1/L2/L3 state.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "project_path",
+        "dry_run",
+        "include_reports",
+        "deep_prune"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "evaluate_agent_trajectory",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "mode": {
+          "description": "Execution mode.",
+          "type": "string",
+          "enum": [
+            "offline",
+            "live"
+          ]
+        },
+        "workspaceRoot": {
+          "description": "Workspace root.",
+          "type": "string"
+        },
+        "testPath": {
+          "description": "DeepEval test path.",
+          "type": "string"
+        },
+        "steps": {
+          "description": "Agent steps.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "tool": {
+                "type": "string",
+                "description": "Tool ID."
+              },
+              "args": {
+                "description": "Tool args."
+              },
+              "status": {
+                "description": "Step status.",
+                "type": "string",
+                "enum": [
+                  "passed",
+                  "failed",
+                  "error"
+                ]
+              },
+              "output": {
+                "description": "Step output.",
+                "type": "string"
+              },
+              "retries": {
+                "description": "Retry count.",
+                "type": "number",
+                "minimum": 0
+              },
+              "compiled": {
+                "description": "Compile ok.",
+                "type": "boolean"
+              },
+              "durationMs": {
+                "description": "Duration ms.",
+                "type": "number",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "tool"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "rawTrace": {
+          "description": "Raw trace JSON.",
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {}
+        },
+        "traceFormat": {
+          "description": "Trace adapter.",
+          "type": "string",
+          "enum": [
+            "auto",
+            "langchain",
+            "langgraph",
+            "llamaindex",
+            "crewai",
+            "autogen"
+          ]
+        },
+        "requiredSequence": {
+          "description": "Required tools.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "actualOutput": {
+          "description": "Agent output.",
+          "type": "string"
+        },
+        "retrievalContext": {
+          "description": "RAG contexts.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "enforceAstBeforeEdit": {
+          "description": "Require AST first.",
+          "type": "boolean"
+        },
+        "timeoutMs": {
+          "description": "Live timeout ms.",
+          "type": "number",
+          "minimum": 180000,
+          "maximum": 600000
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "evaluate_release_gate",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "workspaceRoot": {
+          "description": "Workspace root.",
+          "type": "string"
+        },
+        "scope": {
+          "description": "Eval scope.",
+          "type": "string",
+          "enum": [
+            "full",
+            "smoke"
+          ]
+        },
+        "dryRun": {
+          "description": "Dry-run mode.",
+          "type": "boolean"
+        },
+        "enforce": {
+          "description": "Enforce NO_GO.",
+          "type": "boolean"
+        },
+        "timestamp": {
+          "description": "ISO-8601 UTC.",
+          "type": "string"
+        },
+        "junitXmlPath": {
+          "description": "JUnit XML path.",
+          "type": "string"
+        },
+        "junitXmlContent": {
+          "description": "Inline JUnit XML.",
+          "type": "string"
+        },
+        "telemetryJsonPath": {
+          "description": "Telemetry path.",
+          "type": "string"
+        },
+        "telemetry": {
+          "description": "Telemetry JSON.",
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {}
+        },
+        "defectsJsonPath": {
+          "description": "Defects path.",
+          "type": "string"
+        },
+        "defects": {
+          "description": "Defects JSON.",
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {}
+        },
+        "evolution_dr": {
+          "description": "MG-05 N-1/DR.",
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {}
+        },
+        "supply_chain_compliance": {
+          "description": "MG-06 SC/PII.",
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {}
+        },
+        "thresholds": {
+          "description": "Threshold overrides.",
+          "type": "object",
+          "properties": {
+            "minPassRatePct": {
+              "description": "Min pass %.",
+              "type": "number"
+            },
+            "maxErrorRatePct": {
+              "description": "Max error %.",
+              "type": "number"
+            },
+            "maxP95Ms": {
+              "description": "Max p95 ms.",
+              "type": "number"
+            },
+            "maxP99Ms": {
+              "description": "Max p99 ms.",
+              "type": "number"
+            },
+            "maxActiveIncidents": {
+              "description": "Max incidents.",
+              "type": "number"
+            },
+            "maxOpenBlockers": {
+              "description": "Max blockers.",
+              "type": "number"
+            },
+            "maxOpenCriticals": {
+              "description": "Max criticals.",
+              "type": "number"
+            },
+            "maxQaEscapes": {
+              "description": "Max escapes.",
+              "type": "number"
+            }
+          },
+          "additionalProperties": false
+        },
+        "minPassRatePct": {
+          "description": "Min pass %.",
+          "type": "number"
+        },
+        "maxErrorRatePct": {
+          "description": "Max error %.",
+          "type": "number"
+        },
+        "maxP95Ms": {
+          "description": "Max p95 ms.",
+          "type": "number"
+        },
+        "maxP99Ms": {
+          "description": "Max p99 ms.",
+          "type": "number"
+        },
+        "maxActiveIncidents": {
+          "description": "Max incidents.",
+          "type": "number"
+        },
+        "maxOpenBlockers": {
+          "description": "Max blockers.",
+          "type": "number"
+        },
+        "maxOpenCriticals": {
+          "description": "Max criticals.",
+          "type": "number"
+        },
+        "maxQaEscapes": {
+          "description": "Max escapes.",
+          "type": "number"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "fetch_blueprint_bundle",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "stack": {
+          "type": "string",
+          "enum": [
+            "python",
+            "fastapi",
+            "node-backend",
+            "vue3",
+            "react-frontend",
+            "bash-scripts",
+            "php",
+            "mobile-appium",
+            "ai-evals",
+            "vibe-rescue",
+            "dotnet",
+            "java",
+            "go",
+            "flutter",
+            "rust",
+            "iac"
+          ],
+          "description": "Stack name."
+        },
+        "include_common_and_agents": {
+          "default": true,
+          "description": "Include common/.agents files.",
+          "type": "boolean"
+        },
+        "include_content": {
+          "default": false,
+          "description": "Return raw contents (default false).",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "stack",
+        "include_common_and_agents",
+        "include_content"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "init_or_append_agents_md",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "project_path": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Project path."
+        },
+        "dry_run": {
+          "default": true,
+          "description": "Dry-run (default true).",
+          "type": "boolean"
+        },
+        "lang": {
+          "description": "Docs language: auto|es|en.",
+          "type": "string",
+          "enum": [
+            "auto",
+            "es",
+            "en"
+          ]
+        },
+        "agents": {
+          "description": "Bridge targets: auto|all|IDs.",
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "auto",
+                "all"
+              ]
+            },
+            {
+              "minItems": 1,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          ]
+        },
+        "tier": {
+          "description": "QA-11X tier.",
+          "type": "string",
+          "enum": [
+            "starter",
+            "standard",
+            "enterprise"
+          ]
+        },
+        "governance_docs": {
+          "description": "Governance docs to create.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "decline_governance_docs": {
+          "description": "Declined/legacy docs.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "bilingual_mirrors": {
+          "description": "Emit *.es.md mirrors.",
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "auto"
+            },
+            {
+              "type": "boolean"
+            }
+          ]
+        }
+      },
+      "required": [
+        "project_path",
+        "dry_run"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "inspect_ast_blast_radius",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "project_path": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Project root."
+        },
+        "target_symbol": {
+          "default": "",
+          "description": "Target file/symbol.",
+          "type": "string"
+        },
+        "max_items": {
+          "default": 20,
+          "description": "Max items.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200
+        },
+        "auto_build_if_missing": {
+          "default": false,
+          "description": "Build AST if missing.",
+          "type": "boolean"
+        },
+        "refresh_graph": {
+          "default": false,
+          "description": "Refresh AST graph.",
+          "type": "boolean"
+        },
+        "changed_since_ref": {
+          "description": "Git base ref.",
+          "type": "string",
+          "minLength": 1
+        },
+        "max_tokens_budget": {
+          "default": 4000,
+          "description": "Max token budget.",
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 100000
+        },
+        "include_git_signals": {
+          "default": false,
+          "description": "Mine Git signals.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "project_path",
+        "target_symbol",
+        "max_items",
+        "auto_build_if_missing",
+        "refresh_graph",
+        "max_tokens_budget",
+        "include_git_signals"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "inspect_project_config",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "project_path": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Project path."
+        }
+      },
+      "required": [
+        "project_path"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "propose_skill_evolution_pr",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "project_path": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Project path."
+        },
+        "target_blueprint_file": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Target AI file in qa-11x."
+        },
+        "target_human_doc_file": {
+          "description": "Target human doc.",
+          "type": "string",
+          "minLength": 1
+        },
+        "target_mcp_component": {
+          "description": "Target MCP component.",
+          "type": "string",
+          "minLength": 1
+        },
+        "improvement_title": {
+          "type": "string",
+          "minLength": 5,
+          "description": "Proposal title."
+        },
+        "empirical_rationale": {
+          "type": "string",
+          "minLength": 10,
+          "description": "Technical rationale."
+        },
+        "proposed_content_or_snippet": {
+          "type": "string",
+          "minLength": 10,
+          "description": "Proposed snippet."
+        },
+        "proposed_human_doc_summary": {
+          "description": "Human doc summary.",
+          "type": "string",
+          "minLength": 10
+        },
+        "dry_run": {
+          "default": true,
+          "description": "Dry-run (default true).",
+          "type": "boolean"
+        },
+        "prefer_offline_fallback": {
+          "default": true,
+          "description": "Offline local file + URL.",
+          "type": "boolean"
+        },
+        "create_upstream_issue": {
+          "default": false,
+          "description": "Create GitHub Issue.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "project_path",
+        "target_blueprint_file",
+        "improvement_title",
+        "empirical_rationale",
+        "proposed_content_or_snippet",
+        "dry_run",
+        "prefer_offline_fallback",
+        "create_upstream_issue"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "reconcile_agents_governance",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "project_path": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Project path."
+        },
+        "dry_run": {
+          "default": true,
+          "description": "Dry-run (default true).",
+          "type": "boolean"
+        },
+        "prune_bridges": {
+          "default": false,
+          "description": "Prune unmodified bridges.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "project_path",
+        "dry_run",
+        "prune_bridges"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "run_ephemeral_qa",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "project_path": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Project path."
+        },
+        "stage": {
+          "type": "string",
+          "enum": [
+            "lint",
+            "unit",
+            "migration",
+            "integration",
+            "ci",
+            "parity",
+            "orphans",
+            "contracts",
+            "bdd",
+            "mutation",
+            "sast",
+            "dast",
+            "e2e",
+            "perf",
+            "chaos",
+            "profile",
+            "all"
+          ],
+          "description": "QA stage."
+        },
+        "timeout_seconds": {
+          "default": 300,
+          "description": "Timeout (s).",
+          "type": "integer",
+          "minimum": 10,
+          "maximum": 900
+        },
+        "skip_if_docs_only": {
+          "default": false,
+          "description": "Skip if docs-only.",
+          "type": "boolean"
+        },
+        "expect_red": {
+          "default": false,
+          "description": "TDD RED check.",
+          "type": "boolean"
+        },
+        "auto_clean_caches": {
+          "default": true,
+          "description": "Auto-clean L1 caches.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "project_path",
+        "stage",
+        "timeout_seconds",
+        "skip_if_docs_only",
+        "expect_red",
+        "auto_clean_caches"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "run_llm_red_team",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "mode": {
+          "description": "Audit mode.",
+          "type": "string",
+          "enum": [
+            "offline",
+            "live"
+          ]
+        },
+        "workspaceRoot": {
+          "description": "Workspace root.",
+          "type": "string"
+        },
+        "configPath": {
+          "description": "Promptfoo YAML path.",
+          "type": "string"
+        },
+        "timeoutMs": {
+          "description": "Live timeout ms.",
+          "type": "number",
+          "minimum": 180000,
+          "maximum": 600000
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "session_flight_recorder",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "project_path": {
+          "description": "Project path.",
+          "type": "string"
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "save",
+            "recover",
+            "clear"
+          ],
+          "description": "Recorder action."
+        },
+        "task_id": {
+          "description": "Task identifier.",
+          "type": "string"
+        },
+        "active_step": {
+          "description": "Active step ID.",
+          "type": "string"
+        },
+        "intent_140chars": {
+          "description": "Intent <=140c.",
+          "type": "string"
+        },
+        "completed_steps": {
+          "description": "Completed IDs.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "planned_steps": {
+          "description": "Planned step IDs.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "allowed_globs": {
+          "description": "Allowed globs.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "forbidden_globs": {
+          "description": "Forbidden globs.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "spec_path": {
+          "description": "Active spec path.",
+          "type": "string"
+        },
+        "reason": {
+          "description": "Clear reason.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "sync_enterprise_tms",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "inventory",
+            "push-results",
+            "pull-stories"
+          ],
+          "description": "Sync mode."
+        },
+        "provider": {
+          "description": "TMS provider.",
+          "type": "string",
+          "enum": [
+            "jira",
+            "zephyr",
+            "xray",
+            "github-issues"
+          ]
+        },
+        "targetDir": {
+          "description": "Tests subdir.",
+          "type": "string"
+        },
+        "junitXmlPath": {
+          "description": "JUnit XML path.",
+          "type": "string"
+        },
+        "junitXmlContent": {
+          "description": "Inline JUnit XML.",
+          "type": "string"
+        },
+        "baseUrl": {
+          "description": "HTTPS TMS URL.",
+          "type": "string"
+        },
+        "projectKey": {
+          "description": "TMS project key.",
+          "type": "string"
+        },
+        "issueKey": {
+          "description": "TMS issue key.",
+          "type": "string"
+        },
+        "testExecutionKey": {
+          "description": "Execution key.",
+          "type": "string"
+        },
+        "repo": {
+          "description": "GitHub owner/repo.",
+          "type": "string"
+        },
+        "requiredKeys": {
+          "description": "Required keys.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "dryRun": {
+          "description": "Dry-run mode.",
+          "type": "boolean"
+        },
+        "timeoutMs": {
+          "description": "HTTP timeout ms.",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 600000
+        },
+        "workspaceRoot": {
+          "description": "Workspace root.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "mode"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "validate_calm_architecture",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "workspaceRoot": {
+          "description": "Workspace root.",
+          "type": "string"
+        },
+        "architecturePath": {
+          "description": "CALM JSON path.",
+          "type": "string"
+        },
+        "profile": {
+          "description": "CALM profile.",
+          "type": "string",
+          "enum": [
+            "auto",
+            "generic",
+            "qa-11x-self"
+          ]
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+]

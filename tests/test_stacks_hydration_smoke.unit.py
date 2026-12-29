@@ -1864,7 +1864,7 @@ class TestStacksHydrationSmoke(unittest.TestCase):
             f"{stack}: docker compose chaos overlay falló: {proc.stderr}",
         )
         parsed = json.loads(proc.stdout)
-        self.assertIn("pumba", parsed.get("services", {}), stack)
+        self.assertIn("chaos-proxy", parsed.get("services", {}), stack)
 
     def test_chaos_overlays_compose_config_and_zero_qa_docker_sock(self) -> None:
         """Certifica 0 docker.sock en compose QA y overlay chaos válido (M-02)."""
@@ -1877,7 +1877,9 @@ class TestStacksHydrationSmoke(unittest.TestCase):
             services = data.get("services")
             self.assertIsInstance(services, dict, stack)
             assert isinstance(services, dict)
-            self.assertEqual(set(services.keys()), {"pumba"}, stack)
+            self.assertEqual(set(services.keys()), {"chaos-proxy"}, stack)
+            chaos_raw = chaos_path.read_text("utf-8")
+            self.assertNotIn("/var/run/docker.sock", chaos_raw, stack)
             if docker_bin:
                 self._validate_chaos_overlay_with_docker(stack, docker_bin)
 
