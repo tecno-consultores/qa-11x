@@ -147,6 +147,23 @@ export function isDocLikeFile(file: string): boolean {
 
 const NESTED_EXAMPLE_DIR_SEGMENTS: ReadonlySet<string> = new Set(['example', 'examples']);
 
+export function isVendoredAgentsScript(relPath: string): boolean {
+  return relPath.replace(/\\/g, '/').startsWith('.agents/scripts/');
+}
+
+const STATIC_DOCS_CONFIG_RE = /(?:^|\/)(?:zensical\.toml|mkdocs\.ya?ml)$/i;
+const STATIC_SITE_HEADERS_RE = /(?:^|\/)(?:website\/)?(?:public\/)?_headers$/;
+
+export function hasStaticDocsSite(files: readonly string[]): boolean {
+  const normalized = files.map((f) => f.replace(/\\/g, '/'));
+  if (normalized.some((f) => STATIC_DOCS_CONFIG_RE.test(f))) {
+    return true;
+  }
+  const hasWebsiteDir = normalized.some((f) => f.startsWith('website/'));
+  if (!hasWebsiteDir) return false;
+  return normalized.some((f) => STATIC_SITE_HEADERS_RE.test(f) || f.startsWith('website/docs/'));
+}
+
 export function isNestedExamplePath(relPath: string): boolean {
   const parts = relPath.replace(/\\/g, '/').split('/');
   return parts.length > 1 && parts.slice(0, -1).some((seg) => NESTED_EXAMPLE_DIR_SEGMENTS.has(seg));

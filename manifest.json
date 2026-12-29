@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0.0",
   "blueprint_version": "3.29.0",
-  "generated_at_utc": "2026-12-29T05:49:37Z",
+  "generated_at_utc": "2026-12-29T13:59:48Z",
   "repository": "tecno-consultores/qa-11x",
   "default_branch": "main",
   "raw_base_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main",
@@ -1861,8 +1861,8 @@
       "path": ".agents/scripts/_budgets.py",
       "target_name": ".agents/scripts/_budgets.py",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "f5e902713f721103dc5b3ad872221be8d7c8c178f3134d5cdcc50e4de9f6b214",
-      "size_bytes": 3147
+      "sha256": "b8a965c24b6b7669b02f241b7778279ca03993d9252a1fcfa76c270676d461a6",
+      "size_bytes": 3180
     },
     {
       "path": ".agents/scripts/_common.py",
@@ -1959,8 +1959,8 @@
       "path": ".agents/scripts/curia_tally.py",
       "target_name": ".agents/scripts/curia_tally.py",
       "merge_strategy": "overwrite_executable",
-      "sha256": "951cb5063ee07f9f8a26ec385aab07aec14143b994968d83aadb6948ca9d0867",
-      "size_bytes": 44637
+      "sha256": "2d89dac6e1b84cbc2e52cf5f09f6f65d5e7b66f5ff5b962211cd494626fb36ee",
+      "size_bytes": 44890
     },
     {
       "path": ".agents/scripts/find_test_polluter.py",
@@ -2043,8 +2043,8 @@
       "path": ".agents/scripts/sync_governance.py",
       "target_name": ".agents/scripts/sync_governance.py",
       "merge_strategy": "overwrite_executable",
-      "sha256": "d87c337c9d5d3d08bf9b504f71e2315e411a2b7d76ca3245b931ba6091442ba5",
-      "size_bytes": 50479
+      "sha256": "80a0862d69fdbf1419753b42f770767d99c03ec77f9ab2a1360588679b76e230",
+      "size_bytes": 50459
     },
     {
       "path": ".agents/scripts/track_findings_state.py",
@@ -2162,8 +2162,8 @@
       "path": ".agents/skills/qa-11x-architect/references/02-security-disa-owasp-22.md",
       "target_name": ".agents/skills/qa-11x-architect/references/02-security-disa-owasp-22.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "b5d2987395b0e2a78b479e2915d8847c1ecfc8b527e068457af6f03b67edf7fa",
-      "size_bytes": 22166
+      "sha256": "caeadfe2d0fd08c5dadd4e820e653c78ffea58be73f02cc529094404bdd56a9e",
+      "size_bytes": 23741
     },
     {
       "path": ".agents/skills/qa-11x-architect/references/03-stack-python-fastapi.md",
@@ -2540,15 +2540,15 @@
       "path": "SECURITY.es.md",
       "target_name": "SECURITY.es.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "3522ada5ffbfef7785dad883412dba38b9e90c39079381d6040c49933e24f2af",
-      "size_bytes": 52061
+      "sha256": "513379ee6d1de2bec9ccbe369893b26662fd875d5e9cbc93b57d50b594d71974",
+      "size_bytes": 54416
     },
     {
       "path": "SECURITY.md",
       "target_name": "SECURITY.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "9a4b0f27e3ec01a60ba515b60c5e1593e11860648bc15c43fb8a45cbbbe8d1bd",
-      "size_bytes": 47954
+      "sha256": "72a810c8fadb6cb2efbeff370e5a61d9e5b1262f659dcde03684202c61238b77",
+      "size_bytes": 50064
     },
     {
       "path": "catalogs/agenticskills-submission.md",
@@ -2575,7 +2575,7 @@
       "path": "llms.txt",
       "target_name": "llms.txt",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "4b912c88092c870f1f519afb351216d6b847e715ef73c91d38e5ad2869434da9",
+      "sha256": "e5a7a3166c702d25e1d0ba17a0d7dbea5ec72cb0b87f8adb79af1b074e9f8538",
       "size_bytes": 3967
     },
     {

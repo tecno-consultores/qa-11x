@@ -261,6 +261,12 @@ def _normalize_spec_action_type(raw: Any) -> str | None:
     return val
 
 
+def _parse_strict_bool(val: Any, field: str) -> bool:
+    if not isinstance(val, bool):
+        raise CuriaInputError("INVALID_DILEMMA", f"{field} debe ser booleano estricto.")
+    return val
+
+
 def _validate_dilemma_core(raw: dict[str, Any], idx: int) -> tuple[str, str, str, str]:
     dilemma_id = _validate_id(
         str(raw.get("dilemma_id") or f"D-{idx + 1:02d}"), "dilemma_id"
@@ -302,7 +308,9 @@ def _normalize_dilemma(idx: int, raw: Any) -> dict[str, Any]:
         "spec_refs": _clean_str_list(raw.get("spec_refs", []), max_len=256),
         "roadmap_refs": _clean_str_list(raw.get("roadmap_refs", []), max_len=256),
         "affected_files": _clean_str_list(raw.get("affected_files", []), max_len=512),
-        "requires_human_only": bool(raw.get("requires_human_only", False)),
+        "requires_human_only": _parse_strict_bool(
+            raw.get("requires_human_only", False), "requires_human_only"
+        ),
         "spec_action_type": _normalize_spec_action_type(raw.get("spec_action_type")),
         "non_delegable_reason": non_delegable,
         "override_poc": override_poc,

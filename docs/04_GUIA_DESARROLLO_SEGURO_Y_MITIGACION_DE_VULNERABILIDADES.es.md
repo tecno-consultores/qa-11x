@@ -40,16 +40,16 @@
 | :--- | :--- | :--- |
 | `SEC-01` | Asignación masiva en esquemas Pydantic (`ConfigDict(extra='forbid')`) | Patrón 1 |
 | `SEC-02` | Cross-Site WebSocket Hijacking (`Origin` allowlist antes de `ws.accept()`) | Patrón 2 |
-| `SEC-03` | Ejecución insegura de comandos (`shell=True`) y deserialización (`pickle`/`yaml.load`) | Patrón 16 y Patrón 17 |
-| `SEC-04` | Entidades externas XML / XXE (`defusedxml` / `resolve_entities=False`) | Patrón 17 |
+| `SEC-03` | Ejecución insegura de comandos (`shell=True`), `subprocess` `git` en Python con argumentos dinámicos sin `"--"` o `ext::`/`fd::` sin `protocol.ext.allow=never` y deserialización (`pickle`/`yaml.load`) | Patrón 16 y Patrón 17 |
+| `SEC-04` | Entidades externas XML / XXE (`defusedxml` / `resolve_entities=False`), SSRF en paginación `urllib`/`http.client` sin guardas mismo-origen/link-local y lecturas de credenciales sin `O_NOFOLLOW`/`is_symlink()` | Patrón 4 y Patrón 17 |
 | `SEC-05` | Canonicalización Unicode `NFKC` previa a validaciones | Patrón 16 |
-| `SEC-06` | XSS (`v-html` / `dangerouslySetInnerHTML`) y *Prototype Pollution* en frontend | Patrón 9 |
+| `SEC-06` | XSS (`v-html` / `dangerouslySetInnerHTML`) y *Prototype Pollution* en frontend (excluyendo `site/`/`_site/` y bundles estáticos generados no rastreados e ignorados por Git) | Patrón 9 |
 | `SEC-07` | Exposición de Swagger / ReDoc / OpenAPI en `APP_ENV=production`, comodines de Spring Boot Actuator (`*`/`env`/`heapdump`) y Go `http.ListenAndServe` sin `http.Server{ReadHeaderTimeout}` | Patrón 12 y `SECURITY.es.md` §4.13 |
 | `SEC-08` | Ausencia de cabeceras HTTP de seguridad (OWASP OSHP: HSTS, CSP, `nosniff`) | Patrón 20 |
 | `SEC-09` | Ejecución de scripts arbitrarios post-instalación npm (`.npmrc` `ignore-scripts=true`), uso obsoleto de `pnpm.onlyBuiltDependencies` en `pnpm 12+` o `plugin:security/recommended` sin `-legacy` en ESLint 8 | Patrón 13 y Patrón 22 |
 | `SEC-10` | Secretos, llaves privadas o tokens hardcodeados en código o logs | Patrón 18 y Patrón 19 |
 | `SEC-11` | Identidades crudas UUID v4 (`claims["sub"]`) en trazas de auditoría humana | Patrón 18 y `docs/02` §1.1 |
-| `SEC-12` | Bypass de `Depends(require_roles)` en servicios MCP/JSON-RPC sin RBAC explícito ni `ApprovalRequest` | Patrón 21 y `docs/02` §3.5 |
+| `SEC-12` | Bypass de `Depends(require_roles)` en servicios MCP/JSON-RPC sin RBAC explícito ni `ApprovalRequest`, y coerción fail-open `bool(mapping.get(...))` en Python sin `isinstance(..., bool)` | Patrón 21, `docs/02` §3.5 y `SECURITY.es.md` §4.41 |
 | `SEC-13` | Pérdida de contexto PostgreSQL RLS tras `commit()` sin listener `after_begin` | Patrón 5 y `docs/02` §3.1 |
 | `SEC-14` | Condición de carrera en cadena HMAC WORM ordenando por `created_at` sin `seq_num` + `pg_advisory_xact_lock` | Patrón 18 y `SECURITY.es.md` |
 | `SEC-15` | Reutilización de credenciales estáticas en smoke productivo sin secretos efímeros ni `docker exec -e` | Patrón 15 y `docs/02` §1.1 |

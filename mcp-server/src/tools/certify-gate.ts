@@ -94,6 +94,41 @@ function collectEnterpriseHollowBlockers(
   return [];
 }
 
+function mergeCertifyWarnings(
+  ...groups: ReadonlyArray<readonly string[] | undefined>
+): string[] {
+  const merged: string[] = [];
+  for (const group of groups) {
+    if (group && group.length > 0) merged.push(...group);
+  }
+  return merged;
+}
+
+function collectSkippedGateSummary(
+  strict: boolean,
+  effectiveTier: string,
+  checkStatuses: Readonly<Record<string, GateCheckStatus>>
+): {
+  skippedChecks: string[];
+  skippedRemediations: Record<string, string> | undefined;
+  strictBlockers: string[];
+  enterpriseHollowBlockers: string[];
+} {
+  const skippedChecks = Object.entries(checkStatuses)
+    .filter(([, status]) => status === GATE_STATUS_SKIPPED)
+    .map(([key]) => key);
+  return {
+    skippedChecks,
+    skippedRemediations: buildSkippedRemediations(skippedChecks),
+    strictBlockers: strict ? skippedChecks.map((key) => `STRICT_SKIPPED_CHECK: ${key}`) : [],
+    enterpriseHollowBlockers: collectEnterpriseHollowBlockers(
+      effectiveTier,
+      checkStatuses,
+      skippedChecks
+    ),
+  };
+}
+
 export async function certify11xGate(
   projectPath: string,
   options?: CertifyGateOptions
@@ -147,19 +182,8 @@ export async function certify11xGate(
     executable_scripts_mode_ok: execModeCheck.status,
   };
   const redGreenBlockers = appendOptionalRedGreenStatus(checkStatuses, redGreenEvidence);
-
-  const skippedChecks = Object.entries(checkStatuses)
-    .filter(([, status]) => status === GATE_STATUS_SKIPPED)
-    .map(([key]) => key);
-  const skippedRemediations = buildSkippedRemediations(skippedChecks);
-  const strictBlockers = strict
-    ? skippedChecks.map((key) => `STRICT_SKIPPED_CHECK: ${key}`)
-    : [];
-  const enterpriseHollowBlockers = collectEnterpriseHollowBlockers(
-    tierCtx.effectiveTier,
-    checkStatuses,
-    skippedChecks
-  );
+  const { skippedChecks, skippedRemediations, strictBlockers, enterpriseHollowBlockers } =
+    collectSkippedGateSummary(strict, tierCtx.effectiveTier, checkStatuses);
 
   const allBlockers = [
     ...unmerged.blockers,
@@ -188,6 +212,12 @@ export async function certify11xGate(
     ...options?.updateOptions,
   });
 
+  const allWarnings = mergeCertifyWarnings(
+    docCheck.warnings,
+    lintEvidence.warnings,
+    unitEvidence.warnings
+  );
+
   return {
     gate_passed: gatePassed,
     project_path: resolvedPath,
@@ -200,7 +230,7 @@ export async function certify11xGate(
     ...(skippedRemediations ? { skipped_remediations: skippedRemediations } : {}),
     ...(astTopology.autoBuilt ? { ast_graph_auto_built: true } : {}),
     blockers: allBlockers,
-    ...optionalWarningsField(docCheck.warnings),
+    ...optionalWarningsField(allWarnings),
     upstream_evolution_reminder: EVOLUTION_REMINDER_TEXT,
     update_available: updateAvailable,
   };

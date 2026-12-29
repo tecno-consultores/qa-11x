@@ -647,10 +647,10 @@ def compute_mcp_tools_catalog_sha256(repo_root: Path) -> str | None:
         canonical.append(
             {
                 "annotations": {
-                    "destructiveHint": bool(ann.get("destructiveHint", False)),
-                    "idempotentHint": bool(ann.get("idempotentHint", False)),
-                    "openWorldHint": bool(ann.get("openWorldHint", False)),
-                    "readOnlyHint": bool(ann.get("readOnlyHint", False)),
+                    "destructiveHint": ann.get("destructiveHint") is True,
+                    "idempotentHint": ann.get("idempotentHint") is True,
+                    "openWorldHint": ann.get("openWorldHint") is True,
+                    "readOnlyHint": ann.get("readOnlyHint") is True,
                 },
                 "description": str(item.get("description", "")),
                 "name": item["name"],

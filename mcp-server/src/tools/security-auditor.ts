@@ -76,6 +76,7 @@ import {
   checkFrontendI18nLogicalCss,
   projectHasI18nOrRtlEnabled,
 } from './security-auditor/frontendI18nRules.js';
+import { checkPythonCliSecRules } from './security-auditor/pythonCliSecRules.js';
 
 export { isNonHttpNodeCliEntry, type AuditSecurityOptions };
 
@@ -431,6 +432,7 @@ function scanSingleFile(
     ...checkFrontendI18nLogicalCss(effectiveRel, lines, i18nEnabled),
     ...checkQaStrykerCfg01(effectiveRel, lines),
     ...checkSecWsPubsub01(effectiveRel, lines),
+    ...checkPythonCliSecRules(effectiveRel, lines),
   ];
   const normalized =
     effectiveRel === relPath

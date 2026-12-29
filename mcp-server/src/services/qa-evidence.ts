@@ -262,6 +262,7 @@ export function computeCodeStateFingerprint(
 interface QaStageStamp {
   fingerprint: string;
   recorded_at: string;
+  head_sha?: string;
 }
 
 interface QaRedStageStamp {
@@ -392,6 +393,7 @@ export function recordQaStageEvidence(
   const stampValue: QaStageStamp = {
     fingerprint: state.fingerprint ?? 'CLEAN_HEAD',
     recorded_at: new Date().toISOString(),
+    head_sha: readHeadCommitOrFallback(state.gitRoot, execFileSyncFn),
   };
 
   try {
@@ -415,6 +417,7 @@ export interface LintEvidenceCheckResult {
   passed: boolean;
   status: GateCheckStatus;
   blockers: string[];
+  warnings?: string[];
 }
 
 export function checkLintEvidenceForDirtyCode(
@@ -615,6 +618,70 @@ export function checkUnitEvidenceForDirtyCode(
   return checkStageEvidenceForDirtyCode(projectPath, 'unit', execFileSyncFn);
 }
 
+function readHeadCommitTimestampMs(
+  gitRoot: string,
+  execFileSyncFn: typeof execFileSync
+): number | null {
+  try {
+    const gitBin = resolveFixedGitBinary() ?? 'git';
+    const raw = execFileSyncFn(gitBin, ['log', '-1', '--format=%ct'], {
+      cwd: gitRoot,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+    const epochSec = Number(String(raw).trim());
+    return Number.isFinite(epochSec) && epochSec > 0 ? epochSec * 1000 : null;
+  } catch (err: unknown) {
+    reportDebugCatchError('qaEvidence.readHeadCommitTimestampMs', err);
+    return null;
+  }
+}
+
+function isStageStampStaleAgainstHead(
+  stageStamp: QaStageStamp,
+  currentHeadSha: string,
+  headCommitTsMs: number | null
+): boolean {
+  if (stageStamp.head_sha && currentHeadSha && stageStamp.head_sha !== currentHeadSha) {
+    return true;
+  }
+  const recordedMs = Date.parse(stageStamp.recorded_at);
+  return (
+    headCommitTsMs !== null &&
+    Number.isFinite(recordedMs) &&
+    recordedMs + 1000 < headCommitTsMs
+  );
+}
+
+function evaluateCleanTreeStaleEvidence(
+  gitRoot: string,
+  stage: 'lint' | 'unit',
+  execFileSyncFn: typeof execFileSync
+): LintEvidenceCheckResult {
+  const evidencePath = resolveSafeEvidenceTarget(gitRoot, QA_EVIDENCE_REL_PATH);
+  if (!fs.existsSync(evidencePath)) {
+    return { passed: false, status: 'SKIPPED', blockers: [] };
+  }
+  const doc = readEvidenceDocument(evidencePath);
+  const stageStamp = doc.stages[stage];
+  if (!stageStamp) {
+    return { passed: false, status: 'SKIPPED', blockers: [] };
+  }
+  const currentHeadSha = readHeadCommitOrFallback(gitRoot, execFileSyncFn);
+  const headCommitTsMs = readHeadCommitTimestampMs(gitRoot, execFileSyncFn);
+  if (!isStageStampStaleAgainstHead(stageStamp, currentHeadSha, headCommitTsMs)) {
+    return { passed: false, status: 'SKIPPED', blockers: [] };
+  }
+  return {
+    passed: false,
+    status: 'SKIPPED',
+    blockers: [],
+    warnings: [
+      `[STALE_EVIDENCE] Evidencia de stage="${stage}" en ${QA_EVIDENCE_REL_PATH} precede al commit HEAD actual (${currentHeadSha.slice(0, 12)}). Re-ejecuta run_ephemeral_qa(stage="${stage}") en Docker para refrescar el sello.`,
+    ],
+  };
+}
+
 function checkStageEvidenceForDirtyCode(
   projectPath: string,
   stage: 'lint' | 'unit',
@@ -630,25 +697,31 @@ function checkStageEvidenceForDirtyCode(
       ],
     };
   }
-  if (!state.gitRoot || !state.fingerprint) {
+  if (!state.gitRoot) {
     return { passed: false, status: 'SKIPPED', blockers: [] };
+  }
+  if (!state.fingerprint) {
+    return evaluateCleanTreeStaleEvidence(state.gitRoot, stage, execFileSyncFn);
   }
 
   const evidencePath = resolveSafeEvidenceTarget(state.gitRoot, QA_EVIDENCE_REL_PATH);
   const doc = readEvidenceDocument(evidencePath);
   const stageStamp = doc.stages[stage];
+  const currentHeadSha = readHeadCommitOrFallback(state.gitRoot, execFileSyncFn);
+  const headMatches = !stageStamp?.head_sha || stageStamp.head_sha === currentHeadSha;
 
-  if (stageStamp && stageStamp.fingerprint === state.fingerprint) {
+  if (stageStamp && stageStamp.fingerprint === state.fingerprint && headMatches) {
     return { passed: true, status: 'PASSED', blockers: [] };
   }
 
   const sampleFiles = state.codeFiles.slice(0, 3).join(', ');
   const suffix = state.codeFiles.length > 3 ? ` (+${state.codeFiles.length - 3} más)` : '';
+  const stalePrefix = stageStamp ? '[STALE_EVIDENCE] ' : '';
   return {
     passed: false,
     status: 'FAILED',
     blockers: [
-      `Falta evidencia vigente de run_ephemeral_qa(stage="${stage}") para el árbol de código modificado (${sampleFiles}${suffix}). Ejecuta stage="${stage}" (o stage="ci"/"all") en Docker antes de certificar.`,
+      `${stalePrefix}Falta evidencia vigente de run_ephemeral_qa(stage="${stage}") para el árbol de código modificado (${sampleFiles}${suffix}). Ejecuta stage="${stage}" (o stage="ci"/"all") en Docker antes de certificar.`,
     ],
   };
 }

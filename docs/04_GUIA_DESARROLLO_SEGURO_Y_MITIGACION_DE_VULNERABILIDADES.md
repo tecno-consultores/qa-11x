@@ -40,16 +40,16 @@
 | :--- | :--- | :--- |
 | `SEC-01` | Mass assignment in Pydantic schemas (`ConfigDict(extra='forbid')`) | Pattern 1 |
 | `SEC-02` | Cross-Site WebSocket Hijacking (`Origin` allowlist before `ws.accept()`) | Pattern 2 |
-| `SEC-03` | Unsafe command execution (`shell=True`) and deserialization (`pickle`/`yaml.load`) | Pattern 16 and Pattern 17 |
-| `SEC-04` | XML External Entities / XXE (`defusedxml` / `resolve_entities=False`) | Pattern 17 |
+| `SEC-03` | Unsafe command execution (`shell=True`), Python `subprocess` `git` dynamic args lacking `"--"` or `ext::`/`fd::` lacking `protocol.ext.allow=never`, and deserialization (`pickle`/`yaml.load`) | Pattern 16 and Pattern 17 |
+| `SEC-04` | XML External Entities / XXE (`defusedxml` / `resolve_entities=False`), Python `urllib`/`http.client` pagination SSRF lacking same-origin/link-local guards, and credential file reads lacking `O_NOFOLLOW`/`is_symlink()` | Pattern 4 and Pattern 17 |
 | `SEC-05` | Unicode `NFKC` canonicalization prior to validation | Pattern 16 |
-| `SEC-06` | XSS (`v-html` / `dangerouslySetInnerHTML`) and *Prototype Pollution* in frontend | Pattern 9 |
+| `SEC-06` | XSS (`v-html` / `dangerouslySetInnerHTML`) and *Prototype Pollution* in frontend (excluding `site/`/`_site/` and untracked gitignored generated static bundles) | Pattern 9 |
 | `SEC-07` | Exposure of Swagger / ReDoc / OpenAPI under `APP_ENV=production`, Spring Boot Actuator wildcards (`*`/`env`/`heapdump`), and Go `http.ListenAndServe` without `http.Server{ReadHeaderTimeout}` | Pattern 12 and `SECURITY.md` §4.13 |
 | `SEC-08` | Missing HTTP security headers (OWASP OSHP: HSTS, CSP, `nosniff`) | Pattern 20 |
 | `SEC-09` | Arbitrary npm post-install script execution (`.npmrc` `ignore-scripts=true`), deprecated `pnpm.onlyBuiltDependencies` on `pnpm 12+`, or `plugin:security/recommended` without `-legacy` on ESLint 8 | Pattern 13 and Pattern 22 |
 | `SEC-10` | Hardcoded secrets, private keys, or tokens in code or logs | Pattern 18 and Pattern 19 |
 | `SEC-11` | Raw UUID v4 identities (`claims["sub"]`) in human audit trails | Pattern 18 and `docs/02` §1.1 |
-| `SEC-12` | `Depends(require_roles)` bypass in MCP/JSON-RPC services lacking explicit RBAC or `ApprovalRequest` | Pattern 21 and `docs/02` §3.5 |
+| `SEC-12` | `Depends(require_roles)` bypass in MCP/JSON-RPC services lacking explicit RBAC or `ApprovalRequest`, and fail-open Python `bool(mapping.get(...))` config/security coercion lacking `isinstance(..., bool)` | Pattern 21, `docs/02` §3.5, and `SECURITY.md` §4.41 |
 | `SEC-13` | Loss of PostgreSQL RLS context after `commit()` without `after_begin` listener | Pattern 5 and `docs/02` §3.1 |
 | `SEC-14` | Race condition in WORM HMAC chain ordering by `created_at` without `seq_num` + `pg_advisory_xact_lock` | Pattern 18 and `SECURITY.md` |
 | `SEC-15` | Reuse of static credentials in production smoke tests without ephemeral secrets or `docker exec -e` | Pattern 15 and `docs/02` §1.1 |

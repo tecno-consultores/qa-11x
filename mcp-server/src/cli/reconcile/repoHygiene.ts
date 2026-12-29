@@ -22,6 +22,11 @@ import {
   findMissingCanonicalGitignoreEntries,
   readQa11xConfig,
 } from '../../services/qa11xConfig.js';
+import { MCP_SERVER_VERSION } from '../../services/github-fetcher.js';
+import {
+  RECOMMENDED_UPGRADE_WITH_SCRIPTS_CMD,
+  evaluateProjectScriptsState,
+} from '../../services/version-manager.js';
 import { SUPPORTED_AI_AGENTS } from '../../tools/initOrAppendAgentsMd.js';
 import { CANONICAL_IGNORED_DIRS } from '../../utils/ignoredDirs.js';
 import type { ReconciledRuleItem } from '../../types.js';
@@ -528,6 +533,79 @@ function listTrackedVolatileGitFiles(
     .filter(Boolean);
 }
 
+function listVendoredAgentScripts(projectPath: string): string[] {
+  const scriptsDir = path.join(projectPath, '.agents', 'scripts');
+  const stat = assertNoSymlinkSegmentsFromRoot(projectPath, scriptsDir, 'scripts .agents');
+  if (!stat?.isDirectory()) return [];
+  const results: string[] = [];
+  for (const entry of fs.readdirSync(scriptsDir, { withFileTypes: true })) {
+    if (entry.isSymbolicLink() || !entry.isFile()) continue;
+    if (entry.name.endsWith('.pyc') || entry.name.startsWith('.')) continue;
+    results.push(entry.name);
+  }
+  return results.sort((a, b) => a.localeCompare(b));
+}
+
+function readScriptReferenceSources(projectPath: string): string {
+  const candidateFiles = ['Makefile', 'lefthook.yml', path.join('debian', 'copyright')];
+  const workflowsDir = path.join(projectPath, '.github', 'workflows');
+  if (fs.existsSync(workflowsDir)) {
+    for (const entry of fs.readdirSync(workflowsDir, { withFileTypes: true })) {
+      if (!entry.isSymbolicLink() && entry.isFile() && /\.ya?ml$/i.test(entry.name)) {
+        candidateFiles.push(path.join('.github', 'workflows', entry.name));
+      }
+    }
+  }
+  const chunks: string[] = [];
+  for (const rel of candidateFiles) {
+    const abs = path.join(projectPath, rel);
+    try {
+      if (fs.existsSync(abs) && fs.lstatSync(abs).isFile()) {
+        chunks.push(fs.readFileSync(abs, UTF8));
+      }
+    } catch {
+      // Ignorar archivos ilegibles en modo advisory
+    }
+  }
+  return chunks.join('\n');
+}
+
+function buildVendoredScriptsDriftAdvisory(projectPath: string): {
+  readonly message: string;
+  readonly item: ReconciledRuleItem;
+} | null {
+  const scriptNames = listVendoredAgentScripts(projectPath);
+  if (scriptNames.length === 0) return null;
+
+  const state = evaluateProjectScriptsState(projectPath, MCP_SERVER_VERSION);
+  const detectedVersion = state.version ?? 'pre-2.20.0';
+  const isDrifted = state.version === null || state.outdated;
+  if (!isDrifted) return null;
+
+  const refCorpus = readScriptReferenceSources(projectPath);
+  const referenced = scriptNames.filter((name) => refCorpus.includes(name));
+  const unreferencedCount = scriptNames.length - referenced.length;
+  const refSample = referenced.slice(0, 4).join(', ');
+  const ellipsis = referenced.length > 4 ? ', ...' : '';
+  const refDetail =
+    referenced.length > 0
+      ? `${referenced.length} referenciado(s) en Makefile/debian/copyright/CI (${refSample}${ellipsis} — actualizar en sitio, no eliminar)`
+      : '0 referenciados en Makefile/debian/copyright/CI';
+  const message =
+    `Deriva detectada en .agents/scripts/ (${scriptNames.length} archivo(s), versión ${detectedVersion} vs ${MCP_SERVER_VERSION}): ` +
+    `${refDetail}; ${unreferencedCount} sin referencia local (candidatos Thin-Repo). ` +
+    `Ejecuta '${RECOMMENDED_UPGRADE_WITH_SCRIPTS_CMD}' para sincronizar.`;
+
+  return {
+    message,
+    item: {
+      file: '.agents/scripts',
+      classification: 'ADVISORY_REPORT_ONLY',
+      details: message,
+    },
+  };
+}
+
 export function collectReadOnlyAdvisories(projectPath: string): {
   advisories: string[];
   suggestedGitCommands: string[];
@@ -545,6 +623,11 @@ export function collectReadOnlyAdvisories(projectPath: string): {
   if (fs.existsSync(path.join(projectPath, '.agents', 'README.md'))) {
     const msg = 'Archivo de referencia .agents/README.md presente en repo consumidor (opcional/solo informe).';
     advisories.push(msg);
+  }
+  const scriptsDrift = buildVendoredScriptsDriftAdvisory(projectPath);
+  if (scriptsDrift) {
+    advisories.push(scriptsDrift.message);
+    items.push(scriptsDrift.item);
   }
   const trackedVolatile = listTrackedVolatileGitFiles(projectPath);
   if (trackedVolatile.length > 0) {

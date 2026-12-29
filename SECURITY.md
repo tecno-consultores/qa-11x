@@ -329,6 +329,13 @@ Integrating SPAs (Vue 3, React) with REST/WebSocket APIs (FastAPI, Node.js) crea
 - **Mitigation:**
   - Statically enforced via `audit_security_stig_owasp` (`SEC-FAIL-CLOSED-HTTP`, `HIGH`, `MEDIUM` confidence): every reactive fallback or auth error guard MUST check both numeric HTTP `401` and `403` status/message patterns (`status === 401 || status === 403 || /\bHTTP\s*40[13]\b/i`) alongside `UPID_TIMEOUT`/timeout errors before falling back, and lock fail-closed rethrow behavior with deterministic unit tests (`QA-MOCK-PARITY-01`).
 
+### 4.41. Python CLI SAST Hardening, Static-Site Bundle Scoping, Evidence Freshness & Thin-Repo Drift (`SEC-03`, `SEC-04`, `SEC-12`)
+- **Risk:** Python CLI and static-docs repositories can harbor command-line option injection (`git clone <arg>` without `"--"` or `ext::`/`fd::` protocols), `urllib`/`http.client` pagination SSRF following unvalidated `Link`/`Location` headers into link-local metadata (`169.254.0.0/16`, `fd00:ec2::254`), symlink TOCTOU reads of credential files without `O_NOFOLLOW`/`is_symlink()`, and fail-open `bool(mapping.get(...))` configuration toggles (`"false"` -> `True`); conversely, generated static-site bundles (`site/`, `_site/`, gitignored `*.min.js`) trigger noisy `SEC-06` false positives, stale `.agents/.qa-evidence.json` stamps can silently outlive new commits, vendored `.agents/scripts/` files can skew `L04`/`L11`/`L12` pyramid diagnostics, and `pre-2.20.0` vendored scripts referenced in `Makefile`/`debian/copyright`/CI risk accidental deletion during Thin-Repo reconciliation.
+- **Mitigation:**
+  - `audit_security_stig_owasp` extends canonical rules `SEC-03`, `SEC-04`, and `SEC-12` (preserving exact `48` static rules) with dedicated Python CLI SAST checks (`pythonCliSecRules.ts`) while excluding `site/`/`_site/` (`CANONICAL_IGNORED_DIRS`) and untracked gitignored generated static-site bundles (`*.min.{js,mjs,cjs,css}`, `*.bundle.{js,mjs}`, `assets/{javascripts,stylesheets}/*`).
+  - `certify_11x_gate` records `head_sha` in `.agents/.qa-evidence.json` and surfaces explicit `[STALE_EVIDENCE]` blockers (dirty tree) and warnings (clean tree when evidence predates `HEAD`).
+  - `audit_test_pyramid_gaps` enables `L09`/`L11` for static docs sites (`zensical.toml`, `mkdocs.yml`, `website/_headers` + `website/docs/`) and excludes vendored `.agents/scripts/` from `L04`/`L11`/`L12` app-code heuristics; `reconcile_agents_governance` flags `pre-2.20.0` `.agents/scripts/` drift while distinguishing locally referenced scripts (`Makefile`, `lefthook.yml`, `debian/copyright`, `.github/workflows/*.yml` — update in place) from unreferenced Thin-Repo candidates.
+
 ---
 
 ## 5. Preventive Vulnerability Auditing and Shift-Left Security

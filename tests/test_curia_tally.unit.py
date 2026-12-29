@@ -1283,6 +1283,7 @@ class TestCuriaTallyEngine(unittest.TestCase):
             },
             {**_sample_request()["payload"], "evidence": ""},
             {**_sample_request()["payload"], "spec_action_type": "BOGUS"},
+            {**_sample_request()["payload"], "requires_human_only": "false"},
         )
         for bad_payload in bad_payloads:
             bf = _write_json(ws / "bad_in.json", bad_payload)

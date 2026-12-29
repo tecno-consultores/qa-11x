@@ -41,8 +41,10 @@ import {
   STATUS_NOT_APPLICABLE,
   STATUS_PARTIAL,
   UI_BUSINESS_FLOW_FEATURE,
+  hasStaticDocsSite,
   isDocLikeFile,
   isNestedExamplePath,
+  isVendoredAgentsScript,
   readFileContentSafe,
   readMergedConfigFiles,
 } from './shared.js';
@@ -721,7 +723,8 @@ export function evaluateLayer09A11yLighthouse(
   stacks: StackName[]
 ): PyramidLayerAudit {
   const applicable = FRONTEND_STACKS.filter((s) => stacks.includes(s));
-  if (applicable.length === 0) {
+  const staticDocsSite = applicable.length === 0 && hasStaticDocsSite(files);
+  if (applicable.length === 0 && !staticDocsSite) {
     return {
       layer_number: 9,
       layer_id: 'L09_A11Y_WCAG_LIGHTHOUSE_GEOMETRY',
@@ -735,11 +738,16 @@ export function evaluateLayer09A11yLighthouse(
     };
   }
 
+  const effectiveApplicable: StackName[] =
+    applicable.length > 0 ? applicable : [...stacks];
   const prodFiles = files.filter((f) => !isNestedExamplePath(f));
   const { hasA11yTest, hasLighthouserc, hasAxe, detected } = collectLayer09Signals(
     projectPath,
     prodFiles
   );
+  if (staticDocsSite) {
+    detected.push('Sitio estático de documentación detectado (website/ + _headers o zensical.toml/mkdocs.yml)');
+  }
 
   let status: PyramidLayerStatus = STATUS_MISSING;
   const missingReqs: string[] = [];
@@ -760,7 +768,7 @@ export function evaluateLayer09A11yLighthouse(
     layer_id: 'L09_A11Y_WCAG_LIGHTHOUSE_GEOMETRY',
     layer_name: 'Accesibilidad WCAG 2.1 AA, Geometría Anti-JSDOM y Lighthouse CI',
     status,
-    applicable_stacks: applicable,
+    applicable_stacks: effectiveApplicable,
     detected_evidence: detected,
     missing_requirements: missingReqs,
     recommended_blueprint_files: [
@@ -877,7 +885,8 @@ export function evaluateLayer11DastZap(
   stacks: StackName[]
 ): PyramidLayerAudit {
   const applicable = resolveDastApplicableStacks(projectPath, stacks, files);
-  if (applicable.length === 0) {
+  const staticDocsSite = applicable.length === 0 && hasStaticDocsSite(files);
+  if (applicable.length === 0 && !staticDocsSite) {
     return {
       layer_number: 11,
       layer_id: 'L11_DAST_OWASP_ZAP_OSHP',
@@ -891,11 +900,16 @@ export function evaluateLayer11DastZap(
     };
   }
 
+  const effectiveApplicable: StackName[] =
+    applicable.length > 0 ? applicable : [...stacks];
   const dockerCompose = readMergedConfigFiles(projectPath, files, [DOCKER_COMPOSE_QA]);
   const makefile = readMergedConfigFiles(projectPath, files, [MAKEFILE_NAME]);
 
   const hasZap = dockerCompose.includes('zap') || dockerCompose.includes('zaproxy');
-  const hasMakeTarget = makefile.includes('qa-dast');
+  const hasEdgeAudit =
+    staticDocsSite &&
+    (files.some((f) => /(?:^|\/)audit-edge\.sh$/.test(f)) || /qa-edge|audit-edge/.test(makefile));
+  const hasMakeTarget = makefile.includes('qa-dast') || hasEdgeAudit;
   const oshpTokens = [
     'Content-Security-Policy',
     'Strict-Transport-Security',
@@ -905,18 +919,22 @@ export function evaluateLayer11DastZap(
     'UseHsts(',
   ];
   const hasOshpEvidence = files.some((f) => {
-    if (isDocLikeFile(f)) return false;
+    if (isDocLikeFile(f) || isVendoredAgentsScript(f)) return false;
     const content = readFileContentSafe(projectPath, f);
     return oshpTokens.some((tok) => content.includes(tok));
   });
 
   const detected: string[] = [];
+  if (staticDocsSite) {
+    detected.push('Sitio estático de documentación detectado (website/ + _headers o zensical.toml/mkdocs.yml)');
+  }
   if (hasZap) detected.push('Contenedor OWASP ZAP en docker-compose.qa.yml');
-  if (hasMakeTarget) detected.push('Target qa-dast en Makefile');
-  if (hasOshpEvidence) detected.push('Cabeceras OSHP en código/configuración');
+  if (hasEdgeAudit) detected.push('Auditoría de cabeceras de borde (audit-edge.sh / qa-edge)');
+  if (hasMakeTarget) detected.push('Target qa-dast/qa-edge en Makefile');
+  if (hasOshpEvidence) detected.push('Cabeceras OSHP en código/configuración (_headers/middleware)');
 
   const { status, missingReqs } = determineDastZapStatus(
-    hasZap,
+    hasZap || hasEdgeAudit,
     hasMakeTarget,
     hasOshpEvidence
   );
@@ -926,7 +944,7 @@ export function evaluateLayer11DastZap(
     layer_id: 'L11_DAST_OWASP_ZAP_OSHP',
     layer_name: 'Seguridad Dinámica DAST (OWASP ZAP) y Cabeceras OSHP',
     status,
-    applicable_stacks: applicable,
+    applicable_stacks: effectiveApplicable,
     detected_evidence: detected,
     missing_requirements: missingReqs,
     recommended_blueprint_files: [BP_FASTAPI_DOCKER_COMPOSE],
@@ -936,7 +954,7 @@ export function evaluateLayer11DastZap(
 
 function detectMetricsInstrumentation(projectPath: string, files: string[]): boolean {
   return files.some((f) => {
-    if (isDocLikeFile(f)) return false;
+    if (isDocLikeFile(f) || isVendoredAgentsScript(f)) return false;
     const text = readFileContentSafe(projectPath, f);
     return text.includes('/metrics') || text.includes('Pushgateway') || text.includes('prometheus');
   });
@@ -997,7 +1015,7 @@ export function evaluateLayer12ChaosRed(
   const hasMakeTarget = makefile.includes('qa-chaos');
   const hasMetrics = detectMetricsInstrumentation(projectPath, files);
   const hasOtelSpans = files
-    .filter((f) => /(?:tests?|spec)\//i.test(f))
+    .filter((f) => !isVendoredAgentsScript(f) && /(?:tests?|spec)\//i.test(f))
     .slice(0, 60)
     .some((f) =>
       /InMemorySpanExporter|traceparent|opentelemetry/i.test(readFileContentSafe(projectPath, f))

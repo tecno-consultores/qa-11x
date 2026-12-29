@@ -759,14 +759,27 @@ export function isEnvIgnoredByFallbackRules(stopRoot: string, absFile: string): 
   return ignored;
 }
 
-function collectUntrackedLiveEnvRels(
+const GENERATED_STATIC_BUNDLE_RE =
+  /(?:\.min\.(?:js|mjs|cjs|css)|\.bundle\.(?:js|mjs)|(?:^|\/)assets\/(?:javascripts|stylesheets)\/[^/]+\.(?:js|mjs|css))$/i;
+
+function isGeneratedStaticBundlePath(relPath: string): boolean {
+  return GENERATED_STATIC_BUNDLE_RE.test(relPath.replace(/\\/g, '/'));
+}
+
+function isGitignoreFilterCandidate(rootDir: string, absFile: string): boolean {
+  if (isLiveEnvBasename(path.basename(absFile))) return true;
+  const rel = path.relative(rootDir, absFile).replace(/\\/g, '/');
+  return isGeneratedStaticBundlePath(rel);
+}
+
+function collectUntrackedIgnoreCandidateRels(
   rootDir: string,
   matched: readonly string[],
   trackedFiles: ReadonlySet<string>
 ): string[] {
   const rels: string[] = [];
   for (const absFile of matched) {
-    if (!isLiveEnvBasename(path.basename(absFile))) continue;
+    if (!isGitignoreFilterCandidate(rootDir, absFile)) continue;
     const rel = path.relative(rootDir, absFile).replace(/\\/g, '/');
     if (!trackedFiles.has(rel)) rels.push(rel);
   }
@@ -780,8 +793,8 @@ interface EnvIgnoreContext {
   readonly gitIgnoredSet: ReadonlySet<string> | null;
 }
 
-function shouldExcludeUntrackedIgnoredEnv(absFile: string, ctx: EnvIgnoreContext): boolean {
-  if (!isLiveEnvBasename(path.basename(absFile))) return false;
+function shouldExcludeUntrackedIgnoredCandidate(absFile: string, ctx: EnvIgnoreContext): boolean {
+  if (!isGitignoreFilterCandidate(ctx.rootDir, absFile)) return false;
   const rel = path.relative(ctx.rootDir, absFile).replace(/\\/g, '/');
   if (ctx.trackedFiles.has(rel)) return false;
   if (ctx.gitIgnoredSet !== null) return ctx.gitIgnoredSet.has(rel);
@@ -839,19 +852,19 @@ export function collectMatchingFiles(
 export function collectFiles(dirPath: string, options?: AuditSecurityOptions): string[] {
   const predicate = options?.includeExamples ? isScannableFileOrExample : isScannableFile;
   const matched = collectMatchingFiles(dirPath, predicate);
-  if (!matched.some((f) => isLiveEnvBasename(path.basename(f)))) {
+  if (!matched.some((f) => isGitignoreFilterCandidate(dirPath, f))) {
     return matched;
   }
   const stopRoot = findGitWorktreeRoot(dirPath) ?? path.resolve(dirPath);
   const trackedFiles = loadGitTrackedSet(dirPath);
-  const untrackedEnvRels = collectUntrackedLiveEnvRels(dirPath, matched, trackedFiles);
+  const untrackedCandidateRels = collectUntrackedIgnoreCandidateRels(dirPath, matched, trackedFiles);
   const ctx: EnvIgnoreContext = {
     rootDir: dirPath,
     stopRoot,
     trackedFiles,
-    gitIgnoredSet: queryGitIgnoredSet(dirPath, untrackedEnvRels),
+    gitIgnoredSet: queryGitIgnoredSet(dirPath, untrackedCandidateRels),
   };
-  return matched.filter((absFile) => !shouldExcludeUntrackedIgnoredEnv(absFile, ctx));
+  return matched.filter((absFile) => !shouldExcludeUntrackedIgnoredCandidate(absFile, ctx));
 }
 
 

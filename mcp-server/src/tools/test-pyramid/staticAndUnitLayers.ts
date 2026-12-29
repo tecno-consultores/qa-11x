@@ -39,6 +39,7 @@ import {
   STACK_AI_EVALS,
   STACK_NODE_BACKEND,
   STACK_PHP,
+  isVendoredAgentsScript,
   readFileContentSafe,
   STACK_PYTHON,
   STACK_REACT_FRONTEND,
@@ -911,15 +912,16 @@ function isPlainDtoOnlyModelFile(content: string): boolean {
 function hasRealOrmModelFiles(projectPath: string, files: readonly string[]): boolean {
   const candidates = files.filter(
     (f) =>
-      f.includes('models/') ||
-      f.endsWith('models.py') ||
-      f.endsWith('schema.prisma') ||
-      f.endsWith('schema.rs') ||
-      /(?:^|\/)drizzle\.config\.[cm]?[jt]s$/i.test(f) ||
-      /(?:^|\/)schema\.[cm]?[jt]s$/i.test(f) ||
-      /(?:^|\/)schema\/[^/]+\.[cm]?[jt]s$/i.test(f) ||
-      /\.entity\.[cm]?[jt]s$/i.test(f) ||
-      /(?:^|\/)(?:Entities|Entity|Models|Domain)\/[^/]+\.(?:cs|java|kt|go|rs|php|ts|js)$/i.test(f)
+      !isVendoredAgentsScript(f) &&
+      (f.includes('models/') ||
+        f.endsWith('models.py') ||
+        f.endsWith('schema.prisma') ||
+        f.endsWith('schema.rs') ||
+        /(?:^|\/)drizzle\.config\.[cm]?[jt]s$/i.test(f) ||
+        /(?:^|\/)schema\.[cm]?[jt]s$/i.test(f) ||
+        /(?:^|\/)schema\/[^/]+\.[cm]?[jt]s$/i.test(f) ||
+        /\.entity\.[cm]?[jt]s$/i.test(f) ||
+        /(?:^|\/)(?:Entities|Entity|Models|Domain)\/[^/]+\.(?:cs|java|kt|go|rs|php|ts|js)$/i.test(f))
   );
   if (candidates.length === 0) {
     return false;
@@ -960,12 +962,13 @@ export function evaluateLayer04OrmParity(
 
   const hasMigrations = files.some(
     (f) =>
-      f.includes('alembic/versions') ||
-      f.includes('migrations/versions') ||
-      /(?:^|\/)migrations\/\d{4}_[^/]+\.py$/.test(f) ||
-      /(?:^|\/)prisma\/migrations\/[^/]+\/migration\.sql$/i.test(f) ||
-      /(?:^|\/)(?:database\/)?migrations\/[^/]+\.php$/i.test(f) ||
-      /(?:^|\/)(?:Migrations|migrations|db\/migration)\/[^/]+\.(?:cs|sql|xml|ya?ml)$/i.test(f)
+      !isVendoredAgentsScript(f) &&
+      (f.includes('alembic/versions') ||
+        f.includes('migrations/versions') ||
+        /(?:^|\/)migrations\/\d{4}_[^/]+\.py$/.test(f) ||
+        /(?:^|\/)prisma\/migrations\/[^/]+\/migration\.sql$/i.test(f) ||
+        /(?:^|\/)(?:database\/)?migrations\/[^/]+\.php$/i.test(f) ||
+        /(?:^|\/)(?:Migrations|migrations|db\/migration)\/[^/]+\.(?:cs|sql|xml|ya?ml)$/i.test(f))
   );
   const parityEvidence = resolveParityScriptEvidence(projectPath, files, {
     scriptName: VERIFY_ALEMBIC_ORM_PARITY,
