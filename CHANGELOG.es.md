@@ -8,11 +8,13 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 
 ## [Unreleased]
 
+## [3.30.1] - 2026-12-29
+
 ### Corregido
 - **Endurecimiento contra Falsos Positivos `HUNK_REVERSAL` en Convergence Loop y Fallback `./scripts/qa.sh` en `run_ephemeral_qa` sin GNU `make`:**
   - Actualizado `.agents/scripts/convergence_loop_ctl.py` (`_parse_diff_lines`, `_capture_single_file_git_meta`, `_has_reversed_hunks`) para calcular diffs de reversión con `git show --format= -w --unified=0`, cancelar líneas movidas/re-indentadas en el mismo commit, filtrar líneas triviales de puntuación (`}`, `});`, `};`, `;;`), palabras de cierre/control aisladas (`fi`, `done`, `esac`, `else`, `try`, `finally`, `pass`, `return`) y literales escalares `return`/`exit`, y exigir coincidencia sustantiva (`>= 2` líneas no triviales re-añadidas, intercambio mutuo / reversión de borrado puro o eliminación sin reemplazo de un bloque añadido) antes de disparar `CYCLE_DETECTED` (`rc=42`).
   - Ampliado el fallback ante GNU `make` `ENOENT` en `run_ephemeral_qa` (`mcp-server/src/tools/ephemeral-runner/qaScriptFallback.ts`, `makefileParser.ts`, `coverageHarvest.ts`, `composeFallback.ts`, `ephemeral-runner.ts`) para ejecutar recetas de `Makefile` verificadas que coincidan con `^(?:bash[ \t]+)?\./scripts/qa\.sh[ \t]+[a-z0-9][a-z0-9:_-]{0,63}$` (`shell: false`, archivo regular sin symlinks dentro del workspace, `+x`, marcadores activos Regla Cero `--rm`, `--cap-drop=ALL` y `docker compose`/`docker run`, cero `--privileged` y revalidación anti-TOCTOU previa al spawn), registrando `.agents/.qa-evidence.json` automáticamente para `certify_11x_gate` en hosts ligeros sin GNU `make`.
-  - Sincronizadas las referencias de skills (`.agents/skills/qa-11x-convergence-loop/references/03-sequential-rounds-and-report-template.md`, `.agents/skills/qa-11x-docker-certifier/SKILL.md`), `manifest.json` y las suites trimodales Python/Vitest.
+  - Alineado el Escenario 56 de Karate BDD (`mcp-server/test/mcp_cli_test.feature`) con `shouldExcludeUntrackedIgnoredCandidate` (`80/80` escenarios aprobados) y sincronizadas las referencias de skills (`.agents/skills/qa-11x-convergence-loop/references/03-sequential-rounds-and-report-template.md`, `.agents/skills/qa-11x-docker-certifier/SKILL.md`), `manifest.json` y las suites trimodales Python/Vitest.
 
 ## [3.30.0] - 2026-12-29
 

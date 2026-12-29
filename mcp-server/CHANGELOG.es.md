@@ -8,6 +8,13 @@ Todos los cambios notables en el paquete npm y servidor MCP `@sinfallas/mcp-qa-1
 
 ## [Unreleased]
 
+## [3.30.1] - 2026-12-29
+
+### Corregido
+- **Fallback Regla Cero `./scripts/qa.sh` sin GNU `make` y Endurecimiento `HUNK_REVERSAL` (`QA-11X v3.30`):**
+  - Ampliado el fallback ante GNU `make` `ENOENT` en `run_ephemeral_qa` (`src/tools/ephemeral-runner/qaScriptFallback.ts`, `makefileParser.ts`, `coverageHarvest.ts`, `composeFallback.ts`, `ephemeral-runner.ts`) para ejecutar recetas verificadas de `Makefile` con `./scripts/qa.sh <etapa>` (`shell: false`, archivo regular sin symlinks dentro del workspace, `+x`, marcadores activos Regla Cero sin comentarios `--rm`, `--cap-drop=ALL`/`--cap-drop ALL` y `docker compose`/`docker run`, cero `--privileged`, revalidación anti-TOCTOU previa al spawn y delegación `$(MAKE) -C`), registrando `.agents/.qa-evidence.json` automáticamente para `certify_11x_gate` en hosts ligeros sin GNU `make`.
+  - Endurecida la detección `HUNK_REVERSAL` de `.agents/scripts/convergence_loop_ctl.py` frente a falsos positivos por re-indentación o sintaxis trivial (`git show -w --unified=0`, cancelación intra-commit, filtrado de puntuación/cierres/literales `return`/`exit` y coincidencia sustantiva) y alineado el Escenario 56 de Karate BDD (`80/80` escenarios, `88` suites Vitest / `1166/1166` pruebas, `99.77%` líneas / `95.16%` ramas, `manifest.json` `347` artefactos SHA-256).
+
 ## [3.30.0] - 2026-12-29
 
 ### Añadido

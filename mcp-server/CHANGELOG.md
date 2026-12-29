@@ -8,6 +8,13 @@ All notable changes to the `@sinfallas/mcp-qa-11x` npm package and MCP server ar
 
 ## [Unreleased]
 
+## [3.30.1] - 2026-12-29
+
+### Fixed
+- **Rule Zero `./scripts/qa.sh` Fallback Without GNU `make` & Convergence `HUNK_REVERSAL` Hardening (`QA-11X v3.30`):**
+  - Extended `run_ephemeral_qa` GNU `make` `ENOENT` fallback (`src/tools/ephemeral-runner/qaScriptFallback.ts`, `makefileParser.ts`, `coverageHarvest.ts`, `composeFallback.ts`, `ephemeral-runner.ts`) to execute verified `Makefile` recipes invoking `./scripts/qa.sh <stage>` (`shell: false`, workspace-contained regular non-symlink file, `+x`, active non-comment Rule Zero markers `--rm`, `--cap-drop=ALL`/`--cap-drop ALL`, and `docker compose`/`docker run`, zero `--privileged`, plus pre-spawn TOCTOU re-validation and `$(MAKE) -C` delegation support), recording `.agents/.qa-evidence.json` automatically for `certify_11x_gate` on minimal hosts lacking GNU `make`.
+  - Hardened `.agents/scripts/convergence_loop_ctl.py` `HUNK_REVERSAL` detection against re-indentation and trivial syntax/closing-line false positives (`git show -w --unified=0`, same-commit moved-line cancellation, trivial punctuation/keyword/scalar-return filtering, and substantive overlap checks) and aligned Karate BDD Scenario 56 (`80/80` scenarios, `88` Vitest suites / `1166/1166` tests, `99.77%` lines / `95.16%` branches, `manifest.json` `347` SHA-256 artifacts).
+
 ## [3.30.0] - 2026-12-29
 
 ### Added
