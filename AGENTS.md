@@ -34,7 +34,7 @@ Docker Engine is a **mandatory prerequisite** (`mcp-qa-11x doctor` fails if abse
 2. `qa-11x-docker-certifier`: Ephemeral Docker QA (`>=95%` cov, SonarJS, Karate, Stryker/Mutmut).
 3. `docker-trivy-keydb-hardening`: Container hardening (Trivy HIGH/CRITICAL=0), KeyDB, non-root runtime.
 4. `graphify-ast-navigator`: Bidirectional AST Knowledge Graph & `.agents/boundaries.json`.
-5. `refactoring-ui`: Visual hierarchy, OKLCH WCAG 2.1 AA, dark mode, Anti-JSDOM layout (9 refs).
+5. `refactoring-ui`: Visual hierarchy, OKLCH WCAG 2.2 AA, dark mode, Anti-JSDOM layout (9 refs).
 6. `qa-11x-devsecops-hardener`: PG17 RLS, WORM hash-chains, FIPS crypto, mutating MCP approvals.
 7. `qa-11x-systematic-debugging`: 4-phase root-cause debugging (`Rule Zero` -> AST -> hypothesis -> RED->GREEN).
 8. `qa-11x-screenplay-builder`: Screenplay Pattern, ARIA locators, Anti-Silo & 3-phase clock E2E.

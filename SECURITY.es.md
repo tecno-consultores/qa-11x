@@ -278,7 +278,7 @@ La integración entre aplicaciones SPA (Vue 3, React) y APIs REST/WebSockets (Fa
 - **Riesgo:** Configurar Stryker Mutator sin `"ignoreStatic": true`, sin exclusiones `!src/**/*.{unit,spec,test}.*` en `mutate` o con `"concurrency" > 4` agota la memoria RAM/PIDs en contenedores CI efímeros provocando OOM kills, mientras que invocarlo bajo contenedores no-root sin shim `/tmp/qa-bin/ps` falla al descubrir procesos hijos en `qa-mutation`.
 - **Mitigación:**
   - Fijar `"ignoreStatic": true`, `"concurrency" <= 4` y exclusiones `!src/**/*.{unit,spec,test}.*` en `mutate` dentro de `stryker.conf.json(.example)` (`node-backend`, `vue3`, `react-frontend`) junto con `coverageAnalysis: "perTest"` (`QA-STRYKER-CFG-01`, eximible con `# qa-stryker-cfg-ok`).
-  - Proveer el shim no-root `/tmp/qa-bin/ps` (`PATH="/tmp/qa-bin:$$PATH"`) en targets `qa-mutation` de contenedor y reforzar compuertas deterministas de Python mediante `mutmut_gates.py` (`>= 80%`) y `qa-profile` (`py-spy`).
+  - Proveer el shim no-root `/tmp/qa-bin/ps` (`PATH="/tmp/qa-bin:$$PATH"`) en targets `qa-mutation` de contenedor y reforzar compuertas deterministas de Python mediante `mutmut_gates.py` (`>= 80%`) y `qa-profile` in-process no-root (`cProfile`/`memray` / `node --cpu-prof --heap-prof`, cero `SYS_PTRACE`).
 
 ### 4.32. Aislamiento Multi-Inquilino y Cierre de Pool en WebSockets y PubSub (`SEC-WS-PUBSUB-01` — `DISA STIG V-222536 / APSC-DV-001880` y `OWASP A01:2025`)
 - **Riesgo:** Suscribir pasarelas WebSocket a canales PubSub globales o sin filtro por `tenant_id` filtra eventos en tiempo real entre inquilinos, mientras que omitir `pubsub.aclose()`/`close()` garantizado dentro de `try/finally:` ante desconexiones abruptas agota el pool de Redis/KeyDB durante suites E2E secuenciales.

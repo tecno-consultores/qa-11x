@@ -184,8 +184,8 @@ mcp_servers:
 | `blueprint://manifest` | `application/json` | Complete cryptographic manifest with SHA-256 hashes of all stacks and files. |
 | `blueprint://core/philosophy` | `text/markdown` | Master prompt and Level-11X philosophy (`AI_MASTER_PROMPT.md`). |
 | `blueprint://security/disa-owasp-22` | `text/markdown` | Technical synthesis of the 22 DISA ASD STIG V6R5 and OWASP ASVS 5.0 reference controls (backed by 48 static scanner rules). |
-| `blueprint://{stack}/readme` | `text/markdown` | *(Resource Template — `resources/templates/list`)* Operational guide and canonical file list for the requested hydratable stack (`python`, `fastapi`, `node-backend`, `vue3`, `react-frontend`, `bash-scripts`, `php`, `mobile-appium`, `ai-evals`, `vibe-rescue`, `dotnet`, `java`, `go`, `flutter`, `rust`). |
-| `blueprint://ui/refactoring-ui/{topic}` | `text/markdown` | *(Resource Template — `resources/templates/list`)* Tactical design guidelines and WCAG 2.1 AA contrast (`skill`, `hierarchy`, `layout`, `type`, `color`, `depth`, `images`, `polish`, `dark-mode`, `tailwind`). |
+| `blueprint://{stack}/readme` | `text/markdown` | *(Resource Template — `resources/templates/list`)* Operational guide and canonical file list for the requested hydratable stack (`python`, `fastapi`, `node-backend`, `vue3`, `react-frontend`, `bash-scripts`, `php`, `mobile-appium`, `ai-evals`, `vibe-rescue`, `dotnet`, `java`, `go`, `flutter`, `rust`, `iac`). |
+| `blueprint://ui/refactoring-ui/{topic}` | `text/markdown` | *(Resource Template — `resources/templates/list`)* Tactical design guidelines and WCAG 2.2 AA contrast (`skill`, `hierarchy`, `layout`, `type`, `color`, `depth`, `images`, `polish`, `dark-mode`, `tailwind`). |
 | `blueprint://core/active-task-template`| `text/markdown` | Canonical resilient logbook template for AI agents (`ACTIVE_TASK.md.example`). |
 | `blueprint://core/cleanup-script` | `text/x-shellscript` | Universal safe cleanup and purge script without sudo (`scripts/limpieza.sh`). |
 | `blueprint://core/roadmap-validator` | `text/x-python` | Roadmap consistency validation script (`verify_roadmap_consistency.py`). |

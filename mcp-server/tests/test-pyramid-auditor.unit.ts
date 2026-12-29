@@ -926,7 +926,7 @@ def create_item(): pass
     );
     expect(missingOverlay.status).toBe('PARTIAL');
     expect(missingOverlay.missing_requirements).toContain(
-      'Falta servicio Pumba en docker-compose.chaos.yml.example.'
+      'Falta servicio chaos-proxy (socketless_chaos_proxy.py) en docker-compose.chaos.yml.example.'
     );
     expect(missingOverlay.recommended_blueprint_files).toEqual([
       'fastapi/docker-compose.chaos.yml.example',
@@ -934,7 +934,7 @@ def create_item(): pass
 
     fs.writeFileSync(
       path.join(chaosDir, 'docker-compose.chaos.yml.example'),
-      'services:\n  pumba:\n    image: gaiaadm/pumba:0.10.1@sha256:07f89803f5ce89d2ae0bf0b67d0fc3e094324626afd2e2402bcd9dc62ff409f5\n',
+      'services:\n  chaos-proxy:\n    image: sinfallas/base-python-uv:3.15\n    command: ["python3", ".agents/scripts/socketless_chaos_proxy.py"]\n',
       'utf-8'
     );
     const coveredExample = evaluateLayer12ChaosRed(
@@ -953,12 +953,12 @@ def create_item(): pass
       'services:\n  pumba:\n    image: gaiaadm/pumba:0.10.1\n',
       'utf-8'
     );
-    const coveredActive = evaluateLayer12ChaosRed(
+    const coveredLegacy = evaluateLayer12ChaosRed(
       chaosDir,
       ['src/app.py', 'docker-compose.qa.yml', 'docker-compose.chaos.yml'],
       ['fastapi']
     );
-    expect(coveredActive.status).toBe('COVERED');
+    expect(coveredLegacy.status).toBe('COVERED');
   });
 
   it('covers partial branches for Layer 13 (Trimodal Fixtures)', () => {

@@ -63,7 +63,7 @@ Verify auto-detection on your repository in 10 seconds with `npx -y @sinfallas/m
 - **Enterprise & Systems:** PHP 8.2–8.5 (Laravel & Symfony), C# / .NET 10–11 (ASP.NET Core + EF Core), Java 21/25 (Spring Boot, Maven & Gradle), Go 1.26/1.27, and Rust Stable.
 - **Mobile & DevOps:** Flutter 3.50 / Dart, Native/Hybrid Mobile (Android/iOS/Ionic/RN via Appium 3 + WDIO v9), and Bash / POSIX (`BATS-core`, `ShellCheck`, `kcov`).
 - **Agentic AI & Prototype Rescue (`sinfallas/base-python-uv`):** Offline `$0` trace adapters & SAST guardrails (`SEC-03`/`SEC-07`) for LangChain, LangGraph, LlamaIndex, CrewAI, and AutoGen (plus on-demand DeepEval / Promptfoo red-teaming), and 5-stage Vibe-Rescue (Bolt.new, Lovable, v0, Replit).
-- **Any Other Stack (`--tier starter`):** Even without a dedicated blueprint, any Git repository with Docker gets secret scanning, Trivy IaC/FS, 47 static STIG/OWASP rules, Graphify AST blast-radius, FINOS CALM validation, and `QA-GIT-GATE-01`.
+- **Any Other Stack (`--tier starter`):** Even without a dedicated blueprint, any Git repository with Docker gets secret scanning, Trivy IaC/FS, 48 static STIG/OWASP rules, Graphify AST blast-radius, FINOS CALM validation, and `QA-GIT-GATE-01`.
 
 Available CLI commands & flags (**14 CLI subcommands**):
 - `quickstart [dir] [-T|--tier starter|standard|enterprise] [--lang|-l auto|en|es] [--agents|-a auto|all|<csv>] [--ci github|none] [--governance-docs <csv|all|core>] [--decline-governance-docs <csv>] [--bilingual-mirrors] [--force|-f] [--dry-run] [--json] [--help|-h]` — Auto-detects stack (FastAPI, Python / Pytest / Django & DRF / Flask, Node — Express.js / Fastify / NestJS / Koa / Hono HTTP/OpenAPI, Vue 3 / Nuxt 3–4 Nitro, React / Next.js App Router / Angular / SvelteKit, PHP / Laravel & Symfony, Bash, Mobile, AI Evals — LangChain / LangGraph / LlamaIndex / CrewAI / AutoGen, Vibe, .NET, Java, Go, Flutter, Rust), prompts for tier on interactive TTY (defaulting to `standard` non-interactively), writes `.qa-11x.json` v3, scaffolds QA-11X configs, and optionally generates contextual governance templates without overwriting existing files.
@@ -171,7 +171,7 @@ Led by `qa-11x-architect` (`< 12 KB`), loading 14 specialized sub-skills on dema
 3. **`blueprint://security/disa-owasp-22`:** Catalog of 22 DISA ASD STIG V6R5 and OWASP ASVS 5.0 reference controls + 48 static scanner rules.
 4. **`blueprint://database/postgres-rls-worm`:** PostgreSQL 17 multi-transaction RLS (`after_begin`) + deterministic WORM audit chain (`seq_num` + `pg_advisory_xact_lock`).
 5. **`blueprint://{stack}/readme` *(URI Template)*:** Operational QA guides across all **16 stacks**: `python`, `fastapi`, `node-backend`, `vue3`, `react-frontend`, `bash-scripts`, `php`, `mobile-appium`, `ai-evals`, `vibe-rescue`, `dotnet`, `java`, `go`, `flutter`, `rust`, and `iac`.
-6. **`blueprint://ui/refactoring-ui/{topic}` *(URI Template)*:** Tactical UI design, `tabular-nums`, OKLCH WCAG 2.1 AA, dark mode, and Anti-JSDOM geometry guides.
+6. **`blueprint://ui/refactoring-ui/{topic}` *(URI Template)*:** Tactical UI design, `tabular-nums`, OKLCH WCAG 2.2 AA, dark mode, and Anti-JSDOM geometry guides.
 7. **`blueprint://core/active-task-template`:** Canonical compact session diary template (`.agents/ACTIVE_TASK.md.example`, `<= 40` lines).
 8. **`blueprint://core/cleanup-script`:** Canonical non-root Docker cleanup script (`limpieza.sh`) with Alpine fallback.
 9. **`blueprint://core/roadmap-validator`:** Bidirectional consistency verifier (`.agents/scripts/verify_roadmap_consistency.py`).

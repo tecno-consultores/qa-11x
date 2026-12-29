@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+### Changed
+- **Documentation, Governance & 18-Environment Matrix Synchronization for `v3.29.0` Tool Substitutions:** Updated `README.{md,es.md}` (preserving the full 18-environment × 15-column Testing Tools Matrix in place), `.agents/skills/{qa-11x-architect/references/{01,03,04,06,09},qa-11x-docker-certifier/SKILL.md}`, `AGENTS.md`, `FAQ.{md,es.md}`, `RESOURCES.{md,es.md}`, `TESTING.{md,es.md}`, `CONTRIBUTING.{md,es.md}`, `SECURITY.{md,es.md}`, `docs/{02,03,04,05,ARCHITECTURE_C4,ai-integration,ci-cd-pipelines,docker-troubleshooting,qa-philosophy}.{md,es.md}`, `{fastapi,python,node-backend,php,mcp-server}/README.{md,es.md}`, `{fastapi,python}/pyproject.toml.example`, `node-backend/docker-compose.qa.yml`, and `mcp-server/src/tools/test-pyramid/bddAndQualityLayers.ts` (+ `test-pyramid-auditor.unit.ts`) to reflect all `v3.29.0` tool substitutions (`Pumba` -> non-root `socketless_chaos_proxy.py` with zero `/var/run/docker.sock`, `py-spy`/`Clinic.js` -> non-root in-process `cProfile`/`memray` & `node --cpu-prof --heap-prof`, WCAG 2.2 AA / `QA-UI-I18N-01`, Layer 14 PBT/Fuzz, `20` architect refs, `48` static rules, and `Stryker >= 80% MSI` on `mcp-server`).
+
 ## [3.29.0] - 2026-12-29
 
 ### Added

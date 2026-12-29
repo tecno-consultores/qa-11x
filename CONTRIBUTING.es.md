@@ -64,7 +64,7 @@ Todos los archivos dentro de los 16 directorios de stack siguen una convención 
 
 ### Si estás agregando una herramienta técnica o modificando un stack
 1. Haz un *fork* del repositorio, crea una rama descriptiva (`git checkout -b feature/agregar-k6-stresstest`) e **instala inmediatamente los hooks de seguridad locales** ejecutando `./instalar-hooks.sh` en tu terminal.
-2. Modifica el archivo de configuración (`pyproject.toml.example`, `package.json.example`, etc.) y el orquestador `docker-compose.qa.yml` si es estrictamente necesario. *(Nota: Si agregas herramientas de Profiling como `py-spy` o `clinic.js`, recuerda incluir los privilegios `cap_add: - SYS_PTRACE` y `security_opt: - seccomp:unconfined`)*.
+2. Modifica el archivo de configuración (`pyproject.toml.example`, `package.json.example`, etc.) y el orquestador `docker-compose.qa.yml` si es estrictamente necesario. *(Nota: Las herramientas de Profiling DEBEN correr in-process no-root — p. ej. `cProfile`/`memray` en Python o `node --cpu-prof --heap-prof` en Node.js — conservando `cap_drop: [ALL]` con cero `SYS_PTRACE` ni `seccomp:unconfined`)*.
 3. Actualiza la documentación correspondiente en `docs/`, `TESTING.md` / `TESTING.es.md` y los `Makefiles` documentando el comando de ejecución exacto.
 4. Antes de hacer el commit o Pull Request, ejecuta el saneamiento `./scripts/limpieza.sh` y certifica la suite completa ejecutando `./.agents/scripts/certify_task_completion.sh` en local (**10/10 compuertas en verde**).
 

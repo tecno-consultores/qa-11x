@@ -99,7 +99,7 @@ To prevent agents from cloning gigabytes of repositories or saturating their con
    - `blueprint://core/philosophy`: 11X philosophy and master prompt (`AI_MASTER_PROMPT.md`).
    - `blueprint://security/disa-owasp-22`: Technical synthesis of the 22 DISA ASD STIG V6R5 and OWASP ASVS 5.0 patterns.
    - `blueprint://{stack}/readme`: Specification of the requested hydratable stack (`python`, `fastapi`, `node-backend`, `vue3`, `react-frontend`, `bash-scripts`, `php`, `mobile-appium`, `ai-evals`, `vibe-rescue`, `dotnet`, `java`, `go`, `flutter`, `rust`, `iac` — forming with `architecture/` and `mcp-server/` the **18 matrix environments**).
-   - `blueprint://ui/refactoring-ui/{topic}`: Tactical visual and WCAG 2.1 AA directives (`skill`, `hierarchy`, `layout`, `type`, `color`, `depth`, `images`, `polish`, `dark-mode`, `tailwind`).
+   - `blueprint://ui/refactoring-ui/{topic}`: Tactical visual and WCAG 2.2 AA directives (`skill`, `hierarchy`, `layout`, `type`, `color`, `depth`, `images`, `polish`, `dark-mode`, `tailwind`).
    - `blueprint://core/active-task-template`: Resilient tracking template for agents.
    - `blueprint://core/cleanup-script`: Universal cleanup script without `sudo`.
    - `blueprint://core/roadmap-validator`: Roadmap consistency validator.

@@ -37,9 +37,8 @@ dev = [
     "cyclonedx-bom>=4.0.0",
     "mutmut>=3.8.1",
     
-    # Complexity & Profiling
+    # Complexity & Non-Root In-Process Profiling (cProfile stdlib + memray, zero SYS_PTRACE)
     "radon>=6.0.1",
-    "py-spy>=0.3.14",
     "memray>=1.12.0; sys_platform == 'linux'",
     
     # Contracts (Zero-Infra CDCT)

@@ -84,23 +84,16 @@ Throttle worker concurrency (`--workers=1`) or allocate more RAM to the Docker e
 
 ---
 
-## 5. Permission Errors When Running Profilers (SYS_PTRACE)
+## 5. Permission Errors When Running Legacy Profilers (`SYS_PTRACE`)
 
 **Symptom:**
-When running advanced resource analysis and profiling tools such as `py-spy` in Python or `clinic.js` in Node.js, the container fails with permission denied messages or `ptrace(PTRACE_ATTACH)` errors.
+When running legacy cross-process profiling tools such as `py-spy` in Python or `clinic.js` in Node.js, the container fails with permission denied messages or `ptrace(PTRACE_ATTACH)` errors.
 
 **Why does this happen?**
-By default, Docker enforces a strict `seccomp` profile that forbids a process from inspecting another process's memory via low-level system calls.
+By default, Docker enforces a strict `seccomp` profile and `cap_drop: [ALL]` that forbid a container process from attaching via `ptrace` to another process.
 
 **The Solution:**
-Temporarily grant extended capabilities ONLY to opt-in profiler sidecars (`profiles: [profiling]`) in your `docker-compose.qa.yml` file (note: Bash coverage with `kcov` + `BATS` uses `BashEngine` `PS4`/`BASH_XTRACEFD` and runs 100% rootless under `no-new-privileges:true` + `cap_drop: [ALL]` without `SYS_PTRACE` or `seccomp:unconfined`):
-
-```yaml
-    cap_add:
-      - SYS_PTRACE
-    security_opt:
-      - seccomp:unconfined
-```
+Migrate `qa-profile` to the `v3.29+` **non-root in-process profilers** — `cProfile`/`pstats` & `memray` in Python/FastAPI and native V8 `node --cpu-prof --heap-prof` in Node.js — which run 100% rootless under `no-new-privileges:true` and `cap_drop: [ALL]` with zero `SYS_PTRACE` or `seccomp:unconfined` (just like Bash `kcov` + `BATS` via `BashEngine` `PS4`/`BASH_XTRACEFD`).
 
 ---
 
@@ -117,16 +110,16 @@ Keep the container running under its unprivileged user (`UID 1000` — setting `
 
 ---
 
-## 7. Pumba Fails with "Cannot connect to the Docker daemon"
+## 7. Legacy Chaos Overlay Fails with "Cannot connect to the Docker daemon"
 
 **Symptom:**
-When executing the resilience test (`docker compose --profile chaos up`), the Pumba container exits immediately with a Docker daemon connection error.
+When executing the resilience test (`docker compose --profile chaos up`), a legacy chaos overlay (`gaiaadm/pumba`) exits immediately with a Docker daemon connection error or violates Rule Zero `/var/run/docker.sock` restrictions.
 
 **Why does this happen?**
-The Docker daemon on distributions such as Ubuntu Snap or Docker Desktop (Windows/macOS) sometimes uses a socket path different from the standard `/var/run/docker.sock`.
+Legacy Docker-socket chaos injectors require mounting `/var/run/docker.sock`, which fails under rootless Docker, Snap, or strict non-root CI runners.
 
 **The Solution:**
-Ensure the socket path mounted in your orchestrator matches your host configuration. If you use WSL2 on Windows, enable explicit resource and network integration in Docker Desktop settings.
+Upgrade `docker-compose.chaos.yml.example` to the `v3.29+` non-root **Socketless Chaos Proxy** (`chaos-proxy` running `.agents/scripts/socketless_chaos_proxy.py` inside `sinfallas/base-python-uv:3.15` with `--cap-drop=ALL`, `read_only: true`, and zero `/var/run/docker.sock`; optional external equivalent: `Toxiproxy`), and point load clients to `http://chaos-proxy:<port>`.
 
 ---
 

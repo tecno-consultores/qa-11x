@@ -240,7 +240,7 @@ services:
     profiles:
       - chaos
       - observability
-    # Inyección de configuración inline (raspa la API de Node cada 2s para ver el impacto de Pumba)
+    # Inyección de configuración inline (raspa la API de Node cada 2s para ver el impacto de chaos-proxy)
     entrypoint:
       - /bin/sh
       - -c

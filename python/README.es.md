@@ -23,7 +23,7 @@ Al generar código, configurar el entorno o plantear soluciones, debes asegurar 
 *   **Tipado Estricto:** `mypy --strict --cache-dir=/tmp/mypy` (prevención de excepciones en tiempo de ejecución).
 *   **Seguridad y Auditoría:** `pip-audit` (CVEs de dependencias) y `bandit` (vulnerabilidades SAST en el código base).
 *   **Análisis de Complejidad (Deuda Técnica):** `radon` (Mantenibilidad Grado A y complejidad ciclomática Grado `A`, `CC <= 5`).
-*   **Profiling (Memoria y CPU):** `py-spy` (Detección de cuellos de botella mediante *Flamegraphs*).
+*   **Profiling (Memoria y CPU):** `cProfile`/`pstats` y `memray` in-process no-root (detección de cuellos de botella con cero `SYS_PTRACE`).
 *   **Pruebas Lógicas Base e Intercepción:** `pytest` como motor principal, potenciado obligatoriamente por `pytest-mock` y `unittest.mock` para aislar la red y dependencias externas.
 *   **Contratos Consumer-Driven Zero-Infra (`Pact` V3/V4):** Paquete `pact` preinstalado exportando artefactos deterministas en `PACT_OUTPUT_DIR` (sin *Pact Broker* externo) sobre *Trimodal Fixtures* (`nominal_configured`, `virgin_empty`, `degraded_conflict`), serialización monetaria exacta con `Decimal` (prohibido `float`), cabecera obligatoria `Idempotency-Key` UUIDv4, errores RFC 7807 (`application/problem+json`) e inspección por ítem de respuestas batch (`results[].status`).
 *   **Comportamiento BDD y Carga SLO (`k6`):** `pytest-bdd` para Gherkin local y `python/tests/load/smoke.k6.js` (`K6_PROFILE=smoke|load|stress`) para validar `p(95) < 250ms`, `p(99) < 500ms` y error `< 1%` sin falsos verdes.

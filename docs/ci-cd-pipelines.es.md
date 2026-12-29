@@ -42,7 +42,7 @@ Lanzar las suites utilizando los comandos definidos en el `Makefile` (ej. `make 
 ### Paso 3: Seguridad Dinámica (DAST)
 OWASP ZAP levanta un ataque ligero (*Baseline Scan*) sobre el contenedor vivo para auditar vulnerabilidades en la red.
 ### Paso 4: Resiliencia, Caos y Observabilidad
-Se activa el perfil oculto `--profile chaos` inyectando latencia con Pumba y oleadas de estrés concurrente, mientras Prometheus recopila métricas.
+Se activa el perfil oculto `--profile chaos` inyectando latencia, descartes y resets TCP deterministas mediante `socketless_chaos_proxy.py` (`chaos-proxy`, cero `/var/run/docker.sock`) bajo oleadas de estrés concurrente, mientras Prometheus recopila métricas RED.
 ### Paso 5: Extracción de Artefactos (Reportes)
 Como utilizamos volúmenes *bind*, cuando el contenedor efímero muere, deja los reportes HTML y JSON físicamente en el disco del *runner*. El pipeline toma esa carpeta y la sube como un "Artifact" para que el equipo pueda descargarlo.
 ### Paso 6: Limpieza
@@ -108,7 +108,7 @@ jobs:
         run: |
           make qa-dast
 
-      - name: 9️⃣ Ingeniería del Caos y Observabilidad (Prometheus + Pumba)
+      - name: 9️⃣ Ingeniería del Caos Sin Socket y Observabilidad (Prometheus + chaos-proxy)
         # Activa el perfil chaos sin abortar por códigos de salida de contenedores sidecar.
         # (Nota: Si tu proyecto es un script Bash o Python puro, cambia 'qa-chaos' por 'qa-observability')
         run: make qa-chaos

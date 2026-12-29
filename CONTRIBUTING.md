@@ -64,7 +64,7 @@ All files inside the 16 stack directories follow a strict 3-category convention 
 
 ### When adding a technical tool or modifying a stack
 1. Fork the repository, create a descriptive branch (`git checkout -b feature/add-k6-stresstest`), and **immediately install local security hooks** by running `./instalar-hooks.sh` in your terminal.
-2. Update the template configuration (`pyproject.toml.example`, `package.json.example`, etc.) and `docker-compose.qa.yml` only if strictly necessary. *(Note: When adding profilers such as `py-spy` or `clinic.js`, include `cap_add: - SYS_PTRACE` and `security_opt: - seccomp:unconfined`)*.
+2. Update the template configuration (`pyproject.toml.example`, `package.json.example`, etc.) and `docker-compose.qa.yml` only if strictly necessary. *(Note: Profiling tools MUST run non-root in-process — e.g., `cProfile`/`memray` in Python or `node --cpu-prof --heap-prof` in Node.js — keeping `cap_drop: [ALL]` with zero `SYS_PTRACE` or `seccomp:unconfined`)*.
 3. Update the corresponding documentation in `docs/`, `TESTING.md` / `TESTING.es.md`, and `Makefiles` documenting exact execution commands.
 4. Before committing or opening a Pull Request, run `./scripts/limpieza.sh` and certify the complete suite with `./.agents/scripts/certify_task_completion.sh` locally (**10/10 gates green**).
 

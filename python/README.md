@@ -23,7 +23,7 @@ When generating code, configuring the environment, or proposing solutions, you m
 *   **Strict Typing:** `mypy --strict --cache-dir=/tmp/mypy` (prevents runtime exceptions).
 *   **Security and Auditing:** `pip-audit` (dependency CVEs) and `bandit` (SAST vulnerabilities in the codebase).
 *   **Complexity Analysis (Technical Debt):** `radon` (Maintainability Index Grade A and cyclomatic complexity Grade `A`, `CC <= 5`).
-*   **Profiling (Memory and CPU):** `py-spy` (bottleneck detection via *Flamegraphs*).
+*   **Profiling (Memory and CPU):** Non-root in-process `cProfile`/`pstats` & `memray` (bottleneck detection with zero `SYS_PTRACE`).
 *   **Core Logic Tests and Interception:** `pytest` as the primary engine, mandatorily enhanced with `pytest-mock` and `unittest.mock` to isolate networking and external dependencies.
 *   **Zero-Infra Consumer-Driven Contracts (`Pact` V3/V4):** Preinstalled `pact` package exporting deterministic artifacts into `PACT_OUTPUT_DIR` (without an external *Pact Broker*) over *Trimodal Fixtures* (`nominal_configured`, `virgin_empty`, `degraded_conflict`), exact monetary serialization using `Decimal` (`float` prohibited), mandatory UUIDv4 `Idempotency-Key` header, RFC 7807 errors (`application/problem+json`), and per-item inspection of batch responses (`results[].status`).
 *   **BDD Behavior and SLO Load (`k6`):** `pytest-bdd` for local Gherkin and `python/tests/load/smoke.k6.js` (`K6_PROFILE=smoke|load|stress`) to validate `p(95) < 250ms`, `p(99) < 500ms`, and error `< 1%` without false greens.

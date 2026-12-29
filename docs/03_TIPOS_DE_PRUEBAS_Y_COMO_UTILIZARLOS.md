@@ -11,20 +11,20 @@
 
 ```text
                ▲
-              / \
-             /   \      [13] Trimodal Fixtures, 3-Phase Clock & Negative Invariants
-            /     \     [12] Chaos Engineering (Pumba) & RED Telemetry (Prometheus)
+              / \       [14] Property-Based, Stateful & Fuzz (Hypothesis / fast-check / proptest — enterprise)
+             /   \      [13] Trimodal Fixtures, 3-Phase Clock, DST & Negative Invariants
+            /     \     [12] Socketless Chaos Proxy (chaos-proxy, 0 docker.sock) & RED/OTel Telemetry
            /       \    [11] Dynamic Security DAST (OWASP ZAP) & OSHP
           /         \   [10] Performance & Stress (grafana/k6:2.4.0 / Locust / Artillery)
-         /           \  [09] Playwright WCAG 2.1 AA, Visual Geometry & Lighthouse CI
+         /           \  [09] Playwright WCAG 2.2 AA, VRT, qps-ploc/RTL, Visual Geometry & Lighthouse CI
         /             \ [08] Mutation Testing: Tests of Tests (Mutmut / Stryker / Infection)
-       /               \[07] Frontend HTTP/OSHP/SSG Contracts (Karate Labs HTTP)
+       /               \[07] Frontend HTTP/OSHP/SSG Contracts (Karate Labs HTTP) & Resilience E2E
       /                 \[06] Black-Box API BDD (Karate Labs API + Idempotency-Key)
-     /                   \[05] Front-Back Integration Contracts & OpenAPI Fuzzing (Pact / Schemathesis)
-    /                     \[04] DB Schema & Migration Parity (Alembic / PostgreSQL 17)
-   /                       \[03] Isolated Unit Tests (Pytest / Vitest / Pest >= 95%)
+     /                   \[05] Front-Back Integration Contracts, oasdiff & OpenAPI Fuzzing (Pact / Schemathesis)
+    /                     \[04] DB Schema, Downgrade & Migration Parity (Alembic / PostgreSQL 17)
+   /                       \[03] Isolated Unit Tests & Order Shuffle (Pytest / Vitest / Pest >= 95%)
   /                         \[02] Strict Typing & Complexity (Mypy / Radon Grade A / SonarJS)
- /                           \[01] Static Analysis, Formatting & SAST/IaC (Ruff / ESLint / Trivy)
+ /                           \[01] Static Analysis, Formatting, FinOps & SAST/IaC (Ruff / ESLint / Trivy / OpenGrep)
 ─────────────────────────────────────────────────────────────────────────────────────────────
 ```
 
@@ -225,11 +225,11 @@
 
 ---
 
-## 9. Accessibility (WCAG 2.1 AA) and Visual Geometry
+## 9. Accessibility (WCAG 2.2 AA), VRT, i18n/RTL, and Visual Geometry
 
-* **Purpose:** Guarantee that the interface is usable by people with visual or motor impairments, complies with legal accessibility standards (color contrast, ARIA labels, keyboard navigation), and has zero layout collisions (fixed footers covering action buttons).
+* **Purpose:** Guarantee that the interface is usable by people with visual or motor impairments, complies with legal accessibility standards (color contrast, ARIA labels, keyboard navigation, Reflow 200%, `qps-ploc` pseudo-localization & RTL logical CSS via `QA-UI-I18N-01`), and has zero layout collisions (fixed footers covering action buttons).
 * **Tools:**
-  - `@axe-core/playwright`: WCAG 2.1 AA violation scan in Chromium.
+  - `@axe-core/playwright`: WCAG 2.2 AA violation scan in Chromium + visual regression (`toHaveScreenshot`) & offline/timeout resilience (`resilience.e2e.ts`).
   - `Lighthouse CI`: Accessibility metrics with minimum threshold **0.95**.
 * **Execution:**
   ```bash
@@ -263,10 +263,10 @@
 
 ---
 
-## 12. Chaos Engineering (Pumba) and Resilience
+## 12. Socketless Chaos Engineering, RED Telemetry & OpenTelemetry Spans
 
-* **Purpose:** Verify whether the application survives and recovers automatically under real network infrastructure faults (extreme latency, dropped packets, microservice crashes).
-* **Tools:** `gaiaadm/pumba:0.10.1` orchestrated via Docker socket to inject `netem` network faults against the API container while `Prometheus` monitors error rates on `/metrics`.
+* **Purpose:** Verify whether the application survives and recovers automatically under real network infrastructure faults (extreme latency, jitter, packet drops, TCP resets) without mounting `/var/run/docker.sock`.
+* **Tools:** Non-root pure-stdlib **Socketless Chaos Proxy** (`.agents/scripts/socketless_chaos_proxy.py` running as `chaos-proxy` on `sinfallas/base-python-uv:3.15` inside opt-in `docker-compose.chaos.yml.example`, `0 /var/run/docker.sock`, optional external equivalent `Toxiproxy`) injecting deterministic faults against upstream services while `Prometheus` monitors `/metrics` and OpenTelemetry (`InMemorySpanExporter` / `traceparent`) verifies distributed trace continuity.
 
 ---
 
@@ -285,7 +285,14 @@
 
 ---
 
-## 14. Global Certification Gate (`certify_task_completion.sh`)
+## 14. Property-Based, Stateful & Fuzz Testing (`enterprise`)
+
+* **Purpose:** Uncover boundary bugs, parser crashes, serialization asymmetries, and state-machine invariant violations that example-based unit tests miss, using deterministic seeds and automatic counterexample shrinking.
+* **Tools:** `Hypothesis` (Python), `fast-check` (Node/TS), `FsCheck` (.NET), `jqwik` (Java/Kotlin), `go test -fuzz` / `-shuffle=on` (Go), `proptest` (Rust), plus metamorphic RAG/guard tests in `ai-evals/` (reference: `.agents/skills/qa-11x-architect/references/20-property-stateful-fuzz-determinism.md`).
+
+---
+
+## 15. Global Certification Gate (`certify_task_completion.sh`)
 
 * **Purpose:** Final checkpoint aggregating all validations before permitting a commit.
 * **Execution:**

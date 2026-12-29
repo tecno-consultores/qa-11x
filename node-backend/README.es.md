@@ -12,7 +12,7 @@
 *   Para pruebas BDD de caja negra: `sinfallas/karatelabs:2.1.4@sha256:8b224c40e73342ace55800c91f50a5d325342911997ea99dbf8587bbc2d4bf9a`.
 *   Para Seguridad Dinámica (DAST): `zaproxy/zap-stable:2.15.0@sha256:8dc78e39fafc3281ac2cf54eab05c3ea02721a1ea58f1c135f981a57f4e218b1`.
 *   Para Persistencia y Caché: `postgres:17-alpine@sha256:d3244e8ce3f165ee3c93d9c4a4b1d0fe48b3a89e2287b717fdcbbde92d405065` y `eqalpha/keydb@sha256:6537505c42355ca1f571276bddf83f5b750f760f07b2a185a676481791e388ac` (`v6.3.4`).
-*   Para Ingeniería del Caos y Observabilidad: `gaiaadm/pumba:0.10.1@sha256:07f89803f5ce89d2ae0bf0b67d0fc3e094324626afd2e2402bcd9dc62ff409f5` y `prom/prometheus:v2.55.1@sha256:2659f4c2ebb718e7695cb9b25ffa7d6be64db013daba13e05c875451cf51b0d3`.
+*   Para Ingeniería del Caos Sin Socket y Observabilidad: `socketless_chaos_proxy.py` (no-root `sinfallas/base-python-uv:3.15`, `0 /var/run/docker.sock`, opt. `Toxiproxy`) y `prom/prometheus:v2.55.1@sha256:2659f4c2ebb718e7695cb9b25ffa7d6be64db013daba13e05c875451cf51b0d3`.
 *   Para Extracción Efímera de Grafo AST (Graphify CLI): `sinfallas/remote-graphify@sha256:25519c837d7a772de97928565ea9765ad3b87230a7c2d5160dc3f87e6065692c`.
 
 **Gestor de Paquetes y Zero-Trust:** Nuestra imagen base reemplaza `npm` por `pnpm` v12 (`ignore-scripts=true` en `.npmrc` y confianza de compilación en `pnpm-workspace.yaml#allowBuilds`).
@@ -53,8 +53,8 @@
 ### G. Seguridad Dinámica (DAST) -> `OWASP ZAP`
 *   **Regla:** Ejecutamos ZAP mediante el **Automation Framework** (`zap.yaml` hidratado desde `zap.yaml.example`, política activa `API-minimal` con `exitStatus` fail-closed), recurriendo a escaneo rápido únicamente si `zap.yaml` está ausente. Evalúa cabeceras OSHP, fugas de información y vulnerabilidades API de alto riesgo sin asfixiar el entorno.
 
-### H. Resiliencia Extrema (Ingeniería del Caos) -> `Pumba` + `Artillery`
-*   **Regla:** Aislado en el overlay opt-in `docker-compose.chaos.yml.example` (`--profile chaos`, cero `/var/run/docker.sock` en `docker-compose.qa.yml`) solo para laboratorio aislado. Pumba inyectará 500ms de latencia de red impredecible sobre el contenedor de Node.js, mientras `Artillery` inyecta oleadas de usuarios concurrentes y Prometheus extrae las métricas. Certifica que la arquitectura no colapsa ni entra en *timeout* permanente cuando la red falla.
+### H. Resiliencia Extrema (Ingeniería del Caos Sin Socket) -> `chaos-proxy` + `Artillery`
+*   **Regla:** Aislado en el overlay opt-in `docker-compose.chaos.yml.example` (`--profile chaos`, cero `/var/run/docker.sock`, `--cap-drop=ALL`, `read_only: true`, equivalente externo opcional `Toxiproxy`) solo para laboratorio aislado. `chaos-proxy` (`.agents/scripts/socketless_chaos_proxy.py`) inyecta latencia determinista, descartes y resets TCP sobre el tráfico hacia Node.js, mientras `Artillery` envía oleadas de usuarios concurrentes y Prometheus extrae las métricas RED. Certifica que la arquitectura no colapsa ni entra en *timeout* permanente cuando la red falla.
 
 ### I. Ingestión Inteligente (Paso 0 - AST Graphify `CLI-First`)
 *   **Regla (Exclusiva para ti, IA):** Tienes estrictamente prohibido generar código o pruebas a ciegas. Tu primer paso debe ser actualizar e inspeccionar el grafo AST mediante CLI (`./scripts/actualizar-grafos-graphify.sh node-backend` y `python3 .agents/scripts/inspect_blast_radius.py "<simbolo>"`, o la tool MCP `inspect_ast_blast_radius`) sin levantar demonios de fondo que ocupen el puerto `8080`. Además, DEBES leer silenciosamente los lineamientos de dependencias, formato y linters definidos en `package.json`, `eslint.config.mjs`, `.prettierrc`, `tsconfig.json` y `tsconfig.build.json` para adaptar tu código a las convenciones estrictas del repositorio y evitar rechazos en el CI/CD.
@@ -117,7 +117,7 @@ make qa-dast
 ```
 
 **Paso 3: Certificación de Nivel 11X (Ingeniería del Caos y Observabilidad — independiente de `qa-all`)**
-*ADVERTENCIA:* Este comando independiente (`qa-stress` / `qa-chaos` está excluido de `qa-all`) activa el perfil de caos (`qa-observability` levanta Prometheus bajo demanda). Despierta a Pumba, Artillery y Prometheus simultáneamente para estresar la API simulando una red severamente degradada.
+*ADVERTENCIA:* Este comando independiente (`qa-stress` / `qa-chaos` está excluido de `qa-all`) activa el perfil de caos (`qa-observability` levanta Prometheus bajo demanda). Despierta a `chaos-proxy` (`socketless_chaos_proxy.py`, cero `/var/run/docker.sock`), Artillery y Prometheus simultáneamente para estresar la API simulando una red severamente degradada.
 ```bash
 make qa-chaos          # alias de qa-stress
 make qa-observability  # perfil autónomo de observabilidad Prometheus

@@ -44,11 +44,11 @@ No prueban tu código, **prueban tus pruebas**. Alteran intencionalmente el cód
 Porque cumplen propósitos distintos. Vitest/Pytest prueban cajas blancas (conocen el código interno). Karate Labs evalúa cajas negras: ataca el puerto vivo de la aplicación emulando a un usuario real mediante lenguaje natural (Gherkin).
 
 ### ¿Por qué me obligan a inyectar un middleware de Prometheus en mi código fuente?
-Porque la Ingeniería del Caos a ciegas no sirve de nada. Si inyectamos latencia o pérdida de paquetes con Pumba, necesitamos ver el impacto real en los tiempos de respuesta (Métricas RED) de forma instantánea. Los middlewares seleccionados (`express-prom-bundle`, `prometheus-fastapi-instrumentator`) son de impacto cero y no alteran tu lógica de negocio.
+Porque la Ingeniería del Caos a ciegas no sirve de nada. Si inyectamos latencia, jitter, pérdida de tramas o resets TCP con `socketless_chaos_proxy.py` (`chaos-proxy`), necesitamos ver el impacto real en los tiempos de respuesta (Métricas RED) y trazas OpenTelemetry de forma instantánea. Los middlewares seleccionados (`express-prom-bundle`, `prometheus-fastapi-instrumentator`) son de impacto cero y no alteran tu lógica de negocio.
 *   **Nota para scripts (Bash/Python):** Para tareas efímeras que no levantan un servidor HTTP, no usamos middlewares. En su lugar, utilizamos inyecciones de comandos (ej. `curl`) para empujar las métricas hacia un **Pushgateway**, permitiendo que Prometheus las recolecte después de que el script haya terminado de ejecutarse.
 
-### ¿Por qué Pumba (Caos) necesita acceder al socket de Docker (`/var/run/docker.sock`) si nuestra política prohíbe esto?
-Porque la **Ingeniería del Caos** simula fallos catastróficos de infraestructura (`pumba netem` crea sidecars `tc`/`iproute2` directamente vía la API del Docker Engine). Para mantener todos los `docker-compose.qa.yml` con cero montajes de `/var/run/docker.sock`, Pumba está aislado en el overlay opt-in `docker-compose.chaos.yml.example` bajo `--profile chaos` (`make qa-chaos`) exclusivamente para laboratorio aislado. Jamás se debe activar en un servidor de producción.
+### ¿Cómo funciona la Ingeniería del Caos en QA-11X sin montar `/var/run/docker.sock`?
+Desde `v3.29.0`, QA-11X sustituyó los inyectores que exigían el socket de Docker (`gaiaadm/pumba`) por el **Socketless Chaos Proxy** no-root en Python puro stdlib (`.agents/scripts/socketless_chaos_proxy.py`, ejecutado como `chaos-proxy` sobre `sinfallas/base-python-uv:3.15` con `--cap-drop=ALL`, `read_only: true` y `0 /var/run/docker.sock`; equivalente externo opcional: `Toxiproxy`). Permanece aislado en el overlay opt-in `docker-compose.chaos.yml.example` bajo `--profile chaos` (`make qa-chaos`) exclusivamente para laboratorio y jamás debe habilitarse en producción.
 
 ### ¿Tienen soporte Angular, Next.js (App Router/RSC), SvelteKit, Django/DRF y Laravel/Symfony sin nuevas imágenes Docker?
 Sí — el Hito 37 (*Victorias Rápidas Multi-Framework sin Nuevas Imágenes Docker*) implementa detección, auditoría estática/SSR y compuertas de huérfanos UI/API/ORM reutilizando las imágenes base endurecidas `sinfallas/*` existentes:
@@ -58,15 +58,9 @@ Sí — el Hito 37 (*Victorias Rápidas Multi-Framework sin Nuevas Imágenes Doc
 
 ## 🚨 Resolución de Problemas (Troubleshooting)
 
-### Docker me da "Permission Denied" o "ptrace(PTRACE_ATTACH)" al ejecutar Profilers (`clinic.js` o `py-spy`).
-Por seguridad, el demonio de Docker bloquea la inspección de memoria entre procesos.
-**Solución:** Asegúrate de que el servicio en el `docker-compose.qa.yml` tenga habilitados los privilegios del kernel:
-```yaml
-    cap_add:
-      - SYS_PTRACE
-    security_opt:
-      - seccomp:unconfined
-```
+### Docker me da "Permission Denied" o "ptrace(PTRACE_ATTACH)" al ejecutar profilers legados (`py-spy` o `clinic.js`).
+Docker bloquea la inspección `ptrace` entre procesos bajo perfiles endurecidos (`cap_drop: [ALL]`).
+**Solución:** Desde `v3.29.0`, QA-11X sustituyó los profilers externos con `SYS_PTRACE` por **profiling in-process no-root** (`cProfile`/`pstats` y `memray` en Python/FastAPI; `node --cpu-prof --heap-prof` nativo V8 en Node.js) ejecutándose estrictamente con `cap_drop: [ALL]` y `no-new-privileges:true` — ya no se requiere `SYS_PTRACE` ni `seccomp:unconfined`.
 
 ### ZAP (DAST) falla al escribir el `zap-report.html` (Permission Denied)
 El contenedor de ZAP corre por defecto con el usuario no privilegiado `zap` (`UID 1000`), cumpliendo con las políticas de endurecimiento de contenedores (Trivy `DS002`, cero `user: root`).

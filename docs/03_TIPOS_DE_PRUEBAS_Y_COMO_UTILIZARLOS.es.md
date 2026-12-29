@@ -11,20 +11,20 @@
 
 ```text
                ▲
-              / \
-             /   \      [13] Fixtures Trimodales, Reloj 3 Fases & Invariantes Negativos
-            /     \     [12] Ingeniería del Caos (Pumba) & Telemetría RED (Prometheus)
-           /       \    [11] Seguridad Dinámica DAST (OWASP ZAP) & OSHP
-          /         \   [10] Rendimiento & Estrés (grafana/k6:2.4.0 / Locust / Artillery)
-         /           \  [09] Playwright WCAG 2.1 AA, Geometría Visual & Lighthouse CI
+              / \       [14] Property-Based, Stateful y Fuzzing (Hypothesis / fast-check / proptest — enterprise)
+             /   \      [13] Fixtures Trimodales, Reloj 3 Fases, DST e Invariantes Negativos
+            /     \     [12] Socketless Chaos Proxy (chaos-proxy, 0 docker.sock) y Telemetría RED/OTel
+           /       \    [11] Seguridad Dinámica DAST (OWASP ZAP) y OSHP
+          /         \   [10] Rendimiento y Estrés (grafana/k6:2.4.0 / Locust / Artillery)
+         /           \  [09] Playwright WCAG 2.2 AA, VRT, qps-ploc/RTL, Geometría Visual y Lighthouse CI
         /             \ [08] Mutación: Pruebas de las Pruebas (Mutmut / Stryker / Infection)
-       /               \[07] Contratos HTTP/OSHP/SSG Frontend (Karate Labs HTTP)
+       /               \[07] Contratos HTTP/OSHP/SSG Frontend (Karate Labs HTTP) y E2E Resiliencia
       /                 \[06] BDD API Caja Negra (Karate Labs API + Idempotency-Key)
-     /                   \[05] Contratos Integración Front-Back & Fuzzing OpenAPI (Pact / Schemathesis)
-    /                     \[04] Paridad de Esquema DB & Migraciones (Alembic / PostgreSQL 17)
-   /                       \[03] Pruebas Unitarias Aisladas (Pytest / Vitest / Pest >= 95%)
-  /                         \[02] Tipado Estricto & Complejidad (Mypy / Radon Grado A / SonarJS)
- /                           \[01] Análisis Estático, Formateo & SAST/IaC (Ruff / ESLint / Trivy)
+     /                   \[05] Contratos Integración Front-Back, oasdiff y Fuzzing OpenAPI (Pact / Schemathesis)
+    /                     \[04] Paridad de Esquema DB, Downgrade y Migraciones (Alembic / PostgreSQL 17)
+   /                       \[03] Pruebas Unitarias Aisladas y Shuffle (Pytest / Vitest / Pest >= 95%)
+  /                         \[02] Tipado Estricto y Complejidad (Mypy / Radon Grado A / SonarJS)
+ /                           \[01] Análisis Estático, Formateo, FinOps y SAST/IaC (Ruff / ESLint / Trivy / OpenGrep)
 ─────────────────────────────────────────────────────────────────────────────────────────────
 ```
 
@@ -225,11 +225,11 @@
 
 ---
 
-## 9. Accesibilidad (WCAG 2.1 AA) y Geometría Visual
+## 9. Accesibilidad (WCAG 2.2 AA), VRT, i18n/RTL y Geometría Visual
 
-* **Propósito:** Garantizar que la interfaz sea usable por personas con discapacidad visual o motriz y que cumpla estándares legales de accesibilidad (contraste de color, etiquetas ARIA, navegación por teclado), además de verificar que no existan colisiones de layout (pies de página fijos tapando botones).
+* **Propósito:** Garantizar que la interfaz sea usable por personas con discapacidad visual o motriz, cumpla estándares legales de accesibilidad (contraste de color, etiquetas ARIA, navegación por teclado, Reflow 200%, pseudolocalización `qps-ploc` y propiedades CSS lógicas RTL vía `QA-UI-I18N-01`) y tenga cero colisiones de layout (pies de página fijos tapando botones).
 * **Herramientas:**
-  - `@axe-core/playwright`: Escaneo de violaciones WCAG 2.1 AA en Chromium.
+  - `@axe-core/playwright`: Escaneo de violaciones WCAG 2.2 AA en Chromium + regresión visual (`toHaveScreenshot`) y resiliencia offline/timeout (`resilience.e2e.ts`).
   - `Lighthouse CI`: Métricas de accesibilidad con umbral mínimo de **0.95**.
 * **Ejecución:**
   ```bash
@@ -263,10 +263,10 @@
 
 ---
 
-## 12. Ingeniería del Caos (Pumba) y Resiliencia
+## 12. Ingeniería del Caos Sin Socket, Telemetría RED y Trazas OpenTelemetry
 
-* **Propósito:** Verificar si la aplicación sobrevive y se recupera automáticamente ante fallos reales de infraestructura de red (latencia extrema, paquetes descartados, caídas de microservicios).
-* **Herramientas:** `gaiaadm/pumba:0.10.1` orquestado con Docker socket para inyectar fallos de red tipo `netem` sobre el contenedor de la API, mientras `Prometheus` monitorea la tasa de errores en `/metrics`.
+* **Propósito:** Verificar si la aplicación sobrevive y se recupera automáticamente ante fallos reales de infraestructura de red (latencia extrema, jitter, descarte de tramas, resets TCP) sin montar `/var/run/docker.sock`.
+* **Herramientas:** **Socketless Chaos Proxy** no-root en Python puro stdlib (`.agents/scripts/socketless_chaos_proxy.py` ejecutado como `chaos-proxy` sobre `sinfallas/base-python-uv:3.15` en el overlay opt-in `docker-compose.chaos.yml.example`, `0 /var/run/docker.sock`, equivalente externo opcional `Toxiproxy`) inyectando fallos deterministas frente a servicios upstream mientras `Prometheus` monitorea `/metrics` y OpenTelemetry (`InMemorySpanExporter` / `traceparent`) certifica la continuidad de trazas distribuidas.
 
 ---
 
@@ -285,7 +285,14 @@
 
 ---
 
-## 14. Compuerta de Certificación Global (`certify_task_completion.sh`)
+## 14. Pruebas Basadas en Propiedades, Stateful y Fuzzing (`enterprise`)
+
+* **Propósito:** Descubrir errores de frontera, fallos de parsers, asimetrías de serialización y violaciones de invariantes de máquinas de estado que las pruebas unitarias basadas en ejemplos no detectan, utilizando semillas deterministas y reducción automática (*shrinking*) de contraejemplos.
+* **Herramientas:** `Hypothesis` (Python), `fast-check` (Node/TS), `FsCheck` (.NET), `jqwik` (Java/Kotlin), `go test -fuzz` / `-shuffle=on` (Go), `proptest` (Rust), además de pruebas metamórficas RAG/guardias en `ai-evals/` (referencia: `.agents/skills/qa-11x-architect/references/20-property-stateful-fuzz-determinism.md`).
+
+---
+
+## 15. Compuerta de Certificación Global (`certify_task_completion.sh`)
 
 * **Propósito:** Punto final de control que reúne todas las validaciones antes de permitir el commit.
 * **Ejecución:**

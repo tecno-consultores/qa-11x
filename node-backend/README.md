@@ -12,7 +12,7 @@
 *   For black-box BDD tests: `sinfallas/karatelabs:2.1.4@sha256:8b224c40e73342ace55800c91f50a5d325342911997ea99dbf8587bbc2d4bf9a`.
 *   For Dynamic Security (DAST): `zaproxy/zap-stable:2.15.0@sha256:8dc78e39fafc3281ac2cf54eab05c3ea02721a1ea58f1c135f981a57f4e218b1`.
 *   For Persistence & Caching: `postgres:17-alpine@sha256:d3244e8ce3f165ee3c93d9c4a4b1d0fe48b3a89e2287b717fdcbbde92d405065` and `eqalpha/keydb@sha256:6537505c42355ca1f571276bddf83f5b750f760f07b2a185a676481791e388ac` (`v6.3.4`).
-*   For Chaos Engineering & Observability: `gaiaadm/pumba:0.10.1@sha256:07f89803f5ce89d2ae0bf0b67d0fc3e094324626afd2e2402bcd9dc62ff409f5` and `prom/prometheus:v2.55.1@sha256:2659f4c2ebb718e7695cb9b25ffa7d6be64db013daba13e05c875451cf51b0d3`.
+*   For Socketless Chaos Engineering & Observability: `socketless_chaos_proxy.py` (non-root `sinfallas/base-python-uv:3.15`, `0 /var/run/docker.sock`, opt. `Toxiproxy`) and `prom/prometheus:v2.55.1@sha256:2659f4c2ebb718e7695cb9b25ffa7d6be64db013daba13e05c875451cf51b0d3`.
 *   For Ephemeral AST Graph Extraction (Graphify CLI): `sinfallas/remote-graphify@sha256:25519c837d7a772de97928565ea9765ad3b87230a7c2d5160dc3f87e6065692c`.
 
 **Package Manager and Zero-Trust:** Our base image replaces `npm` with `pnpm` v12 (`ignore-scripts=true` in `.npmrc` and allowlisted build trust via `pnpm-workspace.yaml#allowBuilds`).
@@ -53,8 +53,8 @@
 ### G. Dynamic Security (DAST) -> `OWASP ZAP`
 *   **Rule:** We run ZAP using the **Automation Framework** (`zap.yaml` hydrated from `zap.yaml.example`, `API-minimal` active policy with fail-closed `exitStatus`), falling back to quick URL scan only when `zap.yaml` is absent. It evaluates OSHP headers, information leaks, and high-risk API vulnerabilities without choking the pipeline.
 
-### H. Extreme Resilience (Chaos Engineering) -> `Pumba` + `Artillery`
-*   **Rule:** Isolated in the opt-in `docker-compose.chaos.yml.example` overlay (`--profile chaos`, zero `/var/run/docker.sock` in `docker-compose.qa.yml`) for isolated lab use only. Pumba injects 500ms of unpredictable network latency onto the Node.js container while `Artillery` sends waves of concurrent users and Prometheus scrapes metrics. It certifies that the architecture neither collapses nor enters permanent *timeouts* when networking degrades.
+### H. Extreme Resilience (Socketless Chaos Engineering) -> `chaos-proxy` + `Artillery`
+*   **Rule:** Isolated in the opt-in `docker-compose.chaos.yml.example` overlay (`--profile chaos`, zero `/var/run/docker.sock`, `--cap-drop=ALL`, `read_only: true`, optional external `Toxiproxy`) for isolated lab use only. `chaos-proxy` (`.agents/scripts/socketless_chaos_proxy.py`) injects deterministic network latency, drops, and TCP resets onto upstream Node.js traffic while `Artillery` sends waves of concurrent users and Prometheus scrapes RED metrics. It certifies that the architecture neither collapses nor enters permanent *timeouts* when networking degrades.
 
 ### I. Smart Ingestion (Step 0 - AST Graphify `CLI-First`)
 *   **Rule (Exclusive to you, AI):** You are strictly forbidden from generating code or tests blindly. Your first step must be updating and inspecting the AST graph via CLI (`./scripts/actualizar-grafos-graphify.sh node-backend` and `python3 .agents/scripts/inspect_blast_radius.py "<symbol>"`, or the `inspect_ast_blast_radius` MCP tool) without starting background daemons occupying port `8080`. Additionally, you MUST silently read dependency, formatting, and linter rules defined in `package.json`, `eslint.config.mjs`, `.prettierrc`, `tsconfig.json`, and `tsconfig.build.json` to adapt your code to strict repository conventions and avoid CI/CD rejections.
@@ -117,7 +117,7 @@ make qa-dast
 ```
 
 **Step 3: Level-11X Certification (Chaos Engineering & Observability — standalone from `qa-all`)**
-*WARNING:* This standalone command (`qa-stress` / `qa-chaos` is excluded from `qa-all`) activates the chaos profile (`qa-observability` starts Prometheus cleanly on demand). It launches Pumba, Artillery, and Prometheus simultaneously to stress the API while simulating a severely degraded network.
+*WARNING:* This standalone command (`qa-stress` / `qa-chaos` is excluded from `qa-all`) activates the chaos profile (`qa-observability` starts Prometheus cleanly on demand). It launches `chaos-proxy` (`socketless_chaos_proxy.py`, zero `/var/run/docker.sock`), Artillery, and Prometheus simultaneously to stress the API while simulating a severely degraded network.
 ```bash
 make qa-chaos          # alias of qa-stress
 make qa-observability  # standalone Prometheus observability profile

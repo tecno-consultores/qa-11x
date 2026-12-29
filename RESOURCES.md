@@ -24,13 +24,13 @@ Verified corporate index of entrypoints, modular skills, active rules, stack blu
 
 | Skill | Specialty | File |
 | :--- | :--- | :--- |
-| **`qa-11x-architect`** | Master orchestrator (`<= 12 KB`, `19` refs incl. SDD/EARS, polyglot stacks & IaC), 3 proportional paths & 11 UAT laws | [`SKILL.md`](.agents/skills/qa-11x-architect/SKILL.md) |
+| **`qa-11x-architect`** | Master orchestrator (`<= 12 KB`, `20` refs incl. SDD/EARS, polyglot stacks, IaC & L14 PBT/Fuzz), 3 proportional paths & 11 UAT laws | [`SKILL.md`](.agents/skills/qa-11x-architect/SKILL.md) |
 | **`qa-11x-devsecops-hardener`** | DISA ASD STIG V6R5, OWASP ASVS 5.0, PostgreSQL 17 RLS + WORM controls | [`SKILL.md`](.agents/skills/qa-11x-devsecops-hardener/SKILL.md) |
 | **`qa-11x-systematic-debugging`** | 4-phase deterministic root-cause protocol & RED-to-GREEN locks | [`SKILL.md`](.agents/skills/qa-11x-systematic-debugging/SKILL.md) |
 | **`qa-11x-screenplay-builder`** | Multi-role Screenplay pattern, Self-Healing DOM & temporal assertions | [`SKILL.md`](.agents/skills/qa-11x-screenplay-builder/SKILL.md) |
 | **`qa-11x-llm-evaluator`** | Dual-mode AI evaluations (free offline + DeepEval/Promptfoo + voice/OCR) | [`SKILL.md`](.agents/skills/qa-11x-llm-evaluator/SKILL.md) |
 | **`qa-11x-vibe-rescue`** | 5-stage *Vibe-to-Enterprise* rescue preserving UX | [`SKILL.md`](.agents/skills/qa-11x-vibe-rescue/SKILL.md) |
-| **`qa-11x-docker-certifier`** | Ephemeral `Rule Zero` certification (`CC <= 5`, `>= 95%` coverage, WCAG 2.1 AA) | [`SKILL.md`](.agents/skills/qa-11x-docker-certifier/SKILL.md) |
+| **`qa-11x-docker-certifier`** | Ephemeral `Rule Zero` certification (`CC <= 5`, `>= 95%` coverage, WCAG 2.2 AA) | [`SKILL.md`](.agents/skills/qa-11x-docker-certifier/SKILL.md) |
 | **`docker-trivy-keydb-hardening`** | Non-root containers (`Trivy HIGH/CRITICAL = 0`) & KeyDB engine | [`SKILL.md`](.agents/skills/docker-trivy-keydb-hardening/SKILL.md) |
 | **`graphify-ast-navigator`** | Bidirectional AST graph `graph.json`, Blast Radius & layer boundaries | [`SKILL.md`](.agents/skills/graphify-ast-navigator/SKILL.md) |
 | **`refactoring-ui`** | Visual hierarchy, typographic scale, OKLCH contrast & Anti-JSDOM layout | [`SKILL.md`](.agents/skills/refactoring-ui/SKILL.md) |
@@ -43,7 +43,7 @@ Verified corporate index of entrypoints, modular skills, active rules, stack blu
 ### 2.2. Active Canonical Rules (`.agents/rules/`)
 
 * [`git_closure_gate.md`](.agents/rules/git_closure_gate.md) — Mandatory human push guard `QA-GIT-GATE-01` (zero automatic remote pushes or registry publishing).
-* [`mandatory_qa_pyramid_and_doc_sync.md`](.agents/rules/mandatory_qa_pyramid_and_doc_sync.md) — 13-layer pyramid, `QA-TEST-SYNC-01` co-evolution, and zero hardcoded `PASSED`.
+* [`mandatory_qa_pyramid_and_doc_sync.md`](.agents/rules/mandatory_qa_pyramid_and_doc_sync.md) — 14-layer pyramid, `QA-TEST-SYNC-01` co-evolution, and zero hardcoded `PASSED`.
 * [`secure_development_and_testing_guidelines.md`](.agents/rules/secure_development_and_testing_guidelines.md) — DISA STIG V6R5, OWASP ASVS 5.0, RLS, WORM, and non-root UID alignment.
 * [`frontend_parity_and_closure.md`](.agents/rules/frontend_parity_and_closure.md) — Terminal ↔ Frontend parity, dual refresh, and batch per-item validation.
 * [`continuous_agent_evolution.md`](.agents/rules/continuous_agent_evolution.md) — Autonomous Dual-Consumer evolution and Thin-Repo anti-duplication.
@@ -53,7 +53,7 @@ Verified corporate index of entrypoints, modular skills, active rules, stack blu
 
 ---
 
-## 3. Stack & Niche Blueprints (14-Layer × 17-Environment Matrix)
+## 3. Stack & Niche Blueprints (14-Layer × 18-Environment Matrix)
 
 * **Python (Pytest, Django/DRF, Flask) & FastAPI Backend:** [`python/`](python/README.md) (libraries, CLIs, Pytest, Django/DRF & Flask), [`fastapi/`](fastapi/) ([`test_pact_consumer.py`](fastapi/tests/contracts/test_pact_consumer.py), [`smoke.k6.js`](fastapi/tests/load/smoke.k6.js)).
 * **Node.js (Express.js, Fastify, NestJS, Koa, Hono HTTP/OpenAPI) & PHP (Laravel/Symfony) Backend:** [`node-backend/`](node-backend/) ([`provider.pact.test.ts`](node-backend/tests/contracts/provider.pact.test.ts) — Express.js, Fastify, NestJS, Koa & Hono HTTP/OpenAPI), [`php/`](php/README.md) (PHP 8.2–8.5, Laravel & Symfony).
@@ -99,7 +99,7 @@ Verified corporate index of entrypoints, modular skills, active rules, stack blu
 * [sinfallas/base-flutter](https://hub.docker.com/r/sinfallas/base-flutter) (`3.50`, `stable`, `latest` — Flutter SDK, `dart format`, `dart analyze`, `lcov`, `mutation_test`, Appium 3 bridge).
 * [sinfallas/base-rust](https://hub.docker.com/r/sinfallas/base-rust) (`stable`, `latest` — `rustc`, `clippy`, `rustfmt`, `cargo-llvm-cov`, `cargo-deny`, `cargo-mutants`, `cargo-cyclonedx`).
 * [sinfallas/karatelabs](https://hub.docker.com/r/sinfallas/karatelabs) (`2.1.4` — OpenJDK + Maven + Karate JUnit5).
-* [sinfallas/base-bash-qa](https://hub.docker.com/r/sinfallas/base-bash-qa) (`latest`), [sinfallas/remote-graphify](https://hub.docker.com/r/sinfallas/remote-graphify) (`latest`), [grafana/k6](https://hub.docker.com/r/grafana/k6) (`2.4.0`), `postgres:17-alpine`, `eqalpha/keydb@sha256:6537505c42355ca1f571276bddf83f5b750f760f07b2a185a676481791e388ac` (`v6.3.4` multi-arch), `aquasec/trivy:0.76.2`, `zaproxy/zap-stable:2.15.0`, `gaiaadm/pumba:0.10.1`, `prom/prometheus:v2.55.1`, `squawk`, `cosign`, `zizmor`.
+* [sinfallas/base-bash-qa](https://hub.docker.com/r/sinfallas/base-bash-qa) (`latest`), [sinfallas/remote-graphify](https://hub.docker.com/r/sinfallas/remote-graphify) (`latest`), [grafana/k6](https://hub.docker.com/r/grafana/k6) (`2.4.0`), `postgres:17-alpine`, `eqalpha/keydb@sha256:6537505c42355ca1f571276bddf83f5b750f760f07b2a185a676481791e388ac` (`v6.3.4` multi-arch), `aquasec/trivy:0.76.2`, `zaproxy/zap-stable:2.15.0`, `socketless_chaos_proxy.py` (non-root `base-python-uv:3.15`, `0 docker.sock`, opt. `Toxiproxy`), `prom/prometheus:v2.55.1`, `squawk`, `cosign`, `zizmor`.
 
 ### Open Source Tools & Standards
 

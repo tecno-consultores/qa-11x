@@ -28,11 +28,11 @@ docker run --rm --restart=no --network none --cap-drop=ALL --security-opt=no-new
 * **For Idempotency, Concurrent Sessions & Multi-Threaded Caching:** `eqalpha/keydb@sha256:6537505c42355ca1f571276bddf83f5b750f760f07b2a185a676481791e388ac` (`v6.3.4`).
 * **For API Black-Box BDD Tests:** `sinfallas/karatelabs:2.1.4@sha256:8b224c40e73342ace55800c91f50a5d325342911997ea99dbf8587bbc2d4bf9a` (injecting `Idempotency-Key` on every mutation).
 * **For Declarative Load Tests & SLOs:** `grafana/k6:2.4.0@sha256:d41bb79cd8de5a7ad619b53570e3712633e8bff0937010a5c6c57a4747e7a276`.
-* **For Dynamic Security (DAST) & Chaos:** `zaproxy/zap-stable:2.15.0@sha256:8dc78e39fafc3281ac2cf54eab05c3ea02721a1ea58f1c135f981a57f4e218b1`, `gaiaadm/pumba:0.10.1@sha256:07f89803f5ce89d2ae0bf0b67d0fc3e094324626afd2e2402bcd9dc62ff409f5`, and `prom/prometheus:v2.55.1@sha256:2659f4c2ebb718e7695cb9b25ffa7d6be64db013daba13e05c875451cf51b0d3`.
+* **For Dynamic Security (DAST) & Socketless Chaos:** `zaproxy/zap-stable:2.15.0@sha256:8dc78e39fafc3281ac2cf54eab05c3ea02721a1ea58f1c135f981a57f4e218b1`, `socketless_chaos_proxy.py` (non-root `sinfallas/base-python-uv:3.15`, `0 /var/run/docker.sock`, opt. `Toxiproxy`), and `prom/prometheus:v2.55.1@sha256:2659f4c2ebb718e7695cb9b25ffa7d6be64db013daba13e05c875451cf51b0d3`.
 
 ---
 
-## 2. 13-Layer 11X Tech Matrix for PHP
+## 2. 14-Layer 11X Tech Matrix for PHP
 
 1. **Strict Typing and Formatting:** Mandatory `declare(strict_types=1);` in every PHP file + `friendsofphp/php-cs-fixer` (`@PER-CS2.0`).
 2. **Static Analysis and Cognitive Complexity:** `phpstan/phpstan` (level `max` / 9 + `phpstan-strict-rules`, `phpstan/extension-installer`) and `tomasvotruba/cognitive-complexity` (complexity `<= 5` in critical modules / `<= 9` global).
@@ -49,7 +49,7 @@ docker run --rm --restart=no --network none --cap-drop=ALL --security-opt=no-new
 9. **Declarative Load Tests & SLOs (`k6`):** Environment-parameterized profiles (`K6_PROFILE=smoke|load|stress`, reference in `php/tests/load/smoke.k6.js`) persisting `reports/k6-summary.json` with blocking thresholds aligned to `evaluateReleaseGate` (`http_req_failed < 1%`, `p(95) < 250ms`, `p(99) < 500ms`, `checks == 100%`) and per-item inspection of batch responses without assuming success from `status === 200`.
 10. **Dynamic Security DAST & OSHP:** OWASP ZAP Automation Framework (`zap.yaml` from `zap.yaml.example`, or Baseline fallback) persisting `reports/zap-report.html` and `reports/zap-report.json`, verifying `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Cache-Control: no-store`, and `X-Powered-By` suppression.
 11. **Security by Design, Canonicalization & Idempotency ([Security Guide](../docs/04_GUIA_DESARROLLO_SEGURO_Y_MITIGACION_DE_VULNERABILIDADES.md)):** Apply DISA ASD STIG V6R5 + OWASP ASVS 5.0 controls: Unicode `\Normalizer::FORM_KC` before validation (`APSC-DV-002520`), Argon2id, AES-256-GCM with `sodium_memzero()`, KeyDB ACL `user default off`, and mandatory `Idempotency-Key` header (UUIDv4 format) on every `POST`/`PUT`/`PATCH`/`DELETE` backed by KeyDB with a SHA-256 hash of the payload to reject mutations with `409 Conflict`.
-12. **Chaos Engineering and Observability:** Latency/fault injection with Pumba (`netem`) isolated in the opt-in `docker-compose.chaos.yml.example` overlay (`--profile chaos`, zero `/var/run/docker.sock` in `docker-compose.qa.yml`) and Prometheus metrics (`/metrics`, `--profile observability`).
+12. **Socketless Chaos Engineering and Observability:** Deterministic latency/drop/TCP-reset injection with non-root `socketless_chaos_proxy.py` (`chaos-proxy`, zero `/var/run/docker.sock`, optional external `Toxiproxy`) isolated in the opt-in `docker-compose.chaos.yml.example` overlay (`--profile chaos`) alongside Prometheus metrics (`/metrics`, `--profile observability`) and OpenTelemetry spans.
 13. **Cryptographic SBOM:** `cyclonedx/cyclonedx-php-composer` generating `reports/sbom-php.cdx.json` (CycloneDX 1.6).
 
 ---
@@ -69,7 +69,7 @@ make qa-contracts   # OpenAPI 3.1 schema export (emits [SKIPPED] when vendor/bin
 make qa-bdd         # Karate Labs API against php-api (with Idempotency-Key UUIDv4)
 make qa-dast           # Dynamic Security Scan (OWASP ZAP via zap.yaml -> reports/zap-report.{html,json})
 make qa-load           # Declarative k6 SLO tests (smoke | load | stress -> reports/k6-summary.json)
-make qa-chaos          # Chaos Engineering (Pumba netem + Prometheus scraping)
+make qa-chaos          # Socketless Chaos Proxy (chaos-proxy, 0 docker.sock + Prometheus scraping)
 make qa-observability  # Start Prometheus observability profile scraping /metrics
 make qa-mutation       # Infection (MSI >= 80%)
 make qa-sbom           # CycloneDX 1.6 -> reports/sbom-php.cdx.json

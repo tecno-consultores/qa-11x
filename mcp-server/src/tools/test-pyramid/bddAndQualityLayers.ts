@@ -944,20 +944,22 @@ function detectMetricsInstrumentation(projectPath: string, files: string[]): boo
 
 function determineChaosStatus(
   hasMetrics: boolean,
-  hasPumba: boolean,
+  hasChaosProxy: boolean,
   hasMakeTarget: boolean
 ): { status: PyramidLayerStatus; missingReqs: string[] } {
   const missingReqs: string[] = [];
-  if (hasMetrics && hasPumba && hasMakeTarget) {
+  if (hasMetrics && hasChaosProxy && hasMakeTarget) {
     return { status: STATUS_COVERED, missingReqs };
   }
-  if (hasMetrics || hasPumba || hasMakeTarget) {
+  if (hasMetrics || hasChaosProxy || hasMakeTarget) {
     if (!hasMetrics) missingReqs.push('Falta instrumentación de telemetría RED (/metrics o Pushgateway).');
-    if (!hasPumba) missingReqs.push(`Falta servicio Pumba en ${DOCKER_COMPOSE_CHAOS_EXAMPLE}.`);
+    if (!hasChaosProxy) {
+      missingReqs.push(`Falta servicio chaos-proxy (socketless_chaos_proxy.py) en ${DOCKER_COMPOSE_CHAOS_EXAMPLE}.`);
+    }
     if (!hasMakeTarget) missingReqs.push('Falta target qa-chaos en Makefile.');
     return { status: STATUS_PARTIAL, missingReqs };
   }
-  missingReqs.push('Sin telemetría RED ni inyección de fallos con Pumba.');
+  missingReqs.push('Sin telemetría RED ni inyección de caos Socketless (chaos-proxy).');
   return { status: STATUS_MISSING, missingReqs };
 }
 
@@ -971,7 +973,7 @@ export function evaluateLayer12ChaosRed(
     return {
       layer_number: 12,
       layer_id: 'L12_CHAOS_RED_OBSERVABILITY',
-      layer_name: 'Ingeniería del Caos y Telemetría RED Pre-Caos (Pumba + Prometheus)',
+      layer_name: 'Ingeniería del Caos Socketless, Telemetría RED y Trazas OTel (L12)',
       status: STATUS_NOT_APPLICABLE,
       applicable_stacks: [],
       detected_evidence: [],

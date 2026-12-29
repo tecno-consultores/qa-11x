@@ -24,13 +24,13 @@
 
 | Skill | Especialidad | Archivo |
 | :--- | :--- | :--- |
-| **`qa-11x-architect`** | Orquestador maestro (`<= 12 KB`, `19` refs incl. SDD/EARS, stacks políglotas e IaC), 3 vías proporcionales y 11 leyes UAT | [`SKILL.md`](.agents/skills/qa-11x-architect/SKILL.md) |
+| **`qa-11x-architect`** | Orquestador maestro (`<= 12 KB`, `20` refs incl. SDD/EARS, stacks políglotas, IaC y L14 PBT/Fuzz), 3 vías proporcionales y 11 leyes UAT | [`SKILL.md`](.agents/skills/qa-11x-architect/SKILL.md) |
 | **`qa-11x-devsecops-hardener`** | Controles DISA ASD STIG V6R5, OWASP ASVS 5.0, PostgreSQL 17 RLS + WORM | [`SKILL.md`](.agents/skills/qa-11x-devsecops-hardener/SKILL.md) |
 | **`qa-11x-systematic-debugging`** | Protocolo determinista de 4 fases para causa raíz y locks RED-to-GREEN | [`SKILL.md`](.agents/skills/qa-11x-systematic-debugging/SKILL.md) |
 | **`qa-11x-screenplay-builder`** | Patrón Screenplay multi-rol, Self-Healing DOM y aserciones temporales | [`SKILL.md`](.agents/skills/qa-11x-screenplay-builder/SKILL.md) |
 | **`qa-11x-llm-evaluator`** | Evaluaciones IA en Modo Dual (offline gratuito + DeepEval/Promptfoo + voz/OCR) | [`SKILL.md`](.agents/skills/qa-11x-llm-evaluator/SKILL.md) |
 | **`qa-11x-vibe-rescue`** | Rescate *Vibe-to-Enterprise* en 5 etapas preservando UX | [`SKILL.md`](.agents/skills/qa-11x-vibe-rescue/SKILL.md) |
-| **`qa-11x-docker-certifier`** | Certificación efímera `Rule Zero` (`CC <= 5`, `>= 95%` cobertura, WCAG 2.1 AA) | [`SKILL.md`](.agents/skills/qa-11x-docker-certifier/SKILL.md) |
+| **`qa-11x-docker-certifier`** | Certificación efímera `Rule Zero` (`CC <= 5`, `>= 95%` cobertura, WCAG 2.2 AA) | [`SKILL.md`](.agents/skills/qa-11x-docker-certifier/SKILL.md) |
 | **`docker-trivy-keydb-hardening`** | Contenedores no-root (`Trivy HIGH/CRITICAL = 0`) y motor KeyDB | [`SKILL.md`](.agents/skills/docker-trivy-keydb-hardening/SKILL.md) |
 | **`graphify-ast-navigator`** | Grafo AST bidireccional `graph.json`, Blast Radius y límites de capas | [`SKILL.md`](.agents/skills/graphify-ast-navigator/SKILL.md) |
 | **`refactoring-ui`** | Jerarquía visual, escala tipográfica, contraste OKLCH y layout Anti-JSDOM | [`SKILL.md`](.agents/skills/refactoring-ui/SKILL.md) |
@@ -43,7 +43,7 @@
 ### 2.2. Reglas Canónicas Activas (`.agents/rules/`)
 
 * [`git_closure_gate.md`](.agents/rules/git_closure_gate.md) — Guardia humana obligatoria `QA-GIT-GATE-01` (cero envíos remotos ni publicación automática en registros).
-* [`mandatory_qa_pyramid_and_doc_sync.md`](.agents/rules/mandatory_qa_pyramid_and_doc_sync.md) — Pirámide de 13 capas, co-evolución `QA-TEST-SYNC-01` y cero falsos `PASSED`.
+* [`mandatory_qa_pyramid_and_doc_sync.md`](.agents/rules/mandatory_qa_pyramid_and_doc_sync.md) — Pirámide de 14 capas, co-evolución `QA-TEST-SYNC-01` y cero falsos `PASSED`.
 * [`secure_development_and_testing_guidelines.md`](.agents/rules/secure_development_and_testing_guidelines.md) — Endurecimiento DISA STIG V6R5, OWASP ASVS 5.0, RLS, WORM y alineación UID no-root.
 * [`frontend_parity_and_closure.md`](.agents/rules/frontend_parity_and_closure.md) — Paridad Terminal ↔ Frontend, refresco dual y validación batch por ítem.
 * [`continuous_agent_evolution.md`](.agents/rules/continuous_agent_evolution.md) — Evolución autónoma Dual-Consumer y anti-duplicación Thin-Repo.
@@ -53,7 +53,7 @@
 
 ---
 
-## 3. Blueprints por Stack y Nicho (Matriz 14 Capas × 17 Entornos)
+## 3. Blueprints por Stack y Nicho (Matriz 14 Capas × 18 Entornos)
 
 * **Backend Python (Pytest, Django/DRF, Flask) y FastAPI:** [`python/`](python/README.es.md) (librerías, CLIs, Pytest, Django/DRF y Flask), [`fastapi/`](fastapi/README.es.md) ([`test_pact_consumer.py`](fastapi/tests/contracts/test_pact_consumer.py), [`smoke.k6.js`](fastapi/tests/load/smoke.k6.js)).
 * **Backend Node.js (Express.js, Fastify, NestJS, Koa, Hono HTTP/OpenAPI) y PHP (Laravel/Symfony):** [`node-backend/`](node-backend/README.es.md) ([`provider.pact.test.ts`](node-backend/tests/contracts/provider.pact.test.ts) — Express.js, Fastify, NestJS, Koa y Hono HTTP/OpenAPI), [`php/`](php/README.es.md) (PHP 8.2–8.5, Laravel y Symfony).
@@ -99,7 +99,7 @@
 * [sinfallas/base-flutter](https://hub.docker.com/r/sinfallas/base-flutter) (`3.50`, `stable`, `latest` — Flutter SDK, `dart format`, `dart analyze`, `lcov`, `mutation_test`, puente Appium 3).
 * [sinfallas/base-rust](https://hub.docker.com/r/sinfallas/base-rust) (`stable`, `latest` — `rustc`, `clippy`, `rustfmt`, `cargo-llvm-cov`, `cargo-deny`, `cargo-mutants`, `cargo-cyclonedx`).
 * [sinfallas/karatelabs](https://hub.docker.com/r/sinfallas/karatelabs) (`2.1.4` — OpenJDK + Maven + Karate JUnit5).
-* [sinfallas/base-bash-qa](https://hub.docker.com/r/sinfallas/base-bash-qa) (`latest`), [sinfallas/remote-graphify](https://hub.docker.com/r/sinfallas/remote-graphify) (`latest`), [grafana/k6](https://hub.docker.com/r/grafana/k6) (`2.4.0`), `postgres:17-alpine`, `eqalpha/keydb@sha256:6537505c42355ca1f571276bddf83f5b750f760f07b2a185a676481791e388ac` (`v6.3.4` multi-arch), `aquasec/trivy:0.76.2`, `zaproxy/zap-stable:2.15.0`, `gaiaadm/pumba:0.10.1`, `prom/prometheus:v2.55.1`, `squawk`, `cosign`, `zizmor`.
+* [sinfallas/base-bash-qa](https://hub.docker.com/r/sinfallas/base-bash-qa) (`latest`), [sinfallas/remote-graphify](https://hub.docker.com/r/sinfallas/remote-graphify) (`latest`), [grafana/k6](https://hub.docker.com/r/grafana/k6) (`2.4.0`), `postgres:17-alpine`, `eqalpha/keydb@sha256:6537505c42355ca1f571276bddf83f5b750f760f07b2a185a676481791e388ac` (`v6.3.4` multi-arch), `aquasec/trivy:0.76.2`, `zaproxy/zap-stable:2.15.0`, `socketless_chaos_proxy.py` (no-root `base-python-uv:3.15`, `0 docker.sock`, opt. `Toxiproxy`), `prom/prometheus:v2.55.1`, `squawk`, `cosign`, `zizmor`.
 
 ### Herramientas Open Source y Estándares
 

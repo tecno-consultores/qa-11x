@@ -1,9 +1,9 @@
-# Reference 09: SRE Observability (RED Metrics), Pumba Chaos Engineering & Autonomous Incident Triage
+# Reference 09: SRE Observability (RED & OTel), Socketless Chaos Proxy & Autonomous Incident Triage
 
 > **OUTPUT LANGUAGE & DYNAMIC MIRRORING:** Respond in **user's prompt language** (unless `AGENTS.md` fixes it); docs/commits match `README.md`/`CHANGELOG.md` (Spec 19; `.agents/**` English).
 
 > **ON-DEMAND PROGRESSIVE DISCLOSURE MODULE (0 Prompt Overhead until loaded)**  
-> Load this reference ONLY when implementing Prometheus RED telemetry (`prom/prometheus:v2.55.1`), executing load (`Layer 10: Load` — `k6`/Locust/Artillery) & Pumba chaos profiles (`Layer 12: Pumba Chaos Engineering`), tuning heavy-transfer/batch resiliency, or performing Root Cause Analysis (RCA) on production/UAT incidents.
+> Load this reference ONLY when implementing Prometheus RED telemetry (`prom/prometheus:v2.55.1`) & OpenTelemetry `InMemorySpanExporter`, executing load (`Layer 10: Load` — `k6`/Locust/Artillery) & Socketless Chaos profiles (`Layer 12: socketless_chaos_proxy.py` / `chaos-proxy`, zero `/var/run/docker.sock`), tuning heavy-transfer/batch resiliency, or performing Root Cause Analysis (RCA) on production/UAT incidents.
 
 ---
 
@@ -15,35 +15,30 @@ Before running `Layer 10` load or `Layer 12` chaos experiments, every backend se
 2. **Errors:** `http_errors_total{method, route, exception_type}` and `external_integration_failures_total{target, reason}` (Counter).
 3. **Duration:** `http_request_duration_seconds_bucket{method, route, le}` (Histogram configured with SLO buckets: `0.01, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 30.0, 180.0`).
 4. **Trace & Audit Correlation (`trace_id`):** Inject `X-Trace-Id` / W3C `traceparent` into every request context, structured JSON log line, and HMAC-SHA256 `AuditLog` record (`APSC-DV-001350`) so any latency spike or 5xx alert maps deterministically to the exact execution path.
-5. **Compose Health & PID 1 Cleanliness:** Prometheus containers (`fastapi`, `python`, `node-backend`, `vue3`, `react-frontend`, `php`, `bash-scripts`) MUST `exec /bin/prometheus`, declare `observability` profiles and `wget` healthchecks, and Pumba chaos targets MUST use anchored prefix-tolerant regexes (`re2:^/?node_api$|.*[-_]api[-_][0-9]+$`).
+5. **Compose Health & PID 1 Cleanliness:** Prometheus containers (`fastapi`, `python`, `node-backend`, `vue3`, `react-frontend`, `php`, `bash-scripts`) MUST `exec /bin/prometheus`, declare `observability` profiles and `wget` healthchecks, and `chaos-proxy` targets (`socketless_chaos_proxy.py`) MUST run non-root (`--cap-drop=ALL`, `read_only: true`, zero `/var/run/docker.sock`) inside opt-in `docker-compose.chaos.yml.example`.
 
 ---
 
-## 2. Layer 10: Load (`k6` / Locust) & Layer 12: Pumba Chaos Engineering (`docker-compose.chaos.yml.example`)
+## 2. Layer 10: Load (`k6` / Locust) & Layer 12: Socketless Chaos Proxy (`docker-compose.chaos.yml.example`)
 
-Load (`Layer 10`) and chaos (`Layer 12`) experiments validate that the system degrades gracefully without unhandled `HTTP 500` errors, data corruption, or connection-pool deadlocks when infrastructure fails under load (keep `pumba` isolated in opt-in `docker-compose.chaos.yml.example`, zero `/var/run/docker.sock` in `docker-compose.qa.yml`):
+Load (`Layer 10`) and chaos (`Layer 12`) experiments validate that the system degrades gracefully without unhandled `HTTP 500` errors, data corruption, or connection-pool deadlocks when infrastructure fails under load. QA-11X `v3.29+` replaces Docker-socket chaos tools with the pure-stdlib non-root **Socketless Chaos Proxy** (`.agents/scripts/socketless_chaos_proxy.py` via `sinfallas/base-python-uv:3.15`, `0 /var/run/docker.sock`, optional external equivalent `Toxiproxy`) isolated in opt-in `docker-compose.chaos.yml.example`:
 
 ```bash
-# Run Pumba chaos inside hardened Compose (`--profile chaos`) or pinned digest containers (`no-new-privileges`, explicit regex anchors):
-# 1. Network Latency & Jitter Injection (300ms ± 100ms on DB/KeyDB for 30s)
-docker run -d --rm --restart=no --security-opt=no-new-privileges:true --cap-drop ALL \
-  -v /var/run/docker.sock:/var/run/docker.sock gaiaadm/pumba:0.10.1@sha256:07f89803f5ce89d2ae0bf0b67d0fc3e094324626afd2e2402bcd9dc62ff409f5 \
-  netem --duration 30s --tc-image gaiadocker/iproute2@sha256:d0cd5819fbeaf2e7501dcb223bb5bad4fda7c1e76ff9877baba6e559c70b6d1e delay --time 300 --jitter 100 --correlation 20 're2:^.*(postgres|keydb|redis).*$'
+# Run Socketless Chaos Proxy inside hardened Compose (`--profile chaos`) with zero /var/run/docker.sock:
+# 1. Latency + Jitter + Packet Drop + TCP Reset (deterministic seed, non-root UID, --cap-drop=ALL)
+docker compose -f docker-compose.qa.yml -f docker-compose.chaos.yml.example --profile chaos up -d --wait chaos-proxy prometheus
 
-# 2. Packet Loss Simulation (15% packet loss on API container)
-docker run -d --rm --restart=no --security-opt=no-new-privileges:true --cap-drop ALL \
-  -v /var/run/docker.sock:/var/run/docker.sock gaiaadm/pumba:0.10.1@sha256:07f89803f5ce89d2ae0bf0b67d0fc3e094324626afd2e2402bcd9dc62ff409f5 \
-  netem --duration 20s --tc-image gaiadocker/iproute2@sha256:d0cd5819fbeaf2e7501dcb223bb5bad4fda7c1e76ff9877baba6e559c70b6d1e loss --percent 15 're2:^.*api.*$'
-
-# 3. Process Freeze / GC Pause Simulation (SIGSTOP/SIGCONT for 5s)
-docker run --rm --restart=no --security-opt=no-new-privileges:true --cap-drop ALL \
-  -v /var/run/docker.sock:/var/run/docker.sock gaiaadm/pumba:0.10.1@sha256:07f89803f5ce89d2ae0bf0b67d0fc3e094324626afd2e2402bcd9dc62ff409f5 \
-  pause --duration 5s 're2:^.*(keydb|redis).*$'
+# 2. Direct ephemeral invocation (latency 250ms ± 100ms, 10% drop, 5% TCP reset, --seed 11):
+docker run --rm --restart=no --cap-drop=ALL --security-opt=no-new-privileges:true --read-only \
+  -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$(pwd)/.agents/scripts/socketless_chaos_proxy.py:/app/proxy.py:ro" \
+  sinfallas/base-python-uv:3.15 python3 /app/proxy.py \
+  --listen 0.0.0.0:18000 --upstream api:8000 --latency-ms 250 --jitter-ms 100 --drop-rate 0.10 --reset-rate 0.05 --seed 11
 ```
 
 ### Mandatory Resilience Invariants Under Chaos
 - **Circuit Breaking & Graceful Fallback:** If KeyDB/Redis or an external device is unreachable, return structured degraded status (`HTTP 503` with `Retry-After` or cached/degraded telemetry payload) — never an uncaught stack trace (`HTTP 500`).
-- **Connection Pool Self-Healing:** Configure SQLAlchemy `pool_pre_ping=True`, `pool_recycle=1800`, and explicit connect/command timeouts so dropped TCP sockets recover automatically once Pumba restores the network.
+- **Connection Pool Self-Healing:** Configure SQLAlchemy `pool_pre_ping=True`, `pool_recycle=1800`, and explicit connect/command timeouts so dropped TCP sockets recover automatically once `chaos-proxy` restores normal traffic.
+- **OpenTelemetry Trace Assertions:** Verify distributed span propagation (`traceparent`, `InMemorySpanExporter`) under degraded conditions so retries and degraded paths remain observable end-to-end.
 - **Frontend Anti-Destructive Catch:** UI stores (`Pinia` / `Zustand`) catching a network/503 error during background polling MUST preserve the last known valid state on screen and surface a non-blocking toast/banner rather than wiping tables or maps to empty arrays.
 
 ---

@@ -8,6 +8,9 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 
 ## [Unreleased]
 
+### Cambiado
+- **Sincronización Documental, de Gobernanza y de la Matriz de 18 Entornos por Sustituciones de Herramientas `v3.29.0`:** Actualizados `README.{md,es.md}` (preservando intacta la Matriz de Herramientas de Pruebas de 18 entornos × 15 columnas), `.agents/skills/{qa-11x-architect/references/{01,03,04,06,09},qa-11x-docker-certifier/SKILL.md}`, `AGENTS.md`, `FAQ.{md,es.md}`, `RESOURCES.{md,es.md}`, `TESTING.{md,es.md}`, `CONTRIBUTING.{md,es.md}`, `SECURITY.{md,es.md}`, `docs/{02,03,04,05,ARCHITECTURE_C4,ai-integration,ci-cd-pipelines,docker-troubleshooting,qa-philosophy}.{md,es.md}`, `{fastapi,python,node-backend,php,mcp-server}/README.{md,es.md}`, `{fastapi,python}/pyproject.toml.example`, `node-backend/docker-compose.qa.yml` y `mcp-server/src/tools/test-pyramid/bddAndQualityLayers.ts` (+ `test-pyramid-auditor.unit.ts`) reflejando todas las sustituciones de `v3.29.0` (`Pumba` -> `socketless_chaos_proxy.py` no-root con cero `/var/run/docker.sock`, `py-spy`/`Clinic.js` -> `cProfile`/`memray` y `node --cpu-prof --heap-prof` in-process no-root, WCAG 2.2 AA / `QA-UI-I18N-01`, Capa 14 PBT/Fuzz, `20` refs en architect, `48` reglas estáticas y `Stryker >= 80% MSI` en `mcp-server`).
+
 ## [3.29.0] - 2026-12-29
 
 ### Añadido

@@ -64,7 +64,7 @@ flowchart LR
         Karate["Contenedor BDD / E2E (Karate 2.1.4 / Playwright)"]
         Mobile["Mobile W3C Bridge (sinfallas/base-mobile-appium:26 / APPIUM_HOME)"]
         ZAP["Contenedor DAST (OWASP ZAP Baseline)"]
-        Pumba["Inyector de Caos (Pumba --profile chaos)"]
+        ChaosProxy["Socketless Chaos Proxy (chaos-proxy --profile chaos, 0 docker.sock)"]
         Prometheus["Observabilidad (Prometheus --profile chaos)"]
         PushGW["Pushgateway (Caché de Métricas)"]
         Graphify["AST y Blast Radius (sinfallas/remote-graphify)"]
@@ -86,7 +86,7 @@ flowchart LR
     Mobile -->|"Lee/Escribe pnpm-store"| Cache
     Mobile -->|"Contratos W3C / HTTP BFF"| API
     ZAP -->|"Inyección XSS/SQL y Cabeceras"| API
-    Pumba -->|"Inyecta Latencia y Mata Contenedores"| API
+    ChaosProxy -->|"Inyecta Latencia, Drops y TCP Resets Deterministas"| API
     Test -->|"Empuja métricas (cURL)"| PushGW
     Prometheus -->|"Scrapea Métricas (/metrics)"| API
     Prometheus -->|"Scrapea"| PushGW
@@ -101,7 +101,7 @@ flowchart LR
     classDef datastore fill:#0052cc,stroke:#003366,stroke-width:2px,color:#fff;
 
     class Test,Karate,Mobile,ZAP ephemeral;
-    class Pumba chaos;
+    class ChaosProxy chaos;
     class API live;
     class DB,KeyDB datastore;
     class Graphify ai;
@@ -112,11 +112,11 @@ flowchart LR
 ---
 
 ## Nivel 3: Diagrama de Componentes (Component Diagram - Flujo Interno)
-Cadena de ejecución innegociable de 13 capas más meta-compuertas transversales. Si un eslabón falla, el pipeline se aborta (Principio de Fallo Rápido).
+Cadena de ejecución innegociable de 14 capas más meta-compuertas transversales (`MG-05`/`MG-06`). Si un eslabón falla, el pipeline se aborta (Principio de Fallo Rápido).
 
 ```mermaid
 flowchart TD
-    subgraph Pipeline11X["Ejecución del Pipeline (Estándar 11X — Canon L01..L13)"]
+    subgraph Pipeline11X["Ejecución del Pipeline (Estándar 11X — Canon L01..L14)"]
         direction TB
 
         Blast["Transversal: Radio de Impacto, Topología AST y FINOS CALM"]
@@ -128,11 +128,12 @@ flowchart TD
         L05["L05: Contratos de Integración y Fuzzing (Pact V4 / Schemathesis)"]
         L06L07["L06-L07: Karate Labs API (Idempotency-Key) y UI HTTP/OSHP/SSG"]
         L08["L08: Pruebas de Mutación (Mutmut / Stryker / Infection MSI >= 80%)"]
-        L09["L09: Playwright Screenplay, WCAG 2.1 AA, Geometría Visual y Lighthouse"]
+        L09["L09: Playwright Screenplay, WCAG 2.2 AA, VRT, qps-ploc/RTL y Lighthouse"]
         L10["L10: Rendimiento y Carga (grafana/k6:2.4.0 / Locust / Artillery)"]
         L11["L11: Seguridad Dinámica DAST (OWASP ZAP Baseline)"]
-        L12["L12: Ingeniería del Caos y Métricas RED (Pumba + Prometheus)"]
-        L13["L13: Fixtures Trimodales, Reloj 3 Fases y Compuerta 10/10"]
+        L12["L12: Socketless Chaos Proxy, Métricas RED y OTel (chaos-proxy + Prometheus)"]
+        L13["L13: Fixtures Trimodales, Reloj 3 Fases, DST e Invariantes Negativos"]
+        L14["L14: Property-Based, Stateful y Fuzz (Enterprise) + Compuerta 10/10"]
     end
 
     Blast -->|"Impacto Acotado y CALM OK"| L01
@@ -149,8 +150,9 @@ flowchart TD
     L09 -->|"WCAG y Geometría Pasan"| L10
     L10 -->|"Sin Cuellos de Botella"| L11
     L11 -->|"Cabeceras Seguras"| L12
-    L12 -->|"Métricas RED Estables"| L13
-    L13 -->|"Certificado 10/10"| Exito(("Certificado 11X"))
+    L12 -->|"Métricas RED y OTel Estables"| L13
+    L13 -->|"3 Fases y Trimodal OK"| L14
+    L14 -->|"Certificado 10/10"| Exito(("Certificado 11X"))
 
     classDef pass fill:#2e8b57,stroke:#fff,color:#fff;
     classDef fail fill:#b22222,stroke:#fff,color:#fff;
@@ -164,5 +166,5 @@ flowchart TD
 
 1. **Shift-Left Security:** Obligamos a ejecutar validaciones IaC (Trivy) y SAST (Lefthook) localmente antes de gastar poder de cómputo en CI/CD.
 2. **Sidecar / Atacante-Defensor:** Herramientas como ZAP o Locust actúan como atacantes temporales que bombardean a la App Viva. Nunca se instalan dentro de la imagen de producción.
-3. **Resiliencia por Caos (Chaos Engineering):** Probar si la API funciona no es suficiente. Usamos Pumba para degradar intencionalmente la red interna (Jitter, Packet Loss) y Prometheus para certificar que la latencia (P99) no se dispare indefinidamente.
+3. **Resiliencia por Caos Sin Socket (Socketless Chaos Engineering):** Probar si la API funciona no es suficiente. Usamos el proxy no-root `socketless_chaos_proxy.py` (`chaos-proxy`, cero `/var/run/docker.sock`, equivalente externo opcional `Toxiproxy`) para degradar intencionalmente el tráfico interno (latencia, jitter, descarte de tramas, resets TCP) mientras Prometheus y OpenTelemetry certifican la recuperación sin picos descontrolados de P99.
 4. **Blackbox Network Isolation (Fronteras):** Los contenedores BDD (Karate) o E2E (Playwright, `sinfallas/base-mobile-appium:26`) están estrictamente separados de las pruebas unitarias mediante convenciones de archivo (`.e2e.ts` vs `.unit.ts`). No tienen acceso al código fuente; se comunican por peticiones HTTP puras o protocolos W3C WebDriver simulando a un usuario real.

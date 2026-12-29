@@ -12,12 +12,12 @@ Validation and execution MUST occur inside ephemeral Docker containers without l
 
 | Service / Container Role | Docker Image | Port / Socket | Purpose |
 | :--- | :--- | :--- | :--- |
-| **API / Test Runner** | `sinfallas/base-python-uv:3.15` | Internal / Ephemeral | Pytest, Ruff, Mypy, Bandit, Radon, Py-spy |
+| **API / Test Runner** | `sinfallas/base-python-uv:3.15` | Internal / Ephemeral | Pytest, Ruff, Mypy, Bandit, Radon, `cProfile`/`memray` (non-root) |
 | **Relational Database** | `postgres:17-alpine` | `5432:5432` | Real PostgreSQL schema parity & Alembic migrations |
 | **In-Memory Store & Cache** | `eqalpha/keydb@sha256:6537505c42355ca1f571276bddf83f5b750f760f07b2a185a676481791e388ac` (`v6.3.4`) | `6379:6379` | Multi-threaded KeyDB (`server-threads 4`, `--dir /tmp`) |
 | **Black-Box REST BDD** | `sinfallas/karatelabs:2.1.4` | Target: `http://api:8000` | Automated Gherkin HTTP test suite (`test/api_test.feature`) |
 | **Dynamic Security (DAST)** | `zaproxy/zap-stable:2.15.0` | Target: `http://api:8000` | OWASP ZAP Baseline vulnerability scan |
-| **Chaos Injection** | `gaiaadm/pumba:0.10.1` | Docker Socket | Network latency (Jitter), packet drop & netem faults |
+| **Socketless Chaos Proxy** | `sinfallas/base-python-uv:3.15` (`socketless_chaos_proxy.py`) | TCP Proxy (`0 docker.sock`, opt. `Toxiproxy`) | Network latency (jitter), bandwidth throttle, TCP reset/drop faults |
 | **RED Observability** | `prom/prometheus:v2.55.1` | `9090:9090` | Real-time monitoring of `/metrics` |
 
 ---
@@ -232,7 +232,7 @@ qa-chaos:
 	mkdir -p "$(PROJECT_DIR)/reports"
 	bash -c 'trap "docker compose --project-directory \"$(PROJECT_DIR)\" -f docker-compose.qa.yml -f docker-compose.chaos.yml.example --profile chaos --profile load down --remove-orphans >/dev/null 2>&1 || true" EXIT; \
 		docker compose --project-directory "$(PROJECT_DIR)" -f docker-compose.qa.yml up -d --wait --wait-timeout 60 postgres keydb api && \
-		docker compose --project-directory "$(PROJECT_DIR)" -f docker-compose.qa.yml -f docker-compose.chaos.yml.example --profile chaos up -d --wait --wait-timeout 60 pumba prometheus && \
+		docker compose --project-directory "$(PROJECT_DIR)" -f docker-compose.qa.yml -f docker-compose.chaos.yml.example --profile chaos up -d --wait --wait-timeout 60 chaos-proxy prometheus && \
 		docker compose --project-directory "$(PROJECT_DIR)" -f docker-compose.qa.yml --profile load run --rm -T -u "$(QA_UID):$(QA_GID)" -e K6_P95_MS=900 k6-smoke'
 
 qa-all: qa-lint qa-unit qa-migration qa-integration qa-contracts qa-mutation qa-bdd
@@ -249,7 +249,7 @@ clean: clean-cache
 qa-clean: clean
 ```
 
-- **Additional Hardened Blueprints (`mutmut_gates.py`, `profiler`, `zap.yaml`):** Run `mutmut_gates.py` in `qa-mutation` (`importlib.import_module("tests")`, `src/` mutation target, `MSI >= 80%`), `qa-profile` via dedicated `profiler` `py-spy` sidecar (`pid: "service:api"` / `service:python-api`), and non-root `zap.yaml` (`/zap/wrk:ro`, output `/tmp/zap-report.html`). Python dev tooling includes `hypothesis`, `respx`, and Linux `memray`.
+- **Additional Hardened Blueprints (`mutmut_gates.py`, `profiler`, `zap.yaml`):** Run `mutmut_gates.py` in `qa-mutation` (`importlib.import_module("tests")`, `src/` mutation target, `MSI >= 80%`), `qa-profile` via non-root in-process `cProfile`/`pstats` & `memray` (`--cap-drop=ALL`, zero `SYS_PTRACE`), and non-root `zap.yaml` (`/zap/wrk:ro`, output `/tmp/zap-report.html`). Python dev tooling includes `hypothesis`, `respx`, and Linux `memray`.
 
 ---
 

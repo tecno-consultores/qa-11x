@@ -44,11 +44,11 @@ They do not test your code; they **test your tests**. They intentionally mutate 
 Because they serve different purposes. Vitest/Pytest test white-box internals (they know the internal code). Karate Labs evaluates black-box behavior: it hits the live application port, simulating a real user via natural language (Gherkin).
 
 ### Why must I inject Prometheus middleware into my source code?
-Because blind Chaos Engineering is useless. When we inject latency or packet loss with Pumba, we need to observe the real impact on response times (RED metrics) instantaneously. The selected middlewares (`express-prom-bundle`, `prometheus-fastapi-instrumentator`) have near-zero overhead and do not alter business logic.
+Because blind Chaos Engineering is useless. When we inject latency, jitter, packet drops, or TCP resets with `socketless_chaos_proxy.py` (`chaos-proxy`), we need to observe the real impact on response times (RED metrics) and OpenTelemetry spans instantaneously. The selected middlewares (`express-prom-bundle`, `prometheus-fastapi-instrumentator`) have near-zero overhead and do not alter business logic.
 *   **Note for scripts (Bash/Python):** For ephemeral tasks that do not start an HTTP server, we do not use middlewares. Instead, we push metrics (e.g., via `curl`) to a **Pushgateway**, allowing Prometheus to scrape them after the script finishes.
 
-### Why does Pumba (Chaos) need access to the Docker socket (`/var/run/docker.sock`) if our policy forbids it?
-Because **Chaos Engineering** simulates catastrophic infrastructure failures (`pumba netem` spawns `tc`/`iproute2` sidecars directly via the Docker Engine API). To keep every default `docker-compose.qa.yml` free of `/var/run/docker.sock`, Pumba is isolated in the opt-in `docker-compose.chaos.yml.example` overlay behind `--profile chaos` (`make qa-chaos`) for isolated lab use only. It must never be enabled on a production server.
+### How does Chaos Engineering work in QA-11X without mounting `/var/run/docker.sock`?
+Starting in `v3.29.0`, QA-11X replaced Docker-socket chaos injectors (`gaiaadm/pumba`) with a pure-stdlib, non-root **Socketless Chaos Proxy** (`.agents/scripts/socketless_chaos_proxy.py`, running as `chaos-proxy` on `sinfallas/base-python-uv:3.15` with `--cap-drop=ALL`, `read_only: true`, and `0 /var/run/docker.sock`; optional external equivalent: `Toxiproxy`). It remains isolated in the opt-in `docker-compose.chaos.yml.example` overlay behind `--profile chaos` (`make qa-chaos`) for lab use only and must never be enabled in production.
 
 ### Are Angular, Next.js (App Router/RSC), SvelteKit, Django/DRF, and Laravel/Symfony supported without new Docker images?
 Yes — Milestone 37 (*Zero-New-Image Multi-Framework Quick Wins*) implements full detection, static security/hydration auditing, and orphan UI/API/ORM gates reusing existing hardened `sinfallas/*` base images:
@@ -58,15 +58,9 @@ Yes — Milestone 37 (*Zero-New-Image Multi-Framework Quick Wins*) implements fu
 
 ## 🚨 Troubleshooting
 
-### Docker throws "Permission Denied" or "ptrace(PTRACE_ATTACH)" when running Profilers (`clinic.js` or `py-spy`).
-For security reasons, the Docker daemon blocks cross-process memory inspection.
-**Solution:** Ensure the service in `docker-compose.qa.yml` enables the required kernel privileges:
-```yaml
-    cap_add:
-      - SYS_PTRACE
-    security_opt:
-      - seccomp:unconfined
-```
+### Docker throws "Permission Denied" or "ptrace(PTRACE_ATTACH)" when running legacy profilers (`py-spy` or `clinic.js`).
+Docker blocks cross-process `ptrace` inspection under default hardened profiles (`cap_drop: [ALL]`).
+**Solution:** Starting in `v3.29.0`, QA-11X replaced `SYS_PTRACE` external profilers with **non-root in-process profiling** (`cProfile`/`pstats` and `memray` in Python/FastAPI; V8 native `node --cpu-prof --heap-prof` in Node.js) running strictly with `cap_drop: [ALL]` and `no-new-privileges:true` — no `SYS_PTRACE` or `seccomp:unconfined` is needed.
 
 ### ZAP (DAST) fails to write `zap-report.html` (Permission Denied)
 The ZAP container runs by default as non-privileged user `zap` (`UID 1000`), complying with container hardening policies (Trivy `DS002`, zero `user: root`).

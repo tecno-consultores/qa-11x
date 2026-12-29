@@ -42,7 +42,7 @@ Launch the suites using the targets defined in `Makefile` (e.g., `make qa-lint`,
 ### Step 3: Dynamic Security (DAST)
 OWASP ZAP launches a lightweight attack (*Baseline Scan*) against the live container to audit network-exposed vulnerabilities.
 ### Step 4: Resilience, Chaos, and Observability
-The hidden `--profile chaos` profile is activated, injecting latency with Pumba and concurrent stress waves while Prometheus scrapes metrics.
+The hidden `--profile chaos` profile is activated, injecting deterministic latency, drops, and TCP resets via `socketless_chaos_proxy.py` (`chaos-proxy`, zero `/var/run/docker.sock`) under concurrent stress waves while Prometheus scrapes RED metrics.
 ### Step 5: Artifact Extraction (Reports)
 Because we use *bind* volumes, when the ephemeral container exits, it leaves HTML and JSON reports physically on the runner's disk. The pipeline collects that folder and uploads it as an "Artifact" for the team to download.
 ### Step 6: Cleanup
@@ -108,7 +108,7 @@ jobs:
         run: |
           make qa-dast
 
-      - name: 9️⃣ Chaos Engineering & Observability (Prometheus + Pumba)
+      - name: 9️⃣ Socketless Chaos Engineering & Observability (Prometheus + chaos-proxy)
         # Activates the chaos profile cleanly without aborting on sidecar exit codes.
         # (Note: If your project is a Bash or pure Python script, change 'qa-chaos' to 'qa-observability')
         run: make qa-chaos

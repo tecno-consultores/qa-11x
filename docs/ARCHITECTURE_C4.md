@@ -64,7 +64,7 @@ flowchart LR
         Karate["BDD / E2E Container (Karate 2.1.4 / Playwright)"]
         Mobile["Mobile W3C Bridge (sinfallas/base-mobile-appium:26 / APPIUM_HOME)"]
         ZAP["DAST Container (OWASP ZAP Baseline)"]
-        Pumba["Chaos Injector (Pumba --profile chaos)"]
+        ChaosProxy["Socketless Chaos Proxy (chaos-proxy --profile chaos, 0 docker.sock)"]
         Prometheus["Observability (Prometheus --profile chaos)"]
         PushGW["Pushgateway (Metrics Cache)"]
         Graphify["AST & Blast Radius (sinfallas/remote-graphify)"]
@@ -86,7 +86,7 @@ flowchart LR
     Mobile -->|"Reads/Writes pnpm-store"| Cache
     Mobile -->|"W3C / BFF HTTP Contracts"| API
     ZAP -->|"XSS/SQL Injection & Headers"| API
-    Pumba -->|"Injects Latency & Kills Containers"| API
+    ChaosProxy -->|"Injects Deterministic Latency, Drops & TCP Resets"| API
     Test -->|"Pushes Metrics (cURL)"| PushGW
     Prometheus -->|"Scrapes Metrics (/metrics)"| API
     Prometheus -->|"Scrapes"| PushGW
@@ -101,7 +101,7 @@ flowchart LR
     classDef datastore fill:#0052cc,stroke:#003366,stroke-width:2px,color:#fff;
 
     class Test,Karate,Mobile,ZAP ephemeral;
-    class Pumba chaos;
+    class ChaosProxy chaos;
     class API live;
     class DB,KeyDB datastore;
     class Graphify ai;
@@ -112,11 +112,11 @@ flowchart LR
 ---
 
 ## Level 3: Component Diagram (Internal Execution Flow)
-Non-negotiable 13-layer execution chain plus transversal meta-gates. If any link fails, the pipeline aborts immediately (Fail-Fast Principle).
+Non-negotiable 14-layer execution chain plus transversal meta-gates (`MG-05`/`MG-06`). If any link fails, the pipeline aborts immediately (Fail-Fast Principle).
 
 ```mermaid
 flowchart TD
-    subgraph Pipeline11X["Pipeline Execution (Standard 11X — L01..L13 Canon)"]
+    subgraph Pipeline11X["Pipeline Execution (Standard 11X — L01..L14 Canon)"]
         direction TB
 
         Blast["Transversal: Blast Radius, AST Topology & FINOS CALM"]
@@ -128,11 +128,12 @@ flowchart TD
         L05["L05: Integration Contracts & Fuzzing (Pact V4 / Schemathesis)"]
         L06L07["L06-L07: Karate Labs API (Idempotency-Key) & UI HTTP/OSHP/SSG"]
         L08["L08: Mutation Testing (Mutmut / Stryker / Infection MSI >= 80%)"]
-        L09["L09: Playwright Screenplay, WCAG 2.1 AA, Visual Geometry & Lighthouse"]
+        L09["L09: Playwright Screenplay, WCAG 2.2 AA, VRT, qps-ploc/RTL & Lighthouse"]
         L10["L10: Performance & Load (grafana/k6:2.4.0 / Locust / Artillery)"]
         L11["L11: Dynamic Security DAST (OWASP ZAP Baseline)"]
-        L12["L12: Chaos Engineering & RED Metrics (Pumba + Prometheus)"]
-        L13["L13: Trimodal Fixtures, 3-Phase Clock & 10/10 Closure Gate"]
+        L12["L12: Socketless Chaos Proxy, RED Metrics & OTel (chaos-proxy + Prometheus)"]
+        L13["L13: Trimodal Fixtures, 3-Phase Clock, DST & Negative Invariants"]
+        L14["L14: Property-Based, Stateful & Fuzz (Enterprise) + 10/10 Closure Gate"]
     end
 
     Blast -->|"Bounded Impact & CALM OK"| L01
@@ -149,8 +150,9 @@ flowchart TD
     L09 -->|"WCAG & Geometry Pass"| L10
     L10 -->|"No Bottlenecks"| L11
     L11 -->|"Secure Headers"| L12
-    L12 -->|"Stable RED Metrics"| L13
-    L13 -->|"10/10 Certified"| Exito(("11X Certified"))
+    L12 -->|"Stable RED & OTel"| L13
+    L13 -->|"3-Phase & Trimodal OK"| L14
+    L14 -->|"10/10 Certified"| Exito(("11X Certified"))
 
     classDef pass fill:#2e8b57,stroke:#fff,color:#fff;
     classDef fail fill:#b22222,stroke:#fff,color:#fff;
@@ -164,5 +166,5 @@ flowchart TD
 
 1. **Shift-Left Security:** We enforce local IaC (Trivy) and SAST (Lefthook) validations before spending compute cycles in CI/CD.
 2. **Sidecar / Attacker-Defender:** Tools such as ZAP or Locust act as temporary attackers bombarding the Live App. They are never installed inside the production image.
-3. **Chaos Engineering Resilience:** Testing whether the API works under ideal lab conditions is no longer sufficient. We use Pumba to intentionally degrade the internal network (Jitter, Packet Loss) and Prometheus to certify that P99 latency does not spike indefinitely.
+3. **Socketless Chaos Engineering Resilience:** Testing whether the API works under ideal lab conditions is no longer sufficient. We use the non-root `socketless_chaos_proxy.py` (`chaos-proxy`, zero `/var/run/docker.sock`, optional external `Toxiproxy`) to intentionally degrade network traffic (latency, jitter, packet drops, TCP resets) while Prometheus and OpenTelemetry certify graceful recovery without P99 runaway spikes.
 4. **Blackbox Network Isolation (Boundaries):** BDD containers (Karate) or E2E containers (Playwright, `sinfallas/base-mobile-appium:26`) are strictly separated from unit tests through file naming conventions (`.e2e.ts` vs `.unit.ts`). They have no access to source code and communicate over pure HTTP or W3C WebDriver protocols simulating a real user.

@@ -13,27 +13,28 @@ Este documento contiene las instrucciones corporativas de Nivel 11X que DEBES se
 *   Para Seguridad Dinámica (DAST): `zaproxy/zap-stable:2.15.0@sha256:8dc78e39fafc3281ac2cf54eab05c3ea02721a1ea58f1c135f981a57f4e218b1`.
 *   Para Persistencia Real y Validación de Esquemas (Anti-Mock Blindness): `postgres:17-alpine@sha256:d3244e8ce3f165ee3c93d9c4a4b1d0fe48b3a89e2287b717fdcbbde92d405065`.
 *   Para Caché de Alto Rendimiento y Sesiones: `eqalpha/keydb@sha256:6537505c42355ca1f571276bddf83f5b750f760f07b2a185a676481791e388ac` (`v6.3.4`).
-*   Para Pruebas de Carga, Ingeniería del Caos y Observabilidad: `grafana/k6:2.4.0@sha256:d41bb79cd8de5a7ad619b53570e3712633e8bff0937010a5c6c57a4747e7a276`, `gaiaadm/pumba:0.10.1@sha256:07f89803f5ce89d2ae0bf0b67d0fc3e094324626afd2e2402bcd9dc62ff409f5` y `prom/prometheus:v2.55.1@sha256:2659f4c2ebb718e7695cb9b25ffa7d6be64db013daba13e05c875451cf51b0d3`.
+*   Para Pruebas de Carga, Ingeniería del Caos Sin Socket y Observabilidad: `grafana/k6:2.4.0@sha256:d41bb79cd8de5a7ad619b53570e3712633e8bff0937010a5c6c57a4747e7a276`, `socketless_chaos_proxy.py` (no-root `sinfallas/base-python-uv:3.15`, `0 /var/run/docker.sock`, opt. `Toxiproxy`) y `prom/prometheus:v2.55.1@sha256:2659f4c2ebb718e7695cb9b25ffa7d6be64db013daba13e05c875451cf51b0d3`.
 *   Para Extracción Efímera de Grafo AST (Graphify CLI): `sinfallas/remote-graphify@sha256:25519c837d7a772de97928565ea9765ad3b87230a7c2d5160dc3f87e6065692c`.
 
 **Obligatorio:** Utiliza metas de ejecución limpias (ej. `make qa-unit`) para aprovechar la configuración de `uv-cache`, evitando re-descargar dependencias masivamente.
 
 ## 2. Pila Tecnológica Requerida
-La estrategia de validación de FastAPI abarca 13 capas transversales (Estándar Corporativo 11X). Debes configurar e integrar:
+La estrategia de validación de FastAPI abarca 14 capas transversales (Estándar Corporativo 11X). Debes configurar e integrar:
 
 1.  **Calidad y Tipado Estricto:** `ruff` y `mypy` (`strict = true`).
 2.  **Seguridad Estática (SAST):** `pip-audit` (CVEs) y `bandit`.
 3.  **Seguridad Dinámica (DAST):** `OWASP ZAP` (`zaproxy/zap-stable:2.15.0`) mediante **Automation Framework** (`zap.yaml` desde `zap.yaml.example`, política `API-minimal` con `exitStatus` fail-closed, o fallback de escaneo rápido).
 4.  **Deuda Técnica:** `radon` (Complejidad ciclomática Grado A, `CC <= 5`; mantenibilidad Grado A).
-5.  **Profiling:** `py-spy` (Análisis de CPU/RAM mediante *Flamegraphs* sin bloquear Event Loop).
+5.  **Profiling:** `cProfile` / `pstats` y `memray` no-root in-process (análisis de CPU/RAM sin `SYS_PTRACE` ni privilegios root).
 6.  **Lógica Unitaria e Intercepción:** `pytest`, `pytest-cov` (>= 95%), y `pytest-mock` (aislamiento puro de I/O externo).
 7.  **Paridad de Esquema Real (Anti-Mock Blindness):** `Alembic` + `PostgreSQL 17` efímero auditado con `.agents/scripts/verify_alembic_orm_parity.py` *(para proyectos **Django / DRF** que reutilizan `sinfallas/base-python-uv`, la autodetección mapea al blueprint [`python/`](../python/README.es.md) compartiendo la Compuerta 5 de paridad de rutas API vía `_api_parity_frameworks.py` y la Compuerta 7 de paridad ORM Django en `verify_alembic_orm_parity.py`)*.
 8.  **Caché en Memoria Multi-Hilo:** `KeyDB` (`server-threads 2`) para operaciones atómicas, rate limiting y sesiones.
 9.  **Fuzzing y Contratos:** Contratos de consumidor Pact V4 Zero-Infra (`make qa-contracts`) más fuzzing OpenAPI bajo demanda con `schemathesis` dentro del contenedor efímero `qa-backend`.
 10. **Comportamiento (BDD):** `Karate Labs` (Escenarios funcionales Gherkin en `test/api_test.feature`).
 11. **Pruebas de Mutación:** `mutmut` (Inserción de mutantes lógicos para auditar los *asserts*).
-12. **Ingeniería del Caos:** `Pumba` orquestado con `Locust` (Inyección de latencia y auto-recovery).
-13. **Observabilidad:** `prometheus-fastapi-instrumentator` (Métricas RED en tiempo real).
+12. **Ingeniería del Caos Sin Socket:** `socketless_chaos_proxy.py` (`chaos-proxy`, `0 /var/run/docker.sock`, opt. `Toxiproxy`) orquestado con `Locust`/`k6` (inyección de latencia, jitter, drops y TCP resets con auto-recovery).
+13. **Observabilidad:** `prometheus-fastapi-instrumentator` (Métricas RED en tiempo real) y OpenTelemetry (`InMemorySpanExporter` / `traceparent`).
+14. **Pruebas Basadas en Propiedades y Fuzzing (`enterprise`):** Invariantes `Hypothesis` (`references/20-property-stateful-fuzz-determinism.md`).
 
 ## 3. Arquitectura de las Pruebas a Generar
 
@@ -53,9 +54,9 @@ La estrategia de validación de FastAPI abarca 13 capas transversales (Estándar
 *   **Imports Relativos a `src/` (`mutmut 3.x`):** Importa siempre los módulos de forma relativa a `src/` (`from main import ...`, `uvicorn main:app` con `PYTHONPATH=/app/src`, nunca `from src.main`) para que el trampolín de `mutmut` funcione sin errores.
 *   **Anti-Mock Blindness (Obligatorio en Persistencia):** NUNCA simules la base de datos con mocks ciegos para validar modelos SQLAlchemy o migraciones Alembic. Las pruebas de integración (`.int.py` o flujos de repositorio) DEBEN validarse contra el contenedor `postgres:17` efímero. Hidrata `initdb/01-init-rls-role.sql.example` en `initdb/01-init-rls-role.sql` antes de ejecutar `make qa-integration` / `make qa-migration` para que PostgreSQL aprovisione el rol `app_runtime_user` (`NOBYPASSRLS`) usado por `DATABASE_URL`. Cada cambio en `src/models/` exige su correspondiente migración `alembic revision --autogenerate` verificada en PostgreSQL real.
 
-### C. Análisis de Complejidad y Profiling (`radon` + `py-spy`)
+### C. Análisis de Complejidad y Profiling No-Root (`radon` + `cProfile`/`memray`)
 *   **Regla de Complejidad:** Ningún bloque de código generado puede superar complejidad ciclomática Grado `A` (`CC <= 5`). El índice de mantenibilidad (MI) debe ser Grado `A`.
-*   **Profiling:** Para endpoints pesados, perfilaremos la aplicación bajo carga utilizando `py-spy` para generar un *Flamegraph* visual (`reports/flamegraph.svg`) que evidencie bloqueos en el *Event Loop* asíncrono.
+*   **Profiling:** Para endpoints pesados, perfilaremos la aplicación bajo carga utilizando `cProfile`/`pstats` (`reports/profile-stats.txt`) y `memray` in-process no-root (`--cap-drop=ALL`, cero `SYS_PTRACE`) para detectar cuellos de botella de CPU/RAM y bloqueos en el *Event Loop*.
 
 ### D. Comportamiento y Caja Negra (`Karate Labs`)
 *   Escribe archivos `.feature` en la carpeta `test/` (ej. `test/api_test.feature`). La API se considerará una caja negra opaca y será atacada a través de su puerto HTTP expuesto (8000).
@@ -64,8 +65,8 @@ La estrategia de validación de FastAPI abarca 13 capas transversales (Estándar
 *   `make qa-contracts` ejecuta contratos de consumidor Pact V4 Zero-Infra (`tests/contracts/test_pact_consumer.py`); opcionalmente puede invocarse fuzzing OpenAPI con `schemathesis` dentro del contenedor efímero `qa-backend` sobre `openapi.json` para detectar errores HTTP 500 no controlados por Pydantic.
 *   `OWASP ZAP` se ejecuta mediante el **Automation Framework** (`zap.yaml` con política activa `API-minimal` y `exitStatus` fail-closed, o fallback de escaneo rápido si `zap.yaml` no existe) interceptando cabeceras OSHP faltantes (CORS, HSTS, X-Frame-Options) y hallazgos API de alto riesgo sin asfixiar el pipeline.
 
-### F. Resiliencia Extrema (Ingeniería del Caos con Pumba)
-*   Las pruebas de estrés tradicionales asumen una red perfecta. Pumba está aislado en el overlay opt-in `docker-compose.chaos.yml.example` (`--profile chaos`, cero `/var/run/docker.sock` en `docker-compose.qa.yml`) exclusivamente para laboratorio aislado, inyectando latencia aleatoria (Jitter) y cortes temporales a nivel del Kernel de Linux sobre el contenedor de FastAPI mientras Locust envía oleadas de usuarios concurrentes. El objetivo es certificar que la arquitectura no entra en un interbloqueo (*deadlock*) cuando la infraestructura subyacente falla.
+### F. Resiliencia Extrema (Ingeniería del Caos Sin Socket con `chaos-proxy`)
+*   Las pruebas de estrés tradicionales asumen una red perfecta. El **Socketless Chaos Proxy** no-root (`.agents/scripts/socketless_chaos_proxy.py` ejecutado como `chaos-proxy` en `sinfallas/base-python-uv:3.15`, equivalente externo opcional `Toxiproxy`) está aislado en el overlay opt-in `docker-compose.chaos.yml.example` (`--profile chaos`, cero `/var/run/docker.sock`, `--cap-drop=ALL`, `read_only: true`) exclusivamente para laboratorio aislado, inyectando latencia determinista (Jitter), descartes y resets TCP sobre el tráfico hacia FastAPI mientras Locust/k6 envía oleadas de usuarios concurrentes. El objetivo es certificar que la arquitectura no entra en un interbloqueo (*deadlock*) cuando la infraestructura subyacente falla.
 
 ### G. Ingestión Inteligente (Paso 0 - Graphify AST CLI-First)
 *   **Regla (Exclusiva para ti, IA):** Tienes estrictamente prohibido generar código o pruebas a ciegas. Extrae o refresca el grafo AST mediante el extractor CLI efímero (`./scripts/actualizar-grafos-graphify.sh fastapi`) y consulta invocadores/invocados vía `python3 .agents/scripts/inspect_blast_radius.py "<simbolo>"` (o la herramienta MCP `inspect_ast_blast_radius`), sin levantar demonios en el puerto 8080. Además, DEBES leer silenciosamente los lineamientos de linters y dependencias definidos en `pyproject.toml` para adaptar tu código a las reglas del repositorio y pasar las métricas en tu primer intento.
@@ -133,17 +134,17 @@ make qa-bdd
 make qa-dast
 ```
 
-*   **Profiling Acumulativo (Flamegraph con `py-spy`), Observabilidad y SBOM CycloneDX:**
+*   **Profiling In-Process No-Root (`cProfile`/`memray`), Observabilidad y SBOM CycloneDX:**
 ```bash
-# El sidecar profiler corre como user: "0:0" + CAP_SYS_PTRACE (pid: "service:api", .:/app:ro) y reasigna reports/flamegraph.svg a QA_UID:QA_GID.
+# El profiler no-root corre in-process con cap_drop: [ALL], no-new-privileges:true (cero SYS_PTRACE) escribiendo reports/profile-stats.txt.
 # Incluye mutmut_gates.py (qa-mutation) y zap.yaml (.:/zap/wrk:ro + ./reports:/reports:rw -> reports/zap-report.{html,json}).
 make qa-profile
 make qa-observability
 make qa-sbom
 ```
 
-**Paso 3: Certificación de Nivel 11X (Ingeniería del Caos y Observabilidad)**
-Este comando activa el perfil oculto. Despierta a Pumba, Locust y Prometheus simultáneamente para estresar la API mientras se simula una degradación severa de la red.
+**Paso 3: Certificación de Nivel 11X (Ingeniería del Caos Sin Socket y Observabilidad)**
+Este comando activa el perfil oculto. Despierta a `chaos-proxy` (`socketless_chaos_proxy.py`, cero `/var/run/docker.sock`), Locust/k6 y Prometheus simultáneamente para estresar la API mientras se simula una degradación severa de la red.
 ```bash
 make qa-chaos
 ```

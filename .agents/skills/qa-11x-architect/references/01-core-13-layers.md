@@ -1,12 +1,12 @@
-# 🏛️ Core 13 Quality Layers, Anti-Mock Blindness & Anti-JSDOM Geometry
+# 🏛️ Core 14 Quality Layers, Anti-Mock Blindness & Anti-JSDOM Geometry
 
 > **OUTPUT LANGUAGE & DYNAMIC MIRRORING:** Respond in **user's prompt language** (unless `AGENTS.md` fixes it); docs/commits match `README.md`/`CHANGELOG.md` (Spec 19; `.agents/**` English).
 
-This reference provides the foundational execution matrix for the 13 layers of the 11X Quality Pyramid, along with the operational rules for Anti-Mock Blindness, Anti-JSDOM visual geometry, and Universal Trimodal Fixtures.
+This reference provides the foundational execution matrix for the 14 layers of the 11X Quality Pyramid (including Enterprise Layer 14 detailed in `references/20-property-stateful-fuzz-determinism.md`), along with the operational rules for Anti-Mock Blindness, Anti-JSDOM visual geometry, and Universal Trimodal Fixtures.
 
 ---
 
-## 1. Master Execution Matrix: The 13 QA Layers
+## 1. Master Execution Matrix: The 14 QA Layers
 
 | Layer | Domain / Objective | Canonical Tools | Mandatory Gate / Threshold | Docker Command |
 | :---: | :--- | :--- | :--- | :--- |
@@ -18,11 +18,12 @@ This reference provides the foundational execution matrix for the 13 layers of t
 | **06** | **Black-Box REST API BDD** | `sinfallas/karatelabs:2.1.4` (Gherkin HTTP; JVM-free native contracts on lightweight/CLI modules) | **100% scenarios PASSED** in `api_test.feature` (incl. cross-module & audit payload checks) | `make qa-bdd` |
 | **07** | **UI Acceptance BDD & Dual Refresh** | `sinfallas/karatelabs:2.1.4` (HTTP/Edge/OSHP Contract) + Playwright `ui-e2e` (Chromium) | **100% scenarios PASSED** in `ui_business_flow.feature` + Dual Auto/Manual Refresh (`[ 🔄 Refrescar ]`) | `make qa-bdd` |
 | **08** | **Mutation Testing (Test of Tests)** | `mutmut` (Python), `stryker` (JS/TS), `infection` (PHP) | **Mutation Score Indicator (`MSI >= 80%`), 0 surviving critical mutants** | `make qa-mutation` |
-| **09** | **Web Accessibility & Visual Geometry** | `@axe-core/playwright`, `lhci autorun`, Anti-JSDOM checks | **0 WCAG 2.1 AA violations, Lighthouse A11y `>= 0.95`** | `make qa-e2e` / `make qa-perf` |
+| **09** | **Web Accessibility, VRT, i18n/RTL & Visual Geometry** | `@axe-core/playwright`, `lhci autorun`, VRT + `qps-ploc`/RTL (`QA-UI-I18N-01`), Anti-JSDOM checks | **0 WCAG 2.2 AA violations, Reflow 200%, Lighthouse A11y `>= 0.95`** | `make qa-e2e` / `make qa-perf` |
 | **10** | **Concurrency & Stress / Load** | `k6`, `locust` (headless), `artillery` | **0% error rate, P95 latency `< 200 ms` under target load** | `make qa-chaos` / `make qa-load` |
 | **11** | **Dynamic Security DAST & OSHP Headers** | `zaproxy/zap-stable:2.15.0` (OWASP ZAP Baseline), OSHP validator | **0 HIGH alerts, OWASP OSHP headers enforced, Fail-Secure verified** | `make qa-dast` |
-| **12** | **Chaos Engineering & Resilience** | `gaiaadm/pumba:0.10.1` (`netem` jitter/delay/loss) + Prometheus | **Zero unhandled panics, graceful retry, RED metrics active** | `make qa-chaos` |
-| **13** | **Trimodal Fixtures, 3-Phase Temporal Lifecycle & Negative Invariants**| Ground-truth payloads (Virgin, Nominal, Degraded) + 3-Phase Clock (`t < starts_at`, `starts_at <= t <= ends_at`, `t > ends_at`) | **Zero mock blindness, 100% negative invariants & all 3 temporal lifecycle states verified** | `make qa-unit` / `make qa-bdd` |
+| **12** | **Socketless Chaos Engineering, RED & OTel** | `socketless_chaos_proxy.py` (`chaos-proxy`, `0 docker.sock`, opt. `Toxiproxy`) + Prometheus + OpenTelemetry `InMemorySpanExporter` | **Zero unhandled panics, graceful retry, RED metrics & OTel spans active** | `make qa-chaos` |
+| **13** | **Trimodal Fixtures, 3-Phase Temporal Lifecycle, DST & Negative Invariants**| Ground-truth payloads (Virgin, Nominal, Degraded) + 3-Phase Clock & DST transitions (`t < starts_at`, `starts_at <= t <= ends_at`, `t > ends_at`) | **Zero mock blindness, 100% negative invariants & all 3 temporal lifecycle states verified** | `make qa-unit` / `make qa-bdd` |
+| **14** | **Property-Based, Stateful & Fuzz Testing (`enterprise`)** | `Hypothesis`, `fast-check`, `FsCheck`, `jqwik`, `go test -fuzz`, `proptest` (`references/20-property-stateful-fuzz-determinism.md`) | **Deterministic seed replay, invariant shrinking, zero crashes on adversarial inputs** | `make qa-unit` |
 
 ---
 
