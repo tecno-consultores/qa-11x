@@ -2004,7 +2004,7 @@ Feature: Validación BDD Estática de Contratos Fuente del MCP Server y CLI (@si
     * assert !invCfg56.contains('"audit_test_pyramid"')
     * def shared56 = karate.readAsString(mcpRoot + '/src/tools/security-auditor/shared.ts')
     * assert shared56.contains('isEnvTemplatePath')
-    * assert shared56.contains('shouldExcludeUntrackedIgnoredEnv')
+    * assert shared56.contains('shouldExcludeUntrackedIgnoredCandidate')
     * def ready56 = karate.readAsString(mcpRoot + '/src/tools/standardReadiness.ts')
     * assert ready56.contains('isUpstreamRepo')
     * def tiered56 = karate.readAsString(repoRoot + '/.github/workflows/ci-tiered-qa.yml')
