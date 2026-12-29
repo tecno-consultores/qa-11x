@@ -1581,6 +1581,241 @@ class TestConvergenceLoopCtl(unittest.TestCase):
                 _run_cli(self.ctl, ["status", "--workspace", str(repo)])[0], 2
             )
 
+    def test_hunk_reversal_avoids_reindent_and_trivial_syntax_false_positives(
+        self,
+    ) -> None:  # REQ-004 REQ-007
+        # Empirical Case 1: Bash re-indentation inside subshell then de-indentation
+        with tempfile.TemporaryDirectory() as tmp1:
+            repo = Path(tmp1)
+            _init_git_repo(repo)
+            _commit_file(
+                repo,
+                "harness/run-lab.sh",
+                "#!/usr/bin/env bash\n"
+                "run_verifier() {\n"
+                "  docker run --rm --network none alpine /verify.sh\n"
+                "  return 2\n"
+                "}\n",
+                "chore: add lab script",
+            )
+            _run_cli(
+                self.ctl, ["init", "--workspace", str(repo), "--run-id", "reindent-ok"]
+            )
+            c1 = _commit_file(
+                repo,
+                "harness/run-lab.sh",
+                "#!/usr/bin/env bash\n"
+                "run_verifier() {\n"
+                "  (\n"
+                "    flock -x 9\n"
+                "    docker run --rm --network none alpine /verify.sh\n"
+                "    return 2\n"
+                "  ) 9>/tmp/lab.lock\n"
+                "}\n",
+                "fix(r1): wrap docker run in flock subshell",
+            )
+            f1 = repo / "r1.json"
+            f1.write_text(
+                json.dumps({"wave": "CRITICAL_HIGH", "commit_sha": c1, "findings": []}),
+                encoding="utf-8",
+            )
+            self.assertEqual(
+                _run_cli(
+                    self.ctl,
+                    [
+                        "record-round",
+                        "--workspace",
+                        str(repo),
+                        "--findings-file",
+                        str(f1),
+                    ],
+                )[0],
+                0,
+            )
+            # Round 2 moves flock outside run_verifier, de-indenting docker run
+            c2 = _commit_file(
+                repo,
+                "harness/run-lab.sh",
+                "#!/usr/bin/env bash\n"
+                "run_verifier() {\n"
+                "  docker run --rm --network none alpine /verify.sh\n"
+                "  return 2\n"
+                "}\n"
+                "main() {\n"
+                "  flock -x /tmp/lab.lock run_verifier\n"
+                "}\n",
+                "fix(r2): hoist flock outside run_verifier",
+            )
+            f2 = repo / "r2.json"
+            f2.write_text(
+                json.dumps({"wave": "MEDIUM", "commit_sha": c2, "findings": []}),
+                encoding="utf-8",
+            )
+            rc2, out2, _ = _run_cli(
+                self.ctl,
+                ["record-round", "--workspace", str(repo), "--findings-file", str(f2)],
+            )
+            self.assertEqual(rc2, 0, msg=out2)
+            self.assertEqual(json.loads(out2)["status"], "COMMITTED")
+
+        # Empirical Case 2: TS helpers reusing }, });, };, else, return 2/null
+        with tempfile.TemporaryDirectory() as tmp2:
+            repo2 = Path(tmp2)
+            _init_git_repo(repo2)
+            _commit_file(
+                repo2,
+                "src/ssrfGuard.ts",
+                "export function checkHost(host: string): boolean {\n"
+                "  if (host === '127.0.0.1') {\n"
+                "    return false;\n"
+                "  } else {\n"
+                "    validateDns(host, () => {\n"
+                "      return null;\n"
+                "    });\n"
+                "  };\n"
+                "  const timeoutMs = 5000;\n"
+                "  return timeoutMs > 0;\n"
+                "}\n",
+                "chore: baseline ssrfGuard",
+            )
+            _run_cli(
+                self.ctl,
+                ["init", "--workspace", str(repo2), "--run-id", "ssrf-helpers"],
+            )
+            c1 = _commit_file(
+                repo2,
+                "src/ssrfGuard.ts",
+                "export function checkHost(host: string): boolean {\n"
+                "  if (isBlockedHost(host)) {\n"
+                "    return false;\n"
+                "  }\n"
+                "  const timeoutMs = 10000;\n"
+                "  return timeoutMs > 0;\n"
+                "}\n",
+                "fix(r1): simplify checkHost",
+            )
+            f1 = repo2 / "r1.json"
+            f1.write_text(
+                json.dumps({"wave": "CRITICAL_HIGH", "commit_sha": c1, "findings": []}),
+                encoding="utf-8",
+            )
+            self.assertEqual(
+                _run_cli(
+                    self.ctl,
+                    [
+                        "record-round",
+                        "--workspace",
+                        str(repo2),
+                        "--findings-file",
+                        str(f1),
+                    ],
+                )[0],
+                0,
+            )
+            # Round 2 adds helper sharing }, });, };, return null & 1 unrelated line
+            c2 = _commit_file(
+                repo2,
+                "src/ssrfGuard.ts",
+                "export function checkHost(host: string): boolean {\n"
+                "  if (isBlockedHost(host)) {\n"
+                "    return false;\n"
+                "  }\n"
+                "  const timeoutMs = 10000;\n"
+                "  return timeoutMs > 0;\n"
+                "}\n"
+                "export function createSsrfSafeLookup(host: string): void {\n"
+                "  const timeoutMs = 5000;\n"
+                "  if (!host) {\n"
+                "    return;\n"
+                "  } else {\n"
+                "    registerCallback(() => {\n"
+                "      return null;\n"
+                "    });\n"
+                "  };\n"
+                "  void timeoutMs;\n"
+                "}\n",
+                "fix(r2): add createSsrfSafeLookup helper",
+            )
+            f2 = repo2 / "r2.json"
+            f2.write_text(
+                json.dumps({"wave": "MEDIUM", "commit_sha": c2, "findings": []}),
+                encoding="utf-8",
+            )
+            rc2, out2, _ = _run_cli(
+                self.ctl,
+                ["record-round", "--workspace", str(repo2), "--findings-file", str(f2)],
+            )
+            self.assertEqual(rc2, 0, msg=out2)
+
+            # Real multi-line reversal (>= 2 substantive lines) MUST still fire rc=42
+            c3 = _commit_file(
+                repo2,
+                "src/ssrfGuard.ts",
+                "export function checkHost(host: string): boolean {\n"
+                "  if (isBlockedHost(host)) {\n"
+                "    return false;\n"
+                "  }\n"
+                "  const timeoutMs = 10000;\n"
+                "  return timeoutMs > 0;\n"
+                "}\n"
+                "export function legacyCheck(host: string): void {\n"
+                "  if (host === '127.0.0.1') {\n"
+                "    validateDns(host, () => {\n"
+                "      return null;\n"
+                "    });\n"
+                "  }\n"
+                "}\n",
+                "fix(r3): re-add deleted legacy block",
+            )
+            f3 = repo2 / "r3.json"
+            f3.write_text(
+                json.dumps({"wave": "MEDIUM", "commit_sha": c3, "findings": []}),
+                encoding="utf-8",
+            )
+            rc3, out3, _ = _run_cli(
+                self.ctl,
+                ["record-round", "--workspace", str(repo2), "--findings-file", str(f3)],
+            )
+            self.assertEqual(rc3, 42)
+            self.assertIn("HUNK_REVERSAL", json.loads(out3)["breaker_reason"])
+
+        # Direct unit checks: pure-deletion reversal, cancellation & legacy hunks
+        trivial = ["}", "});", "};", "fi", "done", "esac", "else", ";;", "return 2"]
+        self.assertFalse(
+            self.ctl._has_reversed_hunks(
+                {"added": trivial, "removed": []},
+                {"added": [], "removed": trivial},
+            )
+        )
+        self.assertFalse(
+            self.ctl._has_reversed_hunks(
+                {
+                    "added": ["docker run --rm alpine true"],
+                    "removed": ["docker run --rm alpine true"],
+                },
+                {"added": [], "removed": ["docker run --rm alpine true"]},
+            )
+        )
+        self.assertTrue(
+            self.ctl._has_reversed_hunks(
+                {"added": ["validateDns(host)"], "removed": []},
+                {"added": [], "removed": ["validateDns(host)"]},
+            )
+        )
+        self.assertTrue(
+            self.ctl._has_reversed_hunks(
+                {"added": [], "removed": ["enforceStrictTls(cfg)"]},
+                {"added": ["enforceStrictTls(cfg)"], "removed": []},
+            )
+        )
+        parsed_moved = self.ctl._parse_diff_lines(
+            "-  docker run --rm alpine\n"
+            "+    docker run --rm alpine\n"
+            "+  return 2\n"
+            "+  }\n"
+        )
+        self.assertEqual(parsed_moved, {"added": [], "removed": []})
+
 
 if __name__ == "__main__":
     unittest.main()

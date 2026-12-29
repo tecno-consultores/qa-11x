@@ -14,6 +14,7 @@ import {
   resolveHostUidGid,
   resolveSafeCacheTarget,
   type ExecCommandOutcome,
+  type FallbackCommandStep,
 } from './coverageHarvest.js';
 
 function measureLeadingSpaces(line: string): number {
@@ -738,6 +739,7 @@ export async function teardownComposeServices(
 export interface DockerFallbackContext {
   readonly executor: typeof execFile;
   readonly commands: string[][];
+  readonly steps?: readonly FallbackCommandStep[];
   readonly resolvedPath: string;
   readonly stage: string;
   readonly timeoutSeconds: number;

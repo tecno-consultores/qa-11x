@@ -58,7 +58,7 @@ python3 .agents/scripts/convergence_loop_ctl.py render-report --workspace . --fi
 
 1. **`TREE_SHA_CYCLE`:** Committed `HEAD^{tree}` SHA equals `initial_tree_sha` or any prior committed round's `tree_sha`.
 2. **`BLOB_SHA_CYCLE`:** Any modified code/config file reverts to a `blob_sha` already seen in `baseline_file_blobs` or any earlier committed round `j < k`.
-3. **`HUNK_REVERSAL`:** Any modified code/config file re-adds normalized lines deleted in a prior committed round `j < k` (or deletes a prior round's added block with zero replacement) without an explicit `--override-poc`.
+3. **`HUNK_REVERSAL`:** Computed from whitespace-insensitive diffs (`git show -w --unified=0`) after cancelling same-commit relocated/re-indented lines and ignoring comments, pure punctuation (`}`, `});`, `};`, `;;`), isolated closing/control keywords (`fi`, `done`, `esac`, `else`, `try`, `finally`, `pass`, `return`), and bare scalar `return`/`exit` literals. Fires without `--override-poc` only on substantive reversals: re-adding `>= 2` non-trivial deleted lines from round `j < k`, performing a mutual single-line swap or reverting a pure deletion, or deleting a prior round's added substantive block with zero replacement.
 4. **`FINDING_OSCILLATION` / `LOCKED_DECISION_CONFLICT`:** A finding fingerprint transitions `OPEN -> FIXED -> OPEN`, or a decision attempts to reverse a `LOCKED` ledger verdict without `--override-poc`.
 
 ### Mandatory Recovery Actions

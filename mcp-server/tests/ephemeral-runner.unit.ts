@@ -1693,4 +1693,221 @@ describe('ephemeral-runner', () => {
     expect(cmdSubTokens[0]).toBe('sh');
     expect(cmdSubTokens[2]).toContain('$(unclosed');
   });
+
+  it('soporta fallback Rule Zero vía ./scripts/qa.sh sin GNU make y rechaza scripts inseguros fail-closed', async () => {
+    const qaWs = path.join(tempDir, 'qa-script-fallback');
+    fs.mkdirSync(path.join(qaWs, '.git'), { recursive: true });
+    fs.mkdirSync(path.join(qaWs, 'scripts'), { recursive: true });
+    const validScript = [
+      '#!/usr/bin/env bash',
+      'set -euo pipefail',
+      'docker run \\',
+      '  --rm \\',
+      '  --cap-drop=ALL \\',
+      '  --network none \\',
+      '  sinfallas/base-node-ionic:26 sh -c \'echo "# ok" && pnpm test\'',
+    ].join('\n');
+    const qaScriptPath = path.join(qaWs, 'scripts', 'qa.sh');
+    fs.writeFileSync(qaScriptPath, validScript, { mode: 0o755 });
+    fs.writeFileSync(
+      path.join(qaWs, 'Makefile'),
+      [
+        'qa-all:',
+        '\t@bash ./scripts/qa.sh all',
+        'qa-lint:',
+        '\t@./scripts/qa.sh qa:lint_fast',
+        'qa-unit: qa-lint',
+        '\t@docker run --rm --cap-drop=ALL alpine true',
+      ].join('\n'),
+      'utf8'
+    );
+
+    const parsedAll = resolveMakefileDockerRecipes(
+      fs.readFileSync(path.join(qaWs, 'Makefile'), 'utf8'),
+      'qa-all',
+      qaWs
+    );
+    expect(parsedAll.ok).toBe(true);
+    if (parsedAll.ok) {
+      expect(parsedAll.commands).toEqual([]);
+      expect(parsedAll.steps).toEqual([{ binary: 'bash', args: ['./scripts/qa.sh', 'all'] }]);
+    }
+
+    const parsedMixed = resolveMakefileDockerRecipes(
+      fs.readFileSync(path.join(qaWs, 'Makefile'), 'utf8'),
+      'qa-unit',
+      qaWs
+    );
+    expect(parsedMixed.ok).toBe(true);
+    if (parsedMixed.ok) {
+      expect(parsedMixed.steps).toEqual([
+        { binary: 'bash', args: ['./scripts/qa.sh', 'qa:lint_fast'] },
+        { binary: 'docker', args: ['run', '--rm', '--cap-drop=ALL', 'alpine', 'true'] },
+      ]);
+    }
+
+    // Ejecución E2E sin GNU make (ENOENT): ejecuta bash ./scripts/qa.sh all y escribe .agents/.qa-evidence.json
+    const calls: Array<{ file: string; args: readonly string[]; shell: unknown; cwd: unknown }> = [];
+    const mockQaScriptOk = ((
+      file: string,
+      args: readonly string[],
+      options: Record<string, unknown>,
+      cb: (error: Error | null, stdout: string, stderr: string) => void
+    ) => {
+      calls.push({ file, args, shell: options.shell, cwd: options.cwd });
+      if (file === 'make') {
+        cb(Object.assign(new Error('spawn make ENOENT'), { code: 'ENOENT' }), '', '');
+        return;
+      }
+      cb(null, 'All files | 98.20 | 96.00 | 100.0 | 98.20 |\n18 passed', '');
+    }) as unknown as typeof execFile;
+
+    const okRes = await runEphemeralQa(qaWs, 'all', 60, {
+      execFileFn: mockQaScriptOk,
+      execFileSyncFn: (() => '') as unknown as typeof execFileSync,
+    });
+    expect(okRes.status).toBe('PASSED');
+    expect(okRes.tail_log).toContain('[Fallback Rule Zero sin GNU make -> ./scripts/qa.sh]');
+    expect(calls).toHaveLength(2);
+    expect(calls[1]).toEqual({
+      file: 'bash',
+      args: ['./scripts/qa.sh', 'all'],
+      shell: false,
+      cwd: qaWs,
+    });
+    const evidenceFile = path.join(qaWs, '.agents', '.qa-evidence.json');
+    expect(fs.existsSync(evidenceFile)).toBe(true);
+    const evidence = JSON.parse(fs.readFileSync(evidenceFile, 'utf8')) as {
+      stages?: Record<string, { fingerprint?: string; head_sha?: string }>;
+    };
+    expect(evidence.stages?.all?.fingerprint).toBe('CLEAN_HEAD');
+    expect(evidence.stages?.lint?.fingerprint).toBe('CLEAN_HEAD');
+    expect(evidence.stages?.unit?.fingerprint).toBe('CLEAN_HEAD');
+
+    // Delegación $(MAKE) -C sub con mezcla docker + ./scripts/qa.sh
+    const subDir = path.join(qaWs, 'sub');
+    fs.mkdirSync(path.join(subDir, 'scripts'), { recursive: true });
+    fs.writeFileSync(
+      path.join(subDir, 'scripts', 'qa.sh'),
+      '#!/usr/bin/env bash\ndocker compose -f docker-compose.qa.yml run --rm --cap-drop ALL qa-node pnpm test\n',
+      { mode: 0o755 }
+    );
+    fs.writeFileSync(
+      path.join(subDir, 'Makefile'),
+      'qa-unit:\n\t@docker compose -f docker-compose.qa.yml run --rm qa-node pnpm lint\n\t@bash ./scripts/qa.sh unit\n',
+      'utf8'
+    );
+    const delegRes = resolveMakefileDockerRecipes(
+      'qa-unit:\n\t@$(MAKE) -C sub qa-unit\n',
+      'qa-unit',
+      qaWs
+    );
+    expect(delegRes.ok).toBe(true);
+    if (delegRes.ok) {
+      expect(delegRes.steps).toEqual([
+        {
+          binary: 'docker',
+          args: ['compose', '--project-directory', 'sub', '-f', 'sub/docker-compose.qa.yml', 'run', '--rm', 'qa-node', 'pnpm', 'lint'],
+        },
+        { binary: 'bash', args: ['./scripts/qa.sh', 'unit'], cwd: subDir },
+      ]);
+    }
+
+    // Guardia TOCTOU pre-spawn: si scripts/qa.sh muta a symlink entre resolución y ejecución, falla cerrado
+    const outsideTarget = path.join(tempDir, 'evil-qa.sh');
+    fs.writeFileSync(outsideTarget, validScript, { mode: 0o755 });
+    const toctouWs = path.join(tempDir, 'qa-script-toctou');
+    fs.mkdirSync(path.join(toctouWs, 'scripts'), { recursive: true });
+    const toctouScript = path.join(toctouWs, 'scripts', 'qa.sh');
+    fs.writeFileSync(toctouScript, validScript, { mode: 0o755 });
+    fs.writeFileSync(
+      path.join(toctouWs, 'Makefile'),
+      'qa-unit:\n\t@docker run --rm --cap-drop=ALL alpine true\n\t@bash ./scripts/qa.sh unit\n',
+      'utf8'
+    );
+    const toctouCalls: string[] = [];
+    const mockToctou = ((
+      file: string,
+      _args: readonly string[],
+      _options: unknown,
+      cb: (error: Error | null, stdout: string, stderr: string) => void
+    ) => {
+      toctouCalls.push(file);
+      if (file === 'make') {
+        cb(Object.assign(new Error('spawn make ENOENT'), { code: 'ENOENT' }), '', '');
+        return;
+      }
+      if (file === 'docker') {
+        fs.unlinkSync(toctouScript);
+        fs.symlinkSync(outsideTarget, toctouScript);
+      }
+      cb(null, 'ok', '');
+    }) as unknown as typeof execFile;
+    const toctouRes = await runEphemeralQa(toctouWs, 'unit', 60, {
+      execFileFn: mockToctou,
+      execFileSyncFn: (() => '') as unknown as typeof execFileSync,
+    });
+    expect(toctouRes.status).toBe('FAILED');
+    expect(toctouRes.tail_log).toContain('symlink');
+    expect(toctouCalls).toEqual(['make', 'docker']);
+
+    // Rechazos fail-closed: inyección/flag, inexistente, symlink, directorio, vacío, sin +x, sin marcadores, comentarios falsos, --privileged, fuera del root
+    for (const badRecipe of [
+      'qa-all:\n\t@bash ./scripts/qa.sh all; rm -rf /\n',
+      'qa-all:\n\t@bash ./scripts/qa.sh all\rwhoami\n',
+      'qa-all:\n\t@./scripts/qa.sh --flag\n',
+      'qa-all:\n\t@./scripts/qa.sh ../escape\n',
+      'qa-all:\n\t@bash ./scripts/qa.sh\n',
+      'qa-all:\n\t@bash scripts/qa.sh all\n',
+    ]) {
+      const badRes = resolveMakefileDockerRecipes(badRecipe, 'qa-all', qaWs);
+      expect(badRes.ok).toBe(false);
+    }
+
+    const noScriptWs = path.join(tempDir, 'qa-script-missing');
+    fs.mkdirSync(noScriptWs, { recursive: true });
+    expect(resolveMakefileDockerRecipes('qa-all:\n\t@./scripts/qa.sh all\n', 'qa-all', noScriptWs).ok).toBe(false);
+
+    const symWs = path.join(tempDir, 'qa-script-sym');
+    fs.mkdirSync(path.join(symWs, 'scripts'), { recursive: true });
+    fs.symlinkSync(outsideTarget, path.join(symWs, 'scripts', 'qa.sh'));
+    expect(resolveMakefileDockerRecipes('qa-all:\n\t@./scripts/qa.sh all\n', 'qa-all', symWs).ok).toBe(false);
+
+    const dirWs = path.join(tempDir, 'qa-script-dir');
+    fs.mkdirSync(path.join(dirWs, 'scripts', 'qa.sh'), { recursive: true });
+    expect(resolveMakefileDockerRecipes('qa-all:\n\t@./scripts/qa.sh all\n', 'qa-all', dirWs).ok).toBe(false);
+
+    const emptyWs = path.join(tempDir, 'qa-script-empty');
+    fs.mkdirSync(path.join(emptyWs, 'scripts'), { recursive: true });
+    fs.writeFileSync(path.join(emptyWs, 'scripts', 'qa.sh'), '', { mode: 0o755 });
+    expect(resolveMakefileDockerRecipes('qa-all:\n\t@./scripts/qa.sh all\n', 'qa-all', emptyWs).ok).toBe(false);
+
+    const noExecWs = path.join(tempDir, 'qa-script-noexec');
+    fs.mkdirSync(path.join(noExecWs, 'scripts'), { recursive: true });
+    fs.writeFileSync(path.join(noExecWs, 'scripts', 'qa.sh'), validScript, { mode: 0o644 });
+    expect(resolveMakefileDockerRecipes('qa-all:\n\t@./scripts/qa.sh all\n', 'qa-all', noExecWs).ok).toBe(false);
+
+    const badMarkerScripts = [
+      '#!/usr/bin/env bash\npytest -q\n',
+      '#!/usr/bin/env bash\n# docker run --rm --cap-drop=ALL alpine true\npytest -q\n',
+      '#!/usr/bin/env bash\npytest -q # docker run --rm --cap-drop=ALL alpine true\n',
+      '#!/usr/bin/env bash\ndocker run --rm alpine true\n',
+      '#!/usr/bin/env bash\ndocker run --rm --cap-drop=ALL --privileged alpine true\n',
+    ];
+    for (const [idx, scriptBody] of badMarkerScripts.entries()) {
+      const markerWs = path.join(tempDir, `qa-script-bad-marker-${idx}`);
+      fs.mkdirSync(path.join(markerWs, 'scripts'), { recursive: true });
+      fs.writeFileSync(path.join(markerWs, 'scripts', 'qa.sh'), scriptBody, { mode: 0o755 });
+      const res = resolveMakefileDockerRecipes('qa-all:\n\t@./scripts/qa.sh all\n', 'qa-all', markerWs);
+      expect(res.ok).toBe(false);
+    }
+
+    const escapedRes = resolveMakefileDockerRecipes(
+      'qa-all:\n\t@./scripts/qa.sh all\n',
+      'qa-all',
+      path.dirname(qaWs),
+      { rootDir: qaWs }
+    );
+    expect(escapedRes.ok).toBe(false);
+  });
 });

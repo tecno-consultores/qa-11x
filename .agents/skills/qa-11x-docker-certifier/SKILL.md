@@ -17,6 +17,7 @@ This skill governs all tests, linters, audits, and cleanups in projects implemen
 
 - **STRICTLY FORBIDDEN:** Executing `pip`, `uv`, `pytest`, `ruff`, `mypy`, `npm`, `pnpm`, `vitest`, `stryker`, or `playwright` directly on the host machine.
 - Unless delegated to an active Companion MCP (`playwright`, `chrome-devtools`, `semgrep`, `serena`, `sonarqube`, `snyk`, `trivy`, `appium`), every validation command MUST execute inside ephemeral containers defined in `docker-compose.qa.yml` via monorepo `Makefile` targets (`make qa-lint`, `make qa-unit`, `make qa-mutation`, `make qa-e2e`, `make qa-perf`, `make qa-bdd`). Offline checks use `--network none`; dependency syncs use lockfile-frozen installs (`uv sync --frozen` / `pnpm install --frozen-lockfile --prefer-offline`, plus `--offline` when `QA_OFFLINE=1`). Pure libraries/CLIs/`<= 3`-endpoint JVM-free stacks may certify BDD contracts with JVM-free runners (`pytest+httpx/pact`, `bats`, `vitest`/Playwright).
+- **Hosts without GNU `make` (`ENOENT` fallback):** `run_ephemeral_qa` resolves `Makefile` recipes for `docker compose`, `docker run`, `$(MAKE) -C`, and verified `./scripts/qa.sh <stage>` wrappers (`+x`, regular non-symlink inside workspace, active `--rm` + `--cap-drop=ALL` + `docker compose`/`docker run`, zero `--privileged`), recording `.agents/.qa-evidence.json` for `certify_11x_gate`.
 - Every new source file (`.py`, `.ts`, `.vue`, `.sh`, `Dockerfile`) MUST include appropriate license headers.
 
 ---

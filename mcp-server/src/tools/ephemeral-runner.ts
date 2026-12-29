@@ -25,11 +25,12 @@ import {
   registerComposeDownTarget, resolveComposeDirectFallback, teardownComposeServices,
 } from './ephemeral-runner/composeFallback.js';
 import {
-  BREAKER_REMEDIATION, COMPOSE_QA_FILE, DOCKER_BINARY, MAKE_BINARY, STATUS_FAILED,
+  BASH_BINARY, BREAKER_REMEDIATION, COMPOSE_QA_FILE, DOCKER_BINARY, MAKE_BINARY, STATUS_FAILED,
   buildStructuredFailureResult, ensureCoverageCacheDir, harvestCoverageForStage,
   harvestCoverageReports, prepareCoverageCacheForStage,
-  type RecipeResolutionResult, type RunEphemeralQaOptions,
+  type FallbackCommandStep, type RecipeResolutionResult, type RunEphemeralQaOptions,
 } from './ephemeral-runner/coverageHarvest.js';
+import { QA_SCRIPT_REL_POSIX, validateQaScriptRuleZero } from './ephemeral-runner/qaScriptFallback.js';
 import {
   acquireDockerSlotLock,
   EXIT_TEMPFAIL,
@@ -62,12 +63,48 @@ export {
 };
 
 
+async function executeSingleFallbackStep(input: {
+  readonly executor: typeof execFile;
+  readonly step: FallbackCommandStep;
+  readonly resolvedPath: string;
+  readonly remainingMs: number;
+  readonly signal?: AbortSignal;
+  readonly seenDownKeys: Set<string>;
+  readonly composeDownTargets: string[][];
+}): Promise<{ readonly exitCode: number; readonly stdout: string; readonly stderr: string }> {
+  const { executor, step, resolvedPath, remainingMs, signal, seenDownKeys, composeDownTargets } = input;
+  const stepCwd = step.cwd ?? resolvedPath;
+  if (step.binary === BASH_BINARY) {
+    const preSpawnErr = validateQaScriptRuleZero(resolvedPath, stepCwd);
+    if (preSpawnErr) {
+      return { exitCode: 1, stdout: '', stderr: preSpawnErr };
+    }
+  } else {
+    registerComposeDownTarget(step.args, seenDownKeys, composeDownTargets);
+  }
+  const res = await execCommand({
+    executor,
+    binary: step.binary,
+    args: step.args,
+    cwd: stepCwd,
+    timeoutMs: Math.max(1000, remainingMs),
+    signal,
+    env: { ...process.env, ...QUIET_DOCKER_ENV, COMPOSE_PARALLEL_LIMIT: '1' },
+  });
+  return {
+    exitCode: res.exitCode,
+    stdout: res.stdout,
+    stderr: res.stderr || (res.exitCode !== 0 ? res.errorMessage : ''),
+  };
+}
+
 async function executeDockerFallbackSequence(
   ctx: DockerFallbackContext
 ): Promise<QaExecutionResult> {
   const {
     executor,
     commands,
+    steps,
     resolvedPath,
     stage,
     timeoutSeconds,
@@ -84,31 +121,31 @@ async function executeDockerFallbackSequence(
   const stderrChunks: string[] = [];
   const seenDownKeys = new Set<string>();
   const composeDownTargets: string[][] = [];
+  const executionSteps: readonly FallbackCommandStep[] =
+    steps ?? commands.map((args) => ({ binary: DOCKER_BINARY, args }));
   let lastExitCode = 0;
 
   ensureSafePrepDirs(resolvedPath, prepDirs);
   prepareCoverageCacheForStage(resolvedPath, stage);
 
   try {
-    for (const args of commands) {
+    for (const step of executionSteps) {
       const rawRemainingMs = timeoutMs - (Date.now() - startTime);
       if (rawRemainingMs <= 0 || signal?.aborted) {
         lastExitCode = 124;
         break;
       }
-      registerComposeDownTarget(args, seenDownKeys, composeDownTargets);
-      const res = await execCommand({
+      const res = await executeSingleFallbackStep({
         executor,
-        binary: DOCKER_BINARY,
-        args,
-        cwd: resolvedPath,
-        timeoutMs: Math.max(1000, rawRemainingMs),
+        step,
+        resolvedPath,
+        remainingMs: rawRemainingMs,
         signal,
-        env: { ...process.env, ...QUIET_DOCKER_ENV, COMPOSE_PARALLEL_LIMIT: '1' },
+        seenDownKeys,
+        composeDownTargets,
       });
       if (res.stdout) stdoutChunks.push(res.stdout);
-      const errChunk = res.stderr || (res.exitCode !== 0 ? res.errorMessage : '');
-      if (errChunk) stderrChunks.push(errChunk);
+      if (res.stderr) stderrChunks.push(res.stderr);
       if (res.exitCode !== 0) {
         lastExitCode = res.exitCode;
         break;
@@ -127,11 +164,14 @@ async function executeDockerFallbackSequence(
     durationMs,
     exitCode: lastExitCode,
   });
+  const fallbackTarget = executionSteps.some((step) => step.binary === BASH_BINARY)
+    ? QA_SCRIPT_REL_POSIX
+    : DOCKER_BINARY;
   if (lastExitCode === 124) {
     parsed.status = STATUS_FAILED;
     parsed.tail_log = `[TIMEOUT] La ejecución fallback en Docker de 'qa-${stage}' excedió el límite configurado de ${timeoutSeconds}s.\n${parsed.tail_log}`;
   } else {
-    parsed.tail_log = `[Fallback Rule Zero sin GNU make -> docker] ${parsed.tail_log}`.trim();
+    parsed.tail_log = `[Fallback Rule Zero sin GNU make -> ${fallbackTarget}] ${parsed.tail_log}`.trim();
   }
   return applyStageTrackingAndEvidence(resolvedPath, stage, parsed, {
     execFileSyncFn,
@@ -422,6 +462,7 @@ async function runMakeEnoentFallback(ctx: FallbackRunnerContext): Promise<QaExec
     return executeDockerFallbackSequence({
       executor,
       commands: recipeResolution.commands,
+      steps: recipeResolution.steps,
       resolvedPath,
       stage,
       timeoutSeconds,

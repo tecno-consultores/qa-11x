@@ -203,8 +203,8 @@
       "name": "qa-11x-docker-certifier",
       "path": ".agents/skills/qa-11x-docker-certifier/SKILL.md",
       "upstream_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/.agents/skills/qa-11x-docker-certifier/SKILL.md",
-      "size_bytes": 19626,
-      "sha256": "93e7bb16ad3ca82a248f348032b6dd3a7cf19aff10ab89405fd3273bc2ad3a1c",
+      "size_bytes": 20018,
+      "sha256": "449af5baf237ab7c6d69289b69478933eea84883158a5b31ca34da5cda26d0ec",
       "description": "Ephemeral Docker QA execution and certification sub-skill for Standard 11X. Use whenever running linters, typecheckers, unit/integration/mutation/E2E suites, accessibility checks, external SARIF scanners, or workspace cleanups under mandatory non-root Docker Rule Zero."
     },
     {

@@ -5,17 +5,21 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { pickAt } from '../../utils/diagnosticFormatter.js';
 import {
+  BASH_BINARY,
   BASH_QA_IMAGE_PINNED,
+  DOCKER_BINARY,
   MAKE_BINARY,
   MAKE_NOOP_FLAGS,
   MAX_MAKE_DELEGATION_DEPTH,
   SHELL_CHAIN_TOKENS,
   resolveHostUidGid,
   resolvePosixNumericId,
+  type FallbackCommandStep,
   type ParsedMakefile,
   type ParsedTarget,
   type RecipeResolutionResult,
 } from './coverageHarvest.js';
+import { resolveQaScriptFallbackStep } from './qaScriptFallback.js';
 
 function readSingleQuotedToken(src: string, start: number): { value: string; nextIndex: number } {
   const end = src.indexOf("'", start + 1);
@@ -404,6 +408,16 @@ interface MakeResolutionContext {
   currentDir: string;
   depth: number;
   prepDirs: string[];
+  steps: FallbackCommandStep[];
+}
+
+function pushDockerCommand(
+  ctx: MakeResolutionContext,
+  commands: string[][],
+  args: string[]
+): void {
+  commands.push(args);
+  ctx.steps.push({ binary: DOCKER_BINARY, args });
 }
 
 function isBannerCommand(expanded: string): boolean {
@@ -485,6 +499,27 @@ function rewriteDelegatedComposeArgs(args: string[], relSubdirPosix: string): st
   return rewritten;
 }
 
+function appendDelegatedSubSteps(
+  subRes: Extract<RecipeResolutionResult, { ok: true }>,
+  relSubdirPosix: string,
+  targetDir: string,
+  state: { readonly ctx: MakeResolutionContext; readonly commands: string[][] }
+): void {
+  if (subRes.steps) {
+    for (const step of subRes.steps) {
+      if (step.binary === DOCKER_BINARY) {
+        pushDockerCommand(state.ctx, state.commands, rewriteDelegatedComposeArgs(step.args, relSubdirPosix));
+      } else {
+        state.ctx.steps.push({ binary: step.binary, args: step.args, cwd: step.cwd ?? targetDir });
+      }
+    }
+    return;
+  }
+  for (const cmd of subRes.commands) {
+    pushDockerCommand(state.ctx, state.commands, rewriteDelegatedComposeArgs(cmd, relSubdirPosix));
+  }
+}
+
 function resolveDelegatedMakeRecipe(
   delegation: { subdir: string; targets: string[] },
   ctx: MakeResolutionContext,
@@ -526,9 +561,7 @@ function resolveDelegatedMakeRecipe(
         pushUniqueString(ctx.prepDirs, dir);
       }
     }
-    for (const cmd of subRes.commands) {
-      commands.push(rewriteDelegatedComposeArgs(cmd, relSubdirPosix));
-    }
+    appendDelegatedSubSteps(subRes, relSubdirPosix, targetDir, { ctx, commands });
   }
   return null;
 }
@@ -966,7 +999,7 @@ function appendAtomicStatement(
   }
   const downFallback = resolveDockerComposeDownFallback(stmt, ctx.currentDir);
   if (downFallback) {
-    commands.push(downFallback);
+    pushDockerCommand(ctx, commands, downFallback);
     return null;
   }
   const delegation = parseMakeDelegation(stmt);
@@ -977,10 +1010,22 @@ function appendAtomicStatement(
     if (hasUnquotedShellSyntax(stmt)) {
       return `Receta Docker contiene operadores o subshells de shell no ejecutables sin make: ${stmt}`;
     }
-    commands.push(expandSafeDockerHostTokens(tokenizeCommandArgs(stmt).slice(1), ctx.currentDir));
+    pushDockerCommand(
+      ctx,
+      commands,
+      expandSafeDockerHostTokens(tokenizeCommandArgs(stmt).slice(1), ctx.currentDir)
+    );
     return null;
   }
-  return `Receta bloqueada por Regla Cero en fallback sin make (solo se permiten comandos 'docker compose', 'docker run' o '$(MAKE) -C'): ${stmt}`;
+  const qaScriptRes = resolveQaScriptFallbackStep(stmt, ctx.rootDir, ctx.currentDir);
+  if (qaScriptRes.matched) {
+    if (!qaScriptRes.ok) {
+      return qaScriptRes.reason;
+    }
+    ctx.steps.push(qaScriptRes.step);
+    return null;
+  }
+  return `Receta bloqueada por Regla Cero en fallback sin make (solo se permiten comandos 'docker compose', 'docker run', '$(MAKE) -C' o './scripts/qa.sh <etapa>' certificado): ${stmt}`;
 }
 
 function processStatementList(
@@ -1001,7 +1046,7 @@ function processStatementList(
     if (err) return err;
   }
   if (deferredTrap) {
-    commands.push(deferredTrap);
+    pushDockerCommand(ctx, commands, deferredTrap);
   }
   return null;
 }
@@ -1066,7 +1111,7 @@ function appendSingleRecipeLine(
   }
   if (isOptionalSecretGuard(expanded)) {
     const secretArgs = buildSecretGuardDockerArgs(ctx.currentDir);
-    if (secretArgs) commands.push(secretArgs);
+    if (secretArgs) pushDockerCommand(ctx, commands, secretArgs);
     return null;
   }
   if (isShellCWrapperRecipe(expanded)) {
@@ -1159,11 +1204,13 @@ export function resolveMakefileDockerRecipes(
   const parsed = parseMakefile(makefileContent, currentDir);
   const commands: string[][] = [];
   const prepDirs: string[] = [];
+  const steps: FallbackCommandStep[] = [];
   const ctx: MakeResolutionContext = {
     rootDir: rootDir ? path.resolve(rootDir) : currentDir,
     currentDir,
     depth,
     prepDirs,
+    steps,
   };
   const errorReason = collectTargetCommands(target, {
     parsed,
@@ -1175,9 +1222,15 @@ export function resolveMakefileDockerRecipes(
   if (errorReason) {
     return { ok: false, reason: errorReason };
   }
-  if (commands.length === 0) {
+  if (commands.length === 0 && steps.length === 0) {
     return { ok: false, reason: `El target '${target}' no contiene comandos Docker ejecutables.` };
   }
-  return prepDirs.length > 0 ? { ok: true, commands, prepDirs } : { ok: true, commands };
+  const hasScriptStep = steps.some((step) => step.binary === BASH_BINARY);
+  return {
+    ok: true,
+    commands,
+    ...(hasScriptStep ? { steps } : {}),
+    ...(prepDirs.length > 0 ? { prepDirs } : {}),
+  };
 }
 

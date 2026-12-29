@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0.0",
   "blueprint_version": "3.30.0",
-  "generated_at_utc": "2026-12-29T14:09:31Z",
+  "generated_at_utc": "2026-12-29T19:55:16Z",
   "repository": "tecno-consultores/qa-11x",
   "default_branch": "main",
   "raw_base_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main",
@@ -1945,8 +1945,8 @@
       "path": ".agents/scripts/convergence_loop_ctl.py",
       "target_name": ".agents/scripts/convergence_loop_ctl.py",
       "merge_strategy": "overwrite_executable",
-      "sha256": "3266c25ff29805f6e14b3e52f22b3e021d1d3c85ea0b9693552a9cc3121fce45",
-      "size_bytes": 46851
+      "sha256": "0cfc0cdd6e6231a315619a74cfce79cf00d494e944f499293d66c6d72481b805",
+      "size_bytes": 48520
     },
     {
       "path": ".agents/scripts/cosign_sidecar.py",
@@ -2316,8 +2316,8 @@
       "path": ".agents/skills/qa-11x-convergence-loop/references/03-sequential-rounds-and-report-template.md",
       "target_name": ".agents/skills/qa-11x-convergence-loop/references/03-sequential-rounds-and-report-template.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "31205ee2db00b70ae336314d9e4fbdeb43afc4e5fbfb80d46a294b7dd0435f00",
-      "size_bytes": 5547
+      "sha256": "156a68c6057d94b248b3d0bce10bd43e565d6994882413c95153ecb3ea49de34",
+      "size_bytes": 5953
     },
     {
       "path": ".agents/skills/qa-11x-curia/SKILL.md",
@@ -2358,8 +2358,8 @@
       "path": ".agents/skills/qa-11x-docker-certifier/SKILL.md",
       "target_name": ".agents/skills/qa-11x-docker-certifier/SKILL.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "93e7bb16ad3ca82a248f348032b6dd3a7cf19aff10ab89405fd3273bc2ad3a1c",
-      "size_bytes": 19626
+      "sha256": "449af5baf237ab7c6d69289b69478933eea84883158a5b31ca34da5cda26d0ec",
+      "size_bytes": 20018
     },
     {
       "path": ".agents/skills/qa-11x-llm-evaluator/SKILL.md",
@@ -2568,7 +2568,7 @@
       "path": "catalogs/skillsllm-manifest.json",
       "target_name": "catalogs/skillsllm-manifest.json",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "970a4a6d8a218717be0b2abe3576b17c2f4cef869def4ee52bef0bf7a96a3ae4",
+      "sha256": "33343acfb0467aba2de41bfd3887edad81d32b589b2d0665a7792b070af2352a",
       "size_bytes": 14545
     },
     {

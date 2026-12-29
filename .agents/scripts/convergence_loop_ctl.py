@@ -114,6 +114,25 @@ CHURN_EXCLUDED_PREFIXES: tuple[str, ...] = (
     ".agents/.cache/",
 )
 COMMENT_PREFIXES: tuple[str, ...] = ("#", "//", "/*", "*", "<!--")
+MIN_HUNK_REVERSAL_LINES = 2
+TRIVIAL_PUNCTUATION_RE = re.compile(r"^[{}()\[\];,:.\\&|]+$")
+TRIVIAL_BLOCK_KEYWORD_RE = re.compile(
+    r"^[{}()\[\];,:.]*\s*"
+    r"(?:fi|done|esac|else|elif|then|do|try|catch|finally|"
+    r"end|endif|pass|break|continue|default|return)"
+    r"\s*[{}()\[\];,:.]*$",
+    re.IGNORECASE,
+)
+TRIVIAL_SCALAR_RETURN_RE = re.compile(
+    r"^(?:return|exit)\s+"
+    r"(?:-?\d+|none|null|undefined|true|false|\"\"|''|\[\]|\{\})\s*;?$",
+    re.IGNORECASE,
+)
+TRIVIAL_DIFF_LINE_RES: tuple[re.Pattern[str], ...] = (
+    TRIVIAL_PUNCTUATION_RE,
+    TRIVIAL_BLOCK_KEYWORD_RE,
+    TRIVIAL_SCALAR_RETURN_RE,
+)
 
 
 class ConvergenceInputError(ValueError):
@@ -611,13 +630,21 @@ def _normalize_single_finding(raw: Any, locked_topics: set[str]) -> dict[str, An
     }
 
 
+def _is_trivial_diff_line(body: str) -> bool:
+    if not body or body.startswith(COMMENT_PREFIXES):
+        return True
+    return any(pattern.match(body) for pattern in TRIVIAL_DIFF_LINE_RES)
+
+
 def _extract_code_diff_line(line: str, prefix: str) -> str | None:
     if not line.startswith(prefix) or line.startswith(("+++", "---", "@@")):
         return None
     body = _clean_text(line[1:], max_len=400)
-    if not body or body.startswith(COMMENT_PREFIXES):
-        return None
-    return body
+    return None if _is_trivial_diff_line(body) else body
+
+
+def _subtract_lines(lines: list[str], excluded: set[str]) -> list[str]:
+    return [item for item in lines if item not in excluded]
 
 
 def _parse_diff_lines(diff_text: str) -> dict[str, list[str]]:
@@ -631,7 +658,12 @@ def _parse_diff_lines(diff_text: str) -> dict[str, list[str]]:
         rem_body = _extract_code_diff_line(line, "-")
         if rem_body is not None:
             removed.append(rem_body)
-    return {"added": added, "removed": removed}
+    added_set = set(added)
+    removed_set = set(removed)
+    return {
+        "added": _subtract_lines(added, removed_set),
+        "removed": _subtract_lines(removed, added_set),
+    }
 
 
 def _validate_git_ref(raw_ref: str | None) -> str:
@@ -671,7 +703,9 @@ def _capture_single_file_git_meta(
     _ensure_baseline_blob(workspace, commit_sha, rel, baseline_blobs)
     cur_blob = _run_git(workspace, "rev-parse", "--verify", f"{commit_sha}:{rel}")
     diff_txt = (
-        _run_git(workspace, "show", "--format=", "--unified=0", commit_sha, "--", rel)
+        _run_git(
+            workspace, "show", "--format=", "-w", "--unified=0", commit_sha, "--", rel
+        )
         or ""
     )
     hunks = _parse_diff_lines(diff_txt)
@@ -784,16 +818,30 @@ def _detect_tree_or_blob_cycle(
     return _detect_blob_cycle(state, committed, file_blobs)
 
 
+def _substantive_line_set(lines: list[str]) -> set[str]:
+    return {line for line in lines if not _is_trivial_diff_line(line)}
+
+
+def _net_substantive_sets(hunk: dict[str, list[str]]) -> tuple[set[str], set[str]]:
+    added = _substantive_line_set(hunk.get("added", []))
+    removed = _substantive_line_set(hunk.get("removed", []))
+    return added - removed, removed - added
+
+
 def _has_reversed_hunks(
     current: dict[str, list[str]], prior: dict[str, list[str]]
 ) -> bool:
-    if set(current["added"]).intersection(prior.get("removed", [])):
+    cur_added, cur_removed = _net_substantive_sets(current)
+    prior_added, prior_removed = _net_substantive_sets(prior)
+    readded = cur_added.intersection(prior_removed)
+    if len(readded) >= MIN_HUNK_REVERSAL_LINES:
         return True
-    removed = set(current["removed"])
+    if readded and (not prior_added or bool(cur_removed.intersection(prior_added))):
+        return True
     return (
-        bool(removed)
-        and not current["added"]
-        and removed.issubset(set(prior.get("added", [])))
+        bool(cur_removed)
+        and not cur_added
+        and cur_removed.issubset(prior_added)
     )
 
 

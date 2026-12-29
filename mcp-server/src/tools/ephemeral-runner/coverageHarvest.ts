@@ -27,6 +27,7 @@ export interface DockerGuardrailDeps {
 export const MAX_EXEC_BUFFER_BYTES = 20 * 1024 * 1024;
 export const COMPOSE_QA_FILE = 'docker-compose.qa.yml';
 export const DOCKER_BINARY = 'docker';
+export const BASH_BINARY = 'bash';
 export const MAKE_BINARY = 'make';
 export const BASH_QA_IMAGE_PINNED = PINNED_BASE_IMAGES.bashQa;
 export const STATUS_FAILED = 'FAILED' as const;
@@ -343,8 +344,14 @@ export interface ParsedMakefile {
   targets: Map<string, ParsedTarget>;
 }
 
+export interface FallbackCommandStep {
+  readonly binary: typeof DOCKER_BINARY | typeof BASH_BINARY;
+  readonly args: string[];
+  readonly cwd?: string;
+}
+
 export type RecipeResolutionResult =
-  | { ok: true; commands: string[][]; prepDirs?: string[] }
+  | { ok: true; commands: string[][]; steps?: FallbackCommandStep[]; prepDirs?: string[] }
   | { ok: false; reason: string };
 
 export interface ExecCommandOutcome {

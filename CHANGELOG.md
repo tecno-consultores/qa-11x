@@ -8,6 +8,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+### Fixed
+- **Convergence Loop `HUNK_REVERSAL` False-Positive Hardening & `run_ephemeral_qa` `./scripts/qa.sh` Fallback Without GNU `make`:**
+  - Updated `.agents/scripts/convergence_loop_ctl.py` (`_parse_diff_lines`, `_capture_single_file_git_meta`, `_has_reversed_hunks`) to extract hunk diffs with `git show --format= -w --unified=0`, cancel same-commit relocated/re-indented lines, filter trivial punctuation (`}`, `});`, `};`, `;;`), isolated closing/control keywords (`fi`, `done`, `esac`, `else`, `try`, `finally`, `pass`, `return`), and bare scalar `return`/`exit` literals, and require substantive overlap (`>= 2` non-trivial re-added lines, a mutual single-line swap / pure-deletion reversal, or replacement-free deletion of a prior added block) before triggering `CYCLE_DETECTED` (`rc=42`).
+  - Extended `run_ephemeral_qa` GNU `make` `ENOENT` fallback (`mcp-server/src/tools/ephemeral-runner/qaScriptFallback.ts`, `makefileParser.ts`, `coverageHarvest.ts`, `composeFallback.ts`, `ephemeral-runner.ts`) to execute verified `Makefile` recipes matching `^(?:bash[ \t]+)?\./scripts/qa\.sh[ \t]+[a-z0-9][a-z0-9:_-]{0,63}$` (`shell: false`, workspace-contained regular non-symlink file, `+x`, active Rule Zero markers `--rm`, `--cap-drop=ALL`, and `docker compose`/`docker run`, zero `--privileged`, plus pre-spawn TOCTOU re-validation) so `.agents/.qa-evidence.json` is recorded automatically for `certify_11x_gate` on minimal hosts without GNU `make`.
+  - Synchronized skill references (`.agents/skills/qa-11x-convergence-loop/references/03-sequential-rounds-and-report-template.md`, `.agents/skills/qa-11x-docker-certifier/SKILL.md`), `manifest.json`, and trimodal Python/Vitest test suites.
+
 ## [3.30.0] - 2026-12-29
 
 ### Added
