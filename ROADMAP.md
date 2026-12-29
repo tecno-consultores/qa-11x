@@ -10,7 +10,7 @@
 > **LIVING ROADMAP POLICY (Pattern A):**
 > 1. This file tracks **only active (`🚧 In Progress`) and planned (`⏳ Pending`) milestones** so AI agents and maintainers always see current priorities without historical token bloat.
 > 2. Once a milestone reaches `100%`, summarize user-facing deliverables under `## [Unreleased]` in [CHANGELOG.md](CHANGELOG.md) (and its Spanish mirror `CHANGELOG.es.md`) and graduate it out of `ROADMAP.{md,es.md}` via `.agents/scripts/verify_roadmap_consistency.py --graduate <N> --apply`.
-> 3. **Delivered History (`Milestones 1–49` & `v3.24–v3.25` Hardening, `v1.0.0–v3.25.0`):** Permanently preserved in [CHANGELOG.md](CHANGELOG.md), [docs/specs/README.md](docs/specs/README.md), and `git log -p ROADMAP.md`.
+> 3. **Delivered History (`Milestones 1–51` & `v3.24–v3.30` Hardening, `v1.0.0–v3.30.0`):** Permanently preserved in [CHANGELOG.md](CHANGELOG.md), [docs/specs/README.md](docs/specs/README.md), and `git log -p ROADMAP.md`.
 
 ---
 
@@ -23,7 +23,7 @@
 
 ## 🧪 Laboratory Design
 
-- **Primary Upstream Ground-Truth Testbed (`../qa-11x-lab`):** All core changes are validated strictly inside non-root ephemeral Docker (`--rm --restart=no --network none --cap-drop=ALL`, `QA_MAX_CONCURRENT_CONTAINERS=1`, zero `/var/run/docker.sock`) via `../qa-11x-lab/harness/run-lab.sh all` (`22` scenarios, `20/20` MCP tools, `13/13` resources, `14/14` CLI subcommands, `reverse-specs` negative-mutant self-test).
+- **Primary Upstream Ground-Truth Testbed (`../qa-11x-lab`):** All core changes are validated strictly inside non-root ephemeral Docker (`--rm --restart=no --network none --cap-drop=ALL`, `QA_MAX_CONCURRENT_CONTAINERS=1`, zero `/var/run/docker.sock`) via `../qa-11x-lab/harness/run-lab.sh all` (`28` scenarios, `20/20` MCP tools, `13/13` resources, `14/14` CLI subcommands, `reverse-specs` negative-mutant self-test).
 - **Core Internal Contract & Schema Verification:** Offline schema validation tests in `tests/` and `mcp-server/tests/` exercise trimodal fixtures (**Virgin**: missing optional artifacts / consumer repo without `manifest.json`; **Nominal**: valid `.qa-11x.json` v3, `pr_verdict_attestation.json` v1 with `manifest_sha256: null`, `diagnose-session` v1.0.0 `case.json`, SARIF 2.1.0 with `partialFingerprints`; **Degraded**: duplicate JSON keys, missing required fields, malformed `schema_version`, `100644` script mode violating `QA-GIT-MODE-01`).
 - **Cross-Repo E2E Gate (Wave 3+):** Dedicated immutable scenario `qa-11x-lab/scenarios/23-ecosystem-e2e-golden` (`:ro`) feeds `E2E-01` (`golden-chain-offline`, `< 90s`, 9 sequential host-orchestrated steps incl. Stage 9 `ops-11x`) and `E2E-02` (`adversarial-chain-fail-closed`), permanently guarding regressions `R1–R6` with Zero-Footprint verification across all `9` repositories.
 - **Execution Command (Rule Zero):** `make test-mcp test-py test-bats lint-docs certify` followed by `../qa-11x-lab/harness/run-lab.sh all` (and `ecosystem` in Wave 3) serialized 1 container at a time (`run_ephemeral_qa` / `Makefile`).

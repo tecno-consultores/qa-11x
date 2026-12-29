@@ -10,7 +10,7 @@
 > **POLÍTICA DE HOJA DE RUTA VIVA (Patrón A):**
 > 1. Este archivo registra **únicamente hitos activos (`🚧 En Progreso`) y planificados (`⏳ Pendiente`)** para que agentes IA y mantenedores vean siempre las prioridades vigentes sin ruido histórico de tokens.
 > 2. Al alcanzar el `100%` en un hito, resume los entregables orientados al usuario bajo `## [Unreleased]` en [CHANGELOG.es.md](CHANGELOG.es.md) (y su par canónico `CHANGELOG.md`), y gradúalo fuera de `ROADMAP.{md,es.md}` mediante `.agents/scripts/verify_roadmap_consistency.py --graduate <N> --apply`.
-> 3. **Historial Entregado (`Hitos 1–49` y Endurecimiento `v3.24–v3.25`, `v1.0.0–v3.25.0`):** Preservado permanentemente en [CHANGELOG.es.md](CHANGELOG.es.md), [docs/specs/README.es.md](docs/specs/README.es.md) y `git log -p ROADMAP.es.md`.
+> 3. **Historial Entregado (`Hitos 1–51` y Endurecimiento `v3.24–v3.30`, `v1.0.0–v3.30.0`):** Preservado permanentemente en [CHANGELOG.es.md](CHANGELOG.es.md), [docs/specs/README.es.md](docs/specs/README.es.md) y `git log -p ROADMAP.es.md`.
 
 ---
 
@@ -23,7 +23,7 @@
 
 ## 🧪 Diseño del Laboratorio
 
-- **Banco de Pruebas Ground-Truth Upstream (`../qa-11x-lab`):** Todo cambio del núcleo se valida estrictamente dentro de Docker efímero no-root (`--rm --restart=no --network none --cap-drop=ALL`, `QA_MAX_CONCURRENT_CONTAINERS=1`, cero `/var/run/docker.sock`) vía `../qa-11x-lab/harness/run-lab.sh all` (`22` escenarios, `20/20` tools MCP, `13/13` recursos, `14/14` subcomandos CLI y autodiagnóstico con mutantes negativos de `reverse-specs`).
+- **Banco de Pruebas Ground-Truth Upstream (`../qa-11x-lab`):** Todo cambio del núcleo se valida estrictamente dentro de Docker efímero no-root (`--rm --restart=no --network none --cap-drop=ALL`, `QA_MAX_CONCURRENT_CONTAINERS=1`, cero `/var/run/docker.sock`) vía `../qa-11x-lab/harness/run-lab.sh all` (`28` escenarios, `20/20` tools MCP, `13/13` recursos, `14/14` subcomandos CLI y autodiagnóstico con mutantes negativos de `reverse-specs`).
 - **Verificación Interna de Contratos y Esquemas del Núcleo:** Las suites offline en `tests/` y `mcp-server/tests/` ejercitan fixtures trimodales (**Virgen**: artefactos opcionales ausentes / repo consumidor sin `manifest.json`; **Nominal**: `.qa-11x.json` v3 válido, `pr_verdict_attestation.json` v1 con `manifest_sha256: null`, `diagnose-session` v1.0.0 `case.json`, SARIF 2.1.0 con `partialFingerprints`; **Degradado**: claves JSON duplicadas, campos obligatorios ausentes, `schema_version` malformado, permisos `100644` violando `QA-GIT-MODE-01`).
 - **Compuerta E2E Cross-Repo (Ola 3+):** El escenario inmutable dedicado `qa-11x-lab/scenarios/23-ecosystem-e2e-golden` (`:ro`) alimenta `E2E-01` (`golden-chain-offline`, `< 90s`, 9 pasos secuenciales orquestados desde host incl. Etapa 9 `ops-11x`) y `E2E-02` (`adversarial-chain-fail-closed`), protegiendo permanentemente las regresiones `R1–R6` con verificación de Huella Cero en los `9` repositorios.
 - **Comando de Ejecución (Regla Cero):** `make test-mcp test-py test-bats lint-docs certify` seguido de `../qa-11x-lab/harness/run-lab.sh all` (y `ecosystem` en Ola 3) serializado 1 contenedor a la vez (`run_ephemeral_qa` / `Makefile`).

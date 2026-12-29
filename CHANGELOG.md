@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+## [3.30.0] - 2026-12-29
+
 ### Added
 - **Adversarial Field-Audit Remediations (Python CLI SAST, Generated Static Bundles, `[STALE_EVIDENCE]`, Static Docs Pyramid & `pre-2.20.0` Reconcile Drift):**
   - Added `site` and `_site` to `CANONICAL_IGNORED_DIRS` (`mcp-server/src/utils/ignoredDirs.ts` and `.agents/scripts/_budgets.py`) and excluded untracked gitignored generated static-site asset bundles (`*.min.{js,mjs,cjs,css}`, `*.bundle.{js,mjs}`, `assets/{javascripts,stylesheets}/*`) in `audit_security_stig_owasp` (`security-auditor/shared.ts`), eliminating Zensical/MkDocs `SEC-06` false positives without skipping tracked source files.
