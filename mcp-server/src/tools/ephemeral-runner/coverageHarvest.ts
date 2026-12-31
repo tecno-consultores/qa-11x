@@ -7,6 +7,7 @@ import type { execFile, execFileSync } from 'child_process';
 import { assertNoSymlinkSegments } from '../../security/pathRealResolver.js';
 import { resolveSafeChildPath } from '../../services/github-fetcher.js';
 import type { QaExecutionResult } from '../../types.js';
+import type { RemoteWorkspaceRunnerDeps } from './remoteRunnerConfig.js';
 import { getAllPrimaryQaServices, PINNED_BASE_IMAGES } from '../../utils/stackRegistry.js';
 
 export interface DockerGuardrailDeps {
@@ -331,6 +332,7 @@ export interface RunEphemeralQaOptions {
   autoCleanFn?: (resolvedPath: string) => string[];
   signal?: AbortSignal;
   guardrails?: DockerGuardrailDeps;
+  remoteRunner?: RemoteWorkspaceRunnerDeps;
 }
 
 export interface ParsedTarget {

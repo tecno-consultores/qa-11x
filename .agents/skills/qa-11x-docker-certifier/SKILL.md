@@ -95,6 +95,7 @@ To prevent host RAM exhaustion (OOM/swap thrashing), `veth*` storms on Linux `Ne
 3. **CrashLoop & Orphan Scope Hygiene:**
    - Never run a blind global `docker rm -f $(docker ps -aq)` autonomously. Auto-stop only workspace-scoped `restarting` containers (`docker update --restart=no <id> && docker rm -fv <id>`); if foreign-project CrashLoops are detected, fail fast and report exact IDs to the operator.
    - On Linux hosts running `NetworkManager` + `tailscaled`, verify `qa-11x doctor` reports `network_manager_unmanaged_ok: true` (`/etc/NetworkManager/conf.d/99-unmanaged-docker.conf`).
+4. **Remote SSH Workspace Runner (Opt-In):** Delegate Rule Zero Docker stages to any SSH Linux host via `QA_REMOTE_RUNNER_MODE=ssh|auto` + `QA_REMOTE_RUNNER_HOST=<alias>` (or non-secret `.qa-11x.json#remoteRunner`); `SEC-06` sync (`tar`/`rsync`), remote `slot-0.lock`, anti-zip-slip harvest (`0700`/`0600`), local `.qa-evidence.json`, zero `remote_host` MCP arg or shell hooks.
 
 ---
 
@@ -110,4 +111,4 @@ Before reporting any task, fix, or stage as passing, produce your verification r
 | "Host pytest/npm is faster just this once" | Rule Zero has zero exceptions; host runs pollute workstations and mask UID/lockfile faults. |
 | "Minor refactor, skip test sync" | Small edits break downstream contracts; enforce `QA-TEST-SYNC-01` and `certify_11x_gate`. |
 
-> **Unified Ecosystem Docs:** Consult sibling project docs (`QA-11X`, `Ops-11X`, `mygit`, frozen `QA↔Ops` contracts) via `https://docs-11x.tecnoconsultores.net/llms.txt` (portal `https://docs-11x.tecnoconsultores.net/`, ES `/es/`).
+> **Unified Docs:** Sibling docs (`QA-11X`, `Ops-11X`, `mygit`) via `https://docs-11x.tecnoconsultores.net/llms.txt`.

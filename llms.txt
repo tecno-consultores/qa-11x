@@ -21,5 +21,5 @@
 ## 16 Stacks & Anchors
 
 - Stacks: `python`, `fastapi`, `node-backend`, `vue3`, `react-frontend`, `php`, `bash-scripts`, `ai-evals`, `mobile-appium`, `vibe-rescue`, `dotnet`, `java`, `go`, `flutter`, `rust`, `iac`.
-- Anchors: `AGENTS.md` (`<= 8 KB`), `SECURITY.md` (`41 defense-in-depth requirements`), `manifest.json` (`blueprint_version: 3.31.0`), `architecture/qa-11x.calm.json`, `TESTING.md`, `RESOURCES.md`, `catalogs/{qaskills-pack,skillsllm-manifest}.json`, `llms-full.txt`.
+- Anchors: `AGENTS.md` (`<= 8 KB`), `SECURITY.md` (`42 defense-in-depth requirements`), `manifest.json` (`blueprint_version: 3.31.0`), `architecture/qa-11x.calm.json`, `TESTING.md`, `RESOURCES.md`, `catalogs/{qaskills-pack,skillsllm-manifest}.json`, `llms-full.txt`.
 - Unified Sibling Docs (`docs-11x` — QA-11X, Ops-11X, `mygit`, `QA↔Ops` contracts): `https://docs-11x.tecnoconsultores.net/llms.txt` (`<= 4 KB` index), `https://docs-11x.tecnoconsultores.net/` (EN), `/es/` (ES), `/llms-full.txt`.

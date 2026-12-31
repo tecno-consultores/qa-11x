@@ -282,6 +282,42 @@ export interface GovernanceTemplateApplyItem {
   readonly mirror_path?: string;
 }
 
+export type RemoteRunnerMode = 'off' | 'ssh' | 'auto';
+export type RemoteRunnerSyncMethod = 'tar' | 'rsync';
+export type RemoteHostKeyChecking = 'yes' | 'accept-new';
+
+export interface RemoteRunnerConfigV3 {
+  readonly mode?: RemoteRunnerMode;
+  readonly host?: string;
+  readonly port?: number;
+  readonly remoteBaseDir?: string;
+  readonly syncMethod?: RemoteRunnerSyncMethod;
+  readonly keepWorkspace?: boolean;
+  readonly sshConnectTimeoutSeconds?: number;
+  readonly strictHostKeyChecking?: RemoteHostKeyChecking;
+}
+
+export interface QaExecutionTargetInfo {
+  readonly mode: 'local' | 'ssh';
+  readonly host_alias?: string;
+  readonly sync_method?: RemoteRunnerSyncMethod;
+}
+
+export interface RemoteRunnerHealthReport {
+  readonly configured: boolean;
+  readonly mode: RemoteRunnerMode;
+  readonly host: string | null;
+  readonly sync_method: RemoteRunnerSyncMethod;
+  readonly ssh_ok: boolean;
+  readonly remote_docker_ok: boolean;
+  readonly remote_docker_version: string | null;
+  readonly remote_make_ok: boolean;
+  readonly remote_tar_ok: boolean;
+  readonly remote_rsync_ok: boolean | null;
+  readonly warnings: readonly string[];
+  readonly error?: string;
+}
+
 export interface Qa11xProjectConfigV3 {
   readonly schemaVersion: 3;
   readonly tier: StandardTier;
@@ -295,6 +331,7 @@ export interface Qa11xProjectConfigV3 {
   readonly specsDir?: string;
   readonly requireFeatureSpecs?: boolean;
   readonly roadmapPolicy?: RoadmapPolicy;
+  readonly remoteRunner?: RemoteRunnerConfigV3;
 }
 
 export type StandardPillarStatus = 'PRESENT' | 'PARTIAL' | 'MISSING' | 'PENDING_VERIFICATION';
@@ -621,6 +658,7 @@ export interface QaExecutionResult {
   tail_log: string;
   cleaned_caches?: string[];
   circuit_breaker?: QaCircuitBreakerAlert;
+  execution_target?: QaExecutionTargetInfo;
 }
 
 export interface CertifyGateResult {

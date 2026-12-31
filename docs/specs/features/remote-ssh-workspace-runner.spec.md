@@ -1,0 +1,54 @@
+# Feature Spec: Remote Workspace Runner over Standard OpenSSH (`qa-11x`)
+
+- **Spec-ID:** SPEC-CORE-REMOTE-SSH-WORKSPACE-RUNNER
+- **Status:** APPROVED
+- **Origin:** FORWARD
+- **Scope:** `mcp-server/src/tools/ephemeral-runner.ts`, `mcp-server/src/tools/ephemeral-runner/remoteRunnerConfig.ts`, `mcp-server/src/tools/ephemeral-runner/remoteSshTransport.ts`, `mcp-server/src/tools/ephemeral-runner/remoteWorkspaceRunner.ts`, `mcp-server/src/tools/ephemeral-runner/coverageHarvest.ts`, `mcp-server/src/cli/doctor.ts`, `mcp-server/src/types.ts`, `.agents/schemas/qa-11x-config.v3.schema.json`
+- **Updated:** 2026-12-31
+
+## 1. Requirements (EARS)
+
+- **REQ-001** `[MUST]` (`Ubiquitous`): THE SYSTEM SHALL preserve `100%` backward-compatible local ephemeral Docker execution whenever `QA_REMOTE_RUNNER_MODE` is unset or `off` and `.qa-11x.json` omits `remoteRunner` (or sets `mode: "off"`), spawning `0` SSH subprocesses and preserving the `DOCS_ONLY` fast-path before remote resolution.
+- **REQ-002** `[MUST]` (`Event-driven`): WHEN resolving remote runner configuration, THE SYSTEM SHALL enforce precedence `QA_REMOTE_RUNNER_*` environment variables over `.qa-11x.json#remoteRunner` over built-in defaults, validating `host` against `^[A-Za-z0-9][A-Za-z0-9._@-]{0,127}$` (rejecting leading `-` and shell metacharacters), `port` (`1..65535`), `remoteBaseDir` (absolute POSIX path `^/[A-Za-z0-9._/-]+$` with `0` `..` segments and length `<= 180`), `syncMethod` (`tar|rsync`), `mode` (`off|ssh|auto`), `strictHostKeyChecking` (`yes|accept-new`), and `sshConnectTimeoutSeconds` (`5..60`).
+- **REQ-003** `[MUST]` (`Unwanted`): IF `.qa-11x.json#remoteRunner` contains any forbidden credential or command-hook key (`password`, `passphrase`, `privateKey`, `private_key`, `identityFile`, `identity_file`, `preCommand`, `postCommand`, `sshOptions`, `proxyCommand`) OR sets `strictHostKeyChecking` outside `yes|accept-new` OR omits `host` while `mode` is `ssh` or `auto`, THEN THE SYSTEM SHALL fail closed (`exit_code = 2`) before spawning any subprocess and return a deterministic validation diagnostic.
+- **REQ-004** `[MUST]` (`Ubiquitous`): THE SYSTEM SHALL invoke `ssh`, `tar`, and `rsync` exclusively via `execFile`/`spawn` argument arrays with `shell: false`, injecting mandatory hardened OpenSSH flags (`-T`, `-o BatchMode=yes`, `-o StrictHostKeyChecking=<yes|accept-new>`, `-o ConnectTimeout=<N>`, `-o ServerAliveInterval=15`, `-o ServerAliveCountMax=3`, `-o ForwardAgent=no`, `-o ForwardX11=no`, `-o ClearAllForwardings=yes`, `-o PermitLocalCommand=no`, `-- <host>`) and passing remote script parameters strictly as positional arguments to `sh -s --`.
+- **REQ-005** `[MUST]` (`Event-driven`): WHEN collecting and syncing workspace files to the remote host (`tar` default or `rsync` opt-in), THE SYSTEM SHALL enforce non-overridable `SEC-06` exclusions (`.env`, `.env.*` excluding `*.example`/`*.sample`/`*.template`, `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.jks`, `id_rsa*`, `id_ed25519*`, `.npmrc`, `.pypirc`, `.netrc`, `credentials.json`, `*service-account*.json`, `.git/config`, `.git/credentials`, `.git/hooks`, and L1 technical caches) and reject any symlink resolving outside `resolvedPath` (`SEC-PATH-01`).
+- **REQ-006** `[MUST]` (`Event-driven`): WHEN executing a QA stage on the remote host, THE SYSTEM SHALL run remote Rule Zero pre-flight checks (`docker info` reachable, Linux `/proc/meminfo` available `>= 12%`, and `/sys/class/thermal` `< 85°C` when readable), acquire a serialized remote slot lock (`1` concurrent QA container slot), export `COMPOSE_PARALLEL_LIMIT=1`, `NO_COLOR=1`, `TERM=dumb`, `BUILDKIT_PROGRESS=plain`, `COMPOSE_ANSI=never` (plus `QA_OFFLINE=1` when enabled), and invoke `make <target>` inside the synced remote workspace directory.
+- **REQ-007** `[MUST]` (`State-driven`): WHILE a remote QA stage executes or exits (normal completion, failure, timeout `124`, or `AbortSignal`), THE SYSTEM SHALL trigger guaranteed remote cleanup (`docker compose -f docker-compose.qa.yml down --remove-orphans`, release remote slot lock, and delete the ephemeral remote run directory when `keepWorkspace` is `false`).
+- **REQ-008** `[MUST]` (`Event-driven`): WHEN harvesting artifacts back from the remote host, THE SYSTEM SHALL accept ONLY allowlisted evidence paths (`.agents/.cache/coverage/**`, canonical root/monorepo coverage XML/LCOV/out files, `.agents/.cache/sarif/**/*.sarif`, `.agents/.cache/mutation_summary.json`, `.agents/artifacts/PR_VERDICT.md`), validating every archive entry before write (rejecting `..`, leading `/`, symlinks/hardlinks/special devices, files `> 10485760` bytes, and aggregate payload `> 26214400` bytes) and writing locally with permissions `0700`/`0600`.
+- **REQ-009** `[MUST]` (`Event-driven`): WHEN a remote QA run completes, THE SYSTEM SHALL redact secrets from captured stdout/stderr via `secretRedactor`, run the local `parseQaOutput` and `applyStageTrackingAndEvidence` pipeline (updating `.agents/.qa-evidence.json`, `BREAKER-42` streaks, TDD `expect_red`, and `session_flight_recorder`), and populate additive `execution_target: { mode: "ssh", host_alias, sync_method }` on `QaExecutionResult`.
+- **REQ-010** `[MUST]` (`Optional`): WHERE `mode: "auto"` is configured, THE SYSTEM SHALL execute locally whenever the local Docker daemon probe succeeds and fall back transparently to the configured SSH remote runner when local Docker is unavailable.
+- **REQ-011** `[MUST]` (`Event-driven`): WHEN `qa-11x doctor` runs with `remoteRunner` configured (`mode: "ssh"` or `"auto"`), THE SYSTEM SHALL probe remote SSH connectivity, remote Docker daemon availability, and remote prerequisites (`make`, `tar`, and `rsync` when `syncMethod === "rsync"`), reporting additive `remote_runner` health in `DoctorReport`; in `mode: "ssh"`, a healthy remote Docker daemon satisfies Rule Zero without adding a local-Docker missing blocker.
+- **REQ-012** `[SHOULD]` (`Unwanted`): IF remote SSH authentication, host key verification, or transport connectivity fails, THEN THE SYSTEM SHALL return `status: "FAILED"` with a redacted diagnostic distinguishing host-key mismatch, unreachable host, missing remote Docker, and timeout `124` without exposing credentials or private key contents.
+
+## 2. Out of Scope (Anti-YAGNI)
+
+- No `DOCKER_HOST=ssh://` remote socket forwarding (incompatible with host bind mounts `-v "$PWD:/workspace"`).
+- No provider-specific SDKs or APIs (no GitHub Codespaces API calls, `gcloud`, Oracle, AWS, or VPS vendor integrations).
+- No `remote_host` parameter in `RunEphemeralQaInputSchema` (preserves frozen `20`-tool schema and blocks prompt-injection exfiltration).
+- No arbitrary `preCommand` / `postCommand` shell execution fields in `.qa-11x.json` (anti-RCE).
+- No new MCP tools (`> 20`), CLI subcommands (`> 14`), JSON Schemas (`> 12`), or Docker images.
+- No remote `git push` or write-back of source files into the local working tree (`QA-GIT-GATE-01`).
+
+## 3. Contracts & Behavioral Invariants
+
+- **Inputs / Config Precedence:** `QA_REMOTE_RUNNER_{MODE,HOST,PORT,BASE_DIR,SYNC_METHOD,KEEP_WORKSPACE,CONNECT_TIMEOUT,STRICT_HOST_KEY_CHECKING,IDENTITY_FILE,KNOWN_HOSTS}` override `.qa-11x.json#remoteRunner` (`schemaVersion: 3`, additive property `remoteRunner` with `additionalProperties: false`).
+- **Outputs:** `QaExecutionResult` adds optional `execution_target?: { mode: 'local' | 'ssh'; host_alias?: string; sync_method?: 'tar' | 'rsync' }`; `DoctorReport` adds optional `remote_runner?: RemoteRunnerHealthReport`.
+- **Security & Isolation:** Zero shell interpolation locally or remotely (`execFile`/`spawn` + `sh -s --` positional args); `StrictHostKeyChecking` restricted to `yes|accept-new`; `ForwardAgent=no`; mandatory `SEC-06` sync exclusion denylist; `SEC-PATH-01` anti-symlink containment on both outbound sync and inbound artifact harvest; `0700`/`0600` local evidence permissions; `secretRedactor` on all captured logs.
+
+## 4. Conformance Matrix
+
+| REQ-ID | Priority | Status | Implementation | Verification Test | Notes |
+| :--- | :---: | :---: | :--- | :--- | :--- |
+| REQ-001 | MUST | PASS | `mcp-server/src/tools/ephemeral-runner.ts:L764` | `mcp-server/tests/remote-workspace-runner.unit.ts:L100` | Preserves local execution & DOCS_ONLY fast-path with 0 SSH calls when off |
+| REQ-002 | MUST | PASS | `mcp-server/src/tools/ephemeral-runner/remoteRunnerConfig.ts:L467` | `mcp-server/tests/remote-workspace-runner.unit.ts:L133` | Strict precedence `ENV > .qa-11x.json > defaults` and allowlist bounds |
+| REQ-003 | MUST | PASS | `mcp-server/src/tools/ephemeral-runner/remoteRunnerConfig.ts:L467` | `mcp-server/tests/remote-workspace-runner.unit.ts:L203` | Fail-closed (`exit_code=2`) on forbidden keys, host injection, or unsafe host-key mode |
+| REQ-004 | MUST | PASS | `mcp-server/src/tools/ephemeral-runner/remoteSshTransport.ts:L260` | `mcp-server/tests/remote-workspace-runner.unit.ts:L255` | Hardened OpenSSH argv array (`shell: false`, `BatchMode=yes`, `ForwardAgent=no`, `-- <host>`) |
+| REQ-005 | MUST | PASS | `mcp-server/src/tools/ephemeral-runner/remoteSshTransport.ts:L328` | `mcp-server/tests/remote-workspace-runner.unit.ts:L294` | Non-overridable `SEC-06` denylist + `SEC-PATH-01` external symlink rejection |
+| REQ-006 | MUST | PASS | `mcp-server/src/tools/ephemeral-runner/remoteWorkspaceRunner.ts:L604` | `mcp-server/tests/remote-workspace-runner.unit.ts:L340` | Remote Rule Zero pre-flight (`docker info`, mem/thermal), serialized slot lock, `QA_OFFLINE` |
+| REQ-007 | MUST | PASS | `mcp-server/src/tools/ephemeral-runner/remoteWorkspaceRunner.ts:L604` | `mcp-server/tests/remote-workspace-runner.unit.ts:L340` | Guaranteed Compose teardown, lock release, and ephemeral workspace cleanup on exit/timeout |
+| REQ-008 | MUST | PASS | `mcp-server/src/tools/ephemeral-runner/remoteSshTransport.ts:L504` | `mcp-server/tests/remote-workspace-runner.unit.ts:L397` | Allowlisted evidence harvest + anti-zip-slip/symlink/size-cap validation (`0700`/`0600`) |
+| REQ-009 | MUST | PASS | `mcp-server/src/tools/ephemeral-runner/remoteWorkspaceRunner.ts:L604` | `mcp-server/tests/remote-workspace-runner.unit.ts:L477` | Secret redaction, local `.qa-evidence.json`, `BREAKER-42`, `expect_red`, and `execution_target` |
+| REQ-010 | MUST | PASS | `mcp-server/src/tools/ephemeral-runner/remoteWorkspaceRunner.ts:L429` | `mcp-server/tests/remote-workspace-runner.unit.ts:L537` | `mode: "auto"` uses local Docker when reachable and falls back to SSH otherwise |
+| REQ-011 | MUST | PASS | `mcp-server/src/cli/doctor.ts:L1177` | `mcp-server/tests/remote-workspace-runner.unit.ts:L557` | `doctor` remote probe + `remote_runner` report; healthy remote Docker satisfies Rule Zero in `ssh` mode |
+| REQ-012 | SHOULD | PASS | `mcp-server/src/tools/ephemeral-runner/remoteSshTransport.ts:L537` | `mcp-server/tests/remote-workspace-runner.unit.ts:L585` | Redacted classification of hostkey, auth, unreachable, missing remote Docker, and timeout `124` |

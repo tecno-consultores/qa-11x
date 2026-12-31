@@ -82,6 +82,58 @@
     "vibePrototypeDetected": {
       "type": "boolean",
       "description": "Whether an AI-generated prototype scaffold was detected during onboarding."
+    },
+    "remoteRunner": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Optional non-secret SSH Remote Workspace Runner metadata (QA_REMOTE_RUNNER_* env vars take precedence; credentials and shell hooks are forbidden).",
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": ["off", "ssh", "auto"],
+          "description": "Execution routing mode for run_ephemeral_qa and doctor."
+        },
+        "host": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._@-]{0,127}$",
+          "description": "OpenSSH Host alias or user@host target (leading hyphen and shell metacharacters forbidden)."
+        },
+        "port": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535,
+          "description": "Optional SSH TCP port."
+        },
+        "remoteBaseDir": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 180,
+          "pattern": "^/[A-Za-z0-9._/-]+$",
+          "description": "Absolute POSIX base directory on the remote host (no '..' segments)."
+        },
+        "syncMethod": {
+          "type": "string",
+          "enum": ["tar", "rsync"],
+          "description": "Workspace transport over SSH (default tar; rsync opt-in for incremental sync)."
+        },
+        "keepWorkspace": {
+          "type": "boolean",
+          "description": "Preserve hashed remote workspace between runs when true; delete ephemeral run dir on exit when false."
+        },
+        "sshConnectTimeoutSeconds": {
+          "type": "integer",
+          "minimum": 5,
+          "maximum": 60,
+          "description": "OpenSSH ConnectTimeout in seconds (5..60)."
+        },
+        "strictHostKeyChecking": {
+          "type": "string",
+          "enum": ["yes", "accept-new"],
+          "description": "OpenSSH StrictHostKeyChecking policy (yes or accept-new only; no is forbidden)."
+        }
+      }
     }
   }
 }

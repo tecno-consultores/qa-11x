@@ -433,6 +433,16 @@ class TestCrossRepoSchemas(unittest.TestCase):
             cfg_schema["properties"]["roadmapPolicy"]["enum"],
             ["living", "cumulative"],
         )
+        remote_schema = cfg_schema["properties"]["remoteRunner"]
+        self.assertFalse(remote_schema["additionalProperties"])
+        self.assertEqual(remote_schema["properties"]["mode"]["enum"], ["off", "ssh", "auto"])
+        self.assertEqual(remote_schema["properties"]["syncMethod"]["enum"], ["tar", "rsync"])
+        self.assertEqual(
+            remote_schema["properties"]["strictHostKeyChecking"]["enum"],
+            ["yes", "accept-new"],
+        )
+        for forbidden_key in ("password", "privateKey", "identityFile", "preCommand", "postCommand"):
+            self.assertNotIn(forbidden_key, remote_schema["properties"])
 
         nominal_cfg = {
             "schemaVersion": 3,

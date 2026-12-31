@@ -34,10 +34,16 @@ import {
   verifyMcpToolsCatalogIntegrity,
 } from '../services/toolsCatalogDigest.js';
 import { inspectProjectConfig } from '../tools/inspect-project.js';
+import {
+  resolveRemoteRunnerConfig,
+  type ResolvedRemoteRunnerConfig,
+} from '../tools/ephemeral-runner/remoteRunnerConfig.js';
+import { probeRemoteRunnerHealth } from '../tools/ephemeral-runner/remoteSshTransport.js';
 import type {
   CompanionMcpAdvisory,
   CompanionMcpDiscoverySummary,
   ProjectAuditResult,
+  RemoteRunnerHealthReport,
   StandardTier,
 } from '../types.js';
 import { detectCompanionMcps } from '../utils/companionMcpDetector.js';
@@ -131,6 +137,8 @@ export interface DoctorCliDeps {
   readonly fetchFn?: typeof fetch;
   readonly dockerProbeFn?: () => string | null;
   readonly dockerHealthProbeFn?: () => DockerHostHealth;
+  readonly env?: NodeJS.ProcessEnv;
+  readonly remoteRunnerProbeFn?: (config: ResolvedRemoteRunnerConfig) => RemoteRunnerHealthReport;
 }
 
 export interface GlobalConnectorHealth extends ConnectorInspectionResult {
@@ -161,6 +169,7 @@ export interface DoctorReport {
   readonly docker_version: string | null;
   readonly docker_daemon_ok: boolean;
   readonly docker_health?: DockerHostHealth;
+  readonly remote_runner?: RemoteRunnerHealthReport;
   readonly fleet_lock?: FleetLockVerificationResult;
   readonly companion_mcps: CompanionMcpDiscoverySummary;
   readonly mcp_tools_catalog: McpToolsCatalogVerificationResult;
@@ -664,6 +673,10 @@ function appendIdeMcpSection(
   }
 }
 
+function isRemoteRuleZeroSatisfied(remote?: RemoteRunnerHealthReport): boolean {
+  return Boolean(remote && remote.mode === 'ssh' && remote.ssh_ok && remote.remote_docker_ok);
+}
+
 function collectDoctorNextSteps(report: DoctorReport, lang: ResolvedCliLang): string[] {
   const steps: string[] = [];
   const addStep = (step: string): void => {
@@ -671,7 +684,7 @@ function collectDoctorNextSteps(report: DoctorReport, lang: ResolvedCliLang): st
       steps.push(step);
     }
   };
-  if (!report.docker_daemon_ok) {
+  if (!report.docker_daemon_ok && !isRemoteRuleZeroSatisfied(report.remote_runner)) {
     addStep(
       lang === 'en'
         ? 'Start or install Docker Engine (mandatory Rule Zero), then re-run `npx -y @sinfallas/mcp-qa-11x@latest doctor`.'
@@ -712,6 +725,7 @@ function appendDoctorConnectorAndIdeLines(
     ...report.ide_config_warnings,
     ...report.stamp_drift_warnings,
     ...(report.docker_health?.warnings ?? []),
+    ...(report.remote_runner?.warnings ?? []),
   ]) {
     lines.push(`  ⚠️ ${warn}`);
   }
@@ -815,15 +829,30 @@ function appendCompanionAdvisoryTips(
   }
 }
 
-function formatDoctorText(
-  report: DoctorReport,
-  options: { readonly verbose: boolean; readonly lang: ResolvedCliLang } = {
-    verbose: false,
-    lang: 'es',
+function appendRemoteRunnerTextLines(
+  lines: string[],
+  remote: RemoteRunnerHealthReport,
+  lang: ResolvedCliLang
+): void {
+  const status = remote.ssh_ok && remote.remote_docker_ok ? 'OK' : 'DEGRADED';
+  const dockerText = remote.remote_docker_version ?? (lang === 'en' ? 'unavailable' : 'no disponible');
+  const label = lang === 'en' ? '  Remote SSH Runner:' : '  Runner Remoto SSH:';
+  lines.push(
+    `${label} ${status} (mode=${remote.mode}, host=${String(remote.host)}, sync=${remote.sync_method}, docker=${dockerText})`
+  );
+  if (remote.error) {
+    lines.push(`    - ${remote.error}`);
   }
-): string {
-  const { lang } = options;
-  const lines = formatDoctorHeaderLines(report, lang);
+}
+
+function appendDoctorOptionalSections(
+  lines: string[],
+  report: DoctorReport,
+  lang: ResolvedCliLang
+): void {
+  if (report.remote_runner) {
+    appendRemoteRunnerTextLines(lines, report.remote_runner, lang);
+  }
   if (report.fleet_lock) {
     appendFleetLockTextLines(lines, report.fleet_lock, lang);
   }
@@ -833,6 +862,18 @@ function formatDoctorText(
   for (const cache of report.npx_cache.entries) {
     lines.push(`    - ${cache.hashDir}: v${cache.version}`);
   }
+}
+
+function formatDoctorText(
+  report: DoctorReport,
+  options: { readonly verbose: boolean; readonly lang: ResolvedCliLang } = {
+    verbose: false,
+    lang: 'es',
+  }
+): string {
+  const { lang } = options;
+  const lines = formatDoctorHeaderLines(report, lang);
+  appendDoctorOptionalSections(lines, report, lang);
   const skillsHeading =
     lang === 'en'
       ? `  Detected global skills (${report.global_skills.length}):`
@@ -931,20 +972,48 @@ function resolveDoctorTierSummary(
   };
 }
 
-function buildDoctorBlockers(
-  dockerDaemonOk: boolean,
-  mcpCatalog: McpToolsCatalogVerificationResult,
-  lang: ResolvedCliLang,
-  fleetLock?: FleetLockVerificationResult
-): string[] {
+interface DoctorBlockersInput {
+  readonly dockerDaemonOk: boolean;
+  readonly mcpCatalog: McpToolsCatalogVerificationResult;
+  readonly lang: ResolvedCliLang;
+  readonly fleetLock?: FleetLockVerificationResult;
+  readonly remoteRunner?: RemoteRunnerHealthReport;
+  readonly remoteConfigError?: string;
+}
+
+function appendRemoteRunnerBlockers(
+  blockers: string[],
+  input: DoctorBlockersInput
+): void {
+  if (input.remoteConfigError) {
+    blockers.push(input.remoteConfigError);
+    return;
+  }
+  const remote = input.remoteRunner;
+  if (!remote || remote.mode !== 'ssh') {
+    return;
+  }
+  if (!remote.ssh_ok || !remote.remote_docker_ok) {
+    const detail =
+      remote.error ??
+      (input.lang === 'en'
+        ? `Remote Docker daemon unavailable on host '${String(remote.host)}'.`
+        : `Daemon Docker remoto no disponible en el host '${String(remote.host)}'.`);
+    blockers.push(`[RULE-ZERO-REMOTE] ${detail}`);
+  }
+}
+
+function buildDoctorBlockers(input: DoctorBlockersInput): string[] {
+  const { dockerDaemonOk, mcpCatalog, lang, fleetLock, remoteRunner } = input;
   const blockers: string[] = [];
-  if (!dockerDaemonOk) {
+  if (!dockerDaemonOk && !isRemoteRuleZeroSatisfied(remoteRunner)) {
     blockers.push(
       lang === 'en'
         ? '[RULE-ZERO] A running Docker Engine is mandatory for QA-11X (`docker info` failed). Install or start the Docker daemon before running QA-11X.'
         : '[RULE-ZERO] Docker Engine operativo es obligatorio e innegociable para QA-11X (`docker info` falló). Instala o inicia el daemon Docker antes de ejecutar QA-11X.'
     );
   }
+  appendRemoteRunnerBlockers(blockers, input);
   if (mcpCatalog.status === 'MISMATCH') {
     const manifestLabel = String(mcpCatalog.manifest_source);
     blockers.push(
@@ -970,6 +1039,24 @@ function buildDoctorBlockers(
   return blockers;
 }
 
+function resolveDoctorRemoteRunner(input: {
+  readonly projectPath: string;
+  readonly deps: DoctorCliDeps;
+  readonly lang: ResolvedCliLang;
+}): { readonly report?: RemoteRunnerHealthReport; readonly configError?: string } {
+  const resolution = resolveRemoteRunnerConfig(input.projectPath, input.deps.env);
+  if (!resolution.ok) {
+    return { configError: resolution.reason };
+  }
+  if (!resolution.active) {
+    return {};
+  }
+  const probe = input.deps.remoteRunnerProbeFn
+    ? input.deps.remoteRunnerProbeFn(resolution.config)
+    : probeRemoteRunnerHealth(resolution.config, { lang: input.lang });
+  return { report: probe };
+}
+
 function resolveOptionalFleetLock(
   rawFleetLock: string | undefined,
   projectPath: string,
@@ -979,6 +1066,18 @@ function resolveOptionalFleetLock(
     return {};
   }
   return { fleet_lock: verifyProjectAgainstFleetLock(projectPath, rawFleetLock, rawCwd) };
+}
+
+function resolveGraphifyPresent(
+  inHomeMode: boolean,
+  projectPath: string,
+  projectInspection: ProjectAuditResult
+): boolean {
+  if (inHomeMode) return false;
+  return (
+    Boolean(projectInspection.standard_11x_readiness?.ast_graph_present) ||
+    fs.existsSync(path.join(projectPath, 'graphify-out', 'graph.json'))
+  );
 }
 
 async function buildDoctorReport(
@@ -1016,6 +1115,11 @@ async function buildDoctorReport(
   const dockerVersion = dockerProbeFn();
   const dockerDaemonOk = dockerVersion !== null;
   const dockerHealth = resolveDoctorDockerHealth(deps, dockerVersion, parsed.lang);
+  const remoteRunnerState = resolveDoctorRemoteRunner({
+    projectPath,
+    deps,
+    lang: parsed.lang,
+  });
   const companionMcps =
     projectInspection.companion_mcps ?? detectCompanionMcps(homeDir, deps.platform);
   const mcpToolsCatalog = verifyMcpToolsCatalogIntegrity(
@@ -1053,19 +1157,19 @@ async function buildDoctorReport(
     docker_version: dockerVersion,
     docker_daemon_ok: dockerDaemonOk,
     ...(dockerHealth ? { docker_health: dockerHealth } : {}),
+    ...(remoteRunnerState.report ? { remote_runner: remoteRunnerState.report } : {}),
     ...fleetLockField,
     companion_mcps: companionMcps,
     mcp_tools_catalog: mcpToolsCatalog,
-    blockers: buildDoctorBlockers(
+    blockers: buildDoctorBlockers({
       dockerDaemonOk,
-      mcpToolsCatalog,
-      parsed.lang,
-      fleetLockField.fleet_lock
-    ),
-    graphify_graph_present:
-      !inHomeMode &&
-      (Boolean(projectInspection.standard_11x_readiness?.ast_graph_present) ||
-        fs.existsSync(path.join(projectPath, 'graphify-out', 'graph.json'))),
+      mcpCatalog: mcpToolsCatalog,
+      lang: parsed.lang,
+      fleetLock: fleetLockField.fleet_lock,
+      remoteRunner: remoteRunnerState.report,
+      remoteConfigError: remoteRunnerState.configError,
+    }),
+    graphify_graph_present: resolveGraphifyPresent(inHomeMode, projectPath, projectInspection),
     project_inspection: projectInspection,
   };
 }

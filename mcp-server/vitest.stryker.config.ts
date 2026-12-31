@@ -35,6 +35,7 @@ export default defineConfig({
       'tests/github-fetcher.unit.ts',
       'tests/stryker-calm-ci-config-hardening.unit.ts',
       'tests/v329-p0-l14-metagates.unit.ts',
+      'tests/remote-workspace-runner.unit.ts',
     ],
   },
 });

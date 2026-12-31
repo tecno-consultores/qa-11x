@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0.0",
   "blueprint_version": "3.31.0",
-  "generated_at_utc": "2026-12-31T17:16:38Z",
+  "generated_at_utc": "2026-12-31T19:27:28Z",
   "repository": "tecno-consultores/qa-11x",
   "default_branch": "main",
   "raw_base_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main",
@@ -1798,8 +1798,8 @@
       "path": ".agents/schemas/qa-11x-config.v3.schema.json",
       "target_name": ".agents/schemas/qa-11x-config.v3.schema.json",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "efa77d589aff6e2a685a9fa6a90101595e6ccad2e6f495304fe4cdc047323270",
-      "size_bytes": 2988
+      "sha256": "4182e41ff2e6e19315f61b01c124a585cbc1847dc76fdb2b48a401abdc92b3a0",
+      "size_bytes": 4990
     },
     {
       "path": ".agents/schemas/qa-evidence.v1.schema.json",
@@ -2358,8 +2358,8 @@
       "path": ".agents/skills/qa-11x-docker-certifier/SKILL.md",
       "target_name": ".agents/skills/qa-11x-docker-certifier/SKILL.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "449af5baf237ab7c6d69289b69478933eea84883158a5b31ca34da5cda26d0ec",
-      "size_bytes": 20018
+      "sha256": "20d332e289226f935d9197e4d4602a1db692c666193321d220186f46c71e5d3b",
+      "size_bytes": 20280
     },
     {
       "path": ".agents/skills/qa-11x-llm-evaluator/SKILL.md",
@@ -2540,15 +2540,15 @@
       "path": "SECURITY.es.md",
       "target_name": "SECURITY.es.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "cc2175b69add98c7d1eb2ebb69daa2332b30c252caaafb743f4b3218a07f140d",
-      "size_bytes": 54636
+      "sha256": "8565dcd9bf405c8f824a34457c5427d2bd34ae2bb3b983200f64a5d89ad8178b",
+      "size_bytes": 57086
     },
     {
       "path": "SECURITY.md",
       "target_name": "SECURITY.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "92e80b4ca053fc4b0ace1a0f03d17f38cc164ceb7c93c20e742cfdaa78d00d57",
-      "size_bytes": 50254
+      "sha256": "c0b2f36cdf0b0f80abb6f81d70c4d8fd07d678e962f6a610d304d9efa80dbe07",
+      "size_bytes": 52600
     },
     {
       "path": "catalogs/agenticskills-submission.md",
@@ -2568,14 +2568,14 @@
       "path": "catalogs/skillsllm-manifest.json",
       "target_name": "catalogs/skillsllm-manifest.json",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "a3ca9d7468f3942935fdcd72301d76d9357816c82949571e92eadee4795eb8be",
+      "sha256": "c76cb3364a5bc1b29b5f7ed3374965410239f6664eafb43790cc23b8555b8dc7",
       "size_bytes": 14546
     },
     {
       "path": "llms.txt",
       "target_name": "llms.txt",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "f60f7431c50be716c9d3a1f830e39451008ef8f0bba512a062d30f53ef82d12a",
+      "sha256": "a833e76b06a796fee821f328aa6b993cc2ac6d004d3f337007cff0c50a72cf06",
       "size_bytes": 3967
     },
     {

@@ -50,14 +50,26 @@ import {
   expandMakefileVariables, hasUnquotedShellSyntax, resolveMakefileDockerRecipes,
   tokenizeCommandArgs, type ResolveMakefileRecursionOptions,
 } from './ephemeral-runner/makefileParser.js';
+import {
+  resolveRemoteRunnerConfig,
+  type RemoteRunnerResolution,
+  type ResolvedRemoteRunnerConfig,
+} from './ephemeral-runner/remoteRunnerConfig.js';
+import {
+  decideRemoteExecutionRoute,
+  executeRemoteWorkspaceQa,
+  type RemoteWorkspaceRunnerDeps,
+} from './ephemeral-runner/remoteWorkspaceRunner.js';
 
 export {
-  ensureCoverageCacheDir, expandMakefileVariables, harvestCoverageReports,
+  decideRemoteExecutionRoute, ensureCoverageCacheDir, executeRemoteWorkspaceQa,
+  expandMakefileVariables, harvestCoverageReports,
   hasUnquotedShellSyntax, PINNED_OPENGREP_SARIF_IMAGE, PINNED_SEMGREP_SARIF_IMAGE,
   PINNED_TRIVY_SARIF_IMAGE,
-  resolveComposeDirectFallback, resolveMakefileDockerRecipes, runExternalSarifScannerInDocker,
-  tokenizeCommandArgs,
+  resolveComposeDirectFallback, resolveMakefileDockerRecipes, resolveRemoteRunnerConfig,
+  runExternalSarifScannerInDocker, tokenizeCommandArgs,
   type ExternalSarifScanner, type ExternalSarifScanResult, type RecipeResolutionResult,
+  type RemoteRunnerResolution, type RemoteWorkspaceRunnerDeps, type ResolvedRemoteRunnerConfig,
   type ResolveMakefileRecursionOptions, type RunEphemeralQaOptions,
   type RunExternalSarifScannerOptions,
 };
@@ -714,6 +726,41 @@ function maybeHandleDocsOnlyFastPath(
   return null;
 }
 
+async function maybeExecuteRemoteQaStage(input: {
+  readonly resolvedPath: string;
+  readonly stage: string;
+  readonly timeoutSeconds: number;
+  readonly startTime: number;
+  readonly signal?: AbortSignal;
+  readonly options?: RunEphemeralQaOptions;
+}): Promise<QaExecutionResult | null> {
+  const remoteRoute = decideRemoteExecutionRoute(input.resolvedPath, input.options?.remoteRunner);
+  if (remoteRoute.route === 'local') {
+    return null;
+  }
+  if (remoteRoute.route === 'blocked') {
+    return buildGuardBlockedResult(input.stage, remoteRoute.reason, 2);
+  }
+  const makeTarget = resolveMakefileStageTarget(path.join(input.resolvedPath, 'Makefile'), input.stage);
+  return executeRemoteWorkspaceQa({
+    config: remoteRoute.config,
+    resolvedPath: input.resolvedPath,
+    stage: input.stage,
+    makeTarget,
+    timeoutSeconds: input.timeoutSeconds,
+    startTime: input.startTime,
+    signal: input.signal,
+    deps: input.options?.remoteRunner,
+    finalizeResult: (parsed) =>
+      applyStageTrackingAndEvidence(input.resolvedPath, input.stage, parsed, {
+        execFileSyncFn: input.options?.execFileSyncFn,
+        expectRed: input.options?.expectRed,
+        autoCleanCaches: input.options?.autoCleanCaches,
+        autoCleanFn: input.options?.autoCleanFn,
+      }),
+  });
+}
+
 export async function runEphemeralQa(
   projectPath: string,
   stage: string,
@@ -733,6 +780,18 @@ export async function runEphemeralQa(
   const timeoutMs = timeoutSeconds * 1000;
 
   assertNoSymlinkSegments(resolvedPath, '.agents');
+
+  const remoteResult = await maybeExecuteRemoteQaStage({
+    resolvedPath,
+    stage,
+    timeoutSeconds,
+    startTime,
+    signal,
+    options,
+  });
+  if (remoteResult) {
+    return remoteResult;
+  }
 
   if (!shouldEnforceDockerGuards(options)) {
     return executeQaStageCore({ resolvedPath, stage, timeoutSeconds, startTime, executor, options });
