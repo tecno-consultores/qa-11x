@@ -8,6 +8,9 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 
 ## [Unreleased]
 
+### Cambiado
+- **Matriz de Auditoría Trivy de Imágenes Base (`base-ops-11x:2.1.1` Multi-Arch — `.github/workflows/audit-base-images.yml`, `tests/test_ola1b_cleanup_and_scripts.unit.py`):** Actualizados el pin en la matriz `sinfallas/base-ops-11x` y la aserción contractual `H09_AUDIT_MATRIX_IMAGES` de `1.0.1@sha256:fbaad34a...` (solo `linux/amd64`, con Ansible) a la imagen multi-arch `2.1.1@sha256:8b5751ca67ca731d7453166fa0b7cbff49d5494f235ea322b2f652d86962d849` (`linux/amd64` + `linux/arm64`, CLI `ops-11x==2.1.1` embebido, sin Ansible).
+
 ## [3.31.0] - 2026-12-31
 
 ### Añadido

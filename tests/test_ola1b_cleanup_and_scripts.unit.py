@@ -25,8 +25,8 @@ H09_AUDIT_MATRIX_IMAGES = (
         "759284e4b46faf12393d8308d470a32a73894bb957571e11a2992646f5608449"
     ),
     (
-        "sinfallas/base-ops-11x:1.0.1@sha256:"
-        "fbaad34a579ccaad932b2cbe191a2b5ab17050a9452ba09ee83cd226f8cd2770"
+        "sinfallas/base-ops-11x:2.1.1@sha256:"
+        "8b5751ca67ca731d7453166fa0b7cbff49d5494f235ea322b2f652d86962d849"
     ),
     (
         "sinfallas/qa-11x-hub-api:1.2.2@sha256:"
