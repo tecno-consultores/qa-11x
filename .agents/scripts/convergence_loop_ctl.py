@@ -189,10 +189,15 @@ TRIVIAL_SCALAR_RETURN_RE = re.compile(
     r"(?:-?\d+|none|null|undefined|true|false|\"\"|''|\[\]|\{\})\s*;?$",
     re.IGNORECASE,
 )
+TRIVIAL_BARE_IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*\s*[,;]?$")
+HUNK_HEADER_RE = re.compile(
+    r"^@@\s+-\d+(?:,\d+)?\s+\+\d+(?:,\d+)?\s+@@(?:\s*(.*))?$"
+)
 TRIVIAL_DIFF_LINE_RES: tuple[re.Pattern[str], ...] = (
     TRIVIAL_PUNCTUATION_RE,
     TRIVIAL_BLOCK_KEYWORD_RE,
     TRIVIAL_SCALAR_RETURN_RE,
+    TRIVIAL_BARE_IDENT_RE,
 )
 
 
@@ -716,23 +721,77 @@ def _subtract_lines(lines: list[str], excluded: set[str]) -> list[str]:
     return [item for item in lines if item not in excluded]
 
 
-def _parse_diff_lines(diff_text: str) -> dict[str, list[str]]:
-    added: list[str] = []
-    removed: list[str] = []
+def _normalize_hunk_scope(raw_scope: str) -> str:
+    cleaned = _clean_text(raw_scope, max_len=200)
+    paren_idx = cleaned.find("(")
+    return cleaned[:paren_idx].strip() if paren_idx > 0 else cleaned
+
+
+def _append_diff_body_line(line: str, bucket: dict[str, Any]) -> None:
+    add_body = _extract_code_diff_line(line, "+")
+    if add_body is not None:
+        bucket["added"].append(add_body)
+        return
+    rem_body = _extract_code_diff_line(line, "-")
+    if rem_body is not None:
+        bucket["removed"].append(rem_body)
+
+
+def _flush_raw_hunk(raw_hunks: list[dict[str, Any]], bucket: dict[str, Any]) -> None:
+    if bucket["added"] or bucket["removed"]:
+        raw_hunks.append(bucket)
+
+
+def _collect_raw_diff_hunks(diff_text: str) -> list[dict[str, Any]]:
+    raw_hunks: list[dict[str, Any]] = []
+    current: dict[str, Any] = {"scope": "", "added": [], "removed": []}
     for line in diff_text.splitlines():
-        add_body = _extract_code_diff_line(line, "+")
-        if add_body is not None:
-            added.append(add_body)
-            continue
-        rem_body = _extract_code_diff_line(line, "-")
-        if rem_body is not None:
-            removed.append(rem_body)
+        header = HUNK_HEADER_RE.match(line)
+        if header:
+            _flush_raw_hunk(raw_hunks, current)
+            scope = _normalize_hunk_scope(header.group(1) or "")
+            current = {"scope": scope, "added": [], "removed": []}
+        else:
+            _append_diff_body_line(line, current)
+    _flush_raw_hunk(raw_hunks, current)
+    return raw_hunks
+
+
+def _flatten_hunk_lines(raw_hunks: list[dict[str, Any]], key: str) -> list[str]:
+    out: list[str] = []
+    for item in raw_hunks:
+        out.extend(item[key])
+    return out
+
+
+def _filter_net_hunks(
+    raw_hunks: list[dict[str, Any]], added_set: set[str], removed_set: set[str]
+) -> list[dict[str, Any]]:
+    filtered: list[dict[str, Any]] = []
+    for item in raw_hunks:
+        net_add = _subtract_lines(item["added"], removed_set)
+        net_rem = _subtract_lines(item["removed"], added_set)
+        if net_add or net_rem:
+            filtered.append(
+                {"scope": item["scope"], "added": net_add, "removed": net_rem}
+            )
+    return filtered
+
+
+def _parse_diff_lines(diff_text: str) -> dict[str, Any]:
+    raw_hunks = _collect_raw_diff_hunks(diff_text)
+    added = _flatten_hunk_lines(raw_hunks, "added")
+    removed = _flatten_hunk_lines(raw_hunks, "removed")
     added_set = set(added)
     removed_set = set(removed)
-    return {
+    result: dict[str, Any] = {
         "added": _subtract_lines(added, removed_set),
         "removed": _subtract_lines(removed, added_set),
     }
+    net_hunks = _filter_net_hunks(raw_hunks, added_set, removed_set)
+    if net_hunks:
+        result["hunks"] = net_hunks
+    return result
 
 
 def _validate_git_ref(raw_ref: str | None) -> str:
@@ -768,7 +827,7 @@ def _capture_single_file_git_meta(
     commit_sha: str,
     rel: str,
     baseline_blobs: dict[str, str],
-) -> tuple[str | None, dict[str, list[str]] | None]:
+) -> tuple[str | None, dict[str, Any] | None]:
     _ensure_baseline_blob(workspace, commit_sha, rel, baseline_blobs)
     cur_blob = _run_git(workspace, "rev-parse", "--verify", f"{commit_sha}:{rel}")
     diff_txt = (
@@ -800,7 +859,7 @@ def _append_file_git_meta(
     rel: str,
     state: dict[str, Any],
     file_blobs: dict[str, str],
-    file_hunks: dict[str, dict[str, list[str]]],
+    file_hunks: dict[str, dict[str, Any]],
 ) -> None:
     blob, hunks = _capture_single_file_git_meta(
         workspace, commit_sha, rel, state["baseline_file_blobs"]
@@ -813,12 +872,12 @@ def _append_file_git_meta(
 
 def _collect_git_round_snapshot(
     workspace: Path, state: dict[str, Any], raw_ref: str | None
-) -> tuple[str | None, str | None, dict[str, str], dict[str, dict[str, list[str]]]]:
+) -> tuple[str | None, str | None, dict[str, str], dict[str, dict[str, Any]]]:
     if state["audit_only"] or not _is_git_repo(workspace):
         return None, None, {}, {}
     commit_sha, tree_sha = _resolve_commit_and_tree(workspace, raw_ref)
     file_blobs: dict[str, str] = {}
-    file_hunks: dict[str, dict[str, list[str]]] = {}
+    file_hunks: dict[str, dict[str, Any]] = {}
     for rel in _list_tracked_code_changes(workspace, commit_sha):
         _append_file_git_meta(workspace, commit_sha, rel, state, file_blobs, file_hunks)
     return commit_sha, tree_sha, file_blobs, file_hunks
@@ -891,45 +950,149 @@ def _substantive_line_set(lines: list[str]) -> set[str]:
     return {line for line in lines if not _is_trivial_diff_line(line)}
 
 
-def _net_substantive_sets(hunk: dict[str, list[str]]) -> tuple[set[str], set[str]]:
+def _net_substantive_sets(hunk: dict[str, Any]) -> tuple[set[str], set[str]]:
     added = _substantive_line_set(hunk.get("added", []))
     removed = _substantive_line_set(hunk.get("removed", []))
     return added - removed, removed - added
 
 
-def _has_reversed_hunks(
-    current: dict[str, list[str]], prior: dict[str, list[str]]
-) -> bool:
-    cur_added, cur_removed = _net_substantive_sets(current)
-    prior_added, prior_removed = _net_substantive_sets(prior)
-    readded = cur_added.intersection(prior_removed)
-    if len(readded) >= MIN_HUNK_REVERSAL_LINES:
-        return True
-    if readded and (not prior_added or bool(cur_removed.intersection(prior_added))):
-        return True
+def _read_commit_file_lines(
+    workspace: Path, commit_sha: str | None, rel: str
+) -> set[str] | None:
+    if not commit_sha:
+        return None
+    content = _run_git(workspace, "show", f"{commit_sha}:{rel}")
+    if content is None:
+        return None
+    lines = [_clean_text(line, max_len=400) for line in content.splitlines()]
+    return _substantive_line_set(lines)
+
+
+def _extract_hunk_entries(entry: dict[str, Any]) -> list[dict[str, Any]]:
+    hunks = entry.get("hunks")
+    if isinstance(hunks, list) and hunks:
+        return hunks
+    return [
+        {
+            "scope": "",
+            "added": entry.get("added", []),
+            "removed": entry.get("removed", []),
+        }
+    ]
+
+
+def _surviving_lines(
+    lines: set[str], resulting_lines: set[str] | None
+) -> set[str]:
     return (
-        bool(cur_removed)
-        and not cur_added
-        and cur_removed.issubset(prior_added)
+        lines.intersection(resulting_lines)
+        if resulting_lines is not None
+        else set()
+    )
+
+
+def _line_preserved_or_cont(line: str, surviving: set[str]) -> bool:
+    return line.endswith("\\") or any(line in keep for keep in surviving)
+
+
+def _is_preserved_branch_extension(
+    readded: set[str], cur_added: set[str], surviving: set[str]
+) -> bool:
+    if not surviving or len(cur_added) <= len(readded):
+        return False
+    return all(_line_preserved_or_cont(line, surviving) for line in readded)
+
+
+def _is_single_hunk_readd(
+    cur_sets: tuple[set[str], set[str]],
+    prior_sets: tuple[set[str], set[str]],
+    resulting_lines: set[str] | None,
+) -> bool:
+    cur_added, cur_removed = cur_sets
+    prior_added, prior_removed = prior_sets
+    readded = cur_added.intersection(prior_removed)
+    if not readded:
+        return False
+    if not prior_added:
+        return True
+    if not cur_removed.intersection(prior_added):
+        return False
+    surviving = _surviving_lines(prior_added, resulting_lines)
+    return not _is_preserved_branch_extension(readded, cur_added, surviving)
+
+
+def _is_file_pure_delete(
+    cur_sets: tuple[set[str], set[str]],
+    prior_added: set[str],
+    resulting_lines: set[str] | None,
+) -> bool:
+    cur_added, cur_removed = cur_sets
+    if cur_added or not cur_removed or not cur_removed.issubset(prior_added):
+        return False
+    return resulting_lines is None or not cur_removed.issubset(resulting_lines)
+
+
+def _is_single_hunk_reversed(
+    cur_h: dict[str, Any],
+    prior_h: dict[str, Any],
+    resulting_lines: set[str] | None = None,
+) -> bool:
+    if cur_h.get("scope", "") != prior_h.get("scope", ""):
+        return False
+    cur_sets = _net_substantive_sets(cur_h)
+    prior_sets = _net_substantive_sets(prior_h)
+    return _is_single_hunk_readd(cur_sets, prior_sets, resulting_lines)
+
+
+def _has_reversed_hunks(
+    current: dict[str, Any],
+    prior: dict[str, Any],
+    resulting_lines: set[str] | None = None,
+) -> bool:
+    cur_sets = _net_substantive_sets(current)
+    prior_added, prior_removed = _net_substantive_sets(prior)
+    if len(cur_sets[0].intersection(prior_removed)) >= MIN_HUNK_REVERSAL_LINES:
+        return True
+    if _is_file_pure_delete(cur_sets, prior_added, resulting_lines):
+        return True
+    cur_hunks = _extract_hunk_entries(current)
+    prior_hunks = _extract_hunk_entries(prior)
+    return any(
+        _is_single_hunk_reversed(cur_h, prior_h, resulting_lines)
+        for cur_h in cur_hunks
+        for prior_h in prior_hunks
     )
 
 
 def _find_hunk_reversal_for_file(
-    committed: list[dict[str, Any]], rel: str, hunks: dict[str, list[str]]
+    committed: list[dict[str, Any]],
+    rel: str,
+    hunks: dict[str, Any],
+    resulting_lines: set[str] | None = None,
 ) -> str | None:
     for prior in committed:
         prior_h = prior.get("file_hunks", {}).get(rel)
-        if prior_h and _has_reversed_hunks(hunks, prior_h):
+        if prior_h and _has_reversed_hunks(hunks, prior_h, resulting_lines):
             return f"HUNK_REVERSAL:{rel}:round_{prior['round_number']}"
     return None
 
 
 def _detect_hunk_reversal(
-    state: dict[str, Any], file_hunks: dict[str, dict[str, list[str]]]
+    state: dict[str, Any],
+    file_hunks: dict[str, dict[str, Any]],
+    workspace: Path | None = None,
+    commit_sha: str | None = None,
 ) -> str | None:
     committed = _committed_rounds(state)
+    if not committed:
+        return None
     for rel, hunks in file_hunks.items():
-        hit = _find_hunk_reversal_for_file(committed, rel, hunks)
+        resulting = (
+            _read_commit_file_lines(workspace, commit_sha, rel)
+            if workspace is not None
+            else None
+        )
+        hit = _find_hunk_reversal_for_file(committed, rel, hunks, resulting)
         if hit:
             return hit
     return None
@@ -966,17 +1129,18 @@ def _detect_finding_oscillation(
 def _detect_any_cycle(
     state: dict[str, Any],
     snapshot: tuple[
-        str | None, str | None, dict[str, str], dict[str, dict[str, list[str]]]
+        str | None, str | None, dict[str, str], dict[str, dict[str, Any]]
     ],
     findings: list[dict[str, Any]],
     override_poc: str | None,
+    workspace: Path | None = None,
 ) -> str | None:
     commit_sha, tree_sha, file_blobs, file_hunks = snapshot
     if not override_poc:
         git_cycle = _detect_tree_or_blob_cycle(state, commit_sha, tree_sha, file_blobs)
         if git_cycle:
             return git_cycle
-        hunk_cycle = _detect_hunk_reversal(state, file_hunks)
+        hunk_cycle = _detect_hunk_reversal(state, file_hunks, workspace, commit_sha)
         if hunk_cycle:
             return hunk_cycle
     return _detect_finding_oscillation(state, findings)
@@ -1025,7 +1189,7 @@ def _build_round_entry(
     state: dict[str, Any],
     wave: str,
     snapshot: tuple[
-        str | None, str | None, dict[str, str], dict[str, dict[str, list[str]]]
+        str | None, str | None, dict[str, str], dict[str, dict[str, Any]]
     ],
     findings: list[dict[str, Any]],
     breaker: str | None,
@@ -1061,7 +1225,7 @@ def cmd_record_round(args: argparse.Namespace) -> tuple[int, dict[str, Any]]:
     locked = _locked_topic_keys(state)
     findings = [_normalize_single_finding(item, locked) for item in raw_findings]
     snapshot = _collect_git_round_snapshot(workspace, state, commit_ref)
-    breaker = _detect_any_cycle(state, snapshot, findings, override_poc)
+    breaker = _detect_any_cycle(state, snapshot, findings, override_poc, workspace)
     entry = _build_round_entry(state, wave, snapshot, findings, breaker)
     state["rounds"].append(entry)
     if breaker:

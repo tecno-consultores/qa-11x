@@ -2160,6 +2160,417 @@ class TestConvergenceLoopCtl(unittest.TestCase):
         self.assertEqual(len(rnd_commits), 1)
         self.assertEqual(rnd_commits[0]["sha"], "abcdef123456")
 
+    def test_hunk_reversal_hunk_locality_and_resulting_file_presence(
+        self,
+    ) -> None:  # REQ-004 REQ-007
+        # Case 1 (mejora.md): if/else split keeps R1 hardened docker run in publish
+        # while adding unauthenticated docker run in validate and refining curl
+        # in another hunk -> MUST return rc=0 (COMMITTED), NOT HUNK_REVERSAL.
+        with tempfile.TemporaryDirectory() as tmp1:
+            repo = Path(tmp1)
+            _init_git_repo(repo)
+            _commit_file(
+                repo,
+                "scripts/publicar-mcp.sh",
+                "#!/usr/bin/env bash\n"
+                "fetch_metadata() {\n"
+                "  curl -fsSL https://example.test/meta.json\n"
+                "}\n"
+                "run_publisher() {\n"
+                '  local mode="${1:-publish}"\n'
+                "  docker run --rm --restart=no \\\n"
+                '    sinfallas/mcp-publisher "${mode}"\n'
+                "}\n",
+                "chore: baseline publicar-mcp.sh",
+            )
+            _run_cli(
+                self.ctl, ["init", "--workspace", str(repo), "--run-id", "npm-hunks"]
+            )
+            c1 = _commit_file(
+                repo,
+                "scripts/publicar-mcp.sh",
+                "#!/usr/bin/env bash\n"
+                "fetch_metadata() {\n"
+                "  curl -fsSL --max-time 30 https://example.test/meta.json\n"
+                "}\n"
+                "run_publisher() {\n"
+                '  local mode="${1:-publish}"\n'
+                '  MCP_GITHUB_TOKEN="${MCP_GITHUB_TOKEN}" '
+                "docker run --rm --restart=no \\\n"
+                '    --cap-drop=ALL \\\n'
+                '    sinfallas/mcp-publisher "${mode}"\n'
+                "}\n",
+                "fix(r1): inject token on docker run and add curl timeout",
+            )
+            f1 = repo / "r1.json"
+            f1.write_text(
+                json.dumps({"wave": "CRITICAL_HIGH", "commit_sha": c1, "findings": []}),
+                encoding="utf-8",
+            )
+            self.assertEqual(
+                _run_cli(
+                    self.ctl,
+                    [
+                        "record-round",
+                        "--workspace",
+                        str(repo),
+                        "--findings-file",
+                        str(f1),
+                    ],
+                )[0],
+                0,
+            )
+            c2 = _commit_file(
+                repo,
+                "scripts/publicar-mcp.sh",
+                "#!/usr/bin/env bash\n"
+                "fetch_metadata() {\n"
+                "  curl -fsSL --max-time 60 https://example.test/meta.json\n"
+                "}\n"
+                "run_publisher() {\n"
+                '  local mode="${1:-publish}"\n'
+                '  if [[ "${mode}" == "publish" ]]; then\n'
+                '    MCP_GITHUB_TOKEN="${MCP_GITHUB_TOKEN}" '
+                "docker run --rm --restart=no \\\n"
+                '      --cap-drop=ALL --read-only \\\n'
+                '      sinfallas/mcp-publisher publish\n'
+                "  else\n"
+                "    docker run --rm --restart=no \\\n"
+                '      --cap-drop=ALL --read-only \\\n'
+                '      sinfallas/mcp-publisher validate\n'
+                "  fi\n"
+                "}\n",
+                "fix(r2): split publish/validate branches without token in validate",
+            )
+            f2 = repo / "r2.json"
+            f2.write_text(
+                json.dumps({"wave": "MEDIUM", "commit_sha": c2, "findings": []}),
+                encoding="utf-8",
+            )
+            rc2, out2, _ = _run_cli(
+                self.ctl,
+                ["record-round", "--workspace", str(repo), "--findings-file", str(f2)],
+            )
+            self.assertEqual(rc2, 0, msg=out2)
+            self.assertEqual(json.loads(out2)["status"], "COMMITTED")
+
+            # Verify persisted state conforms to convergence-state.v1.schema.json
+            jsonschema_mod: Any = importlib.import_module("jsonschema")
+            schema = json.loads(STATE_SCHEMA_PATH.read_text(encoding="utf-8"))
+            state_doc = json.loads(
+                (repo / ".agents" / ".cache" / "convergence_state.json").read_text(
+                    encoding="utf-8"
+                )
+            )
+            jsonschema_mod.validate(instance=state_doc, schema=schema)
+            hunks_props = schema["properties"]["rounds"]["items"]["properties"][
+                "file_hunks"
+            ]["additionalProperties"]["properties"]
+            self.assertIn("hunks", hunks_props)
+
+        # Case 2 (mejora2.md): bare single-identifier arg line 'policy,' +
+        # cross-function edits -> MUST return rc=0 (COMMITTED).
+        with tempfile.TemporaryDirectory() as tmp2:
+            repo2 = Path(tmp2)
+            _init_git_repo(repo2)
+            _commit_file(
+                repo2,
+                "src/downloader.py",
+                "def build_client(url: str, policy: object) -> object:\n"
+                "    return open_conn(\n"
+                "        url,\n"
+                "        policy,\n"
+                "    )\n\n\n"
+                "def sync_items(items: list[str]) -> list[str]:\n"
+                "    out: list[str] = []\n"
+                "    for entry in items:\n"
+                "        out.append(entry)\n"
+                "    return out\n",
+                "chore: baseline downloader",
+            )
+            _run_cli(
+                self.ctl,
+                ["init", "--workspace", str(repo2), "--run-id", "myapt-hunks"],
+            )
+            c1 = _commit_file(
+                repo2,
+                "src/downloader.py",
+                "def build_client(url: str, policy: object) -> object:\n"
+                "    return open_conn(url, timeout=30)\n\n\n"
+                "def sync_items(items: list[str]) -> list[str]:\n"
+                "    out: list[str] = []\n"
+                "    for item in items:\n"
+                "        out.append(item)\n"
+                "    return out\n",
+                "fix(r1): simplify build_client and rename loop var",
+            )
+            f1 = repo2 / "r1.json"
+            f1.write_text(
+                json.dumps({"wave": "CRITICAL_HIGH", "commit_sha": c1, "findings": []}),
+                encoding="utf-8",
+            )
+            self.assertEqual(
+                _run_cli(
+                    self.ctl,
+                    [
+                        "record-round",
+                        "--workspace",
+                        str(repo2),
+                        "--findings-file",
+                        str(f1),
+                    ],
+                )[0],
+                0,
+            )
+            c2 = _commit_file(
+                repo2,
+                "src/downloader.py",
+                "def build_client(url: str, policy: object) -> object:\n"
+                "    return open_conn(url, timeout=30)\n\n\n"
+                "def validate_proxy_urls(urls: list[str], policy: object) -> None:\n"
+                "    check_urls(\n"
+                "        urls,\n"
+                "        policy,\n"
+                "    )\n\n\n"
+                "def sync_items(unique_items: list[str]) -> list[str]:\n"
+                "    out: list[str] = []\n"
+                "    for item in unique_items:\n"
+                "        out.append(item)\n"
+                "    return out\n",
+                "fix(r2): add validate_proxy_urls and deduplicate items",
+            )
+            f2 = repo2 / "r2.json"
+            f2.write_text(
+                json.dumps({"wave": "MEDIUM", "commit_sha": c2, "findings": []}),
+                encoding="utf-8",
+            )
+            rc2, out2, _ = _run_cli(
+                self.ctl,
+                ["record-round", "--workspace", str(repo2), "--findings-file", str(f2)],
+            )
+            self.assertEqual(rc2, 0, msg=out2)
+            self.assertEqual(json.loads(out2)["status"], "COMMITTED")
+
+        # Case 3 (cross-function non-trivial line): deleted in fn_a, added in fn_c
+        # while fn_b refines its own R1 line -> MUST return rc=0 (COMMITTED).
+        with tempfile.TemporaryDirectory() as tmp3:
+            repo3 = Path(tmp3)
+            _init_git_repo(repo3)
+            _commit_file(
+                repo3,
+                "src/service.py",
+                "def fn_a(cfg: dict[str, int]) -> int:\n"
+                "    check_proxy(cfg)\n"
+                "    return 1\n\n\n"
+                "def fn_b() -> int:\n"
+                "    timeout = 10\n"
+                "    return timeout\n",
+                "chore: baseline service",
+            )
+            _run_cli(
+                self.ctl,
+                ["init", "--workspace", str(repo3), "--run-id", "cross-fn"],
+            )
+            c1 = _commit_file(
+                repo3,
+                "src/service.py",
+                "def fn_a(cfg: dict[str, int]) -> int:\n"
+                "    audit_direct(cfg)\n"
+                "    return 1\n\n\n"
+                "def fn_b() -> int:\n"
+                "    timeout = 30\n"
+                "    return timeout\n",
+                "fix(r1): switch fn_a and raise timeout in fn_b",
+            )
+            f1 = repo3 / "r1.json"
+            f1.write_text(
+                json.dumps({"wave": "MEDIUM", "commit_sha": c1, "findings": []}),
+                encoding="utf-8",
+            )
+            self.assertEqual(
+                _run_cli(
+                    self.ctl,
+                    [
+                        "record-round",
+                        "--workspace",
+                        str(repo3),
+                        "--findings-file",
+                        str(f1),
+                    ],
+                )[0],
+                0,
+            )
+            c2 = _commit_file(
+                repo3,
+                "src/service.py",
+                "def fn_a(cfg: dict[str, int]) -> int:\n"
+                "    audit_direct(cfg)\n"
+                "    return 1\n\n\n"
+                "def fn_b() -> int:\n"
+                "    timeout = 60\n"
+                "    return timeout\n\n\n"
+                "def fn_c(cfg: dict[str, int]) -> None:\n"
+                "    check_proxy(cfg)\n",
+                "fix(r2): refine fn_b timeout and call check_proxy in fn_c",
+            )
+            f2 = repo3 / "r2.json"
+            f2.write_text(
+                json.dumps({"wave": "MEDIUM", "commit_sha": c2, "findings": []}),
+                encoding="utf-8",
+            )
+            rc2, out2, _ = _run_cli(
+                self.ctl,
+                ["record-round", "--workspace", str(repo3), "--findings-file", str(f2)],
+            )
+            self.assertEqual(rc2, 0, msg=out2)
+
+        # Case 4 (True positive preserved — mejora.md §4): same-hunk swap
+        # foo = unsafe() -> foo = safe() -> foo = unsafe() MUST still fire rc=42.
+        with tempfile.TemporaryDirectory() as tmp4:
+            repo4 = Path(tmp4)
+            _init_git_repo(repo4)
+            _commit_file(
+                repo4,
+                "src/handler.py",
+                "def handle() -> str:\n"
+                "    foo = unsafe()\n"
+                "    return foo\n",
+                "chore: baseline handler",
+            )
+            _run_cli(
+                self.ctl, ["init", "--workspace", str(repo4), "--run-id", "tp-swap"]
+            )
+            c1 = _commit_file(
+                repo4,
+                "src/handler.py",
+                "def handle() -> str:\n"
+                "    foo = safe()\n"
+                "    return foo\n",
+                "fix(r1): use safe()",
+            )
+            f1 = repo4 / "r1.json"
+            f1.write_text(
+                json.dumps({"wave": "CRITICAL_HIGH", "commit_sha": c1, "findings": []}),
+                encoding="utf-8",
+            )
+            self.assertEqual(
+                _run_cli(
+                    self.ctl,
+                    [
+                        "record-round",
+                        "--workspace",
+                        str(repo4),
+                        "--findings-file",
+                        str(f1),
+                    ],
+                )[0],
+                0,
+            )
+            c2 = _commit_file(
+                repo4,
+                "src/handler.py",
+                "def handle() -> str:\n"
+                "    foo = unsafe()\n"
+                "    marker = 2\n"
+                "    return f'{foo}:{marker}'\n",
+                "fix(r2): revert safe() back to unsafe()",
+            )
+            f2 = repo4 / "r2.json"
+            f2.write_text(
+                json.dumps({"wave": "MEDIUM", "commit_sha": c2, "findings": []}),
+                encoding="utf-8",
+            )
+            rc2, out2, _ = _run_cli(
+                self.ctl,
+                ["record-round", "--workspace", str(repo4), "--findings-file", str(f2)],
+            )
+            self.assertEqual(rc2, 42, msg=out2)
+            self.assertIn("HUNK_REVERSAL", json.loads(out2)["breaker_reason"])
+
+        # Case 5 (True positive preserved — mejora2.md _select_scenarios):
+        # inverting condition inside the SAME function MUST still fire rc=42.
+        with tempfile.TemporaryDirectory() as tmp5:
+            repo5 = Path(tmp5)
+            _init_git_repo(repo5)
+            _commit_file(
+                repo5,
+                "src/runner.py",
+                "def _select_scenarios(args: list[str]) -> list[str]:\n"
+                '    if len(args) == 2 and args[0] == "--scenario":\n'
+                "        return [args[1]]\n"
+                "    return ['all']\n",
+                "chore: baseline runner",
+            )
+            _run_cli(
+                self.ctl,
+                ["init", "--workspace", str(repo5), "--run-id", "tp-same-fn"],
+            )
+            c1 = _commit_file(
+                repo5,
+                "src/runner.py",
+                "def _select_scenarios(args: list[str]) -> list[str]:\n"
+                '    if len(args) >= 2 and "--scenario" in args:\n'
+                "        return [args[1]]\n"
+                "    return ['all']\n",
+                "fix(r1): generalize scenario filter",
+            )
+            f1 = repo5 / "r1.json"
+            f1.write_text(
+                json.dumps({"wave": "MEDIUM", "commit_sha": c1, "findings": []}),
+                encoding="utf-8",
+            )
+            self.assertEqual(
+                _run_cli(
+                    self.ctl,
+                    [
+                        "record-round",
+                        "--workspace",
+                        str(repo5),
+                        "--findings-file",
+                        str(f1),
+                    ],
+                )[0],
+                0,
+            )
+            c2 = _commit_file(
+                repo5,
+                "src/runner.py",
+                "def _select_scenarios(args: list[str]) -> list[str]:\n"
+                '    if len(args) == 2 and args[0] == "--scenario":\n'
+                "        return [args[1].strip()]\n"
+                "    return ['all']\n",
+                "fix(r2): invert condition back to R1 in _select_scenarios",
+            )
+            f2 = repo5 / "r2.json"
+            f2.write_text(
+                json.dumps({"wave": "MEDIUM", "commit_sha": c2, "findings": []}),
+                encoding="utf-8",
+            )
+            rc2, out2, _ = _run_cli(
+                self.ctl,
+                ["record-round", "--workspace", str(repo5), "--findings-file", str(f2)],
+            )
+            self.assertEqual(rc2, 42, msg=out2)
+            self.assertIn("HUNK_REVERSAL", json.loads(out2)["breaker_reason"])
+
+        # Direct edge-case checks: bare ident filter, missing commit/file, pure-delete
+        self.assertTrue(self.ctl._is_trivial_diff_line("policy,"))
+        self.assertTrue(self.ctl._is_trivial_diff_line("ctx;"))
+        self.assertFalse(self.ctl._is_trivial_diff_line("foo = safe()"))
+        self.assertIsNone(
+            self.ctl._read_commit_file_lines(Path(tmp5), None, "src/runner.py")
+        )
+        self.assertIsNone(
+            self.ctl._read_commit_file_lines(Path(tmp5), "HEAD", "nonexistent.py")
+        )
+        self.assertFalse(
+            self.ctl._has_reversed_hunks(
+                {"added": [], "removed": ["enforceStrictTls(cfg)"]},
+                {"added": ["enforceStrictTls(cfg)"], "removed": []},
+                resulting_lines={"enforceStrictTls(cfg)"},
+            )
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

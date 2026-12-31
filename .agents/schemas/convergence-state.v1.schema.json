@@ -339,6 +339,32 @@
                   "items": {
                     "type": "string"
                   }
+                },
+                "hunks": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["scope", "added", "removed"],
+                    "properties": {
+                      "scope": {
+                        "type": "string",
+                        "maxLength": 200
+                      },
+                      "added": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "removed": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
                 }
               }
             }
