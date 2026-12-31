@@ -8,6 +8,12 @@ All notable changes to the `@sinfallas/mcp-qa-11x` npm package and MCP server ar
 
 ## [Unreleased]
 
+## [3.32.1] - 2026-12-31
+
+### Fixed
+- **Hunk-Local `HUNK_REVERSAL` Anti-Ping-Pong Hardening & Bare-Identifier Filter (`QA-11X v3.32`, `.agents/scripts/convergence_loop_ctl.py`, `.agents/schemas/convergence-state.v1.schema.json`, `.agents/skills/qa-11x-convergence-loop/references/03-sequential-rounds-and-report-template.md`):**
+  - Scoped single-line `HUNK_REVERSAL` detection by parsed unified diff hunk/symbol headers (`@@ ... @@ <symbol>`, additive optional `hunks[]` field in `convergence-state.v1.schema.json` `schema_version: "1.0"`), ignored bare single-identifier argument lines (`TRIVIAL_BARE_IDENT_RE`, e.g. `policy,`), and checked resulting commit file presence (`git show <commit>:<rel>`) so `if/else` branch extensions preserving prior hardened lines and cross-function refactors no longer trigger false-positive `rc=42` breakers while retaining `100%` of genuine same-hunk and multi-line (`>= 2`) oscillations (`20/20` MCP tools, `13/13` resources, `15/15` skills, `48` static rules unchanged).
+
 ## [3.32.0] - 2026-12-31
 
 ### Added

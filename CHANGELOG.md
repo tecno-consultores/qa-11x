@@ -8,6 +8,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+## [3.32.1] - 2026-12-31
+
+### Fixed
+- **Hunk-Local `HUNK_REVERSAL` Anti-Ping-Pong Hardening & Bare-Identifier Filter (`.agents/scripts/convergence_loop_ctl.py`, `.agents/schemas/convergence-state.v1.schema.json`, `.agents/skills/qa-11x-convergence-loop/references/03-sequential-rounds-and-report-template.md`, `tests/test_convergence_loop_ctl.unit.py`):**
+  - **Prior Symptom & Root Cause:** `_parse_diff_lines` stripped unified diff `@@ ... @@ <symbol>` headers and flattened all file hunks into a single unordered bag, while `TRIVIAL_DIFF_LINE_RES` did not filter bare single-identifier argument lines (e.g., `policy,`) and `_has_reversed_hunks` did not check whether a prior round's hardened lines survived in the resulting commit file (`git show <commit>:<rel>`). During dogfooding (`@sinfallas/mcp-nginx-proxy-manager` `if/else` publish/validate branch splits and `myapt` cross-function refactors), legitimate refinements triggered false-positive `CYCLE_DETECTED` (`rc=42`, `HUNK_REVERSAL`).
+  - **Applied Fix:** Added `HUNK_HEADER_RE` and `TRIVIAL_BARE_IDENT_RE` to parse per-hunk normalized symbol scopes (`hunks[]` additive optional field in `convergence-state.v1.schema.json`, preserving `schema_version: "1.0"` and backward compatibility with legacy states), scoped mutual single-line swap and pure-deletion checks by hunk/symbol scope while preserving file-level multi-line (`>= 2`) and pure-deletion reversal guards, and added `_read_commit_file_lines` (`git show <commit>:<rel>`) to exempt preserved branch extensions where the prior hardened line still survives in the resulting file and the hunk introduces a larger new block.
+  - **Operational Impact & Verification:** Preserves `20` canonical MCP tools, `13` resources, `14` CLI commands, `15` skills, `12` schemas, `48` static rules, and `100%` of genuine same-hunk/multi-line oscillations (`rc=42`). Verified in Rule Zero offline Docker (`ruff` `CC <= 5`, `mypy --strict`, `pytest` `12/12` with `98.85%` branch coverage on `convergence_loop_ctl.py`, full governance/MCP/Karate/lab certification).
+
 ## [3.32.0] - 2026-12-31
 
 ### Added

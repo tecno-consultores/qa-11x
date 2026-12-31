@@ -8,6 +8,14 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 
 ## [Unreleased]
 
+## [3.32.1] - 2026-12-31
+
+### Corregido
+- **Endurecimiento de Localidad por Hunk en `HUNK_REVERSAL` y Filtro de Identificador Aislado (`.agents/scripts/convergence_loop_ctl.py`, `.agents/schemas/convergence-state.v1.schema.json`, `.agents/skills/qa-11x-convergence-loop/references/03-sequential-rounds-and-report-template.md`, `tests/test_convergence_loop_ctl.unit.py`):**
+  - **Síntoma y Causa Raíz Previa:** `_parse_diff_lines` descartaba las cabeceras `@@ ... @@ <símbolo>` y aplanaba todos los hunks del archivo en bolsas planas, mientras `TRIVIAL_DIFF_LINE_RES` no filtraba líneas de argumento de un solo identificador (p. ej. `policy,`) y `_has_reversed_hunks` no verificaba si las líneas endurecidas de una ronda previa seguían vivas en el archivo resultante (`git show <commit>:<rel>`). En corridas reales (`@sinfallas/mcp-nginx-proxy-manager` al dividir ramas `if/else` `publish`/`validate` y refactors entre funciones en `myapt`), rondas legítimas disparaban falsos positivos `CYCLE_DETECTED` (`rc=42`, `HUNK_REVERSAL`).
+  - **Cambio Aplicado:** Añadidos `HUNK_HEADER_RE` y `TRIVIAL_BARE_IDENT_RE` para preservar alcances de símbolo normalizados por hunk (propiedad opcional aditiva `hunks[]` en `convergence-state.v1.schema.json`, manteniendo `schema_version: "1.0"` y retrocompatibilidad con estados previos), acotada la detección de intercambios de 1 línea y reversiones de borrado por alcance de hunk/símbolo preservando los bloqueos multilínea (`>= 2`) y de borrado puro a nivel de archivo, y añadido `_read_commit_file_lines` (`git show <commit>:<rel>`) para eximir extensiones de rama donde la línea endurecida previa sobrevive en el archivo resultante.
+  - **Impacto Operativo y Verificación:** Conserva intactas `20` tools MCP canónicas, `13` recursos, `14` subcomandos CLI, `15` skills, `12` esquemas, `48` reglas estáticas y el `100%` de oscilaciones reales en el mismo hunk o multilínea (`rc=42`). Verificado en Docker offline Regla Cero (`ruff` `CC <= 5`, `mypy --strict`, `pytest` `12/12` con `98.85%` cobertura de ramas en `convergence_loop_ctl.py` y certificación integral).
+
 ## [3.32.0] - 2026-12-31
 
 ### Añadido

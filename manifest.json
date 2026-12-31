@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0.0",
-  "blueprint_version": "3.32.0",
-  "generated_at_utc": "2026-12-31T19:49:06Z",
+  "blueprint_version": "3.32.1",
+  "generated_at_utc": "2026-12-31T20:55:40Z",
   "repository": "tecno-consultores/qa-11x",
   "default_branch": "main",
   "raw_base_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main",
@@ -326,7 +326,7 @@
           "path": "fastapi/pyproject.toml.example",
           "target_name": "pyproject.toml",
           "merge_strategy": "surgical_merge",
-          "sha256": "fafb2ef36c6af79904950b8ff68756d80ff191acc9c824d21bd9da341448cf42",
+          "sha256": "019246dd9ef394f5d38387af03332f6b79b66710862d4ef1d05d1ac1296e9b39",
           "size_bytes": 3326
         },
         {
@@ -714,7 +714,7 @@
           "path": "mobile-appium/package.json.example",
           "target_name": "package.json",
           "merge_strategy": "surgical_merge",
-          "sha256": "8778568129d0445dd55e0dd23ed463feab0d0f7dd5cee10796a7628f95c82e07",
+          "sha256": "5a048aad76ea44c644ab5d643a92d499cbf19882fa1a49ce539e5e48a4fb9703",
           "size_bytes": 2186
         },
         {
@@ -842,7 +842,7 @@
           "path": "node-backend/package.json.example",
           "target_name": "package.json",
           "merge_strategy": "surgical_merge",
-          "sha256": "42df124483701697957064bc8a692f114e9437f50ac1e3c5b01815941ff565a1",
+          "sha256": "0f7d629a4c0418523172924ad2e9248b42c003f470d1431afc32d088b89dd308",
           "size_bytes": 2211
         },
         {
@@ -1077,7 +1077,7 @@
           "path": "python/pyproject.toml.example",
           "target_name": "pyproject.toml",
           "merge_strategy": "surgical_merge",
-          "sha256": "2f811265f2b4520b4f818a2d115245a917912ef4be6cdaf01a8ca8442895a41a",
+          "sha256": "287471e0c6185a9f41f9bd65dcdcbf073605b67bec000854779ec0354d47497d",
           "size_bytes": 2721
         },
         {
@@ -1212,7 +1212,7 @@
           "path": "react-frontend/package.json.example",
           "target_name": "package.json",
           "merge_strategy": "surgical_merge",
-          "sha256": "b377f7e9b0744c03c29e8c1e076350cc5d687e6e29918a0ddb4090f3dee85046",
+          "sha256": "e61665ef2513a0fbe334cc91b00a6cea7c981d1a792f58deb47c2a77fb35529a",
           "size_bytes": 2324
         },
         {
@@ -1533,7 +1533,7 @@
           "path": "vue3/package.json.example",
           "target_name": "package.json",
           "merge_strategy": "surgical_merge",
-          "sha256": "4e66f3dd9c9d4fbe4ace03c125a44984b1fde3fe5b31fe7baf1021a27bf8e9e6",
+          "sha256": "f93bee953f967420033e9c3fe16f2dbb5ab7d52811583511d160f2ba808561b0",
           "size_bytes": 2151
         },
         {
@@ -1763,8 +1763,8 @@
       "path": ".agents/schemas/convergence-state.v1.schema.json",
       "target_name": ".agents/schemas/convergence-state.v1.schema.json",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "56bbd421776b16f554dbe91071656c4973e9bd479e81b12296cd5667485143c2",
-      "size_bytes": 12032
+      "sha256": "7b8c62e8528be3404ab33dea9b196821e1affb8f142c42901d81f0f09f56e9b8",
+      "size_bytes": 12920
     },
     {
       "path": ".agents/schemas/curia-decision.v1.schema.json",
@@ -1924,7 +1924,7 @@
       "path": ".agents/scripts/certify_task_completion.sh",
       "target_name": ".agents/scripts/certify_task_completion.sh",
       "merge_strategy": "overwrite_executable",
-      "sha256": "45d13a4e0b5eb8819d19cf28fb12c0bf609412c48bd88e6cbddd0736e74e40ef",
+      "sha256": "5d1f61d90d6fdd971b85db0ff5e1812ef4330c19ae4563b9461bd8bb1c4ddc1c",
       "size_bytes": 55770
     },
     {
@@ -1945,8 +1945,8 @@
       "path": ".agents/scripts/convergence_loop_ctl.py",
       "target_name": ".agents/scripts/convergence_loop_ctl.py",
       "merge_strategy": "overwrite_executable",
-      "sha256": "9bda21f2d52bf6c49c0222a1e40e702b8cbcb7231af4e82716dc411903127d1d",
-      "size_bytes": 64433
+      "sha256": "ad7483ce4116735ee37d8bdf7bc47490ba40c34ecc17c4defd8c811a9521df5e",
+      "size_bytes": 69705
     },
     {
       "path": ".agents/scripts/cosign_sidecar.py",
@@ -2043,7 +2043,7 @@
       "path": ".agents/scripts/sync_governance.py",
       "target_name": ".agents/scripts/sync_governance.py",
       "merge_strategy": "overwrite_executable",
-      "sha256": "99524e59439ce9d87aa5e0def94dde3868609f669a1fe94f7ad8db6ab7d49a8c",
+      "sha256": "d1395f46c20787ed5f7423f75b1f183f591c508fa929de849d514f0ff5ca9f32",
       "size_bytes": 50459
     },
     {
@@ -2148,7 +2148,7 @@
       "path": ".agents/skills/qa-11x-architect/SKILL.md",
       "target_name": ".agents/skills/qa-11x-architect/SKILL.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "b1fd3661202dd18a18e87751f0a1898a221002d39e74d9c758d5a427001d3394",
+      "sha256": "18008f5801910bed8b210ba62260a42e05c20fca7929930f5d62a27a98d626a0",
       "size_bytes": 12172
     },
     {
@@ -2316,8 +2316,8 @@
       "path": ".agents/skills/qa-11x-convergence-loop/references/03-sequential-rounds-and-report-template.md",
       "target_name": ".agents/skills/qa-11x-convergence-loop/references/03-sequential-rounds-and-report-template.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "75824d6536aaf1d19e73a57e4225dedaa6493162ba74c10e423f0b98596d9a25",
-      "size_bytes": 7748
+      "sha256": "6085b2bf7e3021f83d0cb71039eb91616932963fb2d3c677bb1410b611bb8f61",
+      "size_bytes": 8032
     },
     {
       "path": ".agents/skills/qa-11x-curia/SKILL.md",
@@ -2554,28 +2554,28 @@
       "path": "catalogs/agenticskills-submission.md",
       "target_name": "catalogs/agenticskills-submission.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "d593a40d77bca8af61694834a37fabcf717b1da883987219522a8c1b81683d77",
+      "sha256": "975c36e0d72d55a0c8987324b47ec14697ad3e9b9180bb05158eb26c83021d22",
       "size_bytes": 20844
     },
     {
       "path": "catalogs/qaskills-pack.json",
       "target_name": "catalogs/qaskills-pack.json",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "282ae719e2391e3a6de03e284af99ed0fc206bfb5146cc1c7ba2694e3db9cec0",
+      "sha256": "d58da7bd83c91ce750456eb9cd822c403d57554d15c335e8cca8a549c536049e",
       "size_bytes": 9871
     },
     {
       "path": "catalogs/skillsllm-manifest.json",
       "target_name": "catalogs/skillsllm-manifest.json",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "06aa3fabb7895daceb80f60cf3c7fdaf108017c0247a7c7fb6048093ddc6fdc5",
+      "sha256": "6bb77f0c9319e54efedf7c135d97acb8b71b6cbd127368a4f65364fa7d0cef83",
       "size_bytes": 14546
     },
     {
       "path": "llms.txt",
       "target_name": "llms.txt",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "a153843c527dc79c12cd2587d4b0d978912eb5587ef36292f3762bd234aafebd",
+      "sha256": "e8923d106fe8f13e9044f85d877932772e567565359333283d3044cfa6161063",
       "size_bytes": 3967
     },
     {

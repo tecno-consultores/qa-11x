@@ -8,6 +8,12 @@ Todos los cambios notables en el paquete npm y servidor MCP `@sinfallas/mcp-qa-1
 
 ## [Unreleased]
 
+## [3.32.1] - 2026-12-31
+
+### Corregido
+- **Endurecimiento de Localidad por Hunk en `HUNK_REVERSAL` y Filtro de Identificador Aislado (`QA-11X v3.32`, `.agents/scripts/convergence_loop_ctl.py`, `.agents/schemas/convergence-state.v1.schema.json`, `.agents/skills/qa-11x-convergence-loop/references/03-sequential-rounds-and-report-template.md`):**
+  - Acotada la detección `HUNK_REVERSAL` de 1 línea por cabeceras de hunk/símbolo (`@@ ... @@ <símbolo>`, campo opcional aditivo `hunks[]` en `convergence-state.v1.schema.json` `schema_version: "1.0"`), filtradas líneas de argumento de un solo identificador (`TRIVIAL_BARE_IDENT_RE`, p. ej. `policy,`) y verificada la presencia en el archivo resultante (`git show <commit>:<rel>`) para que extensiones `if/else` que conservan la línea endurecida previa y refactors entre funciones no disparen falsos positivos `rc=42`, manteniendo el `100%` de oscilaciones reales en el mismo hunk y multilínea (`>= 2`) (`20/20` tools MCP, `13/13` recursos, `15/15` skills y `48` reglas estáticas intactos).
+
 ## [3.32.0] - 2026-12-31
 
 ### Añadido
