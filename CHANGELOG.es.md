@@ -8,6 +8,8 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 
 ## [Unreleased]
 
+## [3.32.0] - 2026-12-31
+
 ### Añadido
 - **Remote Workspace Runner Agnóstico al Proveedor sobre OpenSSH Estándar (`SPEC-CORE-REMOTE-SSH-WORKSPACE-RUNNER`, `REQ-001`..`REQ-012`):**
   - Añadido el motor modular de ejecución remota sobre SSH en `mcp-server/src/tools/ephemeral-runner/{remoteRunnerConfig,remoteSshTransport,remoteWorkspaceRunner}.ts` integrado en `run_ephemeral_qa` (`ephemeral-runner.ts`, `coverageHarvest.ts`) y `qa-11x doctor` (`cli/doctor.ts`, `types.ts`) con soporte aditivo no secreto `.qa-11x.json#remoteRunner` (`.agents/schemas/qa-11x-config.v3.schema.json`, preservando `schemaVersion: 3`, exactas `20` tools MCP, `RunEphemeralQaInputSchema` congelado, `13` recursos, `14` subcomandos CLI, `15` skills y `12` esquemas).

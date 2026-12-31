@@ -8,6 +8,14 @@ Todos los cambios notables en el paquete npm y servidor MCP `@sinfallas/mcp-qa-1
 
 ## [Unreleased]
 
+## [3.32.0] - 2026-12-31
+
+### Añadido
+- **Remote Workspace Runner Agnóstico al Proveedor sobre OpenSSH Estándar (`QA-11X v3.32`, `SPEC-CORE-REMOTE-SSH-WORKSPACE-RUNNER`, `REQ-001`..`REQ-012`):**
+  - Añadido el motor modular de ejecución remota sobre SSH (`src/tools/ephemeral-runner/{remoteRunnerConfig,remoteSshTransport,remoteWorkspaceRunner}.ts`) integrado en `run_ephemeral_qa` (`src/tools/ephemeral-runner.ts`, `coverageHarvest.ts`) y `qa-11x doctor` (`src/cli/doctor.ts`, `src/types.ts`) con soporte aditivo no secreto `.qa-11x.json#remoteRunner` (`.agents/schemas/qa-11x-config.v3.schema.json`, preservando `schemaVersion: 3`, exactas `20/20` tools MCP canónicas, `RunEphemeralQaInputSchema` congelado, `13/13` recursos, `14/14` subcomandos CLI, `15/15` skills, `12` esquemas y `48` reglas estáticas).
+  - Aplicada precedencia estricta de operador (`QA_REMOTE_RUNNER_*` env > `.qa-11x.json#remoteRunner` > local por defecto `mode: "off"`), guardias fail-closed anti-RCE/anti-credenciales (bloqueando `password`/`privateKey`/`identityFile`/`preCommand`/`postCommand`/`sshOptions`/`proxyCommand`, inyección de host con `-` inicial y `strictHostKeyChecking` fuera de `yes|accept-new`), transporte OpenSSH endurecido con `spawn`/`execFile` (`shell: false`, `BatchMode=yes`, `ForwardAgent=no`, `ClearAllForwardings=yes`, `PermitLocalCommand=no`, `-- <host>`, argumentos posicionales `sh -s --` y `stdin` seguro frente a `EPIPE`), exclusiones obligatorias `SEC-06` en sync (`tar` por defecto + `rsync` opt-in, bloqueo de symlinks externos `SEC-PATH-01`), pre-flight remoto Regla Cero + `slot-0.lock` serializado + desmontaje garantizado en `finally`, recolección allowlisted anti-zip-slip/acotada en tamaño (`<= 10 MiB`/archivo, `<= 25 MiB` total, `0700`/`0600`), paridad local `redactSecretsOnly` + `.qa-evidence.json` + `BREAKER-42` + `expect_red`, y sonda remota Regla Cero en `doctor` (Docker remoto sano en `mode: "ssh"` satisface Regla Cero en clientes ligeros sin Docker local).
+  - Certificado con suite unitaria trimodal y de transporte loopback offline (`tests/remote-workspace-runner.unit.ts`), `90/90` suites Vitest (`1,183/1,183` pruebas, `99.76%` líneas / `95.11%` ramas), mutación Stryker (`84.33%` MSI), `manifest.json` (`347` artefactos SHA-256) y `qa-11x-lab` (`28/28` escenarios).
+
 ## [3.31.0] - 2026-12-31
 
 ### Añadido

@@ -8,6 +8,14 @@ All notable changes to the `@sinfallas/mcp-qa-11x` npm package and MCP server ar
 
 ## [Unreleased]
 
+## [3.32.0] - 2026-12-31
+
+### Added
+- **Provider-Agnostic Remote Workspace Runner over Standard OpenSSH (`QA-11X v3.32`, `SPEC-CORE-REMOTE-SSH-WORKSPACE-RUNNER`, `REQ-001`..`REQ-012`):**
+  - Added modular SSH remote runner engine (`src/tools/ephemeral-runner/{remoteRunnerConfig,remoteSshTransport,remoteWorkspaceRunner}.ts`) wired into `run_ephemeral_qa` (`src/tools/ephemeral-runner.ts`, `coverageHarvest.ts`) and `qa-11x doctor` (`src/cli/doctor.ts`, `src/types.ts`) with additive non-secret `.qa-11x.json#remoteRunner` schema support (`.agents/schemas/qa-11x-config.v3.schema.json`, preserving `schemaVersion: 3`, exact `20/20` canonical MCP tools, frozen `RunEphemeralQaInputSchema`, `13/13` resources, `14/14` CLI subcommands, `15/15` skills, `12` schemas, and `48` static rules).
+  - Enforced strict operator target precedence (`QA_REMOTE_RUNNER_*` env > `.qa-11x.json#remoteRunner` > local default `mode: "off"`), fail-closed anti-RCE/anti-credential guards (rejecting `password`/`privateKey`/`identityFile`/`preCommand`/`postCommand`/`sshOptions`/`proxyCommand`, leading `-` host injection, and `strictHostKeyChecking` outside `yes|accept-new`), hardened OpenSSH `spawn`/`execFile` transport (`shell: false`, `BatchMode=yes`, `ForwardAgent=no`, `ClearAllForwardings=yes`, `PermitLocalCommand=no`, `-- <host>`, positional `sh -s --` args, `EPIPE`-safe stdin), mandatory `SEC-06` workspace sync exclusions (`tar` default + `rsync` opt-in, `SEC-PATH-01` external symlink blocking), remote Rule Zero pre-flight + serialized `slot-0.lock` + guaranteed `finally` Compose/workspace teardown, allowlisted anti-zip-slip/size-capped evidence harvest (`<= 10 MiB`/file, `<= 25 MiB` total, `0700`/`0600`), local `redactSecretsOnly` + `.qa-evidence.json` + `BREAKER-42` + `expect_red` parity, and `doctor` remote Rule Zero probing (`mode: "ssh"` healthy remote Docker satisfies Rule Zero on lightweight Docker-less clients).
+  - Certified with offline trimodal & loopback transport unit suite (`tests/remote-workspace-runner.unit.ts`), `90/90` Vitest suites (`1,183/1,183` tests, `99.76%` lines / `95.11%` branches), Stryker mutation (`84.33%` MSI), `manifest.json` (`347` SHA-256 artifacts), and `qa-11x-lab` (`28/28` scenarios).
+
 ## [3.31.0] - 2026-12-31
 
 ### Added

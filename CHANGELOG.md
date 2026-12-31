@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+## [3.32.0] - 2026-12-31
+
 ### Added
 - **Provider-Agnostic Remote Workspace Runner over Standard OpenSSH (`SPEC-CORE-REMOTE-SSH-WORKSPACE-RUNNER`, `REQ-001`..`REQ-012`):**
   - Added modular SSH remote runner engine under `mcp-server/src/tools/ephemeral-runner/{remoteRunnerConfig,remoteSshTransport,remoteWorkspaceRunner}.ts` integrated into `run_ephemeral_qa` (`ephemeral-runner.ts`, `coverageHarvest.ts`) and `qa-11x doctor` (`cli/doctor.ts`, `types.ts`) with additive non-secret `.qa-11x.json#remoteRunner` schema support (`.agents/schemas/qa-11x-config.v3.schema.json`, preserving `schemaVersion: 3`, exact `20` MCP tools, frozen `RunEphemeralQaInputSchema`, `13` resources, `14` CLI subcommands, `15` skills, and `12` schemas).
