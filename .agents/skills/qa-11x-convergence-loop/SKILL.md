@@ -72,13 +72,15 @@ Load [`references/02-real-world-behavioral-proof-matrix.md`](references/02-real-
    - Terminal states: `CONVERGED` (`0` open findings), `STABLE_RESIDUAL` (`0` open `CRITICAL`/`HIGH`/`MEDIUM` with only ledger-approved residuals / post-LOW-cap suggestions), `MAX_ROUNDS`, `CYCLE_DETECTED` (`rc=42`), or `STOP_FAILED` (`rc=1`).
 4. **Step D — Remediation, Serialized Docker QA, Docs & Local Commit:**
    - Fix only the active severity wave in disjoint file partitions (`0` Docker in parallel subagents). Never close a functional finding with a shallow mock/exit-0 test (`REAL_BEHAVIOR_GAP`).
-   - Coordinator serially executes Rule Zero Docker QA (`run_ephemeral_qa` / `make`), updates docs (`CHANGELOG`, `TESTING`, spec conformance matrix, Graphify AST), runs `certify_11x_gate`, and records a **local `git commit`**.
-   - Run `convergence_loop_ctl.py record-round ...` (checks **4-layer anti-ping-pong**: `tree_sha`, `blob_sha` on code/config, exact `hunk_reversal` without `override_poc`, and `OPEN -> FIXED -> OPEN` oscillation; excludes docs/changelog/manifest from churn false positives) followed by `convergence_loop_ctl.py decide`.
+   - Coordinator serially executes Rule Zero Docker QA (`run_ephemeral_qa` / `make`), updates docs (`CHANGELOG` with traceable Keep a Changelog blocks citing files, root cause, impact & verification — `0` links to ephemeral handoff files; `TESTING`; spec conformance matrix; Graphify AST), runs `certify_11x_gate`, and records **structured atomic local `git commit`s** (4-field body: `Why / Root cause`, `Changes`, `Impact / Breaking`, `Verified`, separating product fixes/tests from QA-11X scaffolding).
+   - Run `convergence_loop_ctl.py record-round ...` (checks **4-layer anti-ping-pong**: `tree_sha`, `blob_sha` on code/config, exact `hunk_reversal` without `override_poc`, and `OPEN -> FIXED -> OPEN` oscillation; excludes docs/changelog/manifest/`QA_11X_HANDOFF.md` from churn false positives) followed by `convergence_loop_ctl.py decide`.
 5. **Step E — Rollback & Retry Discipline:**
    - On **`CYCLE_DETECTED` (`rc=42`)**: revert that round cleanly (`git reset --hard <prev-commit>`), render `final-report.md`, and **HALT immediately (`0` retries)**.
    - On technical **`FAILED_ROUND`** (broken tests / `certify` failure): revert dirty changes cleanly back to previous commit, call `convergence_loop_ctl.py record-failed-round --reason ...`, and allow **at most `1` bounded retry** before halting (`STOP_FAILED`) while preserving all prior clean round commits on `qa-11x/converge-<run-id>`.
-6. **Step F — Final Closure:**
-   - Render `final-report.md` (`convergence_loop_ctl.py render-report --final`), run `clean_workspace_11x(dry_run=false)` (preserves `.agents/artifacts/convergence/` and `.agents/.cache/convergence_state.json`), and present branch `qa-11x/converge-<run-id>`, commits, and `DEFERRED_HUMAN` items for human review/push decision.
+6. **Step F — Final Closure (Enriched Report & Strictly Opt-In Handoff):**
+   - Render enriched `final-report.md` (`convergence_loop_ctl.py render-report --final`), containing TL;DR (`< 10` lines), Commit Map (`Product Fix | Tests | QA-11X Scaffolding`), consolidated findings, partitioned changed files, and Decision Ledger.
+   - **Strictly Opt-In Tracked Handoff:** ONLY when explicitly requested by the user (e.g., delivering the branch to a third party without a PR), pass `--write-handoff` (default `docs/QA_11X_HANDOFF.md`, customizable via `--handoff-out`, overwritable in place, `SEC-06` redacted, `0` files written outside `.agents/artifacts/` when omitted) and commit it cleanly on `qa-11x/converge-<run-id>`.
+   - Run `clean_workspace_11x(dry_run=false)` (preserves `.agents/artifacts/convergence/` and `.agents/.cache/convergence_state.json`), and present branch `qa-11x/converge-<run-id>`, commits, and `DEFERRED_HUMAN` items for human review/push decision.
 
 ---
 

@@ -41,11 +41,71 @@ MAX_MAX_ROUNDS = 20
 
 STATE_REL_PATH = Path(".agents/.cache/convergence_state.json")
 REPORTS_REL_DIR = Path(".agents/artifacts/convergence")
+DEFAULT_HANDOFF_REL_PATH = Path("docs/QA_11X_HANDOFF.md")
 
 RUN_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 TOPIC_KEY_RE = re.compile(r"^[a-z0-9][a-z0-9._:/-]{1,127}$")
-SAFE_GIT_REF_RE = re.compile(r"^[A-Za-z0-9._/~^-]{1,128}$")
+SAFE_GIT_REF_RE = re.compile(r"^[A-Za-z0-9._/~^-]{1,128}\Z")
+SAFE_BASE_REF_RE = re.compile(r"^[A-Za-z0-9._/~^][A-Za-z0-9._/~^-]{0,127}\Z")
 WHITESPACE_RE = re.compile(r"\s+")
+TEST_PATH_RE = re.compile(
+    r"(?:^|/)(?:tests?|__tests__|e2e|fixtures)/"
+    r"|\.(?:unit|spec|test|e2e)\.[a-z0-9]+$"
+    r"|(?:^|/)test_[^/]+\.(?:py|php)$"
+    r"|_test\.(?:py|go|dart|rs)$"
+    r"|(?:Test|Tests)\.(?:php|cs|java|kt)$"
+    r"|\.(?:feature|bats)$",
+    re.IGNORECASE,
+)
+QA_SCAFFOLDING_EXACT: frozenset[str] = frozenset(
+    {
+        "AGENTS.md",
+        ".qa-11x.json",
+        "TESTING.md",
+        "TESTING.es.md",
+        "SECURITY.md",
+        "SECURITY.es.md",
+        "ROADMAP.md",
+        "ROADMAP.es.md",
+        "docker-compose.qa.yml",
+        "Makefile",
+        "lefthook.yml",
+        ".gitignore",
+        "QA_11X_HANDOFF.md",
+        "docs/QA_11X_HANDOFF.md",
+    }
+)
+QA_SCAFFOLDING_PREFIXES: tuple[str, ...] = (
+    ".agents/",
+    "graphify-out/",
+    ".github/workflows/",
+    ".github/actions/",
+)
+STATE_ALLOWED_KEYS: frozenset[str] = frozenset(
+    {
+        "schema_version",
+        "run_id",
+        "created_at",
+        "updated_at",
+        "base_branch",
+        "work_branch",
+        "audit_only",
+        "max_rounds",
+        "low_pass_done",
+        "on_missing_curia",
+        "include_pending_roadmap",
+        "status",
+        "initial_tree_sha",
+        "initial_commit_sha",
+        "baseline_file_blobs",
+        "baseline_intent",
+        "decisions",
+        "rounds",
+        "failed_rounds_count",
+        "consecutive_failed_rounds",
+        "breaker_reason",
+    }
+)
 
 VALID_AXES: frozenset[str] = frozenset(
     {
@@ -106,6 +166,7 @@ CHURN_EXCLUDED_EXACT: frozenset[str] = frozenset(
         "manifest.json",
         "llms.txt",
         "llms-full.txt",
+        "QA_11X_HANDOFF.md",
     }
 )
 CHURN_EXCLUDED_PREFIXES: tuple[str, ...] = (
@@ -248,6 +309,12 @@ def _load_state(workspace: Path, raw_state: str | None) -> tuple[Path, dict[str,
         raise ConvergenceInputError(
             "INVALID_STATE_SCHEMA", "Esquema de estado inválido."
         )
+    unknown = sorted(set(data.keys()) - STATE_ALLOWED_KEYS)
+    if unknown:
+        raise ConvergenceInputError(
+            "INVALID_STATE_SCHEMA",
+            f"Propiedades no declaradas en estado: {', '.join(unknown)}.",
+        )
     return state_path, data
 
 
@@ -295,9 +362,9 @@ def _validate_max_rounds(max_rounds: int) -> int:
 
 def _capture_git_init_context(
     workspace: Path, audit_only: bool
-) -> tuple[str, str | None]:
+) -> tuple[str, str | None, str | None]:
     if not _is_git_repo(workspace):
-        return "nogit", None
+        return "nogit", None, None
     if not audit_only and _is_working_tree_dirty(workspace):
         raise ConvergenceInputError(
             "DIRTY_WORKING_TREE",
@@ -306,7 +373,8 @@ def _capture_git_init_context(
         )
     branch = _run_git(workspace, "rev-parse", "--abbrev-ref", "HEAD") or "nogit"
     initial_tree = _run_git(workspace, "rev-parse", "HEAD^{tree}")
-    return branch, initial_tree
+    initial_commit = _run_git(workspace, "rev-parse", "HEAD")
+    return branch, initial_tree, initial_commit
 
 
 def cmd_init(args: argparse.Namespace) -> tuple[int, dict[str, Any]]:
@@ -315,7 +383,7 @@ def cmd_init(args: argparse.Namespace) -> tuple[int, dict[str, Any]]:
     run_id = _validate_run_id(args.run_id)
     max_rounds = _validate_max_rounds(args.max_rounds)
     state_path = _resolve_workspace_child(workspace, args.state_path, STATE_REL_PATH)
-    branch_name, initial_tree = _capture_git_init_context(
+    branch_name, initial_tree, initial_commit = _capture_git_init_context(
         workspace, bool(args.audit_only)
     )
     work_branch = branch_name if args.audit_only else f"qa-11x/converge-{run_id}"
@@ -334,6 +402,7 @@ def cmd_init(args: argparse.Namespace) -> tuple[int, dict[str, Any]]:
         "include_pending_roadmap": bool(args.include_pending_roadmap),
         "status": "INITIALIZED",
         "initial_tree_sha": initial_tree,
+        "initial_commit_sha": initial_commit,
         "baseline_file_blobs": {},
         "baseline_intent": None,
         "decisions": [],
@@ -1178,18 +1247,248 @@ def _render_round_markdown(state: dict[str, Any], rnd: dict[str, Any]) -> str:
     return redact_secrets("\n".join(lines) + "\n")
 
 
-def _render_final_markdown(state: dict[str, Any]) -> str:
+def _validate_base_ref(raw_ref: str | None) -> str | None:
+    if raw_ref is None:
+        return None
+    forbidden = ("..", "@{", "\x00", "\n", "\r")
+    if not SAFE_BASE_REF_RE.fullmatch(raw_ref) or any(
+        tok in raw_ref for tok in forbidden
+    ):
+        raise ConvergenceInputError(
+            "INVALID_BASE_REF", f"Referencia Git base inválida: {raw_ref!r}"
+        )
+    return raw_ref
+
+
+def _resolve_handoff_target(workspace: Path, raw_handoff: str | None) -> Path:
+    if raw_handoff is None:
+        resolved = _resolve_workspace_child(workspace, None, DEFAULT_HANDOFF_REL_PATH)
+    else:
+        clean = raw_handoff.strip().replace("\\", "/")
+        invalid = (
+            not clean,
+            clean in {".", "./"},
+            clean.startswith("/"),
+            clean.endswith("/"),
+            "\x00" in clean,
+            ".." in clean.split("/"),
+        )
+        if any(invalid):
+            raise ConvergenceInputError(
+                "PATH_ESCAPE",
+                f"Ruta de handoff inválida o fuera del workspace: {raw_handoff!r}",
+            )
+        resolved = _resolve_workspace_child(workspace, clean, DEFAULT_HANDOFF_REL_PATH)
+    if resolved.exists() and resolved.is_dir():
+        raise ConvergenceInputError(
+            "PATH_ESCAPE", f"La ruta de handoff no puede ser un directorio: {resolved}"
+        )
+    return resolved
+
+
+def _classify_file_bucket(rel_path: str) -> str:
+    norm = _normalize_rel_path(rel_path)
+    if norm in QA_SCAFFOLDING_EXACT or norm.startswith(QA_SCAFFOLDING_PREFIXES):
+        return "qa_scaffolding"
+    if TEST_PATH_RE.search(norm):
+        return "tests"
+    return "product"
+
+
+def _classify_commit_category(files: list[str]) -> str:
+    buckets = {_classify_file_bucket(f) for f in files if f}
+    if not buckets or "product" in buckets:
+        return "Product Fix"
+    if buckets == {"tests"}:
+        return "Tests"
+    return "QA-11X Scaffolding"
+
+
+def _resolve_effective_base_ref(
+    state: dict[str, Any], base_ref_override: str | None
+) -> str | None:
+    for candidate in (
+        base_ref_override,
+        state.get("initial_commit_sha"),
+        state.get("base_branch"),
+    ):
+        if isinstance(candidate, str) and candidate and candidate != "nogit":
+            return candidate
+    return None
+
+
+def _collect_commits_from_git(
+    workspace: Path, base_ref: str
+) -> list[dict[str, str]]:
+    log_out = _run_git(
+        workspace,
+        "log",
+        "--reverse",
+        "--max-count=50",
+        "--format=%H\x1f%s",
+        f"{base_ref}..HEAD",
+    )
+    if not log_out:
+        return []
+    commits: list[dict[str, str]] = []
+    for sha, subject in (
+        line.split("\x1f", 1) for line in log_out.splitlines() if "\x1f" in line
+    ):
+        files_out = _run_git(
+            workspace, "diff-tree", "--no-commit-id", "--name-only", "-r", sha
+        )
+        files = files_out.splitlines() if files_out else []
+        commits.append(
+            {
+                "sha": sha[:12],
+                "category": _classify_commit_category(files),
+                "subject": _clean_text(subject, max_len=160),
+            }
+        )
+    return commits
+
+
+def _collect_commits_from_rounds(state: dict[str, Any]) -> list[dict[str, str]]:
+    commits: list[dict[str, str]] = []
+    for rnd in state["rounds"]:
+        sha = rnd.get("commit_sha")
+        if not sha:
+            continue
+        files = list(rnd.get("file_blobs", {}).keys())
+        commits.append(
+            {
+                "sha": str(sha)[:12],
+                "category": _classify_commit_category(files),
+                "subject": (
+                    f"Round {rnd['round_number']} ({rnd['wave']} / {rnd['status']})"
+                ),
+            }
+        )
+    return commits
+
+
+def _partition_changed_files(files: list[str]) -> dict[str, list[str]]:
+    buckets: dict[str, list[str]] = {"product": [], "tests": [], "qa_scaffolding": []}
+    for rel in sorted({_normalize_rel_path(item) for item in files if item}):
+        buckets[_classify_file_bucket(rel)].append(rel)
+    return buckets
+
+
+def _collect_fallback_changed_files(state: dict[str, Any]) -> list[str]:
+    files: list[str] = []
+    for rnd in state["rounds"]:
+        files.extend(rnd.get("file_blobs", {}).keys())
+        files.extend(it["file"] for it in rnd.get("findings", []))
+    return files
+
+
+def _collect_git_handoff_context(
+    workspace: Path, state: dict[str, Any], base_ref_override: str | None
+) -> dict[str, Any]:
+    effective_base = _resolve_effective_base_ref(state, base_ref_override)
+    commits: list[dict[str, str]] = []
+    changed_files: list[str] = []
+    if (
+        effective_base
+        and _is_git_repo(workspace)
+        and _run_git(workspace, "rev-parse", "--verify", effective_base) is not None
+    ):
+        commits = _collect_commits_from_git(workspace, effective_base)
+        diff_out = _run_git(workspace, "diff", "--name-only", f"{effective_base}..HEAD")
+        changed_files = diff_out.splitlines() if diff_out else []
+    commits = commits or _collect_commits_from_rounds(state)
+    changed_files = changed_files or _collect_fallback_changed_files(state)
+    return {
+        "base_ref": effective_base or state["base_branch"],
+        "commits": commits,
+        "buckets": _partition_changed_files(changed_files),
+    }
+
+
+def _collect_latest_findings(state: dict[str, Any]) -> list[dict[str, Any]]:
+    by_fp: dict[str, dict[str, Any]] = {}
+    for rnd in state["rounds"]:
+        for item in rnd.get("findings", []):
+            by_fp[item["fingerprint"]] = item
+    return list(by_fp.values())
+
+
+def _has_breaking_decision(state: dict[str, Any]) -> bool:
+    return any(
+        d.get("category") == "DESTRUCTIVE_BREAKING_CHANGE"
+        for d in state.get("decisions", [])
+    )
+
+
+def _render_tldr_lines(
+    state: dict[str, Any],
+    git_ctx: dict[str, Any],
+    findings: list[dict[str, Any]],
+) -> list[str]:
+    fixed_cnt = sum(1 for f in findings if f["status"] == "FIXED")
+    open_cnt = sum(1 for f in findings if f["status"] == "OPEN")
+    deferred_cnt = sum(
+        1 for f in findings if f["status"] in {"DEFERRED_HUMAN", "UNFIXABLE_ACCEPTED"}
+    )
+    breaking_txt = (
+        "Review Decision Ledger (DESTRUCTIVE_BREAKING_CHANGE flagged)"
+        if _has_breaking_decision(state)
+        else "None"
+    )
+    qa_cnt = len(git_ctx["buckets"]["qa_scaffolding"])
+    qa_txt = f"Yes ({qa_cnt} file(s), isolated)" if qa_cnt else "None"
+    range_line = (
+        f"- **Range:** `{git_ctx['base_ref']}..{state['work_branch']}` "
+        f"| **Status:** `{state['status']}` "
+        f"| **Updated:** `{state['updated_at'][:10]}`"
+    )
+    findings_line = (
+        f"- **Findings:** `{fixed_cnt}` fixed, `{open_cnt}` open, "
+        f"`{deferred_cnt}` deferred/accepted across `{len(state['rounds'])}` round(s)."
+    )
+    return [
+        range_line,
+        findings_line,
+        f"- **Breaking Changes / Env / Migrations:** {breaking_txt}",
+        f"- **QA-11X Scaffolding Files:** {qa_txt}",
+    ]
+
+
+def _render_commit_map_lines(commits: list[dict[str, str]]) -> list[str]:
     lines = [
-        f"# Convergence Loop Final Report (`{state['run_id']}`)",
-        "",
-        f"- **Final Status:** `{state['status']}` "
-        f"| **Work Branch:** `{state['work_branch']}`",
-        f"- **Rounds Recorded:** `{len(state['rounds'])}` / `{state['max_rounds']}` "
-        f"| **Failed Rounds:** `{state['failed_rounds_count']}`",
-        f"- **Breaker Reason:** `{state['breaker_reason'] or 'None'}`",
-        "",
-        "## Decision Ledger",
-        "",
+        "| Commit | Category | Summary |",
+        "| :--- | :---: | :--- |",
+    ]
+    rows = [
+        f"| `{c['sha']}` | `{c['category']}` | {c['subject']} |"
+        for c in commits
+    ]
+    lines.extend(rows or ["| — | — | No commits recorded in range |"])
+    return lines
+
+
+def _render_findings_table_lines(findings: list[dict[str, Any]]) -> list[str]:
+    lines = [
+        "| Axis | Severity | Status | File | Summary | Evidence |",
+        "| :--- | :---: | :---: | :--- | :--- | :--- |",
+    ]
+    rows = [
+        f"| `{f['axis']}` | `{f['severity']}` | `{f['status']}` "
+        f"| `{f['file']}` | {f['summary']} | {f['evidence']} |"
+        for f in findings
+    ]
+    lines.extend(rows or ["| — | — | — | — | No findings recorded | — |"])
+    return lines
+
+
+def _render_file_bucket_bullets(files: list[str], empty_label: str) -> list[str]:
+    if not files:
+        return [f"- {empty_label}"]
+    return [f"- `{rel}`" for rel in files]
+
+
+def _render_decision_ledger_lines(state: dict[str, Any]) -> list[str]:
+    lines = [
         "| Topic Key | Category | Resolver | Status | Decision |",
         "| :--- | :--- | :---: | :---: | :--- |",
     ]
@@ -1199,6 +1498,133 @@ def _render_final_markdown(state: dict[str, Any]) -> str:
         for d in state["decisions"]
     ]
     lines.extend(rows or ["| — | — | — | — | No ledger decisions recorded |"])
+    return lines
+
+
+def _render_final_markdown(
+    state: dict[str, Any], git_ctx: dict[str, Any]
+) -> str:
+    findings = _collect_latest_findings(state)
+    buckets = git_ctx["buckets"]
+    lines = [
+        f"# Convergence Loop Final Report (`{state['run_id']}`)",
+        "",
+        f"- **Final Status:** `{state['status']}` "
+        f"| **Work Branch:** `{state['work_branch']}`",
+        f"- **Rounds Recorded:** `{len(state['rounds'])}` / `{state['max_rounds']}` "
+        f"| **Failed Rounds:** `{state['failed_rounds_count']}`",
+        f"- **Breaker Reason:** `{state['breaker_reason'] or 'None'}`",
+        "",
+        "## TL;DR",
+        "",
+        *_render_tldr_lines(state, git_ctx, findings),
+        "",
+        "## Commit Map",
+        "",
+        *_render_commit_map_lines(git_ctx["commits"]),
+        "",
+        "## Findings Summary",
+        "",
+        *_render_findings_table_lines(findings),
+        "",
+        "## Changed Files (Product vs. Tests vs. QA-11X Scaffolding)",
+        "",
+        "### Product Code & Config",
+        *_render_file_bucket_bullets(buckets["product"], "None"),
+        "",
+        "### Tests",
+        *_render_file_bucket_bullets(buckets["tests"], "None"),
+        "",
+        "### QA-11X Governance & Tooling",
+        *_render_file_bucket_bullets(buckets["qa_scaffolding"], "None"),
+        "",
+        "## Decision Ledger",
+        "",
+        *_render_decision_ledger_lines(state),
+    ]
+    return redact_secrets("\n".join(lines) + "\n")
+
+
+def _render_handoff_markdown(
+    state: dict[str, Any], git_ctx: dict[str, Any], handoff_rel: str
+) -> str:
+    findings = _collect_latest_findings(state)
+    buckets = git_ctx["buckets"]
+    deferred_statuses = {"OPEN", "DEFERRED_HUMAN", "UNFIXABLE_ACCEPTED"}
+    deferred = [f for f in findings if f["status"] in deferred_statuses]
+    ephemeral_notice = (
+        "> **Ephemeral Delivery Guide (Safe to Delete or Overwrite):** "
+        f"Summarizes changes on `{state['work_branch']}` relative to "
+        f"`{git_ctx['base_ref']}`. Maintainers may keep it (subsequent opt-in "
+        "handoffs overwrite it cleanly) or delete it before merging via "
+        f"`git rm {handoff_rel}` (`0` broken links in `CHANGELOG.md`)."
+    )
+    verify_note = (
+        "- **Rule Zero Verification:** Run the repository's ephemeral Docker QA "
+        "targets (`make certify` / `run_ephemeral_qa`) to reproduce all checks offline."
+    )
+    no_deferred = (
+        "- None (`0` deferred or open findings; "
+        "verify excluded runtime paths manually if needed)."
+    )
+    lines = [
+        f"# QA-11X Branch Handoff (`{git_ctx['base_ref']}..{state['work_branch']}`)",
+        "",
+        ephemeral_notice,
+        "",
+        "## 0. TL;DR (For Reviewers & AI Agents)",
+        "",
+        *_render_tldr_lines(state, git_ctx, findings),
+        "",
+        "## 1. Commit Map (Product Fixes vs. Tests vs. QA-11X Scaffolding)",
+        "",
+        *_render_commit_map_lines(git_ctx["commits"]),
+        "",
+        "## 2. Before vs. After (Product Fixes & Security Hardening)",
+        "",
+        "| Symptom / Root Cause | Status & Evidence | Files |",
+        "| :--- | :--- | :--- |",
+        *(
+            [
+                f"| {f['summary']} (`{f['axis']}` / `{f['severity']}`) "
+                f"| `{f['status']}` — {f['evidence']} | `{f['file']}` |"
+                for f in findings
+            ]
+            or ["| No findings recorded | — | — |"]
+        ),
+        "",
+        "### Product Files Modified",
+        *_render_file_bucket_bullets(buckets["product"], "None"),
+        "",
+        "## 3. Tests Added/Updated & Reproducible Verification",
+        "",
+        *_render_file_bucket_bullets(
+            buckets["tests"], "No dedicated test files modified"
+        ),
+        verify_note,
+        "",
+        "## 4. QA-11X Support & Governance Files (Optional at Merge)",
+        "",
+        "- Listed separately from product code (`Product Code & Config`: "
+        f"`{len(buckets['product'])}` file(s)) so maintainers can keep or discard:",
+        *_render_file_bucket_bullets(buckets["qa_scaffolding"], "None"),
+        "",
+        "## 5. Operational Impact & Deferred / Not Checked",
+        "",
+        "### Decision Ledger & Breaking/Operational Notes",
+        "",
+        *_render_decision_ledger_lines(state),
+        "",
+        "### Deferred / Residual / Not Checked",
+        *(
+            [
+                f"- `{f['status']}` (`{f['file']}`): {f['summary']} "
+                f"(ref: `{f['decision_ref'] or 'none'}`)"
+                for f in deferred
+            ]
+            or [no_deferred]
+        ),
+    ]
     return redact_secrets("\n".join(lines) + "\n")
 
 
@@ -1214,17 +1640,55 @@ def _find_round_or_fail(state: dict[str, Any], round_num: int | None) -> dict[st
     raise ConvergenceInputError("ROUND_NOT_FOUND", f"Ronda {round_num} no encontrada.")
 
 
+def _render_final_outputs(
+    workspace: Path,
+    state: dict[str, Any],
+    out_dir: Path,
+    args: argparse.Namespace,
+) -> dict[str, Any]:
+    write_handoff = bool(getattr(args, "write_handoff", False))
+    raw_handoff_out = getattr(args, "handoff_out", None)
+    if raw_handoff_out is not None and not write_handoff:
+        raise ConvergenceInputError(
+            "HANDOFF_REQUIRES_FLAG",
+            "--handoff-out requiere --write-handoff.",
+        )
+    base_ref = _validate_base_ref(getattr(args, "base_ref", None))
+    handoff_file = (
+        _resolve_handoff_target(workspace, raw_handoff_out) if write_handoff else None
+    )
+    report_file = out_dir / "final-report.md"
+    _assert_no_symlink_under(workspace, report_file)
+    git_ctx = _collect_git_handoff_context(workspace, state, base_ref)
+    atomic_write_text(report_file, _render_final_markdown(state, git_ctx), mode=0o644)
+    payload: dict[str, Any] = {"ok": True, "report_path": str(report_file)}
+    if handoff_file is not None:
+        handoff_rel = handoff_file.relative_to(workspace).as_posix()
+        atomic_write_text(
+            handoff_file,
+            _render_handoff_markdown(state, git_ctx, handoff_rel),
+            mode=0o644,
+        )
+        payload["handoff_path"] = str(handoff_file)
+    return payload
+
+
 def cmd_render_report(args: argparse.Namespace) -> tuple[int, dict[str, Any]]:
     """Genera informe Markdown redactado en .agents/artifacts/convergence/<run-id>/."""
     workspace = _resolve_workspace(args.workspace)
     state_path, state = _load_state(workspace, args.state_path)
+    handoff_requested = bool(getattr(args, "write_handoff", False)) or (
+        getattr(args, "handoff_out", None) is not None
+    )
+    if not args.final and handoff_requested:
+        raise ConvergenceInputError(
+            "HANDOFF_REQUIRES_FINAL",
+            "--write-handoff y --handoff-out solo pueden usarse con --final.",
+        )
     out_dir = workspace / REPORTS_REL_DIR / state["run_id"]
     _assert_no_symlink_under(workspace, out_dir)
     if args.final:
-        report_file = out_dir / "final-report.md"
-        _assert_no_symlink_under(workspace, report_file)
-        atomic_write_text(report_file, _render_final_markdown(state), mode=0o644)
-        return EXIT_OK, {"ok": True, "report_path": str(report_file)}
+        return EXIT_OK, _render_final_outputs(workspace, state, out_dir, args)
     rnd = _find_round_or_fail(state, args.round)
     report_file = out_dir / f"round-{rnd['round_number']:02d}.md"
     _assert_no_symlink_under(workspace, report_file)
@@ -1312,6 +1776,9 @@ def _build_parser() -> argparse.ArgumentParser:
     _add_common_args(p_rep)
     p_rep.add_argument("--round", type=int, default=None)
     p_rep.add_argument("--final", action="store_true")
+    p_rep.add_argument("--write-handoff", action="store_true")
+    p_rep.add_argument("--handoff-out", default=None)
+    p_rep.add_argument("--base-ref", default=None)
 
     p_st = subparsers.add_parser("status")
     _add_common_args(p_st)

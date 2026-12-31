@@ -149,8 +149,8 @@
       "name": "qa-11x-architect",
       "path": ".agents/skills/qa-11x-architect/SKILL.md",
       "upstream_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/.agents/skills/qa-11x-architect/SKILL.md",
-      "size_bytes": 12073,
-      "sha256": "2e2577e23c58346ea9f2d371aee472a89fbf00fe6e729fdb6c72da6a2a58c497",
+      "size_bytes": 12172,
+      "sha256": "c383db5d0a6dad589f447daed6de6a395eb5292e7002dac5ae7f0bfb250fc71a",
       "description": "Master QA 11X & DevSecOps orchestrator (@sinfallas/mcp-qa-11x). Use whenever initializing or auditing QA in a repository, merging .example blueprints, writing or updating unit/BDD/mutation/E2E tests, enforcing STIG/OWASP controls, running ephemeral Docker QA, or certifying tasks before local commit."
     },
     {
@@ -194,8 +194,8 @@
       "name": "qa-11x-vibe-rescue",
       "path": ".agents/skills/qa-11x-vibe-rescue/SKILL.md",
       "upstream_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/.agents/skills/qa-11x-vibe-rescue/SKILL.md",
-      "size_bytes": 9916,
-      "sha256": "429d6e5a7627ba7aed6a89b39f3793cd0acf6c8b4b7c1b9c35630c970f580bac",
+      "size_bytes": 10478,
+      "sha256": "92cf801cbc4d22bfa45ff6e6c300520f607742d1cbb3e57c936d3d56040cd113",
       "description": "Prototype-to-enterprise hardening sub-skill for Standard 11X. Use whenever rescuing, auditing, or productionizing AI-generated scaffolds (Bolt.new, Lovable, v0, Replit Agent, or rapid vibe-coded prototypes) without breaking their UX."
     },
     {
@@ -266,8 +266,8 @@
       "name": "qa-11x-convergence-loop",
       "path": ".agents/skills/qa-11x-convergence-loop/SKILL.md",
       "upstream_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/.agents/skills/qa-11x-convergence-loop/SKILL.md",
-      "size_bytes": 11242,
-      "sha256": "b519101026410531837bb619a5ae29783c14036f75e2b983e76daed996d63068",
+      "size_bytes": 12155,
+      "sha256": "2b9556b7ced391114bb7e5810088910edac86c199b296408bb76c4b19a10577d",
       "description": "Sequential full-repository convergence audit, remediation, documentation, and local-commit loop (@sinfallas/mcp-qa-11x). Use whenever running iterative 8-axis forensic audits with real-world behavioral test proof, Phase 0 CHANGELOG/Specs/ROADMAP alignment, 4-layer anti-ping-pong cycle detection, and decoupled curia decision ledgers until the repository reaches a stable state."
     },
     {

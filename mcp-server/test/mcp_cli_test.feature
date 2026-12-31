@@ -2606,6 +2606,37 @@ Feature: Validación BDD Estática de Contratos Fuente del MCP Server y CLI (@si
     * assert spec80.contains('**Status:** APPROVED')
     * assert spec80.contains('REQ-011')
 
+  @REQ-001 @REQ-002 @REQ-003 @REQ-004 @REQ-005 @REQ-006
+  Scenario: 81. Disciplina de Handoff de Rama, Contrato Hibrido CHANGELOG.md, Commits Estructurados y Warning [CHANGELOG-DETAIL-01]
+    * def findEntry81 = function(list, pathStr) { return karate.filter(list, function(x) { return x.path == pathStr })[0] }
+    * def convCtlEntry81 = findEntry81(manifest.agent_governance_files, '.agents/scripts/convergence_loop_ctl.py')
+    * match convCtlEntry81.sha256 == '#regex ^[0-9a-f]{64}$'
+    * def ref16Entry81 = findEntry81(manifest.agent_governance_files, '.agents/skills/qa-11x-architect/references/16-harness-tools-and-worktrees.md')
+    * match ref16Entry81.sha256 == '#regex ^[0-9a-f]{64}$'
+    * def ruleSync81 = karate.readAsString(repoRoot + '/.agents/rules/mandatory_qa_pyramid_and_doc_sync.md')
+    * assert ruleSync81.contains('[CHANGELOG-DETAIL-01]')
+    * assert ruleSync81.contains('docs/QA_11X_HANDOFF.md')
+    * def ruleGit81 = karate.readAsString(repoRoot + '/.agents/rules/git_closure_gate.md')
+    * assert ruleGit81.contains('Why / Root cause')
+    * assert ruleGit81.contains('QA-11X scaffolding')
+    * def ref16Md81 = karate.readAsString(repoRoot + '/.agents/skills/qa-11x-architect/references/16-harness-tools-and-worktrees.md')
+    * assert ref16Md81.contains('## 3. Hybrid `CHANGELOG.md` Contract')
+    * assert ref16Md81.contains('git rm docs/QA_11X_HANDOFF.md')
+    * def convSchema81 = karate.read(repoRoot + '/.agents/schemas/convergence-state.v1.schema.json')
+    * match convSchema81.properties.initial_commit_sha == '#present'
+    * def convCtlSrc81 = karate.readAsString(repoRoot + '/.agents/scripts/convergence_loop_ctl.py')
+    * assert convCtlSrc81.contains('--write-handoff')
+    * assert convCtlSrc81.contains('--handoff-out')
+    * assert convCtlSrc81.contains('--base-ref')
+    * def warnTs81 = karate.readAsString(mcpRoot + '/src/tools/certify/changelogDetailWarning.ts')
+    * assert warnTs81.contains('[CHANGELOG-DETAIL-01]')
+    * def certSh81 = karate.readAsString(repoRoot + '/.agents/scripts/certify_task_completion.sh')
+    * assert certSh81.contains('[CHANGELOG-DETAIL-01]')
+    * def spec81 = karate.readAsString(repoRoot + '/docs/specs/features/branch-handoff-changelog-discipline.spec.md')
+    * assert spec81.contains('**Status:** APPROVED')
+    * assert spec81.contains('REQ-006')
+
+
 
 
 

@@ -36,7 +36,12 @@ python3 .agents/scripts/convergence_loop_ctl.py render-report --workspace . --ro
 python3 .agents/scripts/convergence_loop_ctl.py decide --workspace . --json
 
 # 7) At terminal state (CONVERGED | STABLE_RESIDUAL | MAX_ROUNDS | CYCLE_DETECTED | STOP_FAILED):
+#    Default writes ONLY gitignored .agents/artifacts/convergence/<run-id>/final-report.md
 python3 .agents/scripts/convergence_loop_ctl.py render-report --workspace . --final --json
+
+# 7b) Strictly opt-in tracked handoff for third-party / direct-branch delivery (overwrites in place):
+python3 .agents/scripts/convergence_loop_ctl.py render-report --workspace . \
+  --final --write-handoff --handoff-out docs/QA_11X_HANDOFF.md --json
 ```
 
 ---
@@ -70,10 +75,14 @@ python3 .agents/scripts/convergence_loop_ctl.py render-report --workspace . --fi
 
 ---
 
-## 4. Artifact Locations & Closure Checklist
+## 4. Artifact Locations, Enriched Final Report & Opt-In Branch Handoff
 
-- **State (`0600`, gitignored):** `.agents/.cache/convergence_state.json` (protected in `clean_workspace_11x`).
-- **Reports (`SEC-06` redacted, gitignored):**
+- **State (`0600`, gitignored):** `.agents/.cache/convergence_state.json` (stores optional `initial_commit_sha` captured at `init` for exact `base..HEAD` range extraction; protected in `clean_workspace_11x`).
+- **Local Reports (`SEC-06` redacted, gitignored):**
   - `.agents/artifacts/convergence/<run-id>/round-01.md` .. `round-NN.md`
-  - `.agents/artifacts/convergence/<run-id>/final-report.md`
-- **Final Handoff:** Report branch `qa-11x/converge-<run-id>`, terminal status, commit SHAs per round, locked decisions, `UNFIXABLE_ACCEPTED` items with ledger refs, and `DEFERRED_HUMAN` items. Never execute `git push` without explicit human authorization (`QA-GIT-GATE-01`).
+  - `.agents/artifacts/convergence/<run-id>/final-report.md` — consolidated dual Human + AI-Agent summary (`< 10`-line TL;DR, Commit Map classified into `Product Fix` / `Tests` / `QA-11X Scaffolding`, consolidated findings table, changed files partitioned across `Product Code & Config` / `Tests` / `QA-11X Governance & Tooling`, and Decision Ledger). Accepts optional `--base-ref <ref>` (fallback: `initial_commit_sha` -> `base_branch`).
+- **Opt-In Tracked Branch Handoff (`--write-handoff`, strictly on-demand):**
+  - Never written by default (`0` files created outside `.agents/artifacts/` unless `--write-handoff` is passed).
+  - Writes/overwrites a single workspace-contained (`SEC-PATH-01`, no `..`, no symlinks), `SEC-06`-redacted file (default `docs/QA_11X_HANDOFF.md`, customizable via `--handoff-out`; excluded from anti-ping-pong churn) using the canonical 6-block + `< 10`-line TL;DR format (see `qa-11x-architect/references/16-harness-tools-and-worktrees.md` §3.3 for Thin-Repo usage).
+  - **Zero Dead Links:** Keep `CHANGELOG.md` self-contained without linking to `docs/QA_11X_HANDOFF.md`, so external maintainers can safely delete the handoff (`git rm docs/QA_11X_HANDOFF.md`) before merging.
+- **Final Handoff & Commits:** Use atomic Conventional Commits with 4-field bodies (`Why / Root cause`, `Changes`, `Impact / Breaking`, `Verified`) separating product fixes/tests from QA-11X scaffolding. Report branch `qa-11x/converge-<run-id>`, terminal status, commit SHAs, locked decisions, `UNFIXABLE_ACCEPTED` items with ledger refs, and `DEFERRED_HUMAN` items. Never execute `git push` without explicit human authorization (`QA-GIT-GATE-01`).

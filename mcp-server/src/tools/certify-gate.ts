@@ -155,7 +155,7 @@ export async function certify11xGate(
     options,
     tierCtx
   );
-  const docCheck = checkDocumentationSync(resolvedPath, tierCtx);
+  const docCheck = checkDocumentationSync(resolvedPath, tierCtx, options?.execFileSyncFn);
   const ignoredTestsCheck = checkIgnoredTestsParity(resolvedPath, options?.execFileSyncFn);
   const execModeCheck = checkExecutableScriptsModeParity(resolvedPath, options?.execFileSyncFn);
 

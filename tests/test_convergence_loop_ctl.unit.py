@@ -1816,6 +1816,350 @@ class TestConvergenceLoopCtl(unittest.TestCase):
         )
         self.assertEqual(parsed_moved, {"added": [], "removed": []})
 
+    def test_enriched_final_report_and_opt_in_branch_handoff(
+        self,
+    ) -> None:  # REQ-003 REQ-004 REQ-006
+        schema = json.loads(
+            (
+                REPO_ROOT / ".agents" / "schemas" / "convergence-state.v1.schema.json"
+            ).read_text(encoding="utf-8")
+        )
+        self.assertIn("initial_commit_sha", schema["properties"])
+        self.assertNotIn("initial_commit_sha", schema["required"])
+        self.assertTrue(self.ctl._is_churn_excluded("QA_11X_HANDOFF.md"))
+        self.assertTrue(self.ctl._is_churn_excluded("docs/QA_11X_HANDOFF.md"))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            _init_git_repo(repo)
+            init_sha = _git(repo, "rev-parse", "HEAD")
+
+            rc_init, out_init, _ = _run_cli(
+                self.ctl, ["init", "--workspace", str(repo), "--run-id", "handoff1"]
+            )
+            self.assertEqual(rc_init, 0, msg=out_init)
+            init_state = json.loads(out_init)["state"]
+            self.assertEqual(init_state["initial_commit_sha"], init_sha)
+
+            # Separate commits: Product Fix, Tests, QA-11X Scaffolding
+            c_prod = _commit_file(
+                repo,
+                "src/auth.py",
+                "def check_expiry(ts: int) -> bool:\n    return ts > 0\n",
+                "fix(auth): enforce fail-closed token expiry",
+            )
+            c_test = _commit_file(
+                repo,
+                "tests/test_auth.unit.py",
+                "def test_expiry() -> None:\n    assert True\n",
+                "test(auth): cover expired refresh token path",
+            )
+            c_qa = _commit_file(
+                repo,
+                "AGENTS.md",
+                "# Agents\n",
+                "chore(qa): add thin-repo connector",
+            )
+            self.assertTrue(c_prod and c_test and c_qa)
+
+            # Record decision (DESTRUCTIVE_BREAKING_CHANGE -> DEFERRED_HUMAN)
+            rc_dec, _, _ = _run_cli(
+                self.ctl,
+                [
+                    "record-decision",
+                    "--workspace",
+                    str(repo),
+                    "--topic-key",
+                    "auth.token-format",
+                    "--category",
+                    "DESTRUCTIVE_BREAKING_CHANGE",
+                    "--decision",
+                    "Require JWT exp claim",
+                    "--rationale",
+                    "Avoid indefinite sessions",
+                ],
+            )
+            self.assertEqual(rc_dec, 0)
+
+            # Include synthetic secret in evidence to verify SEC-06 redaction
+            synth_tok = "ghp_" + "A1B2C3D4E5F6G7H8I9J0K1L2M3N4O5P6Q7R8"
+            f1 = repo / "r1.json"
+            f1.write_text(
+                json.dumps(
+                    {
+                        "wave": "CRITICAL_HIGH",
+                        "commit_sha": c_prod,
+                        "findings": [
+                            {
+                                "axis": "error",
+                                "severity": "HIGH",
+                                "status": "FIXED",
+                                "file": "src/auth.py",
+                                "summary": "Expired tokens accepted",
+                                "evidence": f"Verified token {synth_tok} rejected",
+                            },
+                            {
+                                "axis": "omission",
+                                "severity": "MEDIUM",
+                                "status": "DEFERRED_HUMAN",
+                                "file": "src/auth.py",
+                                "summary": "Legacy JWT migration window",
+                                "evidence": "Awaiting maintainer confirmation",
+                            },
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            rc_r1, out_r1, _ = _run_cli(
+                self.ctl,
+                ["record-round", "--workspace", str(repo), "--findings-file", str(f1)],
+            )
+            self.assertEqual(rc_r1, 0, msg=out_r1)
+
+            # Virgin behavior: --final WITHOUT --write-handoff writes 0 files in docs/
+            rc_rep, out_rep, _ = _run_cli(
+                self.ctl, ["render-report", "--workspace", str(repo), "--final"]
+            )
+            self.assertEqual(rc_rep, 0, msg=out_rep)
+            rep_payload = json.loads(out_rep)
+            self.assertNotIn("handoff_path", rep_payload)
+            self.assertFalse((repo / "docs" / "QA_11X_HANDOFF.md").exists())
+
+            final_md = Path(rep_payload["report_path"]).read_text(encoding="utf-8")
+            self.assertIn("## TL;DR", final_md)
+            self.assertIn("## Commit Map", final_md)
+            self.assertIn("`Product Fix`", final_md)
+            self.assertIn("`Tests`", final_md)
+            self.assertIn("`QA-11X Scaffolding`", final_md)
+            self.assertIn("### Product Code & Config", final_md)
+            self.assertIn("`src/auth.py`", final_md)
+            self.assertIn("`tests/test_auth.unit.py`", final_md)
+            self.assertIn("`AGENTS.md`", final_md)
+            self.assertIn("DESTRUCTIVE_BREAKING_CHANGE", final_md)
+            self.assertNotIn(synth_tok, final_md)
+
+            # Nominal: --write-handoff creates & overwrites docs/QA_11X_HANDOFF.md
+            rc_h1, out_h1, _ = _run_cli(
+                self.ctl,
+                [
+                    "render-report",
+                    "--workspace",
+                    str(repo),
+                    "--final",
+                    "--write-handoff",
+                ],
+            )
+            self.assertEqual(rc_h1, 0, msg=out_h1)
+            h1_path = Path(json.loads(out_h1)["handoff_path"])
+            self.assertEqual(h1_path, repo / "docs" / "QA_11X_HANDOFF.md")
+            h1_text = h1_path.read_text(encoding="utf-8")
+            for heading in (
+                "git rm docs/QA_11X_HANDOFF.md",
+                "## 0. TL;DR (For Reviewers & AI Agents)",
+                "## 1. Commit Map (Product Fixes vs. Tests vs. QA-11X Scaffolding)",
+                "## 2. Before vs. After (Product Fixes & Security Hardening)",
+                "## 3. Tests Added/Updated & Reproducible Verification",
+                "## 4. QA-11X Support & Governance Files (Optional at Merge)",
+                "## 5. Operational Impact & Deferred / Not Checked",
+            ):
+                self.assertIn(heading, h1_text)
+            self.assertNotIn(synth_tok, h1_text)
+
+            # Re-run after new commit overwrites single handoff cleanly in place
+            _commit_file(
+                repo, "src/extra.py", "EXTRA = 2\n", "fix(extra): follow-up tweak"
+            )
+            rc_h2, out_h2, _ = _run_cli(
+                self.ctl,
+                [
+                    "render-report",
+                    "--workspace",
+                    str(repo),
+                    "--final",
+                    "--write-handoff",
+                    "--base-ref",
+                    init_sha,
+                ],
+            )
+            self.assertEqual(rc_h2, 0, msg=out_h2)
+            h2_text = (repo / "docs" / "QA_11X_HANDOFF.md").read_text(encoding="utf-8")
+            self.assertIn("`src/extra.py`", h2_text)
+            self.assertEqual(len(list((repo / "docs").glob("*.md"))), 1)
+
+            # Custom --handoff-out inside workspace
+            rc_custom, out_custom, _ = _run_cli(
+                self.ctl,
+                [
+                    "render-report",
+                    "--workspace",
+                    str(repo),
+                    "--final",
+                    "--write-handoff",
+                    "--handoff-out",
+                    "custom/BRANCH_NOTES.md",
+                ],
+            )
+            self.assertEqual(rc_custom, 0, msg=out_custom)
+            self.assertTrue((repo / "custom" / "BRANCH_NOTES.md").is_file())
+
+            # Backward-compat: legacy state without initial_commit_sha uses base_branch
+            state_file = repo / ".agents" / ".cache" / "convergence_state.json"
+            legacy_state = json.loads(state_file.read_text(encoding="utf-8"))
+            legacy_state.pop("initial_commit_sha", None)
+            state_file.write_text(json.dumps(legacy_state), encoding="utf-8")
+            rc_leg, out_leg, _ = _run_cli(
+                self.ctl, ["render-report", "--workspace", str(repo), "--final"]
+            )
+            self.assertEqual(rc_leg, 0, msg=out_leg)
+
+            # Degraded: --write-handoff with --round fails closed rc=2
+            rc_rnd_ho, out_rnd_ho, _ = _run_cli(
+                self.ctl,
+                [
+                    "render-report",
+                    "--workspace",
+                    str(repo),
+                    "--round",
+                    "1",
+                    "--write-handoff",
+                ],
+            )
+            self.assertEqual(rc_rnd_ho, 2)
+            self.assertEqual(json.loads(out_rnd_ho)["error"], "HANDOFF_REQUIRES_FINAL")
+
+            # Degraded: invalid --base-ref (incl. trailing newline) fails closed rc=2
+            for bad_ref in ("-bad", "main..HEAD", "HEAD@{0}", "main\n"):
+                rc_bad_ref, out_bad_ref, _ = _run_cli(
+                    self.ctl,
+                    [
+                        "render-report",
+                        "--workspace",
+                        str(repo),
+                        "--final",
+                        f"--base-ref={bad_ref}",
+                    ],
+                )
+                self.assertEqual(rc_bad_ref, 2)
+                self.assertEqual(json.loads(out_bad_ref)["error"], "INVALID_BASE_REF")
+
+            # Degraded: --handoff-out without --write-handoff fails closed rc=2
+            rc_noflag, out_noflag, _ = _run_cli(
+                self.ctl,
+                [
+                    "render-report",
+                    "--workspace",
+                    str(repo),
+                    "--final",
+                    "--handoff-out",
+                    "docs/CUSTOM.md",
+                ],
+            )
+            self.assertEqual(rc_noflag, 2)
+            self.assertEqual(json.loads(out_noflag)["error"], "HANDOFF_REQUIRES_FLAG")
+
+            # Degraded: traversal/abs/dir/symlink --handoff-out writes ZERO files (rc=2)
+            final_artifact = (
+                repo
+                / ".agents"
+                / "artifacts"
+                / "convergence"
+                / "handoff1"
+                / "final-report.md"
+            )
+            for bad_out in ("../escape.md", "/tmp/escape.md", ".", "docs/", "docs"):
+                final_artifact.unlink(missing_ok=True)
+                rc_esc, out_esc, _ = _run_cli(
+                    self.ctl,
+                    [
+                        "render-report",
+                        "--workspace",
+                        str(repo),
+                        "--final",
+                        "--write-handoff",
+                        "--handoff-out",
+                        bad_out,
+                    ],
+                )
+                self.assertEqual(rc_esc, 2, msg=f"{bad_out}: {out_esc}")
+                self.assertEqual(json.loads(out_esc)["error"], "PATH_ESCAPE")
+                self.assertFalse(final_artifact.exists())
+
+            sym_handoff = repo / "docs" / "sym_handoff.md"
+            sym_handoff.symlink_to(repo / "AGENTS.md")
+            rc_sym, out_sym, _ = _run_cli(
+                self.ctl,
+                [
+                    "render-report",
+                    "--workspace",
+                    str(repo),
+                    "--final",
+                    "--write-handoff",
+                    "--handoff-out",
+                    "docs/sym_handoff.md",
+                ],
+            )
+            self.assertEqual(rc_sym, 2)
+            self.assertEqual(json.loads(out_sym)["error"], "SYMLINK_REJECTED")
+
+            # Degraded: undeclared root property in state JSON fails closed rc=2
+            bad_state = json.loads(state_file.read_text(encoding="utf-8"))
+            bad_state["unexpected_extra_prop"] = True
+            state_file.write_text(json.dumps(bad_state), encoding="utf-8")
+            rc_unk, out_unk, _ = _run_cli(
+                self.ctl, ["render-report", "--workspace", str(repo), "--final"]
+            )
+            self.assertEqual(rc_unk, 2)
+            self.assertEqual(json.loads(out_unk)["error"], "INVALID_STATE_SCHEMA")
+
+        # Virgin non-git workspace fallback
+        with tempfile.TemporaryDirectory() as tmp_nogit:
+            nogit_ws = Path(tmp_nogit)
+            rc_ng, _, _ = _run_cli(
+                self.ctl,
+                [
+                    "init",
+                    "--workspace",
+                    str(nogit_ws),
+                    "--run-id",
+                    "ng1",
+                    "--audit-only",
+                ],
+            )
+            self.assertEqual(rc_ng, 0)
+            rc_ng_rep, out_ng_rep, _ = _run_cli(
+                self.ctl, ["render-report", "--workspace", str(nogit_ws), "--final"]
+            )
+            self.assertEqual(rc_ng_rep, 0, msg=out_ng_rep)
+            ng_report = Path(json.loads(out_ng_rep)["report_path"]).read_text(
+                encoding="utf-8"
+            )
+            self.assertIn("No commits recorded in range", ng_report)
+
+        # Direct unit check for round-fallback commits (skipping null commit_sha)
+        rnd_commits = self.ctl._collect_commits_from_rounds(
+            {
+                "rounds": [
+                    {
+                        "round_number": 1,
+                        "wave": "LOW",
+                        "status": "FAILED_ROUND",
+                        "commit_sha": None,
+                        "file_blobs": {},
+                    },
+                    {
+                        "round_number": 2,
+                        "wave": "MEDIUM",
+                        "status": "COMMITTED",
+                        "commit_sha": "abcdef1234567890",
+                        "file_blobs": {"src/app.py": "111"},
+                    },
+                ]
+            }
+        )
+        self.assertEqual(len(rnd_commits), 1)
+        self.assertEqual(rnd_commits[0]["sha"], "abcdef123456")
+
 
 if __name__ == "__main__":
     unittest.main()

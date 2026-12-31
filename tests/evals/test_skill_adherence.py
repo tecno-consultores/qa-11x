@@ -100,7 +100,12 @@ REQUIRED_MASTER_TOKENS: tuple[str, ...] = (
     "QA-DOCKER-LOOP-01",
 )
 REQUIRED_SKILL_CONTRACTS: Mapping[str, tuple[str, ...]] = {
-    "qa-11x-architect": ("QA-GIT-GATE-01", "ACTIVE_TASK.md", "make certify"),
+    "qa-11x-architect": (  # REQ-001 REQ-002 REQ-004
+        "QA-GIT-GATE-01",
+        "ACTIVE_TASK.md",
+        "make certify",
+        "docs/QA_11X_HANDOFF.md",
+    ),
     "qa-11x-devsecops-hardener": ("RLS", "AES-256-GCM", "WORM", "HMAC-SHA256"),
     "qa-11x-systematic-debugging": (
         "Phase 1",
@@ -118,12 +123,13 @@ REQUIRED_SKILL_CONTRACTS: Mapping[str, tuple[str, ...]] = {
         "< 1.2",
         "TaskCompletionMetric",
     ),
-    "qa-11x-vibe-rescue": (
+    "qa-11x-vibe-rescue": (  # REQ-001 REQ-002 REQ-004
         "Stage 1",
         "Stage 5",
         "NOBYPASSRLS",
         "AES-256-GCM",
         "QA-GIT-GATE-01",
+        "docs/QA_11X_HANDOFF.md",
     ),
     "tactical-patterns-11x": (
         "CC <= 5",
@@ -162,11 +168,12 @@ REQUIRED_SKILL_CONTRACTS: Mapping[str, tuple[str, ...]] = {
         "BACKFILL_AS_BUILT",
         "SPEC-MISSING-01",
     ),
-    "qa-11x-convergence-loop": (  # REQ-003
+    "qa-11x-convergence-loop": (  # REQ-001 REQ-002 REQ-003 REQ-004
         "convergence_loop_ctl.py",
         "REAL_BEHAVIOR_GAP",
         "curia-decision.v1.schema.json",
         "QA-GIT-GATE-01",
+        "--write-handoff",
     ),
     "qa-11x-curia": (  # REQ-001 REQ-002 REQ-003 REQ-004 REQ-005
         "curia_tally.py",

@@ -77,8 +77,8 @@ AI-generated prototypes frequently deliver strong visual layouts alongside sever
 ## 6. Stage 5 — Governance Sealing & Local Closure (`QA-GIT-GATE-01`)
 
 1. **Bootstrap Thin-Repo Connector:** Run `init_or_append_agents_md` and `reconcile_agents_governance` so the rescued repository consumes global 11X skills/rules with zero local duplication.
-2. **Rebuild AST & Sync Docs:** Refresh `graphify-out/` via `./scripts/actualizar-grafos-graphify.sh` and update `README.md`, `TESTING.md`, `SECURITY.md`, and `CHANGELOG.md` (`## [Unreleased]`).
-3. **Certify 10/10 & Commit Locally:** Run `make sync-governance`, verify `certify_11x_gate` / `./.agents/scripts/certify_task_completion.sh` (`10/10 PASSED`), mark `.agents/ACTIVE_TASK.md` (`<= 40` lines) as `CERTIFIED_CLEAN` via `checkpoint_ctl.py` / `session_flight_recorder`, and finish with a clean local `git commit` (**never `git push`** automatically under `QA-GIT-GATE-01`).
+2. **Rebuild AST & Sync Traceable Docs:** Refresh `graphify-out/` via `./scripts/actualizar-grafos-graphify.sh` and update `README.md`, `TESTING.md`, `SECURITY.md`, and `CHANGELOG.md` (`## [Unreleased]` with Keep a Changelog subsections citing affected files, prior symptom/root cause, applied rescue fix, operational impact, and verification — `0` links to ephemeral handoff files).
+3. **Certify 10/10, Separate Commits & Opt-In Handoff (`QA-GIT-GATE-01`):** Run `make sync-governance`, verify `certify_11x_gate` / `./.agents/scripts/certify_task_completion.sh` (`10/10 PASSED`), mark `.agents/ACTIVE_TASK.md` (`<= 40` lines) as `CERTIFIED_CLEAN` via `checkpoint_ctl.py` / `session_flight_recorder`, commit **product rescue fixes/tests separately from QA-11X scaffolding** with 4-field structured commit bodies (`Why / Root cause`, `Changes`, `Impact / Breaking`, `Verified`), write `docs/QA_11X_HANDOFF.md` **only if explicitly requested** (canonical 6-block template in `qa-11x-architect/references/16-harness-tools-and-worktrees.md` §3.3), and finish at local `git commit` (**never `git push`** automatically under `QA-GIT-GATE-01`).
 
 ---
 

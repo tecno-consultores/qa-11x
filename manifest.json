@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0.0",
   "blueprint_version": "3.30.1",
-  "generated_at_utc": "2026-12-29T23:31:43Z",
+  "generated_at_utc": "2026-12-31T16:51:59Z",
   "repository": "tecno-consultores/qa-11x",
   "default_branch": "main",
   "raw_base_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main",
@@ -1728,8 +1728,8 @@
       "path": ".agents/rules/git_closure_gate.md",
       "target_name": ".agents/rules/git_closure_gate.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "691a1e52bea35af7cbf9574fad35918627ffe6e9769fafa1680811a91261f965",
-      "size_bytes": 1743
+      "sha256": "13300cadbc3daea5a91fc346644936393491efc505c24e0f03bd3b8824d0cde1",
+      "size_bytes": 2123
     },
     {
       "path": ".agents/rules/ground_truth_fixtures_and_negative_invariants.md",
@@ -1742,8 +1742,8 @@
       "path": ".agents/rules/mandatory_qa_pyramid_and_doc_sync.md",
       "target_name": ".agents/rules/mandatory_qa_pyramid_and_doc_sync.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "ec3c76592be88a5e8970723b56b67b07cefda9fc7d13bd1cfa282d69a0835785",
-      "size_bytes": 6901
+      "sha256": "e7627fbf1068702f2eb90f891f6d5d12f17eb7e11697dddfc385e6bdf8b299db",
+      "size_bytes": 7136
     },
     {
       "path": ".agents/rules/secure_development_and_testing_guidelines.md",
@@ -1763,8 +1763,8 @@
       "path": ".agents/schemas/convergence-state.v1.schema.json",
       "target_name": ".agents/schemas/convergence-state.v1.schema.json",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "dd36299fb05b41b49f49fef44aa53b9695fbef2ce4d1988d2b6ec050484c61bc",
-      "size_bytes": 11838
+      "sha256": "56bbd421776b16f554dbe91071656c4973e9bd479e81b12296cd5667485143c2",
+      "size_bytes": 12032
     },
     {
       "path": ".agents/schemas/curia-decision.v1.schema.json",
@@ -1924,8 +1924,8 @@
       "path": ".agents/scripts/certify_task_completion.sh",
       "target_name": ".agents/scripts/certify_task_completion.sh",
       "merge_strategy": "overwrite_executable",
-      "sha256": "3bd23abc142ad38869a0b7a450c047d7fc9021bb9768e6f990b671b5f675c558",
-      "size_bytes": 51898
+      "sha256": "289e4547d23b57c2c1f7e71a9bb5fe6d7b3875ed0616c7c85f8b24ee37c22e7f",
+      "size_bytes": 55770
     },
     {
       "path": ".agents/scripts/checkpoint_ctl.py",
@@ -1945,8 +1945,8 @@
       "path": ".agents/scripts/convergence_loop_ctl.py",
       "target_name": ".agents/scripts/convergence_loop_ctl.py",
       "merge_strategy": "overwrite_executable",
-      "sha256": "0cfc0cdd6e6231a315619a74cfce79cf00d494e944f499293d66c6d72481b805",
-      "size_bytes": 48520
+      "sha256": "9bda21f2d52bf6c49c0222a1e40e702b8cbcb7231af4e82716dc411903127d1d",
+      "size_bytes": 64433
     },
     {
       "path": ".agents/scripts/cosign_sidecar.py",
@@ -2148,8 +2148,8 @@
       "path": ".agents/skills/qa-11x-architect/SKILL.md",
       "target_name": ".agents/skills/qa-11x-architect/SKILL.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "2e2577e23c58346ea9f2d371aee472a89fbf00fe6e729fdb6c72da6a2a58c497",
-      "size_bytes": 12073
+      "sha256": "c383db5d0a6dad589f447daed6de6a395eb5292e7002dac5ae7f0bfb250fc71a",
+      "size_bytes": 12172
     },
     {
       "path": ".agents/skills/qa-11x-architect/references/01-core-13-layers.md",
@@ -2260,8 +2260,8 @@
       "path": ".agents/skills/qa-11x-architect/references/16-harness-tools-and-worktrees.md",
       "target_name": ".agents/skills/qa-11x-architect/references/16-harness-tools-and-worktrees.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "7f95c3bbd2636440e151531a94ced5891125ff83a568e53e1e4102b7e264b4e4",
-      "size_bytes": 3642
+      "sha256": "556b4495021123ed97039eeadd2f518c93e061239c6bd513cb3aab52e0425741",
+      "size_bytes": 9687
     },
     {
       "path": ".agents/skills/qa-11x-architect/references/17-wave5-squawk-opengrep-cosign.md",
@@ -2295,8 +2295,8 @@
       "path": ".agents/skills/qa-11x-convergence-loop/SKILL.md",
       "target_name": ".agents/skills/qa-11x-convergence-loop/SKILL.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "b519101026410531837bb619a5ae29783c14036f75e2b983e76daed996d63068",
-      "size_bytes": 11242
+      "sha256": "2b9556b7ced391114bb7e5810088910edac86c199b296408bb76c4b19a10577d",
+      "size_bytes": 12155
     },
     {
       "path": ".agents/skills/qa-11x-convergence-loop/references/01-phase0-triad-and-curia-contract.md",
@@ -2316,8 +2316,8 @@
       "path": ".agents/skills/qa-11x-convergence-loop/references/03-sequential-rounds-and-report-template.md",
       "target_name": ".agents/skills/qa-11x-convergence-loop/references/03-sequential-rounds-and-report-template.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "156a68c6057d94b248b3d0bce10bd43e565d6994882413c95153ecb3ea49de34",
-      "size_bytes": 5953
+      "sha256": "75824d6536aaf1d19e73a57e4225dedaa6493162ba74c10e423f0b98596d9a25",
+      "size_bytes": 7748
     },
     {
       "path": ".agents/skills/qa-11x-curia/SKILL.md",
@@ -2435,8 +2435,8 @@
       "path": ".agents/skills/qa-11x-vibe-rescue/SKILL.md",
       "target_name": ".agents/skills/qa-11x-vibe-rescue/SKILL.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "429d6e5a7627ba7aed6a89b39f3793cd0acf6c8b4b7c1b9c35630c970f580bac",
-      "size_bytes": 9916
+      "sha256": "92cf801cbc4d22bfa45ff6e6c300520f607742d1cbb3e57c936d3d56040cd113",
+      "size_bytes": 10478
     },
     {
       "path": ".agents/skills/refactoring-ui/SKILL.md",
@@ -2568,8 +2568,8 @@
       "path": "catalogs/skillsllm-manifest.json",
       "target_name": "catalogs/skillsllm-manifest.json",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "ae1a89c6f9d569f5aaaa8e8499b2ffcf80002815d90ddc3f16e8fe2a561443e0",
-      "size_bytes": 14545
+      "sha256": "0f6dda39adf292720c6837f1b8b0acea6036150044137319468142a43b43945e",
+      "size_bytes": 14546
     },
     {
       "path": "llms.txt",

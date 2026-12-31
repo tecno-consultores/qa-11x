@@ -534,12 +534,20 @@ run_gate() {
   if [ "${rc}" -eq 0 ]; then
     PASS_COUNT=$((PASS_COUNT + 1))
     printf '%s/10|%s|passed\n' "${gate_num}" "${gate_name}" >>"${GATE_STEPS_LOG}"
-    summary_line="$(grep -v '^[[:space:]]*$' "${gate_log}" 2>/dev/null | tail -n 1 || true)"
+    local warn_lines
+    warn_lines="$(grep -E '^⚠️[[:space:]]+\[WARN\]' "${gate_log}" 2>/dev/null || true)"
+    summary_line="$(grep -v '^[[:space:]]*$' "${gate_log}" 2>/dev/null | grep -vE '^⚠️[[:space:]]+\[WARN\]' | tail -n 1 || true)"
     if [ -z "${summary_line}" ]; then
       summary_line="✔ [${gate_name}] OK"
     fi
     run_certify_findings_tracker "${stage_id}" "{\"stage\":\"${stage_id}\",\"findings\":[]}" >/dev/null 2>&1 || true
     printf '[%s/10] %s\n' "${gate_num}" "${summary_line}"
+    if [ -n "${warn_lines}" ]; then
+      local wline=""
+      while IFS= read -r wline; do
+        [ -n "${wline}" ] && printf '  %s\n' "${wline}"
+      done <<<"${warn_lines}"
+    fi
     return 0
   fi
 
@@ -950,6 +958,65 @@ check_executable_scripts_mode_parity() {
   return 0
 }
 
+check_changelog_detail_warning() {
+  local code_count="$1"
+  local used_base_ref="$2"
+  local changelog_file="${REPO_ROOT}/CHANGELOG.md"
+
+  if [ "${code_count}" -lt 4 ] || [ ! -f "${changelog_file}" ]; then
+    return 0
+  fi
+
+  local unreleased_section=""
+  unreleased_section="$(awk '
+    /^## \[Unreleased\][[:space:]]*$/ { inside = 1; next }
+    inside && /^## \[/ { exit }
+    inside { print }
+  ' "${changelog_file}" 2>/dev/null || true)"
+
+  local added_lines=""
+  local untracked_cl=""
+  untracked_cl="$(git -c core.quotePath=false status --porcelain -- CHANGELOG.md 2>/dev/null | grep -E '^\?\? ' || true)"
+  if [ -z "${used_base_ref}" ] && [ -n "${untracked_cl}" ]; then
+    added_lines="${unreleased_section}"
+  else
+    local diff_range="${used_base_ref:+${used_base_ref}...HEAD}"
+    [ "${used_base_ref}" = "HEAD~1" ] && diff_range="HEAD~1..HEAD"
+    diff_range="${diff_range:-HEAD}"
+    local raw_added=""
+    raw_added="$(git -c core.quotePath=false diff -U0 "${diff_range}" -- CHANGELOG.md 2>/dev/null | awk 'substr($0,1,1) == "+" && substr($0,1,3) != "+++" { print substr($0,2) }' || true)"
+    if [ -n "${raw_added}" ] && [ -n "${unreleased_section}" ]; then
+      added_lines="$(
+        RAW_ADDED="${raw_added}" UNREL="${unreleased_section}" awk '
+          BEGIN {
+            n = split(ENVIRON["UNREL"], u, "\n")
+            for (i = 1; i <= n; i++) if (u[i] != "") seen[u[i]] = 1
+            m = split(ENVIRON["RAW_ADDED"], r, "\n")
+            for (i = 1; i <= m; i++) if (r[i] != "" && (r[i] in seen)) print r[i]
+          }
+        '
+      )"
+    fi
+  fi
+
+  local entry_lines=""
+  entry_lines="$(printf '%s\n' "${added_lines}" | awk 'NF && $0 !~ /^[[:space:]]*(#+[[:space:]]|<!--)/ { print }' || true)"
+  if [ -z "${entry_lines}" ]; then
+    printf '⚠️ [WARN] [CHANGELOG-DETAIL-01] Se modificaron %s archivos de código pero CHANGELOG.md no agrega entradas bajo ## [Unreleased]; añade causa raíz, archivos, impacto y verificación.\n' "${code_count}"
+    return 0
+  fi
+
+  if ! printf '%s\n' "${unreleased_section}" | grep -qiE '^###[[:space:]]+(Fixed|Added|Changed|Security|Removed|Deprecated|Breaking([[:space:]]+Changes)?|Corregido|Añadido|Anadido|Cambiado|Seguridad|Eliminado|Obsoleto|Cambios[[:space:]]+Incompatibles)\b'; then
+    printf '⚠️ [WARN] [CHANGELOG-DETAIL-01] Se modificaron %s archivos de código pero ## [Unreleased] carece de subsección Keep a Changelog (### Fixed/Security/Changed/Added/Breaking Changes).\n' "${code_count}"
+    return 0
+  fi
+
+  if ! printf '%s\n' "${entry_lines}" | awk 'tolower($0) ~ /\140[^\140[:space:]][^\140]*\140/ || tolower($0) ~ /(^|[[:space:]\(])[a-z0-9_.-]+\/[a-z0-9_.-]+/ || tolower($0) ~ /[a-z0-9_-]+\.(ts|tsx|js|jsx|py|php|go|rs|java|kt|cs|dart|vue|svelte|sh|sql|yml|yaml|json|tf|tofu)([^a-z0-9_]|$)/ { found = 1; exit } END { exit(found ? 0 : 1) }'; then
+    printf '⚠️ [WARN] [CHANGELOG-DETAIL-01] Se modificaron %s archivos de código pero las entradas en ## [Unreleased] carecen de referencias técnicas a módulos/archivos (backticks o rutas).\n' "${code_count}"
+  fi
+  return 0
+}
+
 gate_10_doc_and_test_sync() {
   check_gitignored_tests_parity || return 1
   check_executable_scripts_mode_parity || return 1
@@ -1068,6 +1135,13 @@ gate_10_doc_and_test_sync() {
         fi
         run_py_rule_zero "${SCRIPT_DIR}/verify_diff_coverage.py" "${diff_cov_args[@]}" || return $?
       fi
+      local prod_code_changes=""
+      local prod_code_count=0
+      prod_code_changes="$(printf '%s\n' "${code_changes}" | grep -vE '^(\.agents/|docs/|graphify-out/|catalogs/|\.github/|(manifest\.json|llms\.txt|server\.json)$)' || true)"
+      if [ -n "${prod_code_changes}" ]; then
+        prod_code_count="$(printf '%s\n' "${prod_code_changes}" | grep -c . || true)"
+      fi
+      check_changelog_detail_warning "${prod_code_count}" "${used_base_ref}"
       printf '✔ [Doc & Test Sync] %s archivo(s) de código/config | %s prueba(s) (%s) | %s doc(s) sincronizados.\n' \
         "${code_count}" "${test_count}" "${karate_status}" "${doc_count}"
       return 0

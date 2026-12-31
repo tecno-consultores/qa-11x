@@ -3140,3 +3140,110 @@ EOF
   run grep -F -- ':-sinfallas/base-bash-qa:latest}' "${REPO_ROOT}/scripts/verificar-secretos.sh"
   assert_failure
 }
+
+@test "REQ-005 REQ-006: certify_task_completion.sh Gate 10 emite [CHANGELOG-DETAIL-01] no bloqueante incluso con --strict" {
+  local work="${BATS_TEST_TMPDIR}/cl_detail_warn_ws"
+  mkdir -p "${work}/.agents/scripts" "${work}/.agents/.cache/coverage" "${work}/scripts" "${work}/src" "${work}/tests" "${work}/graphify-out"
+  printf '{"nodes":[{"id":"a","source_file":"src/a.ts"}],"links":[]}\n' >"${work}/graphify-out/graph.json"
+  cp "${REPO_ROOT}/.agents/scripts/certify_task_completion.sh" "${work}/.agents/scripts/"
+  chmod +x "${work}/.agents/scripts/certify_task_completion.sh"
+  for sh_stub in verificar-secretos.sh auditar-infra.sh; do
+    printf '#!/usr/bin/env bash\nexit 0\n' >"${work}/scripts/${sh_stub}"
+    chmod +x "${work}/scripts/${sh_stub}"
+  done
+  for py_stub in verify_json_no_duplicate_keys.py verify_zero_orphan_vue_components.py verify_no_orphan_api_endpoints.py verify_topological_health.py verify_alembic_orm_parity.py sync_governance.py verify_roadmap_consistency.py verify_diff_coverage.py; do
+    printf '#!/usr/bin/env python3\nimport sys\nsys.exit(0)\n' >"${work}/.agents/scripts/${py_stub}"
+    chmod +x "${work}/.agents/scripts/${py_stub}"
+  done
+  printf '{"files":{}}\n' >"${work}/manifest.json"
+  printf '<coverage/>\n' >"${work}/.agents/.cache/coverage/unit.xml"
+
+  git -C "${work}" init -q -b main
+  git -C "${work}" config user.email "qa@example.com"
+  git -C "${work}" config user.name "QA Bot"
+  printf '{"schemaVersion":3,"tier":"standard","tierConfirmedByUser":true}\n' >"${work}/.qa-11x.json"
+  printf '# Changelog\n\n## [Unreleased]\n\n## [1.0.0] - 2026-12-01\n\n### Added\n- Base.\n' >"${work}/CHANGELOG.md"
+  printf '# Testing\n' >"${work}/TESTING.md"
+  printf '# Security\n' >"${work}/SECURITY.md"
+  for f in a b c d; do
+    printf 'export const %s = 1;\n' "${f}" >"${work}/src/${f}.ts"
+  done
+  printf 'export const ok = true;\n' >"${work}/tests/a.unit.ts"
+  git -C "${work}" add -A
+  git -C "${work}" commit -q -m "chore: baseline"
+
+  # Modify 4 productive files + test + TESTING.md (leaving CHANGELOG.md untouched)
+  for f in a b c d; do
+    printf 'export const %s = 2;\n' "${f}" >"${work}/src/${f}.ts"
+  done
+  printf 'export const ok = 2;\n' >"${work}/tests/a.unit.ts"
+  printf '# Testing updated\n' >"${work}/TESTING.md"
+
+  # Degraded 1: CHANGELOG untouched (0 added entries under Unreleased) -> warns non-blocking even under --strict
+  run bash -c 'cd "$1" && QA11X_DOCKERENV_PATH="$2" LC_ALL=C bash .agents/scripts/certify_task_completion.sh --strict' \
+    _ "${work}" "${HERMETIC_DOCKERENV}"
+  assert_success
+  assert_output --partial "[CHANGELOG-DETAIL-01]"
+  assert_output --partial "no agrega entradas"
+  assert_output --partial "[10/10] ✔ [Doc & Test Sync]"
+
+  # Degraded 2: missing Keep a Changelog subsection -> warns non-blocking
+  printf '# Changelog\n\n## [Unreleased]\n- Fixed stuff.\n\n## [1.0.0] - 2026-12-01\n\n### Added\n- Base.\n' >"${work}/CHANGELOG.md"
+  run bash -c 'cd "$1" && QA11X_DOCKERENV_PATH="$2" LC_ALL=C bash .agents/scripts/certify_task_completion.sh --strict' \
+    _ "${work}" "${HERMETIC_DOCKERENV}"
+  assert_success
+  assert_output --partial "[CHANGELOG-DETAIL-01]"
+  assert_output --partial "Keep a Changelog"
+  assert_output --partial "[10/10] ✔ [Doc & Test Sync]"
+
+  # Degraded 3: ### Fixed present but vague text lacking technical refs -> warns non-blocking
+  printf '# Changelog\n\n## [Unreleased]\n\n### Fixed\n- Fixed several errors across the project.\n\n## [1.0.0] - 2026-12-01\n\n### Added\n- Base.\n' >"${work}/CHANGELOG.md"
+  run bash -c 'cd "$1" && QA11X_DOCKERENV_PATH="$2" LC_ALL=C bash .agents/scripts/certify_task_completion.sh --strict' \
+    _ "${work}" "${HERMETIC_DOCKERENV}"
+  assert_success
+  assert_output --partial "[CHANGELOG-DETAIL-01]"
+  assert_output --partial "referencias técnicas"
+  assert_output --partial "[10/10] ✔ [Doc & Test Sync]"
+
+  # Nominal: structured ### Fixed + backticked file ref -> 0 warnings
+  printf '# Changelog\n\n## [Unreleased]\n\n### Fixed\n- **Core (`src/a.ts`):** Fixed validation edge case and verified with unit tests.\n\n## [1.0.0] - 2026-12-01\n\n### Added\n- Base.\n' >"${work}/CHANGELOG.md"
+  run bash -c 'cd "$1" && QA11X_DOCKERENV_PATH="$2" LC_ALL=C bash .agents/scripts/certify_task_completion.sh --strict' \
+    _ "${work}" "${HERMETIC_DOCKERENV}"
+  assert_success
+  refute_output --partial "[CHANGELOG-DETAIL-01]"
+  assert_output --partial "[10/10] ✔ [Doc & Test Sync]"
+
+  # Clean-tree HEAD~1..HEAD fallback + <4 files early return + untracked CHANGELOG path
+  git -C "${work}" add -A
+  git -C "${work}" commit -q -m "fix(core): harden 4 files with changelog"
+  run bash -c 'cd "$1" && QA11X_DOCKERENV_PATH="$2" LC_ALL=C bash .agents/scripts/certify_task_completion.sh --strict' \
+    _ "${work}" "${HERMETIC_DOCKERENV}"
+  assert_success
+  refute_output --partial "[CHANGELOG-DETAIL-01]"
+
+  printf 'export const a = 3;\n' >"${work}/src/a.ts"
+  printf 'export const ok = 3;\n' >"${work}/tests/a.unit.ts"
+  printf '# Testing v3\n' >"${work}/TESTING.md"
+  # Also modify governance files (.agents/ + manifest.json) so broad code_count >= 4 while prod_code_count == 1 -> 0 warnings
+  mkdir -p "${work}/.agents/rules"
+  printf '# Rule 1\n' >"${work}/.agents/rules/r1.md"
+  printf '# Rule 2\n' >"${work}/.agents/rules/r2.md"
+  printf '{"files":{"x":1}}\n' >"${work}/manifest.json"
+  run bash -c 'cd "$1" && QA11X_DOCKERENV_PATH="$2" LC_ALL=C bash .agents/scripts/certify_task_completion.sh --strict' \
+    _ "${work}" "${HERMETIC_DOCKERENV}"
+  assert_success
+  refute_output --partial "[CHANGELOG-DETAIL-01]"
+
+  git -C "${work}" rm -q -f CHANGELOG.md
+  git -C "${work}" add -A
+  git -C "${work}" commit -q -m "chore: remove changelog for untracked check"
+  for f in a b c d; do
+    printf 'export const %s = 4;\n' "${f}" >"${work}/src/${f}.ts"
+  done
+  printf 'export const ok = 4;\n' >"${work}/tests/a.unit.ts"
+  printf '# Changelog\n\n## [Unreleased]\n\n### Added\n- Added `src/a.ts` tracking.\n' >"${work}/CHANGELOG.md"
+  run bash -c 'cd "$1" && QA11X_DOCKERENV_PATH="$2" LC_ALL=C bash .agents/scripts/certify_task_completion.sh --strict' \
+    _ "${work}" "${HERMETIC_DOCKERENV}"
+  assert_success
+  refute_output --partial "[CHANGELOG-DETAIL-01]"
+}

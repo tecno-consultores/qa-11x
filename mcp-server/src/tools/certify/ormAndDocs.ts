@@ -3,6 +3,7 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import type { execFileSync } from 'node:child_process';
 import { isUpstreamBlueprintsRepo } from '../../services/projectContextDetector.js';
 import {
   TIER_STANDARD,
@@ -20,6 +21,7 @@ import {
   validateSingleRoadmapFile,
 } from '../certifyHelpers.js';
 import { checkActiveSpecConformance } from '../certifySpecConformance.js';
+import { checkChangelogDetailWarning } from './changelogDetailWarning.js';
 import { checkCalmForTier, checkManifestCryptographicParity } from './manifestAndCalm.js';
 import {
   buildCheckOutcome,
@@ -337,7 +339,8 @@ function checkChangelogFile(changelogMd: string, requireCoreDocs: boolean): stri
 
 export function checkDocumentationSync(
   projectPath: string,
-  tierCtx: CertifyTierContext
+  tierCtx: CertifyTierContext,
+  execFileSyncFn?: typeof execFileSync
 ): GateCheckOutcome {
   const blockers: string[] = [];
   const requireCoreDocs = isTierAtLeast(tierCtx.effectiveTier, TIER_STANDARD);
@@ -363,7 +366,12 @@ export function checkDocumentationSync(
   blockers.push(...roadmapCheck.blockers);
   const specCheck = checkActiveSpecConformance(projectPath, tierCtx.loadedConfig);
   blockers.push(...specCheck.blockers);
-  const warnings = [...roadmapCheck.warnings, ...specCheck.warnings];
+  const changelogWarnings = checkChangelogDetailWarning(
+    projectPath,
+    changelogMd,
+    execFileSyncFn
+  );
+  const warnings = [...roadmapCheck.warnings, ...specCheck.warnings, ...changelogWarnings];
   blockers.push(...checkCalmForTier(projectPath, tierCtx));
 
   if (!requireCoreDocs && blockers.length === 0 && !hasTesting && !hasChangelog && !hasSecurity) {

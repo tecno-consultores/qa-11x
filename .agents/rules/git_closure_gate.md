@@ -5,7 +5,8 @@
 
 ## 1. Local Certified Commit Boundary (`QA-GIT-GATE-01`)
 1. Every verified task (`DOCS_ONLY`, `MICRO_CHANGE`, `FULL_11X`) MUST stop at a clean, certified local `git commit` after passing `./.agents/scripts/certify_task_completion.sh`, `make lint-docs`, `make lint-workflows`, and applicable ephemeral Docker suites.
-2. Once local `git commit` succeeds and `git status -s` is clean, report the commit hash and verification telemetry without mutating any remote reference.
+2. **Structured Commits & Opt-In Handoff (`references/16-harness-tools-and-worktrees.md`):** Use Conventional Commits (`<= 100` chars); on `FULL_11X`/audits include a 4-field body (`Why / Root cause`, `Changes`, `Impact / Breaking`, `Verified`) and commit product fixes/tests separately from QA-11X scaffolding. Write `docs/QA_11X_HANDOFF.md` ONLY on explicit request (`opt-in`).
+3. Once local `git commit` succeeds and `git status -s` is clean, report the commit hash and verification telemetry without mutating any remote reference.
 
 ## 2. Zero Blind Remote Mutation & `ApprovalRequest` Parity
 1. **Strictly Forbidden:** Automatic `git push`, `--force`/`--force-with-lease`, remote branch deletion, tag push (`git push --tags`), or registry publishing (`npm publish`, `docker push`, `gh release create`).
