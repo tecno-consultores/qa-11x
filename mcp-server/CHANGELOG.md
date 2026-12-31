@@ -8,6 +8,14 @@ All notable changes to the `@sinfallas/mcp-qa-11x` npm package and MCP server ar
 
 ## [Unreleased]
 
+## [3.31.0] - 2026-12-31
+
+### Added
+- **Branch Handoff Discipline, Hybrid `CHANGELOG.md` Contract, Opt-In `QA_11X_HANDOFF.md` & Non-Blocking `[CHANGELOG-DETAIL-01]` Warning (`QA-11X v3.31`, `SPEC-CORE-BRANCH-HANDOFF-CHANGELOG-DISCIPLINE`):**
+  - Added non-blocking `[CHANGELOG-DETAIL-01]` warning parity in `certify_11x_gate` (`src/tools/certify/changelogDetailWarning.ts`, `ormAndDocs.ts`, `certify-gate.ts`) and `.agents/scripts/certify_task_completion.sh` (Gate 10 + `run_gate` `⚠️ [WARN]` display preserving `rc=0` even under `--strict`) when `>= 4` productive/config code files change without structured entries under `## [Unreleased]` (exempt in `starter` when `CHANGELOG.md` is absent).
+  - Upgraded `.agents/scripts/convergence_loop_ctl.py` and `.agents/schemas/convergence-state.v1.schema.json` (`initial_commit_sha`) to enrich `.agents/artifacts/convergence/<run-id>/final-report.md` with a `< 10`-line TL;DR, classified Commit Map (`Product Fix | Tests | QA-11X Scaffolding`), and partitioned changed files, plus strictly opt-in `--write-handoff` / `--handoff-out` (default `docs/QA_11X_HANDOFF.md`, atomic overwriteable file, `SEC-PATH-01` anti-symlink containment, `SEC-06` redaction, `0` tracked files created by default) and validated `--base-ref`.
+  - Updated bundled rules and skills (`mandatory_qa_pyramid_and_doc_sync.md`, `git_closure_gate.md`, `qa-11x-architect`, `qa-11x-convergence-loop`, `qa-11x-vibe-rescue`) with the hybrid `## [Unreleased]` changelog contract and 4-field structured Conventional Commits separating product fixes/tests from QA-11X scaffolding (`89` Vitest suites / `1,170/1,170` tests, `99.77%` lines / `95.17%` branches, `81/81` Karate BDD scenarios, `manifest.json` `347` SHA-256 artifacts; `20/20` tools, `13/13` resources, `15/15` skills, `48` static rules preserved).
+
 ## [3.30.1] - 2026-12-29
 
 ### Fixed

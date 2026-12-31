@@ -8,6 +8,14 @@ Todos los cambios notables en el paquete npm y servidor MCP `@sinfallas/mcp-qa-1
 
 ## [Unreleased]
 
+## [3.31.0] - 2026-12-31
+
+### Añadido
+- **Disciplina de Handoff de Rama, Contrato Híbrido de `CHANGELOG.md`, `QA_11X_HANDOFF.md` Opt-In y Advertencia No Bloqueante `[CHANGELOG-DETAIL-01]` (`QA-11X v3.31`, `SPEC-CORE-BRANCH-HANDOFF-CHANGELOG-DISCIPLINE`):**
+  - Añadida paridad de advertencia no bloqueante `[CHANGELOG-DETAIL-01]` en `certify_11x_gate` (`src/tools/certify/changelogDetailWarning.ts`, `ormAndDocs.ts`, `certify-gate.ts`) y `.agents/scripts/certify_task_completion.sh` (Gate 10 + salida `⚠️ [WARN]` en `run_gate` preservando `rc=0` incluso con `--strict`) cuando cambian `>= 4` archivos productivos/de configuración sin entradas estructuradas bajo `## [Unreleased]` (exento en `starter` sin `CHANGELOG.md`).
+  - Ampliados `.agents/scripts/convergence_loop_ctl.py` y `.agents/schemas/convergence-state.v1.schema.json` (`initial_commit_sha`) para enriquecer `.agents/artifacts/convergence/<run-id>/final-report.md` con TL;DR `< 10` líneas, mapa de commits clasificados (`Product Fix | Tests | QA-11X Scaffolding`) y archivos particionados, junto a `--write-handoff` / `--handoff-out` estrictamente opt-in (por defecto `docs/QA_11X_HANDOFF.md`, archivo único atómico sobrescribible, contención anti-symlink `SEC-PATH-01`, redacción `SEC-06` y `0` archivos rastreados por defecto) y validación estricta de `--base-ref`.
+  - Actualizadas las reglas y skills empaquetadas (`mandatory_qa_pyramid_and_doc_sync.md`, `git_closure_gate.md`, `qa-11x-architect`, `qa-11x-convergence-loop`, `qa-11x-vibe-rescue`) con el contrato híbrido de `## [Unreleased]` y commits estructurados Conventional Commits de 4 campos separando fixes/pruebas del producto del scaffolding QA-11X (`89` suites Vitest / `1,170/1,170` pruebas, `99.77%` líneas / `95.17%` ramas, `81/81` escenarios Karate BDD, `manifest.json` `347` artefactos SHA-256; `20/20` tools, `13/13` recursos, `15/15` skills y `48` reglas estáticas preservados).
+
 ## [3.30.1] - 2026-12-29
 
 ### Corregido

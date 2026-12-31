@@ -8,6 +8,8 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 
 ## [Unreleased]
 
+## [3.31.0] - 2026-12-31
+
 ### Añadido
 - **Disciplina de Handoff de Rama, Contrato Híbrido de `CHANGELOG.md`, Commits Estructurados y Advertencia No Bloqueante `[CHANGELOG-DETAIL-01]` (`SPEC-CORE-BRANCH-HANDOFF-CHANGELOG-DISCIPLINE`):**
   - Reemplazada la directiva vaga de `1–2` líneas en `.agents/rules/{mandatory_qa_pyramid_and_doc_sync,git_closure_gate}.md`, `.agents/skills/qa-11x-architect/{SKILL.md,references/16-harness-tools-and-worktrees.md}`, `.agents/skills/qa-11x-convergence-loop/{SKILL.md,references/03-sequential-rounds-and-report-template.md}`, `.agents/skills/qa-11x-vibe-rescue/SKILL.md` y manuales bilingües (`docs/02_BUENAS_PRACTICAS_PROGRAMACION_11X.{md,es.md}`, `docs/05_ARQUITECTURA_Y_GOBERNANZA_AGENTES_IA.{md,es.md}`) por un contrato híbrido en `## [Unreleased]` (`MICRO_CHANGE`: `1–2` líneas concretas con ruta; `FULL_11X`/auditorías: subsecciones Keep a Changelog detallando archivos afectados, síntoma/causa raíz previa, cambio aplicado, impacto operativo y verificación con `0` enlaces hacia archivos efímeros de handoff) y commits atómicos Conventional Commits estructurados (cuerpo de 4 campos `Why / Root cause`, `Changes`, `Impact / Breaking`, `Verified`, separando fixes/pruebas del producto del scaffolding QA-11X) respetando todos los presupuestos de `_budgets.py` (`20` tools, `13` recursos, `15` skills, `20` refs de architect y `48` reglas estáticas intactas).

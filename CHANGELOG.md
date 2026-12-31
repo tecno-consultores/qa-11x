@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+## [3.31.0] - 2026-12-31
+
 ### Added
 - **Branch Handoff Discipline, Hybrid `CHANGELOG.md` Contract, Structured Commits & Non-Blocking `[CHANGELOG-DETAIL-01]` Warning (`SPEC-CORE-BRANCH-HANDOFF-CHANGELOG-DISCIPLINE`):**
   - Replaced vague `1–2`-line changelog instructions across `.agents/rules/{mandatory_qa_pyramid_and_doc_sync,git_closure_gate}.md`, `.agents/skills/qa-11x-architect/{SKILL.md,references/16-harness-tools-and-worktrees.md}`, `.agents/skills/qa-11x-convergence-loop/{SKILL.md,references/03-sequential-rounds-and-report-template.md}`, `.agents/skills/qa-11x-vibe-rescue/SKILL.md`, and bilingual manuals (`docs/02_BUENAS_PRACTICAS_PROGRAMACION_11X.{md,es.md}`, `docs/05_ARQUITECTURA_Y_GOBERNANZA_AGENTES_IA.{md,es.md}`) with a hybrid `## [Unreleased]` contract (`MICRO_CHANGE`: `1–2` concrete lines citing path; `FULL_11X`/audits: Keep a Changelog subsections detailing affected files, prior symptom/root cause, applied fix, operational impact, and verification with `0` links to ephemeral handoff files) and structured atomic Conventional Commits (4-field body `Why / Root cause`, `Changes`, `Impact / Breaking`, `Verified`, separating product fixes/tests from QA-11X scaffolding) while staying within all `_budgets.py` cognitive caps (`20` tools, `13` resources, `15` skills, `20` architect refs, `48` static rules intact).
