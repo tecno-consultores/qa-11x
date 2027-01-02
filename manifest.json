@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0.0",
   "blueprint_version": "3.32.1",
-  "generated_at_utc": "2026-12-31T20:55:40Z",
+  "generated_at_utc": "2027-01-02T01:05:54Z",
   "repository": "tecno-consultores/qa-11x",
   "default_branch": "main",
   "raw_base_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main",
@@ -1994,8 +1994,8 @@
       "path": ".agents/scripts/lint_test_antipatterns.py",
       "target_name": ".agents/scripts/lint_test_antipatterns.py",
       "merge_strategy": "overwrite_executable",
-      "sha256": "03d261ed20d4cdc5154a09c6e2a1dad3035f63f540e9d155181613d83fc9b234",
-      "size_bytes": 48190
+      "sha256": "0b562a63029c24a368cbb87d63f404877f670bf8e6088fdd9c85c9ffddf5a158",
+      "size_bytes": 49576
     },
     {
       "path": ".agents/scripts/lint_workflows.py",
@@ -2169,8 +2169,8 @@
       "path": ".agents/skills/qa-11x-architect/references/03-stack-python-fastapi.md",
       "target_name": ".agents/skills/qa-11x-architect/references/03-stack-python-fastapi.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "2ae5dbbb79f232cb67a58c64be9e8442358cc4e07203f596628aec2b96218e43",
-      "size_bytes": 25648
+      "sha256": "ecce325d4b7883e5de9628b2fad8d4d399e2fb76312869795f570ac515fcb7f9",
+      "size_bytes": 26119
     },
     {
       "path": ".agents/skills/qa-11x-architect/references/04-stack-node-vue-react.md",
@@ -2393,8 +2393,8 @@
       "path": ".agents/skills/qa-11x-screenplay-builder/SKILL.md",
       "target_name": ".agents/skills/qa-11x-screenplay-builder/SKILL.md",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "adc18cc33fef026a195dde687e5d38d1e9bb6dec5e9df1aea2789e3b7a713f95",
-      "size_bytes": 12071
+      "sha256": "bb9b1dc457da9eea7f5c4662be2cd90beaf6646fe3d236d173bad545544d29de",
+      "size_bytes": 12324
     },
     {
       "path": ".agents/skills/qa-11x-spec-driven/SKILL.md",
@@ -2568,7 +2568,7 @@
       "path": "catalogs/skillsllm-manifest.json",
       "target_name": "catalogs/skillsllm-manifest.json",
       "merge_strategy": "copy_or_overwrite",
-      "sha256": "6bb77f0c9319e54efedf7c135d97acb8b71b6cbd127368a4f65364fa7d0cef83",
+      "sha256": "51dbc16e61c45e67813ece28a0aaa217c6c216ec335d83193d2c76753406ac26",
       "size_bytes": 14546
     },
     {

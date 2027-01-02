@@ -526,6 +526,92 @@ async def test_create_router():
     expect(sec11s).toHaveLength(0);
   });
 
+  it('aprueba SEC-11 (0 hallazgos) con monkeypatch.setattr de 2 args y atributos estándar AsyncMock/MagicMock', async () => {
+    const testsDir = path.join(tempDir, 'tests');
+    fs.mkdirSync(testsDir, { recursive: true });
+    const validCases: Array<[string, string]> = [
+      [
+        'test_await_args.unit.py',
+        `from unittest.mock import AsyncMock
+def test_ok(monkeypatch):
+    mock_audit = AsyncMock()
+    monkeypatch.setattr("pkg.mod.write_audit_log", mock_audit)
+    assert mock_audit.await_args.kwargs["actor_username"] == "admin"
+`,
+      ],
+      [
+        'test_await_count.unit.py',
+        `from unittest.mock import AsyncMock
+def test_ok(monkeypatch):
+    fake_audit = AsyncMock()
+    monkeypatch.setattr("pkg.mod.write_audit_log", fake_audit)
+    assert fake_audit.await_count == 2
+`,
+      ],
+      [
+        'test_not_awaited.unit.py',
+        `from unittest.mock import AsyncMock
+def test_ok(monkeypatch):
+    mock_audit = AsyncMock()
+    monkeypatch.setattr("pkg.mod.write_audit_log", mock_audit)
+    mock_audit.assert_not_awaited()
+`,
+      ],
+      [
+        'test_call_count_not_called.unit.py',
+        `from unittest.mock import MagicMock
+def test_ok(monkeypatch):
+    mock_audit = MagicMock()
+    monkeypatch.setattr("pkg.mod.write_audit_log", mock_audit)
+    assert mock_audit.call_count == 0
+    mock_audit.assert_not_called()
+`,
+      ],
+      [
+        'test_any_has_awaits.unit.py',
+        `from unittest.mock import AsyncMock
+def test_ok(monkeypatch):
+    mock_audit = AsyncMock()
+    monkeypatch.setattr("pkg.mod.write_audit_log", mock_audit)
+    mock_audit.assert_any_await(actor_username="admin")
+`,
+      ],
+      [
+        'test_ts_called_times.unit.ts',
+        `import { vi, expect } from 'vitest';
+const writeAuditLog = vi.fn();
+expect(writeAuditLog).toHaveBeenCalledTimes(0);
+`,
+      ],
+    ];
+    for (const [fname, content] of validCases) {
+      fs.writeFileSync(path.join(testsDir, fname), content);
+    }
+
+    const result = await auditSecurityStigOwasp(tempDir);
+    const sec11s = result.findings.filter((f) => f.rule_id === 'SEC-11');
+    expect(sec11s).toHaveLength(0);
+  });
+
+  it('mantiene bloqueo SEC-11 cuando monkeypatch.setattr de 2 args mockea write_audit_log sin aserciones', async () => {
+    const testsDir = path.join(tempDir, 'tests');
+    fs.mkdirSync(testsDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(testsDir, 'test_monkeypatch_blind.unit.py'),
+      `from unittest.mock import AsyncMock
+def test_blind(monkeypatch):
+    mock_audit = AsyncMock()
+    monkeypatch.setattr("pkg.mod.write_audit_log", mock_audit)
+    assert True
+`
+    );
+
+    const result = await auditSecurityStigOwasp(tempDir);
+    const sec11s = result.findings.filter((f) => f.rule_id === 'SEC-11');
+    expect(sec11s).toHaveLength(1);
+    expect(sec11s[0]?.severity).toBe('HIGH');
+  });
+
   it('detecta violaciones UI-11X-02 (else return MAINTENANCE y setInterval sin clearInterval)', async () => {
     const viewsDir = path.join(tempDir, 'src', 'views');
     fs.mkdirSync(viewsDir, { recursive: true });

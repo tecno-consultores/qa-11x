@@ -8,6 +8,10 @@ All notable changes to the `@sinfallas/mcp-qa-11x` npm package and MCP server ar
 
 ## [Unreleased]
 
+### Fixed
+- **False-Positive Hardening for `QA-PY-ANTI-001`, `SEC-11`, and `QA-UI-ANTI-001` (`QA-11X v3.32`, `.agents/scripts/lint_test_antipatterns.py`, `src/tools/security-auditor/auditAndNodeRules.ts`):**
+  - Extended `lint_test_antipatterns.py` (`QA-PY-ANTI-001` / `QA-UI-ANTI-001`) and `audit_security_stig_owasp` (`SEC-11` in `auditAndNodeRules.ts`) to recognize 2-arg and 3-arg `monkeypatch.setattr`/`patch`/`patch.object` targets (plus `value=`), standard `AsyncMock`/`MagicMock` assertion and inspection attributes (`await_args`, `await_args_list`, `await_count`, `call_count`, `assert_not_called`, `assert_not_awaited`, `assert_any_call`/`await`, `assert_has_calls`/`awaits`, `toHaveBeenCalledTimes`), and exclude non-test operational scripts under `scripts/` (e.g., `scripts/e2e/chrome_cdp_proxy.mjs`, `scripts/e2e/seed_e2e_db.py`) while keeping real test specs and gate scripts audited (`20/20` MCP tools, `13/13` resources, `15/15` skills, `48` static rules unchanged).
+
 ## [3.32.1] - 2026-12-31
 
 ### Fixed

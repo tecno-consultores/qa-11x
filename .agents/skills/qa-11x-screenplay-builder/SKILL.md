@@ -41,7 +41,7 @@ Reject any PR or test suite exhibiting these structural defects:
 2. **Deep Inheritance Chains:** Hierarchies like `BasePage -> AuthenticatedPage -> TenantPage -> AdminUserPage` (brittle fragile-base-class coupling). Replace with composition (`Abilities` or flat widget components).
 3. **Hidden Assertions Inside `Tasks` or Page Objects:** `expect(...)` inside `Task.performAs()` or `Page.submitForm()` prevents negative-path reuse (e.g., testing `403 Forbidden` or `409 Conflict`). All assertions MUST live in the test spec via `actor.asks(Question)`.
 4. **Leaky Abstractions:** Raw CSS selectors (`.btn-primary:nth-child(3)`), brittle XPath (`/html/body/div[2]/...`), or direct `page.locator(...)` calls inside `.spec.ts` / `.feature` files.
-5. **Arbitrary Timing Bandaids:** `page.waitForTimeout(N)`, `Thread.sleep()`, or `time.sleep()`. Synchronize deterministically on Playwright auto-waiting assertions, API `waitForResponse`, or WebSocket/DOM state transitions.
+5. **Arbitrary Timing Bandaids (`QA-UI-ANTI-001`):** `page.waitForTimeout(N)`, `Thread.sleep()`, or `time.sleep()`. Synchronize deterministically on Playwright auto-waiting assertions, API `waitForResponse`, or WebSocket/DOM state transitions. Non-test operational/harness scripts under `scripts/` (e.g., CDP proxies or DB seeders in `scripts/e2e/`) are excluded from `QA-UI-ANTI-001` scope, while real test specs (`*.e2e.*`, `*.spec.*`, `test_*.py`) remain audited everywhere.
 
 ---
 

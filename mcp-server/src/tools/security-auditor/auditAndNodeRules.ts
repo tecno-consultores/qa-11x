@@ -104,6 +104,11 @@ function isDirectRealAuditFunctionTest(fullContent: string): boolean {
   );
 }
 
+const AUDIT_MOCK_ASSERT_METHOD_RE =
+  /\bassert_(?:(?:not_)?(?:called|awaited)\w*|any_(?:call|await)|has_(?:calls|awaits))\b/;
+const AUDIT_MOCK_INSPECT_ATTR_RE =
+  /\b(?:(?:call|await)_(?:args|args_list|count)|toHaveBeenCalled(?:With|Times))\b/;
+
 function checkBlindAuditMockInTests(relPath: string, lines: string[]): SecurityFinding[] {
   const fullContent = lines.join('\n');
   const mocksAudit =
@@ -119,13 +124,12 @@ function checkBlindAuditMockInTests(relPath: string, lines: string[]): SecurityF
     fullContent.includes('jest.fn(');
   if (!hasMockReplacement) return [];
 
-  const hasPayloadAssertion =
-    fullContent.includes('assert_called') ||
-    fullContent.includes('assert_awaited') ||
-    fullContent.includes('call_args') ||
-    fullContent.includes('toHaveBeenCalledWith');
-
-  if (hasPayloadAssertion) return [];
+  if (
+    AUDIT_MOCK_ASSERT_METHOD_RE.test(fullContent) ||
+    AUDIT_MOCK_INSPECT_ATTR_RE.test(fullContent)
+  ) {
+    return [];
+  }
 
   const lineIdx = lines.findIndex(
     (l) => l.includes('write_audit_log') || l.includes('writeAuditLog')

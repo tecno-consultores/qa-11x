@@ -138,10 +138,11 @@ RE_JSDOM_ENV = re.compile(
 RE_DOM_GEOMETRY = re.compile(
     r"\bgetBoundingClientRect\s*\(|\.(?:offsetWidth|offsetHeight)\b"
 )
-RE_PY_TEST_FILE = re.compile(
+RE_PY_TEST_FILENAME = re.compile(
     r"(?:^|/)(?:test_[^/]+\.py|[^/]+_(?:test|unit|spec|e2e)\.py|"
-    r"[^/]+\.(?:unit|spec|test|e2e)\.py|(?:tests?|e2e)/.*\.py)$"
+    r"[^/]+\.(?:unit|spec|test|e2e)\.py)$"
 )
+PY_TEST_DIR_PARTS: frozenset[str] = frozenset({"test", "tests", "e2e"})
 RE_PY_GATE_FILE = re.compile(
     r"(?:^|/)(?:(?:gate|verify|check|audit|certify|validate|enforce|release)_[^/]+"
     r"|[^/]+_(?:gate|verifier|checker|auditor))\.py$",
@@ -181,6 +182,26 @@ PY_ORM_ROW_NAMES: frozenset[str] = frozenset(
 PY_ORM_ROW_SUFFIXES: tuple[str, ...] = ("_row", "_log", "_orm", "_record")
 PY_MOCK_CTORS: frozenset[str] = frozenset({"AsyncMock", "MagicMock"})
 PY_PATCH_FUNCS: frozenset[str] = frozenset({"patch", "object", "setattr"})
+PY_MOCK_ASSERT_PREFIXES: tuple[str, ...] = (
+    "assert_called",
+    "assert_awaited",
+    "assert_not_called",
+    "assert_not_awaited",
+    "assert_any_call",
+    "assert_any_await",
+    "assert_has_calls",
+    "assert_has_awaits",
+)
+PY_MOCK_INSPECT_ATTRS: frozenset[str] = frozenset(
+    {
+        "call_args",
+        "call_args_list",
+        "call_count",
+        "await_args",
+        "await_args_list",
+        "await_count",
+    }
+)
 PY_ANTI_EXEMPT_TAG = "qa-py-anti-ok"
 
 
@@ -238,6 +259,17 @@ def _is_page_object_file(rel_posix: str) -> bool:
     return "pages" in parts and "src" not in parts
 
 
+def _has_dir_before_scripts(
+    parts: tuple[str, ...], scope_dirs: frozenset[str]
+) -> bool:
+    for part in parts[:-1]:
+        if part == "scripts":
+            return False
+        if part in scope_dirs:
+            return True
+    return False
+
+
 def _is_ui_test_scope(rel_posix: str) -> bool:
     if (
         _is_test_spec(rel_posix)
@@ -245,7 +277,7 @@ def _is_ui_test_scope(rel_posix: str) -> bool:
         or _is_page_object_file(rel_posix)
     ):
         return True
-    return bool(SCOPE_DIR_PARTS.intersection(Path(rel_posix).parts))
+    return _has_dir_before_scripts(Path(rel_posix).parts, SCOPE_DIR_PARTS)
 
 
 def _is_candidate_file(path: Path) -> bool:
@@ -609,7 +641,11 @@ def _has_py_anti_exempt(raw_lines: list[str], line_no: int) -> bool:
 
 
 def _is_py_test_scope(rel_posix: str) -> bool:
-    return rel_posix.endswith(".py") and bool(RE_PY_TEST_FILE.search(rel_posix))
+    if not rel_posix.endswith(".py"):
+        return False
+    if RE_PY_TEST_FILENAME.search(rel_posix):
+        return True
+    return _has_dir_before_scripts(Path(rel_posix).parts, PY_TEST_DIR_PARTS)
 
 
 def _is_py_gate_scope(rel_posix: str) -> bool:
@@ -642,6 +678,14 @@ def _expr_uses_mock_ctor(node: ast.expr) -> bool:
     return False
 
 
+def _positional_patch_target(call: ast.Call) -> ast.expr | None:
+    if len(call.args) >= 2 and _expr_mentions_write_audit(call.args[0]):
+        return call.args[1]
+    if len(call.args) >= 3:
+        return call.args[2]
+    return None
+
+
 def _is_audit_patch_call(call: ast.Call) -> bool:
     if _call_leaf_name(call.func) not in PY_PATCH_FUNCS:
         return False
@@ -653,7 +697,8 @@ def _is_audit_patch_call(call: ast.Call) -> bool:
         and _expr_uses_mock_ctor(kw.value)
         for kw in call.keywords
     )
-    arg_mock = len(call.args) >= 3 and _expr_uses_mock_ctor(call.args[2])
+    pos_target = _positional_patch_target(call)
+    arg_mock = pos_target is not None and _expr_uses_mock_ctor(pos_target)
     has_passthrough = any(
         kw.arg in {"wraps", "side_effect"} and not _expr_uses_mock_ctor(kw.value)
         for kw in call.keywords
@@ -672,10 +717,15 @@ def _assign_targets_audit(targets: Sequence[ast.expr]) -> bool:
 
 def _extract_audit_patch_targets(call: ast.Call) -> set[str]:
     targets = {"write_audit_log"}
-    if len(call.args) >= 3 and isinstance(call.args[2], ast.Name):
-        targets.add(call.args[2].id)
+    pos_target = _positional_patch_target(call)
+    if isinstance(pos_target, ast.Name) and pos_target.id not in PY_MOCK_CTORS:
+        targets.add(pos_target.id)
     for kw in call.keywords:
-        if kw.arg == "new" and isinstance(kw.value, ast.Name):
+        if (
+            kw.arg in {"new", "value"}
+            and isinstance(kw.value, ast.Name)
+            and kw.value.id not in PY_MOCK_CTORS
+        ):
             targets.add(kw.value.id)
     return targets
 
@@ -683,8 +733,8 @@ def _extract_audit_patch_targets(call: ast.Call) -> set[str]:
 def _extract_assertion_receiver(node: ast.AST) -> str | None:
     if not isinstance(node, ast.Attribute):
         return None
-    is_mock_attr = node.attr.startswith(("assert_called", "assert_awaited")) or (
-        node.attr in {"call_args", "call_args_list"}
+    is_mock_attr = node.attr.startswith(PY_MOCK_ASSERT_PREFIXES) or (
+        node.attr in PY_MOCK_INSPECT_ATTRS
     )
     if not is_mock_attr:
         return None
@@ -737,6 +787,8 @@ def _with_item_audit_site(item: ast.withitem) -> tuple[int, set[str]] | None:
 
 
 def _is_explicit_new_patch(dec: ast.Call) -> bool:
+    if _call_leaf_name(dec.func) == "patch" and len(dec.args) >= 2:
+        return True
     return len(dec.args) >= 3 or any(
         kw.arg in {"new", "new_callable", "return_value"} for kw in dec.keywords
     )

@@ -8,6 +8,10 @@ Todos los cambios notables en el paquete npm y servidor MCP `@sinfallas/mcp-qa-1
 
 ## [Unreleased]
 
+### Corregido
+- **Endurecimiento contra Falsos Positivos en `QA-PY-ANTI-001`, `SEC-11` y `QA-UI-ANTI-001` (`QA-11X v3.32`, `.agents/scripts/lint_test_antipatterns.py`, `src/tools/security-auditor/auditAndNodeRules.ts`):**
+  - Ampliados `lint_test_antipatterns.py` (`QA-PY-ANTI-001` / `QA-UI-ANTI-001`) y `audit_security_stig_owasp` (`SEC-11` en `auditAndNodeRules.ts`) para reconocer formas de 2 y 3 argumentos en `monkeypatch.setattr`/`patch`/`patch.object` (más `value=`), atributos estándar de aserción e inspección de `AsyncMock`/`MagicMock` (`await_args`, `await_args_list`, `await_count`, `call_count`, `assert_not_called`, `assert_not_awaited`, `assert_any_call`/`await`, `assert_has_calls`/`awaits`, `toHaveBeenCalledTimes`) y excluir scripts operativos no-test bajo `scripts/` (p. ej. `scripts/e2e/chrome_cdp_proxy.mjs`, `scripts/e2e/seed_e2e_db.py`) manteniendo auditados los specs reales y scripts de compuerta (`20/20` tools MCP, `13/13` recursos, `15/15` skills y `48` reglas estáticas intactos).
+
 ## [3.32.1] - 2026-12-31
 
 ### Corregido

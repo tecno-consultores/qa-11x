@@ -176,8 +176,8 @@
       "name": "qa-11x-screenplay-builder",
       "path": ".agents/skills/qa-11x-screenplay-builder/SKILL.md",
       "upstream_url": "https://raw.githubusercontent.com/tecno-consultores/qa-11x/main/.agents/skills/qa-11x-screenplay-builder/SKILL.md",
-      "size_bytes": 12071,
-      "sha256": "adc18cc33fef026a195dde687e5d38d1e9bb6dec5e9df1aea2789e3b7a713f95",
+      "size_bytes": 12324,
+      "sha256": "bb9b1dc457da9eea7f5c4662be2cd90beaf6646fe3d236d173bad545544d29de",
       "description": "Acceptance and E2E test architecture sub-skill for Standard 11X. Use whenever creating, refactoring, or reviewing Playwright, WebdriverIO/Appium, or UI/API acceptance suites across single-role or multi-role RBAC and multi-tenant apps."
     },
     {

@@ -832,3 +832,169 @@ def test_py_anti_004_orm_inet_string_mocks_and_false_positive_guards(
     assert by_file.get("tests/test_asyncpg_export.py") == [4]
     assert by_file.get("tests/test_mock_db_session_symbol.py") == [5]
     assert "tests/test_http_schema_no_orm.py" not in by_file
+
+
+def test_py_anti_001_two_arg_patch_and_extended_asyncmock_attrs(
+    tmp_path: Path,
+) -> None:
+    """Valida monkeypatch.setattr/patch de 2 y 3 args y attrs AsyncMock/MagicMock."""
+    _write_file(
+        tmp_path,
+        "tests/test_audit_two_arg_ok.py",
+        (
+            "from unittest import mock\n"
+            "from unittest.mock import AsyncMock, MagicMock\n"
+            "def test_monkeypatch_await_args(monkeypatch) -> None:\n"
+            "    mock_audit = AsyncMock()\n"
+            '    monkeypatch.setattr("pkg.mod.write_audit_log", mock_audit)\n'
+            '    assert mock_audit.await_args.kwargs["actor_username"] == "admin"\n'
+            "def test_monkeypatch_await_count_and_list(monkeypatch) -> None:\n"
+            "    fake_audit = AsyncMock()\n"
+            '    monkeypatch.setattr("pkg.mod.write_audit_log", fake_audit)\n'
+            "    assert fake_audit.await_count == 2\n"
+            "    assert len(fake_audit.await_args_list) == 2\n"
+            "def test_patch_two_arg_call_count_and_not_awaited() -> None:\n"
+            "    audit_spy = AsyncMock()\n"
+            '    with mock.patch("pkg.mod.write_audit_log", audit_spy):\n'
+            "        audit_spy.assert_not_awaited()\n"
+            "    sync_spy = MagicMock()\n"
+            '    with mock.patch("pkg.mod.write_audit_log", sync_spy):\n'
+            "        assert sync_spy.call_count == 0\n"
+            "        sync_spy.assert_not_called()\n"
+            "def test_monkeypatch_kw_value_and_any_has_asserts(monkeypatch) -> None:\n"
+            "    kw_spy = AsyncMock()\n"
+            '    monkeypatch.setattr(svc, "write_audit_log", value=kw_spy)\n'
+            "    kw_spy.assert_any_await(actor_username='ops')\n"
+            "    has_spy = MagicMock()\n"
+            '    with mock.patch("pkg.mod.write_audit_log", new=has_spy):\n'
+            "        has_spy.assert_has_calls([])\n"
+            "@mock.patch('svc.other_fn')\n"
+            "@mock.patch('svc.write_audit_log', dec_audit)\n"
+            "def test_two_arg_patch_decorator(other_arg: object) -> None:\n"
+            "    _ = other_arg\n"
+            "    dec_audit.assert_any_call(actor_username='ops')\n"
+            "@mock.patch.object(svc, 'write_audit_log')\n"
+            "def test_patch_object_two_arg_decorator(audit_arg: object) -> None:\n"
+            "    audit_arg.assert_has_awaits([])\n"
+        ),
+    )
+    _write_file(
+        tmp_path,
+        "tests/test_audit_two_arg_blind.py",
+        (
+            "from unittest import mock\n"
+            "from unittest.mock import AsyncMock\n"
+            "def test_monkeypatch_blind(monkeypatch) -> None:\n"
+            "    mock_audit = AsyncMock()\n"
+            "    unrelated = AsyncMock()\n"
+            '    monkeypatch.setattr("pkg.mod.write_audit_log", mock_audit)\n'
+            "    assert unrelated.await_count == 1\n"
+            "def test_patch_ctor_class_not_target() -> None:\n"
+            '    with mock.patch("pkg.mod.write_audit_log", AsyncMock):\n'
+            "        pass\n"
+            "@mock.patch('svc.write_audit_log', blind_dec)\n"
+            "def test_blind_two_arg_decorator() -> None:\n"
+            "    pass\n"
+        ),
+    )
+
+    violations, _, _ = linter.audit_paths(["tests"], base_dir=tmp_path)
+    py_001 = [v for v in violations if v.rule_id == "QA-PY-ANTI-001"]
+    assert [(v.file, v.line) for v in py_001] == [
+        ("tests/test_audit_two_arg_blind.py", 6),
+        ("tests/test_audit_two_arg_blind.py", 9),
+        ("tests/test_audit_two_arg_blind.py", 11),
+    ]
+
+
+def test_scripts_non_test_helpers_excluded_while_specs_and_gates_remain_audited(
+    tmp_path: Path,
+) -> None:
+    """Excluye daemons/seeders bajo scripts/e2e/ pero audita specs reales y gates."""
+    _write_file(
+        tmp_path,
+        "scripts/e2e/chrome_cdp_proxy.mjs",
+        "export const poll = () => new Promise((r) => setTimeout(r, 250));\n",
+    )
+    _write_file(
+        tmp_path,
+        "scripts/e2e/seed_e2e_db.py",
+        (
+            "import time\n"
+            "import sqlalchemy\n"
+            "from types import SimpleNamespace\n"
+            "time.sleep(1)\n"
+            "row = SimpleNamespace(actor_ip='127.0.0.1')\n"
+            "assert (sqlalchemy, row)\n"
+        ),
+    )
+    _write_file(
+        tmp_path,
+        "backend/scripts/e2e/wait_for_db.py",
+        "import time\ntime.sleep(2)\n",
+    )
+    _write_file(
+        tmp_path,
+        "scripts/e2e/login.e2e.ts",
+        "await page.waitForTimeout(300);\n",
+    )
+    _write_file(
+        tmp_path,
+        "scripts/e2e/test_smoke.py",
+        (
+            "import time\n"
+            "from unittest import mock\n"
+            "def test_bad() -> None:\n"
+            "    time.sleep(1)\n"
+            '    with mock.patch("svc.write_audit_log", mock.AsyncMock()):\n'
+            "        pass\n"
+        ),
+    )
+    _write_file(
+        tmp_path,
+        "scripts/e2e/verify_e2e_gate.py",
+        (
+            "def verify_readiness_gate() -> bool:\n"
+            "    try:\n"
+            "        return False\n"
+            "    except RuntimeError:\n"
+            "        return True\n"
+        ),
+    )
+    _write_file(
+        tmp_path,
+        "tests/scripts/wait_helper.ts",
+        "export async function pause(page) { await page.waitForTimeout(100); }\n",
+    )
+    _write_file(
+        tmp_path,
+        "e2e/helpers/audit_helper.py",
+        (
+            "from unittest import mock\n"
+            "def helper() -> None:\n"
+            '    with mock.patch("svc.write_audit_log", mock.AsyncMock()):\n'
+            "        pass\n"
+        ),
+    )
+
+    assert linter._is_py_test_scope("tests/a.ts") is False
+    assert linter._is_py_test_scope("scripts/e2e/seed_e2e_db.py") is False
+    assert linter._is_py_test_scope("e2e/helpers/audit_helper.py") is True
+    assert linter._is_ui_test_scope("scripts/e2e/chrome_cdp_proxy.mjs") is False
+    assert linter._is_ui_test_scope("backend/scripts/e2e/wait_for_db.py") is False
+    assert linter._is_ui_test_scope("tests/scripts/wait_helper.ts") is True
+
+    violations, _, _ = linter.audit_paths(["."], base_dir=tmp_path)
+    flagged = {(v.rule_id, v.file) for v in violations}
+    assert ("QA-UI-ANTI-001", "scripts/e2e/login.e2e.ts") in flagged
+    assert ("QA-UI-ANTI-001", "scripts/e2e/test_smoke.py") in flagged
+    assert ("QA-PY-ANTI-001", "scripts/e2e/test_smoke.py") in flagged
+    assert ("QA-PY-ANTI-003", "scripts/e2e/verify_e2e_gate.py") in flagged
+    assert ("QA-UI-ANTI-001", "tests/scripts/wait_helper.ts") in flagged
+    assert ("QA-PY-ANTI-001", "e2e/helpers/audit_helper.py") in flagged
+    excluded_files = {
+        "scripts/e2e/chrome_cdp_proxy.mjs",
+        "scripts/e2e/seed_e2e_db.py",
+        "backend/scripts/e2e/wait_for_db.py",
+    }
+    assert all(v.file not in excluded_files for v in violations)
